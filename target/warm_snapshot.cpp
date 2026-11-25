@@ -3,6 +3,7 @@
 #include "cold_storage.hpp"
 #include "cold_heap.hpp"
 #include "census.hpp"
+#include "xyf_smmr.hpp"
 
 // The cold report travels inside the loader stream: it is built on the loader
 // stack, then replaces one admitted DATA record of the copied image, and the
@@ -25,7 +26,7 @@ extern "C" bool xy_forever_patch_warm_snapshot(xyf_core::Byte* image, xyf_core::
         report.begin_result = U32(cold_storage::Result::unavailable);
         cold_heap::guard(report.heap, report.heap_result);
         cold_storage::capture_state(report.diagnostic.before);
-        const U32 gpio = *reinterpret_cast<volatile U32*>(0x2004000cu);
+        const U32 gpio = xyf::smmr::read32(0x2004000cu);
         const xyf_core::trace_slot::Result slot =
             xyf_core::trace_slot::locate_zero(image, image_bytes, policy, XYF_CENSUS_BASE, XYF_CENSUS_BYTES);
         report.read_result = U32(slot.status);

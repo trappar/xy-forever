@@ -77,6 +77,14 @@ REWRITES = (  # (pattern, replacement, files it must match in: exact count per f
         {'usb_service_transport.ipp': 1, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 1, 'file_boot.cpp': 2},
     ),
     (re.compile(r'section\("\.text\.entry"\), '), '', {'stage2_main.cpp': 1}),  # no such Mach-O section
+    (  # the anomaly 19000058 padding around a system MMR read (never compiled here: its host branch reads plainly)
+        re.compile(
+            r'__asm__ volatile\("NOP; NOP; NOP;\\n\\t\.p2align 3\\n\\t%0 = (?:W )?\[%1\](?: \(Z\))?;\\n\\tNOP; NOP; NOP;"'
+            r'\s*: "=d"\(value\)\s*: "a"\(address\)\s*: "memory"\);'
+        ),
+        'value = 0;',
+        {'xyf_smmr.hpp': 2},
+    ),
     # Before each assembly step, so the test can stop at verify even when a slice spans several phases.
     (
         re.compile(r'(?m)^            p = mj::step\(s\.job\);$'),

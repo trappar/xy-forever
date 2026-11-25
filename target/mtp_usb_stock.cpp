@@ -4,6 +4,7 @@
 // with interrupts masked (002: the stack's own queue code runs unmasked in the USB interrupt).
 // Built only with XYF_MTP_USB; the builder's MTP_USB_CALLS lists exactly these addresses.
 #include "mtp_usb.hpp"
+#include "xyf_smmr.hpp"
 
 namespace xyf { namespace mtp_usb {
 namespace {
@@ -26,7 +27,7 @@ void kick_rx(U32 n) { // service a parked RX packet
     stock<0x88a0ba08u, void>(n);
 }
 bool rx_parked(U32 n) { // MUSB RxCSR: RxPktRdy
-    return (*reinterpret_cast<volatile uint16_t*>(0x200d0106u + 0x10u * n) & 1u) != 0;
+    return (xyf::smmr::read16(0x200d0106u + 0x10u * n) & 1u) != 0;
 }
 #else
 void (*const kick)(Endpoint*) = 0;

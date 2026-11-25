@@ -1,5 +1,6 @@
 #include "cold_storage.hpp"
 #include "retained_lookup.hpp"
+#include "xyf_smmr.hpp"
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
 #include "managed_blob_link.hpp"
 #endif
@@ -56,6 +57,8 @@ namespace {
 template<class F> F* call(U32 address) { return reinterpret_cast<F*>(address); }
 volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
 volatile services::Byte& byte(U32 address) { return *reinterpret_cast<volatile services::Byte*>(address); }
+// A system MMR read (SEC, RSI): with the anomaly 19000058 workaround (xyf_smmr.hpp, #314). One copy, out of line.
+__attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
 // Initialized data, deliberately outside BSS. The experimental cold link has no
 // runtime zero-initialization. A single owning session may guard the old device.
 volatile U32 owner = 0xffffffffu;
@@ -110,7 +113,7 @@ bool media_guarded(U32 dev) {
 }
 bool irq_ready() {
     const U32 index = byte(0x11b00b0cu);
-    return index && index < 96 && (word(0x1fc02104u) & (1u << 11)) && (word(0x20004a40u) & 5u) == 5u &&
+    return index && index < 96 && (word(0x1fc02104u) & (1u << 11)) && (smmr(0x20004a40u) & 5u) == 5u &&
            word(0x11b008d0u + index * 4) == 0x88a061d6u && word(0x11b005d4u + index * 8) == 0x11b00200u;
 }
 bool logs_muted() {
@@ -127,26 +130,26 @@ bool capture_state(Snapshot& s) {
     s.references = word(0x11b0029cu);
     s.handle = word(0x88073000u);
     s.interrupt_mask = word(0x1fc02104u);
-    s.source_control = word(0x20004a40u);
+    s.source_control = smmr(0x20004a40u);
     s.vector_index = byte(0x11b00b0cu);
     s.vector_handler = s.vector_context = 0;
     if (s.vector_index && s.vector_index < 96) {
         s.vector_handler = word(0x11b008d0u + s.vector_index * 4);
         s.vector_context = word(0x11b005d4u + s.vector_index * 8);
     }
-    s.rsi_control = word(0x20076000u);
-    s.rsi_mask = word(0x20076024u);
-    s.rsi_status = word(0x20076044u);
-    s.rsi_configuration = word(0x2007604cu);
-    s.rsi_clock = word(0x20076064u);
+    s.rsi_control = smmr(0x20076000u);
+    s.rsi_mask = smmr(0x20076024u);
+    s.rsi_status = smmr(0x20076044u);
+    s.rsi_configuration = smmr(0x2007604cu);
+    s.rsi_clock = smmr(0x20076064u);
     s.completion = word(0x11b00298u);
     s.completion_initialized = s.completion_count = 0;
     if (s.completion == 0x88072d8cu) {
         s.completion_initialized = byte(s.completion);
         s.completion_count = word(s.completion + 4);
     }
-    s.adma_control = word(0x20076080u);
-    s.adma_pointer = word(0x20076088u);
+    s.adma_control = smmr(0x20076080u);
+    s.adma_pointer = smmr(0x20076088u);
     s.transfer_address = word(0x11b002a4u);
     s.transfer_bytes = word(0x11b002a8u);
     s.transfer_error = word(0x11b002acu);
@@ -380,14 +383,14 @@ bool Stock121ReadOnlySession::ready() const {
                word(device_ + 0xe8) == 1 && byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 &&
                media_guarded(device_) && logs_muted() && irq_ready() && word(0x88073000u) == 0x11b00200u &&
                word(0x11b0029cu) == diagnostic_.before.references && word(0x11b00298u) == 0x88072d8cu &&
-               byte(0x88072d8cu) == 1 && !(word(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
+               byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
                !word(0x11b002acu);
     return diagnostic_.stage == Stage::mounted && diagnostic_.result == Result::ok && guarded_ && activated_ &&
            mounted_ && owner == reinterpret_cast<U32>(this) && !denied && word(device_ + 0xe4) == 1 &&
            word(device_ + 0xe8) == 1 && byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 && media_guarded(device_) &&
            logs_muted() && irq_ready() && word(0x88073000u) == 0x11b00200u &&
            word(0x11b0029cu) == diagnostic_.before.references + 1 && word(0x11b00298u) == 0x88072d8cu &&
-           byte(0x88072d8cu) == 1 && !(word(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
+           byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
            !word(0x11b002acu);
 }
 #if defined(XYF_STATE_WRITE) || defined(XYF_USB_SET_DEFAULT)

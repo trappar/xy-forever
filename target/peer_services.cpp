@@ -2,6 +2,7 @@
 #include "peer_services.hpp"
 #include "xyf_crc32.hpp"
 #include "cold_heap.hpp"
+#include "xyf_smmr.hpp"
 namespace xy_forever { namespace peer_services {
 namespace {
 bool ram(U32 address, U32 count) {
@@ -267,6 +268,10 @@ template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R sto
 }
 volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
 volatile Byte& byte(U32 address) { return *reinterpret_cast<volatile Byte*>(address); }
+// A system MMR read (SEC, ports, SPI, DMA): with the anomaly 19000058 workaround (xyf_smmr.hpp, #314). The poll
+// reads a dozen of them at every pass of a wait for the peer, while the link's interrupts arrive. One copy, out
+// of line: never inside a loop's body.
+__attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
 volatile U32 owner = 0xffffffffu; // initialized data; the cold link has no CRT.
 volatile U32 stale_deferred_node __attribute__((section(".data"))) = 0;     // first (cold entry)
 volatile U32 stale_deferred_latest __attribute__((section(".data"))) = 0;     // latest (e.g. after release 7)
@@ -303,7 +308,7 @@ void interrupt(Interrupt& irq, U32 id) {
     irq.id = id;
     irq.index = byte(0x11b00ac4u + id);
     irq.handler = irq.context = 0;
-    irq.control = word(0x20004800u + id * 8);
+    irq.control = smmr(0x20004800u + id * 8);
     if (irq.index && irq.index < 96) {
         irq.handler = word(0x11b008d0u + irq.index * 4);
         irq.context = word(0x11b005d4u + irq.index * 8);
@@ -370,9 +375,9 @@ void master_setup(U32 driver, U32* temporary) {
     stock<0x889f5010u, void>(driver);
     const U32 spi = 0x20055004;
     word(spi + 0xc) = 3;
-    word(spi) |= 0x2082;
+    word(spi) = smmr(spi) | 0x2082;
     word(spi + 0x10) = 0;
-    word(spi + 4) |= 8;
+    word(spi + 4) = smmr(spi + 4) | 8;
     gpio_reuse(2, 0x20, 1, 1);
     gpio_reuse(0, 0x40, 0, 1);
     word(0x20041004u) = 0x400000;
@@ -402,16 +407,16 @@ void slave_setup(U32 driver) {
     word(0x20041024u) = 0x8000;
     stock<0x88a319fau, U32>(0x14, 1);
     const U32 spi = 0x20057004;
-    word(spi) |= 0x2000;
+    word(spi) = smmr(spi) | 0x2000;
     word(spi + 0x54) = 0;
-    word(spi + 8) = (word(spi + 8) & 0xffffff82u) | 0x101;
+    word(spi + 8) = (smmr(spi + 8) & 0xffffff82u) | 0x101;
     stock<0x889f626cu, void>(driver);
 }
 }
 bool Stock121PeerSession::capture(Snapshot& s) { return identity() && capture_state(s); }
 bool Stock121PeerSession::capture_state(Snapshot& s) {
     s.role = byte(0x8807cac4u);
-    s.gpio_role = (word(0x2004000cu) >> 2) & 1;
+    s.gpio_role = (smmr(0x2004000cu) >> 2) & 1;
     if (s.role > 1) return false;
     s.driver = word(s.role ? 0x11b00060u : 0x11b00064u);
     if (!ram(s.driver, s.role ? 0xbc : 0x1cc)) return false;
@@ -422,11 +427,11 @@ bool Stock121PeerSession::capture_state(Snapshot& s) {
     if (s.spi != expected_spi(s.role) || s.tx_dma != expected_tx(s.role) || s.rx_dma != expected_rx(s.role))
         return false;
     s.interrupt_mask = word(0x1fc02104u);
-    s.spi_control = word(s.spi);
-    s.spi_status = word(s.spi + 0x40);
-    s.spi_count = word(s.spi + 0x20);
-    s.tx_config = word(s.tx_dma + 8);
-    s.rx_config = word(s.rx_dma + 8);
+    s.spi_control = smmr(s.spi);
+    s.spi_status = smmr(s.spi + 0x40);
+    s.spi_count = smmr(s.spi + 0x20);
+    s.tx_config = smmr(s.tx_dma + 8);
+    s.rx_config = smmr(s.rx_dma + 8);
     s.driver_phase = *reinterpret_cast<volatile unsigned short*>(s.driver + 4);
     s.active_request = word(s.driver + (s.role ? 0xb0 : 0x30));
     s.queue_head = word(s.driver + (s.role ? 0xac : 0x1c4));
@@ -783,7 +788,7 @@ Result Stock121PeerSession::poll(U32 now) {
             diagnostic_.last_device_result = result;
             if (diagnostic_.stage == Stage::handshake1) {
                 if (result != 0xfedebedau) return fail(Result::protocol);
-                word(0x20055004u) = (word(0x20055004u) & 0xffcfffffu) | 0x240000u;
+                word(0x20055004u) = (smmr(0x20055004u) & 0xffcfffffu) | 0x240000u;
                 word(0x20055010u) = 1;
                 for (U32 i = 0; i < 12; ++i) request_[i] = 0;
                 stock<0x889f4e82u, void>(request_, 10, 0x12345678);

@@ -43,6 +43,7 @@ from xy_forever.otp_audit import (
 from xy_forever.outer import ALLOWED, PROTECTED, package, verify_outer
 from xy_forever.paths import STOCK_121, private_output
 from xy_forever.probe_report import report_only_fixture
+from xy_forever.smmr_audit import check_smmr_reads
 from xy_forever.stage2_audit import STAGE2_ENTER, STAGE2_WINDOW, check_stage2_image, stage2_enter_sites
 from xy_forever.stage2_audit import STAGE2_LITERALS as S2_LITERALS
 
@@ -979,6 +980,7 @@ def verify(out, stock, boot):
         inner_checks = verify_inner(stock, inner, reporter, report_only_fixture(), dump_bytes)
     require(has('census4fill') and has('locate_zero'), 'Module lacks the census writer')
     listing = (out / 'module.asm').read_text().lower()
+    check_smmr_reads(out, ('module', 'reporter', 'reporter_storage'))  # anomaly 19000058 (#314)
     state_write = mode in WRITE_AUDIT_MODES
     managed_link = mode in FILE_WRITE_MODES and mode in USB_SET_DEFAULT_MODES  # #202: the content switch's links
     for address in WRITE_ENTRIES:
