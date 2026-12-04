@@ -151,13 +151,21 @@ const char* status() {
 const char* command(uint32_t) { return "Not available yet."; }
 bool link_lost() { return b_lost != 0; }
 const xyf::catalog::Catalog* catalog() { return b_catalog_ok ? &b_catalog() : 0; }
-void choose_default() { b_choice = 1; }
+void choose_default() {
+    b_choice = 1;
+    b_dev_once = 0;
+}
 #if defined(XYF_ONE_SESSION)
 uint32_t clock_ms() { return now(); }
 #endif
 void choose(uint32_t entry) {
     b_choice = 2;
     b_entry = entry;
+    b_dev_once = 0;
+}
+void choose_dev(uint32_t entry) {
+    choose(entry);
+    b_dev_once = 1;
 }
 #if defined(XYF_MENU_ON_FAILURE)
 bool menu_forced() { return b_failed != 0 || b_power_on != 0 || b_doubt != 0; }

@@ -444,7 +444,7 @@ extern "C" void xy_forever_key_ui() {
             if (leave == 1) xyf_boot::choose_default();
             else {
                 xyf_sim::log("menu: library.boot: catalog entry %u once", leave - 2);
-                xyf_boot::choose(leave - 2);
+                xyf_boot::choose_dev(leave - 2);
             }
             break;
         }
@@ -519,7 +519,7 @@ extern "C" void xy_forever_key_ui() {
             sim_leave = false;
             if (sim_once != ~0u) { // #204: menu.converge mode 2
                 xyf_sim::log("menu: boots once %s", c && sim_once < c->count ? c->items[sim_once].id : "(none)");
-                xyf_boot::choose(sim_once);
+                xyf_boot::choose_dev(sim_once);
                 sim_once = ~0u;
                 break;
             }

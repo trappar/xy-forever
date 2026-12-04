@@ -6,8 +6,11 @@
                                (if any), booted once (dev_entry.py)
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR]         the OP-XY's new crash logs and reports, copied to DIR
+  xyf menu                     back to the XY Forever menu: the OS's own restart over USB MIDI after a dev boot
+                               (midi_menu.py), else the power-cycle line
 
-Every command that talks to the OP-XY waits for its XY Forever menu (saying once how to get there), then checks the
+Every command that talks to the OP-XY waits for its XY Forever menu (saying once how to get there; dev and menu first
+ask the OS to restart into it over USB MIDI, midi_menu.py), then checks the
 protocol its HELLO names against the range that command needs (NEEDS): a mismatch stops with one line naming both
 and the update. Exit codes: 0 done (dev: the build booted), 1 failed, 2 refused, 130 stopped (Ctrl-C).
 """
@@ -25,7 +28,7 @@ from xy_forever import usb_proto as P
 MAJOR = 1  # every later 1.x answers what an earlier one did
 # The oldest protocol each command needs: dev, menu.converge mode 2 making the base's content set first (1.31, #284);
 # logs and stock-os, file.list (1.5) and file.read.
-NEEDS = {'dev': (1, 31), 'logs': (1, 5), 'stock-os': (1, 5)}
+NEEDS = {'dev': (1, 31), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
 SITE = 'https://xy-forever.trappar.com'
 UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  # ASCII: a Windows pipe is cp1252
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
@@ -92,22 +95,23 @@ def connector(command):
     return lambda timeout, log=None, waiting=None: checked_connect(timeout, log, waiting, NEEDS[command])
 
 
-def session(name, args, work, out=print, connect=None):
-    """Connects (the power line once, when the OP-XY is not at its menu), waits for the menu's storage, says [wait]
-    when it waited, then work(dev, detail) -> the exit code. Every way out ends in one line."""
-    from xy_forever import dev_entry, moddev
+def session(name, args, work, out=print, connect=None, menu=None):
+    """Connects (when the OP-XY is not at its menu: menu(detail) -> True once it asked the OS to restart into it, else
+    the power line, once), waits for the menu's storage, says [wait] when it waited, then work(dev, detail) -> the exit
+    code. Every way out ends in one line."""
+    from xy_forever import dev_entry, midi_menu, moddev
     from xy_forever.startup_ready import StartupNotReady
 
     waited = []
+    detail = (lambda line: out('  ' + line)) if getattr(args, 'verbose', False) else (lambda line: None)
 
     def waiting():
         waited.append(time.monotonic())
-        out(moddev.POWER)
+        out(midi_menu.SENT if menu and menu(detail) else moddev.POWER)
 
     from xy_forever.device_client import PortBusy
 
     start = time.monotonic()
-    detail = (lambda line: out('  ' + line)) if getattr(args, 'verbose', False) else (lambda line: None)
     try:
         dev, port, text = connect(args.wait, log=detail, waiting=waiting)
     except Incompatible as error:
@@ -206,7 +210,7 @@ def stock_os(args, out=print, connect=None):
 
 
 # -- xyf dev --------------------------------------------------------------------------------------------
-def dev_build(args, folder, out=print, connect=None):
+def dev_build(args, folder, out=print, connect=None, menu=None):
     """One build: checked here as the device checks a library image, then pushed and booted once. The exit code."""
     from xy_forever import dev_entry
 
@@ -223,7 +227,7 @@ def dev_build(args, folder, out=print, connect=None):
         first = dev_entry.preflight(dev)
         return dev_entry.run(dev, files, out, detail, kind, content_first=first)
 
-    return session('xyf dev', args, work, out, connect or connector('dev'))
+    return session('xyf dev', args, work, out, connect or connector('dev'), menu or midi_request)
 
 
 def builds(folder):
@@ -234,6 +238,23 @@ def builds(folder):
         if image.is_file() and done.is_file():
             found[candidate] = (image.stat().st_mtime_ns, done.stat().st_mtime_ns)
     return found
+
+
+def midi_request(log):
+    from xy_forever import midi_menu
+
+    return midi_menu.request(log)
+
+
+def menu(args, out=print, connect=None, request=midi_request):
+    """xyf menu: at the XY Forever menu already, or brought there (the OS's restart over USB MIDI, else the power
+    line), then one line."""
+
+    def work(dev, detail):
+        out('xyf menu: the XY Forever menu answers')
+        return 0
+
+    return session('xyf menu', args, work, out, connect or connector('menu'), request)
 
 
 def watch(args, out=print, sleep=time.sleep, run=dev_build):
@@ -349,7 +370,8 @@ def parser():
         prog='xyf',
         description='Try your Open-XY build on an OP-XY running XY Forever: it boots once, your saved setup stays.',
         epilog='Each command that talks to the OP-XY waits for the XY Forever menu; when the OP-XY is off or running '
-        'its OS it says once: "Power the OP-XY off, then on holding PLAY (let go at the logo)". Exit codes: 0 done '
+        'its OS it says once: "Power the OP-XY off, then on holding PLAY (let go at the logo)" (dev and menu first ask '
+        'its OS over USB MIDI to restart into the menu, on macOS). Exit codes: 0 done '
         '(dev: the build booted), 1 failed, 2 refused, 130 stopped. More: https://pypi.org/project/xy-forever/',
     )
     p.add_argument(
@@ -392,7 +414,14 @@ def parser():
         'since the last run into --out; text ones are printed too.' % LOG_FOLDERS,
     )
     lg.add_argument('--out', type=Path, default=Path('xyf-logs'), help='where they go (default: ./xyf-logs)')
-    for command in (s, d, lg):
+    m = sub.add_parser(
+        'menu',
+        help='back to the XY Forever menu with no hands, after xyf dev booted a build',
+        description="When the OP-XY runs its OS, ask it over USB MIDI to restart (the stock OS's own reboot "
+        'message, nothing else); after xyf dev booted a build, XY Forever then opens its menu. Then it waits for the '
+        'menu. With no OP-XY MIDI port (or not on macOS), it says to power the OP-XY off, then on holding PLAY.',
+    )
+    for command in (s, d, lg, m):
         command.add_argument(
             '--wait', type=float, default=600.0, metavar='S', help='seconds to wait for the OP-XY (default 600)'
         )
@@ -405,7 +434,7 @@ def main(argv=None):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(errors='replace')
     args = parser().parse_args(argv)
-    return {'stock-os': stock_os, 'dev': dev, 'logs': logs}[args.command](args)
+    return {'stock-os': stock_os, 'dev': dev, 'logs': logs, 'menu': menu}[args.command](args)
 
 
 if __name__ == '__main__':

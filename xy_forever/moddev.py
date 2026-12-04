@@ -1,7 +1,8 @@
 """`uv run xyf-host mods dev` (#204; the developer package's `xyf dev` wraps it, #284): boot a mod under development on
 the OP-XY, alone and once, without touching what is saved. Host only; it uses the device's own commands:
 
-  wait   only when the OP-XY is not at its XY Forever menu: it says once to power it off, then on holding PLAY (with
+  wait   only when the OP-XY is not at its XY Forever menu: it asks its OS over USB MIDI to restart into the menu
+         (midi_menu.py: after a dev boot it does), else it says once to power it off, then on holding PLAY (with
          Menu at power-on set to Always, turning it on is enough), and waits for the serial port
   push   the mod and its base as a development set, in a folder of its own (mods/dev-<generation>: it never mixes
          with a saved set, even of the same generation): only changed files are sent; store.txt says development=1,
@@ -28,7 +29,7 @@ import struct
 import time
 from pathlib import Path
 
-from . import modconfig, modstore, package_records, package_store, transport
+from . import midi_menu, modconfig, modstore, package_records, package_store, transport
 from . import modsend as MS
 from . import usb_proto as P
 from .startup_ready import StartupNotReady, wait_startup_ready
@@ -277,17 +278,18 @@ def add_arguments(sub):
 STOPPED = 130  # the exit code after Ctrl-C (128 + SIGINT)
 
 
-def command(args, connect, out=print):
-    """connect(timeout, log=, waiting=) -> (device, port, hello text), as xyf_host.connect. Ctrl-C anywhere (the wait
-    for the power cycle included): one line, exit code 130."""
+def command(args, connect, out=print, menu=None):
+    """connect(timeout, log=, waiting=) -> (device, port, hello text), as xyf_host.connect. menu(log) -> True once it
+    asked the OS to restart into the menu (default: midi_menu.request). Ctrl-C anywhere (the wait for the power cycle
+    included): one line, exit code 130."""
     try:
-        return run(args, connect, out)
+        return run(args, connect, out, menu)
     except KeyboardInterrupt:
         out('mods dev: stopped')
         return STOPPED
 
 
-def run(args, connect, out=print):
+def run(args, connect, out=print, menu=None):
     try:
         gen, package = resolve(args.package_dir, args.only)
         MS.local_set(gen, [package])
@@ -298,9 +300,9 @@ def run(args, connect, out=print):
     detail = (lambda line: out('  ' + line)) if verbose else (lambda line: None)
     waited = []
 
-    def waiting():  # the OP-XY is off or in its OS: the one step at the device
+    def waiting():  # the OP-XY is off or in its OS: its restart over USB MIDI (#345), else the one step at the device
         waited.append(time.monotonic())
-        out(POWER)
+        out(midi_menu.SENT if (menu or midi_menu.request)(detail) else POWER)
 
     t = time.monotonic()
     dev, port, text = connect(args.wait, log=detail, waiting=waiting)

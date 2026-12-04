@@ -349,7 +349,7 @@ class XyfBootTest(unittest.TestCase):
 
     def test_menu_uses_catalog_and_reports_choice(self):
         self.assertIn('xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);', KEY_UI)
-        self.assertIn('xy_forever::xyf_boot::choose(leave - 2);', KEY_UI)  # library.boot (no library page)
+        self.assertIn('xy_forever::xyf_boot::choose_dev(leave - 2);', KEY_UI)  # library.boot (no library page)
         self.assertIn('xy_forever::xyf_boot::choose_default();', KEY_UI)
         # #3: a lost link ends the menu only without USB (lost_ends_menu); with USB the live menu stays and its
         # status line shows the lost link at once.

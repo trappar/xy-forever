@@ -25,6 +25,7 @@ from xy_forever import modsend as MS
 from xy_forever import usb_proto as P
 
 ONCE = 'menu: boots once '
+DEV_MARKER = [0x52465859, 0xADB9A7A6, 0x401, 0]  # B's reboot marker after a boot once: "YXFR", ~, reboot | menu, 0
 
 
 def development_set(cls, name, version=None):
@@ -75,7 +76,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         in_os = not self.sim.status()['listening']
         lines = []
         args = SimpleNamespace(package_dir=gen / 'alpha', only=None, base=None, unverified=True, wait=1.0)
-        code = moddev.command(args, self.connect, out=lines.append)
+        code = moddev.command(args, self.connect, out=lines.append, menu=lambda log: False)  # no MIDI: the power line
         self.assertEqual(code, 0, '\n'.join(lines))
         head = [moddev.POWER, '[wait]'] if in_os else []
         self.assertEqual(
@@ -91,6 +92,8 @@ class DevBuild(ConfigBase, unittest.TestCase):
         self.assertRegex(lines[-1], r'^total \d+\.\d\d s$')
         self.wait_log(lambda: self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os', 'the OS')
         self.assertEqual(self.lines(ONCE)[booted:], [slot])
+        # #345: the reboot marker says "menu" (0x401, no crash restarts): the OS's own restart opens the menu
+        self.assertEqual(self.sim.control('peek b %d' % 0x8BFFF000)['words'], DEV_MARKER)
         self.assertEqual(self.record().splitlines()[:2], ['state=installed', 'entry=%s' % slot])
         self.assertEqual(CS.content(self.root), self.expected(slot))
         manifest = json.loads((self.root / 'xy-forever/firmware' / slot / 'manifest.json').read_bytes())
@@ -225,7 +228,7 @@ class Host(unittest.TestCase):
         gen = Path(__file__).resolve().parent / 'nonexistent'
         with mock.patch.object(moddev, 'resolve', lambda *_: (gen, 'alpha')), mock.patch.object(MS, 'local_set'):
             args = SimpleNamespace(package_dir=gen, only=None, base=None, unverified=False, wait=1.0)
-            self.assertEqual(moddev.command(args, connect, out=lines.append), 130)
+            self.assertEqual(moddev.command(args, connect, out=lines.append, menu=lambda log: False), 130)
         self.assertEqual(lines, [moddev.POWER, 'mods dev: stopped'])
 
     def test_resolve_takes_one_mod(self):

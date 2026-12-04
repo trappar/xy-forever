@@ -385,7 +385,7 @@ extern "C" void xy_forever_key_ui() {
                 if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
                     // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
                     if (leave == 1) xy_forever::xyf_boot::choose_default();
-                    else xy_forever::xyf_boot::choose(leave - 2);
+                    else xy_forever::xyf_boot::choose_dev(leave - 2);
                     r.exit_reason = exit_play;
                     break;
                 }
@@ -442,7 +442,7 @@ extern "C" void xy_forever_key_ui() {
 #endif
                         const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
                         xy_forever::mods_io::converge_done();
-                        if (once != ~0u) xy_forever::xyf_boot::choose(once);
+                        if (once != ~0u) xy_forever::xyf_boot::choose_dev(once);
                         else xy_forever::xyf_boot::choose_default();
                         r.exit_reason = exit_play;
                         break;

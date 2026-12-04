@@ -151,6 +151,9 @@ const char* command(uint32_t item);
 const xyf::catalog::Catalog* catalog();
 void choose_default();
 void choose(uint32_t entry);
+// #345: a one-time boot asked over USB (library.boot, menu.converge mode 2: `xyf dev`): as choose, and the OS's own
+// restart then opens the menu again (usb_service::home_os_start).
+void choose_dev(uint32_t entry);
 // Test 059: a check failed, so the menu opens without PLAY and never times out
 // into the broken default (it waits for a choice). #21: also when Menu at power-on is always (the default
 // checked good).

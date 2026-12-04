@@ -97,6 +97,11 @@ void home_start() {
     if (home) marker_write(marker_active | marker_menu | flags(), result.crash_restarts);
 }
 
+void home_os_start(bool dev) {
+    if (dev) marker_write(marker_reboot | marker_menu, 0);
+    else marker_clear();
+}
+
 // REBOOT from home: a resets on the reboot item, b 100 ms later; target OS = no marker,
 // anything else = home again (held carried).
 void home_reboot(U32 target) {

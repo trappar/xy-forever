@@ -554,6 +554,9 @@ extern "C" void xy_forever_file_boot() {
         if (hand_off(bytes, crc)) {
             xy_forever_storage_image_loaded = 1;
             r.outcome = outcome_file;
+#if defined(XYF_ONE_SESSION)
+            if (r.role == 1) usb_service::home_os_start(b_dev_once != 0); // #345 (a dry run writes its own after)
+#endif
         } else r.outcome = outcome_copy;
     } else {
         r.outcome = r.declined ? (r.role == 0 && !serve ? outcome_no_image : outcome_refused) : outcome_link;
