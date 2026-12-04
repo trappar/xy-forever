@@ -111,6 +111,23 @@ def pytest_collection_modifyitems(items):
         item.user_properties.append(('xyf_tier', tier))
 
 
+def auto_workers(cores, load):
+    """`-n auto`: the cores not busy with other work (1-minute load), at least 2. More workers than free cores
+    only inflate every test's CPU time (about 1.4x at load 10 on 18 cores), so the budgets fail on unchanged code."""
+    return max(2, min(cores, round(cores - load)))
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_auto_num_workers(config):
+    if os.environ.get('PYTEST_XDIST_AUTO_NUM_WORKERS'):
+        return None  # an explicit count wins (xdist's own hook reads it)
+    try:
+        load = os.getloadavg()[0]
+    except AttributeError, OSError:
+        return None
+    return auto_workers(os.process_cpu_count() or 1, load)
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session):
     """Quiet runs (-q, the default): no xdist "bringing up nodes..." lines (twice when not on a terminal)."""
