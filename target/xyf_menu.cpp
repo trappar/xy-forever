@@ -224,6 +224,7 @@ Action key(State& s, uint32_t k, bool pressed) {
 #else
     case Screen::content:
     case Screen::pack:
+    case Screen::changes:
     case Screen::options: break;                  // never opened here
 #endif
     case Screen::home_empty:
