@@ -174,6 +174,36 @@ export function nativePackageDocument(fields: ObjectValue): Uint8Array {
   nativePackageText(data);
   return data;
 }
+/** #290: pack names (a pack folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
+ * ending in . or a space; no duplicates. */
+function packNames(names: unknown): string[] {
+  need(Array.isArray(names) && names.length <= LIST_COUNT, 'JSON pack list');
+  for (const name of names as unknown[])
+    need(
+      typeof name === 'string' &&
+        name.length > 0 &&
+        name.length <= 63 &&
+        /^[\x20-\x7e]+$/.test(name) &&
+        !/[/\\:,"]/.test(name) &&
+        !/[. ]$/.test(name),
+      'JSON pack name',
+    );
+  need(new Set(names as string[]).size === (names as string[]).length, 'duplicate JSON pack');
+  return names as string[];
+}
+/** #290: desired.packs (per base: the packs turned on) and desired.deleted (delete marks) as the text view's
+ * packs:<base>= and deleted= lines; none when absent or empty. */
+function packLines(desired: ObjectValue): string[] {
+  const lines: string[] = [];
+  if (desired['packs'] !== undefined)
+    for (const [base, names] of Object.entries(object(desired['packs']))) {
+      need(/^[a-z0-9_-]{1,31}$/.test(base), 'JSON configuration identifier');
+      lines.push(`packs:${base}=${packNames(names).join(',')}\n`);
+    }
+  const deleted = packNames(desired['deleted'] ?? []);
+  if (deleted.length) lines.push(`deleted=${deleted.join(',')}\n`);
+  return lines;
+}
 export function nativeConfigText(data: Uint8Array): Uint8Array {
   const root = parseNative(data, CONFIG_SCHEMA),
     desired = object(root['desired']);
@@ -223,6 +253,7 @@ export function nativeConfigText(data: Uint8Array): Uint8Array {
       'JSON mod identifier',
     );
   need(new Set(mods as string[]).size === (mods as string[]).length, 'duplicate JSON selection');
+  lines.push(...packLines(desired));
   lines.push(`mods=${(mods as string[]).join(',')}\n`);
   const result = new TextEncoder().encode(lines.join(''));
   need(result.length <= 2048, 'JSON capacity');
@@ -237,6 +268,15 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
     unverified: fields['unverified'] === '1',
     ...(fields['safe'] === '1' ? { safe: true } : {}),
     mods: fields['mods'] ? fields['mods'].split(',') : [],
+  };
+  const packs = Object.fromEntries(
+    Object.entries(fields)
+      .filter(([key]) => key.startsWith('packs:'))
+      .map(([key, value]) => [key.slice(6), value ? value.split(',') : []]),
+  );
+  const extra = {
+    ...(Object.keys(packs).length ? { packs } : {}),
+    ...(fields['deleted'] ? { deleted: fields['deleted'].split(',') } : {}),
   };
   let built: ObjectValue | null = null;
   if (fields['built'] && ['mods-a', 'mods-b'].includes(fields['slot'] ?? '')) {
@@ -253,7 +293,7 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
     };
   }
   const data = new TextEncoder().encode(
-    `${JSON.stringify({ schema: CONFIG_SCHEMA, schema_version: 1, desired, built })}\n`,
+    `${JSON.stringify({ schema: CONFIG_SCHEMA, schema_version: 1, desired: { ...desired, ...extra }, built })}\n`,
   );
   nativeConfigText(data);
   return data;

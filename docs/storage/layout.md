@@ -17,7 +17,7 @@ it is changed, except the boot partition (`os.ldr`) and the components an offici
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
   inbox/                    MTP drop folder for sound packs
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
-  pack-records/<id>/        its records, retained or enabled: xyf-pack.txt (version, declared digest), xyf-pack-v1.sha256
+  pack-records/<id>/        its records, retained or enabled: xyf-pack.txt (version, declared digest; since #290 source=<.tfw>, runs_on=official), xyf-pack-v1.sha256
   tmp/job-<id>/             mods.apply's output until the commit; -old: the replaced entry; swept (below)
   tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept
   tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (#178; jobs.md); swept by the next one

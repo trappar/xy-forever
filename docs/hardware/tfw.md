@@ -7,6 +7,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **Format:** AES-256-CBC, with key and stream in their original byte order.
   - Offsets: header 0x80, key index 0x84, IV 0xf0, ZIP length 0x100, encrypted
     name at 0x380 (256 B, `firmware_secure.zip`), encrypted ZIP at 0x480.
+  - Kind byte 0x44 (after the second magic at 0x40): 1 in OS firmware, 6 in
+    content packs (1.1.33/1.2.1/1.2.5, Snaps, DC). The boot plan (#290) never
+    treats a kind-1 `.tfw` in the inbox as a pack.
   - CBC continues across the name and the ZIP; padding is PKCS#7.
 - **Key indexes:**
   - 0: OTP ROM selectors 3/4 via ROM `0x04000048` / `0x11a05c9c`; verified.

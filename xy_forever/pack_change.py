@@ -14,7 +14,8 @@ INBOX = store.ROOT + '/inbox'
 RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not active
 RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.txt), outside the folder the OS reads
 PACK_RECORD = b'xyf-pack.txt'
-OP_STATUS, OP_IMPORT, OP_CANCEL, OP_ENABLE, OP_DISABLE, OP_TRACE, OP_TIMING = range(7)
+OP_STATUS, OP_IMPORT, OP_CANCEL, OP_ENABLE, OP_DISABLE, OP_TRACE, OP_TIMING, OP_DELETE = range(8)
+# #290 (protocol 1.35): enable, disable and delete save the choice; the next boot from the menu applies it
 # #279: the last import's time on B by bucket (target/usb_service_pack_import.ipp PackClock), in units of 1024 cycles
 # of the 400 MHz clock; then its counts.
 TIMING_BUCKETS = (
@@ -61,7 +62,7 @@ B_OPS = {
 }
 # A's managed blob requests (target/managed_blob_link.hpp): op 0x21 or 0x2b, argument 0x42 << 8 | the operation
 B_BLOB_OPS = {0: 'blob link', 1: 'blob seal', 2: 'blob close', 3: 'blob create', 4: 'blob put'}
-IMPORT_OPERATIONS = {'import': OP_IMPORT, 'enable': OP_ENABLE, 'disable': OP_DISABLE}
+IMPORT_OPERATIONS = {'import': OP_IMPORT, 'enable': OP_ENABLE, 'disable': OP_DISABLE, 'delete': OP_DELETE}
 
 
 def configure(sub):
@@ -70,11 +71,12 @@ def configure(sub):
     actions.add_parser('list', help='list installed pack IDs and vendor metadata')
     for action, help_text in (
         ('import', 'import an inbox .tfw and retain it'),
-        ('enable', 'activate a retained pack (not tested on this firmware)'),
-        ('disable', 'retain an imported pack without activating it'),
+        ('enable', 'turn a pack (or an inbox .tfw) on at the next boot'),
+        ('disable', 'turn a pack off at the next boot (its files stay)'),
+        ('delete', 'delete a pack (or an inbox .tfw) at the next boot'),
     ):
         parser = actions.add_parser(action, help=help_text)
-        parser.add_argument('id', help='inbox .tfw filename' if action == 'import' else 'exact pack ID')
+        parser.add_argument('id', help='inbox .tfw filename' if action == 'import' else 'exact pack ID or inbox .tfw')
         parser.add_argument('--yes', action='store_true', help='apply the change')
     for name in ('install', 'remove'):
         parser = actions.add_parser(name, help=name + ' one plain-folder pack')
@@ -342,11 +344,8 @@ def import_change(dev, action, pack_id):
     operation = IMPORT_OPERATIONS[action]
     manage_request(dev, operation, pack_id, busy_s=20.0 if operation == OP_IMPORT else 0.0)
     if operation != OP_IMPORT:
-        print(
-            'Enabled pack %s (not tested on this firmware)' % pack_id
-            if operation == OP_ENABLE
-            else 'Disabled pack ' + pack_id
-        )
+        what = {OP_ENABLE: 'turns on', OP_DISABLE: 'turns off', OP_DELETE: 'is deleted'}[operation]
+        print('Saved: pack %s %s at the next boot from the menu.' % (pack_id, what))
         return 0
     previous = None
     started = time.monotonic()

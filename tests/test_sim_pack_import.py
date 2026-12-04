@@ -106,10 +106,10 @@ class PackImport(unittest.TestCase):
             self.sim.advance(20)
         self.fail('pack import did not finish')
 
-    def test_import_retains_one_tree_then_enables_and_disables(self):
-        """Kept: #195's import end to end: one retained tree of hardlinked blobs, its records beside it, listed; then
-        enable (listed as not tested on this firmware) and disable; then packs forget deletes it and its blobs, so the
-        same pack imports again."""
+    def test_import_retains_one_tree_then_forgets_it(self):
+        """Kept: #195's import end to end: one retained tree of hardlinked blobs, its records beside it (#290: its
+        .tfw and where it runs), listed; then packs forget deletes it and its blobs, so the same pack imports again.
+        Turning it on and off is a boot's step now (test_sim_packs_at_boot)."""
         catalog = self.root / 'content/op1_factory.json'
         original = catalog.read_bytes()
         self.assertEqual(self.start()[0], ids.S_OK)
@@ -132,14 +132,8 @@ class PackImport(unittest.TestCase):
             self.assertIn(digest, session.references())
             self.assertEqual(session.collect(), 0)
         record = (self.records / 'xyf-pack.txt').read_text()
-        self.assertEqual(record, 'version=1\nsha256=' + hashlib.sha256(self.data[0x380:]).hexdigest() + '\n')
-        self.assertEqual(self.settled(packs.OP_ENABLE, 'fixture'), ids.S_OK)
-        self.assertEqual(self.listed('fixture'), [dict(untested, state='active')])
-        self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
-        self.assertFalse(self.retained.exists())
-        self.assertEqual(self.settled(packs.OP_DISABLE, 'fixture'), ids.S_OK)
-        self.assertEqual(self.listed('fixture'), [dict(untested, state='retained')])
-        self.assertFalse(self.live.exists())
+        sha = hashlib.sha256(self.data[0x380:]).hexdigest()
+        self.assertEqual(record, 'version=1\nsha256=%s\nsource=test.tfw\nruns_on=official\n' % sha)
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_STATE)
         self.assertEqual(catalog.read_bytes(), original)

@@ -21,7 +21,18 @@ enum ImportStep {
     ps_close
 };
 enum PackBlobStep { pb_try, pb_stage, pb_clear, pb_replace, pb_publish, pb_open, pb_read, pb_link };
-enum PackOp : U32 { pack_status, pack_import, pack_cancel, pack_enable, pack_disable, pack_trace, pack_timing };
+enum PackOp : U32 {
+    pack_status,
+    pack_import,
+    pack_cancel,
+    pack_enable,
+    pack_disable,
+    pack_trace,
+    pack_timing,
+    pack_delete   // #290 (1.35): enable, disable and delete are saves; the boot plan does the work
+};
+// The record: version=1, sha256= the header's ciphertext digest, then (#290) source= the .tfw it was imported from
+// and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs).
 const char* const pack_record_head = "version=1\nsha256=";
 volatile U32 pack_import_phase __attribute__((section(".data"))) = pack_idle;
 U32 pack_import_done __attribute__((section(".data"))) = 0;
@@ -114,6 +125,7 @@ struct PackImportJob {
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
     int fd;
     char staging[file_engine::max_path], target[file_engine::max_path], records[file_engine::max_path];
+    char source_name[file_client::max_name + 1];   // #290: the .tfw's name in the inbox (the record's source=)
     uint8_t pending[file_client::piece_max];
     PackImportJob()
         : work(this, pack_import_checkpoint), io{0}, step(ps_admit), member(0), last_usb(0), pending_bytes(0),
@@ -213,6 +225,7 @@ U32 pack_import_start(const char* name) {
     if (kind != 0 || !join(path, inbox_packs, "/", name)) return P::s_bad_request;
     const U32 code = j.source.begin(path);
     if (code) return code;
+    xj::copy(j.source_name, name);
     pack_import_active = 1;
     pack_import_phase = pack_opening;
     pack_import_done = pack_import_total = pack_import_error = pack_import_site = pack_import_detail = 0;
@@ -489,7 +502,7 @@ U32 pack_import_refs(PackImportJob& j) {
 
 // The records go to their own scratch folder, published beside (never in) the pack folder: the OS reads that one.
 U32 pack_import_record(PackImportJob& j) {
-    char path[file_engine::max_path], record[96];
+    char path[file_engine::max_path], record[96 + file_client::max_name + 32];
     if (j.io.mkdir(j.records)) return j.io.lost() ? P::s_link : P::s_storage;
     j.recorded = true;
     if (!join(path, j.records, "/", xyf::blob::pack_refs)) return P::s_refused;
@@ -507,7 +520,10 @@ U32 pack_import_record(PackImportJob& j) {
         record[head + 2 * i + 1] = "0123456789abcdef"[digest.bytes[i] & 15];
     }
     record[head + 64] = '\n';
-    const U32 size = head + 65;
+    U32 size = head + 65;
+    const char* const tail[3] = {"source=", j.source_name, "\nruns_on=official\n"};
+    for (const char* part : tail)
+        for (const char* c = part; *c; ++c) record[size++] = *c;
     const auto bytes = reinterpret_cast<const uint8_t*>(record);
     return file_client::write_file(path, bytes, size, xyf::crc::update(0, bytes, size), written, crc, mounted);
 }
@@ -652,12 +668,12 @@ U32 pack_import_toggle(const char* name, bool enable) {
         pack_kind(io, records, sp::record_name) != 0)
         return P::s_not_found;
     if (!join(path, records, "/", sp::record_name) || !join(to, to_root, "/", name)) return P::s_refused;
-    uint8_t record[96];
+    uint8_t record[96 + file_client::max_name + 32];
     uint32_t size = 0;
     const U32 read = file_client::read_file(path, 0, false, record, sizeof(record), size, mounted);
     if (read) return read;
     const U32 head = text_bytes(pack_record_head);
-    if (size != head + 65 || record[head + 64] != '\n') return P::s_unsupported;
+    if (size < head + 65 || record[head + 64] != '\n') return P::s_unsupported; // #290: source=, runs_on= after
     for (U32 i = 0; i < head; ++i)
         if (record[i] != uint8_t(pack_record_head[i])) return P::s_unsupported;
     for (U32 i = head; i < head + 64; ++i)
@@ -683,7 +699,7 @@ void packs_manage(uint8_t seq, const uint8_t* payload, U32 bytes) {
         while (end < bytes && payload[end]) ++end;
         const char* name = reinterpret_cast<const char*>(payload + 8);
         if (version != 1) code = P::s_unsupported;
-        else if (end + 1 == bytes && op <= pack_timing) {
+        else if (end + 1 == bytes && op <= pack_delete) {
             if ((op == pack_status || op == pack_trace || op == pack_timing) && !*name) code = P::s_ok;
             else if (op == pack_cancel && !*name) {
                 if (!pack_import_active) code = P::s_state;
@@ -692,7 +708,15 @@ void packs_manage(uint8_t seq, const uint8_t* payload, U32 bytes) {
                     code = P::s_ok;
                 }
             } else if (op == pack_import) code = pack_import_start(name);
+#if defined(XYF_CONTENT_SWITCH)
+            else if (op == pack_enable || op == pack_disable || op == pack_delete) // #290: saved, applied at boot
+                code = xy_forever::mods_io::pack_save(op == pack_enable  ? xy_forever::mods_io::pack_on :
+                                                      op == pack_disable ? xy_forever::mods_io::pack_off :
+                                                                           xy_forever::mods_io::pack_delete,
+                                                      name);
+#else
             else if (op == pack_enable || op == pack_disable) code = pack_import_toggle(name, op == pack_enable);
+#endif
         }
     }
     static_assert(4 * pack_timing_words <= sizeof(pack_import_trace), "the timing fits the reply");

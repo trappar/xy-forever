@@ -334,6 +334,7 @@ uint32_t pump(bool shown) {
             redraw = 1; // the saved marks moved (the page: "saved")
     }
     if (sv.stage == sv_idle) pick_step(false); // a flip saved once quiet (the reading below may wait for it)
+    if (sv.stage == sv_idle && pick.stage != 1) packs_pick(false); // #290: a pack change, as a flip
     // While another job owns the slot or its window closes, the reading sends nothing (a request
     // then met a stale folder handle or waited out A's bound). A's handles end with that window: the folder
     // is forgotten, not closed, and the reading starts again from the top once the job is over.
@@ -561,6 +562,7 @@ const char* converge_reason() { // at sv_boot only why_adopt's line (converge_no
 
 void converge_done() {
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
+    usb_service::plan_progress(0, 0, ""); // #290: no plan runs
 }
 
 uint32_t converge_request(uint32_t mode, const char* id) {
@@ -586,6 +588,48 @@ void converge_report(ConvergeView& v) {
 }
 
 uint32_t config_view(ConfigView& v) { return remote_view(v); }
+
+uint32_t pack_save(uint32_t what, const char* name) {
+    uint32_t n = 0;
+    while (name[n] && n != 64) ++n;
+    bool valid = n && n < 64 && name[n - 1] != '.' && name[n - 1] != ' ';
+    for (uint32_t i = 0; valid && i != n; ++i) {
+        const char c = name[i];
+        valid = c >= 0x20 && c <= 0x7e && c != '/' && c != '\\' && c != ':' && c != ',' && c != '"';
+    }
+    if (!valid || what < pack_on || what > pack_delete) return xyf::usbp::s_bad_request;
+    if (sv.stage != sv_idle) return xyf::usbp::s_busy;
+    if (rec.state != xg::present && rec.state != xg::none) {
+        if (rec.state == xg::failed) rec.state = xg::unread; // pump reads it again
+        return xyf::usbp::s_busy;
+    }
+    const char* base = config_base();
+    if (!base) return xyf::usbp::s_state;
+#if defined(XYF_TFW_CHECK)
+    char key[40];
+    pack_key(key, base);
+    uint32_t had = 0;
+    if (!xg::value(pack_view, text_length(pack_view), key, had)) { // this base's first save: its enabled packs stay on
+        if (usb_service::page_busy()) return xyf::usbp::s_busy;
+        const uint32_t code = usb_service::pack_scan(pk_actual);
+        if (code) return code;
+        for (uint32_t k = 0; k != pk_actual.count; ++k)
+            if (pk_actual.packs[k].kind == xpk::k_enabled && !pack_edit(pe_on, base, pk_actual.packs[k].id))
+                return xyf::usbp::s_too_large;
+    }
+#endif
+    if (!pack_edit(what == pack_on ? pe_on : what == pack_off ? pe_off : pe_mark, base, name))
+        return xyf::usbp::s_too_large;
+    ++ppick.flips;
+    ppick.since = units();
+    return s_ok;
+}
+
+bool pack_marked(const char* name) {
+    uint32_t n = 0;
+    const char* marks = pack_value("deleted", n);
+    return n && xpk::listed(marks, n, name);
+}
 
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason) {
     return remote_set(flags, mods, crc, reason);

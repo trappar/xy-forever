@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.34",
+    "version": "1.35",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -685,7 +685,7 @@
       "request": {"size": [4, 4], "fields": [
         {"name": "job", "type": "u32", "doc": "the job's id; 0: the running or last job"}
       ]},
-      "reply": {"size": [76, 76], "extensible": true, "on_error": "status", "fields": [
+      "reply": {"size": [76, 116], "extensible": true, "on_error": "status", "optional_fields": "all_or_none", "fields": [
         {"name": "job", "type": "u32", "doc": "its id"},
         {"name": "phase", "type": "u32", "range": [0, 10], "values": {"0": "idle", "1": "inputs", "2": "link", "3": "patch", "4": "content", "5": "write", "6": "verify", "7": "finish", "8": "done", "9": "failed", "10": "cancelled"}, "doc": "8, 9 and 10 are final"},
         {"name": "done", "type": "u32", "doc": "units of the phase done (inputs: bytes; link, patch: steps; content: packages; write, verify, finish: outputs)"},
@@ -697,10 +697,13 @@
         {"name": "longest_ms", "type": "u32", "doc": "the longest menu-loop pass the job took"},
         {"name": "peak", "type": "u32", "doc": "work-region bytes used at most"},
         {"name": "debris", "type": "u32", "range": [0, 1], "values": {"0": "nothing left behind", "1": "a failed job's files or folders may remain in its output folder"}, "doc": "after a failed or cancelled job"},
-        {"name": "detail", "type": "bytes[32]", "doc": "ASCII, NUL-padded: which file, object, edit or check; when done, the library entry id (also for a content switch)"}
+        {"name": "detail", "type": "bytes[32]", "doc": "ASCII, NUL-padded: which file, object, edit or check; when done, the library entry id (also for a content switch)"},
+        {"name": "plan_step", "type": "u32", "optional": true, "doc": "1.35: the boot plan's step now, 1-based; 0: no plan runs"},
+        {"name": "plan_steps", "type": "u32", "optional": true, "doc": "1.35: of this many"},
+        {"name": "plan_label", "type": "bytes[32]", "optional": true, "doc": "1.35: UTF-8, NUL-padded: the step's label"}
       ]},
       "errors": ["bad_request", "not_found"],
-      "doc": "A job id this boot has not started (none yet, for 0) is `not_found`."
+      "doc": "A job id this boot has not started (none yet, for 0) is `not_found`. 1.35: each step of a boot plan (#290) is a job; a pack step's phase is 4, its detail the pack."
     },
     {
       "type": "0x46", "name": "job.cancel", "symbol": "job_cancel", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
@@ -1223,9 +1226,9 @@
         "size": [9, 136],
         "fields": [
           {"name": "version", "type": "u32", "doc": "API version 1"},
-          {"name": "operation", "type": "u32", "range": [0, 6], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28)"},
+          {"name": "operation", "type": "u32", "range": [0, 7], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28), 7 delete (since 1.35). Since 1.35 enable, disable and delete only save the choice (config.json; the next boot applies it)"},
           {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 128,
-           "doc": "Inbox .tfw basename to import, pack ID to toggle, empty for status or cancel"}
+           "doc": "Inbox .tfw basename to import, pack ID (or its .tfw) to enable, disable or delete, empty for status or cancel"}
         ]
       },
       "reply": {
@@ -1243,7 +1246,7 @@
         ]
       },
       "errors": ["bad_request", "unsupported", "busy", "link", "storage", "state", "not_found", "refused"],
-      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Enable moves a retained pack into the live packs (not tested on this firmware)."
+      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark that hides the pack) and answer at once (`busy` while the saved settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained pack into the live packs at once."
     }
   ],
   "events": [
@@ -1285,7 +1288,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.34;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33343b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3078ca7df2"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.35;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3083c5ec43"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

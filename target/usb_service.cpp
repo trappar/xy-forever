@@ -97,6 +97,8 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {
 #if defined(XYF_USB_FILE_WRITE)
 #include "sound_pack_archive.hpp"
 #include "tfw_import_source.hpp"
+#include "xyf_config.hpp"             // #290: the pack records' key=value lines
+#include "xyf_pack_plan.hpp"          // #290: the boot plan's pack steps
 #if defined(XYF_SIM)
 #include <new>
 #else
@@ -132,6 +134,7 @@ bool rehearsal_active();
 #include "usb_service_mtp_session.ipp" // the MTP session (with XYF_SIM it leaves this namespace for one declaration)
 #include "usb_service_mods_apply.ipp" // MODS_APPLY
 #include "usb_service_pack_import.ipp"
+#include "usb_service_pack_plan.ipp" // #290: the boot plan's pack steps
 #include "usb_service_config.ipp" // CONFIG_GET, CONFIG_SET (#26)
 }
 namespace xy_forever { namespace usb_service { // the Mods page's hooks (usb_service.hpp)

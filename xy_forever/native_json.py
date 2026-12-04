@@ -205,10 +205,43 @@ def config_text(data):
             'JSON mod identifier',
         )
     _need(len(set(mods)) == len(mods), 'duplicate JSON selection')
+    lines.extend(_pack_lines(desired))
     lines.append('mods=%s\n' % ','.join(mods))
     result = ''.join(lines).encode('ascii')
     _need(len(result) <= 2048, 'JSON capacity')
     return result
+
+
+def _pack_names(names):
+    """#290: a list of pack names (a pack folder or the .tfw it is in): printable ASCII without / \\ : , \", at most 63
+    bytes, not ending in . or a space; no duplicates."""
+    _need(isinstance(names, list) and len(names) <= LIST_COUNT, 'JSON pack list')
+    for name in names:
+        _need(
+            isinstance(name, str)
+            and 0 < len(name) <= 63
+            and re.fullmatch(r'[\x20-\x7e]+', name)
+            and not re.search(r'[/\\:,"]', name)
+            and name[-1] not in '. ',
+            'JSON pack name',
+        )
+    _need(len(set(names)) == len(names), 'duplicate JSON pack')
+    return names
+
+
+def _pack_lines(desired):
+    """#290: desired.packs (per base: the packs turned on) and desired.deleted (delete marks) as the text view's
+    packs:<base>= and deleted= lines; none when absent or empty."""
+    lines = []
+    packs = desired.get('packs', {})
+    _need(isinstance(packs, dict), 'JSON packs object')
+    for base, names in packs.items():
+        _need(re.fullmatch(r'[a-z0-9_-]{1,31}', base), 'JSON configuration identifier')
+        lines.append('packs:%s=%s\n' % (base, ','.join(_pack_names(names))))
+    deleted = _pack_names(desired.get('deleted', []))
+    if deleted:
+        lines.append('deleted=%s\n' % ','.join(deleted))
+    return lines
 
 
 def config_document(fields):
@@ -218,6 +251,11 @@ def config_document(fields):
     if str(fields.get('safe', '0')) == '1':
         desired['safe'] = True
     desired['mods'] = fields['mods'].split(',') if fields.get('mods') else []
+    packs = {key[6:]: value.split(',') if value else [] for key, value in fields.items() if key.startswith('packs:')}
+    if packs:
+        desired['packs'] = packs
+    if fields.get('deleted'):
+        desired['deleted'] = fields['deleted'].split(',')
     built = None
     if fields.get('built') and fields.get('slot') in ('mods-a', 'mods-b'):
         parts = fields['built'].split(' ')

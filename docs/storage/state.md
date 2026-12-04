@@ -66,6 +66,10 @@ Boot without mods, Restore Open-XY and Continue converge to the saved inputs
 (`target/xyf_converge.hpp`, run by `xyf_mods_save.ipp`). The device builds into the spare slot when needed
 and switches content if it differs. After the switch it publishes the record and commits the default via
 `config_store`. Safe mode boots the base with official content and keeps the saved mods and slot.
+Before the build (#290) it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
+(`target/xyf_pack_plan.hpp`, run by `usb_service_pack_plan.ipp`): delete, free space, unlink, link, import.
+`job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
+has a `plan:` line per step.
 
 Convergence writes `converged.txt` when its fingerprint differs. A plain power-on that finds the same
 configuration bytes and default can boot immediately ([boot convergence](../architecture/boot/convergence.md)).

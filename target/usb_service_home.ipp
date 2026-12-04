@@ -216,6 +216,7 @@ uint32_t home_pump() {
     if (!boot_probe_active() && !rehearsal_active()) {
 #if defined(XYF_TFW_CHECK)
         pack_import_pump();
+        pack_job_pump(); // #290: a boot plan's pack step
 #endif
         recovery_turn();
         report_turn();

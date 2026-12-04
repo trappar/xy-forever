@@ -69,6 +69,22 @@ volatile U32 job_counter __attribute__((section(".data"))) = 0;
 volatile U32 job_kind __attribute__((section(".data"))) =
     0; // 0 mods.apply, 1 content switch, 2 config, 3 adoption, 4 MTP session
 volatile U32 job_usb __attribute__((section(".data"))) = 0; // the job was started over USB
+// #290: the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
+// plan runs) and the step's label. Every job.status reply ends with it (job_status_send).
+U32 plan_step_now __attribute__((section(".data"))) = 0;
+U32 plan_steps_now __attribute__((section(".data"))) = 0;
+char plan_label_now[32] __attribute__((section(".data"))) = {};
+// A job.status reply's 80 bytes at p (the status, 11 words, detail), then the plan's 40: sent.
+void job_status_send(uint8_t seq, uint8_t* p) {
+    P::put32(p + 80, plan_step_now);
+    P::put32(p + 84, plan_steps_now);
+    bool end = false;
+    for (U32 i = 0; i != 32; ++i) {
+        if (!plan_label_now[i] || i == 31) end = true;
+        p[88 + i] = end ? 0 : uint8_t(plan_label_now[i]);
+    }
+    send(P::t_job_status, seq, p, 120);
+}
 JobSlot& slot() { return *reinterpret_cast<JobSlot*>(XYF_JOB_REGION_BEGIN); }
 volatile U32 blob_collecting __attribute__((section(".data"))) = 0;
 volatile U32 package_active __attribute__((section(".data"))) = 0;
@@ -94,9 +110,11 @@ volatile U32 pack_import_active __attribute__((section(".data"))) = 0;
 #else
 constexpr U32 pack_import_active = 0;
 #endif
+// #290: a boot plan's pack step that writes or collects (usb_service_pack_plan.ipp): no other job starts meanwhile.
+volatile U32 pack_holding __attribute__((section(".data"))) = 0;
 bool job_running() {
     return pack_import_active || menu_pack_active || job_state == job_busy || package_active || blob_collecting ||
-           reporting;
+           reporting || pack_holding;
 }
 // The file client held by a transfer: an MTP operation in flight, or a serial read stream's open file
 // (usb_service_read_stream.ipp). job_blocks takes only MTP's: a stream request continues its own stream, and every other
