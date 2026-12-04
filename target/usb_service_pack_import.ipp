@@ -899,10 +899,13 @@ void packs_manage(uint8_t seq, const uint8_t* payload, U32 bytes) {
             } else if (op == pack_import) code = pack_import_start(name);
 #if defined(XYF_CONTENT_SWITCH)
             else if (op == pack_enable || op == pack_disable || op == pack_delete) // #290: saved, applied at boot
+            {
                 code = xy_forever::mods_io::pack_save(op == pack_enable  ? xy_forever::mods_io::pack_on :
                                                       op == pack_disable ? xy_forever::mods_io::pack_off :
                                                                            xy_forever::mods_io::pack_delete,
                                                       name);
+                if (code == P::s_ok) content_stale(); // the host's own change: read what is on the device again
+            }
 #else
             else if (op == pack_enable || op == pack_disable) code = pack_import_toggle(name, op == pack_enable);
 #endif

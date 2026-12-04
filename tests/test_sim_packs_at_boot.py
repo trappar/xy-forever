@@ -164,6 +164,26 @@ class PacksAtBoot(I.PackImport):
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)
 
+    def test_a_tfw_put_in_the_inbox_after_the_reading_counts_once_turned_on(self):
+        """A .tfw the host puts in the inbox after the menu read the packs, then turns on (packs.manage): the packs are
+        read again, so Home's Changes count it (m4 then runs the plan; it booted the default without it)."""
+
+        def changes(text):
+            log = open(self.sim.log, errors='replace').read()
+            return 'menu: changes ' + text in log
+
+        def wait(text):
+            hang_deadline = time.monotonic() + bounds.WAIT_S
+            while not changes(text):
+                self.assertLess(time.monotonic(), hang_deadline, text)
+                self.sim.advance(50)
+
+        self.assertEqual(self.settled(packs.OP_ENABLE, 'test.tfw'), ids.S_OK)
+        wait('Changes: 1: test.tfw=on')  # the inbox read, test.tfw in it
+        (self.inbox / 'late.tfw').write_bytes(self.data)
+        self.assertEqual(self.settled(packs.OP_ENABLE, 'late.tfw'), ids.S_OK)
+        wait('Changes: 2: ')
+
     def test_config_version_2_saves_the_packs_with_the_selection(self):
         """config.get and config.set version 2 (protocol 1.36): the base, the packs on for each base and the delete
         marks, saved with the selection, an empty Mods page's too (the next boot applies them, as above); a malformed
