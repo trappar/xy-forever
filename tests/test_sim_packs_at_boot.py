@@ -80,8 +80,9 @@ class PacksAtBoot(I.PackImport):
         stored = (self.root / 'xy-forever/log/menu.txt').read_text()
         return [line.split(' ', 2)[2] for line in stored.splitlines() if ' plan: ' in line]
 
+    @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):
-        """Kept: the whole life of a pack, every change a save that the next boot applies (#290's criteria)."""
+        """The whole life of a pack, every change a save that the next boot applies (#290's criteria)."""
         firmware = bytearray(self.data)
         firmware[0x44] = 1  # an official firmware's header (content packs have 6)
         (self.inbox / 'opxy_firmware_9_9_9.tfw').write_bytes(firmware)
