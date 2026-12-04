@@ -15,7 +15,12 @@
 #include <stddef.h>
 #include <type_traits>
 namespace xyf_sim {
-void* host(uint32_t address);                 // emulated memory (or a fake address); aborts if unmapped
+void* host_mapped(uint32_t address);          // emulated memory (or a fake address); aborts if unmapped
+extern uintptr_t sdram_base;                  // the address window once mapped (0 before): SDRAM without a call
+inline void* host(uint32_t address) {
+    if (sdram_base && address - 0x80000000u < 0x10000000u) return reinterpret_cast<void*>(sdram_base + address);
+    return host_mapped(address);
+}
 uint32_t device(uintptr_t pointer);           // inverse of host()
 void cycles(uint32_t& low, uint32_t& high);    // CYCLES/CYCLES2 at 400 MHz from the host clock
 uint32_t stack_pointer();                     // a fixed address in the emulated module stack

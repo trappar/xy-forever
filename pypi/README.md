@@ -45,11 +45,15 @@ numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --
 Any other firmware works the same way: `xyf dev FOLDER` (holding `os.ldr`, and optionally `content/` with files to put
 over the official content) or `xyf dev path/to/os.ldr`. The push line says `Open-XY build on 1.2.1` when the image is
 exactly Open-XY's build on the stock OS (checked against the stock os.ldr and your checkout's profile), else `custom
-image`; without content it boots with the official content. `xyf logs` copies the OP-XY's new crash logs and XY
-Forever's reports of the last boot into `./xyf-logs` and prints the text ones. `xyf menu` brings the OP-XY back to the
-XY Forever menu with no hands after `xyf dev` booted a build: on macOS it asks the running OS over USB MIDI to
-restart (the stock OS's own reboot message, nothing else), and XY Forever opens its menu instead of booting the
-build again. `xyf dev` does this by itself when the OP-XY is in its OS.
+image`; without content it boots with the official content. `xyf logs` copies the OS's logs (the stock OS writes one
+per start, `/yaffs2/logs`) and XY Forever's reports of the last boot that are new into `./xyf-logs`, then prints the
+last 40 lines of the OS's newest log (`--all`: every line) and says whether that start was your last `xyf dev` boot
+(noted on this computer). Lines read `seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other
+processor). After `xyf menu` it ends with `[close log file]` (the OS's restart; its last seconds' lines can be
+missing); a mod's lines appear there when it calls the OS's logger. Then the XY Forever menu's log (its boot decision,
+screen, jobs, restarts). `xyf menu` brings the OP-XY from its OS back to the menu with no hands: on macOS it sends the
+stock OS's own greet and reboot over USB MIDI. This works on stock 1.2.1 and Open-XY builds on it; another firmware
+(1.2.5) just restarts: power off, then on holding PLAY. `xyf dev` does this by itself when the OP-XY is in its OS.
 
 ## For AI agents
 
@@ -57,8 +61,8 @@ Run every step in a terminal and read its output; only the power cycle needs the
 
 The loop, in the Open-XY checkout with its Python 3.11+ environment active: edit the machine → `python sdk.py build
 --machine M --stock-os "STOCK" --layout LAST/layout.json --out NEW_FOLDER` (no `--layout` the first time) → `xyf dev
-NEW_FOLDER` → if it prints the power line, ask the person to do exactly that → read the result → `xyf logs` when the
-mod misbehaved or crashed. Run `xyf stock-os` once first; `STOCK` is the path it prints. Each command waits up to
+NEW_FOLDER` → if it prints the power line, ask the person to do exactly that → read the result → `xyf menu` → `xyf
+logs` to read what the OS logged during that run. Run `xyf stock-os` once first; `STOCK` is the path it prints. Each command waits up to
 `--wait` (600 s) for the menu: leave it at that, the power cycle takes the person a while.
 
 What each line means:
@@ -66,7 +70,7 @@ What each line means:
 | Line | Meaning |
 |---|---|
 | `Power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
-| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: it was not booted by `xyf dev`, or it hangs), ask for the power cycle. |
+| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: not 1.2.1 or Open-XY, or it hangs), ask for the power cycle. |
 | `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
 | `[push] 41.20 s: xyf-dev: Open-XY build on 1.2.1, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (or `custom image`; `the official content` when it has none). |
 | `[content] 43.10 s: recorded the official 1.2.1 content (once)` | Only the first time on an OP-XY that never saved mods: it read its official content (the OP-XY shows "Reading OS 1.2.1 content"). |
@@ -85,6 +89,8 @@ What to do on each failure (the line starts with `xyf dev:`, `xyf stock-os:` or 
 | `the XY Forever menu did not answer within N s (--wait)` (or `XY Forever USB service not found ...`) | The menu never answered in time: check the USB cable, ask for the power cycle holding PLAY again and run it again. |
 | `[push] ...: failed: ...` | The OP-XY refused a step of the copy (the reason follows). Run it again; if it repeats, report it. |
 | `[boot] ...: refused: ...` or `the OP-XY stayed in its menu: ...` | The build did not start; the reason follows (a content file that would replace an official one, say). Run `xyf logs`. |
+| `No OS log since the xyf dev boot of ...` | That build never got as far as the OS's log (it opens once storage mounts): it crashed or hung early. |
+| `..., the OS's newest log (a later start than the xyf dev boot ...)` | The OP-XY started again after your dev boot (a plain power-on, say); the dev boot's own log is named and copied. |
 | `connection lost (...)` | Run the same command again. |
 | `stopped` (exit 130) | Ctrl-C. |
 

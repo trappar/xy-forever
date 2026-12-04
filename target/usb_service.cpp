@@ -65,6 +65,23 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {
     return xyf::usbp::get32(sector) >= 2 && xyf::usbp::get32(sector + 4) == size &&
            xyf::usbp::get32(sector + 8) == crc && sector[12] != 0 && sector[13] <= 1;
 }
+
+uint32_t writer_sectors(const char* line) {
+    static const char key[] = "write sectors: ";
+    for (; line && *line; ++line) {
+        uint32_t k = 0;
+        while (key[k] && line[k] == key[k]) ++k;
+        if (key[k]) continue;
+        const char* p = line + k;
+        if (*p < '0' || *p > '9') return 0;
+        while (*p >= '0' && *p <= '9') ++p;
+        if (*p++ != '-' || *p < '0' || *p > '9') return 0;
+        uint32_t last = 0;
+        for (; *p >= '0' && *p <= '9' && last < 0x10000000u; ++p) last = last * 10 + uint32_t(*p - '0');
+        return last;
+    }
+    return 0;
+}
 }}
 
 #if defined(__bfin__)
@@ -83,6 +100,7 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {
 #include "xyf_blob.hpp"
 #include "xyf_blob_gc.hpp"
 #include "xyf_save_log.hpp"           // #27: the save-time log
+#include "xyf_menu_log.hpp"           // #356: the menu's log
 #if defined(XYF_CONTENT_SWITCH)
 #include "xyf_job_journal.hpp"
 #include "xyf_content_job.hpp"
@@ -96,6 +114,8 @@ bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {
 #if defined(XYF_USB_FILE_WRITE)
 #include "sound_pack_archive.hpp"
 #include "tfw_import_source.hpp"
+#include "xyf_config.hpp"             // #290: the pack records' key=value lines
+#include "xyf_pack_plan.hpp"          // #290: the boot plan's pack steps
 #if defined(XYF_SIM)
 #include <new>
 #else
@@ -116,6 +136,7 @@ bool rehearsal_active();
 #include "usb_service_transport.ipp"        // stock wrappers, transport, PUT state, install log, HELLO, STATUS
 #include "usb_service_stage2.ipp"           // the stage 2 loader
 #include "usb_service_identity.ipp"         // hello version= and image=, the menu's labels
+#include "usb_service_menu_log.ipp"         // #356: the menu log's RAM and lines
 #include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, the MTP self-test, PUT, SET_DEFAULT, LIBRARY_BOOT
 #if defined(XYF_USB_FILE_WRITE)
 #include "usb_service_file_write.ipp" // FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/LIST/WRITE
@@ -130,6 +151,7 @@ bool rehearsal_active();
 #include "usb_service_mtp_session.ipp" // the MTP session (with XYF_SIM it leaves this namespace for one declaration)
 #include "usb_service_mods_apply.ipp" // MODS_APPLY
 #include "usb_service_pack_import.ipp"
+#include "usb_service_pack_plan.ipp" // #290: the boot plan's pack steps
 #include "usb_service_config.ipp" // CONFIG_GET, CONFIG_SET (#26)
 }
 namespace xy_forever { namespace usb_service { // the Mods page's hooks (usb_service.hpp)
@@ -157,6 +179,7 @@ bool boot_probe_active() { return false; }
 }
 
 namespace xy_forever { namespace usb_service {
+#include "usb_service_menu_log_io.ipp"      // #356: the menu log's file, diag.menu_log, its job lines
 #include "usb_service_entry.ipp"            // the public entry points
 #include "usb_service_composite.ipp"        // serial + MTP as one composite device
 #include "usb_service_crash_trigger.ipp"    // diag.crash (test build xyf-crash-trigger only, #102)

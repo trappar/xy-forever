@@ -18,7 +18,9 @@ import type { Channel, ReleasePin } from '../install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, configText, contentText, modeText } from '../model.ts';
 import { navigatePath } from '../routing.ts';
 import { UNINSTALL_PROTOCOL, confirmStockBoot, uninstallAvailable, uninstallXyf } from '../uninstall.ts';
-import { updateAvailable, updateXyf } from '../update.ts';
+import { UPDATE_STEPS, updateAvailable, updateXyf } from '../update.ts';
+import type { UpdateStep } from '../update.ts';
+import { Bar, Tick, Ticks, useNow } from '@/components/checklist.tsx';
 
 async function loadDevice() {
   const c = device();
@@ -131,20 +133,29 @@ function UpdateCard({ info }: { info: DeviceInfo }) {
       : `The update to ${releaseName(pending)} (image ${pending.image}) did not finish: your OP-XY runs image ${info.image ?? 'unknown'}.`;
   });
   const target = channel === 'canary' && canary ? canary : stable;
+  const [step, setStep] = useState<UpdateStep | null>(null);
+  const [lastSign, setLastSign] = useState(0); // the OP–XY's last sign of life while it works (#283)
   const update = useAction('update_xy_forever', async (release: ReleasePin) => {
     stored(() => sessionStorage, PENDING, JSON.stringify(release)); // kept fixed through a reload
+    setProgress('');
     try {
-      bugReport.updateStatus(await updateXyf(device(), release, stable, setProgress));
+      bugReport.updateStatus(
+        await updateXyf(device(), release, stable, setStep, undefined, { alive: () => setLastSign(Date.now()) }),
+      );
     } catch (error) {
       setProgress('');
       throw error;
     } finally {
       stored(() => sessionStorage, PENDING, null);
     }
+    setStep({ step: UPDATE_STEPS.length, fraction: null, detail: '' });
     // the restarted OP-XY's own answers: what the card offers next comes from its image, never from this action
     await queryClient.invalidateQueries({ queryKey: ['device'] });
     setProgress(`${releaseName(release)} is running in the menu.`);
   });
+  // silence counts while the OP–XY itself works: sending and writing (the restart has its own words)
+  const working = update.isPending && step !== null && (step.step === 1 || step.step === 2);
+  const now = useNow(500, working);
   useEffect(() => {
     if (!update.isPending) stored(() => sessionStorage, PENDING, null); // confirmed above
   }, [update.isPending]);
@@ -157,6 +168,7 @@ function UpdateCard({ info }: { info: DeviceInfo }) {
     stored(() => localStorage, CHANNEL, next);
     update.reset(); // a new choice: the last update's outcome and progress no longer apply
     setProgress('');
+    setStep(null);
   };
   return (
     <Card>
@@ -180,6 +192,30 @@ function UpdateCard({ info }: { info: DeviceInfo }) {
           </Button>
         </div>
       )}
+      {step && (update.isPending || update.isError || step.step === UPDATE_STEPS.length) && (
+        <div data-testid="update-steps" className="flex flex-col gap-2">
+          <Ticks>
+            {UPDATE_STEPS.map((label, i) => (
+              <Tick key={label} ok={i < step.step}>
+                {label}
+              </Tick>
+            ))}
+          </Ticks>
+          {update.isPending && step.step < UPDATE_STEPS.length && (
+            <Bar
+              label={UPDATE_STEPS[step.step]!}
+              fraction={step.fraction}
+              detail={step.detail || undefined}
+              silentMs={working ? now - lastSign : 0}
+            />
+          )}
+          {update.isPending && step.waiting && (
+            <p data-testid="update-waiting" className="font-medium">
+              {step.waiting}
+            </p>
+          )}
+        </div>
+      )}
       <p role="status" data-testid="update-status">
         {progress}
       </p>
@@ -188,7 +224,7 @@ function UpdateCard({ info }: { info: DeviceInfo }) {
 }
 
 function UninstallCard({ info }: { info: DeviceInfo }) {
-  const [progress, setProgress] = useState('');
+  const [progress, setProgress] = useState<{ label: string; fraction: number | null } | null>(null);
   const uninstall = useAction('uninstall_xy_forever', async () => {
     if (
       !(await confirmAction(
@@ -203,7 +239,7 @@ function UninstallCard({ info }: { info: DeviceInfo }) {
     let stockRestored: boolean;
     try {
       const client = device();
-      const { serial, completed } = await uninstallXyf(client, setProgress);
+      const { serial, completed } = await uninstallXyf(client, (label, fraction) => setProgress({ label, fraction }));
       stockRestored = await confirmStockBoot(serial, () =>
         confirmAction(
           'Has your OP-XY returned to stock OS 1.2.1?',
@@ -216,7 +252,7 @@ function UninstallCard({ info }: { info: DeviceInfo }) {
       await client.close();
     } finally {
       useConnection.setState({ uninstalling: false });
-      setProgress('');
+      setProgress(null);
     }
     useConnection.setState({ client: null, installed: false, stockRestored });
     navigatePath('/install', { replace: true });
@@ -231,9 +267,11 @@ function UninstallCard({ info }: { info: DeviceInfo }) {
               Uninstall XY Forever
             </Button>
           </div>
-          <p role="status" data-testid="uninstall-progress">
-            {progress}
-          </p>
+          {progress && (
+            <div data-testid="uninstall-progress">
+              <Bar label={progress.label} fraction={progress.fraction} />
+            </div>
+          )}
         </>
       ) : (
         <p>

@@ -31,7 +31,7 @@ uint32_t mods_start(const uint8_t* payload, uint32_t length, uint32_t& job, uint
     job = 0;
     missing = 0;
     if (job_blocks(P::t_mods_apply)) return P::s_busy;                  // as mods.apply (a job, the close)
-    const U32 code = mods_begin(payload, length, id, why, taken);
+    const U32 code = mods_begin(payload, length, id, why, taken, true); // #291: resumable
     job = id;
     missing = taken ? mods_ids_taken : why;                 // the page says why
     return code;
@@ -71,21 +71,24 @@ void job_view(JobView& v) {                                             // as jo
     mj::Progress g;
     mj::progress(s.job, g);
     const bool committing = job_state == job_busy && s.stage >= js_away && s.stage != js_wipe;
+    const bool caching = committing && s.stage >= js_cache; // as job.status counts it: the cached outputs
     v.state = job_state;
     v.id = s.id;
     v.phase = s.commit_error ? U32(mj::Phase::failed) : committing ? U32(mj::Phase::finish) : U32(g.phase);
-    v.done = committing ? s.stage - js_away + 1 : g.done;
-    v.total = committing ? 3u : g.total;
+    v.done = caching ? s.cache_index : committing ? s.stage - js_away + 1 : g.done;
+    v.total = caching ? s.job.builder.listed_count : committing ? 3u : g.total;
     v.error = s.commit_error ? s.commit_error : s.link && g.phase == mj::Phase::failed ? job_link_error : U32(g.error);
     v.status = s.commit_error ? s.commit_code : g.status;
     v.debris = s.debris;
     v.commit = committing ? 1u : 0u;
 }
-uint32_t job_stop() {                                                   // as job.cancel (not in the commit)
+uint32_t job_stop() {                                                   // #291: a pause (not in the commit)
     if (job_state != job_busy || job_kind) return P::s_not_found;              // a content switch is not a mod job
-    if (slot().stage >= js_away) return P::s_state;
-    mj::cancel(slot().job);
-    job_finish(slot());
+    JobSlot& s = slot();
+    if (s.stage >= js_away) return P::s_state;
+    mj::pause(s.job);
+    s.paused = 1;
+    job_finish(s);
     return P::s_ok;
 }
 #if defined(XYF_CONTENT_SWITCH)
@@ -107,6 +110,16 @@ uint32_t content_switch_once(const char* id) {
     return code;
 }
 uint32_t adopt_start(const char* id, uint32_t mode) { return adopt_begin(id, mode); }
+// #291: STOP while the base's content set is read (adopt_content, nothing written yet): it ends now (error 19, as a
+// cancelled build's; the next start reads it again: one pass hashes the whole content, so it has nothing to resume).
+// Past the reading (its writes, a few requests) it goes on to its end: s_state.
+uint32_t adopt_stop() {
+    AdoptSlot& a = aslot();
+    if (job_state != job_busy || job_kind != 3 || a.copy != adopt_content) return P::s_not_found;
+    if (a.step < cs_entry || a.step >= cs_window) return P::s_state;
+    adopt_fail(a, U32(mj::Error::cancelled), P::s_cancelled);
+    return P::s_ok;
+}
 void adopt_tidied(uint32_t& files, uint32_t& catalog) {
     files = aslot().removed;
     catalog = aslot().restored;
@@ -170,7 +183,65 @@ uint32_t config_store(const char* text, uint32_t length, const char* default_id)
 uint32_t mark_store(const char* text, uint32_t length) {
     return config_begin(text, length, "", xyf::converge::mark_path, xyf::converge::mark_old, xyf::converge::mark_part);
 }
+uint32_t applied_store(const char* text, uint32_t length) {
+    return config_begin(text, length, "", xyf::converge::applied_path, xyf::converge::applied_old,
+                        xyf::converge::applied_part);
+}
+bool plan_running() {
+    namespace cv = xyf::converge;
+    uint8_t text[sizeof(cv::plan_running_text)];
+    uint32_t got = 0;
+    U32 code = file_client::read_file(cv::mark_path, 0, false, text, sizeof(text), got, mounted);
+    if (code == P::s_not_found) code = file_client::read_file(cv::mark_old, 0, false, text, sizeof(text), got, mounted);
+    return code == P::s_ok && cv::plan_running(text, got);
+}
 const char* job_target() { return slot().target; }
+void plan_progress(uint32_t step, uint32_t steps, const char* label) {
+    plan_step_now = step;
+    plan_steps_now = steps;
+    U32 i = 0;
+    for (; label && label[i] && i + 1 < sizeof(plan_label_now); ++i) plan_label_now[i] = label[i];
+    for (; i != sizeof(plan_label_now); ++i) plan_label_now[i] = 0;
+}
+#if defined(XYF_TFW_CHECK)
+uint32_t pack_scan(xyf::packs::Actual& a) { return ::pack_scan(a); }
+uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
+void pack_job_view(PackJobView& v) {
+    const PackJob& j = pack_job;
+    v.state = j.stage == pj_idle ? 0u : j.stage == pj_ended ? 2u : 1u;
+    v.id = j.id;
+    v.error = j.error;
+    v.status = j.code;
+    v.done = j.stage == pj_import ? pack_import_done : 0u;
+    v.total = j.stage == pj_import ? pack_import_total : 0u;
+    v.folder = j.folder;
+}
+uint32_t pack_job_stop() {
+    PackJob& j = pack_job;
+    if (j.stage == pj_import) { // a pause: what is extracted stays for the resume (usb_service_pack_import.ipp)
+        if (pack_import_active) {
+            import_job().pause = true;
+            import_job().cancelled = true;
+        }
+        return P::s_ok;
+    }
+    if (j.stage == pj_tree) { // the folders are in tmp/ already: the startup sweep goes on with them
+        settle_begin();
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
+    if (j.stage == pj_collect) { // collected again whenever it is due
+        GarbageIo io;
+        io.link = 0;
+        xyf::blob::Collect& g = slot().garbage;
+        xyf::blob::collect_close(g, io);
+        settle_begin();
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
+    return pack_job_running() ? P::s_state : P::s_not_found; // one request each: it ends at its next pass
+}
+#endif
 const char* content_line() {
     ContentSlot& c = cslot();
     static U32 offer_shown __attribute__((section(".data"))) = 0;
@@ -178,7 +249,7 @@ const char* content_line() {
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {
         const char* message = recovery_offer == 3 ? "Content journal: newer version; kept unchanged." :
                               recovery_offer == 2 ? "Content journal invalid; kept unchanged." :
-                                                    "Source missing. PLAY on the first row undoes: ";
+                                                    "Source missing. m4 undoes: ";
         content_text(c, message, recovery_offer == 1 ? recovery_record.previous : "");
         offer_shown = recovery_offer;
         return c.line;

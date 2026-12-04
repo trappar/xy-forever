@@ -94,5 +94,5 @@ The workflow downloads the pinned release asset with GitHub's built-in token, ve
 adds the newest eligible canary, builds and smoke-tests the site with Wrangler, and uploads the checked output to the `xy-forever`
 project's production branch.
 
-Open the production HTTPS site, reload an install stage and compare the SHA-256 of
+Open the production HTTPS site, reload the Install page and compare the SHA-256 of
 `/release/os.ldr` with the release pin.

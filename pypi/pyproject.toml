@@ -55,6 +55,7 @@ modules = [
     "host_trust",
     "host_write",
     "ldr",
+    "menu_log",
     "midi_menu",
     "moddev",
     "modconfig",

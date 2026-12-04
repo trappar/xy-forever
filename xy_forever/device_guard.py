@@ -40,6 +40,7 @@ def device_guard(spec, kind, payload, test_area):
     if name in (
         'hello',
         'diag.status',
+        'diag.menu_log',  # 1.34: reads RAM only
         'file.read',
         'file.hash',
         'file.read_stream',

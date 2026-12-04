@@ -6,7 +6,6 @@ images (skipped without them). No device access."""
 
 import hashlib
 import os
-import shutil
 import struct
 import tempfile
 import unittest
@@ -72,7 +71,7 @@ class FastSerialTest(unittest.TestCase):
     def start(self, stock_serial=False):
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        shutil.copytree(self.seeded, self.dir / 'yaffs2')
+        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
         machine = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         )

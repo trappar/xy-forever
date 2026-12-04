@@ -1,38 +1,47 @@
 # The Install page
 
-The web app's **Install** page (#178, `src/pages/install.tsx`, `src/install/`), in full; the summary is in
+The web app's **Install** page (#178, #283, `src/pages/install.tsx`, `src/install/`), in full; the summary is in
 [the web app's README](../README.md#pages).
 
-It installs XY Forever on a stock OP-XY, no other apps. Its flow, wording, MTP FAQ and "start fresh
-with OS 1.2.1" path are Open-XY's builder flow (`src/install/flow.ts`, `content.ts`), and its te-boot (Web MIDI) and dev-menu MTP
-(WebUSB) code is Open-XY's `ferret.mjs` and `mtp.mjs` (`src/vendor/open-xy/`, MIT, notices kept; the Ferret copy has
-no disable command). The page reads te-boot's identity and refuses a 1.2.5 bootloader or unknown firmware (older than
-1.2.1: the official 1.2.1 update, named exactly), switches the dev menu on (never off), then copies our `os.ldr`:
-over WebUSB on a Mac (after checking that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there, by its stock 1.2.1 size, and
-the free storage; read back), or downloaded and dragged into Explorer on Windows (after the owner finds that stock
-file in Explorer, about 2,318 KB). Track 5 and a power-on are the
-owner's. The page never reads or moves the stock OS: at its first start XY Forever adopts that file on the device
-(hashed there, copied into library entry `opxy-121`, made the default, then booted; `docs/storage/jobs.md`). Right
-after, on an OP-XY that had Open-XY, it removes Open-XY's files from the OS content and puts back the official
-`op1_factory.json` (#334, `docs/storage/content-set.md`); the page never touches the content itself (no rename over
-MTP, no file access on Windows). The page reads where that setup stands over Web Serial (`src/install/finish.ts`:
-`job.status`, the entry, the default, `xy-forever/cleanup.txt`): while it runs it shows it, a refusal shows the
-device's own words (removing the entry is advised only when the device says it is incomplete), and once the entry is
-there and the default names a library entry (it, or one with mods) the page hands the connection to the app and opens
-Manage's **Mods** with a dismissible "XY Forever is installed" notice, which adds what was removed ("Removed 82 files
-from Open-XY, put back OS 1.2.1's op1_factory.json.") (found at the first stage, XY Forever was already there:
-Manage's Device page, no notice). The last step tells
-the owner once that holding PLAY at power-on opens the XY Forever menu (the plain first start boots OS 1.2.1, so the
-page meets XY Forever there). The pure checks: `src/install/checks.ts`. The choices a stage needs (the computer, the
-file sent, a refusal) are kept in `sessionStorage` for a reload (going Back to the copy step sends the file again);
-a reload at a te-boot stage asks te-boot again. At every stage (on load, on each stage change, when a serial port
-appears, and every few seconds at the last stage) the page looks for an OP-XY running XY Forever on ports Chrome
-already granted, never opening the chooser unasked, and jumps ahead when it answers; **Find my OP-XY** (a click,
-which may open the chooser) does the same. It never looks while a te-boot check over Web MIDI or the MTP copy is
-under way, only once that ends (te-boot is MIDI only; the serial "OP_XY Boot" is XY Forever's own fallback service).
-Either way it follows the setup as above.
+It installs XY Forever on a stock OP-XY, no other apps, as one live checklist (`src/install/checklist.ts`): three
+steps, each ticked when the page sees it happen, with a "Taking a while?" help that opens by itself after 20 s on the
+same step (`src/components/checklist.tsx`). Its wording, MTP FAQ and "start fresh with OS 1.2.1" path come from
+Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) code is Open-XY's `ferret.mjs` and
+`mtp.mjs` (`src/vendor/open-xy/`, MIT, notices kept; the Ferret copy has no disable command).
 
-When the site has a canary ([release](release.md#canary)), the first stage offers Stable (the default) or Canary,
-and both stages before a copy show the chosen release's version and image (a canary's date and commit too). The
-choice, its pin, is kept with the others and stays fixed for the rest of the install: a reload or a newer deployment
-never swaps the image, and bytes that differ from the kept pin are refused.
+1. **Open file transfer, then send (or copy).** The dev menu is assumed on: hold COM at power-on, then 3 (dev menu)
+   and 2 (Mac) or 3 (Windows); the computer comes from the browser. On a Mac, **Send XY Forever** checks over WebUSB
+   that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock 1.2.1 size) and the free storage,
+   copies our `os.ldr` to the top folder and reads it back: "Copied and read back" ticks. Field Kit, OpenMTP or
+   Android File Transfer holding USB shows as an error there, nothing copied. On Windows the owner checks that stock
+   file in Explorer (about 2,318 KB; "missing or another size" stops with the official 1.2.1 download), downloads
+   `os.ldr`, drags it in and says so. Web MIDI is used only behind **I don't see "3. dev menu"**: te-boot's identity
+   is read (a 1.2.5 bootloader or unknown firmware is refused; older than 1.2.1: the official 1.2.1 update, named
+   exactly), the dev menu switched on (never off), and the 8·8 redraw explained.
+2. **Write, then restart.** 2 leaves file transfer (a Mac ticks it from WebUSB's disconnect event), 5 writes, then
+   a power cycle. "Written and started" ticks when XY Forever answers. With a port this browser was granted before
+   (remembered in `localStorage`, since Chrome lists the port only while it is there), the page connects by itself;
+   otherwise **Connect to your OP-XY** opens the chooser. A write that did not happen cannot be seen (the usual OS
+   has no serial port): the step's help says how to tell, and a Connect that finds no XY Forever after the copy says
+   so.
+3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there (#289): it adopts that
+   stock file (hashed, copied into library entry `opxy-121`, made the default; `docs/storage/jobs.md`), reads the
+   add-ons, saves the base, then asks what power-on does. The page follows it over `job.status` (`plan_step` of
+   `plan_steps`, its label, the copy's bytes), shows the question as the owner's turn, and once the setup ended and
+   the entry and the default are there, hands the connection to the app: Manage's **Mods**, with a dismissible "XY
+   Forever is installed" notice, while the OP-XY stays in its menu (no second power cycle). On an OP-XY that had
+   Open-XY, the device also removes Open-XY's files from the OS content (#334, `docs/storage/content-set.md`), and
+   the notice adds what was removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
+   Forever that never starts the setup is named.
+
+The page never reads or moves the stock OS, and never touches the content itself. It looks for XY Forever on ports
+Chrome already granted (on load, when a port appears, and every few seconds after the copy), never opening the
+chooser unasked, and never while a te-boot check or the MTP copy runs; found before any copy, it switches to Manage's
+Device page (no notice). What the page knows (the copy done, the download, the chosen release) is kept in
+`sessionStorage` for a reload. The pure checks: `src/install/checks.ts`. The earlier per-stage links
+(`/install/<stage>/`) lead to the one page.
+
+When the site has a canary ([release](release.md#canary)), the page offers Stable (the default) or Canary before the
+copy, and shows the chosen release's version and image (a canary's date and commit too). The choice, its pin, is
+kept with the rest and stays fixed for the rest of the install: a reload or a newer deployment never swaps the image,
+and bytes that differ from the kept pin are refused.

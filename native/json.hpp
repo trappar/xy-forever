@@ -51,6 +51,10 @@ struct Config {
     bool expanded, unverified, safe;
     const char* mods;                  // comma-separated folder names
     const ConfigBuild* built;          // null before the first build
+    // #290: the packs turned on per base, as the text view's lines (packs:<base>=a,b, one per base; other lines are
+    // skipped), and the delete marks ("a,b"; a line end ends it). 0 or "": none.
+    const char* packs;
+    const char* deleted;
 };
 Status config_document(const Config& config, char* out, uint32_t capacity, uint32_t& bytes);
 const char* message(Status status);

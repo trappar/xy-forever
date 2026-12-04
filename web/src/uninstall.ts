@@ -1,7 +1,7 @@
 import { TYPE, isXyfError, jobStatus } from 'xy-forever-client';
 import type { Client, DeviceInfo } from 'xy-forever-client';
 
-export const UNINSTALL_PROTOCOL = '1.34';
+export const UNINSTALL_PROTOCOL = '1.38';
 
 export function uninstallAvailable(info: DeviceInfo): boolean {
   return (
@@ -29,13 +29,14 @@ export async function stockVisible(serial: string, usb: Usb | undefined): Promis
   return devices.some((d) => d.vendorId === 0x2367 && d.productId === 0x8021 && d.serialNumber === serial);
 }
 
-/** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress. */
+/** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress: step gets what the
+ * OP-XY does now and how far (#369's bar: null, no measure). */
 export async function uninstallXyf(
   client: Client,
-  step: (message: string) => void,
+  step: (label: string, fraction: number | null) => void,
 ): Promise<{ serial: string; completed: boolean }> {
   if (!uninstallAvailable(client.info)) throw new Error('Update XY Forever to use on-device uninstall.');
-  step('Starting uninstall on your OP-XY…');
+  step('Starting uninstall on your OP-XY…', null);
   const { job, serial } = await client.call('boot.uninstall_start', { confirm: 1 }).catch((error: unknown) => {
     if (isXyfError(error, 'disconnected', 'timeout'))
       throw new Error(
@@ -53,17 +54,16 @@ export async function uninstallXyf(
       throw error;
     });
     if (!status) {
-      step('The OP-XY is handling the uninstall. Follow its screen while the browser waits for stock OS.');
+      step('The OP-XY is handling the uninstall. Follow its screen while the browser waits for stock OS.', null);
       return { serial: unit, completed: false };
     }
     if (status.job !== job) throw new Error('The OP-XY returned progress for another job.');
     if (status.phase === 'done') break;
     if (status.final) throw new Error(`Uninstall ${status.phase}: ${status.detail || status.error}.`);
-    const progress = status.total ? ` (${Math.floor((100 * status.done) / status.total)}%)` : '';
-    step((status.detail || 'Restoring stock OS 1.2.1') + progress);
+    step(status.detail || 'Restoring stock OS 1.2.1', status.total ? status.done / status.total : null);
     await client.pause(400);
   }
-  step('Waiting for your OP-XY to start stock OS 1.2.1…');
+  step('Waiting for your OP-XY to start stock OS 1.2.1…', null);
   return { serial: unit, completed: true };
 }
 

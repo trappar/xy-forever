@@ -11,7 +11,7 @@ import time
 
 from xy_forever import usb_proto_ids as ids
 
-ASK = 'Allow on your OP-XY: it asks "Allow this computer to control your OP-XY?" (PLAY allows)'
+ASK = 'Allow on your OP-XY: it asks "Allow this computer to control your OP-XY?" (m4 allows)'
 NOT_ALLOWED = (
     "not allowed: Don't allow was chosen on the OP-XY; unplug the USB cable and plug it in again to be asked again"
 )

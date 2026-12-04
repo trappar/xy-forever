@@ -118,8 +118,16 @@ RequestLog request_log __attribute__((section(".data"))) = {};
 const U32 no_entry = 0xffffffffu;
 volatile U32 log_sent __attribute__((section(".data"))) = no_entry;
 volatile U32 log_left_out __attribute__((section(".data"))) = no_entry;
+volatile U32 a_rpc __attribute__((section(".data"))) = 0;  // #281: A takes B's file requests (rpc_entered)
+const U32 op_command = 0x18;                                  // the partition select that carries a command item
 // The session with its slot free and a zeroed request object, or why not (logged: op, never sent).
 U32* claim(Stock121PeerSession*& session, Reply& why, U32 op) {
+    if (op != op_command && !a_rpc && serving() != xyf::usbp::s_ok) { // #281: A back in its file requests first
+        why = outcome(xyf_boot::link_lost() ? lost : link);
+        log_end(log_add(op, 0), why.outcome, -1, 0, log_unsent);
+        session = 0;
+        return 0;
+    }
     session = xyf_boot::link_claim();                   // an outstanding request first (bounded: answer_ms)
     if (session && !session->filing()) {
         uint32_t value, error;
@@ -508,17 +516,20 @@ Reply serving_start(uint32_t& expected_ack) {
                       (++command_sequence << 3 & 0xf8u);
     expected_ack = peer_services::command_ack(value);
     Stock121PeerSession* session = 0;
-    const Reply s = partition_out(session, 0x18, value, 0, 0);
+    const Reply s = partition_out(session, op_command, value, 0, 0);
     return leave(session, s, request_ms);
 }
 uint32_t serving() {
     // The low three bits stay 0 (A's bootloader's select takes the argument & 7: the user area).
     const U32 value = U32(Stock121PeerSession::command_tag) << 16 | (storage_server::command_item & 0xffu) << 8 |
                       (++command_sequence << 3 & 0xf8u);
-    const Reply r = partition(0x18, value, 0, 0);                        // a command item, bounded
+    const Reply r = partition(op_command, value, 0, 0);                  // a command item, bounded
+    a_rpc = !r.outcome && U32(r.value) == peer_services::command_ack(value);
     if (r.outcome) return status(r.outcome);
-    return U32(r.value) == peer_services::command_ack(value) ? xyf::usbp::s_ok : xyf::usbp::s_link;
+    return a_rpc ? xyf::usbp::s_ok : xyf::usbp::s_link;
 }
+void rpc_entered() { a_rpc = 1; }
+void rpc_left() { a_rpc = 0; }
 
 // B's op-8 state before a request: a request past its bound (stale) is closed first (op 9: A closes
 // B's files and folders), then op 8 (A's read-only mount) when not mounted.

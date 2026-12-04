@@ -5,7 +5,7 @@
 // type 0x45, which the stock poll receives into its receive queue and then drops. Every frame stays in its
 // slot, so after each stock poll this reads the slots written since the last pass (plain memory reads; no
 // stock call, nothing sent, nothing written to the queue) and turns the knobs' counts into list moves: one
-// row per counts_per_row counts of all four knobs together, clockwise = down (as +). Measured (2026-11-14):
+// row per counts_per_row counts of each knob, clockwise = down (as +). Measured (2026-11-14):
 // idle indexes 25/25; slot = 41 <seq> 45 03 {id, int16 big-endian} (id 1..4 = knob 1..4, +1 clockwise).
 // Anything that does not look like that is dropped and counted (result); nothing turns the reader off but
 // the stock identity: start(false) keeps it off. Whether the indexes count on or wrap at 128 is unknown:
@@ -65,8 +65,8 @@ void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms);
 // The menu opened. identity_ok: the stock identity the key path checked (key_ui's CRC spans) matched.
 void start(bool identity_ok);
 // One menu-loop pass, after the stock poll. selection: the page on screen moves a selection with - / +
-// (not a job's screen); otherwise the counts are dropped. Returns the rows to
-// move, -max_moves..max_moves (positive: down, as +).
-int32_t pass(uint32_t now_ms, bool selection);
+// (not a job's screen); otherwise the counts are dropped. moves[k]: the rows knob k + 1 moves (#187: each knob counts
+// on its own), -max_moves..max_moves (positive: down, as +). Returns their sum.
+int32_t pass(uint32_t now_ms, bool selection, int32_t* moves);
 }}
 #endif

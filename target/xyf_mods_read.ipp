@@ -118,6 +118,12 @@ void step() {
             next_candidate();
             return;
         }
+        {   // #292: the base the saved selection builds on (its os.ldr SHA-256) against the generation's needs_os
+            char stamp[65];
+            const char* base = config_base();
+            if (base) entry_stamp(base, stamp);
+            m::set_base_other(p, base ? stamp : "");
+        }
         generation_path("", "", "");                 // base/info.txt's profile; its generation names the folder
         io.step = s_packages;
         io.dirty = 1;

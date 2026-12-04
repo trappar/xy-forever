@@ -8,8 +8,9 @@ std::string command(const std::string& line, bool& quit, int client) {
         quit = true;
         return "{\"ok\": true}";
     }
-    if (n >= 1 && !strcmp(verb, "power")) {
-        power_cycle(n < 2 || strcmp(name, "plain"), "control");
+    if (n >= 1 && !strcmp(verb, "power")) { // power [play|plain|fast]: fast is plain with SDRAM kept
+        const bool fast = n >= 2 && !strcmp(name, "fast");
+        power_cycle(n < 2 || (strcmp(name, "plain") && !fast), fast ? "fast, SDRAM kept" : "control", fast);
         return "{\"ok\": true}";
     }
     if (n == 2 && (!strcmp(verb, "advance") || !strcmp(verb, "jump"))) {   // advance|jump MS: sim/clock.cpp
@@ -76,6 +77,14 @@ std::string command(const std::string& line, bool& quit, int client) {
         log("control: the OS restarts both processors (SDRAM kept)");
         resetting(0);
         resetting(1);
+        return "{\"ok\": true}";
+    }
+    if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "greet")) { // #349: a host's greet (TE SysEx command 1)
+        if (procs[1].state != "os") return "{\"ok\": false, \"error\": \"not in the OS\"}";
+        const uint8_t set = 1;
+        if (pwrite(sdram_fds[1], &set, 1, greet_flag_address() - 0x80000000u) != 1)
+            return "{\"ok\": false, \"error\": \"greet: SDRAM\"}";
+        log("control: a host greets the OS (its greet flag set)");
         return "{\"ok\": true}";
     }
     if (n == 3 && !strcmp(verb, "peek") && (!strcmp(name, "a") || !strcmp(name, "b"))) { // peek a|b ADDR: 4 SDRAM words

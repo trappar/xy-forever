@@ -6,6 +6,7 @@
 #include "xyf_menu_view.hpp"   // XY Forever menu state machine + pages
 #include "xyf_boot.hpp"        // Test030: link hooks, library catalog and boot choice
 #include "ui_screens.hpp"  // XY Forever screens (own font/logo; no stock console)
+#include "ui_frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
 #include "xyf_mods_io.hpp"     // the Mods page (product build: XYF_MODS_PAGE)
 #include "xyf_mods_view.hpp"
 #include "key_repeat.hpp"        // - / + repeat while held
@@ -209,11 +210,13 @@ void dispatch(uint32_t key, uint32_t pressed) {
     if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
 #endif
 #if defined(XYF_MODS_PAGE)
+    // #187: m1 stops the progress screen, as STOP. The Mods page takes the keys as they come (knob n turns column n).
     if (xy_forever::mods_io::converging()) {         // #197: the progress screen (STOP cancels a build)
-        if (xy_forever::mods_io::progress_key(key, pressed != 0) != xyf::mods::effect_none) dirty = 1;
+        const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
+        if (xy_forever::mods_io::progress_key(stop, pressed != 0) != xyf::mods::effect_none) dirty = 1;
         return;
     }
-    if (mods_shown) {                                // the page has the keys (STOP on its list: back)
+    if (mods_shown) {                                // the page has the keys (m1 on Mods itself: back)
         const xyf::mods::Effect effect = xy_forever::mods_io::key(key, pressed != 0);
         if (effect == xyf::mods::effect_leave) mods_shown = 0;
         if (effect != xyf::mods::effect_none) dirty = 1;
@@ -225,16 +228,17 @@ void dispatch(uint32_t key, uint32_t pressed) {
     else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
 }
 
-// Knob turns (knob_input.hpp) move the selection as - / + do, not on the progress screen. On the Mods page with
-// key_turn (SHIFT + turn: its filter).
+// Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (#187: knob n turns column n on
+// the redesigned pages; the others read any knob as - / +).
 void turn_knobs(uint32_t now_ms) {
 #if defined(XYF_MODS_PAGE)
-    const bool job = xy_forever::mods_io::converging(), page = mods_shown != 0 && !job;
+    const bool job = xy_forever::mods_io::converging();
 #else
-    const bool page = false, job = false;
+    const bool job = false;
 #endif
     const uint32_t frames = xy_forever::knob_input::result.frames;
-    const int32_t rows = xy_forever::knob_input::pass(now_ms, !job);
+    int32_t moves[4];
+    xy_forever::knob_input::pass(now_ms, !job, moves);
 #if defined(XYF_SETTINGS)
     if (xy_forever::knob_input::result.frames != frames &&   // #315: a turn is activity; one that wakes moves nothing
         xyf::saver::input(saver, xyf::saver::none, true, xyf::clock::ms())) {
@@ -244,8 +248,10 @@ void turn_knobs(uint32_t now_ms) {
 #else
     (void)frames;
 #endif
-    const uint32_t step = (rows > 0 ? xyf::menu::key_plus : xyf::menu::key_minus) | (page ? xyf::menu::key_turn : 0u);
-    for (int32_t i = rows < 0 ? -rows : rows; i; --i) dispatch(step, 1);   // the Mods page knows a turn
+    for (uint32_t k = 0; k != 4; ++k) {
+        const uint32_t step = xyf::menu::turn_key(k + 1, moves[k] > 0);
+        for (int32_t i = moves[k] < 0 ? -moves[k] : moves[k]; i; --i) dispatch(step, 1);
+    }
 }
 
 // One noinline wrapper per stock entry: the address load stays next to its
@@ -341,6 +347,7 @@ extern "C" void xy_forever_key_ui() {
     if (byte(psoc_greeted)) r.stages |= stage_greeted;
     if (!byte(psoc_open)) {
         r.exit_reason = exit_link;
+        starting_why = "no key link.";
         show(2, "No key link. Booting normal OP-XY...");
     } else {
         const char* status = " ";
@@ -381,14 +388,23 @@ extern "C" void xy_forever_key_ui() {
                 }
 #endif
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
-                if (xyf::key_repeat::due(held, ms_since(r.start_cycles)) && xyf::menu::repeat_keys(app))
-                    dispatch(held.key, 1); // a held - / + repeats
+                if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
+#if defined(XYF_SETTING_OPTIONS)
+                // #187: m4 held on Content, Changes or Uninstall (#318): the band, then its delete (pack_op), undo or
+                // uninstall (as a key's)
+                {
+                    const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
+                    if (held == xyf::menu::Action::undo_change || held == xyf::menu::Action::uninstall)
+                        app_action = uint32_t(held);
+                    else if (held != xyf::menu::Action::none) dirty = 1;
+                }
+#endif
 #if defined(XYF_ONE_SESSION)
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
                 if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
                     // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
                     if (leave == 1) xy_forever::xyf_boot::choose_default();
-                    else xy_forever::xyf_boot::choose_dev(leave - 2);
+                    else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
                     r.exit_reason = exit_play;
                     break;
                 }
@@ -402,6 +418,21 @@ extern "C" void xy_forever_key_ui() {
                         dirty = 1;
                     }
                 }
+#if defined(XYF_SETTING_OPTIONS)
+                { // #187: home's storage wait moves (its bar a step about every 200 ms)
+                    using xyf::menu::Screen;
+                    const uint32_t v = app.storage;
+                    if (app.screen == Screen::main &&
+                        (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking ||
+                         v == xyf::menu::storage_repairing)) {
+                        const uint32_t step = (ms_since(r.start_cycles) * 41u) >> 13;
+                        if (step != app.wait_phase) {
+                            app.wait_phase = step;
+                            dirty = 1;
+                        }
+                    }
+                }
+#endif
 #endif
 #if defined(XYF_ONE_SESSION)
                 const bool lost = xy_forever::xyf_boot::link_lost();
@@ -418,10 +449,18 @@ extern "C" void xy_forever_key_ui() {
                     break;
                 }
 #if defined(XYF_MODS_PAGE)
-                // The Settings page reads the mod packages too (its Mod memory row needs the base's layouts)
-                const bool settings_shown = !mods_shown && app.screen == xyf::menu::Screen::settings;
-                if (settings_shown) xy_forever::mods_io::prepare();
-                if (xy_forever::mods_io::pump(mods_shown || settings_shown) &&
+                // The Settings pages read the mod packages too (Mod memory needs the base's layouts)
+                const bool settings_shown = !mods_shown && (app.screen == xyf::menu::Screen::settings ||
+                                                            app.screen == xyf::menu::Screen::section ||
+                                                            app.screen == xyf::menu::Screen::setting);
+                // #293: home and Changes read them too (the changes list's mods rows, the build refusal)
+                const bool home_shown = !mods_shown && (app.screen == xyf::menu::Screen::main
+#if defined(XYF_SETTING_OPTIONS)
+                                                        || app.screen == xyf::menu::Screen::changes
+#endif
+                                                       );
+                if (settings_shown || home_shown) xy_forever::mods_io::prepare();
+                if (xy_forever::mods_io::pump(mods_shown || settings_shown || home_shown) &&
                     (mods_shown || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
                 if (xy_forever::mods_io::menu_state(app) && !mods_shown) dirty = 1; // pending, the first row
@@ -445,7 +484,11 @@ extern "C" void xy_forever_key_ui() {
 #endif
                         const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
                         xy_forever::mods_io::converge_done();
-                        if (once != ~0u) xy_forever::xyf_boot::choose_dev(once);
+#if defined(XYF_MENU_LOG)
+                        xy_forever::usb_service::menu_log_leave("leave: the saved setup applied, booting",
+                                                                once != ~0u ? "once" : "the default");
+#endif
+                        if (once != ~0u) xy_forever::xyf_boot::choose_dev(boot_entry = once);
                         else xy_forever::xyf_boot::choose_default();
                         r.exit_reason = exit_play;
                         break;
@@ -454,6 +497,11 @@ extern "C" void xy_forever_key_ui() {
                         status = xy_forever::mods_io::converge_reason();
                         xy_forever::mods_io::converge_done();
                         dirty = 1;
+#if defined(XYF_SETTINGS)
+                        // #289: the first start's setup ends by asking what power-on does
+                        if (xy_forever::mods_io::setup_question())
+                            app.settings_note = xy_forever::usb_service::setup_ask(app);
+#endif
                     }
                 }
 #endif
@@ -492,6 +540,9 @@ extern "C" void xy_forever_key_ui() {
                     }
 #endif
                     if (action == uint32_t(Action::continue_boot)) {
+#if defined(XYF_MENU_LOG)
+                        xy_forever::usb_service::menu_log_leave("leave: boot the default (PLAY)");
+#endif
                         xy_forever::xyf_boot::choose_default();
                         r.exit_reason = exit_play;
                         break;
@@ -499,6 +550,16 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_CONTENT_SWITCH)
                     if (action == uint32_t(Action::undo)) { // the source-missing line's offer: the previous entry back
                         if (const char* line = xy_forever::usb_service::content_undo()) status = line;
+                        continue;
+                    }
+#endif
+#if defined(XYF_MODS_PAGE) && defined(XYF_SETTING_OPTIONS)
+                    if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back, its line
+                        app.changes_note = xy_forever::mods_io::undo_change(app.entry);
+#if defined(XYF_MENU_LOG)
+                        xy_forever::usb_service::menu_log_event("changes: undo:",
+                                                                app.changes_note ? app.changes_note : "-");
+#endif
                         continue;
                     }
 #endif
@@ -511,34 +572,26 @@ extern "C" void xy_forever_key_ui() {
                         continue;
                     }
 #endif
-#if defined(XYF_SETTINGS)
-                    // #21: PLAY on a setting opens its option list; the list's PLAY picks: #191, in effect at once and
-                    // saved on its own at a quiet moment (Mod memory as the Mods page, built at the next boot).
-                    if (action == uint32_t(Action::uninstall)) {
-                        app.settings_note = xy_forever::usb_service::menu_uninstall();
-                        dirty = 1;
-                        continue;
-                    }
-                    if (action == uint32_t(Action::change_setting)) {
-                        using namespace xyf::settings;
-                        if (app.entry != row_memory)
-                            app.settings_note = xy_forever::usb_service::settings_open(app, app.entry);
+#if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS)
+                    // #187: a value's knob on the Settings pages: #191, in effect at once and saved on its own at a
+                    // quiet moment (Mod memory as the Mods page, built at the next boot); the line says why not.
+                    if (action == uint32_t(Action::set_setting)) {
+                        if (app.entry != xyf::settings::row_memory)
+                            app.settings_note = xy_forever::usb_service::settings_set(app.entry, app.setting_pick);
 #if defined(XYF_MODS_PAGE)
-                        else if (app.memory == memory_standard || app.memory == memory_expanded)
-                            xyf::menu::open_options(app, memory_options, 2, app.memory - memory_standard);
-                        else app.settings_note = xy_forever::mods_io::memory_flip(); // why not (it changes nothing)
+                        else app.settings_note = xy_forever::mods_io::memory_flip(); // (or why not)
 #else
                         else app.settings_note = "Mods: not available in this build.";
 #endif
                         continue;
                     }
-                    if (action == uint32_t(Action::pick_setting)) {
-                        app.settings_note = 0;
-                        if (app.entry != xyf::settings::row_memory) xy_forever::usb_service::settings_pick(app);
-#if defined(XYF_MODS_PAGE)
-                        else if (app.option_selected != app.option_current)
-                            app.settings_note = xy_forever::mods_io::memory_flip();
-#endif
+                    if (action == uint32_t(Action::setup_done)) { // #289: the first start's answer
+                        xy_forever::usb_service::setup_answer();
+                        continue;
+                    }
+                    if (action == uint32_t(Action::uninstall)) { // #318: the Uninstall page's hold, to its end
+                        app.settings_note = xy_forever::usb_service::menu_uninstall();
+                        dirty = 1;
                         continue;
                     }
 #endif
@@ -601,6 +654,8 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_STAGE2)
         }
 #endif
+        starting_name();
+        if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";
         show(2, r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
     }
     crash_off(); // the vector the stock code left, before any hand-off
@@ -647,44 +702,25 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d) 
     show(4, "");
     return true;
 }
+bool fault_screen(const char* a, const char* b) {
+    service_title = "can't start";
+    service_foot = 0;
+    return service_screen(a, b, "", "");
+}
 // Test 058: a key event from the host (menu over USB), as if from the PSoC.
 void inject_key(uint32_t key, uint32_t pressed) {
+    if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // #187: a knob turn, one row
+        const uint32_t knob = ((key - xyf::menu::key_turn_first) >> 1) + 1;
+        if (pressed) dispatch(xyf::menu::turn_key(knob, (key & 1u) != 0), 1);
+        return;
+    }
     key_injected = 1;
     on_key(key, pressed);
     key_injected = 0;
 }
 #if defined(XYF_ONE_SESSION)
 void refresh_catalog() {
-    const uint32_t row = app.main_selected; // #197: a rescan refreshes the data, never the home row
-#if defined(XYF_SETTINGS)
-    // A rescan (a USB job's end) keeps the Settings page, its row and line, and an open option list.
-    const xyf::menu::Screen kept_screen = app.screen;
-    const bool keep = kept_screen == xyf::menu::Screen::settings || kept_screen == xyf::menu::Screen::options ||
-                      kept_screen == xyf::menu::Screen::packs;
-    const uint32_t kept_row = app.main_selected, kept_setting = app.settings_selected, kept_entry = app.entry;
-    const char* const kept_note = app.settings_note;
-    const char* const* const kept_options = app.options;
-    const uint32_t kept_count = app.option_count, kept_current = app.option_current, kept_option = app.option_selected;
-#endif
-    const uint32_t storage = app.storage; // 193: the view stays (the loop updates it)
-    xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
-    app.storage = storage;
-#if defined(XYF_SETTINGS)
-    if (keep) {
-        app.screen = kept_screen;
-        app.main_selected = kept_row;
-        app.entry = kept_entry;
-        app.settings_selected = kept_setting;
-        app.settings_note = kept_note;
-        app.options = kept_options;
-        app.option_count = kept_count;
-        app.option_current = kept_current;
-        app.option_selected = kept_option;
-        if (kept_screen == xyf::menu::Screen::packs)
-            xy_forever::usb_service::settings_open(app, xyf::settings::row_packs);
-    }
-#endif
-    app.main_selected = row; // (a job's end, also from the home menu or the Mods page)
+    xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // #197: the data, never the home row or the page shown
     app_action = 0;
     dirty = 1;
 }

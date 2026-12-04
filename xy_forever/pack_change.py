@@ -1,11 +1,12 @@
 """Publish or detach an inbox sound pack with one directory rename."""
 
+import hashlib
 import json
 import secrets
 import struct
 import time
 
-from . import depth
+from . import config_records, depth, modconfig, transport
 from . import package_store as store
 from . import usb_proto as P
 
@@ -14,7 +15,8 @@ INBOX = store.ROOT + '/inbox'
 RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not active
 RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.txt), outside the folder the OS reads
 PACK_RECORD = b'xyf-pack.txt'
-OP_STATUS, OP_IMPORT, OP_CANCEL, OP_ENABLE, OP_DISABLE, OP_TRACE, OP_TIMING = range(7)
+OP_STATUS, OP_IMPORT, OP_CANCEL, OP_ENABLE, OP_DISABLE, OP_TRACE, OP_TIMING, OP_DELETE = range(8)
+# #290 (protocol 1.35): enable, disable and delete save the choice; the next boot from the menu applies it
 # #279: the last import's time on B by bucket (target/usb_service_pack_import.ipp PackClock), in units of 1024 cycles
 # of the 400 MHz clock; then its counts.
 TIMING_BUCKETS = (
@@ -61,20 +63,22 @@ B_OPS = {
 }
 # A's managed blob requests (target/managed_blob_link.hpp): op 0x21 or 0x2b, argument 0x42 << 8 | the operation
 B_BLOB_OPS = {0: 'blob link', 1: 'blob seal', 2: 'blob close', 3: 'blob create', 4: 'blob put'}
-IMPORT_OPERATIONS = {'import': OP_IMPORT, 'enable': OP_ENABLE, 'disable': OP_DISABLE}
+IMPORT_OPERATIONS = {'import': OP_IMPORT, 'enable': OP_ENABLE, 'disable': OP_DISABLE, 'delete': OP_DELETE}
 
 
 def configure(sub):
     packs = sub.add_parser('packs', help='manage installed and inbox sound packs')
     actions = packs.add_subparsers(dest='pack_command', required=True)
     actions.add_parser('list', help='list installed pack IDs and vendor metadata')
+    actions.add_parser('saved', help='the packs saved for each base and the delete marks (applied at the next boot)')
     for action, help_text in (
         ('import', 'import an inbox .tfw and retain it'),
-        ('enable', 'activate a retained pack (not tested on this firmware)'),
-        ('disable', 'retain an imported pack without activating it'),
+        ('enable', 'turn a pack (or an inbox .tfw) on at the next boot'),
+        ('disable', 'turn a pack off at the next boot (its files stay)'),
+        ('delete', 'delete a pack (or an inbox .tfw) at the next boot'),
     ):
         parser = actions.add_parser(action, help=help_text)
-        parser.add_argument('id', help='inbox .tfw filename' if action == 'import' else 'exact pack ID')
+        parser.add_argument('id', help='inbox .tfw filename' if action == 'import' else 'exact pack ID or inbox .tfw')
         parser.add_argument('--yes', action='store_true', help='apply the change')
     for name in ('install', 'remove'):
         parser = actions.add_parser(name, help=name + ' one plain-folder pack')
@@ -86,7 +90,7 @@ def configure(sub):
 
 
 def plan(args):
-    if args.pack_command == 'list':
+    if args.pack_command in ('list', 'saved'):
         return None
     if not valid_name(args.id):
         print('refused: invalid pack folder ID')
@@ -240,6 +244,62 @@ def forget(session, pack_id):
     return session.collect()
 
 
+def saved(dev):
+    """(status, fields or None): config.get version 2 (protocol 1.36), with `on` ({base: [names turned on]}) and
+    `deleted` ([names marked]) from its `packs`, and `mods` as a list."""
+    code, body = dev.call(
+        P.ids.CONFIG_GET, struct.pack('<I', 2), timeout=P.ids.COMMANDS[P.ids.CONFIG_GET]['timeout_ms'] / 1000.0
+    )
+    _, f = P.decode_reply(P.ids.CONFIG_GET, struct.pack('<I', code) + body, version=2)
+    if code or f is None:
+        return code or P.ids.S_BAD_REQUEST, None
+    f['mods'] = f['mods'].split(',') if f['mods'] else []
+    f['on'], f['deleted'] = config_records.pack_inputs(f['packs'])
+    return code, f
+
+
+def save_request(f, on, deleted):
+    """config.set version 2 for config.get version 2's fields f (its selection, Mod memory and safe mode, its base)
+    with the pack inputs on and deleted."""
+    body = struct.pack('<II', 2, f['flags']) + b''.join(
+        text.encode('ascii') + b'\0' for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted))
+    )
+    return body + hashlib.sha256(body).digest()
+
+
+def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.READ_S):
+    """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ({base: [names]}) and
+    deleted ([names]); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
+    while the device reads its package list (busy). The next boot applies it; modconfig.written follows the write."""
+    sleep = sleep or (lambda s: transport.pause(dev.t, s))
+    code, f = saved(dev)
+    if code:
+        return code, ''
+    payload, start = save_request(f, on, deleted), clock()
+    while True:
+        code, body = dev.call(
+            P.ids.CONFIG_SET, payload, timeout=P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
+        )
+        if code != P.ids.S_BUSY or clock() - start > timeout:
+            return code, body[4:].decode('ascii', 'replace') if len(body) > 4 else ''
+        sleep(0.2)
+
+
+def print_saved(dev):
+    code, f = saved(dev)
+    if code:
+        print('packs saved: %s' % P.status_name(code))
+        return 1
+    print('base: %s' % (f['base'] or 'none'))
+    for base, names in f['on'].items():
+        print('on for %s: %s' % (base, ', '.join(names) or 'none'))
+    if not f['on']:
+        print('on: nothing saved (every base keeps its packs as they are)')
+    print('marked for deletion: %s' % (', '.join(f['deleted']) or 'none'))
+    print('saving: %s' % modconfig.SAVING[f['saving']])
+    return 0
+
+
 def manage_request(dev, operation, name='', busy_s=0.0):
     """busy_s: how long a busy device is asked again (an import right after a change waits for the
     write window to settle, about 8 s)."""
@@ -342,11 +402,8 @@ def import_change(dev, action, pack_id):
     operation = IMPORT_OPERATIONS[action]
     manage_request(dev, operation, pack_id, busy_s=20.0 if operation == OP_IMPORT else 0.0)
     if operation != OP_IMPORT:
-        print(
-            'Enabled pack %s (not tested on this firmware)' % pack_id
-            if operation == OP_ENABLE
-            else 'Disabled pack ' + pack_id
-        )
+        what = {OP_ENABLE: 'turns on', OP_DISABLE: 'turns off', OP_DELETE: 'is deleted'}[operation]
+        print('Saved: pack %s %s at the next boot from the menu.' % (pack_id, what))
         return 0
     previous = None
     started = time.monotonic()
@@ -388,6 +445,8 @@ def import_change(dev, action, pack_id):
 def command(dev, args):
     if args.pack_command == 'list':
         return list_packs(dev)
+    if args.pack_command == 'saved':
+        return print_saved(dev)
     action, pack_id = args.pack_command, args.id
     try:
         if action in IMPORT_OPERATIONS:
@@ -437,7 +496,7 @@ def pack_rows(dev, root, state, rows, records):
         row = dict(id=pack, state=state)
         if raw in records:
             row['imported'] = True
-            row['firmware'] = 'not tested on this firmware'
+            row['firmware'] = 'every official firmware'  # #292: TE's sound packs run on each one
         if code:
             row['error'] = 'manifest too large'
         else:
@@ -456,7 +515,7 @@ def pack_rows(dev, root, state, rows, records):
 
 def list_packs(dev):
     """Installed packs (content/dlc/, state active) and retained imported packs (xy-forever/packs/, state retained),
-    with their manifest's metadata; an imported pack (its record in pack-records/) is not tested on this firmware, and
+    with their manifest's metadata; an imported pack (its record in pack-records/) runs on every official firmware, and
     says so."""
     rows = []
     code, folders = store.unless_busy(dev, lambda: dev.list_dir(RECORDS))

@@ -4,7 +4,6 @@ target in one step. A cut cable, a full storage and a power cut leave the target
 temporary file goes away. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
-import shutil
 import struct
 import tempfile
 import time
@@ -39,7 +38,7 @@ class StreamWriteTest(unittest.TestCase):
     def setUp(self):
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        shutil.copytree(self.seeded, self.dir / 'yaffs2')
+        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
         self.sim = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         ).start()

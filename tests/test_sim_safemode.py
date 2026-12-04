@@ -15,10 +15,10 @@ import unittest
 
 import pytest
 import test_sim_mod_job as J
-from sim_mods_page import PLAY
-from test_sim_config import ConfigBase
+from sim_mods_page import M1, M4, SHIFT
+from test_sim_config import CONFIG, ConfigBase
 
-TRACK1, TRACK2 = 6, 7  # the first row, the safe-mode row
+from xy_forever import native_json
 
 
 @unittest.skipIf(J.UNAVAILABLE, J.UNAVAILABLE)
@@ -31,25 +31,25 @@ class SafeMode(ConfigBase, unittest.TestCase):
         self.mark = len(self.lines('menu: boots the default ')), len(self.lines('menu: save failed: '))
 
     def safe_mode(self):
-        """The second row, PLAY: it converges at once (#197), no screen drawn in between (no confirmation)."""
+        """SHIFT + m4 on home (#187; the second row's PLAY before): it converges at once (#197), no screen drawn in
+        between but home (no confirmation)."""
         self.wait_log(lambda: self.safe_row() == 'Boot without mods', 'the safe-mode row')
-        selected = len(self.lines('menu: screen 0 row 1 '))
-        self.press(TRACK2)
-        self.wait_log(lambda: len(self.lines('menu: screen 0 row 1 ')) > selected, 'the safe-mode row selected')
         screens, runs = len(self.lines('menu: screen ')), len(self.lines('menu: safe mode'))
         self.mark_now()
-        self.key(PLAY, 1)  # it boots: no release reaches B
+        self.key(SHIFT, 1)
+        self.key(M4, 1)  # it boots: no release reaches B
         self.wait_log(lambda: len(self.lines('menu: safe mode')) > runs, 'Boot without mods')
-        self.assertEqual(len(self.lines('menu: screen ')), screens)  # no confirm screen
+        # no confirm screen: only home, drawn again for SHIFT's labels
+        self.assertEqual({line.split()[0] for line in self.lines('menu: screen ')[screens:]} - {'0'}, set())
 
     def restore(self, mods=1):
         self.wait_log(
             lambda: self.safe_row() == 'Restore Open-XY (%d mod%s)' % (mods, '' if mods == 1 else 's'),
             'the restore row',
         )
-        self.press(TRACK2)
         self.mark_now()
-        self.key(PLAY, 1)
+        self.key(SHIFT, 1)
+        self.key(M4, 1)
 
     def in_safe_mode(self, a, mods=('alpha',)):
         c = self.saved_as(self.base, list(mods))  # official content, the base the default
@@ -60,6 +60,22 @@ class SafeMode(ConfigBase, unittest.TestCase):
         """The Open-XY library entries' files (a build writes one)."""
         lib = self.entry('mods-a').parent.relative_to(self.root).as_posix() + '/mods-'
         return {k: v for k, v in self.snapshot().items() if k.startswith(lib)}
+
+    def changes(self):
+        """Home's Changes row and the list as last logged ("Changes: 1: alpha=off"; "No changes:")."""
+        rows = self.lines('menu: changes ')
+        return rows[-1] if rows else ''
+
+    def undo_first_change(self):
+        """Home's Changes row (#187: knob 1, its push), holding m4 undoes its first row; m1 back home."""
+        undone = len(self.lines('menu: undo change '))
+        self.home_row(3)
+        self.key(M4, 1)
+        self.wait_log(lambda: len(self.lines('menu: undo change ')) > undone, 'the undo')
+        self.key(M4, 0)
+        line = self.lines('menu: undo change ')[-1]
+        self.press(M1)
+        return line
 
     # -- the tests ---------------------------------------------------------------------------------
 
@@ -75,7 +91,7 @@ class SafeMode(ConfigBase, unittest.TestCase):
         self.cut(cuts)
         self.assertEqual((self.config()['safe'], self.config()['mods']), ('0', 'alpha'))  # the record: as it was
         self.wait_log(lambda: not (self.root / 'xy-forever/job.txt').exists(), 'automatic content replay')
-        self.wait_log(lambda: '(to apply) pending=1' in self.home(), 'the record to apply')
+        self.wait_log(lambda: 'pending=1' in self.home(), 'the record to apply')
         self.safe_mode()  # again: repaired
         self.assertEqual(self.booted(), self.base)
         self.in_safe_mode(a)
@@ -104,6 +120,50 @@ class SafeMode(ConfigBase, unittest.TestCase):
         if steady_on:
             self.assertEqual(len({f['on'] for f in shown}), 1, shown)
         return shown
+
+    @pytest.mark.gate  # a simulator sweep
+    @pytest.mark.uses('sim/')
+    def test_changes_list_refusal_and_a_mod_change_in_safe_mode(self):
+        """#293: the changes list against what the last boot applied, its undo, the refusal before any step, and safe
+        mode kept through a mod change. Mod memory saved at 4 MiB (the record changed by hand) where the packages have
+        no 4 MiB layout: the row, its count, and PLAY on the first row refused with the reason, nothing started; its
+        undo. Then safe mode: alpha turned off saves the change and keeps safe mode (B10), its row waits for Restore,
+        and its undo turns it on again."""
+        a = self.first_save()
+        self.menu_again()
+        self.wait_log(lambda: self.changes() == 'No changes:', 'nothing to change')
+        c = self.config()
+        (self.root / CONFIG).write_bytes(native_json.config_document(dict(c, memory='expanded')))
+        self.menu_again()
+        self.wait_log(lambda: self.changes() == 'Changes: 1: mod memory=4 MiB', 'the memory row')
+        self.wait_log(lambda: 'pending=1' in self.home() and 'note=4 MiB' in self.home(), 'the refusal known')
+        started, refused = len(self.lines('progress: ')), len(self.lines('menu: line: 4 MiB mod memory needs'))
+        self.press(M4)
+        self.wait_log(lambda: len(self.lines('menu: line: 4 MiB mod memory needs')) > refused, 'refused')
+        self.sim.settle()
+        self.assertEqual(len(self.lines('progress: ')), started)  # nothing started
+        self.assertEqual(self.undo_first_change(), '0: Mod memory stays 2 MiB.')
+        self.wait_log(lambda: self.changes() == 'No changes:', 'undone')
+        self.wait_log(lambda: self.config().get('memory') != 'expanded', 'saved back')
+        # safe mode: a mod change waits for Restore
+        self.safe_mode()
+        self.assertEqual(self.booted(), self.base)
+        self.menu_again()
+        self.wait_log(lambda: self.changes() == 'No changes:', 'nothing to change in safe mode')
+        self.change(['alpha'], unknown=False)
+        c = self.saved([])
+        self.assertEqual((c['safe'], c['slot']), ('1', a))  # safe mode kept, all off
+        self.wait_log(lambda: self.changes() == 'Changes: 1: Alpha=off', 'the mod row')
+        self.assertEqual(self.safe_row(), 'Restore Open-XY (no mods)')
+        # PLAY on the first row boots safe mode again: the change still waits for Restore
+        self.cont()
+        self.assertEqual(self.booted(), self.base)
+        self.menu_again()
+        self.wait_log(lambda: self.changes() == 'Changes: 1: Alpha=off', 'the mod row after a safe boot')
+        self.assertEqual(self.undo_first_change(), '0: Alpha stays on.')
+        c = self.saved(['alpha'])
+        self.assertEqual(c['safe'], '1')
+        self.wait_log(lambda: self.changes() == 'No changes:', 'undone in safe mode')
 
 
 if __name__ == '__main__':

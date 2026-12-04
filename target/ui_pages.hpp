@@ -1,8 +1,8 @@
 #ifndef XYF_UI_PAGES_HPP
 #define XYF_UI_PAGES_HPP
 #include <stdint.h>
-// XY Forever pages beyond the main menu: firmware library list (scrolling),
-// confirmation dialog, progress screen and the "no firmware" home screen.
+// XY Forever pages beyond the main menu (the offline stage-2 modes' 5x7 pages; #187: the product's are ui_frame's): the
+// list (scrolling) and the "no firmware" home screen; the Chrome and the USB and MTP marks every page draws.
 // Same rules as ui_screens: full repaint, no stock calls, no division helpers.
 namespace xyf { namespace ui {
 static const uint32_t list_visible = 7;          // the compact title bar leaves room for 7 rows (was 5)
@@ -24,13 +24,10 @@ struct Chrome {
 // available; lit only while active). marks_w: the width both take.
 static const int mark_w = 23, mark_h = 11, mark_gap = 3, marks_w = 2 * mark_w + mark_gap;
 void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp);
-// Every page but the home menu has a one-line title bar instead of the logo header: the title (2x),
-// an optional subtitle after it (1x, grey, cut to fit) and the place of the USB mark on the right; it
-// clears the screen. Content starts at compact_top.
+// Every page but the home menu has a one-line title bar instead of the logo header: the title (2x) and the
+// place of the USB mark on the right; it clears the screen. Content starts at compact_top.
 static const int compact_bar = 24, compact_top = 30, compact_mark_y = 7;
-void compact_header(uint16_t* fb, const char* title, const char* subtitle, const Chrome* chrome);
-// How many subtitle characters fit after title in the title bar.
-uint32_t subtitle_room(const char* title);
+void compact_header(uint16_t* fb, const char* title, const Chrome* chrome);
 // The home pages' logo header (the logo, the marks' place, 188: the activity right-aligned under the
 // marks at home_activity_y, the rule at home_bar) and footer: status as the line above the hint; the
 // version right-aligned on the hint line.
@@ -44,36 +41,15 @@ struct ListRow {
     const char* title;
     const char* detail;
     bool marked;
-};   // marked = default (large: the detail in accent)
-// large (#21: the Settings page, an option list): the detail at the title's size (2x, as the home menu's rows),
-// and a marked row's detail in accent instead of "(default)".
+};   // marked = default
 struct List {
     const char* heading;
     const ListRow* rows;
     uint32_t count, selected;
     const char* hint;
     const Chrome* chrome;
-    bool large;
-};
-struct Confirm {
-    const char* heading;      // the question
-    const char* lines[4];
-    uint32_t count;
-    const char* cancel;       // left choice
-    const char* accept;       // right choice
-    bool accept_selected;
-    const Chrome* chrome;
-};
-struct Progress {
-    const char* heading;      // e.g. "Installing OP-XY 1.2.5"
-    const char* step;         // e.g. "Keyboard firmware"
-    uint32_t done, total;     // bar = done / total (total 0 -> empty bar)
-    const char* warning;      // e.g. "Do not power off"
-    const Chrome* chrome;
 };
 void draw_list(uint16_t* fb, const List& list);
-void draw_confirm(uint16_t* fb, const Confirm& confirm);
-void draw_progress(uint16_t* fb, const Progress& progress);
 // No bootable firmware anywhere: explain, and the one row (About, selected).
 void draw_home_empty(uint16_t* fb, const Chrome* chrome);
 // First visible row for a scrolling list (keeps the selection on screen).

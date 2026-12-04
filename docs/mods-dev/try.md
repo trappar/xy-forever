@@ -20,6 +20,6 @@ says once "Power the OP-XY off, then on holding PLAY (let go at the logo)" and w
 Nothing saved changes: the selection, Mod memory and the default stay. While the build is in use, the device's and the
 web app's Mods pages and `mods status` say so. The next plain power-on goes back to your saved setup by itself
 ([convergence](../architecture/boot/convergence.md)); with Menu at power-on set to Always the menu opens instead (its
-first row reads "(to apply)"), ready for the next `mods dev`. A device refusal is printed in plain words; a base
+Changes row counts what the next boot changes), ready for the next `mods dev`. A device refusal is printed in plain words; a base
 XY Forever does not know needs `--unverified`; `--base ID` names the stock entry when nothing is saved; `--verbose`
 adds the connection, every package and the jobs.

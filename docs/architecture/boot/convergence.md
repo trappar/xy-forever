@@ -14,7 +14,8 @@ fingerprint and boots. With no setup saved, that plan is the switch back
 to the default's own content alone (nothing saved is written; the switch ends its journal). Menu at power-on set to
 Always opens the menu instead when only the default's content is missing; its first row converges. No stock entry, or no record and no
 default: it adopts the stock entry first ([jobs.md](../../storage/jobs.md#the-stock-entrys-adoption-178)). PLAY at power-on only opens the menu,
-except to adopt or run the [one-time cleanup](../../storage/content-set.md) for an older install. The menu stays open.
+except to adopt or run the [one-time cleanup](../../storage/content-set.md) for an older install, or to finish a plan
+that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). The menu stays open.
 
 Over USB, `menu.converge` (protocol 1.30) starts the same sequence: mode 1 as the first row's PLAY, mode 2 a library
 entry booted once with its own content (since 1.31 the stock base's content set first when it has none, #284; its

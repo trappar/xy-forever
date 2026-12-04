@@ -6,24 +6,35 @@ namespace xyf { namespace blob {
 // One complete reachability snapshot, using 4 MiB of the completed job's reusable
 // workspace (not its status/slot or MTP's reserved slot). Each kept list is streamed
 // once. Invalid/newer/oversized lists stop before any deletion. Sort the raw hashes
-// in bounded heap steps, then binary-search each candidate blob's name.
+// in bounded heap steps, then (#375) read the blob folder once through one open folder
+// (one readdir per step: a listing by index costs a readdir per entry before it, every
+// time, minutes over a few thousand blobs), keeping each unreferenced blob's hash after
+// the references; then the folder closed, those blobs unlinked. A full workspace stops
+// the read: the found ones go, then the folder is read again (the kept ones stay).
 static const uint32_t index_bytes = 0x400000u;
 struct Collect {
     manifest::ListReader reader;
     manifest::HashIndex refs;
     char candidate[65], entry[240], path[240];
     uint8_t expected[32], buffer[1024];
-    uint32_t stage, blob_skip, entry_skip, which, removed, cursor, sorting;
-    uint32_t area;
+    uint32_t stage, entry_skip, which, removed, cursor, sorting;
+    uint32_t area, dir, found, more; // dir: the blob folder while it is read (0: none); found: hashes kept after refs
     int fd;
 };
 static inline void collect_begin(Collect& g, uint8_t* workspace, uint32_t bytes) {
-    g.stage = g.blob_skip = g.entry_skip = g.which = g.removed = g.cursor = g.sorting = 0;
-    g.area = 0;
+    g.stage = g.entry_skip = g.which = g.removed = g.cursor = g.sorting = 0;
+    g.area = g.dir = g.found = g.more = 0;
     g.fd = -1;
     g.refs.data = workspace;
     g.refs.count = 0;
     g.refs.capacity = bytes >> 5;
+}
+// What a stopped or ended collection still holds open (the list it read, the blob folder), closed.
+template<class Io> void collect_close(Collect& g, Io& io) {
+    if (g.fd >= 0) io.close(g.fd);
+    if (g.dir) io.close_dir(g.dir);
+    g.fd = -1;
+    g.dir = 0;
 }
 static inline int compare(const uint8_t* a, const uint8_t* b) {
     for (uint32_t i = 0; i != 32; ++i)
@@ -135,23 +146,44 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         }
         g.stage = 7;
         return 0;
-    case 7:
-        n = io.list_one(root, g.blob_skip, name, kind);
+    case 7: // the blob folder opened for one read-only pass
+        n = io.open_dir(root, g.dir);
         if (n < 0) return -1;
-        if (!n) return 1;
-        ++g.blob_skip;
+        if (!n) return 1; // no blob folder: nothing to free
+        g.found = g.more = 0;
+        g.stage = 10;
+        return 0;
+    case 10:
+        n = io.read_dir(g.dir, name, kind);
+        if (n < 0) return -1;
+        if (!n) {
+            g.stage = 11;
+            return 0;
+        }
         if (kind != 0) return 0;
         for (uint32_t i = 0; i != 64; ++i) {
             const char c = name[i];
             if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return 0;
-            g.candidate[i] = c;
             const uint8_t v = uint8_t(c <= '9' ? c - '0' : c - 'a' + 10);
             if (i & 1u) g.expected[i >> 1] |= v;
             else g.expected[i >> 1] = uint8_t(v << 4);
         }
-        if (name[64]) return 0;
-        g.candidate[64] = 0;
-        if (!contains(g)) g.stage = 8;
+        if (name[64] || contains(g)) return 0;
+        if (g.refs.count + g.found == g.refs.capacity) { // no room: these first, then the folder again
+            g.more = 1;
+            g.stage = 11;
+            return 0;
+        }
+        for (uint32_t i = 0; i != 32; ++i) g.refs.data[(g.refs.count + g.found) * 32u + i] = g.expected[i];
+        ++g.found;
+        return 0;
+    case 11:
+        n = io.close_dir(g.dir);
+        g.dir = 0;
+        if (n) return -1;
+        if (g.more && !g.found) return -1; // the references fill the workspace: nothing can be freed
+        g.cursor = 0;
+        g.stage = 8;
         return 0;
     case 9:                                             // the imported packs' records, retained or active alike
         n = io.list_one(pack_records, g.entry_skip, name, kind);
@@ -166,15 +198,24 @@ template<class Io> int collect_step(Collect& g, Io& io) {
         if (!path(g.path, pack_records, "/") || !path(g.entry, g.path, name)) return -1;
         g.stage = 1;
         return 0;
-    default:
-        if (!path(g.path, root, "/")) return -1;
-        {
-            char target[240];
-            if (!path(target, g.path, g.candidate) || io.unlink(target) < 0) return -1;
+    default: // 8: the found blobs unlinked, one per step
+        if (g.cursor == g.found) {
+            if (!g.more) return 1;
+            g.stage = 7;
+            return 0;
         }
-        --g.blob_skip;
+        {
+            const uint8_t* hash = g.refs.data + (g.refs.count + g.cursor) * 32u;
+            for (uint32_t i = 0; i != 32; ++i) {
+                g.candidate[2 * i] = "0123456789abcdef"[hash[i] >> 4];
+                g.candidate[2 * i + 1] = "0123456789abcdef"[hash[i] & 15u];
+            }
+            g.candidate[64] = 0;
+            char target[240];
+            if (!path(g.path, root, "/") || !path(target, g.path, g.candidate) || io.unlink(target) < 0) return -1;
+        }
+        ++g.cursor;
         ++g.removed;
-        g.stage = 7;
         return 0;
     }
 }

@@ -1,0 +1,152 @@
+// Part of xyf_mods_save.ipp (in xyf_mods_io.cpp's anonymous namespace): #290's saved pack inputs. pack_view holds the
+// record's pack lines as its text view has them (packs:<base>=a,b, one per base, then deleted=a,b); every config.json
+// write (encode_config) carries them. A change (pack_save, or the boot plan's own: an import's .tfw name replaced by
+// its folder, the delete marks cleared once the packs are deleted) sets pack_dirty: the record's next read keeps
+// pack_view until a write with it is done. packs_pick writes a pack_save at a quiet moment (as pick_step a flip).
+namespace xpk = xyf::packs;
+static const uint32_t pack_view_bytes = 1024;
+char pack_view[pack_view_bytes] XYF_DATA = {};
+char pack_next[pack_view_bytes] XYF_DATA = {};   // pack_edit's rewrite (not on B's stack)
+char pack_marks[pack_view_bytes] XYF_DATA = {};  // pack_clear_marks' copy of the marks
+uint32_t pack_dirty XYF_DATA = 0;            // pack_view differs from config.json
+struct PackPick {
+    uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
+};
+PackPick ppick XYF_DATA = {};
+uint32_t text_length(const char* s) {
+    uint32_t n = 0;
+    while (s[n]) ++n;
+    return n;
+}
+// The record's text view (bytes of it) read: its pack lines into pack_view, unless a change is not written yet.
+void pack_capture(const char* text, uint32_t bytes) {
+    if (pack_dirty) return;
+    xg::Out o = {pack_view, pack_view + pack_view_bytes - 1, true};
+    for (uint32_t at = 0; text && at < bytes;) {
+        uint32_t end = at;
+        while (end < bytes && text[end] != '\n') ++end;
+        const bool packs = end - at > 6 && xg::same_n(text + at, "packs:", 6);
+        const bool marks = end - at > 8 && xg::same_n(text + at, "deleted=", 8);
+        for (uint32_t i = at; (packs || marks) && i <= end && i < bytes && o.ok; ++i) {
+            if (o.at == o.end) o.ok = false;
+            else *o.at++ = text[i];
+        }
+        at = end + 1;
+    }
+    *o.at = 0;
+    if (!o.ok) pack_view[0] = 0;
+}
+// The value of key (packs:<base>, deleted) in pack_view; n its bytes.
+const char* pack_value(const char* key, uint32_t& n) {
+    const char* v = xg::value(pack_view, text_length(pack_view), key, n);
+    return v ? v : "";
+}
+const char* pack_deleted() {
+    uint32_t n = 0;
+    return pack_value("deleted", n);
+}
+void pack_key(char* out, const char* base) {
+    xg::Out o = {out, out + 39, true};
+    xg::put(o, "packs:");
+    xg::put(o, base);
+    *o.at = 0;
+}
+// pack_view rewritten: from every list (or only base's on-list when only is set) name removed, then: on, name added to
+// base's list; mark, name added to deleted; rename, every old name replaced by name. False: it does not fit (unchanged).
+enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename };
+bool pack_edit(uint32_t edit, const char* base, const char* name, const char* old = "") {
+    char* const next = pack_next;
+    char key[40];
+    pack_key(key, base);
+    xg::Out o = {next, next + pack_view_bytes - 1, true};
+    bool had_base = false, had_marks = false;
+    const uint32_t length = text_length(pack_view);
+    const uint32_t key_n = text_length(key);
+    for (uint32_t at = 0; at < length;) {
+        uint32_t end = at, eq = at;
+        while (end < length && pack_view[end] != '\n') ++end;
+        while (eq < end && pack_view[eq] != '=') ++eq;
+        const bool marks = eq - at == 7 && xg::same_n(pack_view + at, "deleted", 7);
+        const bool mine = eq - at == key_n && xg::same_n(pack_view + at, key, key_n);
+        had_base = had_base || mine;
+        had_marks = had_marks || marks;
+        // the line's head, then its names
+        for (uint32_t i = at; i <= eq && i < end; ++i)
+            if (o.at == o.end) o.ok = false;
+            else *o.at++ = pack_view[i];
+        bool first = true;
+        for (uint32_t s = eq + 1; s < end;) {
+            uint32_t e = s;
+            while (e < end && pack_view[e] != ',') ++e;
+            char item[xpk::name_bytes];
+            uint32_t k = 0;
+            for (; s + k < e && k + 1 < sizeof(item); ++k) item[k] = pack_view[s + k];
+            item[k] = 0;
+            s = e + 1;
+            const char* keep = item;
+            if (edit == pe_rename && xg::same(item, old)) keep = name;
+            else if (xg::same(item, name)) {
+                const bool drop = edit == pe_mark ? !marks : edit == pe_unmark ? true : mine || edit == pe_rename;
+                if (drop) continue;
+            }
+            if (!first) xg::put(o, ",");
+            xg::put(o, keep);
+            first = false;
+        }
+        if ((edit == pe_on && mine) || (edit == pe_mark && marks)) {
+            uint32_t n = 0;
+            const char* v = xg::value(next, uint32_t(o.at - next), mine ? key : "deleted", n);
+            if (!v || !xpk::listed(v, n, name)) {
+                if (!first) xg::put(o, ",");
+                xg::put(o, name);
+            }
+        }
+        xg::put(o, "\n");
+        at = end + 1;
+    }
+    if (edit == pe_on && !had_base) {
+        xg::put(o, key);
+        xg::put(o, "=");
+        xg::put(o, name);
+        xg::put(o, "\n");
+    }
+    if (edit == pe_mark && !had_marks) {
+        xg::put(o, "deleted=");
+        xg::put(o, name);
+        xg::put(o, "\n");
+    }
+    if (!o.ok) return false;
+    *o.at = 0;
+    for (uint32_t i = 0; i <= uint32_t(o.at - next); ++i) pack_view[i] = next[i];
+    pack_dirty = 1;
+    return true;
+}
+// The boot plan's end: every marked name removed from every list, then the marks themselves.
+void pack_clear_marks() {
+    uint32_t n = 0;
+    const char* marks = pack_value("deleted", n);
+    char* const list = pack_marks;
+    for (uint32_t i = 0; i != n; ++i) list[i] = marks[i];
+    list[n] = 0;
+    for (uint32_t at = 0; at < n;) {
+        uint32_t e = at;
+        while (e < n && list[e] != ',') ++e;
+        list[e] = 0;
+        pack_edit(pe_unmark, "", list + at);
+        at = e + 1;
+    }
+    // the deleted= line is empty now: dropped
+    char* const next = pack_next;
+    xg::Out o = {next, next + pack_view_bytes - 1, true};
+    const uint32_t length = text_length(pack_view);
+    for (uint32_t at = 0; at < length;) {
+        uint32_t end = at;
+        while (end < length && pack_view[end] != '\n') ++end;
+        if (!(end - at == 8 && xg::same_n(pack_view + at, "deleted=", 8)))
+            for (uint32_t i = at; i <= end && i < length; ++i) *o.at++ = pack_view[i];
+        at = end + 1;
+    }
+    *o.at = 0;
+    for (uint32_t i = 0; i <= uint32_t(o.at - next); ++i) pack_view[i] = next[i];
+    pack_dirty = 1;
+}

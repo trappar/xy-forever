@@ -9,7 +9,8 @@ const char* menu_uninstall() {
 bool uninstall_key(uint32_t key, bool pressed) {
     if (uninstall_active()) return true;
     if (!uninstall_owned() || uninstall_job.dismissed) return false;
-    if (pressed && (key == xyf::menu::key_stop || xyf::menu::as_play(key) == xyf::menu::key_play))
+    if (pressed && (key == xyf::menu::key_track1 || key == xyf::menu::key_stop ||
+                    xyf::menu::as_play(key) == xyf::menu::key_play)) // #187: m1 back, as PLAY and STOP did
         uninstall_job.dismissed = true;
     return true;
 }
@@ -140,6 +141,7 @@ void progress(const char* a, const char* b) { say(a, b); }
 // ---- Test 065: one link session; the menu is home and answers every USB command ----
 void rpc_reset(uint32_t item) {                      // a left RPC mode (a transfer item was sent)
     read_enabled = 0;
+    file_client::rpc_left();                           // #281: the next file request asks A back first
     file_client::log_note(file_client::log_transfer, item);   // #195 diagnostic: B's log
 }
 void stack_watch(uint32_t painted_begin) { stack_paint_begin = painted_begin; }
@@ -191,7 +193,9 @@ U32 change_line(uint8_t type) {                                          // the 
 #if defined(XYF_SIM)
 uint32_t idle_gc_state() {
 #if defined(XYF_USB_FILE_WRITE)
-    return blob_collecting ? 1u | (slot().garbage.fd >= 0 ? 2u : 0u) | (slot().garbage.refs.count << 16) : 0u;
+    return blob_collecting ?
+               1u | (slot().garbage.fd >= 0 || slot().garbage.dir ? 2u : 0u) | (slot().garbage.refs.count << 16) :
+               0u;
 #else
     return 0;
 #endif

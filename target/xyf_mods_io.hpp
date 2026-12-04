@@ -21,10 +21,10 @@ static const char root[] = "/yaffs2/xy-forever/mods";
 xyf::mods::Page& page();
 // The menu opened the page: reads the packages unless a complete list is already held.
 void open();
-// The Settings page is shown (every pass): the reading starts as open() does when it is not running or
-// done (pump(true) then carries it; its base says whether Mod memory can be the 4 MiB layout). memory_flip: a pick
-// of the other option in Mod memory's list (#21; or PLAY on the row while it cannot change): the pending choice
-// flipped, or the line saying why not (xyf::mods::flip_memory).
+// A Settings page is shown (every pass): the reading starts as open() does when it is not running or
+// done (pump(true) then carries it; its base says whether Mod memory can be the 4 MiB layout). memory_flip: Mod
+// memory's other value set (#187: its value's knob; also while it cannot change): the pending choice flipped, or the
+// line saying why not (xyf::mods::flip_memory).
 void prepare();
 const char* memory_flip();
 // A key while the page is shown (xyf::mods::key). #197: a flip (a toggle; memory_flip; unknown bases) is saved at
@@ -52,15 +52,30 @@ uint32_t longest_ms();
 // fingerprint (xyf_converge.hpp mark_path) when the stored one differs.
 // progress_key: a key there (STOP cancels a build). converge_state: converge_running, then converge_boot (boot the
 // default: the desired state) or converge_failed (converge_reason; the default unchanged); converge_done: taken.
-// why_adopt (#178): the menu, its record read, found check()'s case: no stock entry, or no record and no default (PLAY
-// at the first start after Track 5): the stock entry adopted (xyf_mods_save.ipp adopt), made the default, the
-// fingerprint stored; it ends in converge_note (no boot: the menu stays, converge_reason its line: what was added or
-// made the default). Every other why adopts too when the check finds nothing to boot.
+// why_adopt (#178, #289): the first start's setup (onboarding), from the menu once its record is read: no official
+// entry in the library (a fresh install, PLAY held or not: A's doubt_onboard opens the menu), or the setup's record
+// (xyf_converge.hpp setup_path) says it is running (a power cut stopped it). Its steps (job.status' plan, the menu
+// log): the setup's record "running", the stock OS checked and copied in (xyf_mods_save.ipp adopt), its content set
+// written (content.sha256, firmware.version), the content packs read, the base saved in the record (the default, the
+// fingerprint); it ends in converge_note (no boot: the menu stays) and setup_question: true once, the plan at its
+// last step, then key_ui opens the Menu at power-on question (usb_service setup_ask), whose answer ends the setup.
+// Each step skips what is done, so a cut setup resumes. Every other why adopts too when the check finds nothing to
+// boot. why_tidy (#334, #289): from the menu at an older install's start: the content cleanup, the base's content set
+// (an entry the earlier web install left without one), or an entry with no record and no default made the default;
+// then converge_note, nothing else applied, no boot. Every why but a boot once writes the base's missing content set
+// first (check(): a refusal skips it; the build asks again).
 // why_once (#204, converge_once): library entry id booted once with its own content, the saved inputs, the default and
 // the fingerprint unchanged: its content switch (a job; its journal ends when it succeeds), then converge_boot with
 // converge_entry() its catalog index (~0u for every other why: the default). The next plain power-on finds the default's
 // content missing and converges back (xyf_converge.hpp doubt_content). s_not_found: no such entry; s_state: no os.ldr.
-enum Why : uint32_t { why_apply = 0, why_safe, why_restore, why_power_on, why_adopt, why_once, why_tidy };
+// why_resume (#291): from the menu once the library is served, when the plan's record (xyf_converge.hpp
+// plan_running_text) says a plan did not finish (STOP, or a cut): the menu opened first (PLAY held, Menu at power-on
+// Always); a plain power-on resumes it as why_power_on (the record is not the fingerprint: A doubts). Each step skips
+// what is done; a build and a pack import go on from their recorded progress. It ends in converge_note: the menu
+// stays. STOP in any plan leaves the record (stopped(): the next start goes on); STOP in a step that goes on to the
+// end (the library commit, installing content, saving) ends the plan there, then converge_note, no boot. A failure
+// replaces the record (plan_failed_text): a failing plan does not run again by itself.
+enum Why : uint32_t { why_apply = 0, why_safe, why_restore, why_power_on, why_adopt, why_once, why_tidy, why_resume };
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why);
@@ -70,6 +85,7 @@ xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();
 const char* converge_reason();
 void converge_done();
+bool setup_question();
 uint32_t converge_once(const char* id);
 uint32_t converge_entry();
 // #204, usb_service's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
@@ -90,14 +106,41 @@ void converge_report(ConvergeView& v);
 // config_view's; mods a comma list of the record's mods= names). It reads the package list again first (s_busy until
 // it is, for the request whose CRC-32 is crc: the same request again), checks the selection can be built (s_refused,
 // reason as the page says it) and sets it (s_ok): written at the next quiet moment (pick_step). Never a build.
+// Version 2 (#290): packs, the saved pack inputs as the record's text view has them (packs:<base>= lines, then
+// deleted=; xyf_pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written).
+// config_set_packs: config_set, then (s_ok only) packs replace every base's choice and the delete marks, written at a
+// quiet moment as pack_save's; base must be config_view's (s_refused: another base is saved now), packs inputs_ok
+// (s_bad_request), under pack_view's size (s_refused).
 struct ConfigView {
-    uint32_t record, count, flags, saving, mods_bytes;
+    uint32_t record, count, flags, saving, mods_bytes, packs_saving;
     const char* base;
     const char* generation;
     const char* mods;
+    const char* packs;
 };
 uint32_t config_view(ConfigView& v);
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason);
+uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, uint32_t crc,
+                          const char*& reason);
+// #290: content packs as saved inputs (xyf_pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
+// marked for deletion (a mark hides it; the boot plan deletes it), by its name (its folder, or its .tfw in the inbox).
+// Saved to config.json at a quiet moment, quiet_ms after the last change, as a Mods page flip is; the boot plan does
+// the work (converge_begin, a power-on that doubts). s_ok; s_busy: the record is not read yet or a sequence runs (ask
+// again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
+enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away (#293)
+uint32_t pack_save(uint32_t what, const char* name);
+// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page hides it at once.
+bool pack_marked(const char* name);
+// #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
+// base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now. official: the
+// saved base is an official firmware (a pack that runs on every official firmware runs on it).
+bool pack_wanted(const char* id, const char* source, bool enabled);
+bool pack_base_official();
+// #293: the changes list (xyf_changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
+// back as applied and saved (a mod or a pack on or off again, a delete mark taken away, Mod memory, safe mode), the line
+// saying so; 0 while a sequence runs. pack_changing: pack index (of usb_service content_packs) has a row (its mark).
+const char* undo_change(uint32_t row);
+bool pack_changing(uint32_t index);
 #endif
 }}
 #endif

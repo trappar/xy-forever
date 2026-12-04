@@ -43,7 +43,8 @@ Part of the [XY Forever storage layout](../STORAGE.md).
   target missing; never a part entry in `firmware/`. Debris stays in `tmp/job-*`: when the USB service starts
   (once the library is ready; #3, `boot_sweep_turn`) and again before a job's first step, B removes `tmp/job-*`
   folders (never a running job's output), one list page and one unlink or rmdir per pass, at most 600 calls
-  per sweep.
+  per sweep. The boot plan's build writes to `tmp/job-r-<hex>/` and pauses on STOP; that folder stays while
+  the plan is unfinished ([STOP and resume](../architecture/boot/stop-resume.md)).
 - **Trust** (packages are unsigned). A base is *known* when its stock, catalog and `edits.bin`
   SHA-256 and patcher numbers match an entry of `native/mod_known_bases.inc` (official open-xy bases;
   regenerate: `uv run -m xy_forever.modkit known-base BASE... --write`; `expanded_module_base` counts only when expanded); any other base is refused

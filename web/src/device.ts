@@ -110,7 +110,7 @@ export async function openDevice(
 /** Makes found this app's connection. */
 export function adopt(found: Client): void {
   bugReport.updateStatus(found.info);
-  found.onAsk((asking) => notice(asking ? `${ASK_TEXT}: it asks to allow this computer (PLAY allows).` : '', 'busy')); // #65
+  found.onAsk((asking) => notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy')); // #65
   useConnection.setState({ client: found, stockRestored: false, held: false });
   if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // #191: hello serial=off
 }

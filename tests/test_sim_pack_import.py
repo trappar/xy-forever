@@ -106,18 +106,18 @@ class PackImport(unittest.TestCase):
             self.sim.advance(20)
         self.fail('pack import did not finish')
 
-    def test_import_retains_one_tree_then_enables_and_disables(self):
-        """Kept: #195's import end to end: one retained tree of hardlinked blobs, its records beside it, listed; then
-        enable (listed as not tested on this firmware) and disable; then packs forget deletes it and its blobs, so the
-        same pack imports again."""
+    def test_import_retains_one_tree_then_forgets_it(self):
+        """Kept: #195's import end to end: one retained tree of hardlinked blobs, its records beside it (#290: its
+        .tfw and where it runs), listed; then packs forget deletes it and its blobs, so the same pack imports again.
+        Turning it on and off is a boot's step now (test_sim_packs_at_boot)."""
         catalog = self.root / 'content/op1_factory.json'
         original = catalog.read_bytes()
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish(), (3, 2, 2, ids.S_OK))
         self.assertEqual(self.traced, 0)  # nothing failed: no log kept
         listed = self.listed('fixture')
-        untested = dict(id='fixture', imported=True, firmware='not tested on this firmware')
-        self.assertEqual(listed, [dict(untested, state='retained')])
+        imported = dict(id='fixture', imported=True, firmware='every official firmware')
+        self.assertEqual(listed, [dict(imported, state='retained')])
         sample = self.retained / 'samples/hand.wav'
         self.assertEqual(sample.read_bytes(), SAMPLE)
         digest = hashlib.sha256(SAMPLE).hexdigest()
@@ -132,14 +132,11 @@ class PackImport(unittest.TestCase):
             self.assertIn(digest, session.references())
             self.assertEqual(session.collect(), 0)
         record = (self.records / 'xyf-pack.txt').read_text()
-        self.assertEqual(record, 'version=1\nsha256=' + hashlib.sha256(self.data[0x380:]).hexdigest() + '\n')
-        self.assertEqual(self.settled(packs.OP_ENABLE, 'fixture'), ids.S_OK)
-        self.assertEqual(self.listed('fixture'), [dict(untested, state='active')])
-        self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
-        self.assertFalse(self.retained.exists())
-        self.assertEqual(self.settled(packs.OP_DISABLE, 'fixture'), ids.S_OK)
-        self.assertEqual(self.listed('fixture'), [dict(untested, state='retained')])
-        self.assertFalse(self.live.exists())
+        sha = hashlib.sha256(self.data[0x380:]).hexdigest()
+        unpacked = sum(len(data) for name, data in ROWS if '/dlc/' in name)  # #292: its size
+        self.assertEqual(
+            record, 'version=1\nsha256=%s\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % (sha, unpacked)
+        )
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_STATE)
         self.assertEqual(catalog.read_bytes(), original)
@@ -217,7 +214,15 @@ class PackImport(unittest.TestCase):
         self.assertFalse((self.root / 'xy-forever/blobs').exists())
 
     def test_seed_cut_leaves_no_partial_pack_and_retry_recovers(self):
-        """Kept: a power cut mid-import leaves no partial pack, and a retry completes."""
+        """Kept: a power cut mid-import leaves no partial pack, and a retry completes. #281: the retry goes at once,
+        while the startup's sweep of the cut import's leftovers still has A's write window open; the import closes it,
+        and the catalog fetch after the close no longer leaves A to meet the sweep's next request and halt."""
+        # leftovers besides the cut import's own, so that the sweep still runs when the retry comes (a host that
+        # waits for storage.space first may find it done: the menu log's startup write waits for its window)
+        planted = self.root / 'xy-forever/tmp/pkg-v1-planted'
+        planted.mkdir(parents=True)
+        for i in range(8):
+            (planted / str(i)).write_bytes(b'x')
         self.sim.set('rename_fault_kind', 2)
         self.sim.set('rename_fault', 1)
         before = self.sim.status()['cuts']
@@ -225,9 +230,8 @@ class PackImport(unittest.TestCase):
         self.wait(lambda s: s['cuts'] == before + 1 and s['listening'], what='the restart after the cut rename')
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
-        self.dev = self.connect(startup_ready=True)
-        # The menu's own window after the cut closes before the retry (an import that settles it halts A here).
-        self.wait(lambda s: not s['rw_open'], what="the menu's startup window closed")
+        self.dev = self.connect()
+        self.wait(lambda s: s['rw_open'], what="the startup sweep's window")  # the retry meets it
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_OK)
         sample = self.retained / 'samples/hand.wav'
@@ -260,7 +264,7 @@ class PackImport(unittest.TestCase):
         each), and nothing else: each member goes straight into its sealed blob file (no copy on A, no read-back). The
         old seal path took about 1,150 requests per MiB, 4 KiB reads about 580; this bound fails both. Operation 6
         returns the import's timing and counts."""
-        mib = 4
+        mib = 1  # the counts below are per 4 and 8 KiB: one MiB shows them as well as four
         noise = random.Random(5).randbytes(mib << 19)  # random bytes: stored as they are, so reads match writes
         data = signed(
             container(
@@ -279,9 +283,9 @@ class PackImport(unittest.TestCase):
         self.assertEqual(self.start('big.tfw')[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_OK)
         requests = self.sim.status()['to_a'] - before
-        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps; 4 KiB reads
-        # took about 580 per MiB
-        self.assertLessEqual(requests, 480 * mib, requests)
+        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps (about 210);
+        # 4 KiB reads add 128 a MiB (about 720 here), a read-back 256, the seal path's copy more
+        self.assertLessEqual(requests, 384 * mib + 256, requests)
         self.assertEqual((self.retained / 'samples/b.wav').read_bytes(), noise[::-1])
         spent, counts = packs.import_timing(self.dev)  # #279: operation 6, the import's timing
         self.assertEqual(list(spent), list(packs.TIMING_BUCKETS))

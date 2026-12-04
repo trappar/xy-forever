@@ -2,8 +2,8 @@
 the OP-XY, alone and once, without touching what is saved. Host only; it uses the device's own commands:
 
   wait   only when the OP-XY is not at its XY Forever menu: it asks its OS over USB MIDI to restart into the menu
-         (midi_menu.py: after a dev boot it does), else it says once to power it off, then on holding PLAY (with
-         Menu at power-on set to Always, turning it on is enough), and waits for the serial port
+         (midi_menu.py: a stock 1.2.1 or Open-XY OS does), else it says once to power it off, then on holding PLAY
+         (with Menu at power-on set to Always, turning it on is enough), and waits for the serial port
   push   the mod and its base as a development set, in a folder of its own (mods/dev-<generation>: it never mixes
          with a saved set, even of the same generation): only changed files are sent; store.txt says development=1,
          so the Mods page and config.set never take it for the saved mods' set; older development sets are removed

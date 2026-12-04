@@ -1,7 +1,6 @@
 # XY Forever user guide
 
-This guide describes the XY Forever source preview, which has been tested on one
-device. See the [serial protocol reference](PROTOCOL.md) for the current protocol.
+This guide describes the XY Forever source preview, tested on one device. See the [serial protocol reference](PROTOCOL.md) for the current protocol.
 
 ## What it is
 
@@ -23,151 +22,195 @@ What it keeps intact:
 ## Getting into the menu
 
 - **Plain power-on:** the default firmware starts, close to stock speed, writing nothing
-  (Settings, Menu at power-on, can open the menu instead). When what you saved is not in
+  (settings, menu at power-on, can open the menu instead). When what you saved is not in
   place yet (a mod flipped and never applied, a power cut, the first start after an
   install), the progress screen finishes it first, then the firmware starts.
 - **Power on holding PLAY:** the XY Forever menu opens. Let go of PLAY once you see it.
 - If the default firmware is missing or fails its checks, the menu opens by itself and
   says why, for example "Default opxy-125: file missing" or "content not installed".
-- With no bootable firmware at all, "No firmware found" shows one row: About.
-- The first start after installing adds your OP-XY's own OS 1.2.1 to the library as the
-  default ("Adding OS 1.2.1"). If that file is missing or not official 1.2.1, the menu
-  says so: reinstall official OS 1.2.1, then start again.
+- The first start after installing opens the menu, PLAY held or not, and sets XY Forever up there:
+  it checks your OP-XY's own OS 1.2.1, adds it to the library with its content list, reads the
+  add-ons on the device and saves the OS as the base ("first start, step n of 5"). Then it asks what
+  power-on does (the "first start" page; knob 1: play held or always; m4 answers) and stays in the menu. Until it has asked, every start opens the
+  menu and finishes the setup, also after a power cut. If the OS file is missing or not official
+  1.2.1, the menu says so: reinstall official OS 1.2.1, then start again.
 
 ## Keys and knobs
 
-| Control | What it does |
-|---|---|
-| − / + | Move up and down. Hold to repeat (after 0.4 s, then every 0.08 s). |
-| Any of the four knobs | Turn to move (clockwise moves down; Settings can reverse it). Push to select, as PLAY. |
-| PLAY | Select the row. |
-| STOP | Back. |
-| SHIFT + PLAY | The second action of a row, where there is one (shown in the hint line). |
-| TRACK 1 to 4 | Jump to the four rows. |
+Every page works like the OP-XY's own screens (#187).
 
-The bottom line of each screen lists the keys that work there.
+| Control | Home | The other pages |
+|---|---|---|
+| Knob turn | Knob 1 moves through the rows. | Knob n turns column n: a list moves, a value changes. |
+| Knob push | Knob 1 opens the row. | On a list: goes in. On a value: the next value. |
+| m1 (first button under the screen) | Nothing. | Back. |
+| m4 (last button) | Boots. | Hold it on Content to delete a pack, on Changes to undo a change. |
+| SHIFT + m4 | The safe boot, or restore mods. | |
+| − / +, PLAY, STOP | Nothing. | Nothing. |
+
+The pages label m1–m4 (with SHIFT held, its actions).
 
 ## The home menu
 
-Four rows, top to bottom: the first row (Continue), Boot without mods, Mods, Settings.
-Nothing asks for confirmation: a change takes effect as soon as it can.
+A row per part of the setup, with its value: firmware (the next boot's), content (packs on), mods (on, or "safe
+mode"), changes (only while there are any, an orange count) and settings. An orange dot after a row's name means the next boot changes
+something there. Nothing asks for confirmation: a change takes effect as soon as it can.
 
-### The first row (Continue)
+### Firmware
 
-It shows what PLAY will boot. Usually that is the default firmware's name. Once you
-have used the Mods page, it reads like "Open-XY - 3 mods - 1.2.1", or the stock
-firmware's name when all mods are off or in safe mode. A word in brackets may follow:
+The base firmwares in the library, in two columns: firmware and "running" or "boots next". Knob 1's push opens a
+firmware's page: boots next, version and status. There is one base today, the official OS. Picking another comes with
+base switching (#188); the bottom line then says how many add-ons the switch turns off.
 
-- **(rebuild):** the saved mod setup needs its firmware built again (the built copy
-  is no longer in the library).
-- **(to apply):** the saved setup is not what will boot yet, for example because its
-  content is not installed.
-- **(safe mode):** the stock firmware boots; your mods are kept (below).
+### Booting (m4)
 
-With nothing pending, PLAY boots. With (rebuild) or (to apply), PLAY applies the saved
-setup first (below). If it cannot be built, the bottom line says why.
+m4 boots the saved setup, applying any changes first (below).
 
-### Boot without mods (safe mode)
+m4 refuses, and the bottom line says why, when the next boot cannot work; nothing changes:
 
-With mods saved, PLAY puts the official content back, makes the stock firmware the
-default and boots it. Your mod setup is kept. With
-no mods saved the row is grey and PLAY says why.
+- **The mods cannot be built**, for example "Too big for the mods memory: turn some mods
+  off." The same line shows on home while it holds. In safe mode the stock firmware boots,
+  so only Restore is refused.
+- **The packs to unpack do not fit**: "Too little space for the packs: 120.0 MiB short."
+  Every boot that applies changes is refused, safe mode included. Turn a pack off, or delete
+  one, first.
 
-In safe mode the row reads "Restore Open-XY (3 mods)". PLAY puts your mod firmware's
-content back, makes it the default and boots it. If the saved build is no longer
-intact, it builds it again first.
+While storage starts (the header says so, and a striped bar moves), the rows that need it are grey and m4
+refuses; Settings still opens.
+With no firmware the firmware row reads "none" and the bottom line says how to add one.
+
+### The safe boot (SHIFT + m4)
+
+With mods saved, SHIFT + m4 ("safe boot") puts the official content back, makes the stock firmware the
+default and boots it. Your mod setup is kept. With no mods saved it says why and does nothing.
+
+In safe mode the mods row reads "safe mode", m4 reads "boot safe" and SHIFT + m4 reads "restore mods": it puts
+your mod firmware's content back, makes it the default and boots it. If the saved build is no longer intact, or
+you changed mods in safe mode, it builds first.
+
+Safe mode lasts until restore mods. Turning a mod on or off, or changing Mod memory,
+saves the change and stays in safe mode: the changes row lists it, and it is built at
+restore. m4 keeps booting the stock firmware. Content packs stay on in safe
+mode, and pack changes apply at the next boot as usual.
 
 Both show the progress screen (below) and never open the Mods page.
 
 ### Mods
 
-This page lists the open-xy mod packages on the device. It needs packages sent from a
-computer first (see `mods push` below, and [MODS-DEV.md](MODS-DEV.md): `xyf dev`). It shows
-"Reading mod packages..." while it reads them, and "No mod packages on this OP-XY."
-if there are none.
+The open-xy mod packages on the device, sent from a computer first (`mods push` below, and
+[MODS-DEV.md](MODS-DEV.md): `xyf dev`). Three columns: kind, mod, on/off.
 
-The title bar shows the filter and how many of the mods it shows are on, for example
-"Mods - Synths 3/57", then the package set's profile and version. Under it:
+- **Kind (knob 1):** all, synths, drums, samplers, effects, players, extensions, on only. Its push
+  opens that kind's own page (mod, on/off).
+- **Mod (knob 2):** sorted by name within each kind. A mod not made for this firmware is grey and
+  cannot be turned on. Its push opens the mod's page: on/off, RAM, runs on, version, by.
+- **On/off (knob 3):** clockwise on, anticlockwise off; a push switches it.
+- **SHIFT + m3:** every mod listed on, or off if they all are.
+- **SHIFT + m1:** allows a base firmware XY Forever does not recognise for the next build; again:
+  refused.
 
-- **The memory meter:** a bar along the title bar's edge, and the line under it:
-  "Memory N of M KiB, K free" ("S shared" instead: shared services, counted once). M is 2032, or 4080 with
-  Mod memory at 4 MiB. Over it the bar and text turn red ("K over"). An estimate from package sizes.
-- **Status (same line, on the right):** for example "3 mods on: saved", or "All off:
-  saving..." just after a change. When the choice cannot be built it shows why, in red: "Too large: turn something off", "Turn on at least one
-  machine first.", "At most 64 machines in one build.", "At most 8 extensions in one
-  build.". A message (reading, a result, an error) takes the whole line until you next
-  turn a mod on or off.
-- **Package rows:** a box, the name, the kind and the size. PLAY (or a knob push)
-  turns it on or off. Rows are sorted by kind (synths, drums, samplers, effects,
-  players, extensions), then by name. A thin line separates the kinds. Nine rows show.
+The header shows the RAM the mods on need against Mod memory ("1 644 / 2 032 KiB", an estimate), in
+orange when over it; in safe mode it says "safe mode". The bottom line says why the choice cannot be
+built ("Too big for the mods memory: turn some mods off.", "Turn on at least one machine first.").
 
-Keys (the bottom line names the SHIFT ones):
+A change is saved at once and built when you next boot (m4 on home). An orange dot after a mod, and
+its kind, means the next boot turns it on or off (it is on the Changes page).
 
-- **- / +** or **turning a knob:** move. SHIFT + - / +: the first / last row.
-- **SHIFT + turn any knob:** the filter, one step per click: All, Synths, Drums,
-  Samplers, Effects, Players, Extensions, On only (clockwise: next; it wraps). Kinds
-  with no packages are skipped.
-- **SHIFT + PLAY** or **SHIFT + a knob push:** turns every mod the filter shows on, or
-  off if they are all on already.
-- **SHIFT + STOP:** allows a base firmware XY Forever does not recognise, for the next
-  build ("Unknown mod bases allowed for the next build."); again: refused.
+### Content
 
-Turning a mod on or off is saved at once (a moment after your last change, in one
-write). It is built when you next boot from the first row. STOP goes back.
+The sound packs, in two columns: pack and on/off. The header shows the disk free after the next boot,
+in orange when the packs to unpack do not fit. To add one, copy its `.tfw` to `xy-forever/inbox/` over USB,
+or use the web app: it shows its name a moment after the page opens.
+
+- **Pack (knob 1):** its push opens the pack's page: on/off, size, runs on, version, by. A pack not made
+  for this firmware is grey and cannot be turned on.
+- **On/off (knob 2):** clockwise on, anticlockwise off; a push switches it.
+- **SHIFT + m3:** every pack on, or off if they all are.
+- **Hold m4:** deletes the selected pack. A band fills while you hold; let go early and nothing
+  happens. The pack goes from the list at once and its space is freed at the next boot.
+
+A change is saved at once and applied at the next boot; an orange dot marks a pack it changes.
+
+### Changes
+
+Knob 1's push on the changes row opens the list: one row per change, its new value on the right.
+
+- **Firmware:** the new base firmware's name.
+- **A sound pack deleted:** "delete".
+- **A mod or a sound pack:** "on" or "off".
+- **Mod memory:** "4 MiB" or "2 MiB".
+- **Safe mode:** "on" or "off".
+
+The list compares what is saved with what the last boot applied. If a boot stopped part
+way (STOP, or a power cut), the list shows only what is still left to do.
+
+Holding m4 on a row undoes that one change, with the same band as a delete. The input goes back
+to what is applied and is saved at once, and the bottom line says so ("Acid Rain stays off.").
+A firmware change is undone from a computer. In safe mode, mod changes wait for restore mods.
+Settings' mod memory carries the orange dot while it has a change.
 
 ### Converging before boot
 
-Every action that boots (the first row, the safe-mode row) runs only the steps that
-differ, on a progress screen, then boots. The steps:
+Every action that boots (m4, SHIFT + m4) runs only the steps that
+differ, on a progress screen, then boots. The screen names the run and its step ("applying changes,
+step 2 of 4"), what runs now, its percent, a striped bar and 16 segments for the whole run; the
+spinner and the stripes move every frame, so a still screen means a hang. The steps:
 
 1. **Checking.** If the same mods were already built from the same packages and that
    build is still intact, it is reused and no build runs.
 2. **Building.** The OP-XY assembles the mod firmware itself into a spare library
-   slot ("Building: Linking", "Patching", and so on). STOP cancels this step. The last
-   part, "Adding to the library", cannot be cancelled.
+   slot ("Building: Linking", "Patching", and so on).
 3. **Installing content.** The mod firmware's files are written into
    `/yaffs2/content/`. The original official files are saved first.
 4. **Saving settings.** The choice is written to `config.json`, and the default is set.
 5. The new firmware boots.
 
-During steps 3 and 4 the footer says "Almost done: it cannot be cancelled now. Keep
-the OP-XY powered." With all mods off it skips the build and puts the official content
-back.
+With all mods off it skips the build and puts the official content back. Content packs
+turned on, off or deleted on the Content page are applied first, before the build.
+
+STOP (or m1, "stop") stops the running step at once (a pack import, the build) and the menu stays: "Stopped.
+The next start goes on from here." What is done stays done. At the next start, held PLAY or
+not, the OP-XY finishes the changes first. An import or a build goes on from where it
+stopped, and a power cut is handled the same way. From "adding to the library" on, the
+bottom line says "almost done: stop waits for the end": STOP there lets the changes finish, then
+the menu stays and nothing boots. The last screen before the OS reads "starting" and its name.
 
 ### After a failure or a power cut
 
 - A failed build leaves the old setup as it was. The Mods page says "Build failed:"
   and a reason.
-- "Installing content failed: Continue again repairs it." Do that (or Boot without
-  mods or Restore Open-XY again, as it says): the same install repairs it.
+- "Installing content failed: Boot again repairs it." Do that (m4, or the safe boot
+  or restore mods again, as it says): the same install repairs it.
 - After a power cut while content was being changed, nothing boots until it is
-  repaired. The menu opens and says "content needs repair". Do the same again. If the line says "Source missing. PLAY on the first row
-  undoes: ...", PLAY on the first row puts that entry back. The repair path was tested
+  repaired. The menu opens and says "content needs repair". Do the same again. If the line says "Source missing. m4
+  undoes: ...", m4 (it reads "undo" then) puts that entry back. The repair path was tested
   in the simulator; on a real power cut it is not verified.
 - "Saving the settings failed: the previous setup is kept."
 
 ### Going back to stock
 
-- To boot stock and keep your mods for later: Boot without mods.
-- To leave mods for good: turn all mods off, then PLAY on the first row.
-- Choose Settings → Uninstall XY Forever, or start [Uninstall in the web app](../web/README.md#uninstall). Confirm to restore OS 1.2.1 and restart. Your projects and sound packs stay.
+- To boot stock and keep your mods for later: the safe boot (SHIFT + m4).
+- To leave mods for good: turn all mods off, then m4.
+- To remove XY Forever: Settings → about → uninstall (knob 2's push), then hold m4 until the band fills, or
+  start [Uninstall in the web app](../web/README.md#uninstall). It restores OS 1.2.1 and restarts. Your
+  projects and sound packs stay.
 - The last resort: hold COM at power-on to reach the stock recovery menu, and
   reinstall official 1.2.1 from there.
 
 ### Settings
 
-PLAY opens a row. A picked value applies at once and saves itself a moment after your last change, without
-leaving the page; never a restart.
+Section, setting, value; a setting's own page lists its values and what the selected one does. A value applies
+at once and saves itself a moment later; never a restart.
 
-- **Mod memory:** "2 MiB" or "4 MiB (experimental)", saved at once and built when you boot, like
-  the mods. "Not available with these mod packages": the set has no 4 MiB layout.
-- **Menu at power-on:** "PLAY held" (default) or "Always" (the menu opens at every power-on).
-- **USB mode:** "MTP + Serial" (default), "MTP" or "Serial". The computer always sees both; "MTP" turns
-  serial off (the host tool and web app say so until you change it back here), "Serial" turns MTP off.
-- **Ask before USB control:** "On" (default): a computer's first command asks; PLAY allows it until you
-  unplug or restart, STOP refuses it. MTP never asks.
-- **About:** the version, the real bootloader (1.2.1, never updated), how to open the menu.
-- **Content packs:** SHIFT+PLAY toggles the inbox view.
+- **start-up, menu at power-on:** play held (default) or always.
+- **usb, usb mode:** mtp + serial (default), mtp or serial. The computer always sees both; mtp turns serial
+  off (the host tool and web app say so), serial turns MTP off.
+- **usb, ask before control:** on (default): a computer's first command asks; m4 (allow) allows it until you
+  unplug or restart, m1 (don't allow) refuses it. MTP never asks. Only the OP-XY's own keys change it.
+- **screen, screen saver:** 1 (default), 2, 5 or 10 minutes idle, or off.
+- **mods, mod memory:** 2 MiB or 4 MiB (experimental), built at the next boot; "not available": the
+  packages have no 4 MiB layout.
+- **about:** version, image, bootloader (1.2.1, never updated), firmware; uninstall, its own page (above).
 
 A settings file from a newer XY Forever reads as the defaults and is kept unchanged.
 

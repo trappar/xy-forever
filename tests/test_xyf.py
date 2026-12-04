@@ -1,7 +1,8 @@
 """`xyf`, the developer package's command (xy_forever/xyf.py, dev_entry.py; #284): the protocol check at connect;
 `xyf dev`'s check that a build is Open-XY's assembly of stock OS 1.2.1, the library entry it makes, its refusals
 before any device work and its hand-over to the connection; `--watch` on new and rebuilt builds; `xyf stock-os`
-copying the checked stock image; `xyf logs` copying only what is new; the Windows serial port. No device; one test
+copying the checked stock image; `xyf logs` copying only what is new and printing the tail of the OS's newest log
+(#350), and whether it is the last `xyf dev` boot's; the Windows serial port. No device; one test
 runs `xyf logs` against the simulator (skipped without the private stock images); the push and the boot once in the
 simulator: test_sim_xyf_dev.py."""
 
@@ -18,7 +19,7 @@ import pytest
 from test_ldr import header, image
 from test_modpatch import profile_for, stock
 
-from xy_forever import dev_entry, device_client, midi_menu, moddev, package_records, sim, transport, xyf
+from xy_forever import dev_entry, device_client, menu_log, midi_menu, moddev, package_records, sim, transport, xyf
 from xy_forever import usb_proto as P
 from xy_forever.ldr import parse_ldr
 
@@ -178,7 +179,7 @@ class CheckTest(Synthetic, unittest.TestCase):
 
 
 class DevTest(Synthetic, unittest.TestCase):
-    def dev(self, folder, connect=None, menu=lambda log: False, **kw):
+    def dev(self, folder, connect=None, menu=lambda log, last=True: False, **kw):
         lines = []
         args = dev_args(**{'sdk': self.sdk, 'stock_os': self.stock_path, **kw})
         code = xyf.dev_build(args, folder, lines.append, connect or (lambda *a, **k: self.fail('connected')), menu)
@@ -210,12 +211,36 @@ class DevTest(Synthetic, unittest.TestCase):
             raise xyf.Incompatible('...')
 
         asked = []
-        menu = lambda log: asked.append(1) or True
+        menu = lambda log, last: asked.append(1) or True
         self.assertEqual(self.dev(self.build(), connect, menu)[1], [midi_menu.SENT, 'xyf dev: ...'])
         lines = []
         args = SimpleNamespace(wait=1.0, verbose=False)
         self.assertEqual(xyf.menu(args, lines.append, connect, menu), 2)
         self.assertEqual((lines, len(asked)), ([midi_menu.SENT, 'xyf menu: ...'], 2))
+
+    def test_the_midi_port_or_its_answer_comes_late(self):
+        """#357: right after xyf dev the OS's MIDI port is not up (then does not answer the greet yet): looked for
+        again within --wait, no sleeps; the menu's own port coming first ends it too."""
+        for tries, port in ((4, 'late'), (1, 'menu')):
+            asked, lines = [], []
+
+            def menu(log, last):
+                asked.append(last)
+                return len(asked) >= tries
+
+            def connect(timeout, log, waiting):
+                for _ in range(5):
+                    if waiting():
+                        break
+                if port == 'menu':
+                    return SimpleNamespace(t=SimpleNamespace(close=lambda: None)), '/dev/cu.usbmodem1', 'hello'
+                raise xyf.Incompatible('...')
+
+            args = SimpleNamespace(wait=600.0, verbose=False)
+            with mock.patch.object(moddev, 'ready'):
+                self.assertEqual(xyf.menu(args, lines.append, connect, menu), 0 if port == 'menu' else 2)
+            self.assertEqual(asked, [False] * (tries - 1) + [False])
+            self.assertEqual(lines[0], moddev.POWER if tries > 1 else midi_menu.SENT)
 
 
 class WatchTest(Synthetic, unittest.TestCase):
@@ -374,33 +399,194 @@ class FakeDevice:
         return (0, data) if len(data) <= limit else (P.STATUS_NAMES.index('too_large'), data[:limit])
 
 
+def os_log(name, lines):
+    return '/yaffs2/logs/' + name, ''.join(
+        '%9d.000.000: I main[%d]: %s\n' % (n, n, line) for n, line in enumerate(lines)
+    )
+
+
 class LogsTest(unittest.TestCase):
-    def test_only_new_files_are_copied_and_text_is_shown(self):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        patcher = mock.patch.object(xyf, 'state_root', lambda: self.tmp / 'state')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_only_new_files_are_copied_and_report_text_is_shown(self):
         files = {
-            '/yaffs2/logs/crash.txt': b'assert failed\nat engine.cpp:42\n',
+            '/yaffs2/logs/log_2026-11-25_19.11.45_0.txt': b'I main[1]: start\n',
             '/yaffs2/logs/old/trace.bin': b'\x00\x01\x02',
+            '/yaffs2/xy-forever/log/notes.txt': b'assert failed\nat engine.cpp:42\n',
             '/yaffs2/xy-forever/log/prod-b.bin': b'\xff' * 10,
         }
         dev = FakeDevice(files)
-        with tempfile.TemporaryDirectory() as tmp:
-            out, lines = Path(tmp) / 'xyf-logs', []
-            self.assertEqual(len(xyf.copy_new(dev, out, lines.append)), 3)
-            self.assertEqual((out / 'logs/crash.txt').read_bytes(), files['/yaffs2/logs/crash.txt'])
-            self.assertEqual((out / 'xy-forever/log/prod-b.bin').read_bytes(), b'\xff' * 10)
-            self.assertIn('/yaffs2/logs/crash.txt (31 bytes): %s' % (out / 'logs/crash.txt'), lines)
-            self.assertIn('  at engine.cpp:42', lines)
-            self.assertEqual(lines[-1], 'xyf logs: 3 new of 3 on the OP-XY')
-            lines.clear()
-            files['/yaffs2/xy-forever/log/prod-b.bin'] = b'\xee' * (xyf.LOG_LIMIT + 5)  # the next boot's report
-            self.assertEqual(xyf.copy_new(dev, out, lines.append), ['/yaffs2/xy-forever/log/prod-b.bin'])
-            self.assertEqual(
-                lines,
-                [
-                    '/yaffs2/xy-forever/log/prod-b.bin (%d bytes, the first %d): %s'
-                    % (xyf.LOG_LIMIT + 5, xyf.LOG_LIMIT, out / 'xy-forever/log/prod-b.bin'),
-                    'xyf logs: 1 new of 3 on the OP-XY',
-                ],
-            )
+        out, lines = self.tmp / 'xyf-logs', []
+        new, read = xyf.copy_new(dev, out, lines.append)
+        self.assertEqual((len(new), len(read)), (4, 4))
+        self.assertEqual((out / 'xy-forever/log/prod-b.bin').read_bytes(), b'\xff' * 10)
+        self.assertIn('/yaffs2/xy-forever/log/notes.txt (31 bytes): %s' % (out / 'xy-forever/log/notes.txt'), lines)
+        self.assertIn('  at engine.cpp:42', lines)
+        self.assertNotIn('  I main[1]: start', lines)  # the OS's logs: only the newest's tail, by newest_os_log
+        self.assertEqual(lines[-1], 'xyf logs: 4 new of 4 on the OP-XY')
+        lines.clear()
+        files['/yaffs2/xy-forever/log/prod-b.bin'] = b'\xee' * (xyf.LOG_LIMIT + 5)  # the next boot's report
+        new, read = xyf.copy_new(dev, out, lines.append)
+        self.assertEqual((new, len(read)), (['/yaffs2/xy-forever/log/prod-b.bin'], 4))  # every file read is offered
+        self.assertEqual(
+            lines,
+            [
+                '/yaffs2/xy-forever/log/prod-b.bin (%d bytes, the first %d): %s'
+                % (xyf.LOG_LIMIT + 5, xyf.LOG_LIMIT, out / 'xy-forever/log/prod-b.bin'),
+                'xyf logs: 1 new of 4 on the OP-XY',
+            ],
+        )
+
+    def test_the_menu_log_tail_then_what_ram_holds(self):
+        """#356: the file's last lines, then this boot's lines past what it holds, from diag.menu_log (as the device
+        sends them: a reply ends mid-line, and older lines may have left RAM); a device without it: the file only."""
+        ram = '1.000 start: XY Forever | v0.1.0\n2.500 screen: | Content switch FAILED.\n3.000 job | 4 | done\n'
+
+        class Live(FakeDevice):
+            hello_info = mock.Mock(pre_v1=False, answers=lambda kind: kind == P.ids.MENU_LOG)
+
+            def menu_log(self, start):
+                at = max(start, 6)  # bytes 0..5 dropped from RAM
+                return 0, 3, at, len(ram), 33, ram[at : at + 40]  # 40 bytes per reply; the first line in the file
+
+        kept = ''.join('b2 %d.000 line %d\n' % (n, n) for n in range(50)) + 'b3 1.000 start: XY Forever | v0.1.0\n'
+        files = {menu_log.PATH: kept.encode()}
+        lines = []
+        xyf.menu_tail(Live(files), {menu_log.PATH: (None, kept.encode())}, lines.append)
+        self.assertEqual(lines[0], "%s, the XY Forever menu's log: its last 40 of 51 lines" % menu_log.PATH)
+        self.assertEqual(lines[40], '  b3 1.000 start: XY Forever | v0.1.0')
+        self.assertEqual(
+            lines[41:],
+            [
+                'Not written to the OP-XY yet (this boot, from RAM):',
+                '  b3 2.500 screen: | Content switch FAILED.',
+                '  b3 3.000 job | 4 | done',
+            ],
+        )
+        code, end, _, live = menu_log.live(Live(files))
+        self.assertEqual((code, end, live[0]), (0, len(ram), '... (6 bytes of this boot dropped from RAM)'))
+        old = FakeDevice(files)
+        old.hello_info = mock.Mock(pre_v1=False, answers=lambda kind: False)
+        lines.clear()
+        xyf.menu_tail(old, {}, lines.append)
+        self.assertEqual(lines, ['No XY Forever menu log on the OP-XY yet (%s).' % menu_log.PATH])
+
+    def test_the_order_of_the_os_logs(self):
+        """By the clock fields, then _N as a number (the OS's first free number in that second); other names first."""
+        names = [
+            'log_2026-11-25_19.33.40_10.txt',
+            'notes.txt',
+            'log_2000-01-01_00.00.05_0.txt',
+            'log_2026-11-25_19.33.40_2.txt',
+            'log_2026-11-25_19.11.45_0.txt',
+        ]
+        self.assertEqual(
+            sorted(names, key=xyf.os_log_order),
+            [
+                'notes.txt',
+                'log_2000-01-01_00.00.05_0.txt',
+                'log_2026-11-25_19.11.45_0.txt',
+                'log_2026-11-25_19.33.40_2.txt',
+                'log_2026-11-25_19.33.40_10.txt',
+            ],
+        )
+
+    def read(self, *logs):
+        return {path: (self.tmp / path[1:], text.encode()) for path, text in logs}
+
+    def test_the_tail_of_the_newest_without_a_dev_boot(self):
+        old = os_log('log_2026-11-25_19.33.40_9.txt', ['old'])
+        newest = os_log('log_2026-11-25_19.33.40_10.txt', ['line %d' % n for n in range(xyf.TAIL + 2)])
+        read = self.read(old, newest)
+        lines = []
+        self.assertEqual(xyf.newest_os_log(read, lines.append), newest[0])
+        self.assertEqual(
+            lines[0],
+            "%s, the OS's newest log (its last start; no xyf dev boot noted on this computer): its last %d of %d lines "
+            '(--all: every line; the whole file: %s)' % (newest[0], xyf.TAIL, xyf.TAIL + 2, read[newest[0]][0]),
+        )
+        self.assertEqual(lines[1:], ['  ' + line for line in newest[1].splitlines()[2:]])
+        lines.clear()
+        xyf.newest_os_log(read, lines.append, every=True)
+        self.assertTrue(lines[0].endswith(': all %d lines' % (xyf.TAIL + 2)))
+        self.assertEqual(len(lines), xyf.TAIL + 3)
+        lines.clear()
+        self.assertIsNone(xyf.newest_os_log({}, lines.append))
+        self.assertEqual(
+            lines, ['No OS log on the OP-XY (/yaffs2/logs): the OS writes one each start, once storage mounts.']
+        )
+
+    def test_which_start_was_the_dev_boot(self):
+        before = os_log('log_2026-12-04_20.00.00_0.txt', ['before'])
+        dev_run = os_log(
+            'log_2026-12-04_21.00.00_0.txt', ['mod: hello', 'got request to reboot...', '[close log file]']
+        )
+        later = os_log('log_2026-12-04_22.00.00_0.txt', ['a plain start'])
+        xyf.remember_dev(self.tmp / 'builds' / 'mine-002', ['log_2026-12-04_20.00.00_0.txt', 'gone.txt'])
+        record = xyf.last_dev()
+        self.assertEqual(
+            (Path(record['build']).name, record['logs']), ('mine-002', ['log_2026-12-04_20.00.00_0.txt', 'gone.txt'])
+        )
+        when = 'the xyf dev boot of mine-002 at %s' % record['booted']
+        xyf.remember_dev(self.tmp / 'stock' / 'os.ldr', [])  # an os.ldr given itself: named with its folder
+        lines = []
+        xyf.newest_os_log(self.read(before), lines.append, dev_run=xyf.last_dev())
+        self.assertIn('the xyf dev boot of stock/os.ldr at', lines[0])
+        lines = []
+        xyf.newest_os_log(self.read(before, dev_run), lines.append, dev_run=record)
+        self.assertEqual(
+            lines,
+            [
+                "%s, the OS's newest log (every line is from %s): all 3 lines" % (dev_run[0], when),
+                '          0.000.000: I main[0]: mod: hello',
+                '          1.000.000: I main[1]: got request to reboot...',
+                '          2.000.000: I main[2]: [close log file]',
+            ],
+        )
+        lines.clear()
+        read = self.read(before, dev_run, later)
+        xyf.newest_os_log(read, lines.append, dev_run=record)
+        self.assertEqual(
+            lines[0],
+            "%s, the OS's newest log (a later start than %s, whose log is %s (copied: %s)): all 1 lines"
+            % (later[0], when, dev_run[0], read[dev_run[0]][0]),
+        )
+        lines.clear()
+        self.assertEqual(xyf.newest_os_log(self.read(before), lines.append, dev_run=record), before[0])
+        self.assertEqual(
+            lines,
+            [
+                "No OS log since %s: that build did not reach the OS's log (it opens after storage mounts). The newest "
+                'is from an earlier start: %s' % (when, before[0])
+            ],
+        )
+
+    def test_a_dev_boot_notes_the_logs_before_it(self):
+        """Only a build that booted is noted, with the OS's logs listed before its push."""
+        dev = FakeDevice({'/yaffs2/logs/log_2026-12-04_20.00.00_0.txt': b'x', '/yaffs2/logs/old/a.txt': b'y'})
+        build = self.tmp / 'mine-003'
+        for code in (1, 0):
+            with (
+                mock.patch.object(dev_entry, 'read_build', return_value=(b'', {})),
+                mock.patch.object(dev_entry, 'check_image'),
+                mock.patch.object(dev_entry, 'which', return_value=dev_entry.CUSTOM),
+                mock.patch.object(dev_entry, 'entry_files', return_value={}),
+                mock.patch.object(dev_entry, 'preflight', return_value=False),
+                mock.patch.object(dev_entry, 'run', return_value=code),
+                mock.patch.object(moddev, 'ready'),
+            ):
+                args = SimpleNamespace(stock_os=None, sdk=None, wait=1.0, verbose=False)
+                self.assertEqual(
+                    xyf.dev_build(args, build, lambda line: None, lambda *a, **k: (dev, 'port', 'hello')), code
+                )
+            record = xyf.last_dev()
+            self.assertEqual(record and record['logs'], None if code else ['log_2026-12-04_20.00.00_0.txt'])
 
     def test_a_menu_that_never_answers(self):
         """The OP-XY left in its OS past --wait: the power line once, then what to do."""
@@ -443,20 +629,34 @@ class LogsInTheSimulatorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='xyf-logs-') as tmp:
             root = sim.seed(Path(tmp) / 'yaffs2')
             (root / 'logs').mkdir()
-            (root / 'logs' / 'crash.txt').write_text('exception at 0x8a800010\n')
+            (root / 'logs' / 'log_2026-12-04_21.00.00_0.txt').write_text('got request to reboot...\n')
             simulator = sim.Simulator(root, Path(tmp) / 'bootpart.bin', log=Path(tmp) / 'log.txt').start()
             self.addCleanup(simulator.stop)
             lines, args = [], SimpleNamespace(out=Path(tmp) / 'out', wait=5.0, verbose=False)
             with mock.patch.object(device_client, 'SIM', simulator.address):
-                self.assertEqual(xyf.logs(args, lines.append), 0, lines)
+                with mock.patch.object(xyf, 'last_dev', lambda: None):
+                    self.assertEqual(xyf.logs(args, lines.append), 0, lines)
+            path, local = (
+                '/yaffs2/logs/log_2026-12-04_21.00.00_0.txt',
+                Path(tmp) / 'out/logs/log_2026-12-04_21.00.00_0.txt',
+            )
+            menu = '/yaffs2/xy-forever/log/menu.txt'  # #356: written at the menu's start, copied as a report
             self.assertEqual(
-                lines,
+                lines[:7],
                 [
-                    '/yaffs2/logs/crash.txt (24 bytes): %s' % (Path(tmp) / 'out/logs/crash.txt'),
-                    '  exception at 0x8a800010',
-                    'xyf logs: 1 new of 1 on the OP-XY',
+                    '%s (25 bytes): %s' % (path, local),
+                    lines[1],
+                    'xyf logs: 2 new of 2 on the OP-XY',
+                    "%s, the OS's newest log (its last start; no xyf dev boot noted on this computer): all 1 lines"
+                    % path,
+                    '  got request to reboot...',
+                    lines[5],
+                    lines[6],
                 ],
             )
+            self.assertTrue(lines[1].startswith(menu + ' ('), lines)
+            self.assertRegex(lines[5], "^%s, the XY Forever menu's log: all [0-9]+ lines$" % menu)
+            self.assertRegex(lines[6], r'^  b1 [0-9.]+ start: XY Forever \| v')
 
 
 if __name__ == '__main__':

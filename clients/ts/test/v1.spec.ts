@@ -44,7 +44,8 @@ for (const g of v1.GOLDEN) {
     let payload: Uint8Array;
     if (g.direction === 'event') {
       type = v1.TYPE[g.message as v1.EventName];
-      payload = v1.events[g.message as v1.EventName].encode(values as v1.LogEvent);
+      const codec = v1.events[g.message as v1.EventName] as { encode: (event: unknown) => Uint8Array };
+      payload = codec.encode(values);
     } else {
       const codec = codecs[g.message]!;
       type = v1.TYPE[g.message as v1.CommandName];

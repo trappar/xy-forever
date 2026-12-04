@@ -1,0 +1,418 @@
+"""Content packs at boot (#290), in the simulator: packs.manage enable, disable and delete only save the choice
+(config.json: desired.packs per base, desired.deleted); menu.converge (the boot the menu's PLAY starts) runs the boot
+plan, one step at a time, and job.status says which step (plan_step of plan_steps, plan_label). A turned-on .tfw is
+imported, linked and deleted from the inbox, the saved name becomes the pack's folder; turned off, it is unlinked
+(its files stay); deleted, its folder and records go and the blob collector frees its space. An official firmware
+.tfw in the inbox is never a pack. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
+access."""
+
+import hashlib
+import struct
+import time
+import unittest
+
+import pytest
+import test_sim_pack_import as I
+
+from xy_forever import bounds, menu_log, modconfig, moddev, modsend, native_json, xyf_host
+from xy_forever import pack_change as packs
+from xy_forever.usb_proto import ids
+
+CONFIG = 'xy-forever/config.json'
+BASE = 'opxy-121'
+PLAY, SHIFT, STOP, M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('play', 'shift', 'stop', 'm1', 'm4', 'click2'))
+KNOB1 = 10  # its push (xyf_menu key_knob1)
+KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187: knob 1 one row (injected only)
+
+
+def row(n):
+    """#187: home's row n from the top (firmware, content, mods, changes while there are some), knob 1's push."""
+    return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
+
+
+MANIFEST = b'{"folder":"fixture","name":"Fixture Pack","version":"1.2.3","author":"Tester"}'
+
+
+def kib(n):
+    return (n + 1023) // 1024
+
+
+def size(k):
+    """As the Content page shows a size (xyf_pack_plan.hpp size_text): KiB below 1 MiB, else MiB to one decimal."""
+    return '%d.%d MiB' % (k >> 10, (k & 1023) * 10 >> 10) if k >= 1024 else '%d KiB' % k
+
+
+@pytest.mark.sim
+@unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
+class PacksAtBoot(I.PackImport):
+    def saved(self):
+        """The saved pack inputs: (packs on for BASE, delete marks), from config.json's text view."""
+        path = self.root / CONFIG
+        if not path.exists():
+            return None, None
+        view = native_json.config_text(path.read_bytes()).decode()
+        fields = dict(line.split('=', 1) for line in view.splitlines() if '=' in line)
+        return fields.get('packs:' + BASE), fields.get('deleted')
+
+    def save(self, op, name, want):
+        """packs.manage op (a save), then config.json once written (its quiet moment)."""
+        self.assertEqual(self.settled(op, name), ids.S_OK)
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved() != want:
+            self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
+            self.sim.advance(100)
+
+    def boot(self, filed=None):
+        """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
+        holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
+        while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
+        while the menu log's file already had their line (#376)."""
+        logged = len(self.plan_lines())
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), hang_deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        steps = []
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            if time.monotonic() > hang_deadline:
+                tail = open(self.sim.log, errors='replace').read().splitlines()[-120:]
+                self.fail('%s\n%s\n%s' % (steps, menu_log.live(self.dev)[3][-30:], '\n'.join(tail)))
+            try:
+                code, f = modsend.job_status(self.dev)
+            except TimeoutError, OSError, ConnectionError:
+                code, f = None, None
+            if code == ids.S_OK and f['plan_steps']:
+                step = (f['plan_step'], f['plan_steps'], f['plan_label'])
+                if not steps or steps[-1] != step:
+                    steps.append(step)
+                try:
+                    if filed is not None and 'plan: step | %d/%d | %s' % step in self.plan_lines():
+                        filed.add(step)
+                except FileNotFoundError:  # between its unlink and the .part's rename
+                    pass
+            self.sim.advance(20)
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        plan = []
+        for line in self.plan_lines()[logged:]:
+            if line.startswith('plan: step | '):
+                at, label = line[len('plan: step | ') :].split(' | ', 1)
+                plan.append(tuple(int(n) for n in at.split('/')) + (label,))
+        self.assertTrue(steps)
+        self.assertEqual([step for step in plan if step in steps], steps)
+        return plan
+
+    def plan_lines(self):
+        stored = (self.root / 'xy-forever/log/menu.txt').read_text()
+        return [line.split(' ', 2)[2] for line in stored.splitlines() if ' plan: ' in line]
+
+    @pytest.mark.gate  # a simulator sweep: four boots in a chain
+    def test_turn_on_import_at_boot_turn_off_then_delete(self):
+        """The whole life of a pack, every change a save that the next boot applies (#290's criteria). #375: freeing
+        the space among many blobs another pack keeps reads the blob folder once (a listing by index read it again for
+        every blob: minutes on the device); #376: a step's line is in the menu log's file while the step runs."""
+        blobs = self.root / 'xy-forever/blobs'
+        blobs.mkdir(parents=True, exist_ok=True)
+        kept = sorted(hashlib.sha256(b'kept %d' % i).hexdigest() for i in range(300))
+        for digest in kept:
+            (blobs / digest).write_bytes(b'k')
+        keeper = self.root / 'xy-forever/pack-records/keeper'
+        keeper.mkdir(parents=True)
+        (keeper / 'xyf-pack-v1.sha256').write_text(''.join('%s  s/%s\n' % (d, d) for d in kept))
+        firmware = bytearray(self.data)
+        firmware[0x44] = 1  # an official firmware's header (content packs have 6)
+        (self.inbox / 'opxy_firmware_9_9_9.tfw').write_bytes(firmware)
+        before = self.space()
+        # on: saved by its .tfw name; nothing imported yet
+        self.save(packs.OP_ENABLE, 'test.tfw', ('test.tfw', None))
+        self.assertFalse(self.retained.exists() or self.live.exists())
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
+        self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertTrue((self.inbox / 'opxy_firmware_9_9_9.tfw').exists())  # never a pack
+        record = (self.records / 'xyf-pack.txt').read_text()
+        unpacked = sum(len(data) for name, data in I.ROWS if '/dlc/' in name)
+        self.assertTrue(record.endswith('\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % unpacked), record)
+        self.assertEqual(self.saved(), ('fixture', None))  # one identity: the folder from now on
+        self.assertEqual(self.listed('fixture')[0]['state'], 'active')
+        lines = self.plan_lines()
+        self.assertIn('plan: step | 1/2 | Importing test.tfw', lines)
+        self.assertIn('plan: done | Importing test.tfw', lines)
+        # off: unlinked at the next boot, its files kept
+        self.save(packs.OP_DISABLE, 'fixture', ('', None))
+        self.assertEqual(self.boot(), [(1, 1, 'Turning off fixture')])
+        self.assertFalse(self.live.exists())
+        self.assertEqual(sorted(p.name for p in self.retained.iterdir()), ['manifest.json', 'samples'])
+        # on again: links only
+        self.save(packs.OP_ENABLE, 'fixture', ('fixture', None))
+        self.assertEqual(self.boot(), [(1, 1, 'Turning on fixture')])
+        self.assertTrue(self.live.exists())
+        # deleted: a mark, then the folder, its records and its blobs go at the next boot (and blobs nothing keeps)
+        for i in range(2000):
+            (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
+        self.save(packs.OP_DELETE, 'fixture', ('', 'fixture'))
+        filed = set()
+        self.assertEqual(
+            self.boot(filed), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')]
+        )
+        self.assertIn((2, 3, 'Freeing space'), filed)
+        self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
+        self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
+        self.assertEqual(sorted(p.name for p in blobs.iterdir()), kept)
+        self.assertEqual(self.saved(), ('', None))  # the mark cleared
+        self.assertEqual(self.space(), before)
+
+    def test_a_tfw_put_in_the_inbox_after_the_reading_counts_once_turned_on(self):
+        """A .tfw the host puts in the inbox after the menu read the packs, then turns on (packs.manage): the packs are
+        read again, so Home's Changes count it (m4 then runs the plan; it booted the default without it)."""
+
+        def changes(text):
+            log = open(self.sim.log, errors='replace').read()
+            return 'menu: changes ' + text in log
+
+        def wait(text):
+            hang_deadline = time.monotonic() + bounds.WAIT_S
+            while not changes(text):
+                self.assertLess(time.monotonic(), hang_deadline, text)
+                self.sim.advance(50)
+
+        self.assertEqual(self.settled(packs.OP_ENABLE, 'test.tfw'), ids.S_OK)
+        wait('Changes: 1: test.tfw=on')  # the inbox read, test.tfw in it
+        (self.inbox / 'late.tfw').write_bytes(self.data)
+        self.assertEqual(self.settled(packs.OP_ENABLE, 'late.tfw'), ids.S_OK)
+        wait('Changes: 2: ')
+
+    def test_config_version_2_saves_the_packs_with_the_selection(self):
+        """config.get and config.set version 2 (protocol 1.36): the base, the packs on for each base and the delete
+        marks, saved with the selection, an empty Mods page's too (the next boot applies them, as above); a malformed
+        pack line, another base and version 3 change nothing."""
+        code, f = packs.saved(self.dev)
+        self.assertEqual(code, ids.S_OK)
+        self.assertEqual((f['version'], f['base'], f['on'], f['deleted']), (2, BASE, {}, []))
+        on = {BASE: ['test.tfw'], 'opxy-125': []}
+        self.assertEqual(packs.save(self.dev, on, ['old.tfw']), (ids.S_OK, ''))
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved() != ('test.tfw', 'old.tfw'):
+            self.assertLess(time.monotonic(), hang_deadline, self.saved())
+            self.sim.advance(100)
+        while packs.saved(self.dev)[1]['saving']:  # written; a device without mods has a selection to save too
+            self.assertLess(time.monotonic(), hang_deadline, packs.saved(self.dev)[1]['saving'])
+            self.sim.advance(100)
+        self.assertEqual(modconfig.get(self.dev)[1]['version'], 1)  # version 1 still answers
+        code, f = packs.saved(self.dev)
+        self.assertEqual((code, f['on'], f['deleted']), (ids.S_OK, on, ['old.tfw']))
+
+        def set2(f, text):
+            body = struct.pack('<II', 2, f['flags']) + b''.join(t + b'\0' for t in (f['base'].encode(), b'', text))
+            return self.dev.call(ids.CONFIG_SET, body + hashlib.sha256(body).digest())
+
+        code, body = set2(f, b'packs:NOT-AN-ID=a\n')
+        self.assertEqual(code, ids.S_BAD_REQUEST)
+        code, body = set2(dict(f, base='opxy-125'), b'')
+        self.assertEqual((code, body[4:]), (ids.S_REFUSED, b'Another base is saved now: read the saved inputs again.'))
+        self.assertEqual(self.dev.call(ids.CONFIG_GET, struct.pack('<I', 3))[0], ids.S_UNSUPPORTED)
+        self.assertEqual(packs.saved(self.dev)[1]['on'], on)  # unchanged
+
+    @pytest.mark.gate  # the menu driven key by key
+    def test_the_content_page_reads_toggles_and_deletes(self):
+        """The Content page (#292), beside Mods: a .tfw shows its pack's name, size, version and author a moment after
+        the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
+        boot in the header; knob 2's push saves it on (the figure counts its import, less the .tfw the import
+        deletes), knob 1's push opens its page, holding m4 (#187: the hold band) saves the mark (#290) and hides it. A
+        rescan (the save's write ends in one) keeps the page and its result. #293: home's Changes row lists the pack
+        turned on, then its delete, PLAY there undoes each; with too little disk to unpack it, m4 on home is refused,
+        nothing started."""
+        rows = [
+            (I.PREFIX + 'partial_upgrade', b''),
+            (I.PREFIX + 'dlc/fixture/manifest.json', MANIFEST),
+            (I.PREFIX + 'dlc/fixture/samples/hand.wav', I.SAMPLE * 40),
+        ]
+        data = I.signed(I.container(I.package(rows)))
+        (self.inbox / 'test.tfw').write_bytes(data)
+        unpacked = len(MANIFEST) + len(I.SAMPLE) * 40
+        self.sim.set('statfs_block_bytes', 2048)
+        self.sim.set('statfs_free_blocks', 1000000)
+        self.sim.set('statfs_override', 1)
+        free = 2048 * 1000000 // 1024
+
+        def log():
+            return self.sim.log.read_text(errors='replace').splitlines()
+
+        def key(k, pressed):
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
+
+        def press(k, shift=False):
+            if shift:
+                key(SHIFT, 1)
+            key(k, 1)
+            key(k, 0)
+            if shift:
+                key(SHIFT, 0)
+
+        def page(want):
+            """The page's last logged rows and line once they are want (a list of 'pack row: ...' / 'pack page: ...')."""
+            deadline = time.monotonic() + bounds.WAIT_S
+            while True:
+                lines = [line.split('] ', 1)[1] for line in log() if '] pack ' in line]
+                last = max((i for i, line in enumerate(lines) if line.startswith('pack page:')), default=-1)
+                first = last
+                while first > 0 and lines[first - 1].startswith(('pack row:', 'pack result:')):
+                    first -= 1
+                shown = lines[first : last + 1] if last >= 0 else []
+                if shown == want:
+                    return
+                self.assertLess(time.monotonic(), deadline, (shown, want))
+                self.sim.advance(100)
+
+        # home's content value, before the page was ever opened (it once stayed blank until then)
+        def home_content():
+            return [line.split('] menu: home content: ', 1)[1] for line in log() if '] menu: home content: ' in line]
+
+        def home_content_is(want):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while home_content()[-1:] != [want]:
+                self.assertLess(time.monotonic(), deadline, home_content()[-3:])
+                self.sim.advance(100)
+
+        home_content_is('0 on')
+        # a file write: its end reads the library again, which starts the menu's state afresh; then the next passes
+        reads = sum('] menu: the library read again' in line for line in log())
+        self.assertEqual(self.dev.stage(b'x'), 0)
+        path, digest = '/yaffs2/xy-forever/tmp/home.txt', hashlib.sha256(b'x').digest()
+        self.assertEqual(self.dev.file_write(path, digest, 10.0)[0], 0)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while sum('] menu: the library read again' in line for line in log()) == reads:
+            self.assertLess(time.monotonic(), deadline, 'the library read')
+            self.sim.advance(100)
+        self.sim.advance(100)
+        self.assertEqual(home_content()[-1], '0 on')
+        for k in row(1):  # home -> Content
+            press(k)
+        page(
+            [
+                'pack row: Fixture Pack | 2 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack page: 1 rows, %s free, the list' % size(free),
+            ]
+        )
+        self.assertIn('content: read | test.tfw', '\n'.join(menu_log.live(self.dev)[3]))
+        press(CLICK2)  # on: saved by its .tfw name, imported at the next boot
+        on_after = free - kib(unpacked) + kib(len(data))
+        page(
+            [
+                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack page: 1 rows, %s free, the list' % size(on_after),
+            ]
+        )
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved() != ('test.tfw', None):
+            self.assertLess(time.monotonic(), hang_deadline, self.saved())
+            self.sim.advance(100)
+        press(KNOB1)
+        page(
+            [
+                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                "pack page: 1 rows, %s free, a pack's page" % size(on_after),
+            ]
+        )
+        press(M1)
+
+        def changes(want):
+            """#293: home's Changes row and the list, as last logged, once they are want."""
+            deadline = time.monotonic() + bounds.WAIT_S
+            while True:
+                got = [line.split('] menu: changes ', 1)[1] for line in log() if '] menu: changes ' in line]
+                if got and got[-1] == want:
+                    return
+                self.assertLess(time.monotonic(), deadline, (got[-1:], want))
+                self.sim.advance(100)
+
+        def saved(want):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while self.saved() != want:
+                self.assertLess(time.monotonic(), deadline, self.saved())
+                self.sim.advance(100)
+
+        def hold_m4():
+            """#187: m4 held until its band is full (the delete or the undo), then let go."""
+            done = sum('] menu: hold ' in line and ', done at ' in line for line in log())
+            key(M4, 1)
+            deadline = time.monotonic() + bounds.WAIT_S
+            while sum('] menu: hold ' in line and ', done at ' in line for line in log()) == done:
+                self.assertLess(time.monotonic(), deadline, 'the hold')
+                self.sim.advance(100)
+            key(M4, 0)
+
+        # #293: the Changes row (after Content) counts the pack turned on; holding m4 on its row undoes it
+        press(M1)
+        changes('Changes: 1: Fixture Pack=on')
+        for k in row(3):  # Changes
+            press(k)
+        hold_m4()  # its first row undone
+        changes('No changes:')
+        saved(('', None))
+        self.assertIn('] menu: undo change 0: Fixture Pack stays off.', '\n'.join(log()))
+        # B7: too little disk to unpack it: m4 says why, nothing starts
+        self.sim.set('statfs_free_blocks', 1)
+        for k in [M1] + row(1) + [CLICK2]:  # home, Content (read again), on again
+            press(k)
+        saved(('test.tfw', None))
+        changes('Changes: 1: Fixture Pack=on')
+        started = sum('] progress: ' in line for line in log())
+        for k in (M1, M4):  # m4: boot
+            press(k)
+        short = size(kib(unpacked) - 2)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while 'menu: line: Too little space for the packs: %s short.' % short not in '\n'.join(log()):
+            self.assertLess(time.monotonic(), deadline, 'refused')
+            self.sim.advance(100)
+        self.sim.settle()
+        self.assertEqual(sum('] progress: ' in line for line in log()), started)  # nothing started
+        self.sim.set('statfs_free_blocks', 1000000)
+        for k in row(1):  # Content, read again
+            press(k)
+        page(
+            [
+                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack page: 1 rows, %s free, the list' % size(on_after),
+            ]
+        )
+        hold_m4()  # the band fills, then the delete
+        page(
+            [
+                'pack result: Deleted at the next boot.',
+                'pack page: 0 rows, %s free, the list' % size(free + kib(len(data))),
+            ]
+        )
+        until = time.monotonic() + bounds.WAIT_S
+        while self.saved()[1] != 'test.tfw':
+            self.assertLess(time.monotonic(), until, self.saved())
+            self.sim.advance(100)
+        # #293: the delete's row; its undo keeps the pack (off, as it is now)
+        press(M1)
+        changes('Changes: 1: Fixture Pack=delete')
+        for k in row(3):  # Changes
+            press(k)
+        hold_m4()  # its first row undone
+        changes('No changes:')
+        saved(('', None))
+
+    def space(self):
+        """The blobs' bytes (the space a pack's import takes and its delete frees)."""
+        blobs = self.root / 'xy-forever/blobs'
+        return sum(p.stat().st_size for p in blobs.iterdir()) if blobs.exists() else 0
+
+    # PackImport's own tests run in their file
+    test_import_retains_one_tree_then_forgets_it = None
+    test_corrupt_source_never_publishes = None
+    test_failed_member_write_reports_its_site_and_removes_scratch = None
+    test_blob_already_there_and_a_stale_link_name = None
+    test_preflight_refuses_insufficient_space_before_writes = None
+    test_seed_cut_leaves_no_partial_pack_and_retry_recovers = None
+    test_failed_member_open_reports_bs_log = None
+    test_requests_per_mib_of_members_stay_bounded = None
+
+
+if __name__ == '__main__':
+    unittest.main()

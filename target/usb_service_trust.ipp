@@ -1,15 +1,15 @@
 // Part of usb_service.cpp: #65 Ask before USB control (xyf_settings.hpp Gate). With the setting on (stored_confirm:
 // what settings.txt holds, never B's unsaved pick on the page), the first serial request of a connection but hello
 // opens the question "Allow this computer to control your OP-XY?" (key_ui draws it; trust_prompt) and is refused with
-// waiting, as is every request while it asks: nothing is held, the host retries. A real PLAY trusts the computer, a
-// real STOP refuses every request (declined); injected keys (diag.key) never answer (confirm_key). There is no time
+// waiting, as is every request while it asks: nothing is held, the host retries. A real m4 trusts the computer, a
+// real m1 refuses every request (declined; #187: the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
 // limit. The answer lasts until the cable is unplugged or the device restarts: closing and reopening the port keeps
 // it. Unplugging is seen as a USB bus reset, which every new connection starts with (usb_connection). MTP stays open
 // (#182), so the MTP tunnel (diag.mtp, the same session over serial) is never refused.
-#if defined(XYF_SETTINGS)                                              // xs: usb_service_settings.ipp
+#if defined(XYF_SETTINGS) // xs: usb_service_settings.ipp
 enum Trust : U32 { trust_none = 0, trust_asking, trust_allowed, trust_refused };
 U32 trust_state __attribute__((section(".data"))) = trust_none;
-U32 trust_bus __attribute__((section(".data"))) = 0;                    // usb_connection() when trust_state was set
+U32 trust_bus __attribute__((section(".data"))) = 0; // usb_connection() when trust_state was set
 // The USB bus resets so far: on the composite (every USB mode, #191), our driver's count (mtp_usb.cpp on_event 4);
 // the simulator models it (control "unplug"). The stock serial service (the composite's fallback) tells us none:
 // there an answer lasts until the device restarts.
@@ -17,7 +17,7 @@ U32 usb_connection() {
 #if defined(XYF_MTP_USB)
     if (composite_on) return xyf::mtp_usb::stats().resets_bus;
 #endif
-#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)                       // the simulator (sim/stock.cpp, log)
+#if defined(XYF_SIM) && defined(XYF_MTP_SESSION) // the simulator (sim/stock.cpp, log)
     return ::xyf_sim::usb_bus_resets();
 #else
     return 0;
@@ -53,7 +53,7 @@ void trust_check() {
 // the setting is the default, on (on the device USB starts once it is read, or after usb_settings_ms without it).
 U32 trust_refuses(U32 type) {
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
-    if (type == t_mtp_tunnel) return 0;                                  // MTP, as on its own interface
+    if (type == t_mtp_tunnel) return 0; // MTP, as on its own interface
 #else
     (void)type;
 #endif
@@ -79,7 +79,7 @@ void trust_turn() {
     ::xyf_sim::log("trust: answer %s", trust_word());
 #endif
 #if defined(XYF_SERVICE_SCREEN)
-    key_ui::host_view();                                                 // the page again
+    key_ui::host_view(); // the page again
 #endif
 }
 // #191 USB mode MTP (serial_off): every request but hello is refused (serial_off), the MTP tunnel aside (diag.mtp: MTP,

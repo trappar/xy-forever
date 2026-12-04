@@ -8,7 +8,6 @@ import gc
 import hashlib
 import io
 import json
-import shutil
 import socket
 import struct
 import tempfile
@@ -86,7 +85,7 @@ class SimulatorTest(unittest.TestCase):
     def setUp(self):
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        shutil.copytree(self.seeded, self.dir / 'yaffs2')
+        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
         self.sim = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         ).start()
@@ -170,7 +169,7 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect()
         code, body = dev.call(P.STATUS)
         decoded = host.decode_status(body)
-        self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 6, '0x0'))
+        self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 7, '0x0'))
         self.assertEqual(dev.read_file(BASE + 'state-a.txt'), (0, self.file(BASE + 'state-a.txt')))
         os_ldr = BASE + 'firmware/opxy-121/os.ldr'
         data = b''.join(dev.read_file(os_ldr, offset)[1] for offset in range(0, 8192, 1024))
@@ -241,11 +240,21 @@ class SimulatorTest(unittest.TestCase):
         self.wait(lambda s: s['listening'], what='menu with USB')
 
     @pytest.mark.sim
-    def test_an_os_restart_opens_the_menu_only_after_a_boot_once(self):
-        """Kept: #345: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`), so
-        the OS's own restart (its reboot SysEx) opens the menu; cleared after any other boot, so it boots the OS."""
+    def test_an_os_restart_opens_the_menu_after_a_boot_once_or_a_greet(self):
+        """Kept: #345, #349: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`),
+        so the OS's own restart (its reboot SysEx) opens the menu; after any other boot "OS started" with the stock
+        OS's greet flag, so its restart opens the menu only when a host greeted first (`xyf menu`). A power-on, a fast
+        power cycle that keeps SDRAM, and a restart with no greet boot the default."""
         both_os = lambda s: s['a'] == 'os' and s['b'] == 'os'
         marker = lambda: self.sim.control('peek b %d' % 0x8BFFF000)['words']
+        os_started = [0x52465859, 0xADB9A7A6, 0x800, 0x840068AC]  # "YXFR", ~, OS started, the greet flag (1.2.1)
+
+        def again(how):
+            boots = self.sim.status()['b_boots']
+            self.assertTrue(self.sim.control(how)['ok'], how)
+            self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the default after ' + how)
+            self.assertEqual(marker(), os_started, how)
+
         self.assertEqual(self.library_boot(self.connect(), 'opxy-121')[0], 0)
         self.wait(both_os, what='booted once')
         self.assertEqual(marker(), [0x52465859, 0xADB9A7A6, 0x401, 0])  # "YXFR", ~, reboot | menu, no crash
@@ -255,13 +264,22 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect()
         usb = host.decode_status(dev.call(P.STATUS)[1])['usb_service']
         self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))  # home on the marker
+        self.assertEqual(usb['boot_marker'], dict(reason='0x401', greet='none'))
         self.assertEqual(marker()[2] & 0xFF, 2)  # active while home: a crash would come back
         self.assertEqual(dev.call(P.CONTINUE)[0], 0)
         self.wait(both_os, what='the default booted')
-        self.assertEqual(marker(), [0, 0, 0, 0])
+        self.assertEqual(marker(), os_started)
+        again('os reboot')  # no greet: the default again
+        self.assertTrue(self.sim.control('os greet')['ok'])
+        again('power plain')  # a power-on clears SDRAM, the greet with it
+        again('power fast')  # SDRAM kept: the marker, but the OS's start set its flag to 0
+        self.assertTrue(self.sim.control('os greet')['ok'])
         boots = self.sim.status()['b_boots']
         self.assertTrue(self.sim.control('os reboot')['ok'])
-        self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the OS again')
+        self.restarted(boots)
+        usb = host.decode_status(self.connect().call(P.STATUS)[1])['usb_service']
+        self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))
+        self.assertEqual(usb['boot_marker'], dict(reason='0x800', greet='set'))
 
     # -- the file engine on A, B's checks bypassed ----------------------------------
     def a_request(self, cls, op, argument=0, path=None, body=b'', timeout=3.0):
@@ -581,6 +599,7 @@ class SimulatorTest(unittest.TestCase):
         """Kept: Fault: a failed write-window close is reported and retried. Every yaffs unmount fails: B's close gets 0 (status b_window 0), the window stays open;
         once unmounts work again A's own idle close takes it."""
         dev = self.connect(startup_ready=True)
+        _, windows, catalogs = self.b_window(dev)  # the menu log's start write (#356) closed one already
         self.assertEqual(self.write(dev, b'close\n', BASE + 'log/w/close.txt')[0], 0)
         self.sim.set('fail_unmount', 1)
         self.sim.advance(self.SETTLE_MS + 1000)
@@ -588,7 +607,7 @@ class SimulatorTest(unittest.TestCase):
         deadline = time.monotonic() + 10
         while self.b_window(dev)[0] != 0 and time.monotonic() < deadline:
             self.sim.advance(50)
-        self.assertEqual(self.b_window(dev), (0, 0, 1))
+        self.assertEqual(self.b_window(dev), (0, windows, catalogs + 1))
         self.assertEqual(self.sim.status()['rw_open'], 1)
         self.sim.set('fail_unmount', 0)
         self.sim.advance(self.IDLE_MS + 1000)
@@ -693,8 +712,9 @@ class SimulatorTest(unittest.TestCase):
             ),
             ('ok', 2, 'done', 'ok'),
         )
-        status = self.sim.status()
-        self.assertEqual((status['needs_repair'], status['rw_open'], status['rw_mounts']), (0, 0, rw + 1))
+        # The repair's mount, then the menu log's start write (#356).
+        status = self.wait(lambda s: s['rw_mounts'] == rw + 2 and s['rw_open'] == 0, what="the menu log's write")
+        self.assertEqual(status['needs_repair'], 0)
         self.assertTrue(self.menu_catalog(dev)['items'])
         self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
         dev = self.reboot_home(dev)  # repaired: the next boot is clean
@@ -983,7 +1003,8 @@ class SimulatorTest(unittest.TestCase):
         with self.assertRaises((OSError, TimeoutError)):
             self.write(dev, data, path)
         status = self.wait(lambda s: s['cuts'] == 1 and s['listening'], what='power cut and restart')
-        self.assertEqual((status['storage_ops'], status['power_ons']), (ops + 3, 2))
+        self.assertGreaterEqual(status['storage_ops'], ops + 3)  # and the next start's (the menu log's, #356)
+        self.assertEqual(status['power_ons'], 2)
         self.assertEqual(self.file(path), data[:4096])  # what reached storage before the cut stays
         dev = self.connect()
         self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
@@ -1006,7 +1027,8 @@ class SimulatorTest(unittest.TestCase):
         want[b'sub'] = (1, 0)
         (folder / 'café.txt').write_bytes(b'12345')
         want['café.txt'.encode()] = (0, 5)
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)
+        rw = self.sim.status()['rw_mounts']  # the menu log's start write (#356)
         pages, skip = 0, 0
         while True:
             code, body = dev.call(P.LIST_DIR, raw_path(BASE + 'big/') + struct.pack('<I', skip))
@@ -1023,7 +1045,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(len(entries), len(want))
         self.assertEqual(dev.list_dir(BASE + 'missing')[0], ids.S_NOT_FOUND)
         self.assertEqual(dev.list_dir(BASE + 'big/sub'), (0, []))
-        self.assertEqual(self.sim.status()['rw_mounts'], 0)
+        self.assertEqual(self.sim.status()['rw_mounts'], rw)
 
     @pytest.mark.sim
     def test_file_commands_refuse_brick_paths_before_storage(self):
@@ -1102,20 +1124,22 @@ class SimulatorTest(unittest.TestCase):
         self.sim.until(lambda: log().count('saver: on at ') == 4, 'the saver again', 1000)
         self.assertTrue(self.sim.control('knob 1 2').get('ok'))  # a knob turn wakes it: moves nothing
         self.sim.until(lambda: 'woken by a knob turn' in log(), 'the knob wake', 2000)
-        # Settings (the last home row), Screen saver (its fifth row), - to Off (the last option), picked.
-        for k, line in (
-            (53, 'menu: screen 0 row 3'),
-            (51, 'menu: screen 3 '),
-            (54, 'setting 1'),
-            (54, 'setting 2'),
-            (54, 'setting 3'),
-            (54, 'setting 4'),
-            (51, 'settings: options current 0'),
-            (53, 'menu: screen 4 '),
-            (51, 'settings: pick on row 4: option 4'),
+        # Settings (the last home row: #187, knob 1 down, its push), the screen section (knob 1), knob 3 up to off
+        # (the last value: a turn stops there), set at once.
+        self.assertTrue(self.sim.control('knob 1 1 10').get('ok'))
+        self.sim.until(lambda: 'menu: screen 0 row 4' in log(), 'Settings selected', 2000)
+        key(10, 1, 'menu: screen 3 ')
+        key(10, 0, 'menu: real key 10 released')
+        for knob, line in (
+            (1, 'menu: screen 3 row 4 setting 2'),
+            (1, 'setting 4'),
+            (3, 'set row 4 to 1'),
+            (3, 'set row 4 to 2'),
+            (3, 'set row 4 to 3'),
+            (3, 'set row 4 to 4'),
         ):
-            key(k, 1, line)
-            key(k, 0, 'menu: real key %d released' % k)
+            self.assertTrue(self.sim.control('knob %d 2' % knob).get('ok'))  # one detent: one row or value
+            self.sim.until(lambda: line in log(), line, 2000)
         self.sim.until(lambda: 'saver=off' in self.file('/yaffs2/xy-forever/settings.txt').decode(), 'the save', 5000)
         self.sim.advance(61000)
         self.assertEqual(log().count('saver: on at '), 4)

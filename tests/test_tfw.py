@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import random
 import struct
@@ -11,6 +12,16 @@ KEY = bytes(range(32))  # Public synthetic test vector, not a device key.
 IV = bytes(range(16))
 
 
+@functools.cache  # the simulator tests' setUps encrypt the same payloads again and again: openssl once each
+def encrypted(clear):
+    return subprocess.run(
+        ['openssl', 'enc', '-aes-256-cbc', '-nopad', '-K', KEY.hex(), '-iv', IV.hex()],
+        input=clear,
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
 def container(payload, *, short=False, index=0, filename=b'firmware.zip', sku=0x84001, bad_padding=False):
     base = 0x40 if short else 0x80
     clear = filename.ljust(256, b'\0') + payload
@@ -19,12 +30,7 @@ def container(payload, *, short=False, index=0, filename=b'firmware.zip', sku=0x
     else:
         padding = 16 - len(payload) % 16
         clear += bytes([0 if bad_padding else padding]) * padding
-        cipher = subprocess.run(
-            ['openssl', 'enc', '-aes-256-cbc', '-nopad', '-K', KEY.hex(), '-iv', IV.hex()],
-            input=clear,
-            capture_output=True,
-            check=True,
-        ).stdout
+        cipher = encrypted(bytes(clear))
     header = bytearray(base + 0x300)
     if not short:
         header[:4] = bytes.fromhex('babecafe')

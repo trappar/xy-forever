@@ -7,7 +7,8 @@ backed by the real files, folders only through the job's mkdir) and leaves one w
 folder must hold exactly modpatch.entry_files of the one-shot assembler's output (host/mod_assemble.cpp run,
 itself proven against core.mjs by tests/test_modpatch.py): os.ldr and every content file byte-identical,
 plus manifest.json and files.sha256 over all of them. Faults (a read or write
-failure at every step, cancel at every step, a region one byte short, missing, truncated and short files, a
+failure at every step, cancel at every step, #291's pause at every step then the same request resumed over what it
+left (the same entry, no output that was there whole written again), a region one byte short, missing, truncated and short files, a
 missing or damaged content file, an os.ldr that fails start_verify) must end in their error code with no
 output name left and the same Job reusable. Synthetic packages always; the published 0.0.6 package set when
 present; the Blackfin compile when the toolchain is present."""
@@ -92,6 +93,9 @@ class Harness:
         self.assertEqual(report['violations'], [])
         steps = report['steps']
         self.assertEqual(report['counts']['cancel'], len(range(first, steps, stride)))
+        # #291: a pause at each of those steps, then the same request resumed: the same entry, nothing whole rewritten
+        self.assertEqual(report['counts']['pause'], len(range(first, steps, stride)))
+        self.assertGreater(report['counts']['pause kept outputs'], 0)
         self.assertGreater(report['counts']['read'], 0)
         self.assertGreater(report['counts']['write'], 0)
 

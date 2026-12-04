@@ -1,12 +1,15 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 // JOB_STATUS: u32 job (0: the running or last). Reply: u32 status, then the job_status fields.
 void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
-    if (menu_pack_active || package_active) {
+    if (package_active) {
         status_only(P::t_job_status, seq, P::s_busy);
         return;
     }
     JobSlot& s = slot();
     const U32 want = length == 4 ? P::get32(payload) : 0;
+#if defined(XYF_TFW_CHECK)
+    if (length == 4 && pack_job_latest()) return pack_job_status(seq, want); // #290: a boot plan's pack step
+#endif
 #if defined(XYF_CONTENT_SWITCH)
     if (length == 4 && uninstall_owned()) return uninstall_status(seq, want);
     if (length == 4 && job_kind == 2) return config_status(seq, want);
@@ -55,12 +58,12 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
         if (end) p[48 + i] = 0;
     }
     result.last_status = code;
-    send(P::t_job_status, seq, p, 80);
+    job_status_send(seq, p);
 }
 // JOB_CANCEL: u32 job (0: the running one). mod_job closes its handle and removes its files,
 // job_finish its folders and the window. Reply: u32 status, u32 debris.
 void job_cancel(uint8_t seq, const uint8_t* payload, U32 length) {
-    if (menu_pack_active || package_active) {
+    if (package_active) {
         status_only(P::t_job_cancel, seq, P::s_state);
         return;
     }

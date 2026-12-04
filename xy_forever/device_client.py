@@ -71,6 +71,7 @@ class Device:
         self.seq = 0
         self.on_log = on_log
         self.log = []  # (device ms, text) of every LOG frame received
+        self.progress = []  # (phase, done, total) of every PROGRESS event received (1.37: boot.install's sectors)
         self.hello_info = None  # P.Hello of the last HELLO reply (None: not seen, nothing refused)
         self.on_ask = host_trust.say_ask  # #65: the device asks (waiting): said once per call, sent again
         # #230: the simulator answers at once, so a whole call to it (asks included) ends within this
@@ -83,6 +84,13 @@ class Device:
         self.log.append((ms, text))
         if self.on_log:
             self.on_log(ms, text)
+
+    def _event(self, kind, body):
+        """An event frame (seq 0): a log line or (1.37) install progress; other events are ignored."""
+        if kind == P.LOG | P.REPLY:
+            self._log_frame(body)
+        elif kind == P.PROGRESS | P.REPLY and len(body) >= 16:
+            self.progress.append(struct.unpack_from('<III', body, 4))
 
     def call(self, kind, payload=b'', timeout=5.0):
         end = time.monotonic() + (self.sim_call_s or 0)
@@ -106,8 +114,8 @@ class Device:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for k, seq, body in self.parser.feed(self.t.read(0.2)):
-                if k == P.LOG | P.REPLY and seq == 0:
-                    self._log_frame(body)
+                if seq == 0 and (k & 0xF0) == 0xD0:
+                    self._event(k, body)
                     continue
                 if k == kind | P.REPLY and seq == self.seq:
                     if len(body) < 4:
@@ -155,8 +163,8 @@ class Device:
                 send(head)
                 continue
             for k, seq, body in self.parser.feed(self.t.read(0.05)):
-                if k == P.LOG | P.REPLY and seq == 0:
-                    self._log_frame(body)
+                if seq == 0 and (k & 0xF0) == 0xD0:
+                    self._event(k, body)
                     continue
                 at = next((i for i, e in enumerate(out) if e[0] == seq), None)
                 if k != kind | P.REPLY or at is None:
@@ -180,6 +188,15 @@ class Device:
         payload = path.encode() + b'\0' + (struct.pack('<II', offset, length) if offset is not None else b'')
         code, body = self.call(P.READ_FILE, payload, timeout=15.0)
         return code, body
+
+    def menu_log(self, start=0):
+        """diag.menu_log (1.34, #356): (status, boot, at, end, durable, text) of this boot's menu log from offset start;
+        boot 0 until the menu read its file, at past start when older lines were dropped."""
+        code, body = self.call(P.ids.MENU_LOG, struct.pack('<I', start))
+        if code or len(body) < 16:
+            return code, 0, start, start, 0, ''
+        boot, at, end, durable = struct.unpack_from('<4I', body)
+        return code, boot, at, end, durable, body[16:].decode('ascii', 'replace')
 
     def read_all(self, path, limit=16 << 20, progress=None):
         """Any size: from 1.33 a read stream (file.read_stream: the file kept open, hello pipe= pieces in flight), before
@@ -455,8 +472,8 @@ def connect(timeout, hello_every=0.5, hello_window=8.0, log=log, waiting=None):
     """Waits for a /dev/cu.usbmodem* port and sends HELLO every hello_every seconds on the same open
     port (the device answers only during its ~6 s service window). Every failed port is closed; the
     whole wait never exceeds timeout. The device lock first (xy_forever/device_lock.py; not for the simulator).
-    log: its progress lines (stderr); waiting(): called once, the first time no port is there or a port does not
-    answer HELLO (the OP-XY is off or in its OS: the XY Forever menu is not running)."""
+    log: its progress lines (stderr); waiting(): called on each look at which no port is there or a port does not
+    answer HELLO (the OP-XY is off or in its OS: the XY Forever menu is not running), until it returns True."""
     deadline = time.monotonic() + (min(timeout, bounds.SIM_CONNECT_S) if SIM else timeout)
     if not SIM:
         device_lock.hold(timeout)
@@ -464,8 +481,7 @@ def connect(timeout, hello_every=0.5, hello_window=8.0, log=log, waiting=None):
 
     def wait_once():
         nonlocal waiting
-        if waiting:
-            waiting()
+        if waiting and waiting():
             waiting = None
 
     while time.monotonic() < deadline:

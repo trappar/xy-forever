@@ -30,10 +30,8 @@ struct Plan {
     uint32_t ops; // Op bits
     const char* target; // the entry that boots: the base or the record's slot (0: the slot a build makes)
 };
-// Safe mode as a record keeps it (config::parse: it needs mods and a slot).
-static inline uint32_t safe_kept(const Inputs& in, const config::Record& r) {
-    return in.safe && in.count && r.slot[0] ? 1u : 0u;
-}
+// Safe mode as a record keeps it (config::parse: it needs a slot; #293: with every mod off too).
+static inline uint32_t safe_kept(const Inputs& in, const config::Record& r) { return in.safe && r.slot[0] ? 1u : 0u; }
 // The record already says these inputs, as a record written for them would. No record: no mods, standard memory.
 static inline bool recorded(const Inputs& in, const config::Record& r) {
     if (r.state != config::present) return !in.count && !in.expanded;
@@ -71,6 +69,11 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // when the stored text is the one these inputs and the library's default make and nothing is in doubt (Doubt), else B
 // converges first. Any other text (missing, another format, malformed) is no match: the sequence writes it again.
 // doubt_content (#204): the default's content is not installed (another entry was booted once with its own content).
+// doubt_onboard (#289): the first start's setup is due: no official firmware in the library (a fresh install), or
+// setup_path says it started and has not ended (a power cut mid-setup). B opens the menu, which runs it, never the OS.
+// doubt_content_set (#289): the default is an official entry whose content is installed, in the official content state,
+// without firmware/ID/content.sha256 (as the earlier web install left it, with no firmware.version either): B converges
+// first, and the sequence writes both from the live content (no upload).
 static const char mark_path[] = "/yaffs2/xy-forever/converged.txt";
 static const char mark_old[] = "/yaffs2/xy-forever/converged.old";
 static const char mark_part[] = "/yaffs2/xy-forever/converged.txt.part";
@@ -81,8 +84,27 @@ enum Doubt : uint32_t {
     doubt_switching = 4,
     doubt_default = 8,
     doubt_content = 16,
-    doubt_cleanup = 32
+    doubt_cleanup = 32,
+    doubt_onboard = 64,
+    doubt_content_set = 128
 };
+// #289: the first start's setup (onboarding). Its first write is setup_path with "state=running"; its last, after
+// power_on is in settings.txt, "state=done". Written by the config job as config.json is (.part, .old: a cut leaves the
+// old text or the new one, and a reader takes .old when the file is absent). Absent: the setup never started (an OP-XY
+// updated from an earlier XY Forever has none, and starts as it did).
+static const char setup_path[] = "/yaffs2/xy-forever/onboarding.txt";
+static const char setup_old[] = "/yaffs2/xy-forever/onboarding.old";
+static const char setup_part[] = "/yaffs2/xy-forever/onboarding.txt.part";
+static const char setup_running_text[] = "state=running\n", setup_done_text[] = "state=done\n";
+static const uint32_t setup_max = 32;
+// The text says the setup is running (starts with "state=running").
+static inline bool setup_running(const uint8_t* text, uint32_t length) {
+    static const char want[] = "state=running";
+    if (length < sizeof(want) - 1) return false;
+    for (uint32_t i = 0; i != sizeof(want) - 1; ++i)
+        if (text[i] != uint8_t(want[i])) return false;
+    return true;
+}
 // "format=1\ninputs=<64 hex>\ndefault=<id>\n" into out: bytes, 0 when it does not fit.
 static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target) {
     static const char hex[] = "0123456789abcdef";
@@ -106,5 +128,20 @@ static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored
         if (uint8_t(want[i]) != stored[i]) return false;
     return true;
 }
+// #291: the boot plan unfinished. A plan with a step that STOP can stop at once (a pack step, a build) first replaces
+// the fingerprint with plan_running_text (no fingerprint matches it: a plain power-on converges). A STOP or a power cut
+// leaves it, so the next start resumes the plan before the menu opens, PLAY held or not (xyf_mods_io pump, why_resume)
+// and its resumable work in tmp/ outlives the startup sweep (usb_service sweep_step). Its end writes the fingerprint
+// (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
+static const char plan_running_text[] = "format=1\nplan=running\n", plan_failed_text[] = "format=1\nplan=failed\n";
+static inline bool plan_running(const uint8_t* text, uint32_t length) {
+    return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
+}
+// #293: the applied record, the saved record's text view (config::parse reads it) as the last finished boot plan applied
+// it. The changes list compares the saved inputs with it (xyf_changes.hpp). Written by B before the fingerprint, when
+// it differs, as config.txt is (.part, .old). A plan stopped or failed leaves the one before it.
+static const char applied_path[] = "/yaffs2/xy-forever/applied.txt";
+static const char applied_old[] = "/yaffs2/xy-forever/applied.old";
+static const char applied_part[] = "/yaffs2/xy-forever/applied.txt.part";
 }}
 #endif

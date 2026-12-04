@@ -77,6 +77,8 @@ USB_IDENTITY_FIELDS = 'release image state ms kcycles'.split()
 USB_IMAGE_STATES = 'none hashing known unknown'.split()
 # Version 6 (#314): replies that could not be written into the CDC, in the diag words after the identity.
 USB_REPLY_FIELDS = 'outages out_since_ms longest_ms'.split()
+# Version 7 (#349): the reboot marker this start found and what its greet flag said (usb_service.hpp Greet).
+USB_GREET = 'none unset set refused'.split()
 
 
 def usb_identity(words):
@@ -90,7 +92,7 @@ def usb_identity(words):
 
 
 def usb_service(regions, dump):
-    """XY Forever USB service result block (version 1: 44 words, 2: 120, 3: 128, 4 to 6: 132), or None."""
+    """XY Forever USB service result block (version 1: 44 words, 2: 120, 3: 128, 4 to 7: 132), or None."""
     _peer_name, state_write_summary = _names()
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
@@ -125,6 +127,9 @@ def usb_service(regions, dump):
                     reply = dict(zip(USB_REPLY_FIELDS, struct.unpack_from('<3I', block, at + 52)))
                     reply['out_since_ms'] &= ~1
                     out['replies_lost'] = reply
+                if out['version'] >= 7:  # which marker opened the menu: 0x800 "OS started", 0x401 a dev boot's, ...
+                    marker, greet = struct.unpack_from('<2I', block, at + 64)
+                    out['boot_marker'] = dict(reason=hex(marker), greet=_peer_name(USB_GREET, greet))
         if r['bytes'] >= 4 * USB_SERVICE_V3_WORDS:
             out.update(
                 zip(

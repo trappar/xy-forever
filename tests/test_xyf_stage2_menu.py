@@ -140,8 +140,8 @@ class Stage2MenuProgramTest(unittest.TestCase):
         self.assertEqual(exit, 0)
         self.assertGreaterEqual(frames, 2)
         self.assertGreater(ms, 60000)
-        # #197: no Uninstall row (four rows: Settings, then Mods above it); nothing here requests an uninstall.
-        self.assertEqual(self.fresh().run(press(MINUS) * 2 + press(PLAY))[0], 1)  # Mods, below Settings's wrap
+        # #197: no Uninstall row (Settings, then Changes, Content and Mods above it); nothing here requests an uninstall.
+        self.assertEqual(self.fresh().run(press(MINUS) * 2 + press(PLAY))[0], 1)  # Mods: Settings's wrap, then up
         p = self.fresh()  # Mods -> the stage-1 menu runs the page
         self.assertEqual(p.run(press(PLUS) * 2 + press(PLAY))[0], 1)  # right below the safe-mode row
 

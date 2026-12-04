@@ -2,7 +2,11 @@
 // MODS_APPLY: base NUL profile NUL generation NUL machines NUL extensions NUL name NUL u32 flags +
 // SHA-256 of every byte before it. Reply: u32 status, u32 job id, u32 missing input. mods_begin is the
 // start itself (the menu's Mods page starts the job through it too).
-U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& taken) {
+// #291: resumable (the boot plan's build): its output is tmp/job-r-<the first 16 hex digits of the request's SHA-256>,
+// which a pause (STOP: job_stop) or a power cut leaves, and the next start of the same request builds in again
+// (mod_job's Input::resume: what is written there is not written again); the startup sweep keeps it while the plan is
+// unfinished. Every other start (mods.apply) has its own tmp/job-<id>.
+U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& taken, bool resumable = false) {
     stop_idle_gc();
     JobSlot& s = slot();
     const char* field[6];
@@ -92,8 +96,27 @@ U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& t
             missing = 5;
         }
     }
-    // A job id whose output folder does not exist yet.
-    for (U32 tries = 0; code == P::s_ok; ++tries) {
+    // A job id whose output folder does not exist yet (resumable: its own, there or not).
+    bool resume = false;
+    if (code == P::s_ok && resumable) {
+        id = ++job_counter;
+        char name[24] = "/job-r-";
+        for (U32 i = 0; i != 8; ++i) {
+            name[7 + 2 * i] = "0123456789abcdef"[payload[at + 4 + i] >> 4];
+            name[8 + 2 * i] = "0123456789abcdef"[payload[at + 4 + i] & 15];
+        }
+        name[23] = 0;
+        join(s.out, job_tmp, name);
+        join(s.old, s.out, "-old");
+        uint8_t record[file_client::record_bytes];
+        const file_client::Reply r = file_client::stat(s.out, record);
+        if (r.outcome) {
+            if (r.outcome == file_client::link) mounted = file_client::mounted_stale;
+            code = file_client::status(r.outcome);
+        } else if (r.value == 0) resume = (P::get32(record + 8) & 0xf000u) == 0x4000u;
+        else if (r.error != file_client::enoent) code = file_client::change_status(r.error);
+    }
+    for (U32 tries = 0; code == P::s_ok && !resumable; ++tries) {
         char number[12];
         if (tries == job_ids) {
             code = P::s_state;
@@ -118,7 +141,7 @@ U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& t
         uint32_t error = 0;
         code = file_client::change(0x26u, job_tmp, error, mounted); // mkdir tmp (it may be there)
         if (code != P::s_ok && code != P::s_link && error == file_client::eexist) code = P::s_ok;
-        if (code == P::s_ok) code = file_client::change(0x26u, s.out, error, mounted);
+        if (code == P::s_ok && !resume) code = file_client::change(0x26u, s.out, error, mounted);
     }
     if (code == P::s_ok) {
         s.input.selection.machines = s.machines;
@@ -138,6 +161,8 @@ U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& t
         s.input.profiling = false;
         s.input.unverified = (flags & 1u) != 0;
         s.input.flat = true;
+        s.input.resume = resume;
+        s.paused = 0;
         s.metadata_scan.folder = 0;
         s.calls.context = &s;
         s.calls.probe_metadata = job_probe_metadata;

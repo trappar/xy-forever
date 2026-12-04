@@ -9,6 +9,7 @@
 #include "hosttest/bind/glue.hpp"
 #include "target/crash_screen.hpp"
 #include "target/ui_gfx.hpp"
+#include "target/ui_frame.hpp"
 #include "target/ui_pages.hpp"
 #include "target/ui_screens.hpp"
 #include "target/xyf_menu_view.hpp"
@@ -54,7 +55,7 @@ mods::Page page;
 mods::Progress run;                             // the progress screen (shown while progress_shown)
 bool progress_shown;
 mods::Frame frame;
-std::string progress_title;
+std::string progress_title, progress_head;
 
 void bind_screens(nb::module_ m) {
     m.def("ui_chrome", [](CStr version, unsigned usb, CStr activity) {
@@ -94,13 +95,29 @@ void bind_screens(nb::module_ m) {
                                &bridge_chrome};
         ui::draw_message(Frame(fb), message);
     });
-    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114).
-    m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
-        static crash::Text text;
-        const crash::Record record = {1, seqstat, retx, rets};
-        crash::describe(record, where, text);
-        const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
-        ui::draw_message(Frame(fb), crash::message(text, &still));
+    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114); #187:
+    // in the frame (the product's), or old: the 5x7 message the offline stage-2 modes keep.
+    m.def("ui_render_crash",
+          [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where, unsigned old) {
+              static crash::Text text;
+              const crash::Record record = {1, seqstat, retx, rets};
+              crash::describe(record, where, text);
+              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
+              const ui::Message msg = crash::message(text, &still);
+              if (old) ui::draw_message(Frame(fb), msg);
+              else ui::draw_lines(Frame(fb), msg.heading, msg.lines, msg.count, msg.hint, &still);
+          });
+    // #187: the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
+    m.def("ui_render_starting",
+          [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });
+    m.def("ui_render_ask", [](nb::handle fb) {
+        ui::draw_ask(Frame(fb), "ALLOW THIS COMPUTER?",
+                     "it can then control your op-xy until you unplug it or restart.",
+                     "settings > usb > ask before control turns this question off.", "don't allow", "allow");
+    });
+    m.def("ui_render_lines", [](nb::handle fb, CStr title, CStr a, CStr b, CStr c, CStr foot) {
+        const char* const lines[3] = {a, b, c};
+        ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
     });
     // The menu with a long wait's code in the corner (key_ui present: the screen, then where::draw).
     m.def("ui_render_where", [](nb::handle fb, unsigned code) {
@@ -132,29 +149,8 @@ void bind_screens(nb::module_ m) {
                          count > 7 ? 7 : count,
                          selected,
                          "- / +  choose      PLAY  boot once      SHIFT+PLAY  set default",
-                         &bridge_chrome,
-                         false};
-        ui::draw_list(Frame(fb), list);
-    });
-    m.def("ui_render_confirm", [](nb::handle fb, unsigned accept) {
-        ui::Confirm c = {"Uninstall XY Forever?",
-                         {"Puts back the stock OP-XY 1.2.1 os.ldr and deletes",
-                          "xy-forever/ from the device. Your projects stay.", "The real bootloader is not changed."},
-                         3,
-                         "Cancel",
-                         "Uninstall",
-                         accept != 0,
                          &bridge_chrome};
-        ui::draw_confirm(Frame(fb), c);
-    });
-    m.def("ui_render_progress", [](nb::handle fb, unsigned done, unsigned total) {
-        ui::Progress p = {"Installing OP-XY 1.2.5",
-                          "Keyboard firmware (2 of 4)",
-                          done,
-                          total,
-                          "Do not power off the OP-XY.",
-                          &bridge_chrome};
-        ui::draw_progress(Frame(fb), p);
+        ui::draw_list(Frame(fb), list);
     });
     // #21: one row, always selected
     m.def("ui_render_home", [](nb::handle fb, unsigned) { ui::draw_home_empty(Frame(fb), &bridge_chrome); });
@@ -178,6 +174,8 @@ void bind_screens(nb::module_ m) {
     m.def("ui_scale", [](uint32_t a, uint32_t b, uint32_t c) { return ui::scale(a, b, c); });
     m.def("ui_list_first", [](unsigned count, unsigned selected) { return unsigned(ui::list_first(count, selected)); });
 }
+
+nb::object text_or_empty(const char* s);
 
 void bind_flow(nb::module_ m) {
     // mode: 0 = built-in copy only, 1 = library + built-in, 2 = nothing bootable.
@@ -210,33 +208,22 @@ void bind_flow(nb::module_ m) {
         flow_state.memory_pending = pending != 0;
         flow_state.settings_note = kept(flow_note, note, false);
     });
-    // #21: the settings.txt rows (usb_service settings_view): Menu at power-on, USB mode, a newer record.
+    // #21: the settings.txt settings' values (usb_service settings_view): Menu at power-on, USB mode, a newer record;
+    // Ask before USB control and Screen saver follow from them (each of their values drawn across the calls).
     m.def("flow_settings_rows", [](unsigned power_on, unsigned usb, unsigned newer) {
-        flow_state.power_on_text = settings::power_on_text(power_on);
-        flow_state.usb_text = settings::usb_text(usb);
-        flow_state.confirm_text = settings::confirm_text(usb & 1);           // #65: On / Off
-        flow_state.saver_text = settings::saver_text(power_on * 2 + usb);    // #315: each of its five values
+        flow_state.setting_value[settings::row_power_on] = uint8_t(power_on);
+        flow_state.setting_value[settings::row_usb] = uint8_t(usb);
+        flow_state.setting_value[settings::row_confirm] = uint8_t(usb & 1);           // #65: on / off
+        flow_state.setting_value[settings::row_saver] = uint8_t((power_on * 2 + usb) % settings::saver_modes);
         if (newer) flow_state.settings_note = settings::note_newer;
     });
-    // #21: the rows' marks (settings_view: not saved yet; bit per settings::Row) and the option list key_ui opens
-    // on change_setting for the selected row (current: the value in effect).
-    m.def("flow_settings_marked", [](unsigned marks) { flow_state.settings_marked = marks; });
-    m.def("flow_options", [](unsigned current) {
-        const unsigned row = flow_state.settings_selected;
-        const bool memory = row == settings::row_memory, power_on = row == settings::row_power_on,
-                   saver = row == settings::row_saver;
-        menu::open_options(flow_state,
-                           memory   ? settings::memory_options :
-                           power_on ? settings::power_on_options :
-                           saver    ? settings::saver_options :
-                                      settings::usb_options,
-                           memory   ? 2 :
-                           power_on ? settings::power_on_option_count :
-                           saver    ? settings::saver_option_count :
-                                      settings::usb_option_count,
-                           current);
+    // #187: where the Settings pages are (the section, the selected setting or fact: settings::Row) and the last
+    // set_setting (entry, value).
+    m.def("flow_setting", [] {
+        return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(menu::settings_row(flow_state)),
+                              unsigned(flow_state.entry), unsigned(flow_state.setting_pick));
     });
-    m.def("flow_option", [] { return unsigned(flow_state.option_selected); });
+    m.def("flow_setup", [] { menu::open_setup(flow_state); }); // #289: the first start's question
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // 193: xyf::menu::StorageView
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
     // the saved configuration as xyf_mods_io::menu_state sets it (#197: pending, the first row's note).
@@ -250,7 +237,105 @@ void bind_flow(nb::module_ m) {
         flow_state.safe_label = kept(flow_safe_label, label, false);
         flow_state.safe_restore = restore != 0;
     });
+    // #187: home's values and dots as menu_state sets them: the base's name, the mods on (mods ~0: not read yet),
+    // a bit per menu::MainItem the next boot changes, and the changes count.
+    m.def("flow_home", [](CStr firmware, unsigned mods, unsigned marks, unsigned changes) {
+        static xyf::catalog::Item item; // the name, then the version after its last space ("" : the default's)
+        const char* f = firmware;
+        std::string text(f ? f : "");
+        const size_t space = text.rfind(' ');
+        const std::string name = space == std::string::npos ? text : text.substr(0, space),
+                          version = space == std::string::npos ? "" : text.substr(space + 1);
+        item = {};
+        name.copy(item.name, sizeof(item.name) - 1);
+        version.copy(item.version, sizeof(item.version) - 1);
+        flow_state.firmware = text.empty() ? nullptr : &item;
+        flow_state.mods_known = mods != ~0u;
+        flow_state.mods_on = mods;
+        flow_state.home_marks = marks;
+        flow_state.changes_count = changes;
+    });
+    // #187: knob `knob` turned `rows` rows (< 0: back), as key_ui sends it; the last answer.
+    m.def("flow_turn", [](unsigned knob, int rows) {
+        unsigned a = 0;
+        for (int i = rows < 0 ? -rows : rows; i; --i)
+            a = unsigned(menu::key(flow_state, menu::turn_key(knob, rows > 0), true));
+        return a;
+    });
+    m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
+    // #292: the Content page as usb_service_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
+    // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
+    // the selection.
+    m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {
+        static std::string names[menu::max_packs], fact_texts[menu::pack_facts_count], disk_text, note_text;
+        static const char* name_ptrs[menu::max_packs];
+        static const char* fact_ptrs[menu::pack_facts_count];
+        static uint8_t flags[menu::max_packs];
+        const unsigned count = unsigned(nb::len(rows)) < menu::max_packs ? unsigned(nb::len(rows)) : menu::max_packs;
+        for (unsigned i = 0; i != count; ++i) {
+            nb::tuple row = nb::cast<nb::tuple>(rows[i]);
+            names[i] = nb::cast<nb::bytes>(row[0]).c_str();
+            name_ptrs[i] = names[i].c_str();
+            flags[i] = uint8_t(nb::cast<unsigned>(row[1]));
+        }
+        for (unsigned i = 0; i != menu::pack_facts_count && i < nb::len(facts); ++i) {
+            fact_texts[i] = nb::cast<nb::bytes>(facts[i]).c_str();
+            fact_ptrs[i] = fact_texts[i].c_str();
+        }
+        disk_text = disk;
+        note_text = note;
+        flow_state.pack_names = name_ptrs;
+        flow_state.pack_flags = flags;
+        flow_state.pack_facts = fact_ptrs;
+        flow_state.pack_count = count;
+        flow_state.disk_text = disk_text.c_str();
+        flow_state.pack_note = note_text.empty() ? nullptr : note_text.c_str();
+        flow_state.pack_ready = true;
+        flow_state.pack_reload = false;
+        flow_state.pack_frees = flow_state.pack_facts[0]; // (the previews: the size)
+        flow_state.disk_short = false;
+    });
+    m.def("flow_pack_state", [] {
+        return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op), bool(flow_state.hold),
+                              text_or_empty(flow_state.pack_result));
+    });
+    // #187: a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
+    m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });
+    m.def("flow_hold_fill",
+          [] { return nb::make_tuple(unsigned(flow_state.hold_fill), unsigned(flow_state.pack_fact)); });
+    m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
+    // #187: the Changes page as xyf_mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
+    // none), the count home shows; then the selection, the last undo_change's entry and the hold.
+    m.def("flow_changes", [](nb::list rows) {
+        static std::string texts[3][40];
+        static const char* ptrs[3][40];
+        const unsigned count = unsigned(nb::len(rows)) < 40 ? unsigned(nb::len(rows)) : 40;
+        for (unsigned i = 0; i != count; ++i) {
+            nb::tuple row = nb::cast<nb::tuple>(rows[i]);
+            for (unsigned k = 0; k != 3; ++k) {
+                texts[k][i] = nb::cast<nb::bytes>(row[k]).c_str();
+                ptrs[k][i] = k == 2 && texts[k][i].empty() ? nullptr : texts[k][i].c_str();
+            }
+        }
+        flow_state.changes_count = flow_state.changes_shown = count;
+        flow_state.change_titles = ptrs[0];
+        flow_state.change_values = ptrs[1];
+        flow_state.change_keeps = ptrs[2];
+    });
+    m.def("flow_change_state", [] {
+        return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
+    });
+    // #187: the Firmware page: the base that boots next and the one running (flow_start's catalog indices), the add-ons
+    // the next one turns off; then the selected base and fact.
+    m.def("flow_bases", [](unsigned next, unsigned running, unsigned off) {
+        flow_state.firmware = &cat.items[next];
+        flow_state.running = &cat.items[running];
+        flow_state.base_off = off;
+    });
+    m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
+    m.def("flow_base_state",
+          [] { return nb::make_tuple(unsigned(flow_state.base_selected), unsigned(flow_state.base_fact)); });
 }
 
 void mods_update(uint16_t* fb) {
@@ -321,6 +406,16 @@ void bind_mods(nb::module_ m) {
     m.def("mods_note", [] { return bytes_or_none(run.note); });
     // after mods_saving (#197: from the home menu)
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
+    m.def("mods_progress_head", [](CStr head) { run.head = kept(progress_head, head); }); // #187: the sequence
+    // #375: a boot plan's pack step (xyf_mods_save plan_step): step of steps, its done of total, its bar from now
+    m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {
+        if (run.step_now != step) run.bar_step = ~0u;
+        if (run.step_now != step) run.bar = 0;
+        run.step_now = run.plan_now = step;
+        run.steps = run.plan_steps = steps;
+        run.job_done = done;
+        run.job_total = total;
+    });
     m.def("mods_refusal", [] { return text_or_empty(mods::build_refusal(page)); });
     m.def("mods_save_refusal", [] { return text_or_empty(mods::save_refusal(page)); });
     m.def("mods_changed", [] { return unsigned(mods::changed(page)); });
@@ -333,7 +428,7 @@ void bind_mods(nb::module_ m) {
     // the save's progress
     m.def("mods_saving", [](unsigned build, unsigned stage, unsigned done, unsigned total) {
         if (!progress_shown) run.bar = run.bar_step = run.bar_since = 0;
-        if (!progress_shown) run.title = "Saving changes";
+        if (!progress_shown) run.title = run.head = "Saving changes";
         progress_shown = true;
         run.job = 0x10001;
         run.reading = 0;
@@ -361,6 +456,34 @@ void bind_mods(nb::module_ m) {
         run.job_total = total;
     });
     m.def("mods_text", [] { return bytes_or_none(page.text); });
+    // #292: the package's own page (#187: knob 2's push on Mods), the base verdict and a package's facts; #187: a
+    // kind's page (knob 1's push), the selected fact on a mod's page, safe mode (xyf_mods_io menu_state sets it).
+    m.def("mods_detail", [] { return page.detail; });
+    m.def("mods_kind_page", [] { return page.kind_page; });
+    m.def("mods_fact", [] { return unsigned(page.fact); });
+    m.def("mods_safe", [](unsigned safe) { page.safe = safe != 0; });
+    // #293: the changes list's mark on a package (its id), as xyf_mods_io changes_marks sets it
+    m.def("mods_set_changes", [](CStr id, unsigned on) {
+        for (unsigned i = 0; i != page.count; ++i)
+            if (!std::strcmp(mods::text_at(page, page.packages[i].id), id))
+                page.packages[i].flags =
+                    uint8_t((page.packages[i].flags & ~mods::flag_changes) | (on ? mods::flag_changes : 0));
+    });
+    m.def("mods_base_other", [](CStr sha256) {
+        mods::set_base_other(page, sha256);
+        return page.base_other;
+    });
+    m.def("mods_needs_os", [] { return bytes_or_none(page.needs_os); });
+    m.def("mods_facts", [] {   // the selected package's
+        const mods::Package& p = page.packages[page.selected < page.count ? page.selected : 0];
+        return nb::make_tuple(nb::bytes(mods::text_at(page, p.version)), nb::bytes(mods::text_at(page, p.author)),
+                              nb::bytes(mods::runs_on(page, p)), mods::available(page, p));
+    });
+    m.def("mods_author", [](CStr source) {
+        char out[24];
+        mods::author_of(source, out, sizeof(out));
+        return nb::bytes(out);
+    });
     m.def("mods_line", [] { return unsigned(page.line); });
     m.def("mods_row_id",
           [](unsigned row) { return bytes_or_none(mods::text_at(page, page.packages[page.rows[row]].id)); });
@@ -398,7 +521,7 @@ void bind_mods(nb::module_ m) {
         std::strncpy(run.job_name, name, sizeof(run.job_name) - 1);
         run.cancel = cancelling ? 1 : 0;
     });
-    m.def("mods_refuse_cancel", [] { mods::refuse_cancel(run); });
+    m.def("mods_stop_later", [] { mods::stop_later(run); });
     m.def("mods_ended", [](unsigned phase, unsigned error, unsigned status, unsigned debris) {
         progress_shown = false;
         run.cancel = 0;

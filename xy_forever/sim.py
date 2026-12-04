@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -172,8 +173,13 @@ def policy_source():
     return '\n'.join(parts) + '\n'
 
 
+ZERO_RUN = 0x80000000  # a stock image record's bytes with this bit: that many zero bytes, none stored
+ZERO_CHUNK = 4096
+
+
 def stock_image(out):
-    """The stock 1.2.1 bootloader's loaded memory as {u32 address, u32 bytes, bytes} records."""
+    """The stock 1.2.1 bootloader's loaded memory as {u32 address, u32 bytes, bytes} records, its zeros (whole
+    ZERO_CHUNK chunks) as {u32 address, u32 bytes | ZERO_RUN} records: a processor's fresh memory skips them."""
     from xy_forever.build_formats import Firmware
 
     firmware = Firmware(STOCK_BOOTLOADER.read_bytes())
@@ -186,7 +192,19 @@ def stock_image(out):
             merged.append([lo, hi])
     with open(out, 'wb') as f:
         for lo, hi in merged:
-            f.write(struct.pack('<II', lo, hi - lo) + firmware.read(lo, hi - lo))
+            data, runs = firmware.read(lo, hi - lo), []  # runs: [zero, start, end] of data
+            for at in range(0, len(data), ZERO_CHUNK):
+                chunk = data[at : at + ZERO_CHUNK]
+                zero = len(chunk) == ZERO_CHUNK and not any(chunk)
+                if runs and runs[-1][0] == zero:
+                    runs[-1][2] = at + len(chunk)
+                else:
+                    runs.append([zero, at, at + len(chunk)])
+            for zero, start, end in runs:
+                if zero:
+                    f.write(struct.pack('<II', lo + start, (end - start) | ZERO_RUN))
+                else:
+                    f.write(struct.pack('<II', lo + start, end - start) + data[start:end])
 
 
 def available():
@@ -227,7 +245,7 @@ def build(**options):
 
 def stock_mem():
     """The stock image file (stock_image()) the simulator loads, rewritten when the private bootloader changes."""
-    out = STATE / ('stock-%s.mem' % hashlib.sha256(STOCK_BOOTLOADER.read_bytes()).hexdigest()[:16])
+    out = STATE / ('stock-zero-runs-%s.mem' % hashlib.sha256(STOCK_BOOTLOADER.read_bytes()).hexdigest()[:16])
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
         fd, partial = tempfile.mkstemp(prefix='.stock-', dir=out.parent)
@@ -272,6 +290,21 @@ def info_text(data, name, version):
 
 
 from .sim_fresh import STOCK_UPGRADE, seed_fresh  # noqa: E402,F401 (#178)
+
+
+def copy_seed(seeded, root):
+    """A test's own copy of a seed (seed()) at root: on macOS an APFS clone of the tree (clonefile: copy-on-write, no
+    bytes copied), else a plain copy."""
+    root = Path(root)
+    root.parent.mkdir(parents=True, exist_ok=True)
+    if sys.platform == 'darwin':
+        import ctypes
+
+        clonefile = ctypes.CDLL(None, use_errno=True).clonefile
+        if clonefile(os.fsencode(seeded), os.fsencode(root), 0) == 0:
+            return root
+    shutil.copytree(seeded, root)
+    return root
 
 
 def seed(root, image=None):

@@ -161,30 +161,53 @@ bool raw_send(const uint8_t* frame, U32 n) {
     }
     return true;
 }
-void log_line(const char* text) {
-    Result& r = result;
-    ++r.log_lines;
-    if (!log_open || in_interrupt()) {
-        ++r.log_skipped;
-        return;
-    }
+// Install events (seq 0: log lines, 1.37 progress), built in log_frame: only while the install runs, the host keeps up,
+// and never from an interrupt (it may be in the middle of sending one: the frame stays untouched).
+bool event_open() {
+    ++result.log_lines;
+    if (log_open && !in_interrupt()) return true;
+    ++result.log_skipped;
+    return false;
+}
+void event_send(uint8_t type, U32 n) {
     uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
     uint8_t* const out = payload + 0x100;
+    const U32 size = P::encode(uint8_t(type | P::t_reply), 0, payload, n, out, 0x100);
+    if (size && raw_send(out, size)) ++result.log_sent;
+    else {
+        ++result.log_skipped;
+        log_open = 0;
+    }        // host not reading: stop, never slow the writer
+}
+void log_line(const char* text) {
+    if (!event_open()) return;
+    uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
     P::put32(payload, P::s_ok);
     P::put32(payload + 4, now());
     U32 n = 8;
     for (; text && *text && n != 8 + log_text_max; ++text) payload[n++] = uint8_t(*text);
-    const U32 size = P::encode(uint8_t(P::t_log | P::t_reply), 0, payload, n, out, 0x100);
-    if (size && raw_send(out, size)) ++r.log_sent;
-    else {
-        ++r.log_skipped;
-        log_open = 0;
-    }        // host not reading: stop, never slow the writer
+    event_send(P::t_log, n);
+}
+// boot.install's progress (1.37, #283): phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
+// before the writer runs: log_sink has no other way to know it.
+volatile U32 progress_total __attribute__((section(".data"))) = 0;
+void install_progress(U32 phase, U32 done, U32 total) {
+    if (!event_open()) return;
+    uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
+    P::put32(payload, P::s_ok);
+    P::put32(payload + 4, phase);
+    P::put32(payload + 8, done);
+    P::put32(payload + 12, total);
+    event_send(P::t_progress, 16);
 }
 // Stock sink signature (11a01d96 calls each non-zero sink as sink(level, text)).
 // text starts with 4 binary time bytes (88a34230), then "file[line]: message"
-// (Test 036: a zero time byte emptied the line).
-void log_sink(int, const char* text) { log_line(text ? text + log_time_bytes : text); }
+// (Test 036: a zero time byte emptied the line). The writer's "write sectors: FIRST-LAST" is phase 1's progress.
+void log_sink(int, const char* text) {
+    const char* const line = text ? text + log_time_bytes : text;
+    log_line(line);
+    if (const U32 last = writer_sectors(line)) install_progress(1, last, progress_total);
+}
 void hook_logs() {
     Result& r = result;
     r.log_level_before = word(log_level_address);

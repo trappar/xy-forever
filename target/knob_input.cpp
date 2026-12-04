@@ -16,8 +16,8 @@ void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms) {
 namespace {
 using namespace xy_forever::knob_input;
 uint32_t cursor __attribute__((section(".data"))) = 0;           // the next slot index to read
-int32_t pending __attribute__((section(".data"))) = 0;           // counts not yet a row
-uint32_t pending_ms __attribute__((section(".data"))) = 0;       // when counts last arrived
+int32_t pending[4] __attribute__((section(".data"))) = {};      // per knob: counts not yet a row
+uint32_t pending_ms[4] __attribute__((section(".data"))) = {};   // when its counts last arrived
 
 uint32_t byte(uint32_t address) { return *reinterpret_cast<const volatile uint8_t*>(address); }
 uint32_t word(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
@@ -49,11 +49,11 @@ void log_turn(uint32_t id, int32_t change, uint32_t ms) {
     e.what = kind_turn | (id & 0xffu) << 8 | uint32_t(uint16_t(change)) << 16;
 }
 
-// One slot: the change it adds (0 for any other frame type, or a refused knob frame).
-int32_t frame(uint32_t a, uint32_t now_ms) {
+// One slot: the changes it adds per knob, into add (nothing for any other frame type, or a refused knob frame).
+void frame(uint32_t a, uint32_t now_ms, int32_t* add) {
     Result& r = result;
     const uint32_t first = byte(a), type = byte(a + 2), length = byte(a + 3);
-    if (type != frame_type) return 0;                    // a key frame, a reply, a log: not ours
+    if (type != frame_type) return;                      // a key frame, a reply, a log: not ours
     r.last[0] = first | byte(a + 1) << 8 | type << 16 | length << 24;
     r.last[1] = byte(a + 4) | byte(a + 5) << 8 | byte(a + 6) << 16 | byte(a + 7) << 24;
     uint32_t rest = length;
@@ -66,19 +66,17 @@ int32_t frame(uint32_t a, uint32_t now_ms) {
     }
     if (!ok) {
         ++r.dropped;
-        return 0;
+        return;
     }
-    int32_t total = 0;
     for (uint32_t at = a + 4; at != a + 4 + length; at += 3) {
         const uint32_t id = byte(at);
         const int32_t change = int16_t(uint16_t(byte(at + 1) << 8 | byte(at + 2)));
         log_turn(id, change, now_ms);                    // every id: the log names what moved
         if (id - 1u >= 4u) continue;                     // other ids (5..13: other controls): ignored
         r.knob[id - 1] += change;
-        total += change;
+        add[id - 1] += change;
     }
     ++r.frames;
-    return total;
 }
 }
 
@@ -87,7 +85,7 @@ void start(bool identity_ok) {
     Result& r = result;
     for (uint32_t* p = &r.state; p != reinterpret_cast<uint32_t*>(&r + 1); ++p) *p = 0;
     r.version = 1;
-    pending = 0;
+    for (uint32_t k = 0; k != 4; ++k) pending[k] = 0;
     if (!identity_ok) {
         r.state = state_identity;
         return;
@@ -97,50 +95,57 @@ void start(bool identity_ok) {
     r.state = state_on;
 }
 
-int32_t pass(uint32_t now_ms, bool selection) {
+int32_t pass(uint32_t now_ms, bool selection, int32_t* moves) {
     Result& r = result;
+    for (uint32_t k = 0; k != 4; ++k) moves[k] = 0;
     if (r.state != state_on) return 0;
     const uint32_t read = word(read_index), write = word(write_index);
     r.read_index = read;
     r.write_index = write;
-    int32_t total = 0;
+    int32_t add[4] = {0, 0, 0, 0};
     uint32_t ahead = distance(cursor, write);
     if (distance(read, write) > slots || ahead > window) resync(write, write - cursor);   // see resync()
     else if (ahead) {
         const uint32_t n = ahead < max_frames ? ahead : max_frames;
         for (uint32_t i = 0; i != n; ++i) {
-            total += frame(queue + (cursor & (slots - 1)) * slot_bytes, now_ms);
+            frame(queue + (cursor & (slots - 1)) * slot_bytes, now_ms, add);
             ++cursor;
             if (write < slots && cursor >= slots) cursor -= slots;  // the writer wraps at 128
         }
         r.pass_read = n;
         if (n > r.max_read) r.max_read = n;
     }
-    if (total) {
-        pending += total;
-        pending_ms = now_ms;
-    }    // opposite counts cancel: a leftover never adds to a
-                                                             // turn the other way (|pending| < N before this)
-    if (pending && (!selection || now_ms - pending_ms > leftover_ms)) {
-        r.idle += magnitude(pending);
-        pending = 0;
+    int32_t total = 0;
+    uint32_t rows = 0;
+    for (uint32_t k = 0; k != 4; ++k) {      // #187: each knob on its own (knob n turns column n)
+        int32_t& p = pending[k];
+        if (add[k]) {
+            p += add[k];
+            pending_ms[k] = now_ms;
+        }    // opposite counts cancel: a leftover never adds to a turn the other way (|p| < N before this)
+        if (p && (!selection || now_ms - pending_ms[k] > leftover_ms)) {
+            r.idle += magnitude(p);
+            p = 0;
+        }
+        int32_t m = 0;
+        while (p >= counts_per_row && m != max_moves) {
+            p -= counts_per_row;
+            ++m;
+        }
+        while (p <= -counts_per_row && m != -max_moves) {
+            p += counts_per_row;
+            --m;
+        }
+        if (p >= counts_per_row || p <= -counts_per_row) {
+            r.idle += magnitude(p);
+            p = 0;
+        }
+        moves[k] = m;
+        total += m;
+        rows += magnitude(m);
     }
-    int32_t moves = 0;
-    while (pending >= counts_per_row && moves != max_moves) {
-        pending -= counts_per_row;
-        ++moves;
-    }
-    while (pending <= -counts_per_row && moves != -max_moves) {
-        pending += counts_per_row;
-        --moves;
-    }
-    if (pending >= counts_per_row || pending <= -counts_per_row) {
-        r.idle += magnitude(pending);
-        pending = 0;
-    }
-    const uint32_t rows = magnitude(moves);
     r.moves += rows;
     if (rows > r.max_moves) r.max_moves = rows;
-    return moves;
+    return total;
 }
 }}

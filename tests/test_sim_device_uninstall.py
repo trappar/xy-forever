@@ -19,6 +19,9 @@ from test_xyf_stage2_service import stage2_file
 from xy_forever import sim
 from xy_forever import usb_proto_ids as ids
 
+M1, M4, KNOB1, KNOB2 = 6, 9, 10, 11  # xyf_menu Key: m1, m4, knob 1's and knob 2's push
+UNINSTALL_PAGE = 11  # xyf_menu Screen::uninstall
+
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class DeviceUninstall(AdoptBase):
@@ -27,7 +30,10 @@ class DeviceUninstall(AdoptBase):
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
         self.enterContext(patch.dict(os.environ, {ENV: official}))
         self.start(seed=seeder({}, STOCK))
-        self.wait(lambda: self.lines('menu: line: '), 'first start')
+        self.wait(lambda: self.lines('setup: asks: '), 'first start')
+        self.press(M4)  # #289: its question answered on the OP-XY
+        record = self.root / 'xy-forever/onboarding.txt'
+        self.wait(lambda: record.exists() and record.read_bytes() == b'state=done\n', 'the setup done')
         self.quiet()
 
     def start_job(self):
@@ -39,6 +45,35 @@ class DeviceUninstall(AdoptBase):
     def press(self, key):
         for pressed in (1, 0):
             self.assertTrue(self.sim.control(f'realkey {key} {pressed}').get('ok'))
+
+    def until_more(self, marker, act):
+        """act (the OP-XY's own keys or knobs), then until the log has one more `marker` line."""
+        seen = len(self.lines(marker))
+        act()
+        self.wait(lambda: len(self.lines(marker)) > seen, marker)
+
+    def uninstall_page(self):
+        """#187: home's last row (knob 1), Settings (its push), about (knob 1), uninstall (knob 2, its push): the
+        Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
+        for marker, act in (
+            ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 2 10')),
+            ('menu: screen 3 ', lambda: self.press(KNOB1)),
+            ('menu: screen 3 row 4 setting 5', lambda: self.sim.control('knob 1 2 10')),
+            ('menu: screen 3 row 4 setting 9', lambda: self.sim.control('knob 2 2 10')),
+            (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2)),
+        ):
+            self.until_more(marker, act)
+
+    def hold_m4(self, full=True):
+        """m4 held on the Uninstall page: to the band's end (full), or let go after its first step."""
+        done = len(self.lines(', done at '))
+        self.assertTrue(self.sim.control(f'realkey {M4} 1').get('ok'))
+        if full:  # the uninstall's own screen has the keys from there
+            self.wait(lambda: len(self.lines(', done at ')) > done, 'the band filled')
+            self.assertTrue(self.sim.control(f'realkey {M4} 0').get('ok'))
+            return
+        self.wait(lambda: self.lines('menu: hold 1 of '), 'the band started')
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.sim.control(f'realkey {M4} 0'))
 
     @pytest.mark.sim
     def test_web_trigger_keeps_running_after_disconnect(self):
@@ -70,15 +105,17 @@ class DeviceUninstall(AdoptBase):
 
     @pytest.mark.gate
     def test_settings_confirms_then_refuses_bad_stock(self):
-        # Cancel is selected initially. A confirmation from this page starts the same job.
+        # #187: About's uninstall row opens its page; only m4 held to the band's end starts the same job.
         (self.root / sim.STOCK_UPGRADE).write_bytes(b'wrong')
         before = self.snapshot()
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)
-        for key in (53, 51, 53, 51, 51):  # Settings, last setting, accept the default Cancel
-            self.press(key)
+        self.uninstall_page()
+        self.hold_m4(full=False)  # let go early: nothing
+        self.sim.advance(2000)
+        self.until_more('menu: screen 3 ', lambda: self.press(M1))  # m1: back, nothing started
         self.assertFalse(self.lines('menu: Checking official OS'))
-        for key in (51, 54, 51):  # reopen, explicitly choose Uninstall
-            self.press(key)
+        self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
+        self.hold_m4()
         self.wait(lambda: self.job()[1].get('detail') == 'OS differs from stock 1.2.1', 'bad OS refusal')
         self.assertEqual(self.job()[1]['phase'], 9)
         self.assertEqual(self.snapshot(), before)
@@ -94,8 +131,8 @@ class DeviceUninstall(AdoptBase):
         self.sim.control('power play')
         self.sim.wait_listening(10)
         self.quiet()
-        for key in (53, 51, 53, 51, 54, 51):
-            self.press(key)
+        self.uninstall_page()
+        self.hold_m4()
         self.wait(lambda: self.lines('menu: usb line: Checking official OS'), 'local stock read')
         previous = self.sim.status()['stage2_opens']
         self.connect()  # first HELLO this boot, while Settings owns staging

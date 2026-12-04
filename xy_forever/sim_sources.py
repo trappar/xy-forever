@@ -44,7 +44,6 @@ NATIVE_SOURCES = (
     'json',
     'trace_slot',
     'trace_slot_zero',
-    'memory',
     'peer_boot',
     'inflate',
     'tfw_check',
@@ -60,7 +59,8 @@ NATIVE_SOURCES = (
     'mod_patch',
     'mod_content',  # the job on B
     'mtp_responder',
-)  # the MTP responder
+)  # the MTP responder; not memory.cpp: the host's libc serves memcpy and the rest (its byte loops took every copy, the
+# stock image's at each processor start among them, a byte at a time)
 SIM_SOURCES = ('clock', 'runtime', 'link', 'stock', 'devices', 'boot', 'stage2')
 # Files whose device-only (__bfin__) part the simulator hosts. boot_services.cpp is not one:
 # its device part reads the OTP key and stays out.

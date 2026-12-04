@@ -81,3 +81,27 @@ TEST_CASE("json: truncated and mutated fixtures stay in bounds and leave the sou
         }
     }
 }
+
+TEST_CASE("json: config_document writes the packs per base and the delete marks of a text view (#290)") {
+    static char out[1024], view[1024];
+    static j::Workspace workspace;
+    const char lines[] = "format=1\nbase=opxy-121\npacks:opxy-121=snaps,opxy_content_dc_1_0_0.tfw\npacks:opxy-125=\n"
+                         "deleted=old pack\nmods=\n";
+    const j::Config c = {"opxy-121", "", "", false, false, false, "", nullptr, lines, "old pack\nmods=\n"};
+    uint32_t bytes = 0, viewed = 0;
+    REQUIRE(j::config_document(c, out, sizeof out, bytes) == j::ok);
+    CHECK(std::string(out, bytes) ==
+          "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"opxy-121\",\"profile\":\"\","
+          "\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"opxy-121\":"
+          "[\"snaps\",\"opxy_content_dc_1_0_0.tfw\"],\"opxy-125\":[]},\"deleted\":[\"old pack\"]},\"built\":null}\n");
+    const j::Document d = j::parse(out, bytes, workspace, j::config_schema);
+    REQUIRE(j::config_text(d, view, sizeof view, viewed) == j::ok);
+    CHECK(std::string(view, viewed) == "format=1\nbase=opxy-121\nprofile=\ngeneration=\nmemory=standard\nunverified=0\n"
+                                       "packs:opxy-121=snaps,opxy_content_dc_1_0_0.tfw\npacks:opxy-125=\n"
+                                       "deleted=old pack\nmods=\n");
+    const j::Config bad = {"opxy-121", "", "", false, false, false, "", nullptr, "packs:opxy-121=a/b\n", ""};
+    CHECK(j::config_document(bad, out, sizeof out, bytes) == j::value);
+    const j::Config none = {"opxy-121", "", "", false, false, false, "", nullptr, nullptr, nullptr};
+    REQUIRE(j::config_document(none, out, sizeof out, bytes) == j::ok);
+    CHECK(std::string(out, bytes).find("packs") == std::string::npos);
+}

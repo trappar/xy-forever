@@ -31,6 +31,7 @@ MODULES = (
     'ui_gfx',
     'ui_screens',
     'ui_pages',
+    'ui_frame',
     'file_engine',
 )
 FLAGS = [

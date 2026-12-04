@@ -42,7 +42,7 @@ it('starts one device job, displays its progress and waits for stock boot confir
   expect(call.mock.calls.map(([name]) => name)).toEqual(['boot.uninstall_start', 'job.status', 'job.status']);
   expect(call.mock.calls[0]?.[1]).toEqual({ confirm: 1 });
   expect(call.mock.calls[1]?.[1]).toEqual({ job: 15 });
-  expect(step).toHaveBeenCalledWith('Reading official OS (25%)');
+  expect(step).toHaveBeenCalledWith('Reading official OS', 0.25);
 });
 
 it('surfaces a refusal or job failure without retrying the uninstall', async () => {

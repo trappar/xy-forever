@@ -3,7 +3,8 @@ import { protocol } from 'xy-forever-client';
 import type { DeviceInfo } from 'xy-forever-client';
 import { sha256Hex } from '../src/install/checks.ts';
 import type { ReleasePin } from '../src/install/release.ts';
-import { updateOffer, updateXyf } from '../src/update.ts';
+import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf } from '../src/update.ts';
+import type { UpdateStep } from '../src/update.ts';
 
 const image = new Uint8Array(1024).fill(17);
 const sha256 = await sha256Hex(image);
@@ -38,6 +39,7 @@ function device(version: string | null, imageId = 'abcde123'): DeviceInfo {
 function fixture() {
   const running = device(release.version, release.image);
   const events: string[] = [];
+  const progress = new Set<(e: { phase: 'written' | 'read back'; done: number; total: number }) => void>();
   const digest = Uint8Array.from(sha256.match(/../g)!, (part) => parseInt(part, 16));
   const client = {
     info: device('0.1.0'),
@@ -47,7 +49,18 @@ function fixture() {
     }),
     bootInstall: vi.fn(async () => {
       events.push('install');
+      for (const [phase, done] of [
+        ['written', 0],
+        ['written', 3],
+        ['read back', 3],
+      ] as const)
+        for (const listener of progress) listener({ phase, done, total: 3 });
       return { written: image.length, partition: 2, sectors: 3 };
+    }),
+    onLog: vi.fn(() => () => {}),
+    onProgress: vi.fn((listener: (e: { phase: 'written' | 'read back'; done: number; total: number }) => void) => {
+      progress.add(listener);
+      return () => progress.delete(listener);
     }),
     reboot: vi.fn(async () => {
       events.push('reboot');
@@ -88,6 +101,38 @@ describe('web update', () => {
     expect(client.bootInstall).toHaveBeenCalledWith(digest);
     expect(client.reboot).toHaveBeenCalledWith('menu');
     expect(events).toEqual(['stage', 'install', 'reboot', 'reconnect']);
+  });
+
+  it("reports five steps, the bar from the device's write and read-back progress, and every sign of life", async () => {
+    const { client, get } = fixture();
+    const steps: UpdateStep[] = [];
+    let signs = 0;
+    await updateXyf(client, release, release, (s) => steps.push(s), get, { alive: () => signs++ });
+    expect([...new Set(steps.map((s) => s.step))]).toEqual([0, 1, 2, 3, 4]);
+    expect(UPDATE_STEPS).toHaveLength(5);
+    expect(steps.filter((s) => s.step === 2 && s.fraction !== null).map((s) => [s.fraction, s.detail])).toEqual([
+      [0, 'Written 0 of 3 sectors'],
+      [0.5, 'Written 3 of 3 sectors'],
+      [1, 'Read back 3 of 3 sectors'],
+    ]);
+    expect(signs).toBeGreaterThanOrEqual(4);
+  });
+
+  it('not back by itself: asks for PLAY at power-on and reconnects once the OP-XY answers', async () => {
+    const { client, get } = fixture();
+    client.reconnect
+      .mockRejectedValueOnce(new Error('no port within 20 s'))
+      .mockRejectedValueOnce(new Error('no port within 20 s'));
+    const steps: UpdateStep[] = [];
+    vi.useFakeTimers();
+    let done = false;
+    const run = updateXyf(client, release, release, (s) => steps.push(s), get).finally(() => (done = true));
+    // the failed tries end at once here: each waits a moment (the page's clock) before the next
+    for (let n = 0; !done && n < 20; n++) await vi.advanceTimersByTimeAsync(1000);
+    await expect(run).resolves.toMatchObject({ image: release.image });
+    vi.useRealTimers();
+    expect(steps).toContainEqual({ step: 3, fraction: null, detail: '', waiting: NOT_BACK });
+    expect(client.reconnect).toHaveBeenCalledTimes(3);
   });
 
   it('stops before staging when the download differs from the pin', async () => {

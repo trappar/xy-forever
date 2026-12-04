@@ -1,16 +1,14 @@
 #include "xyf_mods_view.hpp"
 #include "ui_gfx.hpp"
+#include "ui_frame.hpp"
 #include "ui_pages.hpp"
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
-// The compact title bar (ui_pages) with the filter and count; the memory meter on its edge, one line for
-// the memory and the status (or a result), then 9 rows of 18 px above the hint line (was 7 of 20, 3 not packages).
-const int margin = 16, row_height = 18, meter_y = ui::compact_bar, meter_h = 4, line_y = ui::compact_bar + 7,
-          rows_top = 43, hint_y = height - 11;
-const int bar_y = ui::compact_top + 10, bar_h = 16, step_y = bar_y + bar_h + 8, detail_y = step_y + 22,
-          footer_y = height - 30, bar_w = width - 2 * margin;
-const Color red = 0xf9e7, green = 0x4f2c;      // rgb(255, 60, 60), rgb(76, 228, 96)
+// The progress screen (#187: the prototype's applying screen): the caption (the sequence, its step n of N), the
+// spinner, the label (what runs), the detail (how far it is in that: its phase, its percent and count), the striped bar,
+// the 16 segments of the whole plan (the step keys' look), the bottom line, the activity, m1 "stop".
+const int left = 8, bar_y = 110, bar_w = 464, bar_h = 8, seg_y = 132, spin_x = 464, spin_y = 54;
 
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
@@ -20,247 +18,244 @@ void put_number(char*& at, const char* end, uint32_t v) {
     decimal(d, v);
     put(at, end, d);
 }
-void box(uint16_t* fb, int x, int y, bool on, Color c) {
-    fill(fb, x, y, 12, 1, c);
-    fill(fb, x, y + 11, 12, 1, c);
-    fill(fb, x, y, 1, 12, c);
-    fill(fb, x + 11, y, 1, 12, c);
-    if (on) fill(fb, x + 3, y + 3, 6, 6, c);
+// v with a space between thousands ("1 644"), as the prototype's budget.
+void put_grouped(char*& at, const char* end, uint32_t v) {
+    char d[12];
+    const uint32_t n = decimal(d, v);
+    for (uint32_t i = 0; i != n && at < end; ++i) {
+        if (i && (n - i == 3 || n - i == 6 || n - i == 9) && at + 1 < end) *at++ = ' ';
+        *at++ = d[i];
+    }
 }
-// The progress screen. full: everything (the title bar clears the screen); else only the parts whose
-// inputs differ from what frame says is drawn, each over its own background in the same framebuffer.
-void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
-    const bool full = !f.drawn || f.job != p.job;
-    char line[64];
-    char* at = line;
-    const char* end = line + sizeof(line) - 1;
-    if (full) {
-        if (p.save) put(at, end, p.title ? p.title : "Saving changes");   // the converge sequence
-        else {
-            put(at, end, "Building ");
-            put(at, end, p.job_name);
-        }
+// Text as one word (FNV-1a), to tell what the framebuffer holds from what a frame would draw.
+uint32_t sum(uint32_t h, const char* t) {
+    for (uint32_t i = 0; t && t[i] && i != 96; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
+    return (h ^ 0xffu) * 16777619u;
+}
+struct Texts {
+    char caption[64], label[48], detail[48], count[32];
+    const char* line;   // the bottom line
+    bool line_accent, stop;
+};
+void texts(const Progress& p, Texts& x) {
+    char* at = x.caption;
+    const char* end = x.caption + sizeof(x.caption) - 1;
+    char word[48];
+    put(at, end, ui::lower_first(word, sizeof(word), p.head ? p.head : p.title ? p.title : "applying changes"));
+    if (p.plan_steps) {
+        put(at, end, ", step ");
+        put_number(at, end, p.plan_now);
+        put(at, end, " of ");
+        put_number(at, end, p.plan_steps);
+    }
+    *at = 0;
+    if (p.save || p.steps) ui::lower_first(x.label, sizeof(x.label), p.title ? p.title : "");
+    else { // a build alone (the Mods page's)
+        at = x.label;
+        put(at, x.label + sizeof(x.label) - 1, "building ");
+        put(at, x.label + sizeof(x.label) - 1, p.job_name);
         *at = 0;
-        ui::compact_header(fb, line, "", chrome);
-        fill(fb, margin, bar_y, bar_w, bar_h, dark);
-        f.drawn = 1;
-        f.job = p.job;
-        f.bar_px = 0;
     }
-    const uint32_t px = ui::scale(uint32_t(bar_w), p.bar, bar_full);
-    if (px > f.bar_px) {
-        fill(fb, margin + int(f.bar_px), bar_y, int(px - f.bar_px), bar_h, accent);
-        f.bar_px = px;
-    }
-    // The step (step 8 is B's commit into the library).
     const bool cancelling = p.cancel != 0;
     const uint32_t phase = p.job_phase > 7 ? 7 : p.job_phase;
-    const uint32_t step = cancelling             ? 0xffffu :
-                          p.reading              ? 0xfffeu :
-                          p.save && p.save_stage ? 8u + p.save_stage :
-                          p.job_commit           ? 8u :
-                          phase                  ? phase :
-                                                   1u;
-    if (full || step != f.step) {
-        at = line;
-        if (cancelling) put(at, end, "Cancelling...");
-        else if (p.reading) put(at, end, "Once, before the first build");
-        else if (p.save && p.save_stage) put(at, end, p.save_stage == 1 ? "Installing content" : "Saving settings");
-        else if (p.save && !(p.save & save_build)) put(at, end, "Checking");
-        else if (p.save) {
-            put(at, end, "Building: ");
-            put(at, end, p.job_commit ? "Adding to the library" : phase_text(phase));
-        } else {
-            put(at, end, "Step ");
-            put_number(at, end, step);
-            put(at, end, " of 8: ");
-            put(at, end, p.job_commit ? "Adding to the library" : phase_text(phase));
-        }
-        *at = 0;
-        fill(fb, margin, step_y, bar_w, 16, black);
-        text(fb, margin, step_y, line, white, 2);
-        f.step = step;
+    const char* what = p.reading                        ? "once, before the first build" :
+                       p.steps || p.save_stage          ? "" :
+                       p.save && !(p.save & save_build) ? "checking" :
+                       p.job_commit                     ? "adding to the library" :
+                                                          phase_text(phase);
+    ui::lower_first(x.detail, sizeof(x.detail), what);
+    at = x.count;
+    end = x.count + sizeof(x.count) - 1;
+    put_number(at, end, ui::scale(100, p.bar, bar_full));
+    put(at, end, "%");
+    if (p.job_total) {
+        put(at, end, "   ");
+        put_grouped(at, end, p.reading ? p.job_done >> 20 : p.job_done); // the content read: MiB
+        put(at, end, " of ");
+        put_grouped(at, end, p.reading ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
+        if (p.reading) put(at, end, " mb");
     }
-    const uint32_t percent = ui::scale(100, p.bar, bar_full);
-    if (full || percent != f.percent || p.job_done != f.done || p.job_total != f.total) {
-        fill(fb, margin, detail_y, bar_w, 8, black);
-        at = line;
-        put_number(at, end, percent);
-        put(at, end, "%");
-        *at = 0;
-        text(fb, margin, detail_y, line, grey, 1);
-        if (p.job_total) {
-            at = line;
-            put_number(at, end, p.reading ? p.job_done >> 20 : p.job_done);   // the content read: MiB
-            put(at, end, p.reading ? " of " : " / ");
-            put_number(at, end, p.reading ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
-            if (p.reading) put(at, end, " MB");
-            *at = 0;
-            text(fb, width - margin - text_width(line, 1), detail_y, line, grey, 1);
-        }
-        f.percent = percent;
-        f.done = p.job_done;
-        f.total = p.job_total;
-    }
-    // The commit cannot be cancelled: its footer says so, and STOP there gets the line (refuse_cancel).
-    const bool said = p.note[0] != 0;
-    const uint32_t footer = said ? 1u : p.job_commit || p.save_stage ? 2u : 3u;
-    if (full || footer != f.footer) {
-        fill(fb, margin, footer_y, width - 2 * margin, 8, black);
-        text(fb, margin, footer_y,
-             said                         ? p.note :
-             p.job_commit || p.save_stage ? "Almost done: it cannot be cancelled now.      Keep the OP-XY powered." :
-                                            "STOP  cancel      Keep the OP-XY powered.",
-             accent, 1);
-        f.footer = footer;
-    }
-    // The USB mark and the activity line (below the footer), each over its own background.
-    const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u);   // 188: both marks
+    *at = 0;
+    // #291: STOP (or m1) stops the running step and the next start goes on from there; the commit and the steps after
+    // it go on to the end: STOP there gets the note (stop_later).
+    x.line_accent = p.note[0] || cancelling;
+    x.line = p.note[0]                    ? p.note :
+             cancelling                   ? "stopping..." :
+             p.job_commit || p.save_stage ? "almost done: stop waits for the end." :
+                                            "a power cut resumes here.";
+    x.stop = !cancelling;
+}
+// The plan's 16 segments: those done white, the current one blinking orange, the rest dark.
+void segments(uint16_t* fb, const Progress& p) {
+    const uint32_t steps = p.plan_steps ? p.plan_steps : 1u, now = p.plan_steps && p.plan_now ? p.plan_now - 1u : 0u;
+    const uint32_t lit = ui::scale(16, now * bar_full + p.bar, steps * bar_full), phase = p.ms >> 8;
+    for (uint32_t k = 0; k != 16; ++k)
+        fill(fb, left + int(k) * 29 + int(k >> 2), seg_y, 25, 4,
+             k < lit  ? ui::tone::fg :
+             k == lit ? (phase & 1u ? ui::tone::accent : Color(0x59c0)) :
+                        ui::tone::track);
+}
+void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
+    Texts x;
+    texts(p, x);
+    const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u); // 188: both marks
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
-    if (!full && usb != f.usb) {
-        fill(fb, width - margin - ui::marks_w, ui::compact_mark_y, ui::marks_w, ui::mark_h, black);
-        ui::usb_mark(fb, width - margin, ui::compact_mark_y, usb & 1u, usb & 2u);
+    const uint32_t head = sum(sum(sum(sum(usb, x.caption), x.label), x.line), activity) ^ (x.stop ? 1u : 0u);
+    const uint32_t detail = sum(sum(0, x.detail), x.count);
+    const uint32_t phase = (p.ms * 41u) >> 13; // about one step every 200 ms
+    if (!f.drawn || f.job != p.job || f.title != head) {
+        clear(fb, black);
+        ui::font::draw(fb, left, 20, x.caption, ui::font::tiny, ui::tone::dim, black, 440);
+        ui::font::draw(fb, left, 66, x.label, ui::font::body, ui::tone::fg, black, 440);
+        if (usb) ui::usb_mark(fb, 476, 8, usb & 1u, usb & 2u);
+        ui::font::draw(fb, left, 166, x.line, x.line_accent ? ui::font::body : ui::font::small,
+                       x.line_accent ? ui::tone::accent : ui::tone::dim, black, 464);
+        if (activity) ui::font::draw(fb, left, 186, activity, ui::font::small, ui::tone::accent, black, 464);
+        if (x.stop)
+            ui::font::draw(fb, 49 - (ui::font::width("stop", ui::font::body) >> 1), 210, "stop", ui::font::body,
+                           ui::tone::fg, black);
+        f.drawn = 1;
+        f.job = p.job;
+        f.title = head;
+        f.step = ~detail;
     }
-    if (full || activity != f.activity) {
-        fill(fb, margin, hint_y, bar_w, 8, black);
-        ui::footer_line(fb, hint_y, "", chrome);
+    if (f.step != detail) { // the detail line, over its own background
+        fill(fb, 0, 80, width, 19, black);
+        ui::font::draw(fb, left, 94, x.detail, ui::font::small, ui::tone::dim, black, 300);
+        ui::font::draw(fb, left + bar_w - ui::font::width(x.count, ui::font::small), 94, x.count, ui::font::small,
+                       ui::tone::dim, black);
+        f.step = detail;
     }
-    f.usb = usb;
-    f.activity = activity;
+    ui::spinner(fb, spin_x, spin_y, phase);
+    ui::stripes(fb, left, bar_y, bar_w, bar_h, int(ui::scale(uint32_t(bar_w), p.bar, bar_full)), phase);
+    segments(fb, p);
 }
-}
-
-uint32_t first_row(uint32_t rows, uint32_t at) {
-    if (rows <= visible_rows || at < visible_rows / 2) return 0;
-    const uint32_t first = at - visible_rows / 2;
-    return first + visible_rows > rows ? rows - visible_rows : first;
 }
 
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
     building(fb, progress, chrome, frame);
 }
 
+const char* bottom_line(const Page& p) {
+    if (p.line != line_none && p.text[0]) return p.text;
+    return p.view == View::list && !(p.detail && p.selected < p.count) ? save_refusal(p) : 0;
+}
+
+// #187: in the redesigned frame (ui_frame). Mods: kind . mod . on/off, the RAM budget right-aligned in the header (or
+// "safe mode"); a kind's page: mod . on/off; a mod's page: its facts as one list (on/off, RAM, runs on, version, by),
+// only on/off turnable. Orange dots: a mod the next boot turns on or off (flag_changes), its kind, its page's on/off.
+// The bottom line: a result or the reading line, else why the toggles cannot be built.
 void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
     frame.drawn = 0;
-    char line[96], title[40];
-    const char* end = line + sizeof(line) - 1;
-    char* at = title;
-    put(at, title + sizeof(title) - 1, "Mods");     // "Mods - Synths 3/57": the filter, listed rows on / listed
-    if (p.shown) {
-        const char* tend = title + sizeof(title) - 1;
-        put(at, tend, " - ");
-        put(at, tend, filter_name(p.filter));
-        put(at, tend, " ");
-        put_number(at, tend, on_count(p));
-        put(at, tend, "/");
-        put_number(at, tend, p.listed);
-    }
-    *at = 0;
-    at = line;
-    if (p.generation[0]) {                      // the generation alone when the profile with it would be cut
-        uint32_t n = 0, g = 0;
-        while (p.profile[n]) ++n;
-        while (p.generation[g]) ++g;
-        if (n + 3 + g <= ui::subtitle_room(title)) {
-            put(at, end, p.profile);
-            put(at, end, " / ");
+    ui::Cell lists[max_packages], values[max_packages]; // (on the stack: assigned one by one, no memset)
+    ui::Cell kinds[filter_on + 1];
+    ui::Column columns[3];
+    ui::Frame f;
+    char budget[40], ram[16];
+    const bool detail = p.detail && p.selected < p.count;
+    uint32_t c = 0;
+    f.title = "mods";
+    f.detail = 0;
+    f.detail_bad = false;
+    f.meter_used = f.meter_total = 0;
+    f.empty = p.view == View::reading ? "reading" :
+              !p.shown                ? "no mod packages on this op-xy" :
+              p.filter == filter_on   ? "no mods are on" :
+                                        "no mods of this kind";
+    if (detail) {
+        const Package& m = p.packages[p.selected];
+        const bool here = available(p, m), on = (m.flags & flag_on) != 0;
+        char* at = ram;
+        put_number(at, ram + sizeof(ram) - 1, (m.bytes + 1023u) >> 10);
+        put(at, ram + sizeof(ram) - 1, " KiB");
+        *at = 0;
+        static const char* const names[facts] = {"on/off", "ram", "runs on", "version", "by"};
+        const char* const runs = runs_on(p, m);
+        const char* const text[facts] = {on   ? "on" :
+                                         here ? "off" :
+                                                "-",
+                                         ram, runs[0] ? runs : "unknown", m.version ? text_at(p, m.version) : "-",
+                                         m.author ? text_at(p, m.author) : "-"};
+        for (uint32_t i = 0; i != facts; ++i) {
+            lists[i].text = names[i];
+            lists[i].flags = !i && (m.flags & flag_changes) ? ui::cell_dot : 0u;
+            lists[i].count = values[i].count = 0;
+            values[i].text = text[i];
+            values[i].flags = 0;
         }
-        put(at, end, p.generation);
-    }
-    *at = 0;
-    ui::compact_header(fb, title, line, chrome);
-    // The memory meter on the title bar's edge: the estimate for the toggles against the mods region (module_bytes;
-    // of the pending Mod memory layout).
-    const uint32_t used_bytes = used(p), limit = memory_limit(p), services = shared(p);
-    const bool over = limit && used_bytes > limit;
-    fill(fb, margin, meter_y, bar_w, meter_h, dark);
-    if (limit)
-        fill(fb, margin, meter_y, over ? bar_w : int(ui::scale(uint32_t(bar_w), used_bytes, limit)), meter_h,
-             over ? red : accent);
-    // One line: a result (or the reading line) when there is one, else the memory and the status (formerly the first
-    // row: what Continue will do with the toggles), the status right-aligned.
-    if (p.line != line_none && p.text[0])
-        text(fb, margin, line_y, p.text, p.line == line_error ? red : p.line == line_done ? green : accent, 1);
-    else {
-        at = line;
-        if (limit) {
-            put(at, end, "Memory ");
-            put_number(at, end, (used_bytes + 1023u) >> 10);
-            put(at, end, " of ");
-            put_number(at, end, limit >> 10);
-            put(at, end, " KiB, ");
-            if (over) {
-                put_number(at, end, (used_bytes - limit + 1023u) >> 10);
-                put(at, end, " over");
-            } else if (services) {
-                put_number(at, end, (services + 1023u) >> 10);
-                put(at, end, " shared");
-            } else {
-                put_number(at, end, (limit - used_bytes) >> 10);
-                put(at, end, " free");
+        values[0].flags = on || here ? ui::cell_turnable : ui::cell_dim;
+        values[2].flags = here ? 0u : ui::cell_accent;
+        columns[0].cells = lists;
+        columns[0].count = facts;
+        columns[0].selected = p.fact;
+        columns[0].list = true;
+        c = 1;
+        f.title = text_at(p, m.name);
+    } else {
+        if (!p.kind_page) { // the kinds, each with a dot when the next boot changes one of its mods
+            for (uint32_t k = 0; k != filter_on + 1; ++k) {
+                kinds[k].text = filter_name(k);
+                kinds[k].flags = kinds[k].count = 0;
+                for (uint32_t r = 0; r != p.shown; ++r) {
+                    const Package& m = p.packages[p.sorted[r]];
+                    if ((m.flags & flag_changes) && (k == filter_all || k == filter_on || m.kind + 1u == k))
+                        kinds[k].flags = ui::cell_dot;
+                }
             }
-        } else put(at, end, p.view == View::reading ? "Memory: reading..." : "Memory: -");
-        *at = 0;
-        text(fb, margin, line_y, line, over ? red : white, 1);
-        const char* why = save_refusal(p);
-        const char* status = line;
-        Color color = grey;
-        at = line;
-        if (over) {
-            status = "Too large: turn something off";
-            color = red;
-        } else if (why && p.view != View::reading) {
-            status = why;
-            color = red;
-        } else if (p.view == View::reading) status = "";
-        else {                                    // #197: a flip is saved at once (accent until it is written)
-            const uint32_t n = chosen(p, false) + chosen(p, true);
-            if (n) {
-                put_number(at, end, n);
-                put(at, end, n == 1 ? " mod on" : " mods on");
-            } else put(at, end, "All off");
-            const bool saving = changed(p);
-            put(at, end, saving ? ": saving..." : ": saved");
-            if (saving) color = accent;
+            columns[0].cells = kinds;
+            columns[0].count = filter_on + 1;
+            columns[0].selected = p.filter;
+            columns[0].list = true;
+            c = 1;
+        } else f.title = filter_name(p.filter);
+        for (uint32_t r = 0; r != p.listed; ++r) {
+            const Package& m = p.packages[p.list[r]];
+            const bool here = available(p, m), on = (m.flags & flag_on) != 0;
+            lists[r].text = text_at(p, m.name);
+            lists[r].flags = (m.flags & flag_changes ? ui::cell_dot : 0u) | (here ? 0u : ui::cell_dim);
+            lists[r].count = values[r].count = 0;
+            values[r].text = on ? "on" : here ? "off" : "-";
+            values[r].flags = on || here ? ui::cell_turnable : ui::cell_dim;
         }
-        *at = 0;
-        text(fb, width - margin - text_width(status, 1), line_y, status, color, 1);
+        columns[c].cells = lists;
+        columns[c].count = p.listed;
+        columns[c].selected = position(p);
+        columns[c].list = true;
+        ++c;
+        // The RAM budget (the estimate for the toggles against the mods region of the pending Mod memory layout)
+        const uint32_t used_bytes = used(p), limit = memory_limit(p);
+        if (p.safe) {
+            f.detail = "safe mode";
+            f.detail_bad = true;
+        } else if (limit && p.view == View::list) {
+            char* at = budget;
+            const char* end = budget + sizeof(budget) - 1;
+            put_grouped(at, end, (used_bytes + 1023u) >> 10);
+            put(at, end, " / ");
+            put_grouped(at, end, limit >> 10);
+            put(at, end, " KiB");
+            *at = 0;
+            f.detail = budget;
+            f.detail_bad = used_bytes > limit;
+            f.meter_used = used_bytes;
+            f.meter_total = limit;
+        }
     }
-    // Rows: the packages the filter shows (nothing else).
-    const uint32_t rows = p.listed, selected = position(p), first = first_row(rows, selected);
-    for (uint32_t i = 0; i < visible_rows && first + i < rows; ++i) {
-        const uint32_t r = first + i;
-        const int y = rows_top + int(i) * row_height;
-        const bool on = r == selected;
-        if (on) fill(fb, margin - 6, y - 1, width - 2 * margin + 12, row_height - 1, white);
-        const Color fg = on ? black : white, soft = on ? dark : grey;
-        const Package& m = p.packages[p.list[r]];
-        // A thin line above the first row of each kind (no extra row)
-        if (r && p.packages[p.list[r - 1]].kind != m.kind) fill(fb, margin, y - 2, width - 2 * margin, 1, grey);
-        box(fb, margin + 4, y + 1, (m.flags & flag_on) != 0, fg);
-        text(fb, margin + 24, y, text_at(p, m.name), fg, 2);
-        at = line;
-        put(at, end, kind_name(m.kind));
-        put(at, end, "  ");
-        put_number(at, end, (m.bytes + 1023u) >> 10);
-        put(at, end, " KiB");
-        *at = 0;
-        text(fb, width - margin - 4 - text_width(line, 1), y + 4, line, soft, 1);
-    }
-    if (rows > visible_rows) {                  // scroll bar, as ui_pages draw_list
-        const int track = int(visible_rows) * row_height - 2;
-        const int knob = int(ui::scale(uint32_t(track), visible_rows, rows));
-        const int pos = int(ui::scale(uint32_t(track - knob), first, rows - visible_rows));
-        fill(fb, width - 6, rows_top - 1, 2, track, dark);
-        fill(fb, width - 6, rows_top - 1 + pos, 2, knob, accent);
-    }
-    const int empty_y = rows_top + 2;           // (nothing listed: no scrolling)
-    if (!p.shown && p.view == View::list) text(fb, margin + 4, empty_y, "No mod packages on this OP-XY.", grey, 2);
-    else if (p.shown && !p.listed) text(fb, margin + 4, empty_y, "Nothing on.", grey, 2);
-    // The SHIFT keys named here (no row of their own).
-    ui::footer_line(fb, hint_y,
-                    p.listed ? "PLAY on/off    SHIFT+turn filter    SHIFT+PLAY all on/off    STOP back" :
-                               "SHIFT+turn filter    STOP back",
-                    chrome);
+    columns[c].cells = values;
+    columns[c].count = columns[c - 1].count;
+    columns[c].selected = columns[c - 1].selected;
+    columns[c].list = false;
+    f.shift = p.shift;
+    f.columns = columns;
+    f.column_count = c + 1;
+    f.line = bottom_line(p);
+    f.foot = 0;
+    const bool all = !detail && p.listed;
+    f.labels[0] = p.shift ? "" : "back";
+    f.labels[1] = f.labels[3] = "";
+    f.labels[2] = p.shift && all ? (all_on(p) ? "all off" : "all on") : "";
+    f.lit = p.shift ? 15u : 0u;
+    f.chrome = chrome;
+    ui::draw_frame(fb, f);
 }
 }}

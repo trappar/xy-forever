@@ -46,7 +46,8 @@ class SettingsTests(unittest.TestCase):
         self.assertLess(a_menu.index('a_power_on(storage, mounted)'), a_menu.index('xyf_boot::CheckStatus& s = '))
         b_menu = (ROOT / 'target/file_boot_b_menu.ipp').read_text()
         self.assertIn(
-            'if ((reason == reason_ok || reason == reason_content) && b_status().power_on == xyf::settings::power_always)',
+            '} else if ((reason == reason_ok || reason == reason_content) &&\n'
+            '                   b_status().power_on == xyf::settings::power_always)',
             b_menu,
         )
 

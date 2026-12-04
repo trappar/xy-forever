@@ -66,7 +66,7 @@ xyf_module(stage2 target/xyf_stage2.cpp target/xyf_crc32.cpp native/hash.cpp)
 xyf_module(usb_service target/usb_proto.cpp target/xyf_crc32.cpp target/usb_service.cpp target/storage_server.cpp)
 set_source_files_properties(${ROOT}/target/usb_service.cpp PROPERTIES COMPILE_DEFINITIONS XYF_USB_SERVICE=1)
 xyf_module(trace_slot native/trace_slot.cpp native/ldr.cpp)
-xyf_module(ui target/ui_gfx.cpp target/ui_screens.cpp target/ui_pages.cpp target/xyf_store.cpp target/xyf_info.cpp
+xyf_module(ui target/ui_gfx.cpp target/ui_screens.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp target/xyf_info.cpp
            target/xyf_library.cpp target/xyf_state.cpp target/xyf_crc32.cpp target/xyf_catalog.cpp target/xyf_menu.cpp
            target/xyf_menu_view.cpp target/xyf_mods.cpp target/xyf_mods_view.cpp)
 # storage_server.cpp: these defines only add host functions (the write scope, the install allowlist), so one
@@ -110,7 +110,7 @@ endfunction()
 
 xyf_doctest_sources(native/hash.cpp)
 xyf_doctest_sources(native/json.cpp)
-xyf_doctest_sources(native/trace_slot_zero.cpp native/trace_slot.cpp native/ldr.cpp native/memory.cpp)
+xyf_doctest_sources(native/trace_slot_zero.cpp native/trace_slot.cpp native/ldr.cpp)
 xyf_doctest_sources(target/xyf_store.cpp target/xyf_info.cpp native/json.cpp target/xyf_manifest.cpp
                     target/xyf_package_record.cpp)
 xyf_doctest_sources(target/boot_services.cpp target/cold_heap.cpp target/cold_storage.cpp target/retained_lookup.cpp
@@ -206,7 +206,7 @@ set(ASAN_STRICT -O1 -g ${ASAN} -fno-sanitize-recover=all)
 set(FREESTANDING -ffreestanding -fno-builtin)
 
 # The stage-2 menu with its bridge: each test loads its own copy (fresh static state).
-xyf_program(stage2_menu LIBRARY OPTIONS -O1 ${STRICT} ${FREESTANDING} -fno-exceptions -fno-rtti
+xyf_program(stage2_menu LIBRARY OPTIONS -O1 ${STRICT} ${FREESTANDING} -fno-exceptions -fno-rtti -DXYF_SMALL_CRC=1
   SOURCES target/stage2_menu.cpp target/xyf_menu.cpp target/xyf_menu_view.cpp target/ui_pages.cpp target/ui_screens.cpp
           target/ui_gfx.cpp target/xyf_catalog.cpp target/xyf_store.cpp tests/stage2_menu_bridge.cpp)
 # tfw_import_source on the device's path (__bfin__) with the simulator's rewrite of the dispatcher.
@@ -231,6 +231,8 @@ xyf_program(proto LIBRARY OPTIONS -O1 ${STRICT} INCLUDES ${ROOT}/target
   SOURCES target/usb_proto.cpp target/xyf_crc32.cpp tests/proto_bridge.cpp)
 xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES ${ROOT}/target
   SOURCES tests/crash_screen_main.cpp)
+# The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.
+xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES tests/memory_main.cpp USES native/memory.cpp)
 xyf_program(package_bridge_sanitized OPTIONS -O1 ${STRICT} ${ASAN}
   SOURCES tests/package_bridge.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp native/hash.cpp
           native/package_policy.cpp native/companions.cpp native/ldr.cpp)

@@ -30,7 +30,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host content status               factory content against the private content manifests
   uv run xyf-host tfw-check /yaffs2/PATH       is a .tfw (or a cut) on the device official, and do the
                                                device's own OTP keys open it? JSON; writes nothing
-  uv run xyf-host key NAME [--hold]            menu over USB: minus plus play stop shift track1..track8
+  uv run xyf-host key NAME [--hold]            menu over USB: m1..m4 click1..click4 knob1-..knob4+ shift play stop
   uv run xyf-host continue                     leave the service, normal boot
   uv run xyf-host boot ID --yes-boot           boot library entry ID once (leaves XY Forever)
   uv run xyf-host continue --dry-run           the whole boot path without starting the OS, then back
@@ -82,6 +82,7 @@ from xy_forever import (
     host_trust,
     host_write,
     library_add,
+    menu_log,
     pack_change,
 )
 from xy_forever import usb_proto as P
@@ -122,7 +123,19 @@ MTP_TEST_TIMEOUT = 60.0  # host bound for one MTP_TEST, plus its hold time
 # Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
 # Test 058: key numbers (xyf_menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
-KEYS = dict(minus=53, plus=54, play=51, stop=52, shift=55, **{'track%d' % (i + 1): 6 + i for i in range(8)})
+# #187: m1-m4 are track1-track4 (the buttons under the screen), click1-click4 the knob pushes (track5-track8), and
+# knobN- / knobN+ turn knob N one row (diag.key 56..63: injected only).
+KEYS = dict(
+    minus=53,
+    plus=54,
+    play=51,
+    stop=52,
+    shift=55,
+    **{'track%d' % (i + 1): 6 + i for i in range(8)},
+    **{'m%d' % (i + 1): 6 + i for i in range(4)},
+    **{'click%d' % (i + 1): 10 + i for i in range(4)},
+    **{'knob%d%s' % (i + 1, d): 56 + 2 * i + (d == '+') for i in range(4) for d in '-+'},
+)
 
 
 TFW_CHECK_TIMEOUT = 60.0
@@ -149,6 +162,18 @@ def sample_offsets(size):
 def stage_progress(done, total):
     if done == total or done % 0x10000 < PUT_CHUNK:
         print('\rstaged %d/%d' % (done, total), end='', flush=True)
+
+
+def progress_summary(events):
+    """boot.install's progress events (1.37) in one line: how many of each phase and the last of each."""
+    if not events:
+        return 'progress: no events (protocol before 1.37)'
+    parts = []
+    for phase, name in ((1, 'written'), (2, 'read back')):
+        seen = [(done, total) for p, done, total in events if p == phase]
+        if seen:
+            parts.append('%s %d of %d sectors (%d events)' % (name, *seen[-1], len(seen)))
+    return 'progress: ' + ', '.join(parts)
 
 
 def sent_progress(done, total):
@@ -285,12 +310,24 @@ def run(argv):
         help='print the save-time log (/yaffs2/xy-forever/log/save-times.txt) as a '
         'table: one row per Save, USB build or content switch, milliseconds per part (read-only)',
     )
+    mlog = sub.add_parser(
+        'menu-log',
+        help="the menu's log (#356): this boot's lines from RAM (diag.menu_log; --follow: then new ones live), or "
+        '--file: the lines kept on the OP-XY (%s) from earlier boots too' % menu_log.PATH,
+    )
+    mlog.add_argument('--follow', action='store_true', help='keep printing new lines (Ctrl-C ends)')
+    mlog.add_argument('--for', dest='seconds', type=float, help='--follow for this many seconds, then end')
+    mlog.add_argument('--file', action='store_true', help='print the file instead (what survives a power cycle)')
     cont = sub.add_parser('continue')
     cont.add_argument(
         '--dry-run', action='store_true', help='product build: run the whole boot path, then come back to the service'
     )
     keyp = sub.add_parser('key', help='menu over USB: press (and release) a key')
-    keyp.add_argument('name', help='minus plus play stop shift track1..track8, or a key number')
+    keyp.add_argument(
+        'name',
+        help='m1..m4, click1..click4, knob1-..knob4+ (a turn), shift, play, stop, minus, plus, '
+        'track1..track8, or a key number',
+    )
     keyp.add_argument('--hold', action='store_true', help='press only (no release)')
     hold = sub.add_parser('hold', help='device stays in the service across reboots (until continue/power-off/unplug)')
     hold.add_argument('state', choices=('on', 'off'))
@@ -451,6 +488,19 @@ def run(argv):
         return code
     if args.command in ('inputs', 'frames', 'space'):
         return host_probe.command(dev, args)
+    if args.command == 'menu-log':
+        if args.file:
+            code, body = dev.read_all(menu_log.PATH)
+            print(body.decode('utf-8', 'replace').rstrip('\n') if not code else 'read failed: %s' % P.status_name(code))
+            return code
+        if not args.follow:
+            code, _, _, lines = menu_log.live(dev)
+            print('\n'.join(lines) if not code else 'diag.menu_log: %s' % P.status_name(code))
+            return code
+        try:
+            return menu_log.follow(dev, seconds=args.seconds)
+        except KeyboardInterrupt:
+            return 0
     if args.command == 'save-times':
         code, body = dev.read_all(SAVE_TIMES)
         if code:
@@ -475,6 +525,7 @@ def run(argv):
             'install: %s, written %d, active partition %d, verified sectors %d'
             % (P.status_name(code), written, partition, sectors)
         )
+        print(progress_summary(dev.progress))
         return code
     if args.command == 'uninstall':
         code = dev.stage(data, stage_progress)

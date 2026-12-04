@@ -54,6 +54,18 @@ uint16_t keep(Page& p, const char* s, uint32_t max) {
     p.pool_used += n + 1;
     return uint16_t(at);
 }
+// As keep, reusing a text the pool already holds (#292: a kit's versions and authors repeat); 0 for "".
+uint16_t keep_shared(Page& p, const char* s, uint32_t max) {
+    if (!*s) return 0;
+    for (uint32_t at = 1; at < p.pool_used;) {
+        uint32_t n = 0;
+        while (n < max && s[n] && p.pool[at + n] == s[n]) ++n;
+        if ((n == max || !s[n]) && !p.pool[at + n]) return uint16_t(at);
+        while (p.pool[at]) ++at;
+        ++at;
+    }
+    return keep(p, s, max);
+}
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -80,6 +92,8 @@ struct Fields {
     char a[32], b[32];                          // two text fields (base: profile, generation; package: name, machine)
     char list[128];                             // services=
     const char *a_key, *b_key;
+    char c[32], d[32], wide[128];               // #292: package: version, profile, source; base: needs_os (wide)
+    const char *c_key, *d_key, *wide_key;
 };
 void visit(void* context, const char* key, const char* value) {
     Fields& f = *static_cast<Fields*>(context);
@@ -88,9 +102,15 @@ void visit(void* context, const char* key, const char* value) {
             f.have[i] = f.hex >> i & 1u ? hex(value, f.values[i]) : number(value, f.values[i]);
             return;
         }
-    char* dest = same(key, f.a_key) ? f.a : same(key, f.b_key) ? f.b : same(key, "services") ? f.list : 0;
+    char* dest = same(key, f.a_key)    ? f.a :
+                 same(key, f.b_key)    ? f.b :
+                 same(key, "services") ? f.list :
+                 same(key, f.c_key)    ? f.c :
+                 same(key, f.d_key)    ? f.d :
+                 same(key, f.wide_key) ? f.wide :
+                                         0;
     if (!dest) return;
-    const uint32_t room = dest == f.list ? sizeof(f.list) : sizeof(f.a);
+    const uint32_t room = dest == f.list || dest == f.wide ? sizeof(f.list) : sizeof(f.a);
     uint32_t n = 0;
     while (value[n] && n + 1 < room) {
         dest[n] = value[n];
@@ -106,9 +126,10 @@ void clear(Fields& f, const char* const* names, uint32_t count, const char* a, c
     f.names = names;
     f.count = count;
     f.hex = 0;
-    f.a[0] = f.b[0] = f.list[0] = 0;
+    f.a[0] = f.b[0] = f.list[0] = f.c[0] = f.d[0] = f.wide[0] = 0;
     f.a_key = a;
     f.b_key = b;
+    f.c_key = f.d_key = f.wide_key = "\x01";   // none (no key is this)
 }
 bool before(const Package& a, const Package& b) {   // machines by order, then extensions by order
     const bool ea = a.kind == kind_extension, eb = b.kind == kind_extension;
@@ -161,40 +182,20 @@ uint32_t position(const Page& p) {
     return 0;
 }
 
-uint32_t on_count(const Page& p) {
-    uint32_t n = 0;
-    for (uint32_t r = 0; r != p.listed; ++r) n += p.packages[p.list[r]].flags & flag_on ? 1u : 0u;
-    return n;
-}
-
 void set_filter(Page& p, uint32_t filter) {
     p.filter = filter > filter_on ? filter_all : filter;
     relist(p, true);
 }
 
-uint32_t kind_count(const Page& p, uint32_t kind) {
-    uint32_t n = 0;
-    for (uint32_t r = 0; r != p.shown; ++r) n += p.packages[p.sorted[r]].kind == kind ? 1u : 0u;
-    return n;
-}
-
-uint32_t next_filter(const Page& p, uint32_t f, bool back) {
-    for (uint32_t i = 0; i != filter_on + 1; ++i) {
-        f = back ? (f == filter_all || f > filter_on ? filter_on : f - 1) : f >= filter_on ? filter_all : f + 1;
-        if (f == filter_all || f == filter_on || kind_count(p, f - 1)) return f;
-    }
-    return filter_all;
-}
-
 bool all_on(const Page& p) {
     for (uint32_t r = 0; r != p.listed; ++r)
-        if (!(p.packages[p.list[r]].flags & flag_on)) return false;
+        if (!(p.packages[p.list[r]].flags & flag_on) && available(p, p.packages[p.list[r]])) return false;
     return p.listed != 0;
 }
 
 const char* filter_name(uint32_t f) {
-    static const char* const names[filter_on + 1] = {"All",     "Synths",  "Drums",      "Samplers",
-                                                     "Effects", "Players", "Extensions", "On only"};
+    static const char* const names[filter_on + 1] = {"all",     "synths",  "drums",      "samplers",
+                                                     "effects", "players", "extensions", "on only"};
     return f <= filter_on ? names[f] : "";
 }
 
@@ -221,7 +222,9 @@ void reset(Page& p) {
     p.request = request_none;
     p.filter = filter_all;
     p.listed = 0;
-    p.profile[0] = p.generation[0] = 0;
+    p.profile[0] = p.generation[0] = p.needs_os[0] = 0;
+    p.base_other = p.kind_page = p.detail = false;
+    p.fact = 0;
     p.limit = p.expanded_limit = p.base_bytes = p.service_count = 0;
     p.pool_used = 1;
     p.pool[0] = 0;              // offset 0: the empty text
@@ -243,50 +246,112 @@ void say(Page& p, Line line, const char* a, const char* b, const char* c) {
     p.line = line;
 }
 
+bool available(const Page& p, const Package& m) { return !p.base_other && !m.runs; }
+const char* runs_on(const Page& p, const Package& m) { return m.runs ? text_at(p, m.runs) : p.profile; }
+void set_base_other(Page& p, const char* sha256) {
+    p.base_other = sha256[0] && p.needs_os[0] && !same(sha256, p.needs_os);
+}
+void author_of(const char* source, char* out, uint32_t room) {
+    uint32_t end = 0, slash = 0, before = 0;
+    while (source[end] && source[end] != '@') ++end;
+    for (uint32_t i = 0; i != end; ++i)
+        if (source[i] == '/' && i + 1 != end) {
+            before = slash;
+            slash = i + 1;
+        }
+    const uint32_t from = slash ? before : 0, to = slash ? slash - 1 : end;
+    uint32_t n = 0;
+    for (uint32_t i = from; i < to && n + 1 < room; ++i) out[n++] = source[i];
+    out[n] = 0;
+}
+
+namespace {
+// The selected package on or off (it changed: redraw); never on where it does not run (the line says why).
+Effect set_on(Page& p, bool on) {
+    if (p.selected >= p.count) return effect_none;
+    Package& m = p.packages[p.selected];
+    if (((m.flags & flag_on) != 0) == on) return effect_none;
+    if (on && !available(p, m)) {
+        say(p, line_error, "Not made for this firmware: it runs on ", runs_on(p, m), ".");
+        return effect_redraw;
+    }
+    m.flags ^= flag_on;
+    toggled(p);
+    return effect_redraw;
+}
+// A knob turn's next row: clamped to 0 .. last.
+uint32_t clamped(uint32_t at, uint32_t last, bool forward) {
+    return forward ? (at < last ? at + 1 : last) : at ? at - 1 : 0;
+}
+}
+
 Effect key(Page& p, uint32_t k, bool pressed) {
-    const bool turn = (k & key_turn) != 0;      // a knob turn's row (key_ui turn_knobs)
-    k = as_play(k & ~key_turn);                 // a knob push is PLAY
-    if (k == key_shift) {
+    if (k == key_shift) {                       // its labels (SHIFT + m3)
+        const bool was = p.shift;
         p.shift = pressed;
-        return effect_none;
+        return was != pressed ? effect_redraw : effect_none;
     }
     if (!pressed) return effect_none;
-    if (k == key_stop) {
-        if (!p.shift) return effect_leave;
-        p.unknown_ok = !p.unknown_ok;           // unknown bases (SHIFT+STOP; was the status row)
-        say(p, line_info,
-            p.unknown_ok ? "Unknown mod bases allowed for the next build." : "Unknown mod bases refused.");
+    if (k == key_track1) {                      // m1: back
+        if (p.shift) {                          // SHIFT + m1: unknown bases
+            p.unknown_ok = !p.unknown_ok;
+            say(p, line_info,
+                p.unknown_ok ? "Unknown mod bases allowed for the next build." : "Unknown mod bases refused.");
+        } else if (p.detail) p.detail = false;
+        else if (p.kind_page) p.kind_page = false;
+        else return effect_leave;
         return effect_redraw;
     }
-    if (k == key_minus || k == key_plus) {
-        if (turn && p.shift) {                  // SHIFT + turn: the filter, one step per click
-            set_filter(p, next_filter(p, p.filter, k == key_minus));
-            return effect_redraw;
-        }
-        if (!p.listed) return effect_none;
-        const uint32_t at = position(p), last = p.listed - 1;
-        const uint32_t next = p.shift && !turn ? (k == key_plus ? last : 0) :     // SHIFT + - / +: first / last
-                                  k == key_plus ? (at == last ? 0 : at + 1) :
-                                                  (at == 0 ? last : at - 1);
-        p.selected = p.list[next];
-        return effect_redraw;
-    }
-    if (k != key_play) return effect_none;
-    if (p.shift) {                              // every listed row on, or (all on) off: pending only
-        if (!p.listed) return effect_none;
+    if (k == key_track1 + 2) {                  // SHIFT + m3: every listed row on, or (all on) off
+        if (!p.shift || p.detail || !p.listed) return effect_none;
         const bool on = !all_on(p);
         for (uint32_t r = 0; r != p.listed; ++r) {
             Package& m = p.packages[p.list[r]];
+            if (on && !available(p, m)) continue;   // #292: never on where it does not run
             m.flags = uint8_t(on ? m.flags | flag_on : m.flags & ~flag_on);
         }
         toggled(p);
         return effect_redraw;
     }
-    if (p.selected >= p.count) return effect_none;
-    Package& m = p.packages[p.selected];
-    m.flags ^= flag_on;
-    toggled(p);
-    return effect_redraw;
+    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    if (!turn && k - key_knob1 >= knobs) return effect_none;
+    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
+    if (p.detail) {                             // a mod's page: fact . value (only on/off turns)
+        if (knob == 1 && turn) {
+            const uint32_t to = clamped(p.fact, facts - 1, forward);
+            if (to == p.fact) return effect_none;
+            p.fact = to;
+            return effect_redraw;
+        }
+        if (knob != 2 || p.fact) return effect_none;
+        return set_on(p, turn ? forward : !(p.packages[p.selected].flags & flag_on));
+    }
+    const uint32_t column = knob - 1 + (p.kind_page ? 1u : 0u);
+    if (column == 0) {                          // the kind
+        if (!turn) {
+            p.kind_page = true;
+            return effect_redraw;
+        }
+        const uint32_t to = clamped(p.filter, filter_on, forward);
+        if (to == p.filter) return effect_none;
+        set_filter(p, to);
+        return effect_redraw;
+    }
+    if (!p.listed || p.selected >= p.count) return effect_none;
+    if (column == 1) {                          // the mod
+        if (!turn) {
+            p.detail = true;
+            p.fact = 0;
+            p.line = line_none;
+            return effect_redraw;
+        }
+        const uint32_t at = position(p), to = clamped(at, p.listed - 1, forward);
+        if (to == at) return effect_none;
+        p.selected = p.list[to];
+        return effect_redraw;
+    }
+    if (column != 2) return effect_none;        // its on/off
+    return set_on(p, turn ? forward : !(p.packages[p.selected].flags & flag_on));
 }
 
 bool generation_token(const char* t) {
@@ -334,6 +399,7 @@ bool parse_base(Page& p, const char* text, uint32_t length) {
                                          "runtime_state", "module_base",  "expanded_module_base"};
     Fields f;
     clear(f, names, 9, "profile", "generation");
+    f.wide_key = "needs_os";
     f.hex = 3u << 7;
     if (store::parse_key_values(text, length, visit, &f) < 0) return false;
     for (uint32_t i = 0; i != 7; ++i)
@@ -348,6 +414,10 @@ bool parse_base(Page& p, const char* text, uint32_t length) {
         p.profile[i] = f.a[i];
         p.generation[i] = f.b[i];
     }
+    uint32_t n = 0;                             // 64 hex digits, else unknown
+    for (; n != 64 && ((f.wide[n] >= '0' && f.wide[n] <= '9') || (f.wide[n] >= 'a' && f.wide[n] <= 'f')); ++n)
+        p.needs_os[n] = f.wide[n];
+    p.needs_os[n == 64 && !f.wide[64] ? 64 : 0] = 0;
     return true;
 }
 
@@ -412,6 +482,7 @@ int add_package(Page& p, const char* folder) {
     m.order = 0;
     m.services = 0;
     m.bytes = 0;
+    m.version = m.author = m.runs = 0;
     return int(p.count++);
 }
 
@@ -422,6 +493,9 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     Package& m = p.packages[index];
     Fields f;
     clear(f, names, 5, "name", "machine");
+    f.c_key = "version";
+    f.d_key = "profile";
+    f.wide_key = "source";
     if (store::parse_key_values(text, length, visit, &f) < 0) return false;
     for (uint32_t i = 0; i != 5; ++i)
         if (!f.have[i]) return false;
@@ -444,6 +518,14 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     }
     const uint16_t name = keep(p, *f.a ? f.a : text_at(p, m.id), name_chars);
     if (name == 0xffffu) return false;
+    char author[24];
+    author_of(f.wide, author, sizeof(author));
+    const uint16_t version = keep_shared(p, f.c, 31), by = keep_shared(p, author, sizeof(author) - 1);
+    const uint16_t runs = *f.d && !same(f.d, p.profile) ? keep_shared(p, f.d, 31) : 0;
+    if (version == 0xffffu || by == 0xffffu || runs == 0xffffu) return false;
+    m.version = version;
+    m.author = by;
+    m.runs = runs;
     m.name = name;
     m.kind = uint8_t(kind);
     m.order = uint16_t(f.values[0] > 0xffffu ? 0xffffu : f.values[0]);
@@ -599,24 +681,17 @@ uint32_t request(const Page& p, const char* base, bool unverified, bool expanded
 }
 
 Effect progress_key(Progress& r, uint32_t k, bool pressed) {
-    if (!pressed || as_play(k & ~key_turn) != key_stop || r.cancel)
-        return effect_none;   // only STOP: cancel (the job's own cleanup runs)
-    if (r.job_commit || r.save_stage) {         // the library commit cannot be cancelled: said once (and
-        if (r.note[0]) return effect_none;      // neither can installing content or saving)
-        refuse_cancel(r);
-        return effect_redraw;
-    }
+    if (!pressed || (as_play(k & ~key_turn) != key_stop && k != key_track1) || r.cancel)
+        return effect_none; // only STOP or m1 (#187), once: the running step stops (#291), what is done stays done
     r.cancel = 1;
+    if (r.job_commit || r.save_stage) stop_later(r); // the library commit, installing content, saving: to the end
     return effect_redraw;
 }
 
-void refuse_cancel(Progress& r) {
-    r.cancel = 0;
+void stop_later(Progress& r) {
+    r.cancel = 1;
     char* at = r.note;
-    put(at, r.note + sizeof(r.note) - 1,
-        r.save_stage == 1 ? "Cannot cancel now: installing content." :
-        r.save_stage      ? "Cannot cancel now: saving." :
-                            "Cannot cancel now: it is being added to the library.");
+    put(at, r.note + sizeof(r.note) - 1, "Finishing the changes, then the menu: no boot.");
     *at = 0;
 }
 
@@ -679,7 +754,7 @@ void job_ended(Page& p, const char* name, uint32_t phase, uint32_t error, uint32
     else if (e == E::content && status == uint32_t(xyf_core::mod_content::Status::official))
         why = "a mod would replace official content.";
     else if ((e == E::patch || e == E::base) && status == uint32_t(xyf_core::mod_patch::Status::unverified)) {
-        say(p, line_error, "Unknown mod base: SHIFT+STOP on the Mods page allows it.");
+        say(p, line_error, "Unknown mod base: SHIFT + m1 on the Mods page allows it.");
         return;
     } else if (e == E::patch && status == uint32_t(xyf_core::mod_patch::Status::stock))
         why = "the base firmware is not the stock image the mods need.";
@@ -718,8 +793,22 @@ uint32_t stage_share(uint32_t i) { return i < bar_stages ? shares[i] : 0; }
 uint32_t stage_ms(uint32_t i) { return i < bar_stages ? times[i] : 0; }
 
 uint32_t progress(Progress& p, uint32_t ms) {
+    p.ms = ms;
     if (p.reading) {                            // #183: the bytes read of the content, the whole bar
         const uint32_t value = p.job_total ? ui::scale(bar_full, p.job_done, p.job_total) : 0u;
+        if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
+        return p.bar;
+    }
+    if (p.steps) { // #375: a plan's pack step, the whole bar: by its time or by its done of total, the further
+        if (p.bar_step == ~0u) { // the step's first frame
+            p.bar_step = 0;
+            p.bar_since = ms;
+        }
+        const uint32_t t = ms - p.bar_since;
+        const uint32_t by_time = ui::scale(bar_full, t, t + plan_step_ms);
+        const uint32_t done = p.job_done > p.job_total ? p.job_total : p.job_done;
+        const uint32_t by_count = p.job_total ? ui::scale(bar_full, done, p.job_total) : 0u;
+        const uint32_t value = by_time > by_count ? by_time : by_count;
         if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
         return p.bar;
     }
@@ -757,11 +846,6 @@ uint32_t progress(Progress& p, uint32_t ms) {
     const uint32_t value = from + ui::scale(to - from, t, t + typical);
     if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
     return p.bar;
-}
-
-const char* kind_name(uint32_t kind) {
-    static const char* const names[7] = {"synth", "drum", "sample", "effect", "player", "extension", ""};
-    return kind < 7 ? names[kind] : "";
 }
 
 const char* phase_text(uint32_t phase) {

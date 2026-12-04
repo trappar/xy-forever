@@ -14,28 +14,21 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import unittest
 
 import pytest
 import test_sim_content_switch as CS
 import test_sim_mod_job as J
+from sim_mods_page import M4
 from test_modpatch import CATALOG, INSERTS
-from test_sim_adopt import expected_entry
+from test_sim_adopt import ENV, SETUP, expected_entry, official_env
 from test_sim_config import ConfigBase
 
-from xy_forever import modconfig, paths
+from xy_forever import modconfig, paths, sim
+from xy_forever import modsend as MS
 
-ENV = 'XYF_SIM_OFFICIAL_CONTENT'
 HEADER = paths.REPO / 'target/usb_service.hpp'
-
-
-def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_types=1'):
-    """XYF_SIM_OFFICIAL_CONTENT for the official content files ({path: bytes}, dlc/ aside) with catalog: the list's
-    and the catalog's SHA-256, its lists' official counts, each path's hash (target/xyf_official_content.hpp)."""
-    listed = ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files)).encode()
-    hashes = sorted(hashlib.sha256(p.encode()).hexdigest()[:8] for p in files)
-    digests = hashlib.sha256(listed).hexdigest(), hashlib.sha256(catalog).hexdigest()
-    return '%s %s %s %s' % (*digests, lists, ' '.join(hashes))
 
 
 def open_xy(catalog=CATALOG):
@@ -104,45 +97,89 @@ class ContentSet(ConfigBase, unittest.TestCase):
             self.dev, mods, modconfig.UNVERIFIED, sleep=lambda s: self.sim.advance(int(s * 1000))
         )
 
+    def prepare(self, root):
+        """The device as each test finds it at power-on (the start's own content set reads it)."""
+        before = {
+            'test_a_catalog_that_is_not_official_is_refused_at_saving': self.catalog_changed,
+            'test_other_content_that_is_not_official_fails_the_build_before_writing': self.sample_changed,
+            'test_an_op_xy_that_had_open_xy_builds': self.open_xy_left,
+            'test_mods_build_on_the_onboarded_entry': self.fresh_install,
+        }.get(self._testMethodName)
+        if before:
+            before(root)
+
+    def started(self):
+        """The start's own checks are over (#289: the base's content set written or skipped)."""
+        self.wait_log(lambda: self.lines('menu: home row: ') and not self.job_running(), 'the start', 30.0)
+
+    def job_running(self):
+        code, f = MS.job_status(self.dev, 0)
+        return code == 0 and f['phase'] < 8
+
+    def menu_log(self):
+        """This boot's menu log, its lines without their times (#356), page by page."""
+        text, at = '', 0
+        while True:
+            code, _, got, end, _, part = self.dev.menu_log(at)
+            self.assertEqual(code, 0)
+            text += part
+            at = got + len(part)
+            if at >= end or not part:
+                break
+        return [line.split(' ', 1)[1] for line in text.splitlines() if ' ' in line]
+
     @pytest.mark.sim
-    def test_a_web_installed_base_gets_its_content_set_then_builds(self):
-        """Kept: every OP-XY installed from the web app builds its first mods this way."""
-        self.assertEqual(self.set_mods(['alpha']), (0, ''))
-        self.saved(['alpha'])
-        self.sim.set('a_slow_ms', 40)  # the read long enough for the bar's redraws
-        self.cont()
-        shown = self.wait_progress(lambda p: p['title'] == 'Reading OS 1.2.1 content', 'reading the content')
-        self.assertEqual(shown['bar'], 0)
-        first = self.progress()[0]['title']  # the sequence's own screen, before
-        self.wait_log(lambda: self.progress()[-1]['title'] != shown['title'], 'the build after the read')
-        self.sim.set('a_slow_ms', 0)
-        entry = self.booted()
-        self.assertIn(entry, ('mods-a', 'mods-b'))
-        self.saved_as(entry, ['alpha'])
-        bars = [int(b) for b in re.findall(r'mods bar: job=%d bar=(\d+)' % shown['job'], self.log())]
-        self.assertGreaterEqual(len(set(bars)), 3, bars)  # it moves as the files are read
-        self.assertEqual(bars, sorted(bars))
-        self.assertEqual(self.progress()[-1]['title'], first)  # then the usual screen
-        times = dict(f.split('=') for f in (self.root / 'xy-forever/log/save-times.txt').read_text().split()[1:])
-        self.assertGreater(int(times['cset_read']) + int(times['cset_sha']) + int(times['cset_open']), 0, times)
+    def test_a_web_installed_base_gets_its_content_set_at_the_next_start_then_builds(self):
+        """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload (#289)."""
+        self.wait_log(lambda: self.lines("menu: line: OS 1.2.1's content list is in the library."), 'the set', 30.0)
         self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual(self.entry('firmware.version'), b'1.2.1+0\n')
         self.assertFalse((self.root / 'xy-forever/tmp' / ('cset-' + self.base)).exists())
+        shown = len(self.progress())
+        self.assertEqual(self.set_mods(['alpha']), (0, ''))
+        self.saved(['alpha'])
+        self.cont()
+        entry = self.booted()
+        self.assertIn(entry, ('mods-a', 'mods-b'))
+        self.saved_as(entry, ['alpha'])
+        self.assertNotIn('Reading OS 1.2.1 content', {p['title'] for p in self.progress()[shown:]})  # not again
+
+    @pytest.mark.gate  # the menu's start keeps the content set; this is the plain power-on's way to it
+    def test_a_plain_power_on_writes_a_missing_content_set_then_boots(self):
+        """A's doubt (doubt_content_set) makes the plain power-on converge first: the two files back, then the OS."""
+        self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
+        self.started()
+        for name in ('content.sha256', 'firmware.version'):
+            (self.root / 'xy-forever/firmware' / self.base / name).unlink()
+        self.mark = len(self.lines('menu: boots the default ')), len(self.lines('menu: save failed: '))
+        self.sim.control('power plain')
+        self.assertEqual(self.booted(), self.base)
+        self.assertTrue(int(self.lines('menu: power-on converge: doubt ')[-1]) & 128)  # doubt_content_set
+        self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
+        self.assertEqual(self.entry('firmware.version'), b'1.2.1+0\n')
+
+    def catalog_changed(self, root):
+        (root / 'content/op1_factory.json').write_bytes(CATALOG + b' ')
 
     @pytest.mark.gate  # a refusal: the simulator core keeps the build
     def test_a_catalog_that_is_not_official_is_refused_at_saving(self):
-        """config.set names why the build could not happen, before power-on."""
-        (self.root / 'content/op1_factory.json').write_bytes(CATALOG + b' ')
+        """config.set names why the build could not happen, before power-on; the start wrote nothing."""
+        self.started()
         code, reason = self.set_mods(['alpha'])
         self.assertEqual(code, modconfig.P.ids.S_REFUSED)
         self.assertEqual(reason, "The OP-XY's op1_factory.json can't be repaired: copy in OS 1.2.1's own.")
         self.assertIsNone(self.config())
+        self.assertIsNone(self.entry('content.sha256'))
+
+    def sample_changed(self, root):
+        sample = root / 'content/samples/kick/one.wav'
+        sample.write_bytes(sample.read_bytes() + b'!')
 
     @pytest.mark.gate  # a refusal: the simulator core keeps the build
     def test_other_content_that_is_not_official_fails_the_build_before_writing(self):
-        """Only the official set becomes a content set; nothing is written otherwise."""
-        sample = self.root / 'content/samples/kick/one.wav'
-        sample.write_bytes(sample.read_bytes() + b'!')
+        """Only the official set becomes a content set; nothing is written otherwise (the start skips it)."""
+        self.wait_log(lambda: any('content set: skipped' in line for line in self.menu_log()), 'the skip', 30.0)
+        self.assertIn('content set: skipped, error | 10 | %s' % self.base, self.menu_log())
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
         self.cont()
@@ -151,29 +188,33 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.assertIsNone(self.entry('firmware.version'))
         self.assertFalse((self.root / 'xy-forever/firmware/mods-a').exists())
 
+    EXTRAS = {
+        'display/fm2op.svg': b'<svg/>',
+        'presets/fm2op/init.json': b'{}',
+        'aux_presets/cv/one.json': b'{}',
+        'presets/alpha/default.json': b'{"from": "open-xy"}',  # a machine both install: the mod's replaces it
+    }
+
+    def open_xy_left(self, root):
+        for path, data in self.EXTRAS.items():
+            (root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / 'content' / path).write_bytes(data)
+        changed = open_xy()
+        self.assertEqual(json.loads(changed)['engine_types'][0], json.loads(CATALOG)['engine_types'][0])
+        (root / 'content/op1_factory.json').write_bytes(changed)
+
     @pytest.mark.gate  # the simulator core keeps the stock build
     def test_an_op_xy_that_had_open_xy_builds(self):
         """#331: Open-XY's files stay out of the set; op1_factory.json is put back to the official bytes. #334: and
-        Open-XY's files are removed, with the folders they leave empty."""
-        extras = {
-            'display/fm2op.svg': b'<svg/>',
-            'presets/fm2op/init.json': b'{}',
-            'aux_presets/cv/one.json': b'{}',
-            'presets/alpha/default.json': b'{"from": "open-xy"}',  # a machine both install: the mod's replaces it
-        }
-        for path, data in extras.items():
-            (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / 'content' / path).write_bytes(data)
-        changed = open_xy()
-        self.assertEqual(json.loads(changed)['engine_types'][0], json.loads(CATALOG)['engine_types'][0])
-        (self.root / 'content/op1_factory.json').write_bytes(changed)
+        Open-XY's files are removed, with the folders they leave empty (#289: at the start, with the set)."""
+        self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
+        self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
         self.cont()
         entry = self.booted()
         self.assertIn(entry, ('mods-a', 'mods-b'))
         self.assertEqual(self.disk_default(), entry)
-        self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual((self.root / 'xy-forever/content-official/op1_factory.json').read_bytes(), CATALOG)
         files, dirs = self.expected(entry)  # the mods' content alone (the mod's own file where Open-XY had one)
         self.assertIn('presets/alpha/default.json', files)
@@ -183,12 +224,46 @@ class ContentSet(ConfigBase, unittest.TestCase):
     @pytest.mark.gate  # a refusal: the simulator core keeps the build
     def test_a_catalog_that_cannot_be_put_back_is_refused(self):
         """An official entry changed too: never put back; the build says what to do, before anything is written."""
+        self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
         changed = open_xy(CATALOG.replace(b'"f1"', b'"f2"'))
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
+        for name in ('content.sha256', 'firmware.version'):  # a base without its set again
+            (self.root / 'xy-forever/firmware' / self.base / name).unlink()
         (self.root / 'content/op1_factory.json').write_bytes(changed)
         self.cont()
         self.assertEqual(self.failed(), "Failed: op1_factory.json can't be repaired. Copy in OS 1.2.1's own.")
         self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), changed)
         self.assertIsNone(self.entry('content.sha256'))
         self.assertIsNone(self.entry('firmware.version'))
+
+    def fresh_install(self, root):
+        """A fresh install (#289): no firmware in the library (the mod packages stay), the stock updater's os.ldr."""
+        library = root / 'xy-forever'
+        stock = (library / 'firmware' / self.base / 'os.ldr').read_bytes()
+        shutil.rmtree(library / 'firmware')
+        for name in ('state-a.txt', 'state-b.txt', 'state.txt', 'cleanup.txt', 'converged.txt'):
+            (library / name).unlink(missing_ok=True)
+        (root / sim.STOCK_UPGRADE).parent.mkdir(parents=True, exist_ok=True)
+        (root / sim.STOCK_UPGRADE).write_bytes(stock)
+        os.environ['XYF_SIM_STOCK_OS'] = '%s %d' % (
+            hashlib.sha256(stock).hexdigest(),
+            len(stock),
+        )  # the synthetic stock
+        self.addCleanup(os.environ.pop, 'XYF_SIM_STOCK_OS')
+
+    @pytest.mark.gate  # the simulator core keeps the setup (test_sim_adopt) and the build on its kind of entry (above)
+    def test_mods_build_on_the_onboarded_entry(self):
+        """The first start's setup leaves an entry mods build on at once (#280's failure gone)."""
+        self.wait_log(lambda: self.lines('setup: asks: '), 'the setup', 30.0)
+        onboarded = self.root / 'xy-forever/firmware/opxy-121'
+        self.assertEqual((onboarded / 'content.sha256').read_text(), self.official_text)
+        self.press(M4)  # Menu at power-on: play held, the answer (back home)
+        self.wait_log(lambda: (self.root / SETUP).read_bytes() == b'state=done\n', 'the setup done', 30.0)
+        self.assertEqual(self.set_mods(['alpha']), (0, ''))
+        self.saved(['alpha'])
+        self.assertEqual(self.config()['base'], 'opxy-121')
+        self.cont()
+        entry = self.booted()
+        self.assertIn(entry, ('mods-a', 'mods-b'))
+        self.saved_as(entry, ['alpha'])

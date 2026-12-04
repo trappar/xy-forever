@@ -2,31 +2,35 @@
 #define XYF_MODS_HPP
 #include <stdint.h>
 // The Mods page (processor B's menu): the machines and extensions of the newest complete
-// mod package generation on the device (docs/storage/mods.md, "Mod packages"), an on/off toggle each, the
-// memory the choice needs against the mods region, and a status row saying what Continue will do with
-// the toggles: they are a pending copy of the saved configuration (xyf_config.hpp), saved and built when you
+// mod package generation on the device (docs/storage/mods.md, "Mod packages"), kind . mod . on/off (#187), the
+// memory the choice needs against the mods region in the header, and the line saying why the choice cannot be built:
+// the toggles are a pending copy of the saved configuration (xyf_config.hpp), saved and built when you
 // boot (xyf_mods_io's converge sequence, #197, shown on the progress screen: Progress, draw_progress).
 // This part is pure (host-tested, previewed): the page model, its keys, the package texts it reads,
 // the memory estimate, the job request and the result line. Reading the packages and running the job
 // is xyf_mods_io (processor B only); drawing is xyf_mods_view. No stock calls, no division, no BSS.
 namespace xyf { namespace mods {
-static const uint32_t max_packages = 104, pool_bytes = 3072, max_services = 16, name_chars = 22;
+static const uint32_t max_packages = 104, pool_bytes = 4096, max_services = 16, name_chars = 22;
 static const uint32_t max_machines = 64, max_extensions = 8;    // mods.apply's bounds (usb_service)
-// Page::selected: no row (nothing listed). The list holds only packages; the status, filter and all rows of
-// earlier versions left it (the status joined the memory line, the filter the title bar; SHIFT + keys act on them).
+// Page::selected: no row (nothing listed). #187: the page is kind . mod . on/off; the filter is the kind column.
 static const uint32_t no_row = 0xffffu;
 static const uint32_t missing_ids_taken = 5;                    // start_refused: usb_service mods_ids_taken
 enum Kind : uint8_t { kind_synth, kind_drum, kind_sample, kind_effect, kind_player, kind_extension, kind_other };
-// Page::filter: filter_all, 1 + a Kind (that kind only), or filter_on (what was on when it was chosen).
-static const uint32_t filter_all = 0, filter_on = uint32_t(kind_other) + 1;
-enum Flag : uint8_t { flag_on = 1, flag_read = 2, flag_saved = 4, flag_listed = 8 };   // saved: on in the saved
-                                                                // configuration; listed: the filter shows it
+// Page::filter (the kind column's row): filter_all, 1 + a Kind (that kind only), or filter_on (what was on when it was
+// chosen). facts: a mod's own page's rows (on/off, RAM, runs on, version, by).
+static const uint32_t filter_all = 0, filter_on = uint32_t(kind_other) + 1, facts = 5;
+enum Flag : uint8_t { flag_on = 1, flag_read = 2, flag_saved = 4, flag_listed = 8, flag_changes = 16 };
+// saved: on in the saved configuration; listed: the filter shows it; changes (#293): the changes list has its row (the
+// next boot turns it on or off: the row is marked)
 struct Package {
     uint16_t id, name;              // pool offsets: folder name (an extension's id without "ext-"), info name=
     uint8_t kind, flags;
     uint16_t order;                 // info order= (collection order)
     uint32_t services;              // bit i: the base's service i (info services=)
     uint32_t bytes;                 // code + data + state + 8 per object (alignment allowance)
+    // #292, its page: version=, the author (by: source='s repository owner, as `<host>/<owner>/<repo>@<commit>`), and
+    // the profile it runs on when it names one other than the base's (0: the base's, Page::profile). Pool offsets.
+    uint16_t version, author, runs;
 };
 enum class View : uint32_t { reading, list };
 // What the I/O part should do next (set by keys, taken by xyf_mods_io).
@@ -35,12 +39,21 @@ enum Request : uint32_t { request_none = 0, request_build, request_build_unverif
 enum Line : uint32_t { line_none = 0, line_info, line_error, line_done };
 struct Page {
     View view;
-    uint32_t count;                 // packages listed (some may not be read yet)
-    uint32_t shown;                 // packages read and shown (rows)
-    uint32_t selected;              // a package index (a listed one), or no_row
+    uint32_t count; // packages listed (some may not be read yet)
+    uint32_t shown; // packages read and shown (rows)
+    uint32_t selected; // a package index (a listed one), or no_row
     uint32_t request;
     bool shift;
     char profile[32], generation[32];
+    // #292: the base's needs_os= (the stock os.ldr SHA-256 it is built on; "" unknown), and whether the current base
+    // (the saved one, xyf_mods_io) is another firmware: then no package runs here (set_base_other).
+    char needs_os[65];
+    bool base_other;
+    // #187: kind_page: a kind's own page (mod . on/off; knob 1's push on the kind column). detail: the selected
+    // package's own page (its facts, fact the selected one; a push on the mod column). m1 goes back a page.
+    // safe: safe mode is saved (xyf_mods_io menu_state): the header says so in place of the RAM budget.
+    bool kind_page, detail, safe;
+    uint32_t fact;
     // limit: the mods region of the standard layout (base info module_bytes); expanded_limit, the 4 MiB
     // layout's (module_bytes + module_base - expanded_module_base; 0: the base offers none). memory_limit() is
     // the one in use.
@@ -48,7 +61,7 @@ struct Page {
     uint32_t service_bytes[max_services];
     uint16_t service_names[max_services];
     Package packages[max_packages];
-    uint8_t rows[max_packages];     // build order (requests, saves): machines by order, then extensions by order
+    uint8_t rows[max_packages]; // build order (requests, saves): machines by order, then extensions by order
     // The display: sorted = every shown package by kind (Kind order), then name (case-insensitive), then
     // folder; list = the rows the filter shows (listed of them), in that order.
     uint8_t sorted[max_packages], list[max_packages];
@@ -56,8 +69,8 @@ struct Page {
     char pool[pool_bytes];
     uint32_t pool_used;
     Line line;
-    char text[80];                  // the reading or result line
-    // unknown_ok: SHIFT+STOP (was SHIFT+PLAY on the status row) allowed an unknown base;
+    char text[80]; // the reading or result line
+    // unknown_ok: SHIFT + m1 (SHIFT + STOP before #187) allowed an unknown base;
     // saved_missing: saved mods this package set does not list (xyf_mods_io; the selection then differs).
     uint32_t saved_missing;
     bool unknown_ok;
@@ -75,38 +88,54 @@ struct Progress {
     uint32_t job, job_phase, job_done, job_total, job_commit;
     uint32_t bar, bar_step, bar_since;
     uint32_t save, save_stage, cancel;
-    uint32_t reading;               // #183: the base's content read (job_done of job_total bytes): its own bar
-    const char* title;              // the title bar ("Saving changes", "Booting without mods", ...)
+    uint32_t reading; // #183: the base's content read (job_done of job_total bytes): its own bar
+    // #375: a boot plan's pack step has the screen (its label the title): step_now of steps (0: none), its own bar:
+    // t / (t + plan_step_ms) of it after t ms, or its done of total (an import's files) when that is further
+    uint32_t step_now, steps;
+    const char*
+        title; // what runs now: the plan's step ("Building mods", a pack's), else the sequence's ("Saving changes")
+    // #187: the sequence ("Applying changes", "First start"), its plan's step plan_now of plan_steps (0: no plan), and
+    // the ms progress() last had: the screen's motion (one step about every 200 ms)
+    const char* head;
+    uint32_t plan_now, plan_steps, ms;
     char job_name[16];
     char note[64];
 };
 static const uint32_t save_on = 1, save_build = 2;
 // Empty page, reading (keeps nothing but the memory choice: expanded, expanded_saved).
 void reset(Page& page);
-// One key event. Returns 0 nothing, 1 redraw, 2 leave the page (STOP on the list).
-// - / + move (wrapping), SHIFT + - / + the first / last row; PLAY (a knob push) toggles the selected row,
-// SHIFT + PLAY turns every listed row on, or off when all are on; a knob turn (- / + with menu::key_turn, key_ui's
-// turn_knobs) moves as - / +, with SHIFT held it steps the filter (one step per click, wrapping); STOP leaves,
-// SHIFT + STOP allows (or refuses again) an unknown base for the next save.
+// One key event. Returns 0 nothing, 1 redraw, 2 leave the page (m1 on Mods itself).
+// #187: knob n turns column n (menu::turn_key; a push: menu::key_knob1 + n - 1). Mods is kind . mod . on/off, a kind's
+// page mod . on/off, a mod's page fact . value. A list's knob moves its selection (clamped) and its push goes into the
+// selected row (a kind: its page; a mod: its page); the on/off knob sets it (clockwise on) and its push steps it (on a
+// mod's page only while on/off is the selected fact). A package that is not available is never turned on (the line
+// says why). m1 goes back; SHIFT + m3 turns every listed mod on, or off when all are on; SHIFT + m1 allows (or
+// refuses again) an unknown base for the next save. -, +, PLAY and STOP do nothing.
 enum Effect : uint32_t { effect_none = 0, effect_redraw, effect_leave };
 Effect key(Page& page, uint32_t key, bool pressed);
-// A key on the progress screen: only STOP acts (once), asking the build to stop, or saying why not
-// (refuse_cancel). effect_redraw when it changed anything.
+// A key on the progress screen: only STOP acts (once), stopping the running step at once (#291), or, in a step that
+// goes on to the end, saying so (stop_later). effect_redraw when it changed anything.
 Effect progress_key(Progress& progress, uint32_t key, bool pressed);
 // The selection's row in list (0 when nothing is listed).
 uint32_t position(const Page& page);
 // The filter. set_filter: list again (filter_on: what is on now; the selection stays when listed, else
-// the first row); next_filter: the filter after f, back: before f (All, each kind with a package, On only,
-// wrapping); kind_count: shown packages of a kind; all_on: every listed row is on (false when none is listed);
-// on_count: listed rows on; filter_name: "All", "Synths", ... "On only".
+// the first row); all_on: every listed row is on (false when none is listed); filter_name: "all", "synths", ...
+// "on only".
 void set_filter(Page& page, uint32_t filter);
-uint32_t next_filter(const Page& page, uint32_t filter, bool back = false);
-uint32_t on_count(const Page& page);
-uint32_t kind_count(const Page& page, uint32_t kind);
 bool all_on(const Page& page);
 const char* filter_name(uint32_t filter);
 // Pool helpers.
 const char* text_at(const Page& page, uint16_t offset);
+// #292: whether a package runs on the current base (#188's rule: the base the add-on was made for is the current one):
+// not when the base is another firmware (base_other) or its own profile= names another profile. runs_on: the profile
+// it runs on (its own, else the base's). set_base_other: the current base's os.ldr SHA-256 (64 hex digits; "" unknown:
+// no verdict) against needs_os: another one makes every package unavailable (one already on can still be turned off).
+bool available(const Page& page, const Package& package);
+const char* runs_on(const Page& page, const Package& package);
+void set_base_other(Page& page, const char* sha256);
+// The author of a source= (`https://github.com/<owner>/<repo>@<commit>`: owner; no slash: the text before '@') into
+// out (room bytes, cut).
+void author_of(const char* source, char* out, uint32_t room);
 // A generation folder found: keeps the newest kit version (`<version>-<12 hex>`, dotted numbers
 // compared as numbers). >0: a newer than b.
 int compare_generation(const char* a, const char* b);
@@ -150,12 +179,13 @@ uint32_t request(const Page& page, const char* base, bool unverified, bool expan
 // ended job (phase done 8, failed 9, cancelled 10; error and status as job.status; done: the job committed
 // library entry name, its content not installed). out: page.text.
 void start_refused(Page& page, uint32_t status, uint32_t missing);
-// STOP in the library commit: not cancelled, said (progress.note, on the progress screen). Also while the
-// sequence installs content or saves (stage 1, 2).
-void refuse_cancel(Progress& progress);
+// #291: STOP in the library commit, while the sequence installs content or while it saves (stage 1, 2): these go on
+// to the plan's end (stopping there would leave a build the record does not name), then the menu, no boot. Said
+// (progress.note, on the progress screen); progress.cancel set.
+void stop_later(Progress& progress);
 void job_ended(Page& page, const char* name, uint32_t phase, uint32_t error, uint32_t status, uint32_t debris);
 void say(Page& page, Line line, const char* a, const char* b = "", const char* c = "");
-void reading_line(Page& page, uint32_t at);   // "Reading mod packages: <at> of <count>..."
+void reading_line(Page& page, uint32_t at); // "Reading mod packages: <at> of <count>..."
 // The building bar for the job fields above at ms (since the job started): stage i (0..7 the job's
 // phases, 8 the library commit) fills its share of the bar by its own done of total, and within one step
 // by the time it has taken against the stage's typical time (approaching, never reaching, the step's end),
@@ -163,14 +193,13 @@ void reading_line(Page& page, uint32_t at);   // "Reading mod packages: <at> of 
 // the build fills the first save_build_part of the bar (none without save_build), installing content
 // (done of total files) up to save_content_end, saving the rest.
 static const uint32_t save_build_part = 800000, save_content_end = 970000, save_content_only = 900000;
-static const uint32_t bar_full = 1000000, bar_stages = 9;
+static const uint32_t bar_full = 1000000, bar_stages = 9, plan_step_ms = 10000;
 uint32_t progress(Progress& progress, uint32_t ms);
 // Stage i's share of the bar (of bar_full) and its typical time on the device (ms): the one table.
 uint32_t stage_share(uint32_t stage);
 uint32_t stage_ms(uint32_t stage);
 // Decimal text of v at out (no division); returns the digits written.
 uint32_t decimal(char* out, uint32_t v);
-const char* kind_name(uint32_t kind);
 const char* phase_text(uint32_t phase);
 }}
 #endif

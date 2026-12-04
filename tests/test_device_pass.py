@@ -70,14 +70,14 @@ def slot(default, seq):
 
 def screen_png(screen, row):
     """A screenshot as xyf_host makes it (480 x 216 RGB, filter none): black, the screen counter in the first
-    pixel, the selected home row's white bar (device_pass.row_selected)."""
+    pixel, the selected home row's outline at its left edge (device_pass.row_selected)."""
     rows = []
     for y in range(216):
         line = bytearray(480 * 3)
         if y == 0:
             line[0:2] = bytes((screen & 0xFF, screen >> 8 & 0xFF))
-        if row is not None and dp.ROW_TOP + dp.ROW_PITCH * row <= y < dp.ROW_TOP + 17 + dp.ROW_PITCH * row:
-            line[30:1410] = b'\xff' * 1380
+        if row is not None and dp.ROW_TOP + dp.ROW_PITCH * row < y < dp.ROW_TOP + dp.ROW_PITCH * (row + 1):
+            line[3 * dp.SELECT_X : 3 * dp.SELECT_X + 3] = b'\xde\xd8\xde'
         rows.append(bytes(line))
     out = io.BytesIO()
     Image.frombytes('RGB', (480, 216), b''.join(rows)).save(out, 'PNG')
@@ -93,7 +93,7 @@ class FakeDevice:
         self.staging, self.completed, self.left = None, False, False  # [announced, received, data]
         self.calls, self.hold, self.crash, self.frames = [], False, 0, 0
         self.screen, self.dry, self.seq, self.default = 0, None, 7, 'opxy-121-stock'
-        self.row = 0  # the selected home row (keys track1/track3/minus/plus)
+        self.row = 0  # the selected home row (keys knob1- and knob1+)
         # B's write window: writes since B last closed it; B's STATUS fields; the menu catalog.
         self.writes, self.window = 0, dict(b_window=0, b_windows=0, b_catalogs=0)
         self.catalog = b''
@@ -231,13 +231,11 @@ class FakeDevice:
             Path(self.out(argv, '--out')).write_bytes(screen_png(self.screen, self.row))
             return 0, 'screenshot: ok\n', ''
         if name == 'key':
-            if argv[1] in ('track3', 'play'):
+            if argv[1] in ('knob1+', 'click1'):
                 self.screen += 1
-            self.row = {
-                'track1': 0,
-                'track3': 2,
-                'minus': (self.row - 1) % dp.HOME_ROWS,
-                'plus': (self.row + 1) % dp.HOME_ROWS,
+            self.row = {  # #187: knob 1 moves home's selection and stops at the ends
+                'knob1-': max(self.row - 1, 0),
+                'knob1+': min(self.row + 1, dp.HOME_ROWS - 1),
             }.get(argv[1], self.row)
             return 0, 'key %s (1): ok\n' % argv[1], ''
         if name == 'peek' and int(argv[1], 0) == dp.census.CATALOG_ADDRESS:
@@ -434,10 +432,10 @@ class ModsRowTest(unittest.TestCase):
             self.assertIsNone(dp.mods_row(tmp, 'missing'))
 
     def test_screen_row(self):
-        self.assertEqual([dp.mods_screen_row(p, 11) for p in range(11)], [0, 1, 2, 3, 4, 4, 4, 5, 6, 7, 8])  # 9 rows
+        self.assertEqual([dp.mods_screen_row(p, 11) for p in range(11)], [0, 1, 2, 3, 3, 3, 3, 4, 5, 6, 7])  # 8 rows
         self.assertEqual(dp.mods_screen_row(4, 6), 4)
-        self.assertEqual(dp.mods_screen_row(40, 81), 4)
-        self.assertEqual(dp.mods_screen_row(80, 81), 8)
+        self.assertEqual(dp.mods_screen_row(40, 81), 3)
+        self.assertEqual(dp.mods_screen_row(80, 81), 7)
 
 
 class DevicePassTest(unittest.TestCase):
@@ -683,10 +681,10 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(self.keepalive.started, [self.folder])
 
     def test_failure_inside_a_stage_stops_that_stage(self):
-        self.assertEqual(self.run_pass(dev=FakeDevice(fail={'key track3'})), dp.EXIT_FAIL)
+        self.assertEqual(self.run_pass(dev=FakeDevice(fail={'key knob1+'})), dp.EXIT_FAIL)
         rows = self.rows()
         self.assertEqual(rows[('boot', 'keys')]['result'], 'FAIL')
-        self.assertNotIn('key play', self.dev.calls)  # PLAY is never sent blind
+        self.assertFalse(any(c.startswith(('key m4', 'key click')) for c in self.dev.calls))  # never m4, nothing blind
 
     def test_content_switch_skips(self):
         """content/switch is SKIP with the reason on a device without the package set (the simulator pass
@@ -755,7 +753,7 @@ class DevicePassTest(unittest.TestCase):
         a window that never closes is a FAIL that says so."""
         self.assertEqual(self.run_pass(['--stage', 'writes']), dp.EXIT_PASS)
         rows = self.rows()
-        self.assertIn('one window for both writes', rows[('writes', 'window-closed')]['detail'])
+        self.assertIn("the writes' window closed by B", rows[('writes', 'window-closed')]['detail'])
         self.assertIn(dp.SCRATCH_ID, rows[('writes', 'library-change')]['detail'])
         puts = [c.split()[2] for c in self.dev.calls if c.startswith('put-file')]
         self.assertEqual(puts, [dp.PASS_FILE, dp.PASS_FILE2, dp.SCRATCH_INFO])

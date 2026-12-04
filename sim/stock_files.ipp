@@ -181,7 +181,8 @@ int rename_object(const char* from, const char* to) {
     int error = 0;
     if (!media(error) || write_fault(0, error, false)) return failed(error);
     const int32_t n = shared->rename_fault, kind = shared->rename_fault_kind;   // fault hook
-    const bool hit = n > 0 && (shared->rename_fault = n - 1) == 0;
+    const bool menu_log = strstr(to, "/xy-forever/log/menu.txt") != nullptr;  // #356: aimed past the menu log's own
+    const bool hit = n > 0 && !menu_log && (shared->rename_fault = n - 1) == 0;
     if (hit && kind == 1) {
         log("fault: rename failed");
         return failed(5);

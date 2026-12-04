@@ -68,11 +68,44 @@ const char* image_label() {
     return result.image_state == image_known || result.image_state == image_unknown ? image_text : "image ...";
 }
 
+// #349: the flag the "OS started" marker names: only a known site's address is ever read (B's SDRAM, a plain load).
+static U32 greet_state(U32 flag) {
+    for (const GreetSite& site : greet_sites)
+        if (site.flag == flag) return byte(flag) == 1u ? greet_set : greet_unset;
+    return greet_refused;
+}
+
 // b, at the start of the file boot: a valid marker (our REBOOT, a dry-run return, or a reset
 // while home) makes this boot go home; at most max_crash_restarts such resets in a row.
+const char* home_why() {
+    const Result& r = result;
+    const U32 reason = r.boot_marker;
+    if (!reason) return 0;
+    if (reason == marker_os)
+        return r.greet == greet_set   ? "the OS restarted after a host's greet (xyf menu)" :
+               r.greet == greet_unset ? "no menu: the OS restarted without a host's greet (as a power-on)" :
+                                        "no menu: the OS restarted; its greet flag unreadable (as a power-on)";
+    if ((reason & 0xffu) == marker_active)
+        return r.crash_restarts >= max_crash_restarts ? "no menu: the menu restarted too often in a row" :
+                                                        "the menu restarted while it ran (reboot marker)";
+    // "a restart into the menu (reboot marker 0x401)": the value as STATUS boot_marker shows it.
+    static char text[48] __attribute__((section(".data")));
+    U32 n = 0;
+    for (const char* s = "a restart into the menu (reboot marker 0x"; *s; ++s) text[n++] = *s;
+    bool digits = false;
+    for (int shift = 28; shift >= 0; shift -= 4) {
+        const U32 d = (reason >> shift) & 0xfu;
+        if (!d && !digits && shift) continue;
+        digits = true;
+        text[n++] = char(d < 10 ? '0' + d : 'a' + d - 10);
+    }
+    text[n++] = ')';
+    text[n] = 0;
+    return text;
+}
 bool home_begin() {
     Result& r = result;
-    r.version = 6;
+    r.version = 7;
     r.role = 1;
     r.start_cycles = cycles_div1024();
     start_ms = xyf::clock::ms();
@@ -81,8 +114,16 @@ bool home_begin() {
     r.present = presence() == 3 ? 3u : 0u;
     if (!r.present) return false;
     const U32 reason = word(reboot_marker + 8);
+    r.boot_marker = reason;
     r.crash_restarts = (reason & 0xffu) == marker_active ? word(reboot_marker + 12) + 1 : 0;
+    if (reason == marker_os) r.greet = greet_state(word(reboot_marker + 12));
     marker_clear();
+    // #349: the OS started and restarted; a host's greet before its reboot asks for the menu, anything else boots as
+    // after a power-on.
+    if (reason == marker_os && r.greet != greet_set) {
+        r.present = 0;
+        return false;
+    }
     // No reset loop: at most max_crash_restarts in a row.
     if (r.crash_restarts >= max_crash_restarts) {
         r.present = 0;
@@ -100,8 +141,22 @@ void home_start() {
     if (home) marker_write(marker_active | marker_menu | flags(), result.crash_restarts);
 }
 
-void home_os_start(bool dev) {
+uint32_t greet_flag(const uint8_t* image, uint32_t bytes) {
+    for (const GreetSite& site : greet_sites) {
+        uint8_t code[sizeof site.bytes], flag = 0xff;
+        if (xyf_core::peek(image, bytes, site.code, code, sizeof code) != xyf_core::Error::ok ||
+            xyf_core::peek(image, bytes, site.flag, &flag, 1) != xyf_core::Error::ok || flag != 0)
+            continue;
+        U32 same = 0;
+        while (same != sizeof code && code[same] == site.bytes[same]) ++same;
+        if (same == sizeof code) return site.flag;
+    }
+    return 0;
+}
+
+void home_os_start(bool dev, const uint8_t* image, uint32_t bytes) {
     if (dev) marker_write(marker_reboot | marker_menu, 0);
+    else if (const U32 flag = greet_flag(image, bytes)) marker_write(marker_os, flag);
     else marker_clear();
 }
 
@@ -113,7 +168,7 @@ void home_reboot(U32 target) {
     const U32 t = now();
     while (now() - t < 100u) {}
     const U32 carry = flags();
-    if (!b_link_closed(true)) return;                  // refused: home stays, the link lost
+    if (!b_link_closed(true)) return; // refused: home stays, the link lost
     menu_release();
     if (target == reboot_os) marker_clear();
     else marker_write(marker_reboot | marker_menu | carry, 0);
@@ -139,9 +194,9 @@ struct LoopMark {
 static U32 home_receive();
 uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
-    const LoopMark loop;                               // #144: the menu loop between passes
+    const LoopMark loop; // #144: the menu loop between passes
 #endif
-    image_step();                                      // the image's hash, a slice per pass
+    image_step(); // the image's hash, a slice per pass
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
 #if defined(XYF_SETTINGS)
@@ -153,7 +208,7 @@ uint32_t home_pump() {
         usb_deferred = 0;
         usb_begin();
         return 0;
-    }   // the flag, then the boot's only start
+    } // the flag, then the boot's only start
 #endif
 #if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
     if (!pack_import_active && !uninstall_active())
@@ -164,33 +219,37 @@ uint32_t home_pump() {
     if (!boot_probe_active() && !rehearsal_active()) {
 #if defined(XYF_TFW_CHECK)
         pack_import_pump();
+        pack_job_pump(); // #290: a boot plan's pack step
 #endif
         recovery_turn();
         report_turn();
         package_turn();
-        job_pump();                                        // a slice of the mod job
+        job_pump(); // a slice of the mod job
 #if defined(XYF_CONTENT_SWITCH)
         if (uninstall_turn()) home_reboot(reboot_os);
 #endif
-        boot_sweep_turn();                                 // #3: leftover tmp/job-* folders, a step per pass
-        stream_turn();                                     // #4: a streamed write left without data
-        read_stream_turn();                                // a read stream left without requests
-        settle_turn();                                     // a window close still out
+        boot_sweep_turn(); // #3: leftover tmp/job-* folders, a step per pass
+        stream_turn(); // #4: a streamed write left without data
+        read_stream_turn(); // a read stream left without requests
+        settle_turn(); // a window close still out
+#if defined(XYF_MENU_LOG)
+        menu_log_turn(); // #356: jobs' lines; the log's file read or written once quiet
+#endif
         if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
             settle_writes();
     }
 #endif
 #if defined(XYF_MTP_USB)
-    composite_turn();                                  // the driver's pass, the HELLO bound (fallback restart)
+    composite_turn(); // the driver's pass, the HELLO bound (fallback restart)
 #endif
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
-    mtp_pump();                                        // responder steps for a slice (one file request each)
+    mtp_pump(); // responder steps for a slice (one file request each)
 #endif
 #if defined(XYF_MTP_USB)
-    mtp_burst();                                       // speed: more passes of both while MTP traffic is active
+    mtp_burst(); // speed: more passes of both while MTP traffic is active
 #endif
 #if defined(XYF_SETTINGS)
-    trust_turn();                                      // #65: the question's answer (the keys came this pass)
+    trust_turn(); // #65: the question's answer (the keys came this pass)
 #endif
     return home_receive();
 }
@@ -223,7 +282,7 @@ static U32 home_receive_chunk() {
     ++r.rx_events;
     r.rx_bytes += got;
 #if defined(XYF_MTP_USB)
-    if (got) composite_byte();                         // mark 10 once
+    if (got) composite_byte(); // mark 10 once
 #endif
     for (U32 i = 0; i != got; ++i) {
         if (!P::feed(parser, chunk[i])) continue;
@@ -283,7 +342,9 @@ static U32 home_receive_chunk() {
         else if (type == P::t_uninstall_start) uninstall_command(seq, payload, length);
 #if defined(XYF_TFW_CHECK)
         else if (type == P::t_packs_manage) packs_manage(seq, payload, length);
-        else if (pack_import_active && type != P::t_status && type != P::t_screen) status_only(type, seq, P::s_busy);
+        else if (pack_import_active && type != P::t_status && type != P::t_screen && type != P::t_key && // #291: STOP
+                 type != P::t_menu_log && type != P::t_job_status) // #375: what reads RAM only answers too
+            status_only(type, seq, P::s_busy);
         else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);
         else if (rehearsal_active() && type != P::t_status && type != P::t_screen && type != P::t_peek)
             status_only(type, seq, P::s_busy);
@@ -338,6 +399,9 @@ static U32 home_receive_chunk() {
         else if (type == P::t_tfw_check) tfw_check(seq, payload, length);
         else if (type == P::t_tfw_check_role) tfw_check_role(seq, payload, length);
 #endif
+#if defined(XYF_USB_FILE_WRITE)
+        else if (type == P::t_menu_log) menu_log_read(seq, payload, length); // #356
+#endif
         else if (type == P::t_key) {
             const bool ok = length == 8 && P::get32(payload) < 64u && P::get32(payload + 4) <= 1u;
             if (ok) key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
@@ -345,6 +409,9 @@ static U32 home_receive_chunk() {
         } else if (type == P::t_library_boot) { // boot a named entry once (as PLAY on it)
             const U32 chosen = library_boot(seq, payload, length);
             if (chosen) {
+#if defined(XYF_MENU_LOG)
+                menu_log_leave("leave: boot once (library.boot):", xyf_boot::catalog()->items[chosen - 1].id);
+#endif
                 dry_run = 0;
                 carried_flags = flags();
                 held = 0;
@@ -354,6 +421,10 @@ static U32 home_receive_chunk() {
             const U32 mode = length == 4 ? P::get32(payload) : 0;
             bool ok = length == 0 || (length == 4 && mode <= 1);
             if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
+#if defined(XYF_MENU_LOG)
+            if (ok && mode == 1) menu_log_restart("restart: dry run (menu.continue)");
+            else if (ok) menu_log_leave("leave: boot the default (menu.continue)");
+#endif
             if (ok) settle_writes(false); // A's window closed before the boot
             if (ok && mode == 1) ok = menu_link::usb_command(storage_server::dry_run_item);
             if (ok) {
@@ -376,6 +447,10 @@ static U32 home_receive_chunk() {
             if (target > reboot_menu) status_only(type, seq, P::s_bad_request);
             else {
                 status_only(type, seq, P::s_ok);
+#if defined(XYF_MENU_LOG)
+                if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the default firmware");
+                else menu_log_restart("restart: device.reboot", "to the menu");
+#endif
                 settle_writes(false);
                 const U32 t = now();
                 while (now() - t < 50u) {}

@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.34",
+    "version": "1.38",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -57,7 +57,7 @@
     {"name": "pre_v1", "text": "Devices that send `proto=1` and no `cmds` speak 1.0 without the `hello` keys added in 1.1: tools treat every 1.0 command as answered (one the build lacks gets status 2) and expect no status above 13."},
     {"name": "stale_replies", "text": "Tools drop frames whose seq or type does not match the request they wait for, and reset their frame parser after a timeout: a late reply to an earlier request is then ignored."},
     {"name": "link_lost", "text": "After a `link` error, later file commands return `link` at once while the outstanding request remains unresolved. B never resets itself to recover a lost link; a power cycle restores the processors together."},
-    {"name": "events", "text": "Events are frames the device sends on its own, with seq 0 and a type of 0x80 or above that is not a reply to the request outstanding. Today there is one, `log` (0xD0). Tools accept events at any time, also while waiting for a reply, and ignore types they do not know."},
+    {"name": "events", "text": "Events are frames the device sends on its own, with seq 0 and a type of 0x80 or above that is not a reply to the request outstanding. Today there are two, `log` (0xD0) and `progress` (0xD1, since 1.37). Tools accept events at any time, also while waiting for a reply, and ignore types they do not know."},
     {"name": "resync", "text": "Both sides decode byte by byte. On a wrong magic, a length above `max_payload` or a CRC mismatch the decoder drops one byte and searches again, so a frame after noise or a damaged frame is still found (the `streams` in the spec file are test cases). A frame cut short (a write that stopped part way, bytes lost on the way) is dropped once no byte has arrived for `idle_reset_ms`, so a request sent after that silence is found. Tools send each frame in one go (no pause of `idle_reset_ms` inside a frame)."},
     {"name": "decoding", "text": "Requests are decoded strictly: exactly the listed fields (the device checks lengths). Replies and events are decoded leniently: a tool ignores bytes after the fields it knows, so a later 1.x can add fields at the end. A reply or event marked `extensible: false` ends in `rest` or `text` and can never gain fields; a later version that needs more adds a command. An error reply holds the fields its `on_error` names, or the status alone. A common status sent as such (`state` before `hello`, `unsupported`, `busy`) always comes alone; a command that lists the same status among its own errors may send its `on_error` fields with it (`file.write_staged` and `boot.install` do for `state`), so decoders accept both."},
     {"name": "optional", "text": "Optional fields come last and are all present or all absent (`optional_fields: all_or_none` on the layout): a `file.read` request is the path alone, or the path, offset and length."},
@@ -93,7 +93,7 @@
   "common_errors": [
     {"status": "state", "except": ["hello"], "doc": "the device has not answered a `hello` since it started; nothing was done"},
     {"status": "unsupported", "except": ["hello"], "doc": "this build does not answer the type (it is not in `cmds`)"},
-    {"status": "busy", "except": ["hello"], "doc": "a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot waits for it (`diag.status`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered)"},
+    {"status": "busy", "except": ["hello"], "doc": "a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered)"},
     {"status": "waiting", "except": ["hello"], "doc": "1.23: the device asks (`trust`); send it again"},
     {"status": "declined", "except": ["hello"], "doc": "1.23: not allowed until unplugged or restarted"},
     {"status": "serial_off", "except": ["hello"], "doc": "1.25: USB mode is MTP (`serial`); answered at once"}
@@ -120,6 +120,23 @@
       ]},
       "errors": [],
       "doc": "Development aid: the USB service's counters, the processor link, the file server, boot timing, the last dry-run boot, the menu's last input events and its frame times (`uv run xyf-host inputs`, `frames`)."
+    },
+    {
+      "type": "0x65", "name": "diag.menu_log", "symbol": "menu_log", "class": "dev", "since": "1.34", "switch": "XYF_USB_FILE_WRITE", "switch_optional": true,
+      "summary": "read the XY Forever menu's log of this boot, live",
+      "timeout_ms": 5000, "destructive": false,
+      "request": {"size": [4, 4], "fields": [
+        {"name": "from", "type": "u32", "doc": "offset into this boot's lines (0: from the oldest line kept)"}
+      ]},
+      "reply": {"size": [16, 1024], "extensible": false, "on_error": "status", "fields": [
+        {"name": "boot", "type": "u32", "doc": "this boot's number in the log file (0: the file is not read yet)"},
+        {"name": "at", "type": "u32", "doc": "offset of the first byte sent: past `from` when older lines were dropped (16 KiB kept)"},
+        {"name": "end", "type": "u32", "doc": "offset after this boot's last line"},
+        {"name": "durable", "type": "u32", "doc": "this boot's bytes already in `/yaffs2/xy-forever/log/menu.txt`"},
+        {"name": "text", "type": "rest", "max_bytes": 1008, "doc": "this boot's lines from `at`, ASCII, each `<seconds>.<ms> <text>` (the file's add `b<boot> ` before)"}
+      ]},
+      "errors": ["bad_request", "state"],
+      "doc": "Development aid (#356): what the menu showed and did this boot (its boot decision, notices and errors, jobs, restarts), from RAM, so it answers while storage does not. `state`: no menu log this boot. Changes nothing. `uv run xyf-host menu-log --follow` follows it."
     },
     {
       "type": "0x03", "name": "file.read", "symbol": "read_file", "class": "product", "since": "1.0", "switch": null,
@@ -417,7 +434,7 @@
         {"name": "sectors", "type": "u32", "doc": "512-byte sectors read back and compared"}
       ]},
       "errors": ["state", "sha", "image", "link", "too_large", "install"],
-      "doc": "Accepts only a staged XY Forever build (its cold descriptor and a valid LDR structure; `image` otherwise) that fits the boot partition (`too_large`). Writes with the stock bootloader's own A/B boot-partition writer, then reads the partition back and compares every byte (`install` on any difference). Sends `log` events while it runs. A wrong-length request or no complete staging is `state`. Once the writer has run (`ok` or `install`) the staging is used up; a request refused before writing leaves it as it was. Takes minutes; the host waits up to 900 s."
+      "doc": "Accepts only a staged XY Forever build (its cold descriptor and a valid LDR structure; `image` otherwise) that fits the boot partition (`too_large`). Writes with the stock bootloader's own A/B boot-partition writer, then reads the partition back and compares every byte (`install` on any difference). Sends `log` events while it runs, and (1.37) `progress` events: the sectors the writer has written, then the sectors read back and compared. A wrong-length request or no complete staging is `state`. Once the writer has run (`ok` or `install`) the staging is used up; a request refused before writing leaves it as it was. Takes minutes; the host waits up to 900 s."
     },
     {
       "type": "0x21", "name": "boot.uninstall", "symbol": "uninstall", "class": "product", "since": "1.0", "switch": null,
@@ -435,7 +452,7 @@
       "doc": "As `boot.install`, but accepts only the exact stock OP-XY 1.2.1 `os.ldr` (2373336 bytes, SHA-256 `60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f`). From 1.26, both boot writers return to the ordinary file service after selecting user storage, allowing the host to restore the root OS file and clean up while XY Forever still runs. `boot.uninstall` itself leaves the files under `/yaffs2/xy-forever/` in place. The next restart boots stock 1.2.1."
     },
     {
-      "type": "0x22", "name": "boot.uninstall_start", "symbol": "uninstall_start", "class": "product", "since": "1.34", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x22", "name": "boot.uninstall_start", "symbol": "uninstall_start", "class": "product", "since": "1.38", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
       "summary": "start the device's stock restoration and restart",
       "timeout_ms": 5000, "destructive": true,
       "request": {"size": [4, 4], "fields": [
@@ -486,7 +503,7 @@
       "summary": "inject a key event into the menu (test only)",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [8, 8], "fields": [
-        {"name": "key", "type": "u32", "range": [0, 63], "doc": "key number (xyf_host.py KEYS)"},
+        {"name": "key", "type": "u32", "range": [0, 63], "doc": "key number (xyf_host.py KEYS); 56..63 turn a knob one row, injected only: 56 + 2 × (knob − 1) back, the next number forward (a press turns; a release does nothing)"},
         {"name": "pressed", "type": "u32", "range": [0, 1], "doc": "1 press, 0 release"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
@@ -682,7 +699,7 @@
       "request": {"size": [4, 4], "fields": [
         {"name": "job", "type": "u32", "doc": "the job's id; 0: the running or last job"}
       ]},
-      "reply": {"size": [76, 76], "extensible": true, "on_error": "status", "fields": [
+      "reply": {"size": [76, 116], "extensible": true, "on_error": "status", "optional_fields": "all_or_none", "fields": [
         {"name": "job", "type": "u32", "doc": "its id"},
         {"name": "phase", "type": "u32", "range": [0, 10], "values": {"0": "idle", "1": "inputs", "2": "link", "3": "patch", "4": "content", "5": "write", "6": "verify", "7": "finish", "8": "done", "9": "failed", "10": "cancelled"}, "doc": "8, 9 and 10 are final"},
         {"name": "done", "type": "u32", "doc": "units of the phase done (inputs: bytes; link, patch: steps; content: packages; write, verify, finish: outputs)"},
@@ -694,10 +711,13 @@
         {"name": "longest_ms", "type": "u32", "doc": "the longest menu-loop pass the job took"},
         {"name": "peak", "type": "u32", "doc": "work-region bytes used at most"},
         {"name": "debris", "type": "u32", "range": [0, 1], "values": {"0": "nothing left behind", "1": "a failed job's files or folders may remain in its output folder"}, "doc": "after a failed or cancelled job"},
-        {"name": "detail", "type": "bytes[32]", "doc": "ASCII, NUL-padded: which file, object, edit or check; when done, the library entry id (also for a content switch)"}
+        {"name": "detail", "type": "bytes[32]", "doc": "ASCII, NUL-padded: which file, object, edit or check; when done, the library entry id (also for a content switch)"},
+        {"name": "plan_step", "type": "u32", "optional": true, "doc": "1.35: the boot plan's step now, 1-based; 0: no plan runs"},
+        {"name": "plan_steps", "type": "u32", "optional": true, "doc": "1.35: of this many"},
+        {"name": "plan_label", "type": "bytes[32]", "optional": true, "doc": "1.35: UTF-8, NUL-padded: the step's label"}
       ]},
       "errors": ["bad_request", "not_found"],
-      "doc": "A job id this boot has not started (none yet, for 0) is `not_found`."
+      "doc": "A job id this boot has not started (none yet, for 0) is `not_found`. 1.35: each step of a boot plan (#290) is a job; a pack step's phase is 4, its detail the pack."
     },
     {
       "type": "0x46", "name": "job.cancel", "symbol": "job_cancel", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
@@ -1124,13 +1144,13 @@
       "since": "1.24",
       "switch": "XYF_USB_FILE_WRITE",
       "switch_optional": false,
-      "summary": "read the saved inputs: mod selection, safe mode, Mod memory",
+      "summary": "read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too)",
       "timeout_ms": 30000,
       "destructive": false,
       "request": {
         "size": [4, 4],
         "fields": [
-          {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"}
+          {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"}
         ]
       },
       "reply": {
@@ -1148,6 +1168,26 @@
         "on_error": "status",
         "extensible": false
       },
+      "versions": [
+        {
+          "version": 2, "since": "1.36",
+          "doc": "Version 2 (#290) adds the content packs: the choices saved for each base and the delete marks. The same request with `version` 2; the selection ends in a NUL, and `saving` covers a pack change too (one saved on the Content page or by `packs.manage`).",
+          "request": {"size": [4, 4], "fields": [
+            {"name": "version", "type": "u32", "doc": "API version: 2"}
+          ]},
+          "reply": {"size": [23, 3155], "extensible": false, "on_error": "status", "fields": [
+            {"name": "version", "type": "u32", "doc": "reply format: 2"},
+            {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: a record is saved; 0: none (no mods, the default stock entry boots)"},
+            {"name": "count", "type": "u32", "doc": "mods selected"},
+            {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
+            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a set, a Mods-page flip or a pack change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest change"},
+            {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the stock library entry the setup is built on (empty: none in the library)"},
+            {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the mod package set the selection is from (empty: none saved)"},
+            {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection as saved: machine folders, then `ext-<id>`, comma-separated (empty: none)"},
+            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs:<base>=<names>` for each base with a saved choice (the packs turned on for that base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none), then `deleted=<names>`, the packs marked for deletion (hidden; the next boot deletes them), each line ending in LF (empty: nothing saved: every base keeps its packs as they are)"}
+          ]}
+        }
+      ],
       "errors": ["bad_request", "unsupported", "busy", "link", "storage"],
       "doc": "Reads the saved record (`config.txt`, else `config.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (builds, installs content, sets the default) before it boots: docs/storage/state.md."
     },
@@ -1159,13 +1199,13 @@
       "since": "1.24",
       "switch": "XYF_USB_FILE_WRITE",
       "switch_optional": false,
-      "summary": "save the mod selection, safe mode and Mod memory (built at the next boot)",
+      "summary": "save the mod selection, safe mode and Mod memory (version 2: content packs too), applied at the next boot",
       "timeout_ms": 30000,
       "destructive": true,
       "request": {
         "size": [41, 2088],
         "fields": [
-          {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
+          {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"},
           {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bit 0: the 4 MiB Mod memory layout; bit 1: safe mode on (needs a built selection: the base boots with its official content), off when clear; bit 2: allow an unknown base"},
           {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection: package folder names of the newest complete package set (machines; extensions as `ext-<id>`), comma-separated (empty: no mods)"},
           {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
@@ -1180,6 +1220,24 @@
         "on_error": "full",
         "extensible": false
       },
+      "versions": [
+        {
+          "version": 2, "since": "1.36",
+          "doc": "Version 2 (#290) saves the content packs with the selection, both or neither: every base's choice and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Content page). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not a base and pack names is `bad_request`, lists over 1023 bytes `refused`.",
+          "request": {"size": [43, 3144], "fields": [
+            {"name": "version", "type": "u32", "doc": "API version: 2"},
+            {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
+            {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the base `config.get` reported (empty: none in the library)"},
+            {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection, as version 1"},
+            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 1024, "doc": "the content packs in `config.get` version 2's form: `packs:<base>=<names>` lines, then `deleted=<names>`, each ending in LF (empty: nothing saved)"},
+            {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
+          ]},
+          "reply": {"size": [4, 84], "extensible": false, "on_error": "full", "fields": [
+            {"name": "version", "type": "u32", "doc": "reply format: 2"},
+            {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why the change cannot be saved; else empty"}
+          ]}
+        }
+      ],
       "errors": ["bad_request", "unsupported", "sha", "link", "refused"],
       "doc": "As if the Mods page's toggles were flipped on the device. The first request reads the package list fresh and answers `busy` until that is done: send the same request again. It then checks that the selection can be built (every name a package of the set, within Mod memory, a stock base in the library, which has its content set or can get it at the build: an official OS 1.2.1 entry, the content official, or an op1_factory.json the build can put back, #331) and answers `refused` with the reason, changing nothing; or `ok`, and the record is written at the next quiet moment as a flip on the page is (`config.get` `saving`). It never builds and never changes the default: the next boot converges to it (docs/storage/state.md). `busy` also while the device converges, a job runs, or a flip on the page is not written yet."
     },
@@ -1220,9 +1278,9 @@
         "size": [9, 136],
         "fields": [
           {"name": "version", "type": "u32", "doc": "API version 1"},
-          {"name": "operation", "type": "u32", "range": [0, 6], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28)"},
+          {"name": "operation", "type": "u32", "range": [0, 7], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28), 7 delete (since 1.35). Since 1.35 enable, disable and delete only save the choice (config.json; the next boot applies it)"},
           {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 128,
-           "doc": "Inbox .tfw basename to import, pack ID to toggle, empty for status or cancel"}
+           "doc": "Inbox .tfw basename to import, pack ID (or its .tfw) to enable, disable or delete, empty for status or cancel"}
         ]
       },
       "reply": {
@@ -1240,7 +1298,7 @@
         ]
       },
       "errors": ["bad_request", "unsupported", "busy", "link", "storage", "state", "not_found", "refused"],
-      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Enable moves a retained pack into the live packs (not tested on this firmware)."
+      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark that hides the pack) and answer at once (`busy` while the saved settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained pack into the live packs at once. While an import runs, every other request but `status`, `screen` and (#291) `key` answers `busy`: a host can press STOP during the boot plan's import."
     }
   ],
   "events": [
@@ -1253,6 +1311,17 @@
         {"name": "text", "type": "text", "encoding": "ascii", "max_bytes": 200, "doc": "ASCII, no NUL, at most `max_log_text` bytes"}
       ]},
       "doc": "Sent with seq 0 while an install writes the boot partition, as long as the tool keeps reading (the device stops sending after the first line that cannot be delivered). Lines like `xyf install step N value 0x...` mark the install's steps."
+    },
+    {
+      "type": "0xd1", "name": "progress", "symbol": "progress", "since": "1.37",
+      "summary": "how far `boot.install` or `boot.uninstall` has come, in sectors",
+      "payload": {"size": [16, 16], "extensible": false, "fields": [
+        {"name": "zero", "type": "u32", "doc": "always 0"},
+        {"name": "phase", "type": "u32", "doc": "1 = written by the boot-partition writer; 2 = read back and compared"},
+        {"name": "done", "type": "u32", "doc": "sectors of the phase done so far"},
+        {"name": "total", "type": "u32", "doc": "sectors the phase covers: the image's 512-byte sectors, plus one"}
+      ]},
+      "doc": "Sent with seq 0 alongside the `log` events, under the same rule (only while the tool keeps reading). The stock writer is one blocking call with no progress of its own; it logs each 128-sector write, and phase 1 is the last sector it logged (`done` 0 first, before its erase). Phase 2 follows every 128 sectors of the read-back, its last at `total` when every sector compared. Nothing is sent for the writer's own verify (about 0.2 s for a 450 KB build) or after a refusal."
     }
   ],
   "hello": {
@@ -1282,7 +1351,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.34;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000000000fffb003700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33343b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303030303030303066666662303033373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30d9af73d0"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.38;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33383b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d304b188960"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1352,8 +1421,8 @@
     "types": [
       {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
-      {"first": "0x61", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
-      {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 is log today; progress 0xD1 with #14)"}
+      {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
+      {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 log, 0xD1 progress)"}
     ]
   }
 }

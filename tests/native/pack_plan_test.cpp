@@ -1,0 +1,196 @@
+// target/xyf_pack_plan.hpp (#290): the pack steps a boot plans, then every input over a small device run through a
+// model of the steps and planned again (nothing left).
+#include "doctest.h"
+#include "xyf_pack_plan.hpp"
+#include <stdio.h>
+#include <string.h>
+#include <string>
+namespace xp = xyf::packs;
+namespace {
+void put(xp::Actual& a, uint8_t kind, const char* id, const char* source = "", uint8_t runs = 1) {
+    xp::Pack& p = a.packs[a.count++];
+    p.kind = kind;
+    p.runs_official = runs;
+    snprintf(p.id, sizeof(p.id), "%s", id);
+    snprintf(p.source, sizeof(p.source), "%s", source);
+}
+std::string text(const xp::Plan& p, const xp::Actual& a) {
+    std::string out;
+    for (uint32_t i = 0; i != p.count; ++i) {
+        char label[xp::label_bytes];
+        xp::label(p.steps[i], a, label);
+        out += (out.empty() ? "" : "; ") + std::string(label) + (p.steps[i].link ? " (link)" : "");
+    }
+    return out;
+}
+std::string planned(const char* on, const char* deleted, const xp::Actual& a, bool official = true) {
+    xp::Plan p;
+    xp::plan(on, uint32_t(strlen(on)), deleted, uint32_t(strlen(deleted)), official, a, p);
+    return text(p, a);
+}
+// The device as the steps change it.
+void run(const xp::Plan& p, xp::Actual& a) {
+    xp::Actual next = {};
+    bool gone[xp::max_packs] = {};
+    for (uint32_t i = 0; i != p.count; ++i) {
+        const xp::Step& s = p.steps[i];
+        xp::Pack& k = a.packs[s.pack];
+        if (s.op == xp::op_delete) gone[s.pack] = true;
+        if (s.op == xp::op_link) k.kind = xp::k_enabled;
+        if (s.op == xp::op_unlink) k.kind = xp::k_retained;
+        if (s.op == xp::op_import) { // the archive becomes its folder, its .tfw deleted
+            gone[s.pack] = true;
+            put(next, s.link ? xp::k_enabled : xp::k_retained, "imported", k.id);
+        }
+    }
+    for (uint32_t i = 0; i != a.count; ++i)
+        if (!gone[i]) put(next, a.packs[i].kind, a.packs[i].id, a.packs[i].source, a.packs[i].runs_official);
+    a = next;
+}
+} // namespace
+
+TEST_CASE("pack plan: each input's steps, in order") {
+    xp::Actual a = {};
+    put(a, xp::k_archive, "snaps.tfw");
+    put(a, xp::k_retained, "dc", "dc.tfw");
+    put(a, xp::k_enabled, "kick", "kick.tfw");
+    put(a, xp::k_firmware, "opxy_firmware_1_2_5.tfw");
+    CHECK(planned("", "", a) == "Turning off kick");
+    CHECK(planned("kick", "", a) == "");
+    CHECK(planned("kick,snaps.tfw", "", a) == "Importing snaps.tfw (link)");
+    CHECK(planned("kick,snaps.tfw", "", a, false) == "Importing snaps.tfw");     // imported, not linked
+    CHECK(planned("kick,dc.tfw", "", a) == "Turning on dc");                    // named by its .tfw
+    CHECK(planned("kick,dc", "dc", a) == "Deleting dc; Freeing space");
+    CHECK(planned("", "snaps.tfw,kick.tfw", a) == "Removing snaps.tfw; Deleting kick; Freeing space");
+    CHECK(planned("opxy_firmware_1_2_5.tfw", "opxy_firmware_1_2_5.tfw", a) == "Turning off kick"); // never a pack
+}
+
+TEST_CASE("pack plan: unknown compatibility is unavailable, plain packs are not ours") {
+    xp::Actual a = {};
+    put(a, xp::k_retained, "old", "", 0);
+    CHECK(planned("old", "", a) == "");
+    CHECK(planned("old", "", a, false) == "");
+    CHECK(planned("", "old", a) == "Deleting old; Freeing space");
+}
+
+TEST_CASE("pack plan: a .tfw left after its import is removed, nothing imported twice") {
+    xp::Actual a = {};
+    put(a, xp::k_archive, "snaps.tfw");
+    put(a, xp::k_enabled, "snaps", "snaps.tfw");
+    CHECK(planned("snaps.tfw", "", a) == "Removing snaps.tfw");
+    CHECK(planned("", "", a) == "Removing snaps.tfw; Turning off snaps");
+}
+
+TEST_CASE("pack plan: a label fits the progress screen") {
+    xp::Actual a = {};
+    put(a, xp::k_archive, "opxy_content_snaps_1_0_0_with_a_long_name.tfw");
+    xp::Plan p;
+    const char* on = "opxy_content_snaps_1_0_0_with_a_long_name.tfw";
+    xp::plan(on, uint32_t(strlen(on)), "", 0, true, a, p);
+    REQUIRE(p.count == 1);
+    char label[xp::label_bytes];
+    xp::label(p.steps[0], a, label);
+    CHECK(std::string(label) == "Importing opxy_content_snaps_1_");
+}
+
+TEST_CASE("pack plan: running the plan leaves nothing to do") {
+    const char* names[] = {"a.tfw", "b", "c"};
+    for (uint32_t layout = 0; layout != 27; ++layout)
+        for (uint32_t on = 0; on != 8; ++on)
+            for (uint32_t del = 0; del != 8; ++del) {
+                xp::Actual a = {};
+                for (uint32_t i = 0, l = layout; i != 3; ++i, l /= 3) {
+                    const uint8_t kind = uint8_t(l % 3 == 0 ? xp::k_none : l % 3 == 1 ? xp::k_retained : xp::k_enabled);
+                    if (i == 0 && kind) put(a, xp::k_archive, names[0]);
+                    else if (kind) put(a, kind, names[i], "");
+                }
+                std::string on_list, del_list;
+                for (uint32_t i = 0; i != 3; ++i) {
+                    if (on >> i & 1) on_list += (on_list.empty() ? "" : ",") + std::string(names[i]);
+                    if (del >> i & 1) del_list += (del_list.empty() ? "" : ",") + std::string(names[i]);
+                }
+                xp::Plan p;
+                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), true,
+                         a, p);
+                run(p, a);
+                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), true,
+                         a, p);
+                CHECK_MESSAGE(p.count == 0, "layout ", layout, " on ", on, " deleted ", del, ": ", text(p, a));
+            }
+}
+
+TEST_CASE("pack plan: official firmware .tfw by its header") {
+    uint8_t head[0x48] = {0xba, 0xbe, 0xca, 0xfe};
+    head[0x40] = 0xbe;
+    head[0x41] = 0xef;
+    head[0x42] = 0xca;
+    head[0x43] = 0xfe;
+    head[0x44] = 1;
+    CHECK(xp::tfw_kind(head, sizeof(head)) == xp::k_firmware);
+    head[0x44] = 6;
+    CHECK(xp::tfw_kind(head, sizeof(head)) == xp::k_archive);
+    head[0x44] = 1;
+    CHECK(xp::tfw_kind(head, 0x44) == xp::k_archive);   // too short to tell: the import decides
+}
+
+TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
+    auto ok = [](const char* t) { return xp::inputs_ok(t, uint32_t(strlen(t))); };
+    CHECK(ok(""));
+    CHECK(ok("packs:opxy-121=snaps,opxy_content_dc_1_0_0.tfw\n"));
+    CHECK(ok("packs:opxy-121=\npacks:mods-a=snaps\ndeleted=old,older.tfw\n"));
+    CHECK(ok("deleted=\n"));
+    CHECK(!ok("packs:opxy-121=snaps"));                     // no LF
+    CHECK(!ok("deleted=a\npacks:opxy-121=b\n"));            // deleted= comes last
+    CHECK(!ok("packs:opxy-121=a\npacks:opxy-121=b\n"));     // a base twice
+    CHECK(!ok("packs:OPXY=a\n"));                           // not a library id
+    CHECK(!ok("packs:=a\n"));
+    CHECK(!ok("packs:opxy-121=a,a\n"));                     // a name twice
+    CHECK(!ok("packs:opxy-121=a,\n"));
+    CHECK(!ok("packs:opxy-121=a/b\n"));
+    CHECK(!ok("packs:opxy-121=trailing.\n"));
+    CHECK(!ok("mods=a\n"));
+    CHECK(!ok("packs:0123456789012345678901234567890123=a\n")); // a base over 31 bytes
+}
+
+TEST_CASE("the Content page's figures: a manifest's text, the disk after the next boot, a size (#292)") {
+    const char json[] = "{\"folder\":\"dc\", \"name\" : \"Douglas \\\"DC\\\" Carr\",\"version\":\"1.0.0\",\"n\":1}";
+    const uint32_t n = sizeof(json) - 1;
+    char out[12];
+    CHECK(xp::manifest_text(json, n, "name", out, sizeof(out)));
+    CHECK(std::string(out) == "Douglas \"DC");   // escapes kept as the character, cut to the room
+    CHECK(xp::manifest_text(json, n, "version", out, sizeof(out)));
+    CHECK(std::string(out) == "1.0.0");
+    CHECK(!xp::manifest_text(json, n, "n", out, sizeof(out)));   // not a string
+    CHECK(!xp::manifest_text(json, n, "author", out, sizeof(out)));
+    CHECK(out[0] == 0);
+
+    CHECK(xp::kib(0) == 0);
+    CHECK(xp::kib(1) == 1);
+    CHECK(xp::kib(2048) == 2);
+    const xp::Cost costs[] = {
+        {xp::k_archive, true, false, 35814138, 28424544},   // Snaps turned on: unpacked less its .tfw
+        {xp::k_archive, false, false, 1 << 20, 1 << 19},    // off: nothing
+        {xp::k_archive, true, false, 0, 1 << 19},           // not read yet: nothing
+        {xp::k_retained, true, false, 1 << 20, 0},          // imported: links only
+        {xp::k_enabled, false, true, 3 << 20, 0},           // marked: its unpacked size freed
+        {xp::k_archive, false, true, 1 << 20, 1 << 19},     // a marked .tfw: its own size
+    };
+    CHECK(xp::disk_after(1000000, costs, 6) == 1000000 - xp::kib(35814138) + xp::kib(28424544) + 3072 + 512);
+    CHECK(xp::disk_after(10, costs, 1) == 0);                 // never below nothing
+    CHECK(xp::disk_after(0xfffffff0u, costs + 4, 1) == 0xffffffffu);
+    // #293 (B7): what the imports do not fit by: Snaps unpacks next to its .tfw, after the deletes freed theirs
+    const uint32_t need = xp::kib(35814138), freed = 3072 + 512;
+    CHECK(xp::disk_short(need - freed, costs, 6) == 0);
+    CHECK(xp::disk_short(need - freed - 1, costs, 6) == 1);
+    CHECK(xp::disk_short(0, costs + 1, 3) == 0);              // nothing to unpack (off, not read yet, imported)
+
+    char text[16];
+    xp::size_text(text, 812);
+    CHECK(std::string(text) == "812 KiB");
+    xp::size_text(text, 0);
+    CHECK(std::string(text) == "0 KiB");
+    xp::size_text(text, xp::kib(35814138));
+    CHECK(std::string(text) == "34.1 MiB");
+    xp::size_text(text, 2194921);
+    CHECK(std::string(text) == "2143.4 MiB");
+}

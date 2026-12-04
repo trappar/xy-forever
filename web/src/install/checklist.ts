@@ -1,0 +1,537 @@
+// The Install page's live checklist (#283; ../pages/install.tsx shows it): one page with every step, in three groups,
+// each ticked off when the page sees it happen, and help that opens when a step stalls. The owner's presses are those
+// of Open-XY's builder flow (builder/wizard.mjs, https://github.com/etcetc000/open-xy, MIT, see ../vendor/open-xy/LICENSE),
+// with the dev menu assumed on: 3 (dev menu), then 2 (Mac) or 3 (Windows) for file transfer, taken from the browser's
+// platform. Web MIDI is used only behind "I don't see 3. dev menu": te-boot's identity is checked (a 1.2.5 bootloader or
+// unknown firmware is refused, nothing changed), the dev menu switched on (never off), and the owner redraws te-boot
+// (8, then 8). The groups:
+//   1. Open file transfer, then send (Mac: the page checks the stock os.ldr's size and the free storage over WebUSB,
+//      copies our os.ldr and reads it back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
+//   2. Write, then restart: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
+//      cycle starts XY Forever. XY Forever answering ticks "written and started".
+//   3. XY Forever sets itself up: its first start runs the setup in its menu (#289, finish.ts), followed over
+//      job.status; once it ends the page hands the connection to the app (Manage's Mods page) while the OP-XY stays in
+//      its menu.
+// The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
+// appears and every few seconds once the copy is done; never while a te-boot check or the MTP copy runs (it looks once
+// that ends). Found before anything was copied, XY Forever was already there: Manage's Device page (#316). "Connect to
+// your OP-XY" (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
+// after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
+// (Stable or Canary, #301) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
+import type { Client } from 'xy-forever-client';
+import { create } from 'zustand';
+import { STOCK_WRONG } from './checks.ts';
+import type { Computer, Verdict } from './checks.ts';
+import { installState, otherImage } from './finish.ts';
+import type { Setup } from './finish.ts';
+import { BUSY, InstallStop, TeBoot, copyOverMtp } from './installer.ts';
+import type { MidiAccess } from './installer.ts';
+import { fetchCanary, fetchRelease, pinned, validPin } from './release.ts';
+import type { Channel, ReleasePin } from './release.ts';
+import { downloadBlob } from '../lib/download.ts';
+
+/** A connection to XY Forever; close releases it (a no-op for the app's own). */
+export interface Lease {
+  readonly client: Client;
+  close(): Promise<void>;
+}
+
+/** WebUSB as the page uses it: the chooser (copyOverMtp) and the disconnect event. */
+type Usb = { addEventListener?: (type: string, listener: () => void) => void } | null;
+
+export interface InstallDeps {
+  /** navigator.requestMIDIAccess, or null without Web MIDI. */
+  readonly midi: MidiAccess | null;
+  /** navigator.usb, or null without WebUSB (a Mac then copies by hand, as Windows does). */
+  readonly usb: unknown;
+  /** The computer, from the browser's platform. */
+  readonly computer: Computer;
+  /** Web Serial (or the simulator) is available. */
+  readonly serial: boolean;
+  /** XY Forever over Web Serial on a click: this app's connection when it holds one, else a granted port or the
+   * chooser (or the simulator). */
+  readonly connect: () => Promise<Lease>;
+  /** XY Forever is installed: the app takes the connection (kept open) and switches to Manage. installed: the owner
+   * was installing (false: XY Forever was already there). cleaned: what its first start removed of Open-XY's
+   * content, in words (#334), or null. */
+  readonly handoff: (lease: Lease, installed: boolean, cleaned: string | null) => void;
+  /** XY Forever on a port already granted (never the chooser), or null when none answers. */
+  readonly find?: () => Promise<Lease | null>;
+  /** Whether this computer has a serial grant for the OP-XY (the simulator: always). */
+  readonly granted?: () => Promise<boolean>;
+  /** Calls back when a serial port appears (Web Serial's connect event). */
+  readonly onPort?: (listener: () => void) => void;
+  /** The stable release (default: the pin), and the site's canary, if any (default: fetchCanary). */
+  readonly release?: ReleasePin | null;
+  readonly canary?: () => Promise<ReleasePin | null>;
+}
+
+/** A step's group: 1 copy, 2 write and restart, 3 the setup; 0: above them (finding an installed OP-XY). */
+export type Group = 0 | 1 | 2 | 3;
+
+/** Something the owner must deal with, shown in its group. verdict: a refusal's kind (official links for update and
+ * reinstall); final: nothing to retry here. */
+interface Problem {
+  readonly group: Group;
+  readonly title: string;
+  readonly detail: string;
+  readonly kind?: Verdict['kind'];
+  readonly final?: boolean;
+}
+
+/** Work the page does, with its bar (fraction null: no measure). */
+export interface Work {
+  readonly label: string;
+  readonly fraction: number | null;
+}
+
+/** The first start's setup as the page follows it. */
+export interface SetupView {
+  readonly step: number;
+  readonly steps: number;
+  readonly label: string;
+  readonly fraction: number | null;
+  /** The setup waits for the owner (its last step: Menu at power-on). */
+  readonly yourTurn: boolean;
+  readonly note: string;
+}
+
+export interface View {
+  readonly computer: Computer;
+  /** A Mac with WebUSB: the page copies os.ldr itself. */
+  readonly sendsDirectly: boolean;
+  readonly release: ReleasePin | null;
+  readonly canary: ReleasePin | null;
+  readonly copied: boolean;
+  readonly downloaded: boolean;
+  readonly leftTransfer: boolean;
+  /** XY Forever answered after the copy: written and started. */
+  readonly found: boolean;
+  readonly setup: SetupView | null;
+  /** The group the owner is at. */
+  readonly current: 1 | 2 | 3;
+  /** When the current group (or its step) became current: its help opens by itself STALL_MS later. */
+  readonly since: number;
+  readonly work: Work | null;
+  /** "I don't see 3. dev menu": null (not asked), checking, enabled (redraw te-boot now). */
+  readonly devMenu: null | 'checking' | 'enabled';
+  readonly problem: Problem | null;
+  /** This computer has a serial grant: XY Forever is found without a click. */
+  readonly granted: boolean;
+  readonly busy: boolean;
+}
+
+const STORE = 'xyf.install';
+/** How often the page looks for XY Forever once the copy is done; how often it reads a running setup; how long a
+ * setup that has not started is waited for; after how long on one step its help opens by itself. */
+const LOOK_MS = 3000;
+export const POLL_MS = 700,
+  WAIT_START_MS = 60_000,
+  STALL_MS = 20_000;
+/** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
+const STARTED =
+  'Your OP–XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
+
+/** The computer from the browser's platform: a Mac, else Windows (the page supports only these two). */
+export function computerOf(nav: { userAgentData?: { platform?: string }; platform?: string }): Computer {
+  const platform = (nav.userAgentData?.platform || nav.platform || '').toLowerCase();
+  return platform.includes('mac') ? 'mac' : 'windows';
+}
+
+export type InstallFlow = ReturnType<typeof installFlow>;
+
+export function installFlow(deps: InstallDeps) {
+  const stable = deps.release === undefined ? pinned() : deps.release;
+  const computer = deps.computer;
+  const sendsDirectly = computer === 'mac' && deps.usb !== null;
+  /** The page is on screen: it looks for XY Forever only then. */
+  let shown = false;
+  const kept = ((): Record<string, unknown> => {
+    try {
+      return JSON.parse(sessionStorage.getItem(STORE) ?? '{}');
+    } catch {
+      return {};
+    }
+  })();
+  let release: ReleasePin | null = (stable && validPin(kept['release'])) || stable;
+  let canary: ReleasePin | null = null;
+  let copied = kept['copied'] === true,
+    downloaded = kept['downloaded'] === true,
+    leftTransfer = false,
+    found = false,
+    handed = false;
+  let setup: SetupView | null = null;
+  let work: Work | null = null;
+  let devMenu: View['devMenu'] = null;
+  let problem: Problem | null = null;
+  let granted = false;
+  let busy = false;
+  let since = Date.now();
+  /** A look in progress (the probe, then following the setup); the probe alone; a look asked for while busy. */
+  let detecting: Promise<void> | null = null,
+    probing: Promise<unknown> | null = null,
+    later = false;
+  let image: Uint8Array | null = null;
+  const teBoot = deps.midi ? new TeBoot(deps.midi) : null;
+
+  const current = (): 1 | 2 | 3 => (found || setup ? 3 : copied ? 2 : 1);
+  function snapshot(): View {
+    return {
+      computer,
+      sendsDirectly,
+      release,
+      canary,
+      copied,
+      downloaded,
+      leftTransfer,
+      found,
+      setup,
+      current: current(),
+      since,
+      work,
+      devMenu,
+      problem,
+      granted,
+      busy,
+    };
+  }
+  const view = create<View>(() => snapshot());
+  /** Renders; a new current group (or step) starts its stall time again. */
+  const render = (): void => {
+    const was = view.getState();
+    if (was.current !== current() || was.setup?.step !== setup?.step || was.devMenu !== devMenu) since = Date.now();
+    view.setState(snapshot());
+  };
+  function save(): void {
+    try {
+      sessionStorage.setItem(STORE, JSON.stringify({ copied, downloaded, release }));
+    } catch {
+      /* private mode: kept in this page only */
+    }
+  }
+  const stop = (verdict: Verdict, group: Group): void => {
+    problem = {
+      group,
+      title: verdict.title,
+      detail: verdict.detail,
+      kind: verdict.kind,
+      final: verdict.kind !== 'space',
+    };
+    render();
+  };
+
+  /** Whether this computer has a grant: XY Forever is then found without a click. */
+  function checkGrant(): void {
+    void deps.granted?.().then((yes) => {
+      if (yes !== granted) {
+        granted = yes;
+        render();
+      }
+    });
+  }
+
+  /**
+   * Looks for XY Forever on a granted port (never the chooser); when it answers, follows its setup. While a te-boot
+   * check or the MTP copy runs it waits for it.
+   */
+  function detect(): Promise<void> {
+    if (!deps.find || !release || !shown || handed) return detecting ?? Promise.resolve();
+    if (busy) {
+      later = true;
+      return detecting ?? Promise.resolve();
+    }
+    return (detecting ??= (async () => {
+      try {
+        const lease = await (probing = deps.find!().finally(() => {
+          probing = null;
+        }));
+        if (lease) await follow(lease);
+      } catch (e) {
+        if (e instanceof InstallStop && shown) stop(e.verdict, 3); // other failures: nothing found
+      } finally {
+        detecting = null;
+      }
+    })());
+  }
+  deps.onPort?.(() => {
+    checkGrant();
+    for (const ms of [500, 2000, 5000]) setTimeout(() => void detect(), ms); // it may answer only after a moment
+  });
+  setInterval(() => {
+    if (copied && !handed) void detect();
+  }, LOOK_MS);
+
+  /** The setup as the page shows it. */
+  function setupView(state: Setup): SetupView {
+    if (state.kind === 'onboarding') {
+      const yourTurn = state.step === state.steps && state.steps > 0;
+      return {
+        step: state.step,
+        steps: state.steps,
+        label: state.label,
+        fraction: state.total > 0 ? state.done / state.total : null,
+        yourTurn,
+        note: yourTurn
+          ? 'On your OP–XY, choose what power-on does: the XY Forever menu every time (Always), or OS 1.2.1 with PLAY held for the menu. Turn knob 1 to your choice, then press m4 (done).'
+          : '',
+      };
+    }
+    const label =
+      state.kind === 'adopting'
+        ? 'Adding OS 1.2.1 to the library'
+        : state.kind === 'checking'
+          ? 'Checking its OS content for what Open-XY left'
+          : 'About to add OS 1.2.1 to the library';
+    const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
+    return { step: 0, steps: 0, label, fraction, yourTurn: false, note: '' };
+  }
+
+  /**
+   * XY Forever answered: installed hands the lease to the app; refused shows the device's reason; while it sets up
+   * (or is about to), shows each step and asks again until it ends. An earlier XY Forever boots OS 1.2.1 after its
+   * setup, so the link may drop: then says so, and the looks go on.
+   */
+  async function follow(lease: Lease): Promise<void> {
+    let kept = false;
+    const started = Date.now();
+    try {
+      for (;;) {
+        let state: Setup;
+        try {
+          state = await installState(lease.client, release!);
+        } catch (e) {
+          if (setup && !lease.client.connected) {
+            setup = { ...setup, note: STARTED };
+            render();
+            return;
+          }
+          throw e;
+        }
+        if (!shown) return;
+        if (state.kind === 'installed') {
+          kept = handed = true;
+          deps.handoff(lease, copied || found || setup !== null, state.cleaned);
+          return;
+        }
+        if (state.kind === 'refused') {
+          stop(state.verdict, 3);
+          return;
+        }
+        found = true;
+        if (problem?.group !== 0 && problem?.group !== 3) problem = null;
+        if (state.kind === 'waiting' && Date.now() - started > WAIT_START_MS) {
+          if (state.other) stop(otherImage(lease.client.info.image, release!), 3);
+          else
+            problem = {
+              group: 3,
+              title: 'The setup has not started',
+              detail: 'XY Forever runs, but has not started adding OS 1.2.1. Switch your OP–XY off and on.',
+            };
+          render();
+          return;
+        }
+        setup = setupView(state);
+        render();
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        if (!lease.client.connected) {
+          setup = { ...setup, note: STARTED };
+          render();
+          return;
+        }
+      }
+    } finally {
+      if (!kept) await lease.close().catch(() => {});
+    }
+  }
+
+  const setWork = (next: Work | null): void => {
+    work = next;
+    render();
+  };
+
+  async function act(task: () => Promise<void>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    problem = null;
+    render();
+    try {
+      await probing?.catch(() => {}); // a probe under way ends first: none beside te-boot or MTP
+      await task();
+    } catch (e) {
+      if (e instanceof InstallStop) stop(e.verdict, devMenu === 'checking' ? 1 : current());
+      else {
+        const message = e instanceof Error ? e.message : String(e);
+        problem =
+          e instanceof DOMException && e.name === 'NotFoundError'
+            ? {
+                group: 1,
+                title: 'No OP–XY in file transfer yet',
+                detail: 'Press 3, then 2, until your OP–XY shows "mtp mode active". Then send again.',
+              }
+            : message === BUSY
+              ? { group: 1, title: 'Another app is using your OP–XY', detail: `${message} Nothing was copied.` }
+              : { group: current(), title: 'That did not work', detail: message };
+      }
+    } finally {
+      busy = false;
+      setWork(null);
+      if (devMenu === 'checking') devMenu = null;
+      render();
+      if (later) {
+        later = false;
+        void detect();
+      }
+    }
+  }
+  const ourImage = async (): Promise<Uint8Array> => (image ??= await fetchRelease(release!));
+
+  /** The channel, until the copy is done: from there on the chosen release is fixed. */
+  function choose(channel: Channel): void {
+    if (busy || copied || !stable) return;
+    const next = channel === 'canary' && canary ? canary : stable;
+    if (next.sha256 === release?.sha256) return;
+    release = next;
+    image = null;
+    save();
+    render();
+  }
+  if (stable) {
+    void (deps.canary ?? fetchCanary)().then((offered) => {
+      canary = offered;
+      // before the copy, a kept release the site no longer offers goes back to Stable
+      if (!copied && release && ![stable.sha256, offered?.sha256].includes(release.sha256)) {
+        release = stable;
+        image = null;
+        save();
+      }
+      render();
+    });
+  }
+
+  /** The Mac copy over WebUSB: checks, copy, read-back; then leaving file transfer ticks on WebUSB's disconnect. */
+  async function send(): Promise<void> {
+    setWork({ label: 'Getting XY Forever', fraction: null });
+    const data = await ourImage();
+    setWork({ label: 'Choose your OP–XY when your browser asks', fraction: null });
+    await copyOverMtp(deps.usb, data, (text, f) =>
+      setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
+    );
+    copied = true;
+    leftTransfer = false;
+    save();
+  }
+  (deps.usb as Usb)?.addEventListener?.('disconnect', () => {
+    if (copied && !leftTransfer && !found) {
+      leftTransfer = true;
+      render();
+    }
+  });
+
+  async function download(): Promise<void> {
+    downloadBlob(new Blob([(await ourImage()) as BlobPart]), 'os.ldr');
+    downloaded = true;
+    save();
+  }
+
+  /** "I don't see 3. dev menu": te-boot over MIDI, checked, then the dev menu switched on (never off). */
+  async function switchDevMenuOn(): Promise<void> {
+    if (!teBoot) throw new Error('This browser has no Web MIDI: open this page in Chrome or Edge.');
+    devMenu = 'checking';
+    setWork({ label: 'Checking your OP–XY in te-boot', fraction: null });
+    const { verdict } = await teBoot.check().catch(() => {
+      throw new Error(
+        'Your OP–XY did not answer in te-boot. Hold COM while switching it on, connect USB, then try again.',
+      );
+    });
+    if (verdict.kind !== 'ok') throw new InstallStop(verdict);
+    setWork({ label: 'Switching on the dev menu', fraction: null });
+    await teBoot.enableDevMenu();
+    teBoot.close();
+    devMenu = 'enabled';
+  }
+
+  /** The owner's click when this computer has no grant: the chooser, then XY Forever's setup. Nothing answering
+   * after the copy: the write did not happen, or XY Forever is not started yet. */
+  async function connectChosen(): Promise<void> {
+    await detecting;
+    setWork({ label: 'Looking for XY Forever', fraction: null });
+    let lease: Lease;
+    try {
+      lease = await deps.connect();
+    } catch {
+      problem = copied
+        ? {
+            group: 2,
+            title: 'No XY Forever answered',
+            detail:
+              'If your OP–XY started its usual OS, the write did not happen: hold COM while switching it on, press 3, then 5. At "firmware written ok!", switch it off and on, then connect again. If it shows nothing yet, wait for the XY Forever menu, then connect again.',
+          }
+        : {
+            group: 0,
+            title: 'No XY Forever found',
+            detail:
+              'Hold PLAY while switching your OP–XY on, then find it again. Not installed yet? Follow the steps below.',
+          };
+      return;
+    }
+    checkGrant();
+    busy = false; // follow shows the setup itself
+    setWork(null);
+    await (detecting = follow(lease).finally(() => {
+      detecting = null;
+    }));
+  }
+
+  function startOver(): void {
+    if (busy) return;
+    copied = downloaded = leftTransfer = found = false;
+    setup = null;
+    problem = null;
+    devMenu = null;
+    work = null;
+    image = null;
+    release = stable;
+    teBoot?.close();
+    save();
+    render();
+  }
+
+  return {
+    deps,
+    stable,
+    view,
+    choose,
+    send: () => void act(send),
+    download: () => void act(download),
+    /** Windows (or a Mac without WebUSB): the owner copied os.ldr in Explorer; the page cannot see it. */
+    copiedByHand: (): void => {
+      if (busy || !downloaded) return;
+      copied = true;
+      save();
+      render();
+    },
+    /** The owner found no stock os.ldr of the 1.2.1 size in Explorer. */
+    stockMissing: (): void => stop(STOCK_WRONG, 1),
+    devMenuHelp: () => void act(switchDevMenuOn),
+    connect: () => void act(connectChosen),
+    startOver,
+    dismiss: (): void => {
+      problem = null;
+      render();
+    },
+    /** Shown (on) or left (off): it looks for XY Forever only while shown. */
+    setShown: (on: boolean): void => {
+      shown = on;
+      if (on) {
+        handed = false; // shown again: XY Forever found sends the owner to Manage again (#316)
+        checkGrant();
+        void detect();
+      }
+    },
+    /** Resets: an uninstall restored stock OS 1.2.1, so the install starts over. */
+    reset: (): void => {
+      handed = false;
+      startOver();
+    },
+  };
+}

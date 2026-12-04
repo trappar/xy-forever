@@ -182,6 +182,37 @@
     "text": null
   },
   {
+    "name": "packs turned on per base and delete marks (#290)",
+    "kind": "config",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"opxy-121\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"opxy-121\":[\"snaps\",\"opxy_content_dc_1_0_0.tfw\"],\"opxy-125\":[]},\"deleted\":[\"old pack\"]},\"built\":null}",
+    "text": "format=1\nbase=opxy-121\nprofile=\ngeneration=\nmemory=standard\nunverified=0\npacks:opxy-121=snaps,opxy_content_dc_1_0_0.tfw\npacks:opxy-125=\ndeleted=old pack\nmods=\n",
+    "canonical": true
+  },
+  {
+    "name": "a pack named twice is refused",
+    "kind": "config",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"stock\":[\"snaps\",\"snaps\"]}},\"built\":null}",
+    "text": null
+  },
+  {
+    "name": "a pack name with a slash is refused",
+    "kind": "config",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"stock\":[\"a/b\"]}},\"built\":null}",
+    "text": null
+  },
+  {
+    "name": "packs that are not an object are refused",
+    "kind": "config",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"snaps\"]},\"built\":null}",
+    "text": null
+  },
+  {
+    "name": "a delete mark ending in a dot is refused",
+    "kind": "config",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"deleted\":[\"snaps.\"]},\"built\":null}",
+    "text": null
+  },
+  {
     "name": "rounded fraction for integer",
     "kind": "package",
     "source": "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\",\"bytes\":4294967295.0000001}",

@@ -8,6 +8,7 @@
 #include "runtime.hpp"
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 #include "../native/ldr.hpp"
@@ -30,20 +31,36 @@ namespace {
 std::vector<uint8_t> stock_image;    // {u32 address, u32 bytes, bytes...} records (xy_forever/sim.py)
 }
 uint32_t driver() { return role ? b_driver : a_driver; }
-void load_stock() {
-    if (stock_image.empty()) {
-        FILE* f = fopen(stock_path, "rb");
-        if (!f) crash("stock memory image %s missing", stock_path);
-        uint8_t chunk[65536];
-        size_t n;
-        while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) stock_image.insert(stock_image.end(), chunk, chunk + n);
-        fclose(f);
-    }
+uint32_t greet_flag_address() { return xy_forever::usb_service::greet_sites[0].flag; }
+void os_loaded() { *static_cast<volatile uint8_t*>(host(greet_flag_address())) = 0; }
+// The board reads the stock image once, before it forks: each processor's start (power-on or reset) copies it from
+// memory it shares with the board, never reading the file again.
+void read_stock() {
+    if (!stock_image.empty()) return;
+    FILE* f = fopen(stock_path, "rb");
+    if (!f) crash("stock memory image %s missing", stock_path);
+    struct stat st;
+    if (fstat(fileno(f), &st) || st.st_size <= 0) crash("stock memory image %s unreadable", stock_path);
+    stock_image.resize(size_t(st.st_size));
+    if (fread(stock_image.data(), 1, stock_image.size(), f) != stock_image.size())
+        crash("stock memory image short read");
+    fclose(f);
+}
+// fresh_sdram: this processor's SDRAM is all zeros (a new or cleared file, never started on); its private memory is at
+// a power-on or reset start (reset_private_memory): a zero run is skipped there, written elsewhere.
+void load_stock(bool fresh, bool fresh_sdram) {
+    read_stock();
     for (size_t at = 0; at + 8 <= stock_image.size();) {
         uint32_t address, bytes;
         memcpy(&address, &stock_image[at], 4);
         memcpy(&bytes, &stock_image[at + 4], 4);
         at += 8;
+        if (bytes & 0x80000000u) { // zero_run (xy_forever/sim.py)
+            bytes &= 0x7fffffffu;
+            const bool zero = address >= 0x80000000u ? fresh_sdram : fresh;
+            if (!zero && mapped(address, bytes)) memset(host(address), 0, bytes);
+            continue;
+        }
         if (at + bytes > stock_image.size()) crash("stock memory image truncated");
         if (mapped(address, bytes)) memcpy(host(address), &stock_image[at], bytes);
         at += bytes;
@@ -224,8 +241,7 @@ const char* sim_usb_line = 0;
 const char* sim_image_drawn = 0;
 void info_drawn() {
     sim_image_drawn = xy_forever::usb_service::image_label();
-    if (sim_app.screen == xyf::menu::Screen::info)
-        xyf_sim::log("menu: info image: %s at %u ms", sim_image_drawn, device_ms());
+    if (xyf::menu::about_shown(sim_app)) xyf_sim::log("menu: info image: %s at %u ms", sim_image_drawn, device_ms());
 }
 void usb_view() {
     const bool seen = xy_forever::usb_service::host_seen();
@@ -234,7 +250,7 @@ void usb_view() {
     if (line != sim_usb_line) xyf_sim::log("menu: usb line: %s at %u ms", line ? line : "none", device_ms());
     sim_usb_seen = seen;
     sim_usb_line = line;
-    if (sim_app.screen == xyf::menu::Screen::info && xy_forever::usb_service::image_label() != sim_image_drawn)
+    if (xyf::menu::about_shown(sim_app) && xy_forever::usb_service::image_label() != sim_image_drawn)
         info_drawn(); // as key_ui: the hash settled while Info is open
 }
 // The PSoC frames the board holds for B (runtime.hpp) reach the stock receive queue where the stock poll
@@ -325,7 +341,14 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d) 
     xyf_sim::log("screen: %s | %s | %s | %s", a ? a : "", b ? b : "", c ? c : "", d ? d : "");
     return true;
 }
-void inject_key(uint32_t key, uint32_t pressed) { key_event(key, pressed, true); }
+bool fault_screen(const char* a, const char* b) { return service_screen(a, b, "", ""); }
+void inject_key(uint32_t key, uint32_t pressed) {
+    if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // as key_ui (#187): a knob turn
+        if (pressed) dispatch(xyf::menu::turn_key(((key - xyf::menu::key_turn_first) >> 1) + 1, (key & 1u) != 0), 1);
+        return;
+    }
+    key_event(key, pressed, true);
+}
 void host_view() {
     if (sim_menu) usb_view();
 } // as key_ui (the menu loop has the screen)
@@ -352,31 +375,8 @@ void where_leave(uint32_t before) {
     sim_where_shown = 0;
 }
 void refresh_catalog() { // as key_ui (the page stays, and its row)
-    const uint32_t row = sim_app.main_selected; // #197: as key_ui, never the home row
-#if defined(XYF_SETTINGS)
-    const xyf::menu::State kept = sim_app; // as key_ui (the Settings page, its list stay)
-    const bool keep = kept.screen == xyf::menu::Screen::settings || kept.screen == xyf::menu::Screen::options ||
-                      kept.screen == xyf::menu::Screen::packs;
-#endif
-    const uint32_t storage = sim_app.storage; // 193: as key_ui.cpp
-    xyf::menu::start(sim_app, xyf_boot::catalog(), true);
-    sim_app.storage = storage;
-#if defined(XYF_SETTINGS)
-    if (keep) {
-        sim_app.screen = kept.screen;
-        sim_app.main_selected = kept.main_selected;
-        sim_app.entry = kept.entry;
-        sim_app.settings_selected = kept.settings_selected;
-        sim_app.settings_note = kept.settings_note;
-        sim_app.options = kept.options;
-        sim_app.option_count = kept.option_count;
-        sim_app.option_current = kept.option_current;
-        sim_app.option_selected = kept.option_selected;
-        xyf_sim::log("menu: rescan kept the settings page");
-        if (kept.screen == xyf::menu::Screen::packs) usb_service::settings_open(sim_app, xyf::settings::row_packs);
-    }
-#endif
-    sim_app.main_selected = row;
+    xyf_sim::log("menu: the library read again");
+    xyf::menu::rescan(sim_app, xyf_boot::catalog());
 }
 }}
 extern "C" void xy_forever_key_ui() {
@@ -422,16 +422,16 @@ extern "C" void xy_forever_key_ui() {
 #else
             const bool job = false;
 #endif
-            const int32_t rows = knob_input::pass(device_ms(), !job);
+            int32_t moves[4];
+            const int32_t rows = knob_input::pass(device_ms(), !job, moves);
             const bool woke = k.frames != before[0] && // as key_ui turn_knobs (#315): a turn that wakes moves nothing
                               xyf::saver::input(sim_saver, xyf::saver::none, true, device_ms());
             if (woke)
                 xyf_sim::log("saver: off at %u ms: woken by a knob turn after %u frames", device_ms(),
                              sim_saver_frames);
-            const uint32_t step =
-                (rows > 0 ? xyf::menu::key_plus : xyf::menu::key_minus) | (sim_mods && !job ? xyf::menu::key_turn : 0u);
-            for (int32_t i = woke ? 0 : rows < 0 ? -rows : rows; i; --i)
-                dispatch(step, 1); // as key_ui (the Mods page knows a turn)
+            for (uint32_t n = 0; n != 4 && !woke; ++n) // as key_ui: each knob's turns, with its knob (#187)
+                for (int32_t i = moves[n] < 0 ? -moves[n] : moves[n]; i; --i)
+                    dispatch(xyf::menu::turn_key(n + 1, moves[n] > 0), 1);
             const uint32_t after[] = {k.frames, k.dropped, k.resyncs, k.idle, k.pass_read, k.max_read};
             if (rows || memcmp(before, after, sizeof(before)))
                 xyf_sim::log("knob: rows=%d read=%u screen=%u main=%u mods=%d frames=%u "
@@ -449,7 +449,23 @@ extern "C" void xy_forever_key_ui() {
             break;
         }
         xyf_sim::shared->package_gc = usb_service::idle_gc_state();
-        if (xyf::key_repeat::due(sim_held, device_ms()) && xyf::menu::repeat_keys(sim_app)) {
+#if defined(XYF_SETTING_OPTIONS)
+        const xyf::menu::Action held = xyf::menu::hold_step(sim_app, device_ms());
+        if (held != xyf::menu::Action::none) { // as key_ui.cpp (#187)
+            xyf_sim::log("menu: hold %u of %u%s at %u ms", sim_app.hold_fill, xyf::menu::hold_steps,
+                         sim_app.hold ? "" : ", done", device_ms());
+#if defined(XYF_MODS_PAGE)
+            if (held == xyf::menu::Action::undo_change) undo_change(); // Changes: the row's undo
+#endif
+#if defined(XYF_SETTINGS)
+            if (held == xyf::menu::Action::uninstall) { // #318: the Uninstall page's hold, to its end
+                sim_app.settings_note = usb_service::menu_uninstall();
+                xyf_sim::log("menu: %s", sim_app.settings_note);
+            }
+#endif
+        }
+#endif
+        if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp
             dispatch(sim_held.key, 1);
         }
@@ -460,14 +476,21 @@ extern "C" void xy_forever_key_ui() {
             if (view != sim_app.storage) {
                 sim_app.storage = view;
                 storage_moved = true;
-                xyf_sim::log("menu: storage view %u: row: %s; line: %s", view, xyf::menu::main_label(sim_app, 0),
+                xyf_sim::log("menu: storage view %u: row: %s; line: %s", view, xyf::menu::boot_label(sim_app),
                              xyf_boot::status());
             }
         }
 #if defined(XYF_MODS_PAGE)
-        const bool settings_shown = !sim_mods && sim_app.screen == xyf::menu::Screen::settings; // as key_ui.cpp
-        if (settings_shown) mods_io::prepare();
-        if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown)) { // as key_ui.cpp
+        const bool settings_shown =
+            !sim_mods && (sim_app.screen == xyf::menu::Screen::settings || // as key_ui.cpp
+                          sim_app.screen == xyf::menu::Screen::section || sim_app.screen == xyf::menu::Screen::setting);
+        const bool home_shown = !sim_mods && (sim_app.screen == xyf::menu::Screen::main
+#if defined(XYF_SETTING_OPTIONS)
+                                              || sim_app.screen == xyf::menu::Screen::changes
+#endif
+                                             );
+        if (settings_shown || home_shown) mods_io::prepare();
+        if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown || home_shown)) { // as key_ui.cpp
             if (mods_io::converging() && redraw == 1) log_progress();
             else if (mods_io::converging()) log_bar();
             else if (sim_mods && redraw == 1) log_page();
@@ -483,14 +506,32 @@ extern "C" void xy_forever_key_ui() {
             sim_pending = int(sim_app.pending);
             sim_note = sim_app.continue_note;
             xyf_sim::log("menu: home row: %s pending=%u memory=%s; note=%s; safe=%s", // memory, the safe row
-                         xyf::menu::main_label(sim_app, 0), sim_app.pending ? 1u : 0u,
+                         xyf::menu::boot_label(sim_app), sim_app.pending ? 1u : 0u,
                          xyf::settings::memory_text(sim_app.memory, sim_app.memory_pending),
                          sim_app.continue_note ? sim_app.continue_note : "",
                          sim_app.safe_label ? sim_app.safe_label : "-");
         }
+#if defined(XYF_SETTING_OPTIONS)
+        { // #293: home's row and the list, on a change ("menu: changes Changes: 2: alpha=on; Mod memory=4 MiB")
+            static char sim_changes[512] = "-";
+            char now[512];
+            int at = sim_app.changes_count ? snprintf(now, sizeof(now), "Changes: %u:", sim_app.changes_count) :
+                                             snprintf(now, sizeof(now), "No changes:");
+            for (uint32_t i = 0; i != sim_app.changes_shown && at > 0 && at < int(sizeof(now)); ++i)
+                at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "", sim_app.change_titles[i],
+                               sim_app.change_values[i]);
+            if (strcmp(now, sim_changes) != 0) {
+                snprintf(sim_changes, sizeof(sim_changes), "%s", now);
+                xyf_sim::log("menu: changes %s", now);
+            }
+        }
+#endif
 #endif
 #if defined(XYF_CONTENT_SWITCH)
-        if (const char* line = usb_service::content_line()) xyf_sim::log("menu: line: %s", line);
+        if (const char* line = usb_service::content_line()) {
+            xyf_sim::log("menu: line: %s", line);
+            usb_service::menu_log_shown("screen:", line); // #356: as key_ui's draw
+        }
         sim_app.undo_offer = usb_service::content_offer(); // as key_ui.cpp
 #endif
 #if defined(XYF_MODS_PAGE)
@@ -502,12 +543,21 @@ extern "C" void xy_forever_key_ui() {
                 } else if (!xyf_boot::link_lost() && xyf_boot::link_idle() && !usb_service::page_busy()) {
                     sim_once = mods_io::converge_entry(); // #204: as key_ui.cpp (a boot once)
                     mods_io::converge_done();
+                    usb_service::menu_log_leave("leave: the saved setup applied, booting", // as key_ui.cpp
+                                                sim_once != ~0u ? "once" : "the default");
                     xyf_sim::log("menu: saved");
                     sim_leave = true;
                 }
             } else if (saved == mods_io::converge_note) { // #178: as key_ui.cpp (the stock entry added)
                 xyf_sim::log("menu: line: %s", mods_io::converge_reason());
                 mods_io::converge_done();
+#if defined(XYF_SETTINGS)
+                if (mods_io::setup_question()) { // #289: as key_ui.cpp
+                    sim_app.settings_note = usb_service::setup_ask(sim_app);
+                    xyf_sim::log("setup: asks: screen %u note=%s", unsigned(sim_app.screen),
+                                 sim_app.settings_note ? sim_app.settings_note : "");
+                }
+#endif
             } else if (saved == mods_io::converge_failed) {
                 xyf_sim::log("menu: save failed: %s", mods_io::converge_reason());
                 mods_io::converge_done();
@@ -559,7 +609,11 @@ extern "C" void xy_forever_key_ui() {
             xyf_sim::log("menu: storage link lost: %s (USB still answers)", xyf_boot::status());
         }
         // A held key's next repeat is the loop's own event: the clock's steps stop there (sim/clock.cpp).
-        xyf_sim::cdc_wait(1, sim_held.key != xyf::key_repeat::none ? uint64_t(sim_held.due_ms) * 400000u : 0);
+        uint32_t due = sim_held.key != xyf::key_repeat::none ? sim_held.due_ms : 0;
+#if defined(XYF_SETTING_OPTIONS)
+        if (const uint32_t hold = xyf::menu::hold_due(sim_app)) due = due && due < hold ? due : hold; // #187: m4 held
+#endif
+        xyf_sim::cdc_wait(1, uint64_t(due) * 400000u);
     }
 }
 

@@ -65,9 +65,9 @@ TEST_CASE("saver: a screen that stays or any work holds it off and ends it; off 
     m.storage = menu::storage_unavailable;
     CHECK(saver::holds(m, false));
     m.storage = menu::storage_ready;
-    m.screen = menu::Screen::packs;
-    m.pack_confirm = true;
-    CHECK(saver::holds(m, false)); // a content pack's confirm dialog
+    m.screen = menu::Screen::content;
+    m.hold = true;
+    CHECK(saver::holds(m, false)); // m4 held on Content (#187)
 }
 
 TEST_CASE("saver: the mark bounces inside the screen, changing colour at each bounce") {
@@ -110,6 +110,7 @@ TEST_CASE("saver: the setting (settings.txt saver=)") {
     CHECK(r.saver == saver_1); // only exact values count
     parse("saver=OFF\n", 10, r);
     CHECK(r.saver == saver_1);
-    CHECK((saver_option_count == 5 && !std::strcmp(saver_text(saver_off), "Off") &&
-           !std::strcmp(saver_text(saver_1), "1 minute") && !std::strcmp(label(row_saver), "Screen saver")));
+    CHECK((option_counts[row_saver] == 5 && !std::strcmp(option_text(row_saver, saver_off), "off") &&
+           !std::strcmp(option_text(row_saver, saver_1), "1 min") &&
+           !std::strcmp(row_names[row_saver], "screen saver")));
 }
