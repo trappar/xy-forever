@@ -110,12 +110,6 @@ U32 settings_marks() {
 // #191: USB mode as B's copy holds it: a pick applies at once (usb_service.hpp serial_off, mtp_off).
 bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }
 bool mtp_off() { return settings_record.usb == xs::usb_serial; }
-void packs_reopen(xyf::menu::State& s, uint32_t selected, const char* result) {
-    s.pack_reload = true;      // read again (a rescan can follow any change on the device)
-    s.pack_selected = selected;
-    s.pack_result = result;
-    s.pack_op = xyf::menu::pack_op_none;
-}
 const char* settings_set(uint32_t row, uint32_t value) {
     if (!settings_loaded) return xs::note_loading;
     xs::Record& r = settings_record;

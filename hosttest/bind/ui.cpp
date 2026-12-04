@@ -132,8 +132,7 @@ void bind_screens(nb::module_ m) {
                          count > 7 ? 7 : count,
                          selected,
                          "- / +  choose      PLAY  boot once      SHIFT+PLAY  set default",
-                         &bridge_chrome,
-                         false};
+                         &bridge_chrome};
         ui::draw_list(Frame(fb), list);
     });
     m.def("ui_render_progress", [](nb::handle fb, unsigned done, unsigned total) {
@@ -290,14 +289,45 @@ void bind_flow(nb::module_ m) {
         flow_state.disk_short = false;
     });
     m.def("flow_pack_state", [] {
-        return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op),
-                              bool(flow_state.pack_hold), text_or_empty(flow_state.pack_result));
+        return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op), bool(flow_state.hold),
+                              text_or_empty(flow_state.pack_result));
     });
     // #187: a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
     m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });
     m.def("flow_hold_fill",
           [] { return nb::make_tuple(unsigned(flow_state.hold_fill), unsigned(flow_state.pack_fact)); });
     m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
+    // #187: the Changes page as xyf_mods_io menu_state leaves it: rows (title, new value, what stays when undone: b''
+    // none), the count home shows; then the selection, the last undo_change's entry and the hold.
+    m.def("flow_changes", [](nb::list rows) {
+        static std::string texts[3][40];
+        static const char* ptrs[3][40];
+        const unsigned count = unsigned(nb::len(rows)) < 40 ? unsigned(nb::len(rows)) : 40;
+        for (unsigned i = 0; i != count; ++i) {
+            nb::tuple row = nb::cast<nb::tuple>(rows[i]);
+            for (unsigned k = 0; k != 3; ++k) {
+                texts[k][i] = nb::cast<nb::bytes>(row[k]).c_str();
+                ptrs[k][i] = k == 2 && texts[k][i].empty() ? nullptr : texts[k][i].c_str();
+            }
+        }
+        flow_state.changes_count = flow_state.changes_shown = count;
+        flow_state.change_titles = ptrs[0];
+        flow_state.change_values = ptrs[1];
+        flow_state.change_keeps = ptrs[2];
+    });
+    m.def("flow_change_state", [] {
+        return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
+    });
+    // #187: the Firmware page: the base that boots next and the one running (flow_start's catalog indices), the add-ons
+    // the next one turns off; then the selected base and fact.
+    m.def("flow_bases", [](unsigned next, unsigned running, unsigned off) {
+        flow_state.firmware = &cat.items[next];
+        flow_state.running = &cat.items[running];
+        flow_state.base_off = off;
+    });
+    m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
+    m.def("flow_base_state",
+          [] { return nb::make_tuple(unsigned(flow_state.base_selected), unsigned(flow_state.base_fact)); });
 }
 
 void mods_update(uint16_t* fb) {

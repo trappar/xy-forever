@@ -701,7 +701,8 @@ class SyntheticPage(Base, unittest.TestCase):
 
     def test_dots_and_labels(self):
         """#293's marks (flag_changes, from the changes list): a dot after the mod's name and after its kind's (and
-        all's, and on only's); SHIFT shows m3's "all on" or "all off"."""
+        all's, and on only's), and nothing else moves (the columns keep the dot's room); SHIFT shows m3's "all on" or
+        "all off"."""
         lib = self.lib
         load(lib, self.gen)
         self.draw()
@@ -711,6 +712,8 @@ class SyntheticPage(Base, unittest.TestCase):
         dots = [x for x in range(300) for y in range(28, 190) if self.pixel(x, y) == TONE_ACCENT]
         self.assertTrue(dots)
         self.assertLess(min(dots), 120)  # one in the kind column
+        moved = {v for a, v in zip(plain, self.fb) if a != v}
+        self.assertEqual(moved, {TONE_ACCENT})  # only the dots: the columns stay put
         lib.mods_set_changes(b'gamma', 0)
         self.draw()
         self.assertEqual(list(self.fb), plain)

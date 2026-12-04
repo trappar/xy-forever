@@ -445,9 +445,6 @@ uint32_t settings_store();
 // serial_off, mtp_off (#191): USB mode as set (the composite always carries both): "mtp" turns serial off (every
 // request but hello answers serial_off; hello serial=off), "serial" turns MTP off.
 const char* settings_set(uint32_t row, uint32_t value);
-// #292: the Content page (or a pack's page) after a rescan (refresh_catalog: key_ui's, the simulator's): read again,
-// the same row selected, with its last result (a pack change's own write ends in a rescan).
-void packs_reopen(xyf::menu::State& state, uint32_t selected, const char* result);
 bool settings_view(xyf::menu::State& state, const char*& line);
 // #289: the setup's last step (xyf_mods_io setup_question): Menu at power-on's own page opened in state (0), or the
 // line why its value cannot change yet. setup_answer (m4 there, or a change of the value): the value is written to

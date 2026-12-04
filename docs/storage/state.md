@@ -77,7 +77,7 @@ memory applied before stay, and mod changes made in safe mode wait for Restore O
 (`target/xyf_changes.hpp`) compares the saved inputs with it, and the saved pack inputs with the packs on the device
 (the boot plan's own pack steps). A stopped or failed plan leaves the one before it. An install without the file
 takes the record it reads first as applied when nothing is pending, and writes it once; otherwise the list has one
-"Saved setup: apply" row. Safe mode is kept with every mod off while a slot is recorded (`safe` needs a slot only).
+"saved setup: apply" row. Safe mode is kept with every mod off while a slot is recorded (`safe` needs a slot only).
 
 Convergence writes `converged.txt` when its fingerprint differs. A plain power-on that finds the same
 configuration bytes and default can boot immediately ([boot convergence](../architecture/boot/convergence.md)).

@@ -385,8 +385,11 @@ extern "C" void xy_forever_key_ui() {
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
                 if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
 #if defined(XYF_SETTING_OPTIONS)
-                if (xyf::menu::hold_step(app, ms_since(r.start_cycles)) != xyf::menu::Action::none)
-                    dirty = 1; // #187: m4 held on Content
+                { // #187: m4 held on Content or Changes: the band, then its delete (pack_op) or undo (as a key's)
+                    const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
+                    if (held == xyf::menu::Action::undo_change) app_action = uint32_t(held);
+                    else if (held != xyf::menu::Action::none) dirty = 1;
+                }
 #endif
 #if defined(XYF_ONE_SESSION)
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
@@ -682,47 +685,7 @@ void inject_key(uint32_t key, uint32_t pressed) {
 }
 #if defined(XYF_ONE_SESSION)
 void refresh_catalog() {
-    const uint32_t row = app.main_selected; // #197: a rescan refreshes the data, never the home row
-#if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS)
-    // A rescan (a USB job's end) keeps the Settings pages and their selection, and the Content page.
-    // (Field by field: a copy of the whole state could compile to memcpy.)
-    const xyf::menu::Screen kept_screen = app.screen, kept_back = app.setting_back;
-    const bool keep = xyf::menu::in_settings(kept_screen) || kept_screen == xyf::menu::Screen::content ||
-                      kept_screen == xyf::menu::Screen::pack;
-    const uint32_t kept_entry = app.entry, kept_section = app.settings_section, kept_pack = app.pack_selected;
-    const char* const kept_note = app.settings_note;
-    const char* const kept_result = app.pack_result; // #292: the Content page read again, its row kept
-    const bool kept_hold = app.pack_hold, kept_timed = app.hold_timed; // #187: and a held m4 (the save's rescan)
-    const uint32_t kept_since = app.hold_since, kept_fill = app.hold_fill;
-    const bool kept_setup = app.setup;
-    uint8_t kept_rows[xyf::settings::sections + xyf::settings::rows];
-    for (uint32_t i = 0; i != xyf::settings::sections; ++i) kept_rows[i] = app.settings_rows[i];
-    for (uint32_t i = 0; i != xyf::settings::rows; ++i) kept_rows[xyf::settings::sections + i] = app.setting_value[i];
-#endif
-    const uint32_t storage = app.storage; // 193: the view stays (the loop updates it)
-    xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
-    app.storage = storage;
-#if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS)
-    if (keep) {
-        app.screen = kept_screen;
-        app.entry = kept_entry;
-        app.settings_note = kept_note;
-        app.settings_section = kept_section;
-        app.setting_back = kept_back;
-        app.setup = kept_setup;
-        if (kept_screen == xyf::menu::Screen::content || kept_screen == xyf::menu::Screen::pack) {
-            xy_forever::usb_service::packs_reopen(app, kept_pack, kept_result);
-            app.pack_hold = kept_hold;
-            app.hold_timed = kept_timed;
-            app.hold_since = kept_since;
-            app.hold_fill = kept_fill;
-        }
-    }
-    // The settings' values (the next pass sets them again) and each section's row, whichever page is shown.
-    for (uint32_t i = 0; i != xyf::settings::sections; ++i) app.settings_rows[i] = kept_rows[i];
-    for (uint32_t i = 0; i != xyf::settings::rows; ++i) app.setting_value[i] = kept_rows[xyf::settings::sections + i];
-#endif
-    app.main_selected = row; // (a job's end, also from the home menu or the Mods page)
+    xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // #197: the data, never the home row or the page shown
     app_action = 0;
     dirty = 1;
 }

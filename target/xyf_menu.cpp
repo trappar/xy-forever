@@ -2,11 +2,13 @@
 #include "xyf_settings.hpp"
 namespace xyf { namespace menu {
 namespace {
+#if !defined(XYF_SETTING_OPTIONS)
 uint32_t step(uint32_t value, uint32_t count, bool forward) {
     if (!count) return 0;
     if (forward) return value + 1 >= count ? 0 : value + 1;
     return value == 0 ? count - 1 : value - 1;
 }
+#endif
 bool usable(const State& s, uint32_t i) { return s.catalog && i < s.catalog->count && (s.catalog->items[i].flags & 1); }
 const char* const no_setup = "No mods are saved: the OP-XY already boots without them.";
 bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
@@ -23,6 +25,52 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
     for (uint32_t i = 0; !any && catalog && i != catalog->count; ++i) any = usable(s, i);
     s.screen = any ? Screen::main : Screen::home_empty;
     s.no_firmware = !any;
+}
+
+void rescan(State& s, const catalog::Catalog* catalog) {
+    const uint32_t row = s.main_selected, storage = s.storage;
+#if defined(XYF_SETTING_OPTIONS)
+    // Field by field: a copy of the whole state could compile to memcpy.
+    const Screen screen = s.screen, back = s.setting_back;
+    const bool packs = screen == Screen::content || screen == Screen::pack;
+    const bool keep = packs || in_settings(screen) || screen == Screen::changes || screen == Screen::firmware ||
+                      screen == Screen::base;
+    const uint32_t entry = s.entry, section = s.settings_section, pack = s.pack_selected, op = s.pack_op;
+    const uint32_t change = s.changes_selected, base = s.base_selected, fact = s.base_fact;
+    const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
+    const bool hold = s.hold, timed = s.hold_timed, setup = s.setup;
+    const uint32_t since = s.hold_since, fill = s.hold_fill;
+    uint8_t rows[settings::sections + settings::rows];
+    for (uint32_t i = 0; i != settings::sections; ++i) rows[i] = s.settings_rows[i];
+    for (uint32_t i = 0; i != settings::rows; ++i) rows[settings::sections + i] = s.setting_value[i];
+#endif
+    start(s, catalog, true);
+    s.storage = storage; // 193: the view stays (the caller's loop updates it)
+    s.main_selected = row;
+#if defined(XYF_SETTING_OPTIONS)
+    for (uint32_t i = 0; i != settings::sections; ++i) s.settings_rows[i] = rows[i];
+    for (uint32_t i = 0; i != settings::rows; ++i) s.setting_value[i] = rows[settings::sections + i];
+    if (!keep) return;
+    s.screen = screen;
+    s.entry = entry;
+    s.settings_note = note;
+    s.settings_section = section;
+    s.setting_back = back;
+    s.setup = setup;
+    s.changes_selected = change; // (the caller's next pass clamps it to the list)
+    s.changes_note = said;
+    s.base_selected = base;
+    s.base_fact = fact;
+    s.hold = hold; // a held m4 (the save's rescan): a delete waits for the list
+    s.hold_timed = timed;
+    s.hold_since = since;
+    s.hold_fill = fill;
+    if (!packs) return;
+    s.pack_reload = true; // read again (a rescan can follow any change on the device)
+    s.pack_selected = pack;
+    s.pack_result = result;
+    s.pack_op = op; // a flip made as a job ended: saved once the list is read again
+#endif
 }
 
 const char* boot_label(const State& s) {
@@ -59,6 +107,13 @@ uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] >= s.main_selected) return i;       // a row gone (changes): the one after it
     return n - 1;
+}
+
+uint32_t bases(const State& s, uint32_t* rows) {
+    uint32_t n = 0;
+    for (uint32_t i = 0; s.catalog && i != s.catalog->count && n != max_bases; ++i)
+        if (s.catalog->items[i].kind == store::kind_official) rows[n++] = i;
+    return n;
 }
 
 const char* main_note(const State& s) {     // a refused key's line; the saved selection's while it stands
@@ -154,6 +209,62 @@ Action settings_key(State& s, uint32_t k) {
     s.settings_note = 0;
     return Action::set_setting;
 }
+// m4 pressed where holding it deletes or undoes: the band from the next pass (hold_step).
+Action hold_begin(State& s) {
+    s.hold = true;
+    s.hold_timed = false;
+    s.hold_fill = 0;
+    return Action::redraw;
+}
+// A list's knob 1 turn (clamped): at moved, last its last row; redraw when it moved.
+Action clamp_turn(uint32_t& at, uint32_t last, uint32_t k) {
+    const bool forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    const uint32_t to = forward ? (at < last ? at + 1 : last) : (at ? at - 1 : 0);
+    if (to == at) return Action::none;
+    at = to;
+    return Action::redraw;
+}
+bool knob1_turn(uint32_t k) { return (k & key_turn) && turn_knob(k) == 1; }
+// #187: Changes (change . new value): knob 1 turns the list (clamped); holding m4 undoes the selected row (the hold
+// band; a row that can't be undone here: m4's press says why); m1 back. Rows have no page: -, +, PLAY, STOP and the
+// other knobs do nothing.
+Action changes_key(State& s, uint32_t k) {
+    if (k == key_track1) {
+        s.screen = home(s);
+        s.changes_note = 0;
+        return Action::redraw;
+    }
+    const uint32_t at = s.changes_selected;
+    if (k == key_track1 + 3 && !s.shift_held && at < s.changes_shown) {
+        s.changes_note = 0;
+        if (s.change_keeps && s.change_keeps[at]) return hold_begin(s);
+        s.entry = at;
+        return Action::undo_change;
+    }
+    if (!knob1_turn(k) || !s.changes_shown) return Action::none;
+    s.changes_note = 0;
+    return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
+}
+// #187: Firmware (base . running / boots next) and a base's own page (its facts): knob 1 turns the list (clamped), its
+// push opens the base's page; m1 back. Picking the base that boots next (knob 2) comes with base switching (#188).
+// -, +, PLAY, STOP and the other knobs do nothing.
+Action firmware_key(State& s, uint32_t k) {
+    const bool list = s.screen == Screen::firmware;
+    if (k == key_track1) {
+        s.screen = list ? home(s) : Screen::firmware;
+        return Action::redraw;
+    }
+    uint32_t rows[max_bases];
+    const uint32_t n = bases(s, rows);
+    if (list && k == key_knob1 && s.base_selected < n) {
+        s.screen = Screen::base;
+        s.base_fact = 0;
+        return Action::redraw;
+    }
+    if (!knob1_turn(k)) return Action::none;
+    if (!list) return clamp_turn(s.base_fact, base_facts - 1, k);
+    return n ? clamp_turn(s.base_selected, n - 1, k) : Action::none;
+}
 // #292: a pack's on/off (knob 2) saved by the caller, or why not.
 Action pack_toggle(State& s) {
     const uint8_t f = s.pack_flags[s.pack_selected];
@@ -170,14 +281,8 @@ Action pack_toggle(State& s) {
 // (on a pack's page only while on/off is the selected fact). m1 back; SHIFT + m3 every pack on, or off when all are on;
 // holding m4 on the list deletes the selected pack (the hold band: only m4's release counts while it shows).
 // -, +, PLAY and STOP do nothing.
-Action content_key(State& s, uint32_t k, bool pressed) {
+Action content_key(State& s, uint32_t k) {
     const uint32_t m3 = key_track1 + 2, m4 = key_track1 + 3;
-    if (s.pack_hold) {
-        if (k != m4 || pressed) return Action::none;
-        s.pack_hold = false; // let go before the end: nothing deleted
-        return Action::redraw;
-    }
-    if (!pressed) return Action::none;
     const bool list = s.screen == Screen::content;
     if (k == key_track1) {
         s.screen = list ? home(s) : Screen::content;
@@ -191,23 +296,17 @@ Action content_key(State& s, uint32_t k, bool pressed) {
         return Action::redraw;
     }
     if (list && k == m4 && !s.shift_held && pack_deletable(s)) {
-        s.pack_hold = true;
-        s.hold_timed = false;
-        s.hold_fill = 0;
         s.pack_result = 0;
-        return Action::redraw;
+        return hold_begin(s);
     }
     const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
     if (!turn && k - key_knob1 >= knobs) return Action::none;
     const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
     if (knob == 1 && turn) {
-        uint32_t& at = list ? s.pack_selected : s.pack_fact;
-        const uint32_t last = list ? s.pack_count - 1 : pack_facts_count; // a pack's page: on/off, then its facts
-        const uint32_t to = forward ? (at < last ? at + 1 : last) : (at ? at - 1 : 0);
-        if (to == at) return Action::none;
-        at = to;
-        s.pack_result = 0;
-        return Action::redraw;
+        const Action a = list ? clamp_turn(s.pack_selected, s.pack_count - 1, k) :
+                                clamp_turn(s.pack_fact, pack_facts_count, k); // a pack's page: on/off, then its facts
+        if (a != Action::none) s.pack_result = 0;
+        return a;
     }
     if (knob == 1) { // into the pack's page
         if (!list) return Action::none;
@@ -285,7 +384,7 @@ Action home_key(State& s, uint32_t k) {
     case item_content: // #292: read again on every opening
         s.screen = Screen::content;
         s.pack_reload = true;
-        s.pack_ready = s.pack_hold = false;
+        s.pack_ready = s.hold = false;
         s.pack_selected = s.pack_count = 0;
         s.pack_op = pack_op_none;
         s.pack_result = 0;
@@ -296,11 +395,20 @@ Action home_key(State& s, uint32_t k) {
         s.changes_selected = 0;
         s.changes_note = 0;
         return Action::redraw;
+    case item_firmware: { // #187: the bases, the one that boots next selected
+        uint32_t rows[max_bases];
+        const uint32_t n = bases(s, rows);
+        s.base_selected = 0;
+        for (uint32_t i = 0; i != n; ++i)
+            if (s.firmware == &s.catalog->items[rows[i]]) s.base_selected = i;
+        s.screen = Screen::firmware;
+        return Action::redraw;
+    }
     case item_settings:
         s.screen = Screen::settings;
         s.settings_note = 0;
         return Action::redraw;
-    default: return Action::none; // firmware: its page comes with base switching's (#188)
+    default: return Action::none;
     }
 }
 #endif
@@ -320,14 +428,20 @@ Action key(State& s, uint32_t k, bool pressed) {
 #endif
     }
 #if defined(XYF_SETTING_OPTIONS)
-    if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k, pressed); // m4's release too
+    if (s.hold) { // the band has the keys: only m4's release counts (let go before the end: nothing happens)
+        if (k != key_track1 + 3 || pressed) return Action::none;
+        s.hold = false;
+        return Action::redraw;
+    }
 #endif
     if (!pressed) return Action::none;
 #if defined(XYF_SETTING_OPTIONS)
     if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
-    if (k == key_track1) k = key_stop; // #187: m1 is back on every page
-#endif
+    if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
+    if (s.screen == Screen::changes) return changes_key(s, k);
+    if (s.screen == Screen::firmware || s.screen == Screen::base) return firmware_key(s, k);
+#else
     if (k & key_turn) k &= ~(key_turn | knob_bits); // a knob turn: - / + on these pages
     k = as_play(k);
     const bool minus = k == key_minus, plus = k == key_plus, play = k == key_play;
@@ -340,10 +454,6 @@ Action key(State& s, uint32_t k, bool pressed) {
         return Action::redraw;
     }
     switch (s.screen) {
-#if defined(XYF_SETTING_OPTIONS)
-    case Screen::main:
-    case Screen::home_empty: return Action::none; // (home_key above)
-#else
     case Screen::main:
         if (minus || plus) {
             s.note = 0;
@@ -370,8 +480,6 @@ Action key(State& s, uint32_t k, bool pressed) {
             s.settings_note = 0;
             return Action::redraw;
         }
-#endif
-#if !defined(XYF_SETTING_OPTIONS)
     case Screen::info:
         if (play) {
             s.screen = s.info_return;
@@ -393,38 +501,14 @@ Action key(State& s, uint32_t k, bool pressed) {
         s.screen = Screen::info; // #21: the About page (once Info on the home menu)
         return Action::redraw;
     }
-#endif
-#if defined(XYF_SETTING_OPTIONS)
-    case Screen::changes: // #293: - / + a row, PLAY undoes it (the caller; its line)
-        if (minus || plus) {
-            s.changes_selected = step(s.changes_selected, s.changes_shown, plus);
-            s.changes_note = 0;
-            return Action::redraw;
-        }
-        if (!play || s.changes_selected >= s.changes_shown) return Action::none;
-        s.entry = s.changes_selected;
-        return Action::undo_change;
-    case Screen::content:
-    case Screen::pack: // (content_key above)
-    case Screen::info: // the offline modes' About
-    case Screen::settings:
-    case Screen::section:
-    case Screen::setting: break; // (settings_key above)
-#else
-    case Screen::content:
-    case Screen::pack:
-    case Screen::changes:
-    case Screen::section:
-    case Screen::setting: break; // never opened here
-#endif
-#if !defined(XYF_SETTING_OPTIONS)
     case Screen::home_empty:
         if (!play) return Action::none; // 188: one row, About (MTP is always on)
         s.info_return = Screen::home_empty;
         s.screen = Screen::info;
         return Action::redraw;
-#endif
+    default: break; // the redesigned pages: never opened here
     }
+#endif
     return Action::none;
 }
 #if defined(XYF_SETTING_OPTIONS)
@@ -432,7 +516,7 @@ namespace {
 const uint32_t hold_step_ms = hold_ms / hold_steps;
 }
 Action hold_step(State& s, uint32_t now_ms) {
-    if (!s.pack_hold) return Action::none;
+    if (!s.hold) return Action::none;
     if (!s.hold_timed) { // the band is on screen from this pass
         s.hold_timed = true;
         s.hold_since = now_ms;
@@ -440,9 +524,14 @@ Action hold_step(State& s, uint32_t now_ms) {
     }
     const uint32_t held = now_ms - s.hold_since;
     if (held >= hold_ms) {
-        if (!s.pack_ready) return Action::none; // the list read again (a rescan): its delete once it is
-        s.pack_hold = false;
-        if (pack_deletable(s) && !s.pack_op) s.pack_op = pack_op_delete;
+        const bool changes = s.screen == Screen::changes;
+        if (changes ? !s.change_titles : !s.pack_ready) return Action::none; // a rescan: once the list is back
+        s.hold = false;
+        if (changes && s.changes_selected < s.changes_shown) {
+            s.entry = s.changes_selected;
+            return Action::undo_change;
+        }
+        if (!changes && pack_deletable(s) && !s.pack_op) s.pack_op = pack_op_delete;
         return Action::redraw;
     }
     uint32_t fill = 0;
@@ -452,7 +541,8 @@ Action hold_step(State& s, uint32_t now_ms) {
     return Action::redraw;
 }
 uint32_t hold_due(const State& s) {
-    if (!s.pack_hold || !s.hold_timed || !s.pack_ready) return 0; // (not ready: the list's read is the next event)
+    if (!s.hold || !s.hold_timed || (s.screen == Screen::changes ? !s.change_titles : !s.pack_ready))
+        return 0; // (a rescan: the list's read is the next event)
     return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
 }
 #endif

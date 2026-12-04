@@ -334,16 +334,28 @@ class PacksAtBoot(I.PackImport):
                 self.assertLess(time.monotonic(), deadline, self.saved())
                 self.sim.advance(100)
 
-        # #293: the Changes row (after Content) counts the pack turned on; PLAY on its row undoes it
+        def hold_m4():
+            """#187: m4 held until its band is full (the delete or the undo), then let go."""
+            done = sum('] menu: hold ' in line and ', done at ' in line for line in log())
+            key(M4, 1)
+            deadline = time.monotonic() + bounds.WAIT_S
+            while sum('] menu: hold ' in line and ', done at ' in line for line in log()) == done:
+                self.assertLess(time.monotonic(), deadline, 'the hold')
+                self.sim.advance(100)
+            key(M4, 0)
+
+        # #293: the Changes row (after Content) counts the pack turned on; holding m4 on its row undoes it
         press(M1)
         changes('Changes: 1: Fixture Pack=on')
-        for k in row(3) + [PLAY]:  # Changes, its first row undone
+        for k in row(3):  # Changes
             press(k)
+        hold_m4()  # its first row undone
         changes('No changes:')
         saved(('', None))
-        # B7: too little disk to unpack it: PLAY on the first row says why, nothing starts
+        self.assertIn('] menu: undo change 0: Fixture Pack stays off.', '\n'.join(log()))
+        # B7: too little disk to unpack it: m4 says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        for k in [STOP] + row(1) + [CLICK2]:  # Content (read again), on again
+        for k in [M1] + row(1) + [CLICK2]:  # home, Content (read again), on again
             press(k)
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
@@ -366,12 +378,7 @@ class PacksAtBoot(I.PackImport):
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
-        key(M4, 1)  # held: the band fills, then the delete
-        deadline = time.monotonic() + bounds.WAIT_S
-        while not any('] menu: hold ' in line and ', done at ' in line for line in log()):
-            self.assertLess(time.monotonic(), deadline, 'the hold')
-            self.sim.advance(100)
-        key(M4, 0)
+        hold_m4()  # the band fills, then the delete
         page(
             [
                 'pack result: Deleted at the next boot.',
@@ -385,8 +392,9 @@ class PacksAtBoot(I.PackImport):
         # #293: the delete's row; its undo keeps the pack (off, as it is now)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
-        for k in row(3) + [PLAY]:  # Changes, its first row undone
+        for k in row(3):  # Changes
             press(k)
+        hold_m4()  # its first row undone
         changes('No changes:')
         saved(('', None))
 

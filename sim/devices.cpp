@@ -374,40 +374,8 @@ void where_leave(uint32_t before) {
     sim_where_shown = 0;
 }
 void refresh_catalog() { // as key_ui (the page stays, and its row)
-    const uint32_t row = sim_app.main_selected; // #197: as key_ui, never the home row
     xyf_sim::log("menu: the library read again");
-#if defined(XYF_SETTINGS)
-    const xyf::menu::State kept = sim_app; // as key_ui (the Settings page, its list stay)
-    const bool keep = xyf::menu::in_settings(kept.screen) || kept.screen == xyf::menu::Screen::content ||
-                      kept.screen == xyf::menu::Screen::pack;
-#endif
-    const uint32_t storage = sim_app.storage; // 193: as key_ui.cpp
-    xyf::menu::start(sim_app, xyf_boot::catalog(), true);
-    sim_app.storage = storage;
-#if defined(XYF_SETTINGS)
-    if (keep) {
-        sim_app.screen = kept.screen;
-        sim_app.main_selected = kept.main_selected;
-        sim_app.entry = kept.entry;
-        sim_app.settings_note = kept.settings_note;
-        sim_app.settings_section = kept.settings_section;
-        sim_app.setting_back = kept.setting_back;
-        sim_app.setup = kept.setup;
-        xyf_sim::log("menu: rescan kept the settings page");
-        if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack) {
-            usb_service::packs_reopen(sim_app, kept.pack_selected, kept.pack_result);
-            sim_app.pack_hold = kept.pack_hold; // as key_ui: a held m4 stays
-            sim_app.hold_timed = kept.hold_timed;
-            sim_app.hold_since = kept.hold_since;
-            sim_app.hold_fill = kept.hold_fill;
-        }
-    }
-#endif
-#if defined(XYF_SETTINGS)
-    for (uint32_t i = 0; i != xyf::settings::sections; ++i) sim_app.settings_rows[i] = kept.settings_rows[i];
-    for (uint32_t i = 0; i != xyf::settings::rows; ++i) sim_app.setting_value[i] = kept.setting_value[i];
-#endif
-    sim_app.main_selected = row;
+    xyf::menu::rescan(sim_app, xyf_boot::catalog());
 }
 }}
 extern "C" void xy_forever_key_ui() {
@@ -481,9 +449,14 @@ extern "C" void xy_forever_key_ui() {
         }
         xyf_sim::shared->package_gc = usb_service::idle_gc_state();
 #if defined(XYF_SETTING_OPTIONS)
-        if (xyf::menu::hold_step(sim_app, device_ms()) != xyf::menu::Action::none) // as key_ui.cpp (#187)
+        const xyf::menu::Action held = xyf::menu::hold_step(sim_app, device_ms());
+        if (held != xyf::menu::Action::none) { // as key_ui.cpp (#187)
             xyf_sim::log("menu: hold %u of %u%s at %u ms", sim_app.hold_fill, xyf::menu::hold_steps,
-                         sim_app.pack_hold ? "" : ", done", device_ms());
+                         sim_app.hold ? "" : ", done", device_ms());
+#if defined(XYF_MODS_PAGE)
+            if (held == xyf::menu::Action::undo_change) undo_change(); // Changes: the row's undo
+#endif
+        }
 #endif
         if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp
@@ -535,7 +508,8 @@ extern "C" void xy_forever_key_ui() {
         { // #293: home's row and the list, on a change ("menu: changes Changes: 2: alpha=on; Mod memory=4 MiB")
             static char sim_changes[512] = "-";
             char now[512];
-            int at = snprintf(now, sizeof(now), "%s:", sim_app.changes_count ? sim_app.changes_text : "No changes");
+            int at = sim_app.changes_count ? snprintf(now, sizeof(now), "Changes: %u:", sim_app.changes_count) :
+                                             snprintf(now, sizeof(now), "No changes:");
             for (uint32_t i = 0; i != sim_app.changes_shown && at > 0 && at < int(sizeof(now)); ++i)
                 at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "", sim_app.change_titles[i],
                                sim_app.change_values[i]);

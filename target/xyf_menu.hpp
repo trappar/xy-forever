@@ -41,8 +41,21 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 #define XYF_SETTING_OPTIONS 1
 #endif
 // content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page. changes (#293): what the
-// next boot changes (xyf_changes.hpp), a row each. info: the offline modes' About page.
-enum class Screen : uint32_t { main, info, home_empty, settings, setting, content, pack, changes, section };
+// next boot changes (xyf_changes.hpp), a row each. firmware (#187): the bases (base switching: #188); base: a base's
+// own page. info: the offline modes' About page.
+enum class Screen : uint32_t {
+    main,
+    info,
+    home_empty,
+    settings,
+    setting,
+    content,
+    pack,
+    changes,
+    section,
+    firmware,
+    base
+};
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
@@ -55,7 +68,8 @@ enum class Action : uint32_t {
     setup_done, // #289: m4 on the first start's question (Menu at power-on's page): the answer is the value set
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
-    undo_change // #293: PLAY on a Changes row (entry): the caller puts that input back as applied (changes_note)
+    undo_change // #293, #187: m4 held on a Changes row (entry; a row that can't be undone here: m4's press): the
+                // caller puts that input back as applied, or says why not (changes_note)
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
 // row (Settings' About). #197: no Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command).
@@ -110,12 +124,13 @@ struct State {
     const char* refusal_build;
     const char* refusal_disk;
     // #293 (B6): the changes list (the caller's, every pass): changes_count rows in all (home's Changes row),
-    // changes_shown of them listed (change_titles, change_values); the Changes screen's row and its line (an undo's).
+    // changes_shown of them listed (change_titles, change_values; change_keeps: what stays when the row is undone,
+    // after its title (" stays off."), 0: not undone here); the Changes screen's row and its line (an undo's).
     uint32_t changes_count, changes_shown, changes_selected;
     const char* const* change_titles;
     const char* const* change_values;
+    const char* const* change_keeps;
     const char* changes_note;
-    char changes_text[20]; // the home row while changes_count is not 0 ("Changes: 3"; the caller's)
     // Set by the caller every pass: the safe-mode row's text, 0 while no setup with mods is saved (the row reads
     // "Boot without mods", dimmed, and PLAY says why); safe_restore: it is "Restore Open-XY". PLAY acts at once
     // (no confirmation). undo_offer: the status line offers to undo a content change whose source is missing
@@ -144,8 +159,8 @@ struct State {
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
     // (the selected pack's size, runs on, version, by) and pack_frees (the space its delete frees; 0: unknown). The keys
     // set pack_selected, pack_fact (the pack's page's row), pack_reload (the page opened: read it again), pack_op (what
-    // to save: PackOp; the caller does it and clears it, its line in pack_result) and the hold band (pack_hold: m4 held
-    // on the list, hold_step fills it).
+    // to save: PackOp; the caller does it and clears it, its line in pack_result) and the hold band (hold: m4 held on
+    // the Content or the Changes list, hold_step fills it).
     const char* const* pack_names;
     const uint8_t* pack_flags;
     const char* const* pack_facts;
@@ -155,7 +170,7 @@ struct State {
     const char* pack_frees;
     uint32_t pack_count, pack_selected, pack_fact, pack_op;
     uint32_t hold_since, hold_fill;
-    bool pack_ready, pack_reload, disk_short, pack_hold, hold_timed;
+    bool pack_ready, pack_reload, disk_short, hold, hold_timed;
 #endif
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
     uint32_t storage;
@@ -169,6 +184,12 @@ struct State {
     const catalog::Item* firmware;
     uint32_t mods_on, home_marks;
     bool mods_known;
+    // #187: the Firmware page (Screen::firmware: base . running / boots next) and a base's own page (Screen::base: its
+    // facts). running: the base the last boot applied (the caller's; 0: firmware). base_off: the add-ons on that the
+    // next base turns off (the caller's; 0 until bases can be picked, #188). The keys set base_selected (of bases())
+    // and base_fact.
+    const catalog::Item* running;
+    uint32_t base_off, base_selected, base_fact;
 #endif
 };
 // Holding + or - moves through lists.
@@ -180,14 +201,17 @@ enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes
 // pack_op: knob 2 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), a hold's delete.
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete };
 static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; xyf_pack_plan.hpp's
-// #187: holding m4 deletes (the guide's hold band): hold_ms in all, its fill in hold_steps.
+// #187: holding m4 deletes or undoes (the guide's hold band): hold_ms in all, its fill in hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;
+// #187: a base's facts (boots next, version, status) and the most bases listed (a page of rows).
+static const uint32_t base_facts = 3, max_bases = 8;
 inline bool pack_deletable(const State& s) {
     return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
 }
-// A pass while m4 is held on the Content list (pack_hold): the band's fill (hold_fill of hold_steps, from the pass
-// after the press), at hold_ms the selected pack's delete (pack_op_delete, the band gone). redraw when either changed.
-// A rescan keeps the hold (its caller); the delete then waits for the list to be read again.
+// A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
+// (the band gone) on Content the selected pack's delete (pack_op_delete; redraw), on Changes the selected row's undo
+// (undo_change). redraw when the fill changed. A rescan keeps the hold; a delete then waits for the list to be read
+// again.
 // hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
 Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);
@@ -198,6 +222,11 @@ bool needs_storage(const State& state, uint32_t item);
 // Start screen: the main menu, or the "no firmware" home when no catalog
 // entry is usable and there is nothing built in to continue to.
 void start(State& state, const catalog::Catalog* catalog, bool has_builtin);
+// A rescan (the library read again: a USB job's end, a pack save's own write): start() afresh (with the built-in copy),
+// keeping home's row, the storage view and the settings' rows and values (the next pass sets them again). The Settings
+// pages and Content (or a pack's page) stay on screen with their selection and line; Content is read again, with a held
+// m4 and a flip or delete not saved yet (pack_op: saved once the list is read again).
+void rescan(State& state, const catalog::Catalog* catalog);
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
 // Label of a main-menu row ("mods"; the offline modes' first row: boot_label).
@@ -210,6 +239,9 @@ const char* boot_label(const State& state);
 // settings), and the index of the selected one among them (a row that went: the next one).
 uint32_t home_rows(const State& state, uint32_t* rows);
 uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
+// The Firmware page's rows: the catalog's official firmwares (the bases), their catalog indices into rows (at most
+// max_bases), how many.
+uint32_t bases(const State& state, uint32_t* rows);
 #endif
 // The main menu's line: a refused key's (State::note), else why the saved setup cannot boot (continue_note, the disk
 // refusal; the offline modes: while the first row is selected), else 0.

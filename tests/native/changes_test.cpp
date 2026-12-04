@@ -33,8 +33,15 @@ TEST_CASE("changes: every kind's row and value, in the list's order") {
     xch::add(l, xch::k_memory, true, 0, "");
     xch::add(l, xch::k_safe, false, 0, "");
     xch::add(l, xch::k_setup, true, 0, "");
-    CHECK(text(l) == "Firmware=OP-XY 1.2.5; Snaps=delete; alpha=on; beta=off; DC=on; Mod memory=4 MiB; Safe mode=off; "
-                     "Saved setup=apply");
+    CHECK(text(l) == "firmware=OP-XY 1.2.5; Snaps=delete; alpha=on; beta=off; DC=on; mod memory=4 MiB; safe mode=off; "
+                     "saved setup=apply");
+    // #187: what stays when a row is undone (holding m4 on Changes); the base and the saved setup: not on the device
+    static const char* const keeps[] = {
+        0, " is kept.", " stays off.", " stays on.", " stays off.", " stays 2 MiB.", " stays on.", 0};
+    for (uint32_t i = 0; i != l.count; ++i) {
+        const char* k = xch::keep(l.rows[i]);
+        CHECK(((!k && !keeps[i]) || (k && keeps[i] && std::string(k) == keeps[i])));
+    }
     CHECK(xch::total(l) == 8);
     CHECK(xch::find(l, xch::k_mod, 8)->on == 0);
     CHECK(!xch::find(l, xch::k_mod, 9));

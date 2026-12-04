@@ -104,7 +104,8 @@ int column_width(const Frame& f, uint32_t c, uint32_t rows) {
     int m = 0;
     for (uint32_t i = 0; i != list.count && i != col.count; ++i) {
         const Cell& cell = col.cells[i];
-        const int w = col.list ? font::width(cell.text, font::body) + 12 + (cell.flags & cell_dot ? 12 : 0) :
+        // a list keeps room for the orange dot on every row: the columns stay put when one comes or goes
+        const int w = col.list                ? font::width(cell.text, font::body) + 24 :
                       cell.flags & cell_count ? 30 :
                                                 font::width(cell.text, font::body) + 14;
         if (w > m) m = w;

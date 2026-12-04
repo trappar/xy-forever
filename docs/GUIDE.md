@@ -37,22 +37,18 @@ What it keeps intact:
 
 ## Keys and knobs
 
-Home, Content, Mods and Settings work like the OP-XY's own screens (#187); the other pages follow in turn.
+Every page works like the OP-XY's own screens (#187).
 
 | Control | Home | The other pages |
 |---|---|---|
-| Knob 1 turn | Moves through the rows. | Any knob: − / + (clockwise moves down). |
-| Knob 1 push | Opens the row. | As PLAY. |
-| Other knob pushes | Nothing. | As PLAY. |
+| Knob turn | Knob 1 moves through the rows. | Knob n turns column n: a list moves, a value changes. |
+| Knob push | Knob 1 opens the row. | On a list: goes in. On a value: the next value. |
 | m1 (first button under the screen) | Nothing. | Back. |
-| m4 (last button) | Boots. | Content: hold it to delete a pack. |
+| m4 (last button) | Boots. | Hold it on Content to delete a pack, on Changes to undo a change. |
 | SHIFT + m4 | The safe boot, or restore mods. | |
-| − / + | Nothing. | Move; hold to repeat. |
-| PLAY, STOP | Nothing. | Select, back. |
+| − / +, PLAY, STOP | Nothing. | Nothing. |
 
-On Content, Mods and Settings, knob n turns column n: on a list it moves, its push goes in; on a value it changes it (a
-push: the next). m1 goes back. These pages label m1–m4 (with SHIFT held, its actions); others list keys on the
-bottom line.
+The pages label m1–m4 (with SHIFT held, its actions).
 
 ## The home menu
 
@@ -60,7 +56,11 @@ A row per part of the setup, with its value: firmware (the next boot's), content
 mode"), changes (only while there are any, an orange count) and settings. An orange dot after a row's name means the next boot changes
 something there. Nothing asks for confirmation: a change takes effect as soon as it can.
 
-The firmware row has no page yet (base switching, #188).
+### Firmware
+
+The base firmwares in the library, in two columns: firmware and "running" or "boots next". Knob 1's push opens a
+firmware's page: boots next, version and status. There is one base today, the official OS. Picking another comes with
+base switching (#188); the bottom line then says how many add-ons the switch turns off.
 
 ### Booting (m4)
 
@@ -143,10 +143,10 @@ Knob 1's push on the changes row opens the list: one row per change, its new val
 The list compares what is saved with what the last boot applied. If a boot stopped part
 way (STOP, or a power cut), the list shows only what is still left to do.
 
-PLAY on a row undoes that one change: the input goes back to what is applied and is saved
-at once, and the bottom line says so ("Acid Rain stays off."). A firmware change is undone
-from a computer. In safe mode, mod changes wait for Restore Open-XY (the bottom line says
-so). STOP goes back. Settings' mod memory carries the orange dot while it has a change.
+Holding m4 on a row undoes that one change, with the same band as a delete. The input goes back
+to what is applied and is saved at once, and the bottom line says so ("Acid Rain stays off.").
+A firmware change is undone from a computer. In safe mode, mod changes wait for restore mods.
+Settings' mod memory carries the orange dot while it has a change.
 
 ### Converging before boot
 

@@ -18,6 +18,7 @@ char undo_line[64] XYF_DATA = {};
 uint32_t ch_due XYF_DATA = 1, ch_units XYF_DATA = 0; // the list: compute it now; when it was
 const char* change_titles[xch::max_rows] XYF_DATA = {}; // the menu's rows (menu_state)
 const char* change_values[xch::max_rows] XYF_DATA = {};
+const char* change_keeps[xch::max_rows] XYF_DATA = {};
 void applied_take(const char* text, uint32_t n, uint32_t state) {
     if (text != applied_text)
         for (uint32_t i = 0; i != n; ++i) applied_text[i] = text[i];
@@ -169,10 +170,12 @@ void changes_marks() {
         k.flags = uint8_t((k.flags & ~m::flag_changes) | (marked ? m::flag_changes : 0));
     }
 }
-const char* undo_say(const char* a, const char* b) {
+// An undo's line: the row's title and what stays, as a sentence ("Mod memory stays 2 MiB.").
+const char* undo_say(const xch::Row& r) {
     xg::Out o = {undo_line, undo_line + sizeof(undo_line) - 1, true};
-    xg::put(o, a);
-    xg::put(o, b);
+    xg::put(o, xch::title(r));
+    xg::put(o, xch::keep(r));
     *o.at = 0;
+    if (undo_line[0] >= 'a' && undo_line[0] <= 'z') undo_line[0] = char(undo_line[0] - 32);
     return undo_line;
 }

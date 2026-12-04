@@ -5,8 +5,8 @@
 #include "ui_pages.hpp"
 // The redesigned menu's frame (#187): the OP-XY's own look. A header (home: the logo; a page: its title), a divider,
 // a right-aligned detail (a budget, or why the menu cannot boot), the page as columns of rows (each as wide as its
-// longest entry; knob n moves column n and its selection takes that knob's shade), one line at the bottom, and the
-// m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/font_tables.py.
+// longest entry, a list with room for its dots; knob n moves column n and its selection takes that knob's shade), one
+// line at the bottom, and the m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/font_tables.py.
 // Same rules as ui_gfx: full repaint, integers only, no stock calls, no divide or memset.
 namespace xyf { namespace ui {
 namespace font {
@@ -31,9 +31,9 @@ enum CellFlag : uint32_t {
     cell_turnable = 8, // a value its column's knob turns: lit on the selected row
     cell_count = 16    // a value: the orange count pill of `count`, not text
 };
-struct Cell {
+struct Cell { // 8 bytes: a page's cells live on the stack while it draws
     const char* text;
-    uint32_t flags, count;
+    uint16_t flags, count;
 };
 // A column: a list (its rows; knob n moves the selection) or the values of the list before it (selected: that
 // list's row). Column i belongs to knob i + 1.
