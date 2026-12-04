@@ -187,6 +187,7 @@ inline bool pack_deletable(const State& s) {
 }
 // A pass while m4 is held on the Content list (pack_hold): the band's fill (hold_fill of hold_steps, from the pass
 // after the press), at hold_ms the selected pack's delete (pack_op_delete, the band gone). redraw when either changed.
+// A rescan keeps the hold (its caller); the delete then waits for the list to be read again.
 // hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
 Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);

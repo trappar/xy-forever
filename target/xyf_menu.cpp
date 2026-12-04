@@ -440,6 +440,7 @@ Action hold_step(State& s, uint32_t now_ms) {
     }
     const uint32_t held = now_ms - s.hold_since;
     if (held >= hold_ms) {
+        if (!s.pack_ready) return Action::none; // the list read again (a rescan): its delete once it is
         s.pack_hold = false;
         if (pack_deletable(s) && !s.pack_op) s.pack_op = pack_op_delete;
         return Action::redraw;
@@ -451,7 +452,7 @@ Action hold_step(State& s, uint32_t now_ms) {
     return Action::redraw;
 }
 uint32_t hold_due(const State& s) {
-    if (!s.pack_hold || !s.hold_timed) return 0;
+    if (!s.pack_hold || !s.hold_timed || !s.pack_ready) return 0; // (not ready: the list's read is the next event)
     return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
 }
 #endif

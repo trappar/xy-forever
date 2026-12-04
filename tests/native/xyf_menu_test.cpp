@@ -270,7 +270,10 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     REQUIRE(menu::hold_step(s, 3000) == Action::none);
     menu::key(s, m4, true);
     menu::hold_step(s, 4000);
-    REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::redraw && !s.pack_hold &&
+    s.pack_ready = false; // a rescan (its caller keeps the hold): the delete waits for the list
+    REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::none && s.pack_hold && !menu::hold_due(s)));
+    s.pack_ready = true;
+    REQUIRE((menu::hold_step(s, 4100 + menu::hold_ms) == Action::redraw && !s.pack_hold &&
              s.pack_op == menu::pack_op_delete));
     menu::key(s, m4, false);
     s.pack_op = menu::pack_op_none;

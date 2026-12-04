@@ -394,8 +394,13 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
         sim_app.setting_back = kept.setting_back;
         sim_app.setup = kept.setup;
         xyf_sim::log("menu: rescan kept the settings page");
-        if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack)
+        if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack) {
             usb_service::packs_reopen(sim_app, kept.pack_selected, kept.pack_result);
+            sim_app.pack_hold = kept.pack_hold; // as key_ui: a held m4 stays
+            sim_app.hold_timed = kept.hold_timed;
+            sim_app.hold_since = kept.hold_since;
+            sim_app.hold_fill = kept.hold_fill;
+        }
     }
 #endif
 #if defined(XYF_SETTINGS)

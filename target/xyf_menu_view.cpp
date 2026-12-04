@@ -296,7 +296,7 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.lit = s.shift_held ? 15u : 0u;
     f.chrome = chrome;
     ui::draw_frame(fb, f);
-    if (!s.pack_hold || !list) return;
+    if (!s.pack_hold || !list || s.pack_selected >= s.pack_count) return; // (a rescan: no rows yet)
     char title[48], sub[64];
     char* at = put(title, title + sizeof(title) - 2, "DELETE ");
     for (const char* n = s.pack_names[s.pack_selected]; *n && at < title + sizeof(title) - 2; ++n)
