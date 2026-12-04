@@ -10,9 +10,9 @@ from unittest.mock import patch
 import pytest
 from conftest import verified_build
 from test_sim_adopt import AdoptBase
-from test_sim_content_set import ENV, official_env, open_xy
+from test_sim_content_set import ENV, official_env
 from test_sim_mod_job import UNAVAILABLE
-from test_sim_open_xy_cleanup import CATALOG, KEPT, OFFICIAL, seeder
+from test_sim_open_xy_cleanup import KEPT, OFFICIAL, SOURCE_BUILT, SOURCE_EXTRAS, STOCK, STOCK_LISTS, seeder
 from test_sim_stock_writer import represented
 from test_xyf_stage2_service import stage2_file
 
@@ -24,8 +24,9 @@ from xy_forever import usb_proto_ids as ids
 class DeviceUninstall(AdoptBase):
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.dict(os.environ, {ENV: official_env(OFFICIAL)}))
-        self.start(seed=seeder({}))
+        official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
+        self.enterContext(patch.dict(os.environ, {ENV: official}))
+        self.start(seed=seeder({}, STOCK))
         self.wait(lambda: self.lines('menu: line: '), 'first start')
         self.quiet()
 
@@ -41,10 +42,13 @@ class DeviceUninstall(AdoptBase):
 
     @pytest.mark.sim
     def test_web_trigger_keeps_running_after_disconnect(self):
-        """Kept: disconnect after acceptance, restore the root image and finish boot cleanup without the browser."""
+        """Kept: disconnect after acceptance, restore the root image and finish boot cleanup without the browser, after
+        Open-XY built from source left its files and catalog entries."""
         (self.root / 'os.ldr').write_bytes(b'earlier installer')
-        (self.root / 'content/display/extra.svg').write_text('Open-XY')
-        (self.root / 'content/op1_factory.json').write_bytes(open_xy())
+        for path, data in SOURCE_EXTRAS.items():
+            (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / 'content' / path).write_bytes(data)
+        (self.root / 'content/op1_factory.json').write_bytes(SOURCE_BUILT)
         (self.root / 'bootloader.dev').touch()
         folder = self.root / 'xy-forever/saved'
         folder.mkdir()
@@ -57,8 +61,8 @@ class DeviceUninstall(AdoptBase):
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'autonomous stock restore')
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
         self.assertTrue((self.root / 'bootloader.dev').exists())
-        self.assertFalse((self.root / 'content/display/extra.svg').exists())
-        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), CATALOG)
+        self.assertFalse(any((self.root / 'content' / path).exists() for path in SOURCE_EXTRAS))
+        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), STOCK)
         for path, expected in KEPT.items():
             self.assertEqual((self.root / 'content' / path).read_bytes(), expected)
         raw = (self.dir / 'bootpart.bin').read_bytes()
