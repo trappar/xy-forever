@@ -31,7 +31,7 @@ const ENTRY = 'xy-forever/firmware/opxy-121';
 // The install page's timers (src/install/checklist.ts): its look every LOOK_MS after the copy, its poll of the setup.
 const LOOK_MS = 3000,
   POLL_MS = 700;
-const PLAY = 51; // the key code the PSoC sends (sim control realkey)
+const M4 = 9; // the key code the PSoC sends for m4 (sim control realkey): #187, it answers the setup's question
 const QUESTION = 'setup: asks: '; // the menu log's line when the setup asks what power-on does
 
 const nav = (page: Page, name: string): Locator =>
@@ -95,10 +95,10 @@ function asked(sim: SimInfo): number {
   const log = join(sim.root, '..', 'sim.log'); // its output (simulators.ts startAll)
   return existsSync(log) ? readFileSync(log, 'utf8').split(QUESTION).length - 1 : 0;
 }
-/** The setup's question (after seen ones) answered as the owner does: PLAY on the OP-XY; written once its record ends. */
+/** The setup's question (after seen ones) answered as the owner does: m4 on the OP-XY; written once its record ends. */
 async function answer(sim: SimInfo, seen = 0): Promise<void> {
   await until('the setup asks what power-on does', () => asked(sim) > seen);
-  for (const pressed of [1, 0]) expect((await control(sim.control, `realkey ${PLAY} ${pressed}`))['ok']).toBe(true);
+  for (const pressed of [1, 0]) expect((await control(sim.control, `realkey ${M4} ${pressed}`))['ok']).toBe(true);
   const record = join(sim.root, 'xy-forever/onboarding.txt');
   await until('the answer saved', () => existsSync(record) && readFileSync(record, 'utf8') === 'state=done\n');
 }
@@ -357,7 +357,8 @@ async function installedWithMods(build: string, interrupted: boolean) {
               wire.TYPE['file.rmdir'],
             ]).not.toContain(frame.type);
           }
-          if (frame.type === wire.TYPE['job.status']) await jobToEnd(sim, frame, device);
+          // the uninstall's job run to its end (not the setup's after the reinstall: it waits for its answer)
+          if (starts && frame.type === wire.TYPE['job.status']) await jobToEnd(sim, frame, device);
         }
         return true;
       },
@@ -436,16 +437,17 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     expect(await reads(page)).toEqual(['os.ldr']);
     expect(await step(page, 2).textContent()).toContain('This page connects by itself'); // this browser connected before
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
-    await control(sim.control, 'power play');
-    // The simulator always starts XY Forever, so its first-start job runs before the writer harness.
-    await until('adoption before the recovery-menu writer harness', () => existsSync(file('xy-forever/state-a.txt')));
-    await simulatedTrack5(sim, candidate);
+    // The simulator always starts XY Forever: its first start (the setup, answered here) runs before the writer
+    // harness, so the page finds it set up after the power cycle.
     const seen = asked(sim);
+    await control(sim.control, 'power play');
+    await answer(sim, seen);
+    await simulatedTrack5(sim, candidate);
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await untilPage(page, 'the setup on the page', async () => (await question(page).count()) > 0, LOOK_MS);
-    await answeredThenHandedOff(page, sim, seen);
+    await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/mods/', LOOK_MS);
+    await handedOff(page);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(relay.tapErrors).toEqual([]);
@@ -475,7 +477,7 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
   }
 });
 
-test('Mac: sent, then (never granted here) Connect to your OP–XY; the page follows the setup step by step and hands over once PLAY answers it', async () => {
+test('Mac: sent, then (never granted here) Connect to your OP–XY; the page follows the setup step by step and hands over once m4 answers it', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch the setup's steps
