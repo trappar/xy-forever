@@ -255,7 +255,7 @@ class PackImport(unittest.TestCase):
         each), and nothing else: each member goes straight into its sealed blob file (no copy on A, no read-back). The
         old seal path took about 1,150 requests per MiB, 4 KiB reads about 580; this bound fails both. Operation 6
         returns the import's timing and counts."""
-        mib = 4
+        mib = 1  # the counts below are per 4 and 8 KiB: one MiB shows them as well as four
         noise = random.Random(5).randbytes(mib << 19)  # random bytes: stored as they are, so reads match writes
         data = signed(
             container(
@@ -274,9 +274,9 @@ class PackImport(unittest.TestCase):
         self.assertEqual(self.start('big.tfw')[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_OK)
         requests = self.sim.status()['to_a'] - before
-        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps; 4 KiB reads
-        # took about 580 per MiB
-        self.assertLessEqual(requests, 480 * mib, requests)
+        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps (about 210);
+        # 4 KiB reads add 128 a MiB (about 720 here), a read-back 256, the seal path's copy more
+        self.assertLessEqual(requests, 384 * mib + 256, requests)
         self.assertEqual((self.retained / 'samples/b.wav').read_bytes(), noise[::-1])
         spent, counts = packs.import_timing(self.dev)  # #279: operation 6, the import's timing
         self.assertEqual(list(spent), list(packs.TIMING_BUCKETS))

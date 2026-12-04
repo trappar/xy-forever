@@ -154,6 +154,7 @@ extern "C" void xy_forever_no_image();
 namespace xyf_sim {
 void cold_state(int role, bool power_on, bool play); // sim/devices.cpp
 void load_stock(); // sim/devices.cpp
+void read_stock(); // sim/devices.cpp
 void processor(int which, int fd, int sdram_fd, bool power_on) {
     role = which;
     link_fd = fd;
@@ -625,6 +626,7 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+    read_stock();
     power_cycle(play, "start");
     int code = 0;
     if (deadline_us) {
