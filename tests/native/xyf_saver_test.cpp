@@ -66,8 +66,8 @@ TEST_CASE("saver: a screen that stays or any work holds it off and ends it; off 
     CHECK(saver::holds(m, false));
     m.storage = menu::storage_ready;
     m.screen = menu::Screen::content;
-    m.pack_confirm = true;
-    CHECK(saver::holds(m, false)); // a content pack's confirm dialog
+    m.pack_hold = true;
+    CHECK(saver::holds(m, false)); // m4 held on Content (#187)
 }
 
 TEST_CASE("saver: the mark bounces inside the screen, changing colour at each bounce") {

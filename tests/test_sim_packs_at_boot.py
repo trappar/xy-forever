@@ -20,7 +20,7 @@ from xy_forever.usb_proto import ids
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
-PLAY, PLUS, SHIFT, TRACK4, STOP = (xyf_host.KEYS[k] for k in ('play', 'plus', 'shift', 'track4', 'stop'))
+PLAY, SHIFT, STOP, M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('play', 'shift', 'stop', 'm1', 'm4', 'click2'))
 KNOB1 = 10  # its push (xyf_menu key_knob1)
 KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187: knob 1 one row (injected only)
 
@@ -219,10 +219,11 @@ class PacksAtBoot(I.PackImport):
     def test_the_content_page_reads_toggles_and_deletes(self):
         """The Content page (#292), beside Mods: a .tfw shows its pack's name, size, version and author a moment after
         the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
-        boot in the title bar; PLAY saves it on (the figure counts its import, less the .tfw the import deletes),
-        knob 1 opens its page, SHIFT+M4 then Delete saves the mark (#290) and hides it. A rescan (the save's write
-        ends in one) keeps the page and its result. #293: home's Changes row lists the pack turned on, then its delete,
-        PLAY there undoes each; with too little disk to unpack it, PLAY on the first row is refused, nothing started."""
+        boot in the header; knob 2's push saves it on (the figure counts its import, less the .tfw the import
+        deletes), knob 1's push opens its page, holding m4 (#187: the hold band) saves the mark (#290) and hides it. A
+        rescan (the save's write ends in one) keeps the page and its result. #293: home's Changes row lists the pack
+        turned on, then its delete, PLAY there undoes each; with too little disk to unpack it, m4 on home is refused,
+        nothing started."""
         rows = [
             (I.PREFIX + 'partial_upgrade', b''),
             (I.PREFIX + 'dlc/fixture/manifest.json', MANIFEST),
@@ -270,16 +271,16 @@ class PacksAtBoot(I.PackImport):
         page(
             [
                 'pack row: Fixture Pack | 2 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
-                'pack page: 1 rows, %s free after boot, the list' % size(free),
+                'pack page: 1 rows, %s free, the list' % size(free),
             ]
         )
         self.assertIn('content: read | test.tfw', '\n'.join(menu_log.live(self.dev)[3]))
-        press(PLAY)  # on: saved by its .tfw name, imported at the next boot
+        press(CLICK2)  # on: saved by its .tfw name, imported at the next boot
         on_after = free - kib(unpacked) + kib(len(data))
         page(
             [
                 'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
-                'pack page: 1 rows, %s free after boot, the list' % size(on_after),
+                'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
         hang_deadline = time.monotonic() + bounds.WAIT_S
@@ -290,10 +291,10 @@ class PacksAtBoot(I.PackImport):
         page(
             [
                 'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
-                "pack page: 1 rows, %s free after boot, a pack's page" % size(on_after),
+                "pack page: 1 rows, %s free, a pack's page" % size(on_after),
             ]
         )
-        press(STOP)
+        press(M1)
 
         def changes(want):
             """#293: home's Changes row and the list, as last logged, once they are want."""
@@ -312,7 +313,7 @@ class PacksAtBoot(I.PackImport):
                 self.sim.advance(100)
 
         # #293: the Changes row (after Content) counts the pack turned on; PLAY on its row undoes it
-        press(STOP)
+        press(M1)
         changes('Changes: 1: Fixture Pack=on')
         for k in row(3) + [PLAY]:  # Changes, its first row undone
             press(k)
@@ -320,12 +321,12 @@ class PacksAtBoot(I.PackImport):
         saved(('', None))
         # B7: too little disk to unpack it: PLAY on the first row says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        for k in [STOP] + row(1) + [PLAY]:  # Content (read again), on again
+        for k in [STOP] + row(1) + [CLICK2]:  # Content (read again), on again
             press(k)
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
         started = sum('] progress: ' in line for line in log())
-        for k in (STOP, TRACK4):  # m4: boot
+        for k in (M1, M4):  # m4: boot
             press(k)
         short = size(kib(unpacked) - 2)
         deadline = time.monotonic() + bounds.WAIT_S
@@ -340,16 +341,19 @@ class PacksAtBoot(I.PackImport):
         page(
             [
                 'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
-                'pack page: 1 rows, %s free after boot, the list' % size(on_after),
+                'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
-        press(TRACK4, shift=True)
-        press(PLUS)  # Cancel -> Delete
-        press(PLAY)
+        key(M4, 1)  # held: the band fills, then the delete
+        deadline = time.monotonic() + bounds.WAIT_S
+        while not any('] menu: hold ' in line and ', done at ' in line for line in log()):
+            self.assertLess(time.monotonic(), deadline, 'the hold')
+            self.sim.advance(100)
+        key(M4, 0)
         page(
             [
                 'pack result: Deleted at the next boot.',
-                'pack page: 0 rows, %s free after boot, the list' % size(free + kib(len(data))),
+                'pack page: 0 rows, %s free, the list' % size(free + kib(len(data))),
             ]
         )
         until = time.monotonic() + bounds.WAIT_S
@@ -357,7 +361,7 @@ class PacksAtBoot(I.PackImport):
             self.assertLess(time.monotonic(), until, self.saved())
             self.sim.advance(100)
         # #293: the delete's row; its undo keeps the pack (off, as it is now)
-        press(STOP)
+        press(M1)
         changes('Changes: 1: Fixture Pack=delete')
         for k in row(3) + [PLAY]:  # Changes, its first row undone
             press(k)

@@ -20,7 +20,8 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gf
 // The prototype's colours (RGB565).
 namespace tone {
 static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, accent = 0xfcc3, outline = 0xdedb,
-                        dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7, track = 0x2945;
+                        dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7, track = 0x2945,
+                        band = 0x2104, band_fill = 0x4a49;
 }
 // A cell: a row's name in a list column, or its value in a value column.
 enum CellFlag : uint32_t {
@@ -60,5 +61,8 @@ static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 20
 // The rows a list shows at once (7 on home, under its logo, 8 on a page).
 uint32_t frame_rows(const Frame& f);
 void draw_frame(uint16_t* fb, const Frame& f);
+// #187: holding m4 (the guide's delete prompt) over the page drawn: the page dimmed, a dark band with the title filling
+// from the left (done of steps), an orange x, the line under it (sub) and m4's label.
+void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps);
 }}
 #endif

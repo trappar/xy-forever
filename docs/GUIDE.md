@@ -37,20 +37,20 @@ What it keeps intact:
 
 ## Keys and knobs
 
-Home, Mods and Settings work like the OP-XY's own screens (#187); the other pages follow in turn.
+Home, Content, Mods and Settings work like the OP-XY's own screens (#187); the other pages follow in turn.
 
 | Control | Home | The other pages |
 |---|---|---|
 | Knob 1 turn | Moves through the rows. | Any knob: − / + (clockwise moves down). |
-| Knob 1 push | Opens the row. | As PLAY; on Content it opens the pack's page. |
+| Knob 1 push | Opens the row. | As PLAY. |
 | Other knob pushes | Nothing. | As PLAY. |
 | m1 (first button under the screen) | Nothing. | Back. |
-| m4 (last button) | Boots. | Content: SHIFT + m4 deletes a pack. |
+| m4 (last button) | Boots. | Content: hold it to delete a pack. |
 | SHIFT + m4 | The safe boot, or restore mods. | |
 | − / + | Nothing. | Move; hold to repeat. |
-| PLAY, STOP | Nothing. | Select, back. SHIFT + PLAY: a row's second action. |
+| PLAY, STOP | Nothing. | Select, back. |
 
-On Mods and Settings, knob n turns column n: on a list it moves, its push goes in; on a value it changes it (a
+On Content, Mods and Settings, knob n turns column n: on a list it moves, its push goes in; on a value it changes it (a
 push: the next). m1 goes back. These pages label m1–m4 (with SHIFT held, its actions); others list keys on the
 bottom line.
 
@@ -117,11 +117,18 @@ its kind, means the next boot turns it on or off (it is on the Changes page).
 
 ### Content
 
-The sound packs: each one's name and on/off; the title bar shows the disk free after the next
-boot. A `.tfw` copied to `xy-forever/inbox/` shows its name a moment after the page opens. PLAY
-turns a pack on or off, SHIFT+PLAY all of them, SHIFT+M4 deletes one (its space is freed at the
-next boot). Knob 1's push opens a pack's page: on/off, size, runs on, version, author. The next
-boot applies the changes; a pack the next boot changes is marked (accent).
+The sound packs, in two columns: pack and on/off. The header shows the disk free after the next boot,
+in orange when the packs to unpack do not fit. To add one, copy its `.tfw` to `xy-forever/inbox/` over USB,
+or use the web app: it shows its name a moment after the page opens.
+
+- **Pack (knob 1):** its push opens the pack's page: on/off, size, runs on, version, by. A pack not made
+  for this firmware is grey and cannot be turned on.
+- **On/off (knob 2):** clockwise on, anticlockwise off; a push switches it.
+- **SHIFT + m3:** every pack on, or off if they all are.
+- **Hold m4:** deletes the selected pack. A band fills while you hold; let go early and nothing
+  happens. The pack goes from the list at once and its space is freed at the next boot.
+
+A change is saved at once and applied at the next boot; an orange dot marks a pack it changes.
 
 ### Changes
 

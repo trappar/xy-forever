@@ -26,7 +26,7 @@ void draw_menu(uint16_t* fb, const Menu& menu) {
 }
 
 void draw_message(uint16_t* fb, const Message& message) {
-    compact_header(fb, message.heading, "", message.chrome);   // the logo only on the home menu
+    compact_header(fb, message.heading, message.chrome);   // the logo only on the home menu
     int y = compact_top + 6;
     for (uint32_t i = 0; i < message.count && i < max_lines; ++i, y += 12)
         text(fb, margin, y, message.lines[i], item_text, 1);

@@ -466,7 +466,12 @@ extern "C" void xy_forever_key_ui() {
             break;
         }
         xyf_sim::shared->package_gc = usb_service::idle_gc_state();
-        if (xyf::key_repeat::due(sim_held, device_ms()) && xyf::menu::repeat_keys(sim_app)) {
+#if defined(XYF_SETTING_OPTIONS)
+        if (xyf::menu::hold_step(sim_app, device_ms()) != xyf::menu::Action::none) // as key_ui.cpp (#187)
+            xyf_sim::log("menu: hold %u of %u%s at %u ms", sim_app.hold_fill, xyf::menu::hold_steps,
+                         sim_app.pack_hold ? "" : ", done", device_ms());
+#endif
+        if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp
             dispatch(sim_held.key, 1);
         }
@@ -609,7 +614,11 @@ extern "C" void xy_forever_key_ui() {
             xyf_sim::log("menu: storage link lost: %s (USB still answers)", xyf_boot::status());
         }
         // A held key's next repeat is the loop's own event: the clock's steps stop there (sim/clock.cpp).
-        xyf_sim::cdc_wait(1, sim_held.key != xyf::key_repeat::none ? uint64_t(sim_held.due_ms) * 400000u : 0);
+        uint32_t due = sim_held.key != xyf::key_repeat::none ? sim_held.due_ms : 0;
+#if defined(XYF_SETTING_OPTIONS)
+        if (const uint32_t hold = xyf::menu::hold_due(sim_app)) due = due && due < hold ? due : hold; // #187: m4 held
+#endif
+        xyf_sim::cdc_wait(1, uint64_t(due) * 400000u);
     }
 }
 

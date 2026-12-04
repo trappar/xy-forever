@@ -383,8 +383,11 @@ extern "C" void xy_forever_key_ui() {
                 }
 #endif
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
-                if (xyf::key_repeat::due(held, ms_since(r.start_cycles)) && xyf::menu::repeat_keys(app))
-                    dispatch(held.key, 1); // a held - / + repeats
+                if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
+#if defined(XYF_SETTING_OPTIONS)
+                if (xyf::menu::hold_step(app, ms_since(r.start_cycles)) != xyf::menu::Action::none)
+                    dirty = 1; // #187: m4 held on Content
+#endif
 #if defined(XYF_ONE_SESSION)
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
                 if (const uint32_t leave = xy_forever::usb_service::home_pump()) {

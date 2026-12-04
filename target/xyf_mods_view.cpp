@@ -47,7 +47,7 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
             put(at, end, p.job_name);
         }
         *at = 0;
-        ui::compact_header(fb, line, "", chrome);
+        ui::compact_header(fb, line, chrome);
         fill(fb, margin, bar_y, bar_w, bar_h, dark);
         f.drawn = 1;
         f.job = p.job;

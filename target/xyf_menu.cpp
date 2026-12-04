@@ -154,9 +154,8 @@ Action settings_key(State& s, uint32_t k) {
     s.settings_note = 0;
     return Action::set_setting;
 }
-// #292: PLAY on a pack (its row, or its own page): its on/off saved by the caller, or why not.
+// #292: a pack's on/off (knob 2) saved by the caller, or why not.
 Action pack_toggle(State& s) {
-    if (!s.pack_ready || s.pack_selected >= s.pack_count || !s.pack_flags) return Action::none;
     const uint8_t f = s.pack_flags[s.pack_selected];
     if (!(f & pf_ours)) s.pack_result = "Teenage engineering's own pack: always on.";
     else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = "Not made for this firmware.";
@@ -165,6 +164,61 @@ Action pack_toggle(State& s) {
         s.pack_result = 0;
     }
     return Action::redraw;
+}
+// #187: the Content page (pack . on/off) and a pack's own page (fact . value), as the Mods page: knob 1 turns the list
+// (clamped), its push opens the pack's page (from the list); knob 2 sets the on/off (clockwise on), its push steps it
+// (on a pack's page only while on/off is the selected fact). m1 back; SHIFT + m3 every pack on, or off when all are on;
+// holding m4 on the list deletes the selected pack (the hold band: only m4's release counts while it shows).
+// -, +, PLAY and STOP do nothing.
+Action content_key(State& s, uint32_t k, bool pressed) {
+    const uint32_t m3 = key_track1 + 2, m4 = key_track1 + 3;
+    if (s.pack_hold) {
+        if (k != m4 || pressed) return Action::none;
+        s.pack_hold = false; // let go before the end: nothing deleted
+        return Action::redraw;
+    }
+    if (!pressed) return Action::none;
+    const bool list = s.screen == Screen::content;
+    if (k == key_track1) {
+        s.screen = list ? home(s) : Screen::content;
+        s.pack_result = 0;
+        return Action::redraw;
+    }
+    if (s.pack_op || !s.pack_ready || !s.pack_count) return Action::none; // the last one not saved yet
+    if (list && k == m3 && s.shift_held) {
+        s.pack_op = pack_op_all;
+        s.pack_result = 0;
+        return Action::redraw;
+    }
+    if (list && k == m4 && !s.shift_held && pack_deletable(s)) {
+        s.pack_hold = true;
+        s.hold_timed = false;
+        s.hold_fill = 0;
+        s.pack_result = 0;
+        return Action::redraw;
+    }
+    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    if (!turn && k - key_knob1 >= knobs) return Action::none;
+    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
+    if (knob == 1 && turn) {
+        uint32_t& at = list ? s.pack_selected : s.pack_fact;
+        const uint32_t last = list ? s.pack_count - 1 : pack_facts_count; // a pack's page: on/off, then its facts
+        const uint32_t to = forward ? (at < last ? at + 1 : last) : (at ? at - 1 : 0);
+        if (to == at) return Action::none;
+        at = to;
+        s.pack_result = 0;
+        return Action::redraw;
+    }
+    if (knob == 1) { // into the pack's page
+        if (!list) return Action::none;
+        s.screen = Screen::pack;
+        s.pack_fact = 0;
+        s.pack_result = 0;
+        return Action::redraw;
+    }
+    if (knob != 2 || (!list && s.pack_fact)) return Action::none;
+    if (turn && forward == ((s.pack_flags[s.pack_selected] & pf_on) != 0)) return Action::none; // already so
+    return pack_toggle(s);
 }
 }
 #endif
@@ -231,7 +285,7 @@ Action home_key(State& s, uint32_t k) {
     case item_content: // #292: read again on every opening
         s.screen = Screen::content;
         s.pack_reload = true;
-        s.pack_ready = s.pack_confirm = false;
+        s.pack_ready = s.pack_hold = false;
         s.pack_selected = s.pack_count = 0;
         s.pack_op = pack_op_none;
         s.pack_result = 0;
@@ -256,7 +310,8 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_shift) {
 #if defined(XYF_SETTING_OPTIONS)
         // #187: home labels m1-m4 with what SHIFT does, so its press and release show at once
-        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::home_empty);
+        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::home_empty ||
+                                                       s.screen == Screen::content || s.screen == Screen::pack);
         s.shift_held = pressed;
         return shown ? Action::redraw : Action::none;
 #else
@@ -264,6 +319,9 @@ Action key(State& s, uint32_t k, bool pressed) {
         return Action::none;
 #endif
     }
+#if defined(XYF_SETTING_OPTIONS)
+    if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k, pressed); // m4's release too
+#endif
     if (!pressed) return Action::none;
 #if defined(XYF_SETTING_OPTIONS)
     if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
@@ -271,24 +329,12 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (k == key_track1) k = key_stop; // #187: m1 is back on every page
 #endif
     if (k & key_turn) k &= ~(key_turn | knob_bits); // a knob turn: - / + on these pages
-#if defined(XYF_SETTING_OPTIONS)
-    const bool knob1 = k == key_knob1; // the Content page: knob 1 goes into a pack
-#endif
     k = as_play(k);
     const bool minus = k == key_minus, plus = k == key_plus, play = k == key_play;
     if (k == key_stop) { // back
-#if defined(XYF_SETTING_OPTIONS)
-        if (s.screen == Screen::content && s.pack_confirm) {
-            s.pack_confirm = false;
-            return Action::redraw;
-        }
-#endif
-        const Screen back = s.screen == Screen::info ? s.info_return :
+        const Screen back = s.screen == Screen::info       ? s.info_return :
                             s.screen == Screen::home_empty ? Screen::home_empty :
-#if defined(XYF_SETTING_OPTIONS)
-                            s.screen == Screen::pack ? Screen::content : // #292: back on the list
-#endif
-                            home(s);
+                                                             home(s);
         if (back == s.screen) return Action::none;
         s.screen = back;
         return Action::redraw;
@@ -358,37 +404,8 @@ Action key(State& s, uint32_t k, bool pressed) {
         if (!play || s.changes_selected >= s.changes_shown) return Action::none;
         s.entry = s.changes_selected;
         return Action::undo_change;
-    case Screen::content: // #292: the Mods page's keys, for packs
-        if (s.pack_op) return Action::none; // the last one not saved yet
-        if (s.pack_confirm) {
-            if (minus || plus) s.confirm_accept = !s.confirm_accept;
-            else if (play) {
-                if (s.confirm_accept) s.pack_op = pack_op_delete;
-                s.pack_confirm = false;
-            } else return Action::none;
-            return Action::redraw;
-        }
-        if (!s.pack_ready || !s.pack_count) return Action::none;
-        s.pack_result = 0;
-        if (minus || plus) s.pack_selected = step(s.pack_selected, s.pack_count, plus);
-        else if (k == key_track1 + 3 && s.shift_held) { // #290: SHIFT+M4 deletes one of ours
-            if (!pack_deletable(s)) return Action::none;
-            s.pack_confirm = true;
-            s.confirm_accept = false;
-        } else if (play && knob1 && !s.shift_held) s.screen = Screen::pack; // knob 1: into the pack's page
-        else if (play && s.shift_held) s.pack_op = pack_op_all;
-        else if (play) return pack_toggle(s);
-        else return Action::none;
-        return Action::redraw;
-    case Screen::pack: // #292: a pack's page: PLAY its on/off, - / + the next pack
-        if (s.pack_op || !s.pack_ready || !s.pack_count) return Action::none;
-        if (minus || plus) {
-            s.pack_selected = step(s.pack_selected, s.pack_count, plus);
-            s.pack_result = 0;
-            return Action::redraw;
-        }
-        if (!play || knob1 || s.shift_held) return Action::none;
-        return pack_toggle(s);
+    case Screen::content:
+    case Screen::pack: // (content_key above)
     case Screen::info: // the offline modes' About
     case Screen::settings:
     case Screen::section:
@@ -410,4 +427,32 @@ Action key(State& s, uint32_t k, bool pressed) {
     }
     return Action::none;
 }
+#if defined(XYF_SETTING_OPTIONS)
+namespace {
+const uint32_t hold_step_ms = hold_ms / hold_steps;
+}
+Action hold_step(State& s, uint32_t now_ms) {
+    if (!s.pack_hold) return Action::none;
+    if (!s.hold_timed) { // the band is on screen from this pass
+        s.hold_timed = true;
+        s.hold_since = now_ms;
+        return Action::none;
+    }
+    const uint32_t held = now_ms - s.hold_since;
+    if (held >= hold_ms) {
+        s.pack_hold = false;
+        if (pack_deletable(s) && !s.pack_op) s.pack_op = pack_op_delete;
+        return Action::redraw;
+    }
+    uint32_t fill = 0;
+    while ((fill + 1) * hold_step_ms <= held) ++fill;
+    if (fill == s.hold_fill) return Action::none;
+    s.hold_fill = fill;
+    return Action::redraw;
+}
+uint32_t hold_due(const State& s) {
+    if (!s.pack_hold || !s.hold_timed) return 0;
+    return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
+}
+#endif
 }}

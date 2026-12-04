@@ -255,4 +255,23 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         font::draw(fb, lx, 210, t, font::body, f.lit >> i & 1u ? tone::fg : tone::label, black);
     }
 }
+
+void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps) {
+    for (uint32_t i = 0; i != framebuffer_halfwords; ++i) fb[i] = Color(fb[i] >> 3 & 0x18e3u); // the page at an eighth
+    const int filled = int(scale(uint32_t(frame_w), done, steps));
+    fill(fb, 0, 74, frame_w, 40, tone::band);
+    fill(fb, 0, 74, filled, 40, tone::band_fill);
+    font::draw(fb, (frame_w - font::width(title, font::body)) >> 1, 100, title, font::body, tone::fg, tone::band,
+               x1 - 20);
+    for (int i = 0; i != 16; ++i) { // the orange x
+        fill(fb, 232 + i, 128 + i, 2, 2, tone::accent);
+        fill(fb, 246 - i, 128 + i, 2, 2, tone::accent);
+    }
+    const int w = font::width(sub, font::tiny);
+    font::draw(fb, w > x1 - 20 ? 10 : (frame_w - w) >> 1, 164, sub, font::tiny, tone::ro, black, x1 - 20);
+    fill(fb, 0, 192, frame_w, 24, black);
+    const int lw = font::width(label, font::body);
+    font::draw(fb, frame_w - 6 - lw < label_x[3] - (lw >> 1) ? frame_w - 6 - lw : label_x[3] - (lw >> 1), 210, label,
+               font::body, tone::fg, black);
+}
 }}

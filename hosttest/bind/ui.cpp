@@ -133,20 +133,8 @@ void bind_screens(nb::module_ m) {
                          selected,
                          "- / +  choose      PLAY  boot once      SHIFT+PLAY  set default",
                          &bridge_chrome,
-                         false,
-                         nullptr};
+                         false};
         ui::draw_list(Frame(fb), list);
-    });
-    m.def("ui_render_confirm", [](nb::handle fb, unsigned accept) {
-        ui::Confirm c = {"Uninstall XY Forever?",
-                         {"Puts back the stock OP-XY 1.2.1 os.ldr and deletes",
-                          "xy-forever/ from the device. Your projects stay.", "The real bootloader is not changed."},
-                         3,
-                         "Cancel",
-                         "Uninstall",
-                         accept != 0,
-                         &bridge_chrome};
-        ui::draw_confirm(Frame(fb), c);
     });
     m.def("ui_render_progress", [](nb::handle fb, unsigned done, unsigned total) {
         ui::Progress p = {"Installing OP-XY 1.2.5",
@@ -298,11 +286,17 @@ void bind_flow(nb::module_ m) {
         flow_state.pack_note = note_text.empty() ? nullptr : note_text.c_str();
         flow_state.pack_ready = true;
         flow_state.pack_reload = false;
+        flow_state.pack_frees = flow_state.pack_facts[0]; // (the previews: the size)
+        flow_state.disk_short = false;
     });
     m.def("flow_pack_state", [] {
         return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op),
-                              bool(flow_state.pack_confirm), text_or_empty(flow_state.pack_result));
+                              bool(flow_state.pack_hold), text_or_empty(flow_state.pack_result));
     });
+    // #187: a pass of key_ui's loop at ms (the hold band's fill), its answer; the fill and the pack's page's row.
+    m.def("flow_hold_step", [](unsigned ms) { return unsigned(menu::hold_step(flow_state, ms)); });
+    m.def("flow_hold_fill",
+          [] { return nb::make_tuple(unsigned(flow_state.hold_fill), unsigned(flow_state.pack_fact)); });
     m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
 }
 

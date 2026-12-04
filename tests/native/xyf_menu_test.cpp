@@ -217,14 +217,14 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (no default firmware set)"));
 }
 
-TEST_CASE("the Content page (#292): packs toggled as mods are, a pack's own page, SHIFT+M4 deletes one of ours") {
+TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4 deletes one of ours") {
     menu::State s;
     menu::start(s, &cat, true);
     s.storage = menu::storage_ready;
     s.main_selected = menu::item_content;
     REQUIRE(
         (press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::content && s.pack_reload && !s.pack_ready));
-    REQUIRE(press(s, menu::key_play) == Action::none); // nothing read yet
+    REQUIRE(turn(s, 2, 1) == Action::none); // nothing read yet
     static const char* const names[3] = {"Snaps", "Douglas Carr", "Old"};
     // on and ours; ours, off; ours, off and made for another base
     static const uint8_t flags[3] = {menu::pf_on | menu::pf_ours, menu::pf_ours, menu::pf_ours | menu::pf_unavailable};
@@ -233,38 +233,48 @@ TEST_CASE("the Content page (#292): packs toggled as mods are, a pack's own page
     s.pack_count = 3;
     s.pack_ready = true;
     s.pack_reload = false;
-    // PLAY (any knob push but knob 1's) asks for the selected pack's on/off; the caller saves it, then clears it.
+    // Knob 2 sets the on/off (clockwise on: already on, nothing), its push steps it; the caller saves, then clears it.
+    REQUIRE(turn(s, 2, 1) == Action::none);
+    REQUIRE((turn(s, 2, -1) == Action::redraw && s.pack_op == menu::pack_op_toggle));
+    REQUIRE(turn(s, 1, 1) == Action::none); // not until the last one is saved
+    s.pack_op = menu::pack_op_none;
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.pack_op == menu::pack_op_toggle));
-    REQUIRE(press(s, menu::key_plus) == Action::none); // not until the last one is saved
     s.pack_op = menu::pack_op_none;
-    REQUIRE((press(s, menu::key_minus) == Action::redraw && s.pack_selected == 2)); // wraps
-    REQUIRE((press(s, menu::key_play) == Action::redraw && !s.pack_op && s.pack_result &&
+    // Knob 1 moves the selection (clamped); -, +, PLAY and STOP do nothing.
+    REQUIRE((turn(s, 1, 2) == Action::redraw && s.pack_selected == 2 && turn(s, 1, 1) == Action::none));
+    for (uint32_t k : {menu::key_minus, menu::key_plus, menu::key_play, menu::key_stop})
+        REQUIRE((press(s, k) == Action::none && s.screen == Screen::content && s.pack_selected == 2));
+    REQUIRE((turn(s, 2, 1) == Action::redraw && !s.pack_op && s.pack_result &&
              !strcmp(s.pack_result, "Not made for this firmware."))); // unavailable: never on
-    // SHIFT+PLAY: every pack
+    // SHIFT + m3: every pack
     menu::key(s, menu::key_shift, true);
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_all));
+    REQUIRE((press(s, menu::key_track1 + 2) == Action::redraw && s.pack_op == menu::pack_op_all));
     menu::key(s, menu::key_shift, false);
     s.pack_op = menu::pack_op_none;
-    // Knob 1's push: into the pack's page; - / + the next pack there; PLAY its on/off; STOP back to the list.
-    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::pack && s.pack_selected == 2));
-    REQUIRE((press(s, menu::key_plus) == Action::redraw && s.screen == Screen::pack && s.pack_selected == 0));
+    // Knob 1's push: the pack's page (on/off, size, runs on, version, by); knob 2 only on its on/off row; m1 back.
+    REQUIRE((turn(s, 1, -2) == Action::redraw && s.pack_selected == 0));
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::pack && s.pack_fact == 0));
     REQUIRE(press(s, menu::key_knob1) == Action::none);
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_toggle));
+    REQUIRE((press(s, m4) == Action::none && !s.pack_hold)); // deletes only where the pack is listed
+    REQUIRE((turn(s, 2, -1) == Action::redraw && s.pack_op == menu::pack_op_toggle));
     s.pack_op = menu::pack_op_none;
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::content));
-    // SHIFT+M4: the delete dialog (M4 alone: nothing; the hold comes with #187); STOP cancels; Delete marks it.
-    REQUIRE((press(s, m4) == Action::none && !s.pack_confirm));
-    menu::key(s, menu::key_shift, true);
-    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.pack_confirm && !s.confirm_accept));
-    menu::key(s, menu::key_shift, false);
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && !s.pack_confirm && !s.pack_op)); // cancelled
-    menu::key(s, menu::key_shift, true);
+    REQUIRE((turn(s, 1, menu::pack_facts_count) == Action::redraw && s.pack_fact == menu::pack_facts_count));
+    REQUIRE((press(s, menu::key_knob1 + 1) == Action::none && !s.pack_op));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::content));
+    // Holding m4: the band fills over hold_ms (from the pass after the press), then the delete; let go first: nothing.
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.pack_hold));
+    REQUIRE(press(s, menu::key_knob1) == Action::none); // the band has the keys
+    REQUIRE((menu::hold_step(s, 1000) == Action::none && menu::hold_due(s) == 1000 + menu::hold_ms / menu::hold_steps));
+    REQUIRE((menu::hold_step(s, 1600) == Action::redraw && s.hold_fill == 6));
+    REQUIRE((menu::key(s, m4, false) == Action::redraw && !s.pack_hold && !s.pack_op && !menu::hold_due(s)));
+    REQUIRE(menu::hold_step(s, 3000) == Action::none);
     menu::key(s, m4, true);
-    menu::key(s, menu::key_shift, false);
-    press(s, menu::key_plus); // the dialog's Delete
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_delete && !s.pack_confirm));
+    menu::hold_step(s, 4000);
+    REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::redraw && !s.pack_hold &&
+             s.pack_op == menu::pack_op_delete));
+    menu::key(s, m4, false);
     s.pack_op = menu::pack_op_none;
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::main));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
 }
 
 TEST_CASE("Changes (#293): home's count, the list, PLAY undoes a row, refusals before anything starts") {

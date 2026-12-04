@@ -61,8 +61,6 @@ def main():
         png(out / 'where.png', pixels(fb))  # a wait past 500 ms (#114)
         lib.ui_render_library(fb, 3, 7)
         png(out / 'library.png', pixels(fb))
-        lib.ui_render_confirm(fb, 1)
-        png(out / 'confirm.png', pixels(fb))
         lib.ui_render_progress(fb, 1300000, 2000000)
         png(out / 'progress.png', pixels(fb))
         lib.ui_render_home(fb, 0)
