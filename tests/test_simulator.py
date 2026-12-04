@@ -1125,10 +1125,12 @@ class SimulatorTest(unittest.TestCase):
         self.sim.until(lambda: log().count('saver: on at ') == 4, 'the saver again', 1000)
         self.assertTrue(self.sim.control('knob 1 2').get('ok'))  # a knob turn wakes it: moves nothing
         self.sim.until(lambda: 'woken by a knob turn' in log(), 'the knob wake', 2000)
-        # Settings (the last home row), Screen saver (its fifth row), - to Off (the last option), picked.
+        # Settings (the last home row: #187, knob 1 down, its push), Screen saver (its fifth row), - to Off (the
+        # last option), picked.
+        self.assertTrue(self.sim.control('knob 1 1 10').get('ok'))
+        self.sim.until(lambda: 'menu: screen 0 row 4' in log(), 'Settings selected', 2000)
         for k, line in (
-            (53, 'menu: screen 0 row 5'),  # #293: Changes before it
-            (51, 'menu: screen 3 '),
+            (10, 'menu: screen 3 '),
             (54, 'setting 1'),
             (54, 'setting 2'),
             (54, 'setting 3'),

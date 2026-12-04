@@ -1,0 +1,63 @@
+#ifndef XYF_UI_FRAME_HPP
+#define XYF_UI_FRAME_HPP
+#include <stdint.h>
+#include "ui_gfx.hpp"
+#include "ui_pages.hpp"
+// The redesigned menu's frame (#187): the OP-XY's own look. A header (home: the logo; a page: its title), a divider,
+// a right-aligned detail (a budget, or why the menu cannot boot), the page as columns of rows (each as wide as its
+// longest entry; knob n moves column n and its selection takes that knob's shade), one line at the bottom, and the
+// m1-m4 labels under it. Text is Inter (third_party/inter), rasterised at three sizes by scripts/font_tables.py.
+// Same rules as ui_gfx: full repaint, integers only, no stock calls, no divide or memset.
+namespace xyf { namespace ui {
+namespace font {
+enum Face : uint32_t { body = 0, small = 1, tiny = 2 };   // 18, 13 and 11 px
+// Pixel width of s in face (0: none).
+int width(const char* s, Face face);
+// s with its baseline at y from x, in fg over bg (the pixels under the text must be bg: the edges blend into it).
+// max > 0: cut to fit max px, with an ellipsis. Returns the end x.
+int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg, int max = 0);
+}
+// The prototype's colours (RGB565).
+namespace tone {
+static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, accent = 0xfcc3, outline = 0xdedb,
+                        dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7;
+}
+// A cell: a row's name in a list column, or its value in a value column.
+enum CellFlag : uint32_t {
+    cell_dot = 1,      // an orange dot after it: the next boot changes it (or something under it)
+    cell_accent = 2,   // its text in accent
+    cell_dim = 4,      // its text grey: it can't be used now
+    cell_turnable = 8, // a value its column's knob turns: lit on the selected row
+    cell_count = 16    // a value: the orange count pill of `count`, not text
+};
+struct Cell {
+    const char* text;
+    uint32_t flags, count;
+};
+// A column: a list (its rows; knob n moves the selection) or the values of the list before it (selected: that
+// list's row). Column i belongs to knob i + 1.
+struct Column {
+    const Cell* cells;
+    uint32_t count, selected;
+    bool list;
+};
+static const uint32_t max_columns = 4;
+struct Frame {
+    const char* title;            // 0: the logo (home, with its taller header)
+    const char* detail;           // right-aligned in the header (0: none); detail_bad: in accent
+    bool detail_bad, shift;       // shift: SHIFT is held (the mark; the labels are its)
+    const Column* columns;
+    uint32_t column_count;
+    const char* empty;            // a list with no rows says this instead
+    const char* line;             // the bottom line (a note, in accent), else foot (grey, the small face)
+    const char* foot;
+    const char* labels[4];        // m1-m4
+    uint32_t lit;                 // bit i: labels[i] is an action (white), else grey
+    const Chrome* chrome;         // the USB and MTP marks; the activity takes the bottom line
+};
+static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 20, frame_rows_end = 190;
+// The rows a list shows at once (7 on home, under its logo, 8 on a page).
+uint32_t frame_rows(const Frame& f);
+void draw_frame(uint16_t* fb, const Frame& f);
+}}
+#endif

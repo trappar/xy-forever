@@ -22,6 +22,7 @@ from xy_forever import modsend as MS
 from xy_forever import package_records, paths
 
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1 = 51, 52, 53, 54, 55, 10
+M4 = 9  # #187: m4 boots from home
 NONE, REDRAW, LEAVE = range(3)
 LINE_NONE, LINE_INFO, LINE_ERROR, LINE_DONE = range(4)
 REQUEST_NONE, REQUEST_BUILD, REQUEST_UNVERIFIED, REQUEST_CANCEL = range(4)
@@ -360,41 +361,49 @@ class SaveModel(Base, unittest.TestCase):
             P.png(CONFIG_PREVIEWS / name, P.pixels(self.fb))
 
     def test_first_row_keys(self):
+        """#187: m4 boots from home (the first row's PLAY before)."""
         lib = self.lib
         lib.flow_start(1)
         lib.flow_config(b'', 0, None)
-        self.assertEqual(lib.flow_key(PLAY), self.CONTINUE)  # nothing pending: boots at once
+        self.assertEqual(lib.flow_key(M4), self.CONTINUE)  # nothing pending: boots at once
         for label in (b'Open-XY - 7 mods - 1.2.1 (to apply)', b'Open-XY - 7 mods - 1.2.1 (rebuild)'):
             lib.flow_start(1)
             lib.flow_config(label, 1, None)
-            self.assertEqual((lib.flow_key(PLAY), lib.flow_screen()), (self.APPLY, self.MAIN))  # converges, no dialog
+            self.assertEqual((lib.flow_key(M4), lib.flow_screen()), (self.APPLY, self.MAIN))  # converges, no dialog
         lib.flow_config(b'Open-XY - 7 mods - 1.2.1 (rebuild)', 1, b'Too big for the mods memory: turn some mods off.')
-        self.assertEqual((lib.flow_key(PLAY), lib.flow_screen()), (self.APPLY, self.MAIN))  # it fails with the reason
+        self.assertEqual((lib.flow_key(M4), lib.flow_screen()), (self.APPLY, self.MAIN))  # it fails with the reason
         self.assertEqual((lib.flow_key(STOP), lib.flow_screen()), (0, self.MAIN))
 
     def test_safe_row_and_previews(self):
         lib, fb = self.lib, self.fb
         lib.flow_start(1)
         lib.flow_config(b'Open-XY - 7 mods - 1.2.1 (rebuild)', 1, None)
+        lib.flow_home(b'OP-XY 1.2.1', 7, 1 << 2, 3)
         lib.flow_draw(fb, b'')
         self.keep('home-pending.png')
         lib.flow_config(b'Open-XY - 7 mods - 1.2.1 (rebuild)', 1, b'Too big for the mods memory: turn some mods off.')
         lib.flow_draw(fb, b'')
-        self.keep('home-blocked.png')  # the reason on the first row's line
+        self.keep('home-blocked.png')  # the reason on home's line
         lib.flow_start(1)
         lib.flow_config(b'Open-XY - 7 mods - 1.2.1', 0, None)
+        lib.flow_home(b'OP-XY 1.2.1', 7, 0, 0)
         lib.flow_draw(fb, b'')
-        self.keep('home-no-setup.png')  # the safe-mode row dimmed
+        self.keep('home-no-setup.png')
         lib.flow_safe(b'Boot without mods', 0)
         lib.flow_draw(fb, b'')
         self.keep('home-open-xy.png')
-        lib.flow_key(PLUS)
-        self.assertEqual((lib.flow_key(PLAY), lib.flow_screen()), (self.SAFE_MODE, self.MAIN))  # #197: at once
+        lib.flow_hold(SHIFT, 1)
+        lib.flow_draw(fb, b'')
+        self.keep('home-shift.png')  # the shifted labels: safe boot
+        self.assertEqual((lib.flow_key(M4), lib.flow_screen()), (self.SAFE_MODE, self.MAIN))  # #197: at once
+        lib.flow_hold(SHIFT, 0)
         lib.flow_config(b'OP-XY 1.2.1 (safe mode)', 0, None)
         lib.flow_safe(b'Restore Open-XY (7 mods)', 1)
         lib.flow_draw(fb, b'')
         self.keep('home-safe-mode.png')
-        self.assertEqual((lib.flow_key(PLAY), lib.flow_screen()), (self.RESTORE, self.MAIN))
+        lib.flow_hold(SHIFT, 1)
+        self.assertEqual((lib.flow_key(M4), lib.flow_screen()), (self.RESTORE, self.MAIN))
+        lib.flow_hold(SHIFT, 0)
         lib.mods_reset()
         lib.mods_ready(b'', b'')
         for name, (build, stage, done, total), ms in (

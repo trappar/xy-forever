@@ -39,55 +39,58 @@ What it keeps intact:
 
 ## Keys and knobs
 
-| Control | What it does |
-|---|---|
-| − / + | Move up and down. Hold to repeat (after 0.4 s, then every 0.08 s). |
-| Any of the four knobs | Turn to move (clockwise moves down; Settings can reverse it). Push to select, as PLAY; on Mods and Content, knob 1's push opens the item's page. |
-| PLAY | Select the row. |
-| STOP | Back. |
-| SHIFT + PLAY | The second action of a row, where there is one (shown in the hint line). |
-| TRACK 1 to 4 | Jump to the first three rows and Settings. |
+Home works like the OP-XY's own screens (#187); the other pages follow in turn.
 
-The bottom line of each screen lists the keys that work there.
+| Control | Home | The other pages |
+|---|---|---|
+| Knob 1 turn | Moves through the rows. | Any knob: − / + (clockwise moves down; Settings can reverse it). |
+| Knob 1 push | Opens the row. | As PLAY; on Mods and Content it opens the item's page. |
+| Other knob pushes | Nothing. | As PLAY. |
+| m1 (first button under the screen) | Nothing. | Back. |
+| m4 (last button) | Boots. | Content: SHIFT + m4 deletes a pack. |
+| SHIFT + m4 | The safe boot, or restore mods. | |
+| − / + | Nothing. | Move; hold to repeat. |
+| PLAY, STOP | Nothing. | Select, back. SHIFT + PLAY: a row's second action. |
+
+Home labels m1–m4 at the bottom (with SHIFT held, their SHIFT actions); the other pages list their keys on
+the bottom line.
 
 ## The home menu
 
-Six rows, top to bottom: the first row (Continue), Boot without mods, Mods, Content, Changes,
-Settings. Nothing asks for confirmation: a change takes effect as soon as it can.
+A row per part of the setup, with its value: firmware (the next boot's), content (packs on), mods (on, or "safe
+mode"), changes (only while there are any, an orange count) and settings. An orange dot after a row's name means the next boot changes
+something there. Nothing asks for confirmation: a change takes effect as soon as it can.
 
-### The first row (Continue)
+The firmware row has no page yet (base switching, #188).
 
-It shows what PLAY will boot. Usually that is the default firmware's name. Once you
-have used the Mods page, it reads like "Open-XY - 3 mods - 1.2.1", or the stock
-firmware's name when all mods are off or in safe mode. In safe mode "(safe mode)" follows:
-the stock firmware boots and your mods are kept (below).
+### Booting (m4)
 
-With nothing to change (the Changes row reads "No changes"), PLAY boots. Otherwise PLAY
-applies the changes first (below).
+m4 boots the saved setup, applying any changes first (below).
 
-PLAY refuses to start, and the bottom line says why, when the next boot cannot work. Nothing
-starts and nothing changes:
+m4 refuses, and the bottom line says why, when the next boot cannot work; nothing changes:
 
 - **The mods cannot be built**, for example "Too big for the mods memory: turn some mods
-  off." The same line shows while the row is selected. In safe mode the stock firmware boots,
-  so only Restore Open-XY is refused.
+  off." The same line shows on home while it holds. In safe mode the stock firmware boots,
+  so only Restore is refused.
 - **The packs to unpack do not fit**: "Too little space for the packs: 120.0 MiB short."
   Every boot that applies changes is refused, safe mode included. Turn a pack off, or delete
   one, first.
 
-### Boot without mods (safe mode)
+While storage starts (the header says so), the rows that need it are grey and m4 refuses; Settings still opens.
+With no firmware the firmware row reads "none" and the bottom line says how to add one.
 
-With mods saved, PLAY puts the official content back, makes the stock firmware the
-default and boots it. Your mod setup is kept. With
-no mods saved the row is grey and PLAY says why.
+### The safe boot (SHIFT + m4)
 
-In safe mode the row reads "Restore Open-XY (3 mods)". PLAY puts your mod firmware's
-content back, makes it the default and boots it. If the saved build is no longer
-intact, or you changed mods in safe mode, it builds first.
+With mods saved, SHIFT + m4 ("safe boot") puts the official content back, makes the stock firmware the
+default and boots it. Your mod setup is kept. With no mods saved it says why and does nothing.
 
-Safe mode lasts until Restore Open-XY. Turning a mod on or off, or changing Mod memory,
-saves the change and stays in safe mode: the Changes row lists it, and it is built at
-Restore. The first row keeps booting the stock firmware. Content packs stay on in safe
+In safe mode the mods row reads "safe mode", m4 reads "boot safe" and SHIFT + m4 reads "restore mods": it puts
+your mod firmware's content back, makes it the default and boots it. If the saved build is no longer intact, or
+you changed mods in safe mode, it builds first.
+
+Safe mode lasts until restore mods. Turning a mod on or off, or changing Mod memory,
+saves the change and stays in safe mode: the changes row lists it, and it is built at
+restore. m4 keeps booting the stock firmware. Content packs stay on in safe
 mode, and pack changes apply at the next boot as usual.
 
 Both show the progress screen (below) and never open the Mods page.
@@ -126,7 +129,7 @@ Keys (the bottom line names the SHIFT ones):
   build ("Unknown mod bases allowed for the next build."); again: refused.
 
 Turning a mod on or off is saved at once (a moment after your last change, in one
-write). It is built when you next boot from the first row. A dot after a mod's name
+write). It is built when you next boot (m4 on home). A dot after a mod's name
 means the next boot turns it on or off (it is on the Changes page). STOP goes back.
 
 A mod's page (knob 1's push): on/off, RAM, the firmware it runs on, version and author. PLAY
@@ -143,8 +146,7 @@ boot applies the changes; a pack the next boot changes is marked (accent).
 
 ### Changes
 
-The row shows how many changes the next boot makes ("Changes: 3"), or "No changes". PLAY
-opens the list: one row per change, with its new value on the right.
+Knob 1's push on the changes row opens the list: one row per change, its new value on the right.
 
 - **Firmware:** the new base firmware's name.
 - **A sound pack deleted:** "delete".
@@ -162,7 +164,7 @@ so). STOP goes back. The Mod memory row on the Settings page is marked while it 
 
 ### Converging before boot
 
-Every action that boots (the first row, the safe-mode row) runs only the steps that
+Every action that boots (m4, SHIFT + m4) runs only the steps that
 differ, on a progress screen, then boots. The steps:
 
 1. **Checking.** If the same mods were already built from the same packages and that
@@ -188,18 +190,18 @@ the menu stays and nothing boots.
 
 - A failed build leaves the old setup as it was. The Mods page says "Build failed:"
   and a reason.
-- "Installing content failed: Continue again repairs it." Do that (or Boot without
-  mods or Restore Open-XY again, as it says): the same install repairs it.
+- "Installing content failed: Boot again repairs it." Do that (m4, or the safe boot
+  or restore mods again, as it says): the same install repairs it.
 - After a power cut while content was being changed, nothing boots until it is
-  repaired. The menu opens and says "content needs repair". Do the same again. If the line says "Source missing. PLAY on the first row
-  undoes: ...", PLAY on the first row puts that entry back. The repair path was tested
+  repaired. The menu opens and says "content needs repair". Do the same again. If the line says "Source missing. m4
+  undoes: ...", m4 (it reads "undo" then) puts that entry back. The repair path was tested
   in the simulator; on a real power cut it is not verified.
 - "Saving the settings failed: the previous setup is kept."
 
 ### Going back to stock
 
-- To boot stock and keep your mods for later: Boot without mods.
-- To leave mods for good: turn all mods off, then PLAY on the first row.
+- To boot stock and keep your mods for later: the safe boot (SHIFT + m4).
+- To leave mods for good: turn all mods off, then m4.
 - To remove XY Forever, see [Uninstall in the web app](../web/README.md#uninstall).
 - The last resort: hold COM at power-on to reach the stock recovery menu, and
   reinstall official 1.2.1 from there.

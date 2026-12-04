@@ -1,4 +1,5 @@
 #include "xyf_menu_view.hpp"
+#include "ui_frame.hpp"
 #include "ui_pages.hpp"
 #include "ui_screens.hpp"
 #include "xyf_settings.hpp"
@@ -10,7 +11,9 @@
 #endif
 namespace xyf { namespace menu {
 namespace {
+#if !defined(XYF_SETTING_OPTIONS)
 const char* const hint_main = "- / +  choose      PLAY  select";
+#endif
 const char* const hint_unavailable = "Turn the OP-XY off and on. If it stays, hold COM at power-on.";   // 193
 // A large list drawn: its fields assigned one by one (an aggregate of ui::List's size is zeroed with memset first,
 // which the cold build has not).
@@ -27,10 +30,133 @@ void draw_rows(uint16_t* fb, const char* heading, const ui::ListRow* rows, uint3
     list.subtitle = subtitle;
     ui::draw_list(fb, list);
 }
+#if defined(XYF_SETTING_OPTIONS)
+// n as decimal, then tail ("3 on"), into out (no divide).
+const char* count_text(char* out, uint32_t n, const char* tail) {
+    char rev[10];
+    uint32_t len = 0;
+    do {
+        uint32_t q = 0;
+        while (n >= 10) {
+            n -= 10;
+            ++q;
+        }
+        rev[len++] = char('0' + n);
+        n = q;
+    } while (n && len != sizeof(rev));
+    uint32_t at = 0;
+    while (len) out[at++] = rev[--len];
+    while (*tail) out[at++] = *tail++;
+    out[at] = 0;
+    return out;
+}
+// The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1").
+const char* firmware_text(char (&out)[96], const catalog::Item& f) {
+    uint32_t at = 0;
+    for (uint32_t i = 0; i != sizeof(f.name) && f.name[i]; ++i) out[at++] = f.name[i];
+    if (f.version[0]) out[at++] = ' ';
+    for (uint32_t i = 0; i != sizeof(f.version) && f.version[i]; ++i) out[at++] = f.version[i];
+    out[at] = 0;
+    return out;
+}
+const char* storage_detail(uint32_t storage) {
+    switch (storage) {
+    case storage_starting: return "storage is starting";
+    case storage_checking: return "checking storage";
+    case storage_repairing: return "repairing storage";
+    case storage_unavailable: return "storage unavailable";
+    default: return 0;
+    }
+}
+// #187: home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
+// changes, the changes count; m4 boots, SHIFT + m4 the safe boot (or Restore, in safe mode).
+void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
+    static char packs_text[16] XYF_DATA = "", mods_text[16] XYF_DATA = "", firmware_buf[96] XYF_DATA = "";
+    static ui::Cell names[main_items] XYF_DATA = {}, values[main_items] XYF_DATA = {};
+    uint32_t rows[main_items];
+    const uint32_t n = home_rows(s, rows);
+    const bool down = s.storage != storage_unknown && s.storage != storage_ready;
+    for (uint32_t i = 0; i != n; ++i) {
+        const uint32_t row = rows[i];
+        names[i].text = main_label(s, row);
+        names[i].flags = (s.home_marks >> row & 1u ? ui::cell_dot : 0u) |
+                         (down && s.storage != storage_waiting && needs_storage(s, row) ? ui::cell_dim : 0u);
+        names[i].count = 0;
+        values[i].text = "";
+        values[i].flags = 0;
+        values[i].count = 0;
+        if (down) continue;
+        switch (row) {
+        case item_firmware:
+            if (s.no_firmware) {
+                values[i].text = "none";
+                values[i].flags = ui::cell_accent;
+            } else {
+                const catalog::Item* f = s.firmware;
+                if (!f && s.catalog && s.catalog->default_index < s.catalog->count)
+                    f = &s.catalog->items[s.catalog->default_index];
+                if (f) values[i].text = firmware_text(firmware_buf, *f);
+            }
+            break;
+        case item_content:
+            if (s.pack_ready && s.pack_flags) {
+                uint32_t on = 0;
+                for (uint32_t p = 0; p != s.pack_count; ++p) on += s.pack_flags[p] & pf_on ? 1u : 0u;
+                values[i].text = count_text(packs_text, on, " on");
+            }
+            break;
+        case item_mods:
+            if (s.safe_restore) {
+                values[i].text = "safe mode";
+                values[i].flags = ui::cell_accent;
+            } else if (s.mods_known) values[i].text = count_text(mods_text, s.mods_on, " on");
+            break;
+        case item_changes:
+            values[i].flags = ui::cell_count;
+            values[i].count = s.changes_count;
+            break;
+        default: break;
+        }
+    }
+    ui::Column columns[2];
+    columns[0].cells = names;
+    columns[0].count = n;
+    columns[0].selected = home_index(s, rows, n);
+    columns[0].list = true;
+    columns[1].cells = values;
+    columns[1].count = n;
+    columns[1].selected = columns[0].selected;
+    columns[1].list = false;
+    ui::Frame f;                                       // field by field: no memset in the cold build
+    f.title = 0;
+    f.detail = s.no_firmware ? "no firmware to boot" : storage_detail(s.storage);
+    f.detail_bad = s.no_firmware || s.storage == storage_unavailable;
+    f.shift = s.shift_held;
+    f.columns = columns;
+    f.column_count = 2;
+    f.empty = 0;
+    const char* note = main_note(s);
+    f.line = s.note ? s.note : status && *status ? status : note;
+    f.foot = s.no_firmware                    ? "copy an official op-xy .tfw to xy-forever/inbox/ over usb." :
+             s.storage == storage_unavailable ? hint_unavailable :
+                                                0;
+    const bool can = !s.no_firmware && !down;
+    f.labels[0] = f.labels[1] = f.labels[2] = "";
+    if (s.shift_held) f.labels[3] = can && s.safe_label ? (s.safe_restore ? "restore mods" : "safe boot") : "";
+    else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "boot safe" : "boot";
+    f.lit = s.shift_held ? 15u : 8u;
+    f.chrome = chrome;
+    ui::draw_frame(fb, f);
+}
+#endif
 }
 
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     switch (s.screen) {
+#if defined(XYF_SETTING_OPTIONS)
+    case Screen::main:
+    case Screen::home_empty: draw_home(fb, s, status, chrome); return;
+#else
     case Screen::main: {
         ui::Menu m;                                   // field by field: no memset in the cold build
         for (uint32_t i = 0; i != ui::max_items; ++i) m.items[i] = i < main_items ? main_label(s, i) : "";
@@ -49,6 +175,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         ui::draw_menu(fb, m);
         return;
     }
+#endif
     case Screen::settings: {                             // the compact title bar
 #if defined(XYF_SETTING_OPTIONS)
         static ui::ListRow rows[settings::rows] XYF_DATA = {
@@ -174,7 +301,9 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         ui::draw_message(fb, info);
         return;
     }
+#if !defined(XYF_SETTING_OPTIONS)
     case Screen::home_empty: ui::draw_home_empty(fb, chrome); return;
+#endif
     }
 }
 }}

@@ -20,10 +20,16 @@ from xy_forever.usb_proto import ids
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
-PLAY, MINUS, PLUS, SHIFT, TRACK4, STOP = (
-    xyf_host.KEYS[k] for k in ('play', 'minus', 'plus', 'shift', 'track4', 'stop')
-)
+PLAY, PLUS, SHIFT, TRACK4, STOP = (xyf_host.KEYS[k] for k in ('play', 'plus', 'shift', 'track4', 'stop'))
 KNOB1 = 10  # its push (xyf_menu key_knob1)
+KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187: knob 1 one row (injected only)
+
+
+def row(n):
+    """#187: home's row n from the top (firmware, content, mods, changes while there are some), knob 1's push."""
+    return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
+
+
 MANIFEST = b'{"folder":"fixture","name":"Fixture Pack","version":"1.2.3","author":"Tester"}'
 
 
@@ -218,7 +224,7 @@ class PacksAtBoot(I.PackImport):
                 self.assertLess(time.monotonic(), deadline, (shown, want))
                 self.sim.advance(100)
 
-        for k in (PLUS, PLUS, PLUS, PLAY):  # home -> Content, the row after Mods
+        for k in row(1):  # home -> Content
             press(k)
         page(
             [
@@ -267,18 +273,18 @@ class PacksAtBoot(I.PackImport):
         # #293: the Changes row (after Content) counts the pack turned on; PLAY on its row undoes it
         press(STOP)
         changes('Changes: 1: Fixture Pack=on')
-        for k in (PLUS, PLAY, PLAY):
+        for k in row(3) + [PLAY]:  # Changes, its first row undone
             press(k)
         changes('No changes:')
         saved(('', None))
         # B7: too little disk to unpack it: PLAY on the first row says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        for k in (STOP, MINUS, PLAY, PLAY):  # Content (read again), on again
+        for k in [STOP] + row(1) + [PLAY]:  # Content (read again), on again
             press(k)
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
         started = sum('] progress: ' in line for line in log())
-        for k in (STOP, MINUS, MINUS, MINUS, PLAY):  # the first row
+        for k in (STOP, TRACK4):  # m4: boot
             press(k)
         short = size(kib(unpacked) - 2)
         deadline = time.monotonic() + bounds.WAIT_S
@@ -288,7 +294,7 @@ class PacksAtBoot(I.PackImport):
         self.sim.settle()
         self.assertEqual(sum('] progress: ' in line for line in log()), started)  # nothing started
         self.sim.set('statfs_free_blocks', 1000000)
-        for k in (PLUS, PLUS, PLUS, PLAY):  # Content, read again
+        for k in row(1):  # Content, read again
             press(k)
         page(
             [
@@ -312,7 +318,7 @@ class PacksAtBoot(I.PackImport):
         # #293: the delete's row; its undo keeps the pack (off, as it is now)
         press(STOP)
         changes('Changes: 1: Fixture Pack=delete')
-        for k in (PLUS, PLAY, PLAY):
+        for k in row(3) + [PLAY]:  # Changes, its first row undone
             press(k)
         changes('No changes:')
         saved(('', None))

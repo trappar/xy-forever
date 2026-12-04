@@ -30,7 +30,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host content status               factory content against the private content manifests
   uv run xyf-host tfw-check /yaffs2/PATH       is a .tfw (or a cut) on the device official, and do the
                                                device's own OTP keys open it? JSON; writes nothing
-  uv run xyf-host key NAME [--hold]            menu over USB: minus plus play stop shift track1..track8
+  uv run xyf-host key NAME [--hold]            menu over USB: m1..m4 click1..click4 knob1-..knob4+ shift play stop
   uv run xyf-host continue                     leave the service, normal boot
   uv run xyf-host boot ID --yes-boot           boot library entry ID once (leaves XY Forever)
   uv run xyf-host continue --dry-run           the whole boot path without starting the OS, then back
@@ -123,7 +123,19 @@ MTP_TEST_TIMEOUT = 60.0  # host bound for one MTP_TEST, plus its hold time
 # Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
 # Test 058: key numbers (xyf_menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
-KEYS = dict(minus=53, plus=54, play=51, stop=52, shift=55, **{'track%d' % (i + 1): 6 + i for i in range(8)})
+# #187: m1-m4 are track1-track4 (the buttons under the screen), click1-click4 the knob pushes (track5-track8), and
+# knobN- / knobN+ turn knob N one row (diag.key 56..63: injected only).
+KEYS = dict(
+    minus=53,
+    plus=54,
+    play=51,
+    stop=52,
+    shift=55,
+    **{'track%d' % (i + 1): 6 + i for i in range(8)},
+    **{'m%d' % (i + 1): 6 + i for i in range(4)},
+    **{'click%d' % (i + 1): 10 + i for i in range(4)},
+    **{'knob%d%s' % (i + 1, d): 56 + 2 * i + (d == '+') for i in range(4) for d in '-+'},
+)
 
 
 TFW_CHECK_TIMEOUT = 60.0
@@ -311,7 +323,11 @@ def run(argv):
         '--dry-run', action='store_true', help='product build: run the whole boot path, then come back to the service'
     )
     keyp = sub.add_parser('key', help='menu over USB: press (and release) a key')
-    keyp.add_argument('name', help='minus plus play stop shift track1..track8, or a key number')
+    keyp.add_argument(
+        'name',
+        help='m1..m4, click1..click4, knob1-..knob4+ (a turn), shift, play, stop, minus, plus, '
+        'track1..track8, or a key number',
+    )
     keyp.add_argument('--hold', action='store_true', help='press only (no release)')
     hold = sub.add_parser('hold', help='device stays in the service across reboots (until continue/power-off/unplug)')
     hold.add_argument('state', choices=('on', 'off'))

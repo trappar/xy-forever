@@ -138,7 +138,7 @@ void expect_default(const char* id) {
     const U32 index = a_default_index(lib);
     REQUIRE((index < lib.count && !strcmp(lib.entries[index].id, id)));
     REQUIRE((cached.default_index < cached.count && !strcmp(cached.items[cached.default_index].id, id)));
-    REQUIRE(!strcmp(menu::main_label(app, menu::item_continue), id));
+    REQUIRE(!strcmp(menu::boot_label(app), id));
 }
 }  // namespace
 

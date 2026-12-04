@@ -536,7 +536,29 @@ bool menu_state(xyf::menu::State& a) {
     }
     if (!same_row)
         for (uint32_t i = 0; i != sizeof(safe_text); ++i) safe_text[i] = row[i];
-    return !same_text || !same_row || row_moved || rows_moved;
+    bool home_moved = false;
+#if defined(XYF_SETTING_OPTIONS)
+    { // #187: home's values (the base the next boot starts, how many mods are on) and its dots, by the list's rows
+        const uint32_t b = index_of(in.base);
+        const xyf::catalog::Item* firmware = c && b < c->count ? &c->items[b] : 0;
+        const bool known = listed || read;
+        const uint32_t on = listed ? m::chosen(p, false) + m::chosen(p, true) : have ? rec.count : 0u;
+        uint32_t marks = 0;
+        for (uint32_t i = 0; i != l.count; ++i) {
+            const uint32_t k = l.rows[i].kind;
+            marks |= k == xch::k_base                       ? 1u << xyf::menu::item_firmware :
+                     k == xch::k_delete || k == xch::k_pack ? 1u << xyf::menu::item_content :
+                     k == xch::k_memory ? (1u << xyf::menu::item_mods | 1u << xyf::menu::item_settings) :
+                                          1u << xyf::menu::item_mods; // a mod, safe mode, the saved setup
+        }
+        home_moved = firmware != a.firmware || known != a.mods_known || on != a.mods_on || marks != a.home_marks;
+        a.firmware = firmware;
+        a.mods_known = known;
+        a.mods_on = on;
+        a.home_marks = marks;
+    }
+#endif
+    return !same_text || !same_row || row_moved || rows_moved || home_moved;
 }
 
 void converge_begin(uint32_t why) { // never the page: the list, its toggles and views stay as they are
@@ -756,7 +778,7 @@ const char* undo_change(uint32_t row) {
         return undo_say(r.name, r.kind == xch::k_delete ? " is kept." : r.on ? " stays off." : " stays on.");
     }
     case xch::k_base: return "The firmware changes back from a computer.";
-    default: return "Nothing to undo: PLAY on the first row applies it.";
+    default: return "Nothing to undo: m4 applies it.";
     }
 }
 
