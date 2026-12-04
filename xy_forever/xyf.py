@@ -423,7 +423,9 @@ def newest_os_log(read, out=print, every=False, dev_run=None):
     else:
         before = set(dev_run['logs'])
         after = [p for p in logs if p.rsplit('/', 1)[-1] not in before]
-        when = 'the xyf dev boot of %s at %s' % (Path(dev_run.get('build', '?')).name, dev_run.get('booted', '?'))
+        build = Path(dev_run.get('build', '?'))
+        name = build.name if build.suffix != '.ldr' else '%s/%s' % (build.parent.name, build.name)
+        when = 'the xyf dev boot of %s at %s' % (name, dev_run.get('booted', '?'))
         if not after:
             out(
                 "No OS log since %s: that build did not reach the OS's log (it opens after storage mounts). The "
@@ -504,7 +506,8 @@ def parser():
         description="Copy the OS's logs (%s, one per OS start) and XY Forever's reports of the last boot (%s) that "
         "are new since the last run into --out, then print the last %d lines of the OS's newest log (its last start) "
         'and say whether that start was the last xyf dev boot on this computer. After xyf menu, that log ends with '
-        'the OS\'s own "got request to reboot..." and "[close log file]".' % (OS_LOGS, REPORTS, TAIL),
+        '"[close log file]" (the OS\'s own restart; "got request to reboot..." just before it only sometimes).'
+        % (OS_LOGS, REPORTS, TAIL),
     )
     lg.add_argument('--out', type=Path, default=Path('xyf-logs'), help='where they go (default: ./xyf-logs)')
     lg.add_argument('--all', action='store_true', help="print every line of the OS's newest log, not only its tail")

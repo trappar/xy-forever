@@ -11,9 +11,13 @@ Addresses are in the stock OS 1.2.1 image (`os.ldr`), not the bootloader. Eviden
   number for that second (0..99). Lines collect in a 64 KiB ring in L2 (`0x08024cf8`, indices from
   `0x08034cf8`); a deferred job writes them to the file (`8c0ce7c8`), and a file past 512 KiB is closed and a new
   one opened. The other processor's lines reach the file over the internal link.
-- **A restart:** the OS's reboot message (te-serial type 3, payload `[5]`, `xyf menu`) logs
-  `got request to reboot...` (`8c0cd6a0`); the restart path `8c0ba118` closes the file (`[close log file]`)
-  before the reset. A crash or a power cut loses the lines not yet written.
+- **Lines** (device, 2026-12-04): `   7.203.249: bfm main_thread_bfm[534]: text` (seconds.ms.us since start; `I` for
+  the processor writing the file, `bfm` with no level for the other one). The other processor logs the clock each
+  minute (`rtc[148]: RTC: 04/12 2026 02:04:00`) and its start steps (`timing_log`).
+- **A restart:** the OS's reboot message (te-serial type 3, payload `[5]`, `xyf menu`) makes the other processor log
+  `bfm dfu_ctl[16]: got request to reboot...` (`8c0cd6a0`); the restart path `8c0ba118` writes `[close log file]`
+  and closes the file before the reset, apparently without writing what the ring still holds: the reboot line made it into 6
+  of 20 files, `[close log file]` into all. A crash or a power cut loses the lines not yet written.
 - **Old files:** the OS deletes old logs when it opens a new one (`8c0ce408`); how many it keeps is unmeasured
   (21 seen on one device).
 - **Other sinks** (message type `0xb0` turns them on or off, sets the threshold): queues over the internal link and

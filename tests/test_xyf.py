@@ -476,6 +476,10 @@ class LogsTest(unittest.TestCase):
             (Path(record['build']).name, record['logs']), ('mine-002', ['log_2026-12-04_20.00.00_0.txt', 'gone.txt'])
         )
         when = 'the xyf dev boot of mine-002 at %s' % record['booted']
+        xyf.remember_dev(self.tmp / 'stock' / 'os.ldr', [])  # an os.ldr given itself: named with its folder
+        lines = []
+        xyf.newest_os_log(self.read(before), lines.append, dev_run=xyf.last_dev())
+        self.assertIn('the xyf dev boot of stock/os.ldr at', lines[0])
         lines = []
         xyf.newest_os_log(self.read(before, dev_run), lines.append, dev_run=record)
         self.assertEqual(

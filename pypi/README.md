@@ -48,8 +48,10 @@ exactly Open-XY's build on the stock OS (checked against the stock os.ldr and yo
 image`; without content it boots with the official content. `xyf logs` copies the OS's logs (the stock OS writes one
 per start, `/yaffs2/logs`) and XY Forever's reports of the last boot that are new into `./xyf-logs`, then prints the
 last 40 lines of the OS's newest log (`--all`: every line) and says whether that start was your last `xyf dev` boot
-(noted on this computer). After `xyf menu` that log ends with the OS's own `got request to reboot...` and `[close log
-file]`; a mod's own lines appear there too when it calls the OS's logger. `xyf menu` brings the OP-XY back to the
+(noted on this computer). Its lines read `seconds.ms.us: I module[line]: text`, or `... bfm module[line]: text` for
+the OS's other processor. After `xyf menu` it ends with `[close log file]` (the OS's own restart; the lines of its
+last few seconds can be missing, `got request to reboot...` among them); a mod's own lines appear there too when it
+calls the OS's logger. `xyf menu` brings the OP-XY back to the
 XY Forever menu with no hands after `xyf dev` booted a build: on macOS it asks the running OS over USB MIDI to
 restart (the stock OS's own reboot message, nothing else), and XY Forever opens its menu instead of booting the
 build again. `xyf dev` does this by itself when the OP-XY is in its OS.
