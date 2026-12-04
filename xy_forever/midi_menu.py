@@ -166,11 +166,12 @@ class Answers:
             return self.changed.wait_for(lambda: command in self.commands, seconds)
 
 
-def request(log=lambda line: None, midi=None):
+def request(log=lambda line: None, midi=None, last=True):
     """Sends GREET, waits for the OS's answer (at most GREET_ANSWER_S: the OS takes one message at a time, and a
     reboot that came while it answered the greet was lost on the device), then REBOOT, to the one OP-XY MIDI port: True
     once sent; False (log says why) when there is none, more than one, or no CoreMIDI. With no answer the reboot goes
-    alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always)."""
+    alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always), unless last is False: the
+    OS may still be starting, so nothing is sent but the greet and False comes back for the caller to try again (#357)."""
     try:
         midi = midi or CoreMidi()
         ports = [(name, endpoint) for name, endpoint in midi.endpoints() if NAME.search(name)]
@@ -183,6 +184,9 @@ def request(log=lambda line: None, midi=None):
         send(GREET)
         greeted = answers.wait(GREET[8], GREET_ANSWER_S)
         midi.quiet()
+        if not greeted and not last:
+            log('USB MIDI: no answer to the greet yet')
+            return False
         send(REBOOT)
     except (OSError, ValueError) as error:  # ValueError: a CoreMIDI without the symbol
         log('USB MIDI: %s' % error)

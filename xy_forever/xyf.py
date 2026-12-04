@@ -111,12 +111,24 @@ def session(name, args, work, out=print, connect=None, menu=None):
     from xy_forever import dev_entry, midi_menu, moddev
     from xy_forever.startup_ready import StartupNotReady
 
-    waited = []
+    waited, told = [], []
     detail = (lambda line: out('  ' + line)) if getattr(args, 'verbose', False) else (lambda line: None)
 
     def waiting():
-        waited.append(time.monotonic())
-        out(midi_menu.SENT if menu and menu(detail) else moddev.POWER)
+        """Called on each look while the menu is not there; True once the OS was asked (or the power line said) and
+        nothing is left to try. The OS may still be starting (right after xyf dev): its MIDI port, or its answer to the
+        greet, comes late, so the request is tried again on each look until --wait is nearly out (#357)."""
+        waited or waited.append(time.monotonic())
+        if not menu:
+            out(moddev.POWER)
+            return True
+        if menu(detail, start + args.wait - time.monotonic() <= midi_menu.GREET_ANSWER_S + 1):
+            out(midi_menu.SENT)
+            return True
+        if not told:
+            told.append(1)  # the power line, once
+            out(moddev.POWER)
+        return False
 
     from xy_forever.device_client import PortBusy
 
@@ -260,10 +272,10 @@ def builds(folder):
     return found
 
 
-def midi_request(log):
+def midi_request(log, last=True):
     from xy_forever import midi_menu
 
-    return midi_menu.request(log)
+    return midi_menu.request(log, last=last)
 
 
 def menu(args, out=print, connect=None, request=midi_request):

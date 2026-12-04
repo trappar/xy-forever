@@ -137,6 +137,12 @@ class RequestTest(unittest.TestCase):
             self.assertEqual([m for _, m in midi.sent], [M.GREET, 'quiet', M.REBOOT])
             self.assertIn('no answer to the greet', lines[0])
 
+    def test_no_answer_yet_sends_only_the_greet_unless_last(self):
+        """#357: the OS still starting: a greet without an answer is tried again; only the last try reboots alone."""
+        midi = Fake(['OP-XY'], answer=False)
+        self.assertFalse(M.request(lambda line: None, midi, last=False))
+        self.assertEqual([m for _, m in midi.sent], [M.GREET, 'quiet'])
+
     def test_answers_are_whole_messages(self):
         answers = M.Answers()
         answers.feed(b'\x90\x40\x7f' + REBOOT_ANSWER[:5])  # a note before; then half an answer
