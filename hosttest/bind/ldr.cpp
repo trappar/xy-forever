@@ -41,4 +41,11 @@ void bind_ldr(nb::module_ m) {
         return std::make_tuple(static_cast<int>(error),
                                nb::bytes(reinterpret_cast<const char*>(out.data()), error == Error::ok ? produced : 0));
     });
+    // peek(data, address, count) -> (error, the bytes the image leaves there).
+    m.def("peek", [](nb::bytes data, unsigned address, unsigned count) {
+        Byte out[16] = {0};
+        const Error error = xyf_core::peek(bytes_of(data), static_cast<U32>(data.size()), address, out, count);
+        return std::make_tuple(static_cast<int>(error),
+                               nb::bytes(reinterpret_cast<const char*>(out), error == Error::ok ? count : 0));
+    });
 }

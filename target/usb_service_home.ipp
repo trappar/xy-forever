@@ -65,11 +65,18 @@ const char* image_label() {
     return result.image_state == image_known || result.image_state == image_unknown ? image_text : "image ...";
 }
 
+// #349: the flag the "OS started" marker names: only a known site's address is ever read (B's SDRAM, a plain load).
+static U32 greet_state(U32 flag) {
+    for (const GreetSite& site : greet_sites)
+        if (site.flag == flag) return byte(flag) == 1u ? greet_set : greet_unset;
+    return greet_refused;
+}
+
 // b, at the start of the file boot: a valid marker (our REBOOT, a dry-run return, or a reset
 // while home) makes this boot go home; at most max_crash_restarts such resets in a row.
 bool home_begin() {
     Result& r = result;
-    r.version = 6;
+    r.version = 7;
     r.role = 1;
     r.start_cycles = cycles_div1024();
     start_ms = xyf::clock::ms();
@@ -78,8 +85,16 @@ bool home_begin() {
     r.present = presence() == 3 ? 3u : 0u;
     if (!r.present) return false;
     const U32 reason = word(reboot_marker + 8);
+    r.boot_marker = reason;
     r.crash_restarts = (reason & 0xffu) == marker_active ? word(reboot_marker + 12) + 1 : 0;
+    if (reason == marker_os) r.greet = greet_state(word(reboot_marker + 12));
     marker_clear();
+    // #349: the OS started and restarted; a host's greet before its reboot asks for the menu, anything else boots as
+    // after a power-on.
+    if (reason == marker_os && r.greet != greet_set) {
+        r.present = 0;
+        return false;
+    }
     // No reset loop: at most max_crash_restarts in a row.
     if (r.crash_restarts >= max_crash_restarts) {
         r.present = 0;
@@ -97,8 +112,22 @@ void home_start() {
     if (home) marker_write(marker_active | marker_menu | flags(), result.crash_restarts);
 }
 
-void home_os_start(bool dev) {
+uint32_t greet_flag(const uint8_t* image, uint32_t bytes) {
+    for (const GreetSite& site : greet_sites) {
+        uint8_t code[sizeof site.bytes], flag = 0xff;
+        if (xyf_core::peek(image, bytes, site.code, code, sizeof code) != xyf_core::Error::ok ||
+            xyf_core::peek(image, bytes, site.flag, &flag, 1) != xyf_core::Error::ok || flag != 0)
+            continue;
+        U32 same = 0;
+        while (same != sizeof code && code[same] == site.bytes[same]) ++same;
+        if (same == sizeof code) return site.flag;
+    }
+    return 0;
+}
+
+void home_os_start(bool dev, const uint8_t* image, uint32_t bytes) {
     if (dev) marker_write(marker_reboot | marker_menu, 0);
+    else if (const U32 flag = greet_flag(image, bytes)) marker_write(marker_os, flag);
     else marker_clear();
 }
 

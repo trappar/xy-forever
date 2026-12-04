@@ -105,6 +105,25 @@ Error expand(const Byte* data, U32 size, U32 offset, U32 delta, Byte* output, U3
     produced = amount;
     return Error::ok;
 }
+Error peek(const Byte* data, U32 size, U32 address, Byte* output, U32 count) {
+    if (!data || !output || !count || count > 16 || address > 0xffffffffu - count) return Error::capacity;
+    U32 offset = 0, covered = 0;
+    for (U32 n = 0; n != 10000; ++n) {
+        Record r;
+        const Error e = read(data, size, offset, r);
+        if (e != Error::ok) return e;
+        if (r.flags == 0x8004) return covered == (1u << count) - 1 ? Error::ok : Error::range;
+        if (r.flags == 4 || r.flags == 0x104)
+            for (U32 i = 0; i != count; ++i) {
+                const U32 delta = address + i - r.target;
+                if (address + i < r.target || delta >= r.count) continue;
+                output[i] = r.flags == 0x104 ? Byte(r.argument >> ((delta & 3) * 8)) : data[r.offset + 16 + delta];
+                covered |= 1u << i;
+            }
+        offset += 16 + (r.flags == 0x104 ? 0 : r.count);
+    }
+    return Error::capacity;
+}
 const char* error_name(Error e) {
     switch (e) {
     case Error::ok: return "ok";

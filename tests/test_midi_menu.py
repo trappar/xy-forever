@@ -1,10 +1,12 @@
-"""`xyf menu`'s USB MIDI message (#345, xy_forever/midi_menu.py): the stock OS's reboot command and nothing else.
+"""`xyf menu`'s USB MIDI messages (#345, #349, xy_forever/midi_menu.py): the stock OS's greet and reboot commands and
+nothing else.
 
 The bytes are derived here from Open-XY's builder/ferret.mjs (etcetc000/open-xy e18bb03e): its SysEx head and its
 7-bit packing, checked on ferret's own golden packets (tests/test_ferret.mjs there). Then they are read back the way
 the stock OS 1.2.1 reads TE's command framing (8c046ba0): command 3, payload [5], its reboot (8d57ad34)."""
 
 import unittest
+from unittest import mock
 
 from xy_forever import midi_menu as M
 from xy_forever import no_device
@@ -64,6 +66,15 @@ class MessageTest(unittest.TestCase):
         self.assertTrue(all(b < 0x80 for b in M.REBOOT[1:-1]))  # SysEx data bytes
         self.assertIsNone(stock_command(FERRET[0]))  # ferret's frames are not this framing
 
+    def test_the_greet_comes_first(self):
+        """#349: command 1 with no payload (the greet: its flag tells XY Forever to open the menu), then the reboot;
+        nothing else is ever sent."""
+        head = FERRET[0][:5]
+        self.assertEqual(M.GREET, head + bytes([0x40, 0x40, 0x00, 0x01]) + b'\xf7')
+        self.assertEqual(stock_command(M.GREET), (1, b''))
+        self.assertEqual(M.MESSAGES, (M.GREET, M.REBOOT))
+        self.assertEqual([stock_command(m)[0] for m in M.MESSAGES], [1, 3])
+
     def test_the_port_name(self):
         for name in ('OP-XY', 'OP-XY Midi', 'op xy', 'OPXY', 'OP' + chr(0x2013) + 'XY port'):
             self.assertTrue(M.NAME.search(name), name)
@@ -71,24 +82,68 @@ class MessageTest(unittest.TestCase):
             self.assertFalse(M.NAME.search(name), name)
 
 
+# The OS 1.2.1's answer to the greet (the device, 2026-12-04; identity text cut) and to the reboot.
+GREET_ANSWER = bytes.fromhex('f0 00 20 76 21 40 00 00 01 00 00') + b'product:OP-XY;mode:normal' + b'\xf7'
+REBOOT_ANSWER = bytes.fromhex('f0 00 20 76 21 40 00 00 03 00 f7')
+
+
 class Fake:
-    def __init__(self, names):
-        self.names, self.sent = names, []
+    """CoreMidi's endpoints and open(); the OP-XY answers each message when answer is True."""
 
-    def destinations(self):
-        return [(name, i) for i, name in enumerate(self.names)]
+    def __init__(self, names, answer=True, sources=None):
+        self.names, self.answer, self.sent = names, answer, []
+        self.sources = names if sources is None else sources
 
-    def send(self, endpoint):
-        self.sent.append(endpoint)
+    def endpoints(self, sources=False):
+        return [(name, i) for i, name in enumerate(self.sources if sources else self.names)]
+
+    def open(self, destination, source, received):
+        def send(message):
+            self.sent.append((destination, message))
+            if self.answer and source is not None:  # in packets, with a clock byte inside
+                reply = GREET_ANSWER if message == M.GREET else REBOOT_ANSWER
+                received(b'\xf8' + reply[:7] + b'\xf8')
+                received(reply[7:])
+
+        return send
+
+    def quiet(self):
+        self.sent.append((None, 'quiet'))
+        self.answer = False
 
 
 class RequestTest(unittest.TestCase):
+    def setUp(self):
+        self.patch = mock.patch.object(M, 'GREET_ANSWER_S', 0.01)  # the bound only: a fake never answers late
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
     def test_one_op_xy_port_only(self):
         for names, sent in ((['IAC', 'OP-XY'], [1]), ([], []), (['OP-XY', 'OP-XY 2'], []), (['IAC'], [])):
             lines, midi = [], Fake(names)
             self.assertEqual(M.request(lines.append, midi), bool(sent), names)
-            self.assertEqual(midi.sent, sent)
+            self.assertEqual(midi.sent, [(1, M.GREET), (None, 'quiet'), (1, M.REBOOT)] if sent else [])
             self.assertEqual(len(lines), 1)
+
+    def test_the_reboot_waits_for_the_greets_answer(self):
+        """#349 (device): a reboot sent with the greet, before its answer, was lost; with no answer (no source, or
+        none in time) the reboot still goes, alone in effect."""
+        lines = []
+        self.assertTrue(M.request(lines.append, Fake(['OP-XY'])))
+        self.assertIn('the greet answered', lines[0])
+        for midi in (Fake(['OP-XY'], answer=False), Fake(['OP-XY'], sources=[])):
+            lines = []
+            self.assertTrue(M.request(lines.append, midi))
+            self.assertEqual([m for _, m in midi.sent], [M.GREET, 'quiet', M.REBOOT])
+            self.assertIn('no answer to the greet', lines[0])
+
+    def test_answers_are_whole_messages(self):
+        answers = M.Answers()
+        answers.feed(b'\x90\x40\x7f' + REBOOT_ANSWER[:5])  # a note before; then half an answer
+        self.assertFalse(answers.wait(3, 0))
+        answers.feed(REBOOT_ANSWER[5:])
+        self.assertTrue(answers.wait(3, 0))
+        self.assertFalse(answers.wait(1, 0))
 
     def test_no_real_midi_in_a_test(self):
         with self.assertRaises(no_device.DeviceRefused):

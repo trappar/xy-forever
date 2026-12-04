@@ -557,7 +557,8 @@ extern "C" void xy_forever_file_boot() {
             xy_forever_storage_image_loaded = 1;
             r.outcome = outcome_file;
 #if defined(XYF_ONE_SESSION)
-            if (r.role == 1) usb_service::home_os_start(b_dev_once != 0); // #345 (a dry run writes its own after)
+            if (r.role == 1) // #345, #349 (a dry run writes its own after)
+                usb_service::home_os_start(b_dev_once != 0, reinterpret_cast<const Byte*>(boot_buffer), bytes);
 #endif
         } else r.outcome = outcome_copy;
     } else {

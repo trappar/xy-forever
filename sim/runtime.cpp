@@ -178,6 +178,7 @@ void processor(int which, int fd, int sdram_fd, bool power_on) {
     xy_forever_file_boot(); // cold.cpp: the boot decision
     if (xy_forever_storage_image_loaded == 1) {
         log("committed: would start the OS image now (the simulator stops this processor)");
+        if (which == 1) os_loaded();
         exit_processor(exit_os);
     }
     xy_forever_no_image(); // cold.cpp: no image, halt until a power cycle
@@ -327,12 +328,12 @@ void stop(int which) {
     p.restart_at = 0;
     p.in.clear();
 }
-void power_cycle(bool play, const char* why) {
+void power_cycle(bool play, const char* why, bool keep_sdram = false) {
     for (int k = 0; k != 2; ++k) stop(k);
     to_a.clear();
     outstanding.clear();
     for (int k = 0; k != 2; ++k) {
-        clear_sdram(k);
+        if (!keep_sdram) clear_sdram(k); // a fast power cycle (#349): SDRAM may hold its data through it
         procs[k].state = "off";
         shared->in_bootloader[k] = 0;
         reset_ms[k] = -1;

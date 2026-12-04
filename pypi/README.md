@@ -50,10 +50,10 @@ per start, `/yaffs2/logs`) and XY Forever's reports of the last boot that are ne
 last 40 lines of the OS's newest log (`--all`: every line) and says whether that start was your last `xyf dev` boot
 (noted on this computer). Lines read `seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other
 processor). After `xyf menu` it ends with `[close log file]` (the OS's own restart; its last few seconds' lines can
-be missing); a mod's own lines appear there too when it calls the OS's logger. `xyf menu` brings the OP-XY back to the
-XY Forever menu with no hands after `xyf dev` booted a build: on macOS it asks the running OS over USB MIDI to
-restart (the stock OS's own reboot message, nothing else), and XY Forever opens its menu instead of booting the
-build again. `xyf dev` does this by itself when the OP-XY is in its OS.
+be missing); a mod's own lines appear there too when it calls the OS's logger. `xyf menu` brings the OP-XY from its
+OS back to the XY Forever menu with no hands: on macOS it sends the stock OS's own greet and reboot over USB MIDI,
+nothing else. This works on stock 1.2.1 and Open-XY builds on it; another firmware (1.2.5) just restarts: power off,
+then on holding PLAY. `xyf dev` does this by itself when the OP-XY is in its OS.
 
 ## For AI agents
 
@@ -70,7 +70,7 @@ What each line means:
 | Line | Meaning |
 |---|---|
 | `Power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
-| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: it was not booted by `xyf dev`, or it hangs), ask for the power cycle. |
+| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: not 1.2.1 or Open-XY, or it hangs), ask for the power cycle. |
 | `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
 | `[push] 41.20 s: xyf-dev: Open-XY build on 1.2.1, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (or `custom image`; `the official content` when it has none). |
 | `[content] 43.10 s: recorded the official 1.2.1 content (once)` | Only the first time on an OP-XY that never saved mods: it read its official content (the OP-XY shows "Reading OS 1.2.1 content"). |
