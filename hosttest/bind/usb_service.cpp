@@ -54,6 +54,8 @@ void bind_usb_service(nb::module_ m) {
     m.def("header_matches", [](nb::bytes sector, uint32_t size, uint32_t crc) {
         return xy_forever::usb_service::header_matches(bytes_of(sector), size, crc);
     });
+    m.def("writer_sectors",
+          [](xyf_glue::CStr line) { return unsigned(xy_forever::usb_service::writer_sectors(line.p)); });
     // accept_image(uninstall, descriptor, size, sha256 (None: no pointer))
     m.def("accept_image", [](unsigned uninstall, unsigned descriptor, uint32_t size, xyf_glue::CStr sha) {
         return xy_forever::usb_service::accept_image(uninstall != 0, descriptor != 0, size,

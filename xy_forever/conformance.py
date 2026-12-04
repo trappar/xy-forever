@@ -945,7 +945,7 @@ class Link:
             except OSError as error:
                 raise Fail('connection lost waiting for the reply to 0x%02x: %s' % (kind, error))
             for k, s, body in frames:
-                if k == EVENT_LOG and s == 0:
+                if (k & 0xF0) == EVENT_LOG and s == 0:  # log, progress (1.37)
                     events += 1
                 elif k == kind | REPLY_BIT and s == seq:
                     if len(body) < 4:
@@ -958,7 +958,7 @@ class Link:
         """Frames that arrive within ms (no reply expected)."""
         got, deadline = [], time.monotonic() + ms / 1000.0
         while time.monotonic() < deadline:
-            got += [f for f in self.read_frames(max(0.0, deadline - time.monotonic())) if f[0] != EVENT_LOG]
+            got += [f for f in self.read_frames(max(0.0, deadline - time.monotonic())) if (f[0] & 0xF0) != EVENT_LOG]
         return got
 
     def close(self):
@@ -1224,7 +1224,7 @@ class Runner(ConformanceConnection):
         link.write(P.encode(self.spec.type_of('hello'), barrier, b''))
         got, deadline = [], time.monotonic() + self.reply_cap
         while time.monotonic() < deadline and not any(k == 0x81 and s == barrier for k, s, _ in got):
-            got += [f for f in link.read_frames(0.2) if f[0] != EVENT_LOG]
+            got += [f for f in link.read_frames(0.2) if (f[0] & 0xF0) != EVENT_LOG]
         if not got or got[-1][:2] != (0x81, barrier):
             raise Fail('no reply to the hello sent after the bytes')
         want = [(int(r['type'], 16), r['seq'], r.get('status')) for r in expect['replies']]

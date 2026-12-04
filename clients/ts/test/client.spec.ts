@@ -240,6 +240,23 @@ describe('calls', () => {
     expect(lines).toEqual(['xyf install step 1']);
   });
 
+  test('1.37: progress events reach listeners: sectors written, then read back', async () => {
+    const dev = new FakeDevice((f, d) => {
+      d.push(v1.encodeFrame(v1.TYPE.progress, 0, v1.encodeProgressEvent({ zero: 0, phase: 1, done: 128, total: 911 })));
+      d.push(v1.encodeFrame(v1.TYPE.progress, 0, v1.encodeProgressEvent({ zero: 0, phase: 2, done: 911, total: 911 })));
+      d.reply(f, 0, cat(le32(466156), le32(2), le32(911)));
+    });
+    const client = await connected(dev);
+    const seen: unknown[] = [];
+    const stop = client.onProgress((e) => seen.push(e));
+    await client.bootInstall(new Uint8Array(32));
+    expect(seen).toEqual([
+      { phase: 'written', done: 128, total: 911 },
+      { phase: 'read back', done: 911, total: 911 },
+    ]);
+    stop();
+  });
+
   test('#65: waiting is sent again until the device is answered; declined is not allowed', async () => {
     let waits = 2;
     const dev = new FakeDevice((f, d) =>

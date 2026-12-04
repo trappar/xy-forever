@@ -139,6 +139,21 @@ class UsbServiceTest(unittest.TestCase):
         ):
             self.assertFalse(self.lib.header_matches(bad + bytes(498), 1000, 0xDEADBEEF))
 
+    def test_writer_sectors(self):
+        """#283: the stock writer's per-chunk log line gives boot.install's written progress (its last sector)."""
+        w = self.lib.writer_sectors
+        self.assertEqual(w(b'mmc_tools[117]:   write sectors: 1-128'), 128)
+        self.assertEqual(w(b'mmc_tools.cpp: write sectors: 897-911'), 911)
+        for other in (
+            b'mmc_tools[107]:   erase block: 3',
+            b'write sectors: ',
+            b'write sectors: 1-',
+            b'write sectors: -5',
+            b'',
+        ):
+            self.assertEqual(w(other), 0)
+        self.assertEqual(w(None), 0)
+
     def test_uninstall_accepts_only_the_exact_stock_image(self):
         stock = bytes.fromhex(P.STOCK_OS_LDR_SHA256)
         self.assertEqual(self.lib.stock_sha(), stock)  # device == host constants

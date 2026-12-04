@@ -71,6 +71,7 @@ class Device:
         self.seq = 0
         self.on_log = on_log
         self.log = []  # (device ms, text) of every LOG frame received
+        self.progress = []  # (phase, done, total) of every PROGRESS event received (1.37: boot.install's sectors)
         self.hello_info = None  # P.Hello of the last HELLO reply (None: not seen, nothing refused)
         self.on_ask = host_trust.say_ask  # #65: the device asks (waiting): said once per call, sent again
         # #230: the simulator answers at once, so a whole call to it (asks included) ends within this
@@ -83,6 +84,13 @@ class Device:
         self.log.append((ms, text))
         if self.on_log:
             self.on_log(ms, text)
+
+    def _event(self, kind, body):
+        """An event frame (seq 0): a log line or (1.37) install progress; other events are ignored."""
+        if kind == P.LOG | P.REPLY:
+            self._log_frame(body)
+        elif kind == P.PROGRESS | P.REPLY and len(body) >= 16:
+            self.progress.append(struct.unpack_from('<III', body, 4))
 
     def call(self, kind, payload=b'', timeout=5.0):
         end = time.monotonic() + (self.sim_call_s or 0)
@@ -106,8 +114,8 @@ class Device:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for k, seq, body in self.parser.feed(self.t.read(0.2)):
-                if k == P.LOG | P.REPLY and seq == 0:
-                    self._log_frame(body)
+                if seq == 0 and (k & 0xF0) == 0xD0:
+                    self._event(k, body)
                     continue
                 if k == kind | P.REPLY and seq == self.seq:
                     if len(body) < 4:
@@ -155,8 +163,8 @@ class Device:
                 send(head)
                 continue
             for k, seq, body in self.parser.feed(self.t.read(0.05)):
-                if k == P.LOG | P.REPLY and seq == 0:
-                    self._log_frame(body)
+                if seq == 0 and (k & 0xF0) == 0xD0:
+                    self._event(k, body)
                     continue
                 at = next((i for i, e in enumerate(out) if e[0] == seq), None)
                 if k != kind | P.REPLY or at is None:

@@ -140,6 +140,8 @@ void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
         lines(image, put_expected, false);          // the stock writer moves data by SPI DMA
         say("Installing XY Forever...", "Do not unplug or power off.");
         beacon(step_writer, put_expected);
+        progress_total = (put_expected >> 9) + 1;   // the sectors the writer writes and verify reads (88a07240)
+        install_progress(1, 0, progress_total);
         hook_logs();
         result.install_written = write_boot(staged, put_expected);
         unhook_logs();                              // before any session step (verify ticks)
