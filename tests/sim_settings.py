@@ -56,13 +56,6 @@ class Rows(PageBase):
         except FileNotFoundError:
             return None
 
-    def settings_page(self):
-        """Home (Continue) -> Settings, the last row."""
-        seen = self.count('menu: screen %d ' % SETTINGS)
-        self.press(MINUS)
-        self.press(PLAY)
-        self.until(lambda: self.count('menu: screen %d ' % SETTINGS) > seen, 'the Settings page')
-
     def pick(self, row, moves):
         """Settings row `row` (from row 0): PLAY opens its options, `moves` x + (- when negative), PLAY picks; back
         to row 0. The option picked."""

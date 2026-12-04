@@ -32,7 +32,8 @@ enum PackOp : U32 {
     pack_delete   // #290 (1.35): enable, disable and delete are saves; the boot plan does the work
 };
 // The record: version=1, sha256= the header's ciphertext digest, then (#290) source= the .tfw it was imported from
-// and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs).
+// and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs), then
+// (#292) bytes= its unpacked size (every member's), which the Content page's disk figure counts.
 const char* const pack_record_head = "version=1\nsha256=";
 volatile U32 pack_import_phase __attribute__((section(".data"))) = pack_idle;
 U32 pack_import_done __attribute__((section(".data"))) = 0;
@@ -123,6 +124,7 @@ struct PackImportJob {
     uint16_t ref_members[4096], ref_order[4096];
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
+    bool peek;                           // #292: the admission only (pack_peek_start): its facts, nothing written
     int fd;
     char staging[file_engine::max_path], target[file_engine::max_path], records[file_engine::max_path];
     char source_name[file_client::max_name + 1];   // #290: the .tfw's name in the inbox (the record's source=)
@@ -130,7 +132,7 @@ struct PackImportJob {
     PackImportJob()
         : work(this, pack_import_checkpoint), io{0}, step(ps_admit), member(0), last_usb(0), pending_bytes(0),
           put_bytes(0), refs(0), verified_bytes(0), blob_step(pb_try), writing(false), published(false), cleared(false),
-          partial{}, cancelled(false), created(false), recorded(false), fd(-1) {}
+          partial{}, cancelled(false), created(false), recorded(false), peek(false), fd(-1) {}
 };
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
@@ -201,7 +203,29 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
     return -1;
 }
 
-U32 pack_import_start(const char* name) {
+// #292: a .tfw's facts for the Content page, read by the import's admission alone (pack_peek_start: the header, the
+// encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
+// pack's name, version and author (its manifest.json), its unpacked size (the members'), the status it ended with.
+struct PackPeek {
+    char tfw[file_client::max_name + 1];
+    char name[32], version[12], author[24];
+    U32 bytes, status, done;
+};
+PackPeek pack_peek __attribute__((section(".data"))) = {};
+void pack_peek_take(PackImportJob& j) {
+    namespace pk = xyf::packs;
+    const char* text = reinterpret_cast<const char*>(j.manifest.text);
+    if (!pk::manifest_text(text, j.manifest.bytes, "name", pack_peek.name, sizeof(pack_peek.name)) ||
+        !pack_peek.name[0]) {                       // its folder (cut)
+        U32 n = 0;
+        for (; j.layout.folder[n] && n + 1 < sizeof(pack_peek.name); ++n) pack_peek.name[n] = j.layout.folder[n];
+        pack_peek.name[n] = 0;
+    }
+    pk::manifest_text(text, j.manifest.bytes, "version", pack_peek.version, sizeof(pack_peek.version));
+    pk::manifest_text(text, j.manifest.bytes, "author", pack_peek.author, sizeof(pack_peek.author));
+    pack_peek.bytes = j.layout.bytes;
+}
+U32 pack_import_start(const char* name, bool peek = false) {
     if (!pack_import_name(name)) return P::s_bad_request;
     stop_idle_gc();
     if (boot_probe_active() || rehearsal_active() || job_running() || recovery_pending || closing ||
@@ -226,6 +250,11 @@ U32 pack_import_start(const char* name) {
     const U32 code = j.source.begin(path);
     if (code) return code;
     xj::copy(j.source_name, name);
+    j.peek = peek;
+    if (peek) {
+        xj::copy(pack_peek.tfw, name);
+        pack_peek.status = pack_peek.done = 0;
+    }
     pack_import_active = 1;
     pack_import_phase = pack_opening;
     pack_import_done = pack_import_total = pack_import_error = pack_import_site = pack_import_detail = 0;
@@ -295,6 +324,7 @@ U32 pack_import_admit(PackImportJob& j) {
     const zip::Reader zip_reader = {reader.context, reader.size, reader.read};
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
+    if (status == zip::Status::ok && j.peek) return P::s_ok;   // #292: the facts only
     if (status != zip::Status::ok)
         return status == zip::Status::cancelled ? P::s_cancelled :
                status == zip::Status::checksum  ? P::s_crc :
@@ -521,7 +551,9 @@ U32 pack_import_record(PackImportJob& j) {
     }
     record[head + 64] = '\n';
     U32 size = head + 65;
-    const char* const tail[3] = {"source=", j.source_name, "\nruns_on=official\n"};
+    char bytes_text[12];                            // #292: its unpacked size, for the Content page's disk figure
+    decimal_text(bytes_text, j.layout.bytes);
+    const char* const tail[5] = {"source=", j.source_name, "\nruns_on=official\nbytes=", bytes_text, "\n"};
     for (const char* part : tail)
         for (const char* c = part; *c; ++c) record[size++] = *c;
     const auto bytes = reinterpret_cast<const uint8_t*>(record);
@@ -569,6 +601,10 @@ void pack_import_step(PackImportJob& j) {
         if (closing) return;
         if (mounted == file_client::mounted_stale && !pack_import_error) pack_import_error = P::s_link;
         pack_import_phase = pack_import_error ? pack_failed : pack_done;
+        if (j.peek) {
+            pack_peek.status = pack_import_error;
+            pack_peek.done = 1;
+        }
         pack_import_active = 0;
         return;
     }
@@ -595,6 +631,11 @@ void pack_import_step(PackImportJob& j) {
     switch (j.step) {
     case ps_admit:
         code = pack_import_admit(j);
+        if (j.peek && !code) {
+            pack_peek_take(j);
+            pack_import_end(j, P::s_ok);
+            return;
+        }
         j.step = ps_window;
         break;
     case ps_window:

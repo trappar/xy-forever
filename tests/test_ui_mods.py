@@ -21,7 +21,7 @@ from xy_forever import modkit as M
 from xy_forever import modsend as MS
 from xy_forever import package_records, paths
 
-PLAY, STOP, MINUS, PLUS, SHIFT = 51, 52, 53, 54, 55
+PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1 = 51, 52, 53, 54, 55, 10
 NONE, REDRAW, LEAVE = range(3)
 LINE_NONE, LINE_INFO, LINE_ERROR, LINE_DONE = range(4)
 REQUEST_NONE, REQUEST_BUILD, REQUEST_UNVERIFIED, REQUEST_CANCEL = range(4)
@@ -566,6 +566,51 @@ class SyntheticPage(Base, unittest.TestCase):
         lib.mods_ended(8, 0, 0, 0)
         self.assertEqual(lib.mods_line(), LINE_DONE)
         self.assertEqual(press(lib, STOP), LEAVE)  # the list again: STOP leaves
+
+    def test_a_packages_own_page_and_an_unavailable_one(self):
+        """#292: knob 1's push opens the selected package's page: on/off, RAM, runs on (its profile), version and by
+        (source='s owner), from its manifest.json as from info.txt; PLAY steps its on/off, - / + the next package,
+        STOP back to the list. A package made for another profile, or every package when the current base is not
+        the one the set was built on (needs_os), is unavailable: never turned on, one by one or all together."""
+        lib = self.lib
+        load(lib, self.gen)
+        select(lib, 'alpha')
+        self.assertEqual((press(lib, KNOB1), lib.mods_detail()), (REDRAW, True))
+        self.draw(REAL_PREVIEWS / 'mod-page.png' if KEEP else None)
+        alpha = info(self.gen / 'alpha')
+        self.assertEqual(lib.mods_facts(), (alpha['version'].encode(), b'example', b'opxy-test', True))
+        self.assertEqual((press(lib, PLAY), lib.mods_list_on(lib.mods_position())), (REDRAW, 1))
+        self.assertEqual(press(lib, PLUS), REDRAW)  # the next package, still on its page
+        self.assertTrue(lib.mods_detail())
+        self.assertEqual((press(lib, STOP), lib.mods_detail()), (REDRAW, False))
+        self.assertEqual(lib.mods_author(b'https://github.com/mmockett/OP-XY-Nonagon@aca5518'), b'mmockett')
+        self.assertEqual(lib.mods_author(b'local@abc'), b'local')
+        # made for another profile: unavailable
+        lib.mods_reset()
+        self.assertTrue(lib.mods_base(metadata_view(self.gen / 'base')))
+        self.assertTrue(lib.mods_services((self.gen / 'base/services.txt').read_bytes()))
+        other = metadata_view(self.gen / 'alpha').replace(b'profile=opxy-test', b'profile=opxy-9.9.9')
+        self.assertTrue(lib.mods_package(lib.mods_add(b'alpha'), other))
+        self.assertTrue(lib.mods_package(lib.mods_add(b'beta'), metadata_view(self.gen / 'beta')))
+        lib.mods_ready(b'opxy-test', self.gen.name.encode())
+        select(lib, 'alpha')
+        self.assertEqual(press(lib, PLAY), REDRAW)
+        self.assertEqual(lib.mods_list_on(lib.mods_position()), 0)
+        self.assertEqual(lib.mods_text(), b'Not made for this firmware: it runs on opxy-9.9.9.')
+        self.assertEqual(shifted(lib, PLAY), REDRAW)  # all on: but not this one
+        self.assertEqual(lib.mods_list_on(lib.mods_position()), 0)
+        press(lib, KNOB1)
+        self.assertEqual(lib.mods_facts()[2:], (b'opxy-9.9.9', False))
+        self.draw(REAL_PREVIEWS / 'mod-page-unavailable.png' if KEEP else None)
+        press(lib, STOP)
+        # the current base is another firmware than the set's (needs_os): nothing is available
+        needs = lib.mods_needs_os()
+        self.assertEqual(len(needs), 64)
+        self.assertFalse(lib.mods_base_other(needs))
+        self.assertFalse(lib.mods_base_other(b''))  # unknown: no verdict
+        self.assertTrue(lib.mods_base_other(b'0' * 64))
+        select(lib, 'beta')
+        self.assertEqual((press(lib, PLAY), lib.mods_list_on(lib.mods_position())), (REDRAW, 0))
 
     def test_device_pass_reads_the_selected_row(self):
         """scripts/device_pass.py's Mods page geometry (config/pending checks the bar by screenshot) is the

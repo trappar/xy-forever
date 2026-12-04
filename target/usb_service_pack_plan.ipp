@@ -35,8 +35,8 @@ void pack_job_end(U32 error, U32 code) {
 int pack_entry(ContentIo& io, const char* folder, U32 index, char* name, uint32_t& kind) {
     return io.list_one(folder, index, name, kind);
 }
-// The record of pack id: runs_on=official, and its source= into source.
-bool pack_record_read(const char* id, char* source, uint8_t& runs) {
+// The record of pack id: runs_on=official, and its source= into source; (#292) its bytes= into bytes (0 unknown).
+bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0) {
     char path[file_engine::max_path];
     uint8_t record[96 + file_client::max_name + 32];
     uint32_t size = 0;
@@ -53,6 +53,12 @@ bool pack_record_read(const char* id, char* source, uint8_t& runs) {
     }
     const char* r = xyf::config::value(text, size, "runs_on", n);
     runs = r && n == 8 && xyf::config::same_n(r, "official", 8) ? 1 : 0;
+    if (bytes) {
+        *bytes = 0;
+        const char* b = xyf::config::value(text, size, "bytes", n);
+        for (uint32_t i = 0; b && i != n && n <= 10 && b[i] >= '0' && b[i] <= '9'; ++i)
+            *bytes = *bytes * 10u + U32(b[i] - '0');
+    }
     return true;
 }
 void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, uint8_t runs) {

@@ -178,5 +178,84 @@ static inline uint8_t tfw_kind(const uint8_t* head, uint32_t n) {
                        head[0x40] == 0xbe && head[0x41] == 0xef && head[0x42] == 0xca && head[0x43] == 0xfe;
     return outer && head[0x44] == 1 ? k_firmware : k_archive;
 }
+// #292, the Content page's figures (usb_service_pack_list.ipp). A pack manifest's text (teenage engineering's
+// manifest.json: "name", "version", "author"): key's string value, printable ASCII (any other byte as '?'; escapes
+// as the character escaped), cut to room - 1 bytes. False: no such key with a string value (out "").
+static inline bool manifest_text(const char* json, uint32_t n, const char* key, char* out, uint32_t room) {
+    out[0] = 0;
+    uint32_t k = 0;
+    while (key[k]) ++k;
+    for (uint32_t at = 0; at + k + 2 < n; ++at) {
+        if (json[at] != '"') continue;
+        uint32_t i = 0;
+        while (i != k && json[at + 1 + i] == key[i]) ++i;
+        if (i != k || json[at + 1 + k] != '"') continue;
+        uint32_t v = at + k + 2;
+        while (v < n && (json[v] == ' ' || json[v] == '\t' || json[v] == '\r' || json[v] == '\n')) ++v;
+        if (v >= n || json[v] != ':') continue;
+        ++v;
+        while (v < n && (json[v] == ' ' || json[v] == '\t' || json[v] == '\r' || json[v] == '\n')) ++v;
+        if (v >= n || json[v] != '"') return false;
+        uint32_t o = 0;
+        for (++v; v < n && json[v] != '"'; ++v) {
+            if (json[v] == '\\' && v + 1 < n) ++v;
+            const char c = json[v];
+            if (o + 1 < room) out[o++] = c >= 0x20 && c <= 0x7e ? c : '?';
+        }
+        out[o] = 0;
+        return v < n;
+    }
+    return false;
+}
+// Bytes in KiB, rounded up.
+static inline uint32_t kib(uint32_t bytes) { return (bytes >> 10) + ((bytes & 1023u) ? 1u : 0u); }
+// The disk free after the next boot, in KiB (free_kib: free now): a .tfw turned on and not imported yet costs its
+// unpacked size less the .tfw (the import deletes it); a pack marked for deletion frees its unpacked size, a marked
+// .tfw its own. Turning an imported pack on or off only adds or removes links. Unknown sizes (0) count nothing.
+struct Cost {
+    uint8_t kind;           // Kind
+    bool on, marked;
+    uint32_t bytes, file;   // unpacked; the .tfw's own size
+};
+static inline uint32_t disk_after(uint32_t free_kib, const Cost* costs, uint32_t count) {
+    uint32_t gain = free_kib, cost = 0;   // 32-bit sums, saturated (no 64-bit helpers on Blackfin)
+    auto add = [](uint32_t& sum, uint32_t v) { sum = sum + v < sum ? 0xffffffffu : sum + v; };
+    for (uint32_t i = 0; i != count; ++i) {
+        const Cost& c = costs[i];
+        if (c.marked) add(gain, c.kind == k_archive ? kib(c.file) : kib(c.bytes));
+        else if (c.kind == k_archive && c.on && c.bytes) {
+            add(gain, kib(c.file));
+            add(cost, kib(c.bytes));
+        }
+    }
+    return gain > cost ? gain - cost : 0u;
+}
+// A size as the Content page shows it: "34.2 MiB" (one decimal) from 1 MiB on, else "812 KiB" (kib: KiB). out: 16
+// bytes. No division (Blackfin).
+static inline void size_text(char* out, uint32_t kib_value) {
+    uint32_t whole = kib_value >> 10, tenth = ((kib_value & 1023u) * 10u) >> 10, n = 0;
+    const bool mib = whole != 0;
+    if (!mib) whole = kib_value;
+    char digits[10];
+    uint32_t d = 0;
+    static const uint32_t tens[9] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u};
+    for (uint32_t t = 0; t != 9; ++t) {
+        uint32_t q = 0;
+        while (whole >= tens[t]) {
+            whole -= tens[t];
+            ++q;
+        }
+        if (q || d) digits[d++] = char('0' + q);
+    }
+    digits[d++] = char('0' + whole);
+    for (uint32_t i = 0; i != d; ++i) out[n++] = digits[i];
+    if (mib) {
+        out[n++] = '.';
+        out[n++] = char('0' + tenth);
+    }
+    const char* unit = mib ? " MiB" : " KiB";
+    while (*unit) out[n++] = *unit++;
+    out[n] = 0;
+}
 }}
 #endif

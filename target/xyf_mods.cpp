@@ -54,6 +54,18 @@ uint16_t keep(Page& p, const char* s, uint32_t max) {
     p.pool_used += n + 1;
     return uint16_t(at);
 }
+// As keep, reusing a text the pool already holds (#292: a kit's versions and authors repeat); 0 for "".
+uint16_t keep_shared(Page& p, const char* s, uint32_t max) {
+    if (!*s) return 0;
+    for (uint32_t at = 1; at < p.pool_used;) {
+        uint32_t n = 0;
+        while (n < max && s[n] && p.pool[at + n] == s[n]) ++n;
+        if ((n == max || !s[n]) && !p.pool[at + n]) return uint16_t(at);
+        while (p.pool[at]) ++at;
+        ++at;
+    }
+    return keep(p, s, max);
+}
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -80,6 +92,8 @@ struct Fields {
     char a[32], b[32];                          // two text fields (base: profile, generation; package: name, machine)
     char list[128];                             // services=
     const char *a_key, *b_key;
+    char c[32], d[32], wide[128];               // #292: package: version, profile, source; base: needs_os (wide)
+    const char *c_key, *d_key, *wide_key;
 };
 void visit(void* context, const char* key, const char* value) {
     Fields& f = *static_cast<Fields*>(context);
@@ -88,9 +102,15 @@ void visit(void* context, const char* key, const char* value) {
             f.have[i] = f.hex >> i & 1u ? hex(value, f.values[i]) : number(value, f.values[i]);
             return;
         }
-    char* dest = same(key, f.a_key) ? f.a : same(key, f.b_key) ? f.b : same(key, "services") ? f.list : 0;
+    char* dest = same(key, f.a_key)    ? f.a :
+                 same(key, f.b_key)    ? f.b :
+                 same(key, "services") ? f.list :
+                 same(key, f.c_key)    ? f.c :
+                 same(key, f.d_key)    ? f.d :
+                 same(key, f.wide_key) ? f.wide :
+                                         0;
     if (!dest) return;
-    const uint32_t room = dest == f.list ? sizeof(f.list) : sizeof(f.a);
+    const uint32_t room = dest == f.list || dest == f.wide ? sizeof(f.list) : sizeof(f.a);
     uint32_t n = 0;
     while (value[n] && n + 1 < room) {
         dest[n] = value[n];
@@ -106,9 +126,10 @@ void clear(Fields& f, const char* const* names, uint32_t count, const char* a, c
     f.names = names;
     f.count = count;
     f.hex = 0;
-    f.a[0] = f.b[0] = f.list[0] = 0;
+    f.a[0] = f.b[0] = f.list[0] = f.c[0] = f.d[0] = f.wide[0] = 0;
     f.a_key = a;
     f.b_key = b;
+    f.c_key = f.d_key = f.wide_key = "\x01";   // none (no key is this)
 }
 bool before(const Package& a, const Package& b) {   // machines by order, then extensions by order
     const bool ea = a.kind == kind_extension, eb = b.kind == kind_extension;
@@ -188,7 +209,7 @@ uint32_t next_filter(const Page& p, uint32_t f, bool back) {
 
 bool all_on(const Page& p) {
     for (uint32_t r = 0; r != p.listed; ++r)
-        if (!(p.packages[p.list[r]].flags & flag_on)) return false;
+        if (!(p.packages[p.list[r]].flags & flag_on) && available(p, p.packages[p.list[r]])) return false;
     return p.listed != 0;
 }
 
@@ -221,7 +242,8 @@ void reset(Page& p) {
     p.request = request_none;
     p.filter = filter_all;
     p.listed = 0;
-    p.profile[0] = p.generation[0] = 0;
+    p.profile[0] = p.generation[0] = p.needs_os[0] = 0;
+    p.base_other = p.detail = false;
     p.limit = p.expanded_limit = p.base_bytes = p.service_count = 0;
     p.pool_used = 1;
     p.pool[0] = 0;              // offset 0: the empty text
@@ -243,14 +265,51 @@ void say(Page& p, Line line, const char* a, const char* b, const char* c) {
     p.line = line;
 }
 
+bool available(const Page& p, const Package& m) { return !p.base_other && !m.runs; }
+const char* runs_on(const Page& p, const Package& m) { return m.runs ? text_at(p, m.runs) : p.profile; }
+void set_base_other(Page& p, const char* sha256) {
+    p.base_other = sha256[0] && p.needs_os[0] && !same(sha256, p.needs_os);
+}
+void author_of(const char* source, char* out, uint32_t room) {
+    uint32_t end = 0, slash = 0, before = 0;
+    while (source[end] && source[end] != '@') ++end;
+    for (uint32_t i = 0; i != end; ++i)
+        if (source[i] == '/' && i + 1 != end) {
+            before = slash;
+            slash = i + 1;
+        }
+    const uint32_t from = slash ? before : 0, to = slash ? slash - 1 : end;
+    uint32_t n = 0;
+    for (uint32_t i = from; i < to && n + 1 < room; ++i) out[n++] = source[i];
+    out[n] = 0;
+}
+
 Effect key(Page& p, uint32_t k, bool pressed) {
     const bool turn = (k & key_turn) != 0;      // a knob turn's row (key_ui turn_knobs)
+    const bool knob1 = (k & ~key_turn) == key_knob1;
     k = as_play(k & ~key_turn);                 // a knob push is PLAY
     if (k == key_shift) {
         p.shift = pressed;
         return effect_none;
     }
     if (!pressed) return effect_none;
+    if (p.detail) {                             // #292: the package's page
+        if (k == key_stop) p.detail = false;
+        else if ((k == key_minus || k == key_plus) && p.listed) {
+            const uint32_t at = position(p), last = p.listed - 1;
+            p.selected = p.list[k == key_plus ? (at == last ? 0 : at + 1) : (at == 0 ? last : at - 1)];
+        } else if (k != key_play || knob1 || p.shift || p.selected >= p.count) return effect_none;
+        else {
+            Package& m = p.packages[p.selected];
+            if (!(m.flags & flag_on) && !available(p, m)) {
+                say(p, line_error, "Not made for this firmware: it runs on ", runs_on(p, m), ".");
+                return effect_redraw;
+            }
+            m.flags ^= flag_on;
+            toggled(p);
+        }
+        return effect_redraw;
+    }
     if (k == key_stop) {
         if (!p.shift) return effect_leave;
         p.unknown_ok = !p.unknown_ok;           // unknown bases (SHIFT+STOP; was the status row)
@@ -272,11 +331,18 @@ Effect key(Page& p, uint32_t k, bool pressed) {
         return effect_redraw;
     }
     if (k != key_play) return effect_none;
+    if (knob1 && !p.shift) {                    // #292: into the selected package's page
+        if (p.selected >= p.count || !p.listed) return effect_none;
+        p.detail = true;
+        p.line = line_none;
+        return effect_redraw;
+    }
     if (p.shift) {                              // every listed row on, or (all on) off: pending only
         if (!p.listed) return effect_none;
         const bool on = !all_on(p);
         for (uint32_t r = 0; r != p.listed; ++r) {
             Package& m = p.packages[p.list[r]];
+            if (on && !available(p, m)) continue;   // #292: never on where it does not run
             m.flags = uint8_t(on ? m.flags | flag_on : m.flags & ~flag_on);
         }
         toggled(p);
@@ -284,6 +350,10 @@ Effect key(Page& p, uint32_t k, bool pressed) {
     }
     if (p.selected >= p.count) return effect_none;
     Package& m = p.packages[p.selected];
+    if (!(m.flags & flag_on) && !available(p, m)) {
+        say(p, line_error, "Not made for this firmware: it runs on ", runs_on(p, m), ".");
+        return effect_redraw;
+    }
     m.flags ^= flag_on;
     toggled(p);
     return effect_redraw;
@@ -334,6 +404,7 @@ bool parse_base(Page& p, const char* text, uint32_t length) {
                                          "runtime_state", "module_base",  "expanded_module_base"};
     Fields f;
     clear(f, names, 9, "profile", "generation");
+    f.wide_key = "needs_os";
     f.hex = 3u << 7;
     if (store::parse_key_values(text, length, visit, &f) < 0) return false;
     for (uint32_t i = 0; i != 7; ++i)
@@ -348,6 +419,10 @@ bool parse_base(Page& p, const char* text, uint32_t length) {
         p.profile[i] = f.a[i];
         p.generation[i] = f.b[i];
     }
+    uint32_t n = 0;                             // 64 hex digits, else unknown
+    for (; n != 64 && ((f.wide[n] >= '0' && f.wide[n] <= '9') || (f.wide[n] >= 'a' && f.wide[n] <= 'f')); ++n)
+        p.needs_os[n] = f.wide[n];
+    p.needs_os[n == 64 && !f.wide[64] ? 64 : 0] = 0;
     return true;
 }
 
@@ -412,6 +487,7 @@ int add_package(Page& p, const char* folder) {
     m.order = 0;
     m.services = 0;
     m.bytes = 0;
+    m.version = m.author = m.runs = 0;
     return int(p.count++);
 }
 
@@ -422,6 +498,9 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     Package& m = p.packages[index];
     Fields f;
     clear(f, names, 5, "name", "machine");
+    f.c_key = "version";
+    f.d_key = "profile";
+    f.wide_key = "source";
     if (store::parse_key_values(text, length, visit, &f) < 0) return false;
     for (uint32_t i = 0; i != 5; ++i)
         if (!f.have[i]) return false;
@@ -444,6 +523,14 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     }
     const uint16_t name = keep(p, *f.a ? f.a : text_at(p, m.id), name_chars);
     if (name == 0xffffu) return false;
+    char author[24];
+    author_of(f.wide, author, sizeof(author));
+    const uint16_t version = keep_shared(p, f.c, 31), by = keep_shared(p, author, sizeof(author) - 1);
+    const uint16_t runs = *f.d && !same(f.d, p.profile) ? keep_shared(p, f.d, 31) : 0;
+    if (version == 0xffffu || by == 0xffffu || runs == 0xffffu) return false;
+    m.version = version;
+    m.author = by;
+    m.runs = runs;
     m.name = name;
     m.kind = uint8_t(kind);
     m.order = uint16_t(f.values[0] > 0xffffu ? 0xffffu : f.values[0]);

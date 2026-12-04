@@ -122,8 +122,13 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 // again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
 enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete };
 uint32_t pack_save(uint32_t what, const char* name);
-// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Packs page hides it at once.
+// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page hides it at once.
 bool pack_marked(const char* name);
+// #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
+// base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now. official: the
+// saved base is an official firmware (a pack that runs on every official firmware runs on it).
+bool pack_wanted(const char* id, const char* source, bool enabled);
+bool pack_base_official();
 #endif
 }}
 #endif

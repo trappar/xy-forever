@@ -23,13 +23,13 @@ Creating the report folder is a storage write, so it takes `--yes-write`:
 
 ### Sound packs
 
-Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on in Settings > Content packs > Inbox, or run
+Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on on the menu's Content page, or run
 `uv run xyf-host packs enable NAME.tfw --yes`: that only saves the choice (#290). The next boot from the menu
 imports it as a step of its plan (decrypts the archive, checks every file's CRC-32 and SHA-256, not the `.tfw`
 signature), turns it on and deletes the `.tfw`; from then on its folder is its name. `packs disable ID --yes` and
 `packs delete ID --yes` save too: the next boot unlinks it (its files stay), or deletes its folder and records and
 frees the blobs no other pack or firmware uses. A deleted pack is hidden at once; on the device, SHIFT+M4 on the
-Content packs page deletes one the same way. `packs saved` shows what is saved for each base and the delete marks
+Content page deletes one the same way. `packs saved` shows what is saved for each base and the delete marks
 (`config.get` version 2; `pack_change.save` sets them all at once with `config.set` version 2). `packs import NAME.tfw --yes`
 still imports at once (retained, not turned on), and `packs forget ID --yes` deletes a retained pack at once.
 
@@ -42,7 +42,7 @@ USB turns, `loop` the menu loop between steps.
 imported packs in `/yaffs2/xy-forever/packs/` (state `retained`); an enabled one is `active`. An imported pack's
 records are in `/yaffs2/xy-forever/pack-records/ID/`, outside the folder the OS reads. Each row gives the pack folder ID, its state and the
 vendor manifest's name, version, author and description when present; an imported pack also shows `"imported": true` and
-`"firmware": "not tested on this firmware"`.
+`"firmware": "every official firmware"`.
 A malformed manifest is reported beside its folder ID.
 
 Place a complete, unpacked sound pack in `/yaffs2/xy-forever/inbox/ID/`. Its `manifest.json` must
@@ -51,10 +51,7 @@ A manifest declaring the `xy-forever.package` schema belongs to the native packa
 Run `uv run xyf-host packs install ID --yes` to move the folder to `/yaffs2/content/dlc/ID/`.
 An occupied ID stops the install. Use `uv run xyf-host packs remove ID --yes` to remove an installed pack.
 Omit `--yes` to see the planned action.
-
-On the OP-XY, open Settings > Content packs. SHIFT+PLAY switches between installed and inbox packs.
-Use + and - to select a pack, then PLAY to open its install or remove confirmation. Cancel starts selected.
-Use + then PLAY to confirm, or STOP to go back.
+The menu's Content page lists the packs XY Forever imported (and `.tfw` files in the inbox), not plain ones.
 
 ### Factory content inventory
 

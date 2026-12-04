@@ -125,7 +125,8 @@ void draw_screen(uint16_t* fb) {
                   app.screen == Screen::settings ? app.settings_note :
                                                    0);
 #if defined(XYF_SETTING_OPTIONS)
-        if (app.screen == Screen::packs) log_shown(app.pack_result ? app.pack_result : app.pack_note);
+        if (app.screen == Screen::content || app.screen == Screen::pack)   // #292
+            log_shown(app.pack_result ? app.pack_result : app.pack_note);
 #endif
         xyf::menu::draw(fb, app, status, &chrome);
     }

@@ -151,3 +151,41 @@ TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
     CHECK(!ok("mods=a\n"));
     CHECK(!ok("packs:0123456789012345678901234567890123=a\n")); // a base over 31 bytes
 }
+
+TEST_CASE("the Content page's figures: a manifest's text, the disk after the next boot, a size (#292)") {
+    const char json[] = "{\"folder\":\"dc\", \"name\" : \"Douglas \\\"DC\\\" Carr\",\"version\":\"1.0.0\",\"n\":1}";
+    const uint32_t n = sizeof(json) - 1;
+    char out[12];
+    CHECK(xp::manifest_text(json, n, "name", out, sizeof(out)));
+    CHECK(std::string(out) == "Douglas \"DC");   // escapes kept as the character, cut to the room
+    CHECK(xp::manifest_text(json, n, "version", out, sizeof(out)));
+    CHECK(std::string(out) == "1.0.0");
+    CHECK(!xp::manifest_text(json, n, "n", out, sizeof(out)));   // not a string
+    CHECK(!xp::manifest_text(json, n, "author", out, sizeof(out)));
+    CHECK(out[0] == 0);
+
+    CHECK(xp::kib(0) == 0);
+    CHECK(xp::kib(1) == 1);
+    CHECK(xp::kib(2048) == 2);
+    const xp::Cost costs[] = {
+        {xp::k_archive, true, false, 35814138, 28424544},   // Snaps turned on: unpacked less its .tfw
+        {xp::k_archive, false, false, 1 << 20, 1 << 19},    // off: nothing
+        {xp::k_archive, true, false, 0, 1 << 19},           // not read yet: nothing
+        {xp::k_retained, true, false, 1 << 20, 0},          // imported: links only
+        {xp::k_enabled, false, true, 3 << 20, 0},           // marked: its unpacked size freed
+        {xp::k_archive, false, true, 1 << 20, 1 << 19},     // a marked .tfw: its own size
+    };
+    CHECK(xp::disk_after(1000000, costs, 6) == 1000000 - xp::kib(35814138) + xp::kib(28424544) + 3072 + 512);
+    CHECK(xp::disk_after(10, costs, 1) == 0);                 // never below nothing
+    CHECK(xp::disk_after(0xfffffff0u, costs + 4, 1) == 0xffffffffu);
+
+    char text[16];
+    xp::size_text(text, 812);
+    CHECK(std::string(text) == "812 KiB");
+    xp::size_text(text, 0);
+    CHECK(std::string(text) == "0 KiB");
+    xp::size_text(text, xp::kib(35814138));
+    CHECK(std::string(text) == "34.1 MiB");
+    xp::size_text(text, 2194921);
+    CHECK(std::string(text) == "2143.4 MiB");
+}

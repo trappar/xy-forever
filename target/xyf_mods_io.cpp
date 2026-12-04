@@ -231,6 +231,8 @@ void next_candidate() {
     io.step = s_store;
 }
 uint32_t read_record(bool toggles, uint32_t& bytes);
+const char* config_base();                       // xyf_mods_save.ipp
+void entry_stamp(const char* id, char* out);
 // One step of the reading.
 #include "xyf_mods_read.ipp"
 
@@ -258,6 +260,7 @@ m::Page& page() { return the_page; }
 void open() {
     m::Page& p = the_page;
     if (rec.state == xg::failed) rec.state = xg::unread;   // try the record again
+    p.detail = false;                            // #292: back on the list
     if (p.view == m::View::list && p.shown) return;   // kept for this boot
     if (io.folder) return;                       // (never: pump closes it when the page is left)
     restart_config_lookup();
@@ -653,6 +656,19 @@ bool pack_marked(const char* name) {
     const char* marks = pack_value("deleted", n);
     return n && xpk::listed(marks, n, name);
 }
+
+bool pack_wanted(const char* id, const char* source, bool enabled) {
+    const char* base = config_base();
+    if (!base) return enabled;
+    char key[40];
+    pack_key(key, base);
+    uint32_t n = 0;
+    const char* on = xg::value(pack_view, text_length(pack_view), key, n);
+    if (!on) return enabled;
+    return xpk::listed(on, n, id) || (source[0] && xpk::listed(on, n, source));
+}
+
+bool pack_base_official() { return config_base() != 0; }
 
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason) {
     return remote_set(flags, mods, crc, reason);

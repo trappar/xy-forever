@@ -664,12 +664,12 @@ void refresh_catalog() {
     // A rescan (a USB job's end) keeps the Settings page, its row and line, and an open option list.
     const xyf::menu::Screen kept_screen = app.screen;
     const bool keep = kept_screen == xyf::menu::Screen::settings || kept_screen == xyf::menu::Screen::options ||
-                      kept_screen == xyf::menu::Screen::packs;
+                      kept_screen == xyf::menu::Screen::content || kept_screen == xyf::menu::Screen::pack;
     const uint32_t kept_row = app.main_selected, kept_setting = app.settings_selected, kept_entry = app.entry;
     const char* const kept_note = app.settings_note;
     const char* const* const kept_options = app.options;
     const uint32_t kept_count = app.option_count, kept_current = app.option_current, kept_option = app.option_selected;
-    const bool kept_inbox = app.pack_inbox;
+    const uint32_t kept_pack = app.pack_selected; // #292: the Content page read again, its row kept
     const char* const kept_result = app.pack_result;
 #endif
     const uint32_t storage = app.storage; // 193: the view stays (the loop updates it)
@@ -686,8 +686,8 @@ void refresh_catalog() {
         app.option_count = kept_count;
         app.option_current = kept_current;
         app.option_selected = kept_option;
-        if (kept_screen == xyf::menu::Screen::packs)
-            xy_forever::usb_service::packs_reopen(app, kept_inbox, kept_result);
+        if (kept_screen == xyf::menu::Screen::content || kept_screen == xyf::menu::Screen::pack)
+            xy_forever::usb_service::packs_reopen(app, kept_pack, kept_result);
     }
 #endif
     app.main_selected = row; // (a job's end, also from the home menu or the Mods page)

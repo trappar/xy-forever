@@ -140,8 +140,47 @@ void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chr
     building(fb, progress, chrome, frame);
 }
 
+// #292: a package's own page: its facts as one list (on/off, RAM, runs on, version, by), the on/off row selected
+// (PLAY steps it). Each fact in one place: the list keeps its rows as they were.
+void draw_package(uint16_t* fb, const Page& p, const ui::Chrome* chrome) {
+    const Package& m = p.packages[p.selected];
+    char ram[16];
+    char* at = ram;
+    put_number(at, ram + sizeof(ram) - 1, (m.bytes + 1023u) >> 10);
+    put(at, ram + sizeof(ram) - 1, " KiB");
+    *at = 0;
+    const bool here = available(p, m);
+    const char* const none = "-";
+    const ui::ListRow rows[5] = {{"On",
+                                  (m.flags & flag_on) ? "on" :
+                                  here                ? "off" :
+                                                        "unavailable",
+                                  false},
+                                 {"RAM", ram, false},
+                                 {"Runs on", runs_on(p, m)[0] ? runs_on(p, m) : "unknown", false},
+                                 {"Version", m.version ? text_at(p, m.version) : none, false},
+                                 {"By", m.author ? text_at(p, m.author) : none, false}};
+    const char* hint = p.line != line_none && p.text[0] ? p.text :
+                       here                             ? "PLAY on/off    - / + next    STOP back" :
+                                                          "Not made for this firmware.    - / + next    STOP back";
+    ui::List list;                                  // assigned one by one: no memset (as xyf_menu_view's draw_rows)
+    list.heading = text_at(p, m.name);
+    list.rows = rows;
+    list.count = 5;
+    list.selected = 0;
+    list.hint = hint;
+    list.chrome = chrome;
+    list.large = true;
+    list.subtitle = kind_name(m.kind);
+    ui::draw_list(fb, list);
+}
+
 void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
     frame.drawn = 0;
+    if (p.detail && p.selected < p.count) {
+        draw_package(fb, p, chrome);
+        return;
+    }
     char line[96], title[40];
     const char* end = line + sizeof(line) - 1;
     char* at = title;
@@ -233,8 +272,8 @@ void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
         const int y = rows_top + int(i) * row_height;
         const bool on = r == selected;
         if (on) fill(fb, margin - 6, y - 1, width - 2 * margin + 12, row_height - 1, white);
-        const Color fg = on ? black : white, soft = on ? dark : grey;
         const Package& m = p.packages[p.list[r]];
+        const Color fg = on ? black : available(p, m) ? white : grey, soft = on ? dark : grey;   // #292: dimmed
         // A thin line above the first row of each kind (no extra row)
         if (r && p.packages[p.list[r - 1]].kind != m.kind) fill(fb, margin, y - 2, width - 2 * margin, 1, grey);
         box(fb, margin + 4, y + 1, (m.flags & flag_on) != 0, fg);
@@ -259,7 +298,7 @@ void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
     else if (p.shown && !p.listed) text(fb, margin + 4, empty_y, "Nothing on.", grey, 2);
     // The SHIFT keys named here (no row of their own).
     ui::footer_line(fb, hint_y,
-                    p.listed ? "PLAY on/off    SHIFT+turn filter    SHIFT+PLAY all on/off    STOP back" :
+                    p.listed ? "K1 open  PLAY on/off  SHIFT+turn filter  SHIFT+PLAY all  STOP back" :
                                "SHIFT+turn filter    STOP back",
                     chrome);
 }

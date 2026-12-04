@@ -2,8 +2,7 @@
 #if defined(XYF_CONTENT_SWITCH)
 // settings.txt (xyf_settings.hpp; usb_service.hpp).
 namespace xs = xyf::settings;
-#include "usb_service_pack_list.ipp"
-#include "usb_service_pack_change.ipp"
+#include "usb_service_pack_list.ipp"   // #292: the Content page
 xs::Record settings_record __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
 U32 settings_loaded __attribute__((section(".data"))) = 0;
 // #21: what settings.txt holds (as read or last saved): the page marks a row whose value differs from it.
@@ -113,15 +112,6 @@ U32 settings_marks() {
 bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }
 bool mtp_off() { return settings_record.usb == xs::usb_serial; }
 const char* settings_open(xyf::menu::State& s, uint32_t row) {
-    if (row == xs::row_packs) {
-        s.screen = xyf::menu::Screen::packs;
-        s.pack_page = s.pack_selected = 0;
-        s.pack_inbox = s.pack_confirm = false;
-        s.pack_result = 0;
-        packs.page = ~0u;
-        s.pack_ready = false;
-        return 0;
-    }
     if (!settings_loaded) return xs::note_loading;
     const xs::Record& r = settings_record;
     if (r.newer) return xs::note_newer;                                 // a newer record: never rewritten here
@@ -134,10 +124,12 @@ const char* settings_open(xyf::menu::State& s, uint32_t row) {
     else if (row == xs::row_saver) xyf::menu::open_options(s, xs::saver_options, xs::saver_option_count, r.saver);
     return 0;
 }
-void packs_reopen(xyf::menu::State& s, bool inbox, const char* result) {
-    settings_open(s, xs::row_packs);
-    s.pack_inbox = inbox;
+void packs_reopen(xyf::menu::State& s, uint32_t selected, const char* result) {
+    s.pack_reload = true;      // read again (a rescan can follow any change on the device)
+    s.pack_selected = selected;
     s.pack_result = result;
+    s.pack_op = xyf::menu::pack_op_none;
+    s.pack_confirm = false;
 }
 void settings_pick(const xyf::menu::State& s) {
     xs::Record& r = settings_record;
@@ -202,19 +194,14 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     const char* const confirm = xs::confirm_text(r.confirm);
     const char* const saver = xs::saver_text(r.saver);
     bool changed = false;
-    if (!s.pack_names) {
-        s.pack_names = packs.names;
-        changed = true;
-    }
-    if (pack_change_step(s)) changed = true;
-    if (s.screen == Screen::packs && !s.pack_busy && pack_list_step(s)) changed = true;
+    if (content_step(s)) changed = true;   // #292
     if (r.newer && !s.settings_note) {
         s.settings_note = xs::note_newer;
         changed = true;
     } // the page says so
     // Left (not the page, its option list or the About page opened from it): a waiting write starts the pass after
     // (the home menu is drawn first: the write's first request waits for A's window).
-    const bool on_page = s.screen == Screen::settings || s.screen == Screen::options || s.screen == Screen::packs ||
+    const bool on_page = s.screen == Screen::settings || s.screen == Screen::options ||
                          (s.screen == Screen::info && s.info_return == Screen::settings);
     const bool now_due = settings_left == 1;
     settings_left = on_page ? 0u : settings_left ? 2u : 1u;
