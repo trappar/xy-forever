@@ -127,16 +127,19 @@ inline bool listed(const char* path, const uint32_t* table, uint32_t count) {
     return lo < count && table[lo] == h;
 }
 
-// op1_factory.json as Open-XY's builder leaves it (open-xy builder/core.mjs buildAssets and tooling/native.py
-// extend_catalog, upstream 22aa31c): the official file with each chosen machine's catalog entry inserted as text
-// (",\n        {...}") after the last official entry of engine_types, fx_types or seq_types; nothing else changes.
-// Open-XY has no uninstall: its "disable" leaves the file as it is. restore() takes the inserted entries out again.
+// op1_factory.json put back after another tool added to it (Open-XY: its machines' entries appended to official lists,
+// by its builder after the last entry, by its source build on the line of the list's `]`). Facts about the official
+// file, never Open-XY's ways: every member is a list, and each list holds these entries first. restore() keeps them
+// and the official members, drops the rest, and the caller accepts it only at the official SHA-256. Open-XY has no
+// uninstall: its "disable" leaves the file as it is.
 struct List {
     const char* key;
     uint32_t count;   // the official entries
 };
-static const uint32_t list_count = 3;
-static const List lists[list_count] = {{"engine_types", 13}, {"fx_types", 6}, {"seq_types", 3}};
+static const uint32_t list_count = 7;
+static const List lists[list_count] = {{"filter_types", 5},    {"fx_types", 6},      {"lfo_types", 5},
+                                       {"seq_types", 3},       {"seq_types_old", 4}, {"engine_types", 13},
+                                       {"engine_types_old", 9}};
 static const uint32_t catalog_max = 16384;   // the largest op1_factory.json restored (the mod job's bound)
 
 // Inlined: the build's call audit accepts only calls whose target address loads beside them.
@@ -181,12 +184,16 @@ inline __attribute__((always_inline)) bool same_key(const uint8_t* t, uint32_t n
         if (t[i] != uint8_t(key[i])) return false;
     return i == n && !key[i];
 }
-// In place: each list of `wanted` keeps its first `count` entries; the text from the end of the last one kept up to the
-// line the list's `]` is on goes (an inserted entry may end with a newline of its own; the list's closing line is the
-// official one). The new length, or 0 when the text is not an object holding every wanted list with at least its
-// count. The caller accepts the result only when its SHA-256 is the official one.
+inline __attribute__((always_inline)) uint32_t cut(uint8_t* t, uint32_t n, uint32_t from, uint32_t to) {
+    for (uint32_t k = to; k != n; ++k) t[k - (to - from)] = t[k];
+    return n - (to - from);
+}
+// In place: each list of `wanted` keeps its first `count` entries and its `]` on a line of its own: the line break
+// and indentation before the `]` when it has its own line, else those right after the last entry kept. Any other
+// member of the object goes with one comma beside it. The new length, or 0 when the text is not an object holding
+// every wanted list with at least its count. The caller accepts the result only when its SHA-256 is the official one.
 inline uint32_t restore(uint8_t* t, uint32_t n, const List* wanted = lists, uint32_t wanted_count = list_count) {
-    uint32_t i = skip_space(t, n, 0), found = 0;
+    uint32_t i = skip_space(t, n, 0), found = 0, prev = 0;   // prev: one past the previous member kept, 0: none
     if (i == n || t[i] != '{') return 0;
     for (i = skip_space(t, n, i + 1); i < n && t[i] != '}';) {
         if (t[i] != '"') return 0;
@@ -198,7 +205,20 @@ inline uint32_t restore(uint8_t* t, uint32_t n, const List* wanted = lists, uint
         const List* l = 0;
         for (uint32_t k = 0; k != wanted_count; ++k)
             if (same_key(t + key + 1, key_end - key - 2, wanted[k].key)) l = wanted + k;
-        if (l && i < n && t[i] == '[') {
+        if (!l) {   // not official: out, with the comma before it (or, first, the one after it)
+            const uint32_t e = value_end(t, n, i);
+            if (e == i) return 0;
+            if (prev) {
+                n = cut(t, n, prev, e);
+                i = prev;
+            } else {
+                uint32_t next = skip_space(t, n, e);
+                if (next < n && t[next] == ',') next = skip_space(t, n, next + 1);
+                n = cut(t, n, key, next);
+                i = key;
+                continue;
+            }
+        } else if (i < n && t[i] == '[') {
             uint32_t j = skip_space(t, n, i + 1), entries = 0, keep = i + 1, last = i + 1;
             while (j < n && t[j] != ']') {
                 const uint32_t e = value_end(t, n, j);
@@ -212,20 +232,20 @@ inline uint32_t restore(uint8_t* t, uint32_t n, const List* wanted = lists, uint
             if (j == n || entries < l->count) return 0;
             ++found;
             if (entries != l->count) {
-                uint32_t cut = last;
+                uint32_t line = 0;   // the `]` line's break, 0: none
                 for (uint32_t k = last; k != j; ++k)
-                    if (t[k] == '\n') cut = k;
-                const uint32_t gone = cut - keep;
-                for (uint32_t k = cut; k != n; ++k) t[k - gone] = t[k];
-                n -= gone;
-                j -= gone;
+                    if (t[k] == '\n') line = k;
+                const uint32_t after = skip_space(t, n, keep);
+                bool broken = false;   // a line break right after the last entry kept
+                for (uint32_t k = keep; k != after; ++k)
+                    if (t[k] == '\n') broken = true;
+                const uint32_t from = line || !broken ? keep : after, to = line ? line : broken ? j : last;
+                n = cut(t, n, from, to);
+                j -= to - from;
             }
             i = j + 1;
-        } else {
-            const uint32_t e = value_end(t, n, i);
-            if (e == i) return 0;
-            i = e;
-        }
+        } else return 0;
+        prev = i;
         i = skip_space(t, n, i);
         if (i < n && t[i] == ',') i = skip_space(t, n, i + 1);
         else if (i == n || t[i] != '}') return 0;

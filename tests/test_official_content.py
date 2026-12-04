@@ -1,8 +1,9 @@
 """target/xyf_official_content.hpp (#331): the official 1.2.1 paths the content set's job reads, and
-op1_factory.json put back from Open-XY's builder output by taking out the entries it inserted. The always-run
-cases are synthetic; with the private inputs, the table is checked against the 1.2.1 manifest, Open-XY's insertion
-of every published machine (its kit's entries into the stock catalog, as builder/core.mjs inserts them) is undone
-byte for byte, and so is an OP-XY's own op1_factory.json after an Open-XY install."""
+op1_factory.json put back after Open-XY added to it, by keeping each official list's official entries and only the
+official members. The always-run cases are synthetic; with the private inputs, the table is checked against the
+1.2.1 manifest, Open-XY's insertion of every published machine (its kit's entries into the stock catalog, as
+builder/core.mjs inserts them) is undone byte for byte, and so are OP-XYs' own op1_factory.json after an Open-XY
+install, from its published kit and from its source build."""
 
 import hashlib
 import json
@@ -17,7 +18,8 @@ HEADER = paths.REPO / 'target/usb_service.hpp'
 MANIFEST = paths.XYF / 'content-manifests/1.2.1/content.sha256'
 KIT = paths.PUBLISHED_KIT
 DEVICE = paths.FIXTURES / 'open-xy-op1_factory.json'  # an OP-XY's op1_factory.json after an Open-XY install
-LISTS = [('engine_types', 1), ('fx_types', 1), ('seq_types', 2)]
+SOURCE_BUILT = paths.FIXTURES / 'open-xy-source-op1_factory.json'  # ... after an install built from Open-XY's source
+LISTS = [('filter_types', 1), ('engine_types', 1), ('fx_types', 1), ('seq_types', 2)]
 # Shaped as the official file: each list's last entry closes on its own line, indented with spaces or a tab.
 OFFICIAL = (
     b'{\n    "filter_types": [\n        {"type": "lp"}\n    ],\n'
@@ -52,7 +54,7 @@ def insert(catalog, inserts, entries):
 def ends(catalog):
     """Each list's insertion point, as Open-XY's profile pins it: just after its last entry."""
     text = catalog.decode()
-    return {key: re.compile(r'\}\s*\]').search(text, text.index('"%s"' % key)).start() + 1 for key, _ in LISTS}
+    return {key: re.compile(r'\}\s*\]').search(text, text.index('"%s"' % key)).start() + 1 for key in ENTRIES}
 
 
 class Restore(unittest.TestCase):
@@ -74,6 +76,28 @@ class Restore(unittest.TestCase):
         changed = insert(OFFICIAL, ends(OFFICIAL), ENTRIES).replace(b'"lp"', b'"hp"')
         self.assertNotEqual(self.restore(changed), OFFICIAL)
 
+    def test_entries_on_the_closing_line_come_out(self):
+        """Open-XY's source build appends to a list (filters too) on the line of its `]`."""
+        built = OFFICIAL.replace(
+            b'{"type": "lp"}\n    ],', b'{"type": "lp"}\n    , {"type": "trine", "id": 11}, {"type": "septet"}],'
+        )
+        built = insert(built, ends(built), ENTRIES)
+        self.assertNotEqual(built, OFFICIAL)
+        self.assertEqual(self.restore(built), OFFICIAL)
+
+    def test_other_members_come_out(self):
+        """A member the official file has not, first, between two lists or last, goes with its comma."""
+        member = b'"mod_types": [\n        {"type": "x", "id": "}],"}\n    ]'
+        lp, last = b'    "filter_types"', b'\n\t]\n}\n'
+        for text in (
+            OFFICIAL.replace(lp, b'    ' + member + b',\n' + lp),
+            OFFICIAL.replace(b'    "fx_types"', b'    ' + member + b',\n    "fx_types"'),
+            OFFICIAL.replace(last, b'\n\t],\n    ' + member + b'\n}\n'),
+            OFFICIAL.replace(last, b'\n\t],\n    "version": 2,\n    ' + member + b'\n}\n'),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.restore(insert(text, ends(text), ENTRIES)), OFFICIAL)
+
     def test_text_not_shaped_so_gives_nothing(self):
         for text in (
             b'',
@@ -86,15 +110,15 @@ class Restore(unittest.TestCase):
             with self.subTest(text=text[:40]):
                 self.assertIsNone(self.restore(text))
 
-    def test_the_firmware_lists_are_open_xy_s(self):
-        """The firmware's counts are the official lengths of the three lists Open-XY appends to."""
+    def test_the_firmware_lists_are_the_official_ones(self):
+        """The firmware's lists are the official file's members, each with its official length."""
         if not paths.CATALOG_121.is_file():
             self.skipTest('no private stock catalog')
         stock = paths.CATALOG_121.read_bytes()
         catalog = json.loads(stock)
         self.assertEqual(self.native.restore(stock), stock)  # as it is
-        for key, count in (('engine_types', 13), ('fx_types', 6), ('seq_types', 3)):
-            self.assertEqual(len(catalog[key]), count, key)
+        self.assertEqual({k: len(v) for k, v in catalog.items()}, dict(self.native.lists()))
+        for key, count in self.native.lists():
             self.assertIsNone(self.native.restore(stock, [(key, count + 1)]))
 
     def test_every_published_machine_comes_out(self):
@@ -113,11 +137,13 @@ class Restore(unittest.TestCase):
         self.assertEqual(self.native.restore(built), stock)
 
     def test_an_op_xy_after_open_xy(self):
-        """The file an OP-XY had after an Open-XY install: put back, it is the official one."""
-        if not DEVICE.is_file():
-            self.skipTest('no private Open-XY op1_factory.json')
-        restored = self.native.restore(DEVICE.read_bytes())
-        self.assertEqual(hashlib.sha256(restored).hexdigest(), official_catalog_sha256())
+        """The files OP-XYs had after Open-XY installs (its kit's and its source build's): put back, the official one."""
+        for device in (DEVICE, SOURCE_BUILT):
+            with self.subTest(device=device.name):
+                if not device.is_file():
+                    self.skipTest('no private %s' % device.name)
+                restored = self.native.restore(device.read_bytes())
+                self.assertEqual(hashlib.sha256(restored).hexdigest(), official_catalog_sha256())
 
 
 class Paths(unittest.TestCase):
