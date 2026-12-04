@@ -110,7 +110,7 @@ endfunction()
 
 xyf_doctest_sources(native/hash.cpp)
 xyf_doctest_sources(native/json.cpp)
-xyf_doctest_sources(native/trace_slot_zero.cpp native/trace_slot.cpp native/ldr.cpp native/memory.cpp)
+xyf_doctest_sources(native/trace_slot_zero.cpp native/trace_slot.cpp native/ldr.cpp)
 xyf_doctest_sources(target/xyf_store.cpp target/xyf_info.cpp native/json.cpp target/xyf_manifest.cpp
                     target/xyf_package_record.cpp)
 xyf_doctest_sources(target/boot_services.cpp target/cold_heap.cpp target/cold_storage.cpp target/retained_lookup.cpp
@@ -231,6 +231,8 @@ xyf_program(proto LIBRARY OPTIONS -O1 ${STRICT} INCLUDES ${ROOT}/target
   SOURCES target/usb_proto.cpp target/xyf_crc32.cpp tests/proto_bridge.cpp)
 xyf_program(crash_screen OPTIONS ${STRICT} -fsanitize=address,undefined INCLUDES ${ROOT}/target
   SOURCES tests/crash_screen_main.cpp)
+# The device's memcpy family (native/memory.cpp) against libc, symbols renamed in the program.
+xyf_program(memory_check OPTIONS ${STRICT} INCLUDES ${ROOT}/native SOURCES tests/memory_main.cpp USES native/memory.cpp)
 xyf_program(package_bridge_sanitized OPTIONS -O1 ${STRICT} ${ASAN}
   SOURCES tests/package_bridge.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp native/hash.cpp
           native/package_policy.cpp native/companions.cpp native/ldr.cpp)
