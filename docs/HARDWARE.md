@@ -13,6 +13,7 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 - [Boot partition and USB](hardware/usb.md): the boot partition and USB (B), the stock USB function-driver API and ownership rules
 - [USB identity](hardware/usb-identity.md): ids, names and the serial in each mode, who sets them, what a browser remembers a permission by
 - [Stock storage server requests](hardware/storage-server.md): role 0 requests, as MTP uses them; protected inbox paths
+- [The stock OS over USB MIDI](hardware/os-midi.md): SysEx framings, te-serial command types and engine numbers, what the device confirmed
 - [Stock contracts](hardware/stock-contracts.md): restart order, B's fetch and request calls, WDOG0, the dev-menu marker, upgrade resume
 - [Write bodies and concurrency](hardware/write-concurrency.md): shared buffers and stock write serialization
 - [A install staging rehearsal](hardware/a-install-staging.md): RAM transfer, ownership and no-write admission
