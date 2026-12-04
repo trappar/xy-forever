@@ -419,7 +419,7 @@ volatile U32 window_touched __attribute__((section(".data"))) = 0;
 volatile U32 window_since __attribute__((section(".data"))) = 0;
 volatile U32 library_dirty __attribute__((section(".data"))) = 0;
 #endif
-#if defined(XYF_MTP)
+#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)   // #171: a query's refusal body too (storage.space)
 static const U32 dirent_bytes = 0x10cu;                              // stock readdir reply body
 volatile U32 dirent_zero[0x120 / 4] __attribute__((section(".data"), aligned(32))) = {};   // 128
 #endif
