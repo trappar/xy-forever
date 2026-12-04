@@ -51,7 +51,7 @@ class PacksAtBoot(I.PackImport):
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
         steps = []
-        while not (self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os'):
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
             if time.monotonic() > hang_deadline:
                 tail = open(self.sim.log, errors='replace').read().splitlines()[-120:]
                 self.fail('%s\n%s\n%s' % (steps, menu_log.live(self.dev)[3][-30:], '\n'.join(tail)))
