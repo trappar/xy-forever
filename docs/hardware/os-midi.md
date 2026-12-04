@@ -8,8 +8,9 @@ commands live in Open-XY's tooling (`sdk.py device synth`, `sdk.py device note`)
 Both arrive on the OS's USB MIDI port (`F0 00 20 76 21 ...`); byte 5 picks the framing.
 
 - **`0x40`, TE commands:** parsed at `8c046ba0` and dispatched at `8d57aa2c` (commands 1..5, table
-  `0x84075f9c`), inside the SysEx receive path. Command 3 `[5]` is the reboot `xyf menu` sends
-  ([stock contracts](stock-contracts.md)). Command 4 `[2]` injects a fixed key sequence (SHIFT+USB, then
+  `0x84075f9c`), inside the SysEx receive path. `xyf menu` sends command 1 (the greet: it answers
+  with the device's identity in about 0.45 s), then, once answered, command 3 `[5]` (the reboot; a reboot sent
+  before that answer was lost) ([stock contracts](stock-contracts.md)). Command 4 `[2]` injects a fixed key sequence (SHIFT+USB, then
   TRACK2); never sent.
 - **`0x66`, te-serial (Ferret's framing):** unpacked (`8c046650`) into a byte ring (`8d575496`). A frame is
   `[route, seq, type, len, payload, CRC-8]`, COBS-encoded, `00`-terminated, 7-bit packed. Route `0x21`
