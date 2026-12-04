@@ -86,8 +86,10 @@ const ROOT = 0xffffffff,
   STORAGE = 0x00010001,
   OK = 0x2001;
 
-export class FakeUsb {
+export class FakeUsb extends EventTarget {
   readonly objects = new Map<number, MtpObject>();
+  /** Another app (Field Kit) holds the USB interface: claiming it fails, as WebUSB's claimInterface does. */
+  held = false;
   free: number;
   total = 512 * 1024 * 1024;
   requested = 0;
@@ -95,6 +97,7 @@ export class FakeUsb {
   readonly reads: string[] = [];
   private next = 1;
   constructor(files: Record<string, Uint8Array>, free: number) {
+    super();
     this.free = free;
     for (const [path, data] of Object.entries(files)) this.put(path, data);
   }
@@ -125,6 +128,11 @@ export class FakeUsb {
       this.objects.set(handle, { name, parent, folder: !last, data: last ? data : new Uint8Array(0) });
       parent = handle;
     });
+  }
+
+  /** The owner leaves file transfer (track 2, "exit"): the device goes away, as WebUSB's disconnect event says. */
+  leave(): void {
+    this.dispatchEvent(new Event('disconnect'));
   }
 
   readonly requestDevice = async (): Promise<unknown> => {
@@ -304,7 +312,9 @@ export class FakeUsb {
           ],
         };
       },
-      claimInterface: async () => {},
+      claimInterface: async () => {
+        if (this.held) throw new DOMException('Unable to claim interface.', 'NetworkError');
+      },
       releaseInterface: async () => {},
       clearHalt: async () => {},
       controlTransferOut: async () => ok(),

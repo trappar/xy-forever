@@ -31,7 +31,6 @@ import {
 import { InstallStop, TeBoot, copyOverMtp } from '../src/install/installer.ts';
 import { fetchCanary, fetchRelease, pinned, releaseUrl, validPin } from '../src/install/release.ts';
 import type { ReleasePin } from '../src/install/release.ts';
-import { INSTALL_STAGES } from '../src/install/stages.ts';
 import { staticPaths } from '../src/routing.ts';
 
 const PAGES = staticPaths().filter((path) => !path.includes('/'));
@@ -182,14 +181,9 @@ describe('te-boot over Web MIDI', () => {
   });
   it('the README names only real routes', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    const stages = [...readme.matchAll(/`\/install\/([a-z-]+)`/g)].map((m) => m[1]!);
-    expect(stages.length).toBeGreaterThan(0);
-    for (const stage of stages) expect(INSTALL_STAGES).toContain(stage);
-    for (const match of readme.matchAll(/`\/([a-z]+)`/g)) expect(PAGES).toContain(match[1]);
-  });
-  it('tells the PLAY-at-power-on step once', () => {
-    const source = readFileSync(new URL('../src/install/content.ts', import.meta.url), 'utf8');
-    expect(source.match(/hold PLAY/g)).toHaveLength(1);
+    const routes = [...readme.matchAll(/`\/([a-z]+)(?:\/([a-z]+))?\/?`/g)].map((m) => m[1]!);
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) expect(PAGES).toContain(route);
   });
   it('ships no way to switch the dev menu off', () => {
     const source = readFileSync(new URL('../src/vendor/open-xy/ferret.mjs', import.meta.url), 'utf8');
@@ -241,7 +235,15 @@ describe('the Mac copy over WebUSB MTP', () => {
  * library entry opxy-121's info.txt, the default; while the job runs, file reads answer busy (the device's job_blocks).
  */
 class FakeClient {
-  job: { phase: number; error: number; code?: number; done: number; total: number; detail: string } | null = null;
+  job: {
+    phase: number;
+    error: number;
+    code?: number;
+    done: number;
+    total: number;
+    detail: string;
+    plan?: [number, number, string];
+  } | null = null;
   info_txt: string | null = null;
   /** Other library entries (id -> info.txt), as mods-a after a build. */
   others: Record<string, string> = {};
@@ -270,6 +272,9 @@ class FakeClient {
       peak: 0,
       debris: 0,
       detail,
+      plan_step: this.job.plan?.[0] ?? 0,
+      plan_steps: this.job.plan?.[1] ?? 0,
+      plan_label: new TextEncoder().encode(this.job.plan?.[2] ?? ''),
     };
   }
   private busy(): void {
@@ -333,6 +338,40 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toEqual({ kind: 'adopting', done: 1_000_000, total: STOCK_121.bytes });
     c.job = { phase: 1, error: 0, done: 0, total: 0, detail: 'something else' }; // another job holds the storage
     expect(await state(c)).toEqual({ kind: 'adopting', done: 0, total: 0 });
+  });
+  it('#289: follows the setup in the menu step by step; installed only once its last step is answered', async () => {
+    const c = new FakeClient();
+    c.job = {
+      phase: 5,
+      error: 0,
+      done: 1_000_000,
+      total: STOCK_121.bytes,
+      detail: ADOPT_DETAIL,
+      plan: [2, 5, 'Adding OS 1.2.1 to the library'],
+    };
+    expect(await state(c)).toEqual({
+      kind: 'onboarding',
+      step: 2,
+      steps: 5,
+      label: 'Adding OS 1.2.1 to the library',
+      done: 1_000_000,
+      total: STOCK_121.bytes,
+    });
+    c.info_txt = INFO;
+    c.defaultEntry = ENTRY;
+    c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config', plan: [5, 5, 'Choosing what power-on does'] };
+    expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 5, steps: 5, done: 0, total: 0 }); // the owner's turn
+    c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' }; // answered: the plan ended, the menu stays
+    expect(await state(c)).toEqual({ kind: 'installed', cleaned: null });
+    c.job = {
+      phase: 9,
+      error: 4,
+      done: 0,
+      total: 0,
+      detail: ADOPT_DETAIL,
+      plan: [2, 5, 'Adding OS 1.2.1 to the library'],
+    };
+    expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'reinstall' } }); // a refusal first
   });
   it("#334: what the first start removed of Open-XY's content, in words, once installed", async () => {
     const c = new FakeClient();

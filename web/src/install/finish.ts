@@ -1,10 +1,13 @@
-// Install from the web app (#178), after Track 5: XY Forever sets itself up at its first start, on the OP-XY. With
-// no stock entry in its library it adopts the device's own /yaffs2/upgrade/firmware/blackfin/bin/os.ldr (hashed on
-// the device, against the stock 1.2.1 SHA-256), copies it into library entry opxy-121, makes that the default and
-// boots it (target/usb_service_adopt.ipp; docs/storage/jobs.md). Right after, a light check removes what Open-XY left in
-// the OS content and puts back the official op1_factory.json (#334; docs/storage/content-set.md), and notes what it did
-// in xy-forever/cleanup.txt. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
-// Serial, then hands the owner to the app.
+// Install from the web app (#178), after Track 5: XY Forever sets itself up at its first start, on the OP-XY. Since
+// #289 that first start opens the XY Forever menu and runs the setup there, in steps job.status reports (plan_step of
+// plan_steps, plan_label): with no stock entry in its library it adopts the device's own
+// /yaffs2/upgrade/firmware/blackfin/bin/os.ldr (hashed on the device, against the stock 1.2.1 SHA-256), copies it into
+// library entry opxy-121, saves it as the base and the default, then asks what power-on does; the menu stays
+// (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/usb_service_adopt.ipp;
+// docs/storage/jobs.md). Right after the adoption, a light check removes what Open-XY left in the OS content and puts back
+// the official op1_factory.json (#334; docs/storage/content-set.md), and notes what it did in xy-forever/cleanup.txt.
+// The page sends and reads no stock bytes: it only reads where that setup stands, over Web Serial, then hands the owner
+// to the app.
 import { LIBRARY_ROOT, STATUS, isXyfError, jobStatus } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import { STOCK_121 } from './checks.ts';
@@ -25,6 +28,16 @@ export type Setup =
   | { readonly kind: 'installed'; readonly cleaned: string | null }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
   | { readonly kind: 'checking' }
+  /** The first start's setup in the menu (#289): its step of steps (job.status plan_step, plan_steps, plan_label), and
+   * the adoption's bytes while it copies (done of total; 0 of 0 otherwise). Its last step waits for the owner. */
+  | {
+      readonly kind: 'onboarding';
+      readonly step: number;
+      readonly steps: number;
+      readonly label: string;
+      readonly done: number;
+      readonly total: number;
+    }
   | { readonly kind: 'refused'; readonly verdict: Verdict }
   /** other: the image running is not this page's release (an older one never sets itself up). */
   | { readonly kind: 'waiting'; readonly other: boolean };
@@ -151,8 +164,9 @@ async function defaultListed(client: Client): Promise<boolean> {
 }
 
 /**
- * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the stock entry is there and the
- * default names a library entry (it, or one with mods; any XY Forever). adopting: the device's setup job runs (file
+ * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the stock entry is there, the
+ * default names a library entry (it, or one with mods; any XY Forever) and no setup step runs. onboarding: the first
+ * start's setup runs in the menu (#289), its last step waiting for the owner's answer. adopting: the device's setup job runs (file
  * reads answer busy meanwhile). refused: it stopped, with the device's reason. waiting: the setup has not started
  * (yet). InstallStop: an entry of that name holding other firmware.
  */
@@ -161,14 +175,24 @@ export async function installState(client: Client, release: ReleasePin): Promise
     if (isXyfError(error, 'not_found')) return null;
     throw error;
   });
-  if (job?.detail === ADOPT_DETAIL) {
-    if (!job.final) return { kind: 'adopting', done: job.done, total: job.total };
-    if (job.phase === 'failed') return { kind: 'refused', verdict: adoptVerdict(job.error, job.code) };
+  if (job?.detail === ADOPT_DETAIL && job.phase === 'failed')
+    return { kind: 'refused', verdict: adoptVerdict(job.error, job.code) };
+  if (job?.detail === TIDY_DETAIL && job.phase === 'failed')
+    return { kind: 'refused', verdict: tidyVerdict(job.error) };
+  if (job && job.planSteps > 0) {
+    const copying = job.detail === ADOPT_DETAIL && !job.final;
+    return {
+      kind: 'onboarding',
+      step: job.planStep,
+      steps: job.planSteps,
+      label: job.planLabel,
+      done: copying ? job.done : 0,
+      total: copying ? job.total : 0,
+    };
   }
-  if (job?.detail === TIDY_DETAIL) {
-    if (!job.final) return { kind: 'checking' };
-    if (job.phase === 'failed') return { kind: 'refused', verdict: tidyVerdict(job.error) };
-  }
+  // an XY Forever before the setup in the menu (#289): the adoption, then the light check, then it boots the OS
+  if (job?.detail === ADOPT_DETAIL && !job.final) return { kind: 'adopting', done: job.done, total: job.total };
+  if (job?.detail === TIDY_DETAIL && !job.final) return { kind: 'checking' };
   try {
     if ((await entryPresent(client)) && (await defaultListed(client)))
       return { kind: 'installed', cleaned: await cleaned(client) };
