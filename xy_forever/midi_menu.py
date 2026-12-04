@@ -5,8 +5,9 @@ marker; after any other boot of a stock OS it knows (1.2.1 and the Open-XY build
 
 The messages are the stock OS 1.2.1's own greet and reboot commands and nothing else, in that order: TE's SysEx
 command framing (byte 5 = 0x40, parsed at 8c046ba0), command 1 with no payload (the greet: 8d57abb8 sets the flag
-XY Forever reads after the restart, B[0x840068ac] = 1, and answers with the device's identity), then command 3,
-payload [5]. The OS answers that at 8d57ad34 with its "reboot" control (0x14, after 500 ms); the 1.2.1 bootloader's
+XY Forever reads after the restart, B[0x840068ac] = 1, and answers with the device's identity in about 0.45 s), then,
+once that answer came (the OS takes one message at a time: a reboot sent with the greet was lost), command 3, payload
+[5]. The OS answers that at 8d57ad34 with its "reboot" control (0x14, after 500 ms); the 1.2.1 bootloader's
 te-boot answers the same message with a reboot too (88a22b32). Command 3 with payload [1, ...] selects other restart
 modes, one of them the bootloader's upgrade mode: no other payload is ever sent, so the bytes are constants
 (MESSAGES), never built from arguments. The framing shares Open-XY's builder/ferret.mjs SysEx
@@ -21,6 +22,7 @@ import ctypes
 import ctypes.util
 import re
 import sys
+import threading
 
 from . import no_device
 
@@ -37,6 +39,8 @@ SENT = (
     'holding PLAY)'
 )
 UTF8 = 0x08000100  # kCFStringEncodingUTF8
+GREET_ANSWER_S = 3.0  # a bound, not a pace: the OS answered the greet in 0.45 s on the device
+READ = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)  # MIDIReadProc
 
 
 class CoreMidi:
@@ -56,6 +60,11 @@ class CoreMidi:
         m.MIDIGetNumberOfDestinations.restype = ctypes.c_ulong
         m.MIDIGetDestination.restype = u32
         m.MIDIGetDestination.argtypes = [ctypes.c_ulong]
+        m.MIDIGetNumberOfSources.restype = ctypes.c_ulong
+        m.MIDIGetSource.restype = u32
+        m.MIDIGetSource.argtypes = [ctypes.c_ulong]
+        m.MIDIInputPortCreate.argtypes = [u32, vp, READ, vp, ctypes.POINTER(u32)]
+        m.MIDIPortConnectSource.argtypes = [u32, u32, vp]
         m.MIDIObjectGetStringProperty.argtypes = [u32, vp, ctypes.POINTER(vp)]
         m.MIDIClientCreate.argtypes = [vp, vp, vp, ctypes.POINTER(u32)]
         m.MIDIOutputPortCreate.argtypes = [u32, vp, ctypes.POINTER(u32)]
@@ -66,12 +75,20 @@ class CoreMidi:
         m.MIDISend.argtypes = [u32, u32, vp]
         self.display_name = vp.in_dll(m, 'kMIDIPropertyDisplayName')
 
-    def destinations(self):
-        """[(name, endpoint)] of every MIDI destination."""
-        found = []
-        for i in range(self.midi.MIDIGetNumberOfDestinations()):
-            endpoint, name = self.midi.MIDIGetDestination(i), ctypes.c_void_p()
-            if self.midi.MIDIObjectGetStringProperty(endpoint, self.display_name, ctypes.byref(name)) or not name:
+    def endpoints(self, sources=False):
+        """[(name, endpoint)] of every MIDI destination (sources: every source)."""
+        m, found = self.midi, []
+        count, get = (
+            (m.MIDIGetNumberOfSources, m.MIDIGetSource)
+            if sources
+            else (
+                m.MIDIGetNumberOfDestinations,
+                m.MIDIGetDestination,
+            )
+        )
+        for i in range(count()):
+            endpoint, name = get(i), ctypes.c_void_p()
+            if m.MIDIObjectGetStringProperty(endpoint, self.display_name, ctypes.byref(name)) or not name:
                 continue
             buffer = ctypes.create_string_buffer(256)
             ok = self.cf.CFStringGetCString(name, buffer, len(buffer), UTF8)
@@ -80,37 +97,88 @@ class CoreMidi:
                 found.append((buffer.value.decode('utf-8', 'replace'), endpoint))
         return found
 
-    def send(self, endpoint):
-        """MESSAGES to endpoint, one packet list (one packet each, in order): the only bytes this class ever sends. The
-        client stays (the process's own: disposing it at once could drop what it just sent)."""
-        client, port = ctypes.c_uint32(), ctypes.c_uint32()
+    def open(self, destination, source, received):
+        """An output port to destination and, with a source, an input port from it: received(data) gets each packet's
+        bytes (CoreMIDI's thread). The client stays (the process's own: disposing it at once could drop what it just
+        sent). Returns send(message)."""
+        m, u32 = self.midi, ctypes.c_uint32
+        client, port, inport = u32(), u32(), u32()
         name = self.cf.CFStringCreateWithCString(None, b'xyf', UTF8)
-        if self.midi.MIDIClientCreate(name, None, None, ctypes.byref(client)):
+        if m.MIDIClientCreate(name, None, None, ctypes.byref(client)):
             raise OSError('CoreMIDI: no client')
-        if self.midi.MIDIOutputPortCreate(client, name, ctypes.byref(port)):
+        if m.MIDIOutputPortCreate(client, name, ctypes.byref(port)):
             raise OSError('CoreMIDI: no output port')
-        packets = ctypes.create_string_buffer(256)
-        packet = self.midi.MIDIPacketListInit(packets)
-        for message in MESSAGES:
-            packet = self.midi.MIDIPacketListAdd(packets, len(packets), packet, 0, len(message), message)
-            if not packet:
-                raise OSError('CoreMIDI: the packet did not fit')
-        if self.midi.MIDISend(port, endpoint, packets):
-            raise OSError('CoreMIDI: the send failed')
+
+        def read(packets, _port, _source):  # MIDIPacketList: u32 count; packets {u64 time, u16 length, data}, 4-aligned
+            at = packets + 4
+            for _ in range(ctypes.c_uint32.from_address(packets).value):
+                length = ctypes.c_uint16.from_address(at + 8).value
+                received(ctypes.string_at(at + 10, length))
+                at = (at + 10 + length + 3) & ~3
+
+        self.reader = READ(read)  # kept: CoreMIDI calls it for as long as the port lives
+        if source is not None and not m.MIDIInputPortCreate(client, name, self.reader, None, ctypes.byref(inport)):
+            m.MIDIPortConnectSource(inport, source, None)
+
+        def send(message):
+            if message not in MESSAGES:
+                raise ValueError('only MESSAGES are ever sent')
+            packets = ctypes.create_string_buffer(256)
+            packet = m.MIDIPacketListAdd(packets, len(packets), m.MIDIPacketListInit(packets), 0, len(message), message)
+            if not packet or m.MIDISend(port, destination, packets):
+                raise OSError('CoreMIDI: the send failed')
+
+        return send
+
+
+class Answers:
+    """The OS's answers to TE's command framing, whole SysEx messages put together from packets (feed, any thread):
+    wait(command, seconds) is True once an answer to command came."""
+
+    def __init__(self):
+        self.message, self.commands, self.changed = b'', set(), threading.Condition()
+
+    def feed(self, data):
+        with self.changed:
+            for byte in data:
+                if byte >= 0xF8 or (byte != 0xF0 and not self.message):
+                    continue  # real-time bytes (clock) may come inside a SysEx; nothing outside one is read
+                if byte == 0xF0:
+                    self.message = b''
+                self.message += bytes([byte])
+                if byte == 0xF7:
+                    if len(self.message) >= 10 and self.message[1:4] == b'\x00\x20\x76' and self.message[5] == 0x40:
+                        self.commands.add(self.message[8])
+                        self.changed.notify_all()
+                    self.message = b''
+
+    def wait(self, command, seconds):
+        with self.changed:
+            return self.changed.wait_for(lambda: command in self.commands, seconds)
 
 
 def request(log=lambda line: None, midi=None):
-    """Sends MESSAGES to the one OP-XY MIDI port: True once sent; False (log says why) when there is none, more than
-    one, or no CoreMIDI."""
+    """Sends GREET, waits for the OS's answer (at most GREET_ANSWER_S: the OS takes one message at a time, and a
+    reboot that came while it answered the greet was lost on the device), then REBOOT, to the one OP-XY MIDI port: True
+    once sent; False (log says why) when there is none, more than one, or no CoreMIDI. With no answer the reboot goes
+    alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always)."""
     try:
         midi = midi or CoreMidi()
-        ports = [(name, endpoint) for name, endpoint in midi.destinations() if NAME.search(name)]
+        ports = [(name, endpoint) for name, endpoint in midi.endpoints() if NAME.search(name)]
         if len(ports) != 1:
             log('USB MIDI: %s' % ('no OP-XY port' if not ports else 'more than one OP-XY port: none used'))
             return False
-        midi.send(ports[0][1])
+        sources = [endpoint for name, endpoint in midi.endpoints(sources=True) if NAME.search(name)]
+        answers = Answers()
+        send = midi.open(ports[0][1], sources[0] if len(sources) == 1 else None, answers.feed)
+        send(GREET)
+        greeted = answers.wait(GREET[8], GREET_ANSWER_S)
+        send(REBOOT)
     except (OSError, ValueError) as error:  # ValueError: a CoreMIDI without the symbol
         log('USB MIDI: %s' % error)
         return False
-    log('USB MIDI: the greet and the reboot request sent to %s' % ports[0][0])
+    log(
+        'USB MIDI: %s, then the reboot request sent to %s'
+        % ('the greet answered' if greeted else 'no answer to the greet', ports[0][0])
+    )
     return True
