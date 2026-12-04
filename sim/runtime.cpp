@@ -32,6 +32,7 @@
 
 namespace xyf_sim {
 Shared* shared = 0;
+uintptr_t sdram_base = 0;
 int role = -1;
 int link_fd = -1;
 
@@ -75,6 +76,7 @@ void ensure() {
     }
     base = reinterpret_cast<uintptr_t>(window);
     for (const Region& r : regions) map_region(r, -1);
+    sdram_base = base;
 }
 }
 bool mapped(uint32_t address, uint32_t bytes) {
@@ -82,7 +84,7 @@ bool mapped(uint32_t address, uint32_t bytes) {
         if (address >= r.begin && address <= r.end && bytes <= r.end - address) return true;
     return false;
 }
-void* host(uint32_t address) {
+void* host_mapped(uint32_t address) {
     ensure();
     if (address >= fake_base) {
         const uint32_t slot = (address - fake_base) >> slot_bits;
@@ -153,16 +155,16 @@ extern "C" volatile uint32_t xy_forever_storage_image_loaded;
 extern "C" void xy_forever_no_image();
 namespace xyf_sim {
 void cold_state(int role, bool power_on, bool play); // sim/devices.cpp
-void load_stock(); // sim/devices.cpp
+void load_stock(bool fresh, bool fresh_sdram); // sim/devices.cpp
 void read_stock(); // sim/devices.cpp
-void processor(int which, int fd, int sdram_fd, bool power_on) {
+void processor(int which, int fd, int sdram_fd, bool fresh_sdram, bool power_on) {
     role = which;
     link_fd = fd;
     if (which == 0) shared->partition = 0; // A's stock entry runs from the user area again
     signal(SIGPIPE, SIG_IGN);
     reset_private_memory();
     attach_sdram(sdram_fd);
-    load_stock();
+    load_stock(true, fresh_sdram);
     cold_state(which, power_on, power_on && shared->play.load());
     host_start();
     link_start();
@@ -171,7 +173,7 @@ void processor(int which, int fd, int sdram_fd, bool power_on) {
     if (power_on && which == 1) power_on_image();
     if (!power_on) {
         stock_bootloader();
-        load_stock();
+        load_stock(false, false);
         cold_state(which, false, false); // the retained state its teardown leaves
         host_start();
     }
@@ -202,6 +204,7 @@ struct Proc {
 };
 Proc procs[2];
 int sdram_fds[2] = {-1, -1};
+bool sdram_fresh[2] = {true, true}; // all zeros: never started on since made or cleared (load_stock skips zero runs)
 struct Pending {
     uint64_t at;
     Message m;
@@ -252,12 +255,15 @@ int make_sdram() { // a sparse unlinked file: one per processor
 }
 void clear_sdram(int which) {
     if (ftruncate(sdram_fds[which], 0) || ftruncate(sdram_fds[which], 0x10000000)) crash("ftruncate");
+    sdram_fresh[which] = true;
 }
 bool forward(int to, const Message& m, const std::vector<uint8_t>& body);
 void start(int which, bool power_on) {
     Proc& p = procs[which];
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) crash("socketpair");
+    const bool fresh = sdram_fresh[which];
+    sdram_fresh[which] = false;
     const pid_t pid = fork();
     if (pid < 0) crash("fork");
     if (!pid) {
@@ -266,7 +272,7 @@ void start(int which, bool power_on) {
         for (int c : clients) close(c);
         for (int k = 0; k != 2; ++k)
             if (procs[k].fd >= 0) close(procs[k].fd);
-        processor(which, pair[1], sdram_fds[which], power_on);
+        processor(which, pair[1], sdram_fds[which], fresh, power_on);
     }
     close(pair[1]);
     fcntl(pair[0], F_SETFL, O_NONBLOCK);

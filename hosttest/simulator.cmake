@@ -25,7 +25,7 @@ add_custom_command(OUTPUT ${SIM_WRITTEN}
   COMMENT "Rewriting the simulator's sources" VERBATIM)
 add_custom_target(sim_sources DEPENDS ${SIM_WRITTEN})
 
-set(SIM_FLAGS -w -O1 -UNDEBUG -fno-strict-aliasing -pthread)
+set(SIM_FLAGS -w -O2 -UNDEBUG -fno-strict-aliasing -pthread)
 list(TRANSFORM XYF_SIM_NATIVE REPLACE "(.+)" "${SIMSRC}/native/\\1.cpp" OUTPUT_VARIABLE SIM_NATIVE_CPP)
 list(TRANSFORM XYF_SIM_TARGET REPLACE "(.+)" "${SIMSRC}/target/\\1.cpp" OUTPUT_VARIABLE SIM_TARGET_CPP)
 list(TRANSFORM XYF_SIM_HOST REPLACE "(.+)" "${ROOT}/sim/\\1.cpp" OUTPUT_VARIABLE SIM_HOST_CPP)

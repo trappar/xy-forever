@@ -301,7 +301,7 @@ class BuildStopResume(C.ConfigBase, unittest.TestCase):
         outputs written whole: {name: inode}."""
         self.change(['alpha'])
         self.saved(['alpha'])
-        self.sim.set('a_slow_ms', 50)
+        self.sim.set('a_slow_ms', 20)
         self.cont()
         self.wait_log(lambda: len(self.parts()) >= 2, 'an output written', bounds.WAIT_S)
         return {p.name[: -len('.part')]: p.stat().st_ino for p in self.parts()[:-1]}

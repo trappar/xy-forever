@@ -46,13 +46,21 @@ void read_stock() {
         crash("stock memory image short read");
     fclose(f);
 }
-void load_stock() {
+// fresh_sdram: this processor's SDRAM is all zeros (a new or cleared file, never started on); its private memory is at
+// a power-on or reset start (reset_private_memory): a zero run is skipped there, written elsewhere.
+void load_stock(bool fresh, bool fresh_sdram) {
     read_stock();
     for (size_t at = 0; at + 8 <= stock_image.size();) {
         uint32_t address, bytes;
         memcpy(&address, &stock_image[at], 4);
         memcpy(&bytes, &stock_image[at + 4], 4);
         at += 8;
+        if (bytes & 0x80000000u) { // zero_run (xy_forever/sim.py)
+            bytes &= 0x7fffffffu;
+            const bool zero = address >= 0x80000000u ? fresh_sdram : fresh;
+            if (!zero && mapped(address, bytes)) memset(host(address), 0, bytes);
+            continue;
+        }
         if (at + bytes > stock_image.size()) crash("stock memory image truncated");
         if (mapped(address, bytes)) memcpy(host(address), &stock_image[at], bytes);
         at += bytes;
