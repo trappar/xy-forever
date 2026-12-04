@@ -76,9 +76,10 @@ this information in memory for the current tab, so the preview is available even
 
 ## Uninstall
 
-Choose **Uninstall XY Forever** in Settings on the OP-XY, or on the web app’s **Device** page
-(device protocol 1.34 or later). After confirmation the OP-XY restores official OS 1.2.1 and its
-content, removes its XY Forever library, mods and settings, and restarts. Progress appears on the
+On the OP-XY: Settings → about → uninstall, then hold m4 until the band fills. In the web app:
+**Uninstall XY Forever** on the **Device** page (device protocol 1.38 or later). After confirmation
+the OP-XY restores official OS 1.2.1 and its content, removes its XY Forever library, mods and
+settings, and restarts. Progress appears on the
 device and in the connected browser. The device continues if USB disconnects. The browser confirms
 the same unit returned to stock when its stock USB identity is visible. Otherwise it asks you to
 confirm when the usual instrument screen appears.
