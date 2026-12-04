@@ -104,7 +104,17 @@ class PacksAtBoot(I.PackImport):
 
     @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):
-        """The whole life of a pack, every change a save that the next boot applies (#290's criteria)."""
+        """The whole life of a pack, every change a save that the next boot applies (#290's criteria). #375: freeing
+        the space among many blobs another pack keeps reads the blob folder once (a listing by index read it again for
+        every blob: minutes on the device)."""
+        blobs = self.root / 'xy-forever/blobs'
+        blobs.mkdir(parents=True, exist_ok=True)
+        kept = sorted(hashlib.sha256(b'kept %d' % i).hexdigest() for i in range(300))
+        for digest in kept:
+            (blobs / digest).write_bytes(b'k')
+        keeper = self.root / 'xy-forever/pack-records/keeper'
+        keeper.mkdir(parents=True)
+        (keeper / 'xyf-pack-v1.sha256').write_text(''.join('%s  s/%s\n' % (d, d) for d in kept))
         firmware = bytearray(self.data)
         firmware[0x44] = 1  # an official firmware's header (content packs have 6)
         (self.inbox / 'opxy_firmware_9_9_9.tfw').write_bytes(firmware)
@@ -133,13 +143,14 @@ class PacksAtBoot(I.PackImport):
         self.save(packs.OP_ENABLE, 'fixture', ('fixture', None))
         self.assertEqual(self.boot(), [(1, 1, 'Turning on fixture')])
         self.assertTrue(self.live.exists())
-        # deleted: a mark, then the folder, its records and its blobs go at the next boot
+        # deleted: a mark, then the folder, its records and its blobs go at the next boot (and blobs nothing keeps)
+        for i in range(2000):
+            (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
         self.save(packs.OP_DELETE, 'fixture', ('', 'fixture'))
         self.assertEqual(self.boot(), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
-        blobs = self.root / 'xy-forever/blobs'
-        self.assertEqual(list(blobs.iterdir()) if blobs.exists() else [], [])
+        self.assertEqual(sorted(p.name for p in blobs.iterdir()), kept)
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)
 

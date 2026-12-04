@@ -232,8 +232,7 @@ uint32_t pack_job_stop() {
         GarbageIo io;
         io.link = 0;
         xyf::blob::Collect& g = slot().garbage;
-        if (g.fd >= 0) io.close(g.fd);
-        g.fd = -1;
+        xyf::blob::collect_close(g, io);
         settle_begin();
         pack_job_end(pack_error, P::s_cancelled);
         return P::s_ok;

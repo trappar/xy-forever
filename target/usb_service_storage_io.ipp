@@ -109,6 +109,43 @@ struct ContentIo {
         name[n] = 0;
         return 1;
     }
+    // #375: one folder read in order through one open folder, a readdir per entry (list_one reads past skip entries
+    // every call). open_dir: 1 open (dir), 0 absent, -1 failed; read_dir: 1 an entry (kind as list_one's, by the
+    // entry's type: 0 file, 1 folder, 2 other), 0 the end, -1 failed.
+    int open_dir(const char* folder, uint32_t& dir) {
+        dir = 0;
+        if (link || file_engine::decide_engine(file_engine::op_list, folder) != file_engine::allow) return -1;
+        const U32 ready = file_client::mount_ready(mounted);
+        if (ready != P::s_ok) {
+            if (ready == P::s_link) link = 1;
+            return -1;
+        }
+        const file_client::Reply r = file_client::opendir(folder);
+        if (r.outcome) return fail(r);
+        if (!r.value || r.value == -1) return r.error == file_client::emfile ? -1 : 0; // as file_client::list
+        dir = U32(r.value);
+        return 1;
+    }
+    int read_dir(uint32_t dir, char* name, uint32_t& kind) {
+        if (link || !dir) return -1;
+        uint8_t entry[file_client::entry_bytes + 4];
+        const file_client::Reply r = file_client::readdir(dir, entry);
+        if (r.outcome) return fail(r);
+        const U32 got = file_client::readdir_result(r.value);
+        if (got == file_client::folder_end) return 0;
+        if (got != file_client::folder_entry) return -1;
+        U32 n = 0;
+        for (; n != file_client::max_name && entry[11 + n]; ++n) name[n] = char(entry[11 + n]);
+        name[n] = 0;
+        kind = entry[10] == 8 ? 0u : entry[10] == 4 ? 1u : 2u; // yaffs DT_REG, DT_DIR (file_client::list_entry)
+        return 1;
+    }
+    int close_dir(uint32_t dir) {
+        if (link || !dir) return -1;
+        const file_client::Reply r = file_client::closedir(dir);
+        if (r.outcome) return fail(r);
+        return r.value ? -1 : 0;
+    }
     bool lost() const { return link != 0; }
 };
 

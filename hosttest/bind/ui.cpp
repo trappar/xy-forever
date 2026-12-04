@@ -374,6 +374,15 @@ void bind_mods(nb::module_ m) {
     m.def("mods_note", [] { return bytes_or_none(run.note); });
     // after mods_saving (#197: from the home menu)
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
+    // #375: a boot plan's pack step (xyf_mods_save plan_step): step of steps, its done of total, its bar from now
+    m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {
+        if (run.step_now != step) run.bar_step = ~0u;
+        if (run.step_now != step) run.bar = 0;
+        run.step_now = step;
+        run.steps = steps;
+        run.job_done = done;
+        run.job_total = total;
+    });
     m.def("mods_refusal", [] { return text_or_empty(mods::build_refusal(page)); });
     m.def("mods_save_refusal", [] { return text_or_empty(mods::save_refusal(page)); });
     m.def("mods_changed", [] { return unsigned(mods::changed(page)); });

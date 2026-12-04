@@ -294,6 +294,35 @@ class Progress(Base, unittest.TestCase):
             self.assertEqual(updated, list(fb), (job, phase, done))
             self.assertEqual(self.hidden_writes(), 0)
 
+    def test_plan_steps_draw_their_label_and_their_bar_moves(self):
+        """#375: a boot plan's pack step (a save without a build) has the screen: its label, a new title under the
+        same job, is drawn by an update as a full repaint draws it, and its own bar starts at 0 and keeps moving, by
+        time alone (freeing space) or by an import's files."""
+        lib, fb = self.lib, self.fb
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 0, 0, 0)
+        lib.mods_progress_title(b'Applying changes')
+        lib.mods_progress(0)
+        lib.mods_draw(fb)
+        for step, title, at in ((1, b'Deleting snaps', 1000), (2, b'Freeing space', 2000)):
+            lib.mods_progress_title(title)
+            lib.mods_plan_step(step, 3, 0, 0)
+            bars = []
+            for ms in range(at, at + 60000, 4000):
+                bars.append(lib.mods_progress(ms))
+                lib.mods_update(fb)
+                updated = list(fb)
+                lib.mods_draw(fb)
+                self.assertEqual(updated, list(fb), (title, ms))
+            self.assertEqual(bars[0], 0)
+            self.assertEqual(bars, sorted(set(bars)), title)  # moves on every sample
+            self.assertLess(bars[-1], 1000000)
+        lib.mods_plan_step(3, 3, 0, 0)
+        lib.mods_progress(70000)
+        lib.mods_plan_step(3, 3, 40, 100)
+        self.assertGreaterEqual(lib.mods_progress(70000), 400000)
+
     def test_update_draws_the_usb_mark_and_line(self):
         """On the building screen a change of the USB mark or the activity line alone is drawn by an update
         (the bar's filled part stays) and equals a full repaint; the line sits below the footer."""
