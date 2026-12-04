@@ -90,14 +90,22 @@ void converge_report(ConvergeView& v);
 // config_view's; mods a comma list of the record's mods= names). It reads the package list again first (s_busy until
 // it is, for the request whose CRC-32 is crc: the same request again), checks the selection can be built (s_refused,
 // reason as the page says it) and sets it (s_ok): written at the next quiet moment (pick_step). Never a build.
+// Version 2 (#290): packs, the saved pack inputs as the record's text view has them (packs:<base>= lines, then
+// deleted=; xyf_pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written).
+// config_set_packs: config_set, then (s_ok only) packs replace every base's choice and the delete marks, written at a
+// quiet moment as pack_save's; base must be config_view's (s_refused: another base is saved now), packs inputs_ok
+// (s_bad_request), under pack_view's size (s_refused).
 struct ConfigView {
-    uint32_t record, count, flags, saving, mods_bytes;
+    uint32_t record, count, flags, saving, mods_bytes, packs_saving;
     const char* base;
     const char* generation;
     const char* mods;
+    const char* packs;
 };
 uint32_t config_view(ConfigView& v);
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason);
+uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, uint32_t crc,
+                          const char*& reason);
 // #290: content packs as saved inputs (xyf_pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
 // marked for deletion (a mark hides it; the boot plan deletes it), by its name (its folder, or its .tfw in the inbox).
 // Saved to config.json at a quiet moment, quiet_ms after the last change, as a Mods page flip is; the boot plan does

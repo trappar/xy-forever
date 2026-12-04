@@ -664,6 +664,8 @@ void refresh_catalog() {
     const char* const kept_note = app.settings_note;
     const char* const* const kept_options = app.options;
     const uint32_t kept_count = app.option_count, kept_current = app.option_current, kept_option = app.option_selected;
+    const bool kept_inbox = app.pack_inbox;
+    const char* const kept_result = app.pack_result;
 #endif
     const uint32_t storage = app.storage; // 193: the view stays (the loop updates it)
     xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
@@ -680,7 +682,7 @@ void refresh_catalog() {
         app.option_current = kept_current;
         app.option_selected = kept_option;
         if (kept_screen == xyf::menu::Screen::packs)
-            xy_forever::usb_service::settings_open(app, xyf::settings::row_packs);
+            xy_forever::usb_service::packs_reopen(app, kept_inbox, kept_result);
     }
 #endif
     app.main_selected = row; // (a job's end, also from the home menu or the Mods page)

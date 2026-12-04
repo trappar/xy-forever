@@ -28,7 +28,9 @@ Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on in Settings 
 imports it as a step of its plan (decrypts the archive, checks every file's CRC-32 and SHA-256, not the `.tfw`
 signature), turns it on and deletes the `.tfw`; from then on its folder is its name. `packs disable ID --yes` and
 `packs delete ID --yes` save too: the next boot unlinks it (its files stay), or deletes its folder and records and
-frees the blobs no other pack or firmware uses. A deleted pack is hidden at once. `packs import NAME.tfw --yes`
+frees the blobs no other pack or firmware uses. A deleted pack is hidden at once; on the device, SHIFT+M4 on the
+Content packs page deletes one the same way. `packs saved` shows what is saved for each base and the delete marks
+(`config.get` version 2; `pack_change.save` sets them all at once with `config.set` version 2). `packs import NAME.tfw --yes`
 still imports at once (retained, not turned on), and `packs forget ID --yes` deletes a retained pack at once.
 
 When an import ends, `packs import` prints where its time went on B (`packs.manage` operation 6): the phases

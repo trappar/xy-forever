@@ -1,6 +1,7 @@
 #include "menu_link.hpp"
 #include "xyf_boot.hpp"
 #include "file_client.hpp"
+#include "storage_server.hpp"
 // The USB service's command link (see menu_link.hpp).
 namespace xy_forever { namespace menu_link {
 // Initialized data, not BSS: the cold link has no zero-initialization.
@@ -30,6 +31,15 @@ bool usb_command(uint32_t item) {
     const bool ok =
         xyf_boot::link_value(Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 | (++sequence << 3 & 0xf8u));
     file_client::log_end(entry, ok ? file_client::done : file_client::link, 0, 0);
+    // #281: these put A in its file loop (A's set_rpc), so B's file requests reach it
+    bool files = item == storage_server::command_item || item == storage_server::install_item;
+#if defined(XYF_USB_FILE_WRITE)
+    files = files || item == storage_server::file_write_item;
+#endif
+#if defined(XYF_MTP)
+    files = files || item == storage_server::engine_run_item;
+#endif
+    if (ok && files) file_client::rpc_entered();
     return ok;
 }
 bool usb_command_value(uint32_t value) { return xyf_boot::link_value(value); }

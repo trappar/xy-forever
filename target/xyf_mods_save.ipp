@@ -314,7 +314,7 @@ uint32_t pack_scan_step() {
 }
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
-        // a step's write window closed with a catalog fetch, which takes A out of its file requests: back in first
+        // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim, #281)
         if (pk_plan.count && usb_service::page_busy()) return moved(false);
         if (pk_plan.count && usb_service::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
         uint32_t marks = 0;
@@ -600,10 +600,10 @@ uint32_t pick_step(bool now) {
     if (!now && (pick.flipped == 2 || units() - pick.since < quiet_units)) return 1;
     const m::Page& p = the_page;
     if (io.step != s_done || usb_service::page_busy() || usb_service::page_serving() != s_ok) return 1; // the toggles
-    if (!p.limit || io.incomplete || io.config_error) {
+    if (io.incomplete || io.config_error || (!p.limit && m::chosen(p, false) + m::chosen(p, true))) {
         pick.flipped = 2;
         return 2;
-    } // no complete list: nothing to save from
+    } // no complete list: nothing to save from. An empty page (no mods/ folder: no base read, limit 0) saves no mods
     uint32_t bytes = 0;
     if (rec.state != xg::present && rec.state != xg::none) {
         const uint32_t code = read_record(false, bytes);

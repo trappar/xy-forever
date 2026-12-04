@@ -72,21 +72,25 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         if (s.pack_confirm && s.pack_selected < s.pack_count) {
             ui::Confirm dialog;                       // assign fields to keep the cold build free of memset
             const uint8_t kind = s.pack_kinds ? s.pack_kinds[s.pack_selected] : 0;
-            dialog.heading = kind == 1    ? "Import sound pack?" :
-                             kind == 2    ? "Enable sound pack?" :
-                             kind == 3    ? "Disable sound pack?" :
-                             s.pack_inbox ? "Install sound pack?" :
-                                            "Remove sound pack?";
+            dialog.heading = s.pack_delete ? "Delete sound pack?" :
+                             kind == 1     ? "Import sound pack?" :
+                             kind == 2     ? "Enable sound pack?" :
+                             kind == 3     ? "Disable sound pack?" :
+                             s.pack_inbox  ? "Install sound pack?" :
+                                             "Remove sound pack?";
             dialog.lines[0] = s.pack_names[s.pack_selected];
-            dialog.lines[1] = kind == 2 ? "Not tested on this firmware." : "";   // #195: an imported pack
+            dialog.lines[1] = s.pack_delete ? "Its space is freed at the next boot." :   // #290
+                              kind == 2     ? "Not tested on this firmware." :          // #195: an imported pack
+                                              "";
             dialog.lines[2] = dialog.lines[3] = "";
-            dialog.count = kind == 2 ? 2 : 1;
+            dialog.count = s.pack_delete || kind == 2 ? 2 : 1;
             dialog.cancel = "Cancel";
-            dialog.accept = kind == 1    ? "Import" :
-                            kind == 2    ? "Enable" :
-                            kind == 3    ? "Disable" :
-                            s.pack_inbox ? "Install" :
-                                           "Remove";
+            dialog.accept = s.pack_delete ? "Delete" :
+                            kind == 1     ? "Import" :
+                            kind == 2     ? "Enable" :
+                            kind == 3     ? "Disable" :
+                            s.pack_inbox  ? "Install" :
+                                            "Remove";
             dialog.accept_selected = s.confirm_accept;
             dialog.chrome = chrome;
             ui::draw_confirm(fb, dialog);
@@ -98,8 +102,11 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
                            s.pack_busy      ? "Working..." :
                            s.pack_result    ? s.pack_result :
                            s.pack_note      ? s.pack_note :
-                           s.pack_inbox     ? "PLAY install  SHIFT+PLAY installed  STOP back" :
-                                              "PLAY remove  SHIFT+PLAY inbox  STOP back";
+                           s.pack_inbox && pack_deletable(s) ?
+                                         "PLAY install  SHIFT+M4 delete  SHIFT+PLAY installed  STOP back" :
+                           s.pack_inbox      ? "PLAY install  SHIFT+PLAY installed  STOP back" :
+                           pack_deletable(s) ? "PLAY remove  SHIFT+M4 delete  SHIFT+PLAY inbox  STOP back" :
+                                               "PLAY remove  SHIFT+PLAY inbox  STOP back";
         const ui::List list = {
             s.pack_inbox ? "Inbox packs" : "Content packs", rows, s.pack_count, s.pack_selected, hint, chrome, false};
         ui::draw_list(fb, list);

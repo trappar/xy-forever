@@ -105,7 +105,7 @@ U32 pack_scan(xpk::Actual& a) {
 // The step: op (xpk::Op) of pack p; link: an import then links it. s_ok started; s_busy: ask again; else refused.
 U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     if (pack_job_running() || closing) return P::s_busy;
-    // the step before ended with a catalog fetch, which takes A out of B's file requests: back in first
+    // A still XY Forever, as at every job's start (after a catalog fetch file_client's claim asks A back: #281)
     if (!a_serving()) return P::s_link;
     PackJob& j = pack_job;
     j.op = op;

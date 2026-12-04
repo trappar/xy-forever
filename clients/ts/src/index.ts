@@ -63,7 +63,8 @@ export type {
   DefaultResult,
 } from './mods.ts';
 export { STORE_FILE, STORE_VERSION, storedName, storeVersion } from './modstore.ts';
-export { readModsConfig } from './mods-config.ts';
+export { packInputs, packText, readModsConfig } from './mods-config.ts';
+export type { PackInputs } from './mods-config.ts';
 export { withFileSession } from './package-store.ts';
 export { CONFIG_FLAGS, configGet, configSet } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';

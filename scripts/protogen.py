@@ -147,8 +147,10 @@ KEYS = {
             'errors',
             'doc',
         },
-        {'test_only', 'switch_optional'},
+        {'test_only', 'switch_optional', 'versions'},
     ),
+    # A later API version of a command (#290): the request's `version` field selects its own layouts.
+    'version': ({'version', 'since', 'doc', 'request', 'reply'}, set()),
     'request': ({'size', 'fields'}, {'ignored', 'optional_fields'}),
     'reply': ({'size', 'fields', 'on_error', 'extensible'}, {'optional_fields'}),
     'payload': ({'size', 'fields', 'extensible'}, {'optional_fields'}),
@@ -342,6 +344,52 @@ def check_layout(c, layout, kind, where, max_payload):
     return names
 
 
+def check_versions(c, cmd, where, max_payload):
+    """A command's later API versions: each its own request and reply layout, the request starting with the u32
+    `version` its number is sent in (an older device answers `unsupported`)."""
+    if 'versions' not in cmd:
+        return
+    if not isinstance(cmd['versions'], list) or not cmd['versions']:
+        c.fail(where, 'versions must be a non-empty list')
+        return
+    first = cmd['request']['fields'][:1] if isinstance(cmd['request'], dict) else []
+    if [(f.get('name'), f.get('type')) for f in first] != [('version', 'u32')]:
+        c.fail(where, 'a command with versions starts its request with the u32 version')
+    seen = []
+    for i, v in enumerate(cmd['versions']):
+        at = '%s.versions[%d]' % (where, i)
+        if not c.obj(v, 'version', at):
+            continue
+        if not isinstance(v['version'], int) or isinstance(v['version'], bool) or v['version'] < 2:
+            c.fail(at, 'version must be an integer, 2 or above')
+        if not isinstance(v['since'], str) or not VERSION.match(v['since']):
+            c.fail(at, 'since must be MAJOR.MINOR')
+        c.text(v['doc'], at + '.doc')
+        check_layout(c, v['request'], 'request', at + '.request', max_payload)
+        check_layout(c, v['reply'], 'reply', at + '.reply', max_payload)
+        fields = v['request'].get('fields') if isinstance(v['request'], dict) else None
+        if not fields or (fields[0].get('name'), fields[0].get('type')) != ('version', 'u32'):
+            c.fail(at, 'the request starts with the u32 version')
+        seen.append(v['version'])
+    c.unique(seen, where + '.versions', 'version')
+
+
+def versioned(cmd):
+    """A command's later API versions as commands of their own (`config.get_v2`), for the TypeScript table."""
+    return [
+        dict(
+            cmd,
+            name='%s_v%d' % (cmd['name'], v['version']),
+            since=v['since'],
+            request=v['request'],
+            reply=v['reply'],
+            doc=v['doc'],
+            api_version=v['version'],
+        )
+        for v in cmd.get('versions', ())
+    ]
+
+
 def validate(spec):
     """Raises SpecError listing every problem."""
     c = Checker()
@@ -445,6 +493,7 @@ def validate(spec):
         c.typed(cmd['destructive'], (bool,), where + '.destructive')
         check_layout(c, cmd['request'], 'request', where + '.request', max_payload)
         check_layout(c, cmd['reply'], 'reply', where + '.reply', max_payload)
+        check_versions(c, cmd, where, max_payload)
         if not isinstance(cmd['errors'], list):
             c.fail(where, 'errors must be a list')
         else:
@@ -850,7 +899,23 @@ def render_py(spec):
             '        reply_size=%r, reply_on_error=%r, reply_extensible=%r,'
             % (tuple(cmd['reply']['size']), tuple(e) if isinstance(e, list) else e, cmd['reply']['extensible'])
         )
-        out.append('        reply=%r),' % (py_fields(cmd['reply']),))
+        out.append('        reply=%r,' % (py_fields(cmd['reply']),))
+        if not cmd.get('versions'):
+            out.append('        versions={}),')
+            continue
+        out.append('        versions={')
+        for v in cmd.get('versions', ()):
+            e = v['reply']['on_error']
+            out.append('            %d: dict(' % v['version'])
+            out.append(
+                '                request_size=%r, request=%r,' % (tuple(v['request']['size']), py_fields(v['request']))
+            )
+            out.append(
+                '                reply_size=%r, reply_on_error=%r, reply_extensible=%r,'
+                % (tuple(v['reply']['size']), tuple(e) if isinstance(e, list) else e, v['reply']['extensible'])
+            )
+            out.append('                reply=%r),' % (py_fields(v['reply']),))
+        out.append('        }),')
     out.append('}')
     out.append('EVENTS = {')
     for ev in spec['events']:
@@ -912,7 +977,33 @@ def render_command(cmd, md):
         '',
         ' '.join([cmd['summary'][0].upper() + cmd['summary'][1:] + '.'] + ([cmd['doc']] if cmd['doc'] else [])),
     ]
-    req = cmd['request']
+    facts = render_layouts(cmd['request'], cmd['reply'], md)
+    facts.append('Errors: %s.' % (', '.join('`%s`' % e for e in cmd['errors']) if cmd['errors'] else 'none of its own'))
+    rep = cmd['reply']
+    if rep['fields'] and not rep['extensible']:
+        facts.append('The reply never gains fields (it ends in `%s`).' % rep['fields'][-1]['type'])
+    facts.append('Tool timeout: %s.' % seconds(cmd['timeout_ms']))
+    if cmd['destructive']:
+        facts.append('**Destructive**: ask the user first.')
+    if cmd['switch'] in RUNTIME_SWITCHES:
+        facts.append('Answered only while stage 2 is loaded (`hello` key `stage2` not 0; otherwise `unsupported`).')
+    elif cmd['switch'] and cmd['switch_optional']:
+        facts.append('Build switch `%s` (on in product builds; without it: `unsupported`).' % cmd['switch'])
+    elif cmd['switch']:
+        facts.append('Build switch `%s`, not optional: the firmware does not build without it.' % cmd['switch'])
+    facts.append('Since %s.' % cmd['since'])
+    md += ['', ' '.join(facts)]
+    for v in cmd.get('versions', ()):
+        md += ['', '#### `%s` version %d' % (cmd['name'], v['version']), '', v['doc']]
+        facts = render_layouts(v['request'], v['reply'], md)
+        if v['reply']['fields'] and not v['reply']['extensible']:
+            facts.append('The reply never gains fields (it ends in `%s`).' % v['reply']['fields'][-1]['type'])
+        facts.append('Since %s.' % v['since'])
+        md += ['', ' '.join(facts)]
+
+
+def render_layouts(req, rep, md):
+    """A request's and a reply's field tables into md; the facts about errors that follow them."""
     md.append('')
     if req.get('ignored'):
         md.append('Request: empty (the device ignores any payload).')
@@ -920,7 +1011,6 @@ def render_command(cmd, md):
         md.append('Request: empty.')
     else:
         md += field_table(req['fields'], 'Request field (%s)' % size_text(req['size']))  # 1.10: the size in the head
-    rep = cmd['reply']
     md.append('')
     facts = []
     if not rep['fields']:
@@ -938,20 +1028,7 @@ def render_command(cmd, md):
                 else 'the status and %s.' % ', '.join('`%s`' % n for n in e)
             )
         )
-    facts.append('Errors: %s.' % (', '.join('`%s`' % e for e in cmd['errors']) if cmd['errors'] else 'none of its own'))
-    if rep['fields'] and not rep['extensible']:
-        facts.append('The reply never gains fields (it ends in `%s`).' % rep['fields'][-1]['type'])
-    facts.append('Tool timeout: %s.' % seconds(cmd['timeout_ms']))
-    if cmd['destructive']:
-        facts.append('**Destructive**: ask the user first.')
-    if cmd['switch'] in RUNTIME_SWITCHES:
-        facts.append('Answered only while stage 2 is loaded (`hello` key `stage2` not 0; otherwise `unsupported`).')
-    elif cmd['switch'] and cmd['switch_optional']:
-        facts.append('Build switch `%s` (on in product builds; without it: `unsupported`).' % cmd['switch'])
-    elif cmd['switch']:
-        facts.append('Build switch `%s`, not optional: the firmware does not build without it.' % cmd['switch'])
-    facts.append('Since %s.' % cmd['since'])
-    md += ['', ' '.join(facts)]
+    return facts
 
 
 def render_hello(spec, md):
@@ -1704,6 +1781,7 @@ def ts_command(cmd, out):
 def render_ts(spec):
     p, t = spec['protocol'], spec['transport']
     commands = [c for c in sorted(spec['commands'], key=lambda c: int(c['type'], 16)) if published(c)]
+    commands = [v for c in commands for v in [c] + versioned(c)]  # a later API version: `config.get_v2`
     names = {c['name'] for c in commands}
     out = [
         '// ' + NOTICE,

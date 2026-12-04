@@ -423,6 +423,9 @@ uint32_t settings_store();
 // only that change. serial_off, mtp_off (#191): USB mode as picked (the composite always carries both): "MTP" turns
 // serial off (every request but hello answers serial_off; hello serial=off), "Serial" turns MTP off.
 const char* settings_open(xyf::menu::State& state, uint32_t row);
+// #290: the Packs page after a rescan (refresh_catalog: key_ui's, the simulator's): read again, on the side it showed
+// (inbox or installed) with its last result (a pack change's own write ends in a rescan).
+void packs_reopen(xyf::menu::State& state, bool inbox, const char* result);
 void settings_pick(const xyf::menu::State& state);
 bool settings_view(xyf::menu::State& state, const char*& line);
 bool serial_off();

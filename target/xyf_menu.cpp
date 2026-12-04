@@ -153,6 +153,9 @@ Action key(State& s, uint32_t k, bool pressed) {
         } else if (!s.pack_ready) return Action::none;
         else if (play && s.pack_count) {
             s.pack_confirm = true;
+            s.pack_delete = s.confirm_accept = false;
+        } else if (k == key_track1 + 3 && s.shift_held && pack_deletable(s)) { // #290: SHIFT+M4 deletes
+            s.pack_confirm = s.pack_delete = true;
             s.confirm_accept = false;
         } else if (plus && s.pack_selected + 1 < s.pack_count) ++s.pack_selected;
         else if (minus && s.pack_selected) --s.pack_selected;

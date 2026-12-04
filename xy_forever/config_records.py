@@ -49,3 +49,25 @@ def read(dev):
     if code:
         raise ValueError('read %s: %s' % (name, P.status_name(code)))
     return name, data, fields(data, name)
+
+
+def pack_inputs(text):
+    """#290: the saved pack inputs in a text view (config.get version 2's `packs`, or a record's `fields` lines):
+    ({base: [names turned on]}, [names marked for deletion])."""
+    on, deleted = {}, []
+    for line in text.splitlines():
+        key, sep, value = line.partition('=')
+        names = value.split(',') if value else []
+        if sep and key.startswith('packs:'):
+            on[key[len('packs:') :]] = names
+        elif sep and key == 'deleted':
+            deleted = names
+    return on, deleted
+
+
+def pack_text(on, deleted):
+    """The text view config.set version 2 sends: a `packs:<base>=` line per base, then `deleted=` when any is marked."""
+    lines = ['packs:%s=%s' % (base, ','.join(names)) for base, names in on.items()]
+    if deleted:
+        lines.append('deleted=' + ','.join(deleted))
+    return ''.join(line + '\n' for line in lines)
