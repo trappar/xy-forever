@@ -53,7 +53,18 @@ static void pack_start(xyf::menu::State& s) {
         s.pack_result = "Storage busy or unavailable.";
         return;
     }
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_TFW_CHECK) && defined(XYF_CONTENT_SWITCH)
+    const auto kind = packs.kinds[s.pack_selected];
+    if (kind == archive_pack || kind == retained_pack || kind == enabled_pack) { // #290: saved, applied at boot
+        const bool on = kind != enabled_pack;
+        const U32 code =
+            xy_forever::mods_io::pack_save(on ? xy_forever::mods_io::pack_on : xy_forever::mods_io::pack_off, id);
+        pack_finish(s, code ? "Cannot save the pack change." :
+                       on   ? "Turns on at the next boot." :
+                              "Turns off at the next boot.");
+        return;
+    }
+#elif defined(XYF_TFW_CHECK)
     const auto kind = packs.kinds[s.pack_selected];
     if (kind == archive_pack) {
         const U32 code = pack_import_start(id);

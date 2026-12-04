@@ -98,6 +98,15 @@ struct ConfigView {
 };
 uint32_t config_view(ConfigView& v);
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason);
+// #290: content packs as saved inputs (xyf_pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
+// marked for deletion (a mark hides it; the boot plan deletes it), by its name (its folder, or its .tfw in the inbox).
+// Saved to config.json at a quiet moment, quiet_ms after the last change, as a Mods page flip is; the boot plan does
+// the work (converge_begin, a power-on that doubts). s_ok; s_busy: the record is not read yet or a sequence runs (ask
+// again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
+enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete };
+uint32_t pack_save(uint32_t what, const char* name);
+// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Packs page hides it at once.
+bool pack_marked(const char* name);
 #endif
 }}
 #endif

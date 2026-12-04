@@ -10,6 +10,7 @@ uint32_t read_record(bool toggles, uint32_t& bytes) {
     if (code == P::s_not_found) {
         xg::clear(rec, xg::none);
         bytes = 0;
+        pack_capture(nullptr, 0);   // #290: no record, no saved pack inputs
     } else if (code != s_ok) {
         io.config_error = "Could not read the saved configuration.";
         xg::clear(rec, xg::failed);
@@ -33,6 +34,7 @@ uint32_t read_record(bool toggles, uint32_t& bytes) {
         if (!native)
             for (uint32_t i = 0; i != bytes; ++i) io.buffer[i] = work.raw[i];
         xg::parse(reinterpret_cast<const char*>(io.buffer), bytes, rec);
+        pack_capture(reinterpret_cast<const char*>(io.buffer), bytes);   // #290: the saved pack inputs
     }
     uint32_t n = 0;
     const char* list =
@@ -100,9 +102,16 @@ uint32_t encode_config(const xg::Record& record, const char* mods, bool require_
     json::ConfigBuild build;
     const bool has_build = config_build(record, build);
     if (require_build && !has_build) return 0;
-    const json::Config fields = {
-        record.base,      record.profile, record.generation,           record.expanded != 0, record.unverified != 0,
-        record.safe != 0, mods,           has_build ? &build : nullptr};
+    const json::Config fields = {record.base,
+                                 record.profile,
+                                 record.generation,
+                                 record.expanded != 0,
+                                 record.unverified != 0,
+                                 record.safe != 0,
+                                 mods,
+                                 has_build ? &build : nullptr,
+                                 pack_view,
+                                 pack_deleted()};
     auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t n = 0, view_bytes = 0;

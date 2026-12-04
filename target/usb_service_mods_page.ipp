@@ -170,6 +170,27 @@ uint32_t mark_store(const char* text, uint32_t length) {
     return config_begin(text, length, "", xyf::converge::mark_path, xyf::converge::mark_old, xyf::converge::mark_part);
 }
 const char* job_target() { return slot().target; }
+void plan_progress(uint32_t step, uint32_t steps, const char* label) {
+    plan_step_now = step;
+    plan_steps_now = steps;
+    U32 i = 0;
+    for (; label && label[i] && i + 1 < sizeof(plan_label_now); ++i) plan_label_now[i] = label[i];
+    for (; i != sizeof(plan_label_now); ++i) plan_label_now[i] = 0;
+}
+#if defined(XYF_TFW_CHECK)
+uint32_t pack_scan(xyf::packs::Actual& a) { return ::pack_scan(a); }
+uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
+void pack_job_view(PackJobView& v) {
+    const PackJob& j = pack_job;
+    v.state = j.stage == pj_idle ? 0u : j.stage == pj_ended ? 2u : 1u;
+    v.id = j.id;
+    v.error = j.error;
+    v.status = j.code;
+    v.done = j.stage == pj_import ? pack_import_done : 0u;
+    v.total = j.stage == pj_import ? pack_import_total : 0u;
+    v.folder = j.folder;
+}
+#endif
 const char* content_line() {
     ContentSlot& c = cslot();
     static U32 offer_shown __attribute__((section(".data"))) = 0;

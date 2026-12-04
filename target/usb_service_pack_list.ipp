@@ -11,6 +11,9 @@ struct PackList {
 };
 static PackList packs __attribute__((section(".data"))) = {};
 static bool pack_list_add(xyf::menu::State& s, const char* id, PackKind kind) {
+#if defined(XYF_CONTENT_SWITCH)
+    if (kind != plain_pack && xy_forever::mods_io::pack_marked(id)) return false; // #290: marked for deletion: hidden
+#endif
     if (packs.skip) {
         --packs.skip;
         return false;
