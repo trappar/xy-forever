@@ -328,7 +328,13 @@ uint32_t pump(bool shown) {
 #if defined(XYF_MENU_LOG)
             usb_service::menu_log_event("setup: not due:", base, "is in the library");
 #endif
-            if ((rec.state == xg::none && c->default_index >= c->count) || tidy_due(base) || cset_due(base)) {
+            if (usb_service::plan_running()) { // #291: a plan STOP or a cut left unfinished: it goes on now
+#if defined(XYF_MENU_LOG)
+                usb_service::menu_log_event("plan: unfinished:", "it goes on");
+#endif
+                converge_begin(why_resume);
+                redraw = 1;
+            } else if ((rec.state == xg::none && c->default_index >= c->count) || tidy_due(base) || cset_due(base)) {
                 converge_begin(why_tidy);
                 redraw = 1;
             }
@@ -490,6 +496,7 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     sv.why = why;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.checked = sv.tidied = sv.restored = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
+    sv.marked = sv.stay = sv.stopping = 0;
     sv.looked = 1;
     ++sv.serial;
     sv.reason[0] = 0;
@@ -508,6 +515,7 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
               why == why_adopt    ? "Setting up XY Forever" :
               why == why_tidy     ? "Checking OS 1.2.1 content" :
               why == why_once     ? "Booting once" :
+              why == why_resume   ? "Finishing stopped changes" :
                                     "Applying changes";
     r.job_name[0] = 0;
     r.note[0] = 0;
@@ -517,6 +525,10 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
 }
 
 bool converging() { return sv.stage != sv_idle && sv.stage != sv_failed; }
+
+// At sv_boot: the menu stays (converge_note), no boot: the setup, the start's checks, a resumed plan (#291), a STOP
+// in a step that went on to the end.
+bool stays() { return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.stay; }
 
 // #204: entry id booted once with its own content: the switch (always: a rebuilt entry keeps its id), then the boot.
 // #284: the stock base's content set first (#183's job, as before a build; at once when it is there): a switch from
@@ -545,8 +557,7 @@ const m::Progress& progress() { return run; }
 m::Effect progress_key(uint32_t k, bool pressed) { return m::progress_key(run, k, pressed); }
 
 uint32_t converge_state() {
-    if (sv.stage == sv_boot && (sv.why == why_adopt || sv.why == why_tidy))
-        return converge_note; // #178: added; the menu stays
+    if (sv.stage == sv_boot && stays()) return converge_note; // #178: added; the menu stays (#291: a resume, a STOP)
     return sv.stage == sv_idle   ? uint32_t(converge_idle) :
            sv.stage == sv_boot   ? uint32_t(converge_boot) :
            sv.stage == sv_failed ? uint32_t(converge_failed) :
@@ -555,6 +566,8 @@ uint32_t converge_state() {
 
 const char* converge_reason() { // at sv_boot only why_adopt's line (converge_note): what it did
     if (sv.stage != sv_boot) return sv.reason;
+    if (sv.stay) return "Stopped after the last step: the changes are applied."; // #291
+    if (sv.why == why_resume) return "The stopped changes are applied.";
     if (sv.tidied || sv.restored) { // #334: the light check cleaned another tool's content (Open-XY's)
         char n[12];
         m::decimal(n, sv.tidied);
@@ -605,10 +618,7 @@ uint32_t converge_request(uint32_t mode, const char* id) {
 void converge_report(ConvergeView& v) {
     usb_service::JobView j;
     usb_service::job_view(j);
-    v.state = sv.stage == sv_boot && sv.why != why_adopt && sv.why != why_tidy ? 3u :
-              converging()                                                     ? 1u :
-              sv.failed                                                        ? 2u :
-                                                                                 0u;
+    v.state = sv.stage == sv_boot && !stays() ? 3u : converging() ? 1u : sv.failed ? 2u : 0u;
     v.job = j.state ? j.id : 0u;
     v.reason = v.state == 2 ? sv.reason : "";
 }

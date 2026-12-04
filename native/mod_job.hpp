@@ -61,6 +61,14 @@ struct Input {
     bool profiling; // false: the website's mode
     bool unverified; // the user confirmed a base that is not a known one
     bool flat; // the device's store (docs/storage/mods.md): package files under stored_name
+    // #291: `out` may hold what an earlier run of the same request wrote before a pause or a power cut. The inputs,
+    // link, patch, content and entry texts live in the work region only, so they run again whole (they read and
+    // compute, nothing on disk records them); the write phase then takes each output that is there with its size
+    // (<name>.part, or its final name, renamed back to .part) as written, without loading or writing it, until the
+    // first one that is not: from there every output is written as in a fresh run (outputs are written in order, so
+    // none after it can be). The verify phase reads every part back against its SHA-256 as always, so a part that
+    // differs fails the job (verify), which removes them all; the finish renames as always.
+    bool resume;
 };
 // A package file's name in the device's flat store (#124): a top-level path as it is, a path with a folder
 // as the first 12 hex digits of its SHA-256 plus the extension of its last part (the text from its last
@@ -155,6 +163,8 @@ struct Job {
     int out_handle;
     U32 out_index, out_done;
     U32 out_count, out_written; // outputs (content files + 3); how many were opened
+    U32 probing; // #291: Input::resume, and no output had to be written yet
+    U32 kept; // #291: the outputs a resume found written whole (not written again)
     U32* out_sizes; // each output's size (a content file's once loaded)
     const Byte* source; // the content file being written (loaded from its package)
     bool check_object; // the file being read is a mod object (check_object)
@@ -210,6 +220,8 @@ Error start(Job& job, const Input& input, const Files& files, Byte* region, U32 
 Phase step(Job& job);
 // Stops a running job: closes its handle and removes every output name; the phase becomes cancelled.
 void cancel(Job& job);
+// #291: stops a running job as cancel does, but keeps what it wrote (a run with Input::resume goes on from it).
+void pause(Job& job);
 // Progress of the current phase: done of total units (total 0: not known ahead). inputs: bytes read;
 // link, patch: steps (the CRC-32 slices included); content: packages; write, verify, finish: outputs
 // written, read back (os.ldr's image check included), renamed.

@@ -333,7 +333,8 @@ static U32 home_receive_chunk() {
 #if defined(XYF_USB_FILE_WRITE)
 #if defined(XYF_TFW_CHECK)
         else if (type == P::t_packs_manage) packs_manage(seq, payload, length);
-        else if (pack_import_active && type != P::t_status && type != P::t_screen) status_only(type, seq, P::s_busy);
+        else if (pack_import_active && type != P::t_status && type != P::t_screen && type != P::t_key) // #291: STOP
+            status_only(type, seq, P::s_busy);
         else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);
         else if (rehearsal_active() && type != P::t_status && type != P::t_screen && type != P::t_peek)
             status_only(type, seq, P::s_busy);

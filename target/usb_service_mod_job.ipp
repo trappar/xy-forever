@@ -36,6 +36,7 @@ struct Tree {
 struct Sweep {
     Tree tree;
     U32 removing, skip, calls;
+    U32 resumable; // #291: the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
     char keep[file_engine::max_path];
 };
 enum JobStage : U32 { js_sweep = 0, js_assemble, js_away, js_in, js_clean, js_wipe, js_cache, js_order }; // js_wipe
@@ -55,6 +56,7 @@ struct JobSlot {
     // The commit and the sweep.
     char target[8], entry[file_engine::max_path], old[file_engine::max_path];
     U32 stage, had_old, commit_error, commit_code, extra_steps, clean_calls, build_order;
+    U32 paused; // #291: job_stop paused it: the output stays for the resume (no wipe)
     xyf::blob::Collect garbage;
     xyf::managed_asset::Asset cache;
     uint8_t cache_hash[64];
@@ -378,8 +380,24 @@ U32 tree_step(Tree& t, uint8_t* page) {
     t.path[n] = 0;
     return code == P::s_ok ? tree_more : tree_failed;
 }
-// The leftover sweep: tmp/'s entries one per call; a folder named job-* (not keep, the running job's output)
-// is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. False: the sweep ended (nothing left, a failure, or sweep_cap calls).
+// #291: the boot plan's resumable work in tmp/: a menu build's output job-r-<16 hex> (usb_service_mods_apply.ipp) and an
+// import's staging pkg-r-<16 hex> (usb_service_pack_import.ipp), folders; the import's progress records pkg-r-<16
+// hex>.p0 and .p1, files.
+bool resumable(const char* name, bool folder) {
+    U32 n = 0;
+    while (name[n]) ++n;
+    if (n != (folder ? 22u : 25u) || name[3] != '-' || name[4] != 'r' || name[5] != '-') return false;
+    if (!(name[0] == 'j' && name[1] == 'o' && name[2] == 'b' && folder) &&
+        !(name[0] == 'p' && name[1] == 'k' && name[2] == 'g'))
+        return false;
+    for (U32 i = 6; i != 22; ++i)
+        if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
+    return folder || (name[22] == '.' && name[23] == 'p' && (name[24] == '0' || name[24] == '1'));
+}
+// The leftover sweep: tmp/'s entries one per call; a folder named job-* or pkg-* (not keep, the running job's output)
+// is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. #291: the boot plan's
+// resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
+// plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
 bool sweep_step(Sweep& w, uint8_t* page) {
     if (++w.calls > sweep_cap) return false;
     if (w.removing) {
@@ -396,16 +414,23 @@ bool sweep_step(Sweep& w, uint8_t* page) {
     name[n] = 0;
     const bool job = page[0] == 1 && n > 4 && name[0] == 'j' && name[1] == 'o' && name[2] == 'b' && name[3] == '-';
     const bool package = page[0] == 1 && n > 4 && name[0] == 'p' && name[1] == 'k' && name[2] == 'g' && name[3] == '-';
-    uint32_t size; // #4: an upload's tmp file left behind
-    if (page[0] == 0 && join(path, job_tmp, "/", name) && file_engine::upload_size(path, size))
+    const bool found = resumable(name, page[0] == 1);
+    if (found && w.resumable == 3) w.resumable = xy_forever::usb_service::plan_running() ? 1u : 0u; // (one read)
+    const bool kept = found && w.resumable;
+    if (kept) w.resumable = 2;
+    uint32_t size; // #4: an upload's tmp file left behind; #291: a progress record not kept
+    if (page[0] == 0 && join(path, job_tmp, "/", name) &&
+        (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
         return tree_change(0x25u, path) == P::s_ok; // unlink (uploading(): never the open one)
-    if ((job || package) && join(path, job_tmp, "/", name) && !same_text(path, w.keep) && tree_begin(w.tree, path))
+    if ((job || package) && !kept && join(path, job_tmp, "/", name) && !same_text(path, w.keep) &&
+        tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;
     return true;
 }
-void sweep_begin(Sweep& w, const char* keep) {
+void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.removing = w.skip = w.calls = 0;
+    w.resumable = resumable ? 3u : 0u;
     join(w.keep, keep, "");
 }
 // #3 (from #24): leftover tmp/job-* folders and (#4) tmp/put-* files (a cut cable, a power cut, a cleanup that failed) are removed
@@ -462,7 +487,9 @@ void boot_sweep_turn() {
 #endif
     JobSlot& s = slot();
     if (boot_sweep == 3) {
-        if (journal_present) {
+        // #291: nor while the sweep kept resumable work: an import cut between its member's rename into the blob and
+        // the link back holds that blob alone
+        if (journal_present || s.leftovers.resumable == 2) {
             boot_sweep = 2;
             return;
         }
@@ -480,7 +507,7 @@ void boot_sweep_turn() {
     }
     if (!boot_sweep) {
         boot_sweep = a_serving() ? 1u : 2u;
-        sweep_begin(s.leftovers, "");
+        sweep_begin(s.leftovers, "", boot_sweep == 1); // #291: kept while the plan is unfinished (plan_running)
         return;
     }
     if (!sweep_step(s.leftovers, s.page)) {

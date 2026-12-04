@@ -24,6 +24,22 @@ U32 pack_import_blob(PackImportJob& j) {
     switch (j.blob_step) {
     case pb_try: { // the member's file becomes the blob, unless one is there (A refuses: the target exists)
         ml::blob_path(path, reinterpret_cast<const char*>(expected));
+        if (j.resumed) { // #291: members a pause or a cut left linked to their blobs (one inode) are done
+            xyf::managed_asset::File own = {}, blob = {};
+            const int mine = j.io.stat_asset(file, own), there = j.io.stat_asset(path, blob);
+            if (mine < 0 || there < 0) break;
+            if (!mine && !there && xyf::managed_asset::same_file(own, blob)) {
+                ++j.member;
+                ++pack_import_done;
+                return P::s_ok;
+            }
+            j.resumed = false; // the first one not done: every later one is as the extraction left it
+            if (mine == 1) {   // renamed into its blob, not linked back yet: the link (the blob read back first)
+                if (there == 1) return P::s_state; // its blob gone too (a collection between): imported again
+                j.blob_step = pb_stage;
+                return P::s_ok;
+            }
+        }
         uint32_t error = 0;
         const U32 code = file_client::rename(file, path, error, mounted);
         if (code == P::s_ok) j.published = true;

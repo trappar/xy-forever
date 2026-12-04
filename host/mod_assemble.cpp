@@ -668,6 +668,7 @@ struct MemFs {
     std::vector<Handle> handles;
     unsigned now = 0, fail_read = 0, fail_write = 0;   // step numbers (1-based; 0: never)
     bool injected = false;
+    std::set<std::string> opened;                      // every path opened for writing (#291: a resume's rewrites)
     const Bytes* find(const std::string& path) {
         auto w = written.find(path);
         if (w != written.end()) return &w->second;
@@ -689,6 +690,7 @@ struct MemFs {
         dirs = {"/out"};
         now = fail_read = fail_write = 0;
         injected = false;
+        opened.clear();
     }
     bool parent_made(const std::string& path) const { return dirs.count(path.substr(0, path.rfind('/'))) != 0; }
     static MemFs& of(void* c) { return *static_cast<MemFs*>(c); }
@@ -718,6 +720,7 @@ struct MemFs {
         if (write) {
             if (!fs.parent_made(path)) return -1;  // the job must make every folder it writes into
             fs.written[path].clear();
+            fs.opened.insert(path);
         } else if (!fs.find(path)) return -1;
         fs.handles.push_back({path, 0, write, true});
         return int(fs.handles.size() - 1);
@@ -823,17 +826,18 @@ struct JobSetup {
         region.assign((8u << 20) / 4, 0);
     }
 };
-// One job: start, then step (cancelled after `cancel_after` steps when nonzero; `hook` before each step)
-// until it ends.
+// One job: start, then step (cancelled after `cancel_after` steps when nonzero, or paused with pause; `hook` before
+// each step) until it ends.
 JobRun run_job(JobSetup& s, MemFs& fs, mod_job::Job& job, U32 region_bytes, unsigned cancel_after = 0,
-               const std::function<void(mod_job::Job&)>& hook = nullptr) {
+               const std::function<void(mod_job::Job&)>& hook = nullptr, bool pause = false) {
     std::memset(s.region.data(), 0xa5, s.region.size() * 4);     // the device's region is not cleared
     JobRun r;
     r.error = mod_job::start(job, s.in, s.files, reinterpret_cast<Byte*>(s.region.data()), region_bytes);
     if (r.error == mod_job::Error::none) {
         for (;;) {
             if (cancel_after && job.steps == cancel_after) {
-                mod_job::cancel(job);
+                if (pause) mod_job::pause(job);
+                else mod_job::cancel(job);
                 break;
             }
             if (hook) hook(job);
@@ -944,6 +948,29 @@ int job_faults(const Job& job, unsigned stride, unsigned k0) {
         if (k < base.steps) {
             clean("cancel after step " + std::to_string(k), r, mod_job::Error::cancelled);
             ++counts["cancel"];
+        }
+        // #291: paused after step k (no handle left open), then the same request resumed over what it left: the
+        // baseline's entry, and no output that was there whole (part or final) written again.
+        fs.reset();
+        const JobRun paused = run_job(s, fs, mj, full, k, nullptr, true);
+        if (k < base.steps && paused.phase == mod_job::Phase::cancelled) {
+            const std::string what = "pause after step " + std::to_string(k);
+            if (fs.open_handles()) violations.push_back(what + ": handle open");
+            std::set<std::string> whole;
+            for (auto& w : fs.written) {
+                const bool part = w.first.size() > 5 && !w.first.compare(w.first.size() - 5, 5, ".part");
+                const auto it = want.find(part ? w.first.substr(0, w.first.size() - 5) : w.first);
+                if (it != want.end() && it->second == w.second) whole.insert(w.first);
+            }
+            fs.opened.clear();
+            s.in.resume = true;
+            const JobRun again = run_job(s, fs, mj, full);
+            s.in.resume = false;
+            identical(what + ", resumed", again);
+            for (auto& path : whole)
+                if (fs.opened.count(path)) violations.push_back(what + ", resumed: " + path + " written again");
+            ++counts["pause"];
+            if (!whole.empty()) ++counts["pause kept outputs"];
         }
     }
     // A region one byte short of the peak, and the peak itself.

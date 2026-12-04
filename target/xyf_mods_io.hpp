@@ -68,7 +68,14 @@ uint32_t longest_ms();
 // the fingerprint unchanged: its content switch (a job; its journal ends when it succeeds), then converge_boot with
 // converge_entry() its catalog index (~0u for every other why: the default). The next plain power-on finds the default's
 // content missing and converges back (xyf_converge.hpp doubt_content). s_not_found: no such entry; s_state: no os.ldr.
-enum Why : uint32_t { why_apply = 0, why_safe, why_restore, why_power_on, why_adopt, why_once, why_tidy };
+// why_resume (#291): from the menu once the library is served, when the plan's record (xyf_converge.hpp
+// plan_running_text) says a plan did not finish (STOP, or a cut): the menu opened first (PLAY held, Menu at power-on
+// Always); a plain power-on resumes it as why_power_on (the record is not the fingerprint: A doubts). Each step skips
+// what is done; a build and a pack import go on from their recorded progress. It ends in converge_note: the menu
+// stays. STOP in any plan leaves the record (stopped(): the next start goes on); STOP in a step that goes on to the
+// end (the library commit, installing content, saving) ends the plan there, then converge_note, no boot. A failure
+// replaces the record (plan_failed_text): a failing plan does not run again by itself.
+enum Why : uint32_t { why_apply = 0, why_safe, why_restore, why_power_on, why_adopt, why_once, why_tidy, why_resume };
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why);

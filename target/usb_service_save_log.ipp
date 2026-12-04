@@ -111,16 +111,29 @@ void job_end(JobSlot& s) {
     gc_defer_ms = now();
     save_lap(xl::p_close);
     if (!save_active && !s.link) save_log_write(done);                  // a USB build's line, in its window
+#if defined(XYF_MENU_LOG)
+    if (s.job.kept) { // #291: a resumed build: the outputs it did not write again
+        char kept[12], of[12];
+        decimal_text(kept, s.job.kept);
+        decimal_text(of, s.job.out_count);
+        menu_log_event("build: outputs kept", kept, of);
+    }
+#endif
     settle_begin();                                                      // op 9 (B's loop stays live), catalog
     if (done) say("Mod firmware added to the library.", s.entry + 19, "Its content is not installed yet.");
     else
-        say(s.job.phase == mj::Phase::cancelled ? "Mod firmware: cancelled." : "Mod firmware assembly FAILED.",
-            s.out + 19, s.debris ? "Leftovers stay in tmp/." : "");
+        say(s.paused                            ? "Mod firmware: stopped." :
+            s.job.phase == mj::Phase::cancelled ? "Mod firmware: cancelled." :
+                                                  "Mod firmware assembly FAILED.",
+            s.out + 19,
+            s.paused ? "The next start goes on from here." :
+            s.debris ? "Leftovers stay in tmp/." :
+                       "");
 }
 void job_finish(JobSlot& s) {
     s.ended_ms = now();
     if (!s.link && file_client::close_name_scan(s.metadata_scan, mounted) == P::s_link) s.link = 1;
-    if (s.job.phase == mj::Phase::done && !s.commit_error) return job_end(s);
+    if ((s.job.phase == mj::Phase::done && !s.commit_error) || s.paused) return job_end(s); // #291: paused: kept
     if (s.link || !tree_begin(s.tree, s.out)) {
         s.debris = 1;
         return job_end(s);

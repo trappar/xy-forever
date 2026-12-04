@@ -125,14 +125,20 @@ struct PackImportJob {
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
     bool peek;                           // #292: the admission only (pack_peek_start): its facts, nothing written
+    // #291: pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members
+    // may be on disk past the progress record; the blob phase checks members until the first one not linked yet)
+    bool pause, resumed;
+    U32 batch_from, batch_bytes, seq; // the progress record: the members since the last one, its next number
     int fd;
     char staging[file_engine::max_path], target[file_engine::max_path], records[file_engine::max_path];
-    char source_name[file_client::max_name + 1];   // #290: the .tfw's name in the inbox (the record's source=)
+    char progress[2][file_engine::max_path];
+    char source_name[file_client::max_name + 1]; // #290: the .tfw's name in the inbox (the record's source=)
     uint8_t pending[file_client::piece_max];
     PackImportJob()
         : work(this, pack_import_checkpoint), io{0}, step(ps_admit), member(0), last_usb(0), pending_bytes(0),
           put_bytes(0), refs(0), verified_bytes(0), blob_step(pb_try), writing(false), published(false), cleared(false),
-          partial{}, cancelled(false), created(false), recorded(false), peek(false), fd(-1) {}
+          partial{}, cancelled(false), created(false), recorded(false), peek(false), pause(false), resumed(false),
+          batch_from(0), batch_bytes(0), seq(0), fd(-1) {}
 };
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
@@ -216,7 +222,7 @@ void pack_peek_take(PackImportJob& j) {
     namespace pk = xyf::packs;
     const char* text = reinterpret_cast<const char*>(j.manifest.text);
     if (!pk::manifest_text(text, j.manifest.bytes, "name", pack_peek.name, sizeof(pack_peek.name)) ||
-        !pack_peek.name[0]) {                       // its folder (cut)
+        !pack_peek.name[0]) { // its folder (cut)
         U32 n = 0;
         for (; j.layout.folder[n] && n + 1 < sizeof(pack_peek.name); ++n) pack_peek.name[n] = j.layout.folder[n];
         pack_peek.name[n] = 0;
@@ -277,7 +283,7 @@ bool pack_import_collect(PackImportJob& j) {
         return false;
     }
     if (wrote.value != P::s_ok || wrote.error != bytes) {
-        j.writing = false;                                                // A closed it
+        j.writing = false; // A closed it
         pack_fail(at, member | 0x4000u | (wrote.value & 0xfffu), 0);
         return false;
     }
@@ -304,7 +310,8 @@ void pack_import_end(PackImportJob& j, U32 code) {
     pack_import_error = code;
     if (code) pack_import_site |= (closed ? U32(pack_source_close) : 0u) | (j.io.lost() ? U32(pack_link_lost) : 0u);
     if (code && code != P::s_cancelled) pack_import_traced = file_client::log_copy(pack_import_trace);
-    if (j.created && code && !closed && !j.io.lost() && tree_begin(j.tree, j.staging)) {
+    const bool kept = code == P::s_cancelled && j.pause; // #291: a pause keeps what is done for the resume
+    if (j.created && code && !kept && !closed && !j.io.lost() && tree_begin(j.tree, j.staging)) {
         pack_import_site |= pack_cleanup;
         j.step = ps_cleanup;
         return;
@@ -324,7 +331,7 @@ U32 pack_import_admit(PackImportJob& j) {
     const zip::Reader zip_reader = {reader.context, reader.size, reader.read};
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
-    if (status == zip::Status::ok && j.peek) return P::s_ok;   // #292: the facts only
+    if (status == zip::Status::ok && j.peek) return P::s_ok; // #292: the facts only
     if (status != zip::Status::ok)
         return status == zip::Status::cancelled ? P::s_cancelled :
                status == zip::Status::checksum  ? P::s_crc :
@@ -348,27 +355,150 @@ U32 pack_import_admit(PackImportJob& j) {
     return j.source.close(true);
 }
 
+// #291: an import a pause (the boot plan's STOP) or a power cut left resumes where its progress record says. Its
+// staging folder is named by the pack's identity, tmp/pkg-r-<the first 16 hex digits of the header's ciphertext
+// SHA-256>, so the next import of the same .tfw finds it; the startup sweep keeps it (sweep_step resumable) only while
+// the boot plan is unfinished (plan_running), else it goes as every other leftover does.
+// The progress record: tmp/pkg-r-<id>.p0 and .p1, written in turn, each the whole state so far (u32 magic "XYFP",
+// version 1, sequence, the .tfw's size, the archive's members, the next member to extract, references; the identity;
+// each reference's member (u16) and SHA-256; then the CRC-32 of all before it), so a cut while one is written leaves
+// the other. The resume takes the valid one with the higher sequence; members past it are extracted again (a file one
+// left there is removed first). Its points (the issue's practical granularity): after progress_bytes of member data or
+// progress_members members since the last record, whichever comes first, at the end of the extraction and at a
+// pause. Each record rewrites the list (34 bytes a member: at most about 140 KiB at 4096), a few requests that sit
+// beside about a thousand writes of member data: an import takes as long as before. The blob phase records nothing:
+// its done members are links to their blobs (the same inode), which the resume checks until the first one that is
+// not; records and publish are each redone whole (one write, two renames).
+const U32 progress_magic = 0x50465958u, progress_version = 1, progress_head = 7 * 4 + 32, progress_ref = 34;
+const U32 progress_bytes = 8u << 20, progress_members = 256;
+static_assert(2 * (progress_head + 4096 * progress_ref + 4) <= sizeof(PackImportJob::ref_text), "two records fit");
+void pack_resume_name(const PackImportJob& j, char* name) { // "pkg-r-" and 16 hex digits
+    const char* head = "pkg-r-";
+    U32 n = 0;
+    while (*head) name[n++] = *head++;
+    for (U32 i = 0; i != 8; ++i) {
+        name[n++] = "0123456789abcdef"[j.source.identity().bytes[i] >> 4];
+        name[n++] = "0123456789abcdef"[j.source.identity().bytes[i] & 15];
+    }
+    name[n] = 0;
+}
+int hex_digit(uint8_t c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
+// The record of what is extracted so far (the members before j.member): written into progress[seq & 1].
+U32 pack_progress_write(PackImportJob& j) {
+    j.source.settle(); // the source's read-ahead in first: nothing else goes to A while it is out
+    uint8_t* const out = j.ref_text;
+    const U32 head[7] = {progress_magic, progress_version, j.seq, j.source.size(), j.archive.count, j.member, j.refs};
+    U32 n = 0;
+    for (U32 v : head) {
+        P::put32(out + n, v);
+        n += 4;
+    }
+    for (U32 i = 0; i != 32; ++i) out[n++] = j.source.identity().bytes[i];
+    for (U32 r = 0; r != j.refs; ++r) {
+        out[n++] = uint8_t(j.ref_members[r]);
+        out[n++] = uint8_t(j.ref_members[r] >> 8);
+        for (U32 i = 0; i != 32; ++i)
+            out[n++] = uint8_t(hex_digit(j.references[r][2 * i]) << 4 | hex_digit(j.references[r][2 * i + 1]));
+    }
+    P::put32(out + n, xyf::crc::update(0, out, n));
+    n += 4;
+    int fd = -1;
+    uint32_t written = 0;
+    U32 code = file_client::open_write(j.progress[j.seq & 1], fd, mounted);
+    if (code) return code;
+    code = file_client::write_more(fd, out, n, written, mounted);
+    if (mounted == file_client::mounted_stale) return code;
+    const U32 closed = file_client::close_write(fd, mounted);
+    if (code) return code;
+    if (closed) return closed;
+    ++j.seq;
+    j.batch_from = j.member;
+    j.batch_bytes = 0;
+    return P::s_ok;
+}
+// The resume's start: the newer valid record of the two (none: from the first member).
+U32 pack_progress_read(PackImportJob& j) {
+    const U32 half = sizeof(j.ref_text) / 2;
+    int best = -1;
+    U32 best_seq = 0;
+    for (U32 k = 0; k != 2; ++k) {
+        uint8_t* const in = j.ref_text + k * half;
+        uint32_t got = 0;
+        const U32 code = file_client::read_file(j.progress[k], 0, false, in, half, got, mounted);
+        if (code == P::s_link) return code;
+        if (code || got < progress_head + 4 || xyf::crc::update(0, in, got - 4) != P::get32(in + got - 4)) continue;
+        const U32 count = P::get32(in + 16), member = P::get32(in + 20), refs = P::get32(in + 24);
+        bool ok = P::get32(in) == progress_magic && P::get32(in + 4) == progress_version &&
+                  P::get32(in + 12) == j.source.size() && count == j.archive.count && member <= count && refs <= 4096 &&
+                  got == progress_head + refs * progress_ref + 4;
+        for (U32 i = 0; ok && i != 32; ++i) ok = in[28 + i] == j.source.identity().bytes[i];
+        for (U32 r = 0, last = 0; ok && r != refs; ++r) {
+            const U32 m = in[progress_head + r * progress_ref] | U32(in[progress_head + r * progress_ref + 1]) << 8;
+            ok = m < member && (!r || m > last) && !j.entries[m].directory;
+            last = m;
+        }
+        if (ok && (best < 0 || P::get32(in + 8) > best_seq)) {
+            best = int(k);
+            best_seq = P::get32(in + 8);
+        }
+    }
+    if (best < 0) return P::s_ok;
+    const uint8_t* const in = j.ref_text + U32(best) * half;
+    j.member = j.batch_from = P::get32(in + 20);
+    j.refs = P::get32(in + 24);
+    j.seq = best_seq + 1;
+    for (U32 r = 0; r != j.refs; ++r) {
+        const uint8_t* at = in + progress_head + r * progress_ref;
+        j.ref_members[r] = uint16_t(at[0] | at[1] << 8);
+        j.ref_order[r] = uint16_t(r);
+        for (U32 i = 0; i != 32; ++i) {
+            j.references[r][2 * i] = "0123456789abcdef"[at[2 + i] >> 4];
+            j.references[r][2 * i + 1] = "0123456789abcdef"[at[2 + i] & 15];
+        }
+    }
+    return P::s_ok;
+}
+// Both progress records gone (a stale pair before a fresh start, or after the publish). Absent names are fine.
+U32 pack_progress_remove(PackImportJob& j) {
+    for (U32 k = 0; k != 2; ++k) {
+        const file_client::Reply r = file_client::unlink(j.progress[k]);
+        if (r.outcome) {
+            j.io.fail(r);
+            return file_client::status(r.outcome);
+        }
+        if (r.value < 0 && r.error != file_client::enoent) return P::s_storage;
+    }
+    return P::s_ok;
+}
+
 U32 pack_import_window(PackImportJob& j) {
     const int tmp = pack_kind(j.io, "/yaffs2/xy-forever", "tmp");
     if (tmp != -2 && tmp != 1) return P::s_refused;
-    char nonce[9];
-    U32 token = now();
-    for (U32 i = 0; i != 8; ++i) nonce[i] = "0123456789abcdef"[(token >> (28u - i * 4u)) & 15u];
-    nonce[8] = 0;
-    if (!join(j.staging, job_tmp, "/pkg-v1-", nonce) || !join(j.records, j.staging, "-record")) return P::s_refused;
-    if (tmp == 1 && pack_kind(j.io, job_tmp, j.staging + sizeof(job_tmp)) != -2) return P::s_state;
+    char name[24];
+    pack_resume_name(j, name);
+    if (!join(j.staging, job_tmp, "/", name) || !join(j.records, j.staging, "-record") ||
+        !join(j.progress[0], j.staging, ".p0") || !join(j.progress[1], j.staging, ".p1"))
+        return P::s_refused;
+    const int was = tmp == 1 ? pack_kind(j.io, job_tmp, name) : -2;
+    if (was != -2 && was != 1) return was == -1 ? P::s_storage : P::s_state;
     U32 code = enter_writes();
     if (code) return code;
     writes_due = storage_used = 1;
     writes_ms = now();
     if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || j.io.mkdir(kept_packs) < 0) return P::s_storage;
-    const auto mkdir = file_client::mkdir(j.staging);
-    if (mkdir.outcome) return file_client::status(mkdir.outcome);
-    if (mkdir.value < 0) return P::s_storage;
+    if (was == 1) { // #291: resumed: what its record says is done stays done
+        j.resumed = true;
+        if ((code = pack_progress_read(j))) return code;
+    } else {
+        if (tmp == 1 && (code = pack_progress_remove(j))) return code; // an earlier attempt's, its folder gone
+        const auto mkdir = file_client::mkdir(j.staging);
+        if (mkdir.outcome) return file_client::status(mkdir.outcome);
+        if (mkdir.value < 0) return P::s_storage;
+    }
     j.created = true;
     code = j.source.open(&j.work);
     if (code) return code;
-    file_client::log_note(file_client::log_mark, 1);                    // B's log: the source opened
+    file_client::log_note(file_client::log_mark, 1); // B's log: the source opened
     const auto reader = j.source.reader();
     j.plain = {reader.context, reader.size, reader.read};
     j.archive.reader = {&j, reader.size, pack_import_read};
@@ -384,7 +514,7 @@ bool pack_import_flush(PackImportJob& j) {
     if (!j.pending_bytes) return true;
     const U32 was = pack_clock(pc_put);
     const bool collected = pack_import_collect(j);
-    j.source.settle();                                   // the source's read-ahead, if out (a failure: its next read)
+    j.source.settle(); // the source's read-ahead, if out (a failure: its next read)
     pack_clock(was);
     if (!collected) return false;
     ++pack_clocks.puts;
@@ -445,6 +575,9 @@ U32 pack_import_member(PackImportJob& j) {
     auto opened = file_client::create_blob(path);
     if (!opened.outcome && opened.value == P::s_storage && file_client::make_folders(path, mounted) == P::s_ok)
         opened = file_client::create_blob(path); // its folders first (mkdir -p), as open_write
+    // #291: resumed, a member past the progress record may be there (a new sealed file is never an existing one)
+    if (j.resumed && !opened.outcome && opened.value == P::s_storage && j.io.unlink(path) == 0)
+        opened = file_client::create_blob(path);
     pack_clock(was);
     if (opened.outcome || opened.value) {
         if (opened.outcome) j.io.fail(opened);
@@ -551,7 +684,7 @@ U32 pack_import_record(PackImportJob& j) {
     }
     record[head + 64] = '\n';
     U32 size = head + 65;
-    char bytes_text[12];                            // #292: its unpacked size, for the Content page's disk figure
+    char bytes_text[12]; // #292: its unpacked size, for the Content page's disk figure
     decimal_text(bytes_text, j.layout.bytes);
     const char* const tail[5] = {"source=", j.source_name, "\nruns_on=official\nbytes=", bytes_text, "\n"};
     for (const char* part : tail)
@@ -617,12 +750,16 @@ void pack_import_step(PackImportJob& j) {
         const U32 result = tree_step(j.tree, j.pending);
         if (result == tree_done && j.recorded && tree_begin(j.tree, j.records)) j.recorded = false; // then the records'
         else if (result != tree_more) {
+            if (result == tree_done) pack_progress_remove(j); // nothing left to resume
             settle_begin();
             j.step = ps_close;
         }
         return;
     }
-    if (j.cancelled) {
+    // #291: a pause takes effect between two members (a member being extracted stops at its next checkpoint and is
+    // extracted again at the resume), never inside one member's blob steps; the members done so far are recorded.
+    if (j.cancelled && (!j.pause || j.step != ps_blobs || j.blob_step == pb_try)) {
+        if (j.pause && j.step == ps_extract && j.member != j.batch_from && !j.io.lost()) pack_progress_write(j);
         pack_import_end(j, P::s_cancelled);
         return;
     }
@@ -648,8 +785,17 @@ void pack_import_step(PackImportJob& j) {
         const U32 start = now();
         do {
             if (j.member == j.archive.count) j.step = ps_blob_begin;
-            else code = pack_import_member(j);
+            else if (!(code = pack_import_member(j))) { // #291: the progress record at its points
+                j.batch_bytes += j.entries[j.member - 1].size;
+                if (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members)
+                    code = pack_progress_write(j);
+            }
         } while (!code && j.step == ps_extract && now() - start < job_slice_ms && !j.cancelled);
+        if (code == P::s_cancelled && j.pause) { // stopped inside a member: it is extracted again
+            --j.member;
+            code = P::s_ok;
+        }
+        if (!code && j.step == ps_blob_begin && j.member != j.batch_from) code = pack_progress_write(j); // all of them
         j.source.settle();
         break;
     }
@@ -664,7 +810,8 @@ void pack_import_step(PackImportJob& j) {
         do {
             if (j.member == j.archive.count) j.step = ps_record;
             else code = pack_import_blob(j);
-        } while (!code && j.step == ps_blobs && now() - start < job_slice_ms);
+        } while (!code && j.step == ps_blobs && now() - start < job_slice_ms &&
+                 !(j.cancelled && j.blob_step == pb_try));
         break;
     }
     case ps_record:
@@ -675,6 +822,7 @@ void pack_import_step(PackImportJob& j) {
         code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;
         if (!code) {
+            pack_progress_remove(j); // published: a leftover record would only wait for the sweep
             pack_import_end(j, P::s_ok);
             return;
         }

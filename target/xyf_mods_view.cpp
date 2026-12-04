@@ -102,15 +102,16 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
         f.done = p.job_done;
         f.total = p.job_total;
     }
-    // The commit cannot be cancelled: its footer says so, and STOP there gets the line (refuse_cancel).
+    // #291: STOP stops the running step and the next start goes on from there; the commit and the steps after it go
+    // on to the end: its footer says so, and STOP there gets the line (stop_later).
     const bool said = p.note[0] != 0;
     const uint32_t footer = said ? 1u : p.job_commit || p.save_stage ? 2u : 3u;
     if (full || footer != f.footer) {
         fill(fb, margin, footer_y, width - 2 * margin, 8, black);
         text(fb, margin, footer_y,
              said                         ? p.note :
-             p.job_commit || p.save_stage ? "Almost done: it cannot be cancelled now.      Keep the OP-XY powered." :
-                                            "STOP  cancel      Keep the OP-XY powered.",
+             p.job_commit || p.save_stage ? "Almost done: STOP stops at the end.      Keep the OP-XY powered." :
+                                            "STOP  stop (the next start goes on)      Keep the OP-XY powered.",
              accent, 1);
         f.footer = footer;
     }

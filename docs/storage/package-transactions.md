@@ -30,7 +30,8 @@ ABI is refused. This is cooperative exclusion for one CDC client, not a security
 file operations. The marker, updater inbox, boot-partition latch and depth rules still apply on A.
 
 When no job runs, the existing bounded startup sweep removes disposable `tmp/job-*`, `tmp/pkg-*`
-folders and abandoned `tmp/put-*` uploads. It also runs after an abandoned/released package session.
+folders and abandoned `tmp/put-*` uploads. A boot plan that is not finished keeps its `tmp/job-r-*` and
+`tmp/pkg-r-*` for the resume ([STOP and resume](../architecture/boot/stop-resume.md)). It also runs after an abandoned/released package session.
 The collector below follows after eight seconds without host traffic. It re-enters A's file service
 after a window close/catalog refresh, and yields at completed IO boundaries to foreground work. Library and mod transactions sweep versioned scratch before
 starting. Sound pack changes leave other scratch to the idle sweep.

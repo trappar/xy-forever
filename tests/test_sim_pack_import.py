@@ -217,6 +217,12 @@ class PackImport(unittest.TestCase):
         """Kept: a power cut mid-import leaves no partial pack, and a retry completes. #281: the retry goes at once,
         while the startup's sweep of the cut import's leftovers still has A's write window open; the import closes it,
         and the catalog fetch after the close no longer leaves A to meet the sweep's next request and halt."""
+        # leftovers besides the cut import's own, so that the sweep still runs when the retry comes (a host that
+        # waits for storage.space first may find it done: the menu log's startup write waits for its window)
+        planted = self.root / 'xy-forever/tmp/pkg-v1-planted'
+        planted.mkdir(parents=True)
+        for i in range(8):
+            (planted / str(i)).write_bytes(b'x')
         self.sim.set('rename_fault_kind', 2)
         self.sim.set('rename_fault', 1)
         before = self.sim.status()['cuts']
@@ -224,8 +230,8 @@ class PackImport(unittest.TestCase):
         self.wait(lambda s: s['cuts'] == before + 1 and s['listening'], what='the restart after the cut rename')
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
-        self.dev = self.connect(startup_ready=True)
-        self.assertTrue(self.sim.status()['rw_open'])  # the startup sweep's window: the retry meets it
+        self.dev = self.connect()
+        self.wait(lambda s: s['rw_open'], what="the startup sweep's window")  # the retry meets it
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_OK)
         sample = self.retained / 'samples/hand.wav'
