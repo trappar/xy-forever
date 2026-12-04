@@ -107,6 +107,9 @@ class Fake:
 
         return send
 
+    def refresh(self):
+        pass
+
     def quiet(self):
         self.sent.append((None, 'quiet'))
         self.answer = False
@@ -142,6 +145,20 @@ class RequestTest(unittest.TestCase):
         midi = Fake(['OP-XY'], answer=False)
         self.assertFalse(M.request(lambda line: None, midi, last=False))
         self.assertEqual([m for _, m in midi.sent], [M.GREET, 'quiet'])
+
+    def test_the_port_seen_only_after_the_run_loop_ran(self):
+        """#357 (device): CoreMIDI shows a port that came late only once the process's run loop ran."""
+
+        class Late(Fake):
+            def __init__(self):
+                super().__init__([])
+                self.pending = ['OP-XY']
+
+            def refresh(self):
+                self.names = self.sources = self.pending
+
+        midi = Late()
+        self.assertTrue(M.request(lambda line: None, midi))
 
     def test_answers_are_whole_messages(self):
         answers = M.Answers()
