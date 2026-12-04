@@ -85,7 +85,20 @@ const char* home_why() {
     if ((reason & 0xffu) == marker_active)
         return r.crash_restarts >= max_crash_restarts ? "no menu: the menu restarted too often in a row" :
                                                         "the menu restarted while it ran (reboot marker)";
-    return "a restart into the menu (reboot marker)";
+    // "a restart into the menu (reboot marker 0x401)": the value as STATUS boot_marker shows it.
+    static char text[48] __attribute__((section(".data")));
+    U32 n = 0;
+    for (const char* s = "a restart into the menu (reboot marker 0x"; *s; ++s) text[n++] = *s;
+    bool digits = false;
+    for (int shift = 28; shift >= 0; shift -= 4) {
+        const U32 d = (reason >> shift) & 0xfu;
+        if (!d && !digits && shift) continue;
+        digits = true;
+        text[n++] = char(d < 10 ? '0' + d : 'a' + d - 10);
+    }
+    text[n++] = ')';
+    text[n] = 0;
+    return text;
 }
 bool home_begin() {
     Result& r = result;
@@ -152,7 +165,7 @@ void home_reboot(U32 target) {
     const U32 t = now();
     while (now() - t < 100u) {}
     const U32 carry = flags();
-    if (!b_link_closed(true)) return;                  // refused: home stays, the link lost
+    if (!b_link_closed(true)) return; // refused: home stays, the link lost
     menu_release();
     if (target == reboot_os) marker_clear();
     else marker_write(marker_reboot | marker_menu | carry, 0);
@@ -178,9 +191,9 @@ struct LoopMark {
 static U32 home_receive();
 uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
-    const LoopMark loop;                               // #144: the menu loop between passes
+    const LoopMark loop; // #144: the menu loop between passes
 #endif
-    image_step();                                      // the image's hash, a slice per pass
+    image_step(); // the image's hash, a slice per pass
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
 #if defined(XYF_SETTINGS)
@@ -192,7 +205,7 @@ uint32_t home_pump() {
         usb_deferred = 0;
         usb_begin();
         return 0;
-    }   // the flag, then the boot's only start
+    } // the flag, then the boot's only start
 #endif
 #if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
     if (!pack_import_active)
@@ -207,11 +220,11 @@ uint32_t home_pump() {
         recovery_turn();
         report_turn();
         package_turn();
-        job_pump();                                        // a slice of the mod job
-        boot_sweep_turn();                                 // #3: leftover tmp/job-* folders, a step per pass
-        stream_turn();                                     // #4: a streamed write left without data
-        read_stream_turn();                                // a read stream left without requests
-        settle_turn();                                     // a window close still out
+        job_pump(); // a slice of the mod job
+        boot_sweep_turn(); // #3: leftover tmp/job-* folders, a step per pass
+        stream_turn(); // #4: a streamed write left without data
+        read_stream_turn(); // a read stream left without requests
+        settle_turn(); // a window close still out
 #if defined(XYF_MENU_LOG)
         menu_log_turn(); // #356: jobs' lines; the log's file read or written once quiet
 #endif

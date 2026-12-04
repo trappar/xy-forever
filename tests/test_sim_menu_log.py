@@ -68,7 +68,7 @@ class MenuLog(unittest.TestCase):
             kept,
             r'\nb1 [0-9.]+ restart: device\.reboot \| to the menu\nb1 [0-9.]+ Restarting\.\.\.\nb2 [0-9.]+ start: XY',
         )
-        self.assertIn(' boot: the menu: | a restart into the menu (reboot marker)\n', kept)
+        self.assertIn(' boot: the menu: | a restart into the menu (reboot marker 0x', kept)
         self.assertIn(' log: this is boot | 2 | (the last boot', kept)
 
     @pytest.mark.sim
