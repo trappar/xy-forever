@@ -107,6 +107,10 @@ class Fake:
 
         return send
 
+    def quiet(self):
+        self.sent.append((None, 'quiet'))
+        self.answer = False
+
 
 class RequestTest(unittest.TestCase):
     def setUp(self):
@@ -118,7 +122,7 @@ class RequestTest(unittest.TestCase):
         for names, sent in ((['IAC', 'OP-XY'], [1]), ([], []), (['OP-XY', 'OP-XY 2'], []), (['IAC'], [])):
             lines, midi = [], Fake(names)
             self.assertEqual(M.request(lines.append, midi), bool(sent), names)
-            self.assertEqual(midi.sent, [(1, M.GREET), (1, M.REBOOT)] if sent else [])
+            self.assertEqual(midi.sent, [(1, M.GREET), (None, 'quiet'), (1, M.REBOOT)] if sent else [])
             self.assertEqual(len(lines), 1)
 
     def test_the_reboot_waits_for_the_greets_answer(self):
@@ -130,7 +134,7 @@ class RequestTest(unittest.TestCase):
         for midi in (Fake(['OP-XY'], answer=False), Fake(['OP-XY'], sources=[])):
             lines = []
             self.assertTrue(M.request(lines.append, midi))
-            self.assertEqual([m for _, m in midi.sent], [M.GREET, M.REBOOT])
+            self.assertEqual([m for _, m in midi.sent], [M.GREET, 'quiet', M.REBOOT])
             self.assertIn('no answer to the greet', lines[0])
 
     def test_answers_are_whole_messages(self):

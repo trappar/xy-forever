@@ -65,6 +65,7 @@ class CoreMidi:
         m.MIDIGetSource.argtypes = [ctypes.c_ulong]
         m.MIDIInputPortCreate.argtypes = [u32, vp, READ, vp, ctypes.POINTER(u32)]
         m.MIDIPortConnectSource.argtypes = [u32, u32, vp]
+        m.MIDIPortDispose.argtypes = [u32]
         m.MIDIObjectGetStringProperty.argtypes = [u32, vp, ctypes.POINTER(vp)]
         m.MIDIClientCreate.argtypes = [vp, vp, vp, ctypes.POINTER(u32)]
         m.MIDIOutputPortCreate.argtypes = [u32, vp, ctypes.POINTER(u32)]
@@ -118,6 +119,7 @@ class CoreMidi:
 
         self.reader = READ(read)  # kept: CoreMIDI calls it for as long as the port lives
         if source is not None and not m.MIDIInputPortCreate(client, name, self.reader, None, ctypes.byref(inport)):
+            self.inport = inport
             m.MIDIPortConnectSource(inport, source, None)
 
         def send(message):
@@ -129,6 +131,13 @@ class CoreMidi:
                 raise OSError('CoreMIDI: the send failed')
 
         return send
+
+    def quiet(self):
+        """No more input: the input port goes (an answer that came while Python shut down, on CoreMIDI's thread,
+        crashed the process on the device: exit 139)."""
+        if getattr(self, 'inport', None) is not None:
+            self.midi.MIDIPortDispose(self.inport)
+            self.inport = None
 
 
 class Answers:
@@ -173,6 +182,7 @@ def request(log=lambda line: None, midi=None):
         send = midi.open(ports[0][1], sources[0] if len(sources) == 1 else None, answers.feed)
         send(GREET)
         greeted = answers.wait(GREET[8], GREET_ANSWER_S)
+        midi.quiet()
         send(REBOOT)
     except (OSError, ValueError) as error:  # ValueError: a CoreMIDI without the symbol
         log('USB MIDI: %s' % error)
