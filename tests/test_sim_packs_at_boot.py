@@ -1,0 +1,139 @@
+"""Content packs at boot (#290), in the simulator: packs.manage enable, disable and delete only save the choice
+(config.json: desired.packs per base, desired.deleted); menu.converge (the boot the menu's PLAY starts) runs the boot
+plan, one step at a time, and job.status says which step (plan_step of plan_steps, plan_label). A turned-on .tfw is
+imported, linked and deleted from the inbox, the saved name becomes the pack's folder; turned off, it is unlinked
+(its files stay); deleted, its folder and records go and the blob collector frees its space. An official firmware
+.tfw in the inbox is never a pack. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
+access."""
+
+import time
+import unittest
+
+import pytest
+import test_sim_pack_import as I
+
+from xy_forever import bounds, menu_log, moddev, modsend, native_json
+from xy_forever import pack_change as packs
+from xy_forever.usb_proto import ids
+
+CONFIG = 'xy-forever/config.json'
+BASE = 'opxy-121'
+
+
+@pytest.mark.sim
+@unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
+class PacksAtBoot(I.PackImport):
+    def saved(self):
+        """The saved pack inputs: (packs on for BASE, delete marks), from config.json's text view."""
+        path = self.root / CONFIG
+        if not path.exists():
+            return None, None
+        view = native_json.config_text(path.read_bytes()).decode()
+        fields = dict(line.split('=', 1) for line in view.splitlines() if '=' in line)
+        return fields.get('packs:' + BASE), fields.get('deleted')
+
+    def save(self, op, name, want):
+        """packs.manage op (a save), then config.json once written (its quiet moment)."""
+        self.assertEqual(self.settled(op, name), ids.S_OK)
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved() != want:
+            self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
+            self.sim.advance(100)
+
+    def boot(self):
+        """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
+        holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
+        while they ran (a short step may run between two polls)."""
+        logged = len(self.plan_lines())
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), hang_deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        steps = []
+        while not (self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os'):
+            if time.monotonic() > hang_deadline:
+                tail = open(self.sim.log, errors='replace').read().splitlines()[-120:]
+                self.fail('%s\n%s\n%s' % (steps, menu_log.live(self.dev)[3][-30:], '\n'.join(tail)))
+            try:
+                code, f = modsend.job_status(self.dev)
+            except TimeoutError, OSError, ConnectionError:
+                code, f = None, None
+            if code == ids.S_OK and f['plan_steps']:
+                step = (f['plan_step'], f['plan_steps'], f['plan_label'])
+                if not steps or steps[-1] != step:
+                    steps.append(step)
+            self.sim.advance(20)
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        plan = []
+        for line in self.plan_lines()[logged:]:
+            if line.startswith('plan: step | '):
+                at, label = line[len('plan: step | ') :].split(' | ', 1)
+                plan.append(tuple(int(n) for n in at.split('/')) + (label,))
+        self.assertTrue(steps)
+        self.assertEqual([step for step in plan if step in steps], steps)
+        return plan
+
+    def plan_lines(self):
+        stored = (self.root / 'xy-forever/log/menu.txt').read_text()
+        return [line.split(' ', 2)[2] for line in stored.splitlines() if ' plan: ' in line]
+
+    def test_turn_on_import_at_boot_turn_off_then_delete(self):
+        """Kept: the whole life of a pack, every change a save that the next boot applies (#290's criteria)."""
+        firmware = bytearray(self.data)
+        firmware[0x44] = 1  # an official firmware's header (content packs have 6)
+        (self.inbox / 'opxy_firmware_9_9_9.tfw').write_bytes(firmware)
+        before = self.space()
+        # on: saved by its .tfw name; nothing imported yet
+        self.save(packs.OP_ENABLE, 'test.tfw', ('test.tfw', None))
+        self.assertFalse(self.retained.exists() or self.live.exists())
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
+        self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertTrue((self.inbox / 'opxy_firmware_9_9_9.tfw').exists())  # never a pack
+        record = (self.records / 'xyf-pack.txt').read_text()
+        self.assertTrue(record.endswith('\nsource=test.tfw\nruns_on=official\n'), record)
+        self.assertEqual(self.saved(), ('fixture', None))  # one identity: the folder from now on
+        self.assertEqual(self.listed('fixture')[0]['state'], 'active')
+        lines = self.plan_lines()
+        self.assertIn('plan: step | 1/2 | Importing test.tfw', lines)
+        self.assertIn('plan: done | Importing test.tfw', lines)
+        # off: unlinked at the next boot, its files kept
+        self.save(packs.OP_DISABLE, 'fixture', ('', None))
+        self.assertEqual(self.boot(), [(1, 1, 'Turning off fixture')])
+        self.assertFalse(self.live.exists())
+        self.assertEqual(sorted(p.name for p in self.retained.iterdir()), ['manifest.json', 'samples'])
+        # on again: links only
+        self.save(packs.OP_ENABLE, 'fixture', ('fixture', None))
+        self.assertEqual(self.boot(), [(1, 1, 'Turning on fixture')])
+        self.assertTrue(self.live.exists())
+        # deleted: a mark, then the folder, its records and its blobs go at the next boot
+        self.save(packs.OP_DELETE, 'fixture', ('', 'fixture'))
+        self.assertEqual(self.boot(), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
+        self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
+        self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
+        blobs = self.root / 'xy-forever/blobs'
+        self.assertEqual(list(blobs.iterdir()) if blobs.exists() else [], [])
+        self.assertEqual(self.saved(), ('', None))  # the mark cleared
+        self.assertEqual(self.space(), before)
+
+    def space(self):
+        """The blobs' bytes (the space a pack's import takes and its delete frees)."""
+        blobs = self.root / 'xy-forever/blobs'
+        return sum(p.stat().st_size for p in blobs.iterdir()) if blobs.exists() else 0
+
+    # PackImport's own tests run in their file
+    test_import_retains_one_tree_then_forgets_it = None
+    test_corrupt_source_never_publishes = None
+    test_failed_member_write_reports_its_site_and_removes_scratch = None
+    test_blob_already_there_and_a_stale_link_name = None
+    test_preflight_refuses_insufficient_space_before_writes = None
+    test_seed_cut_leaves_no_partial_pack_and_retry_recovers = None
+    test_failed_member_open_reports_bs_log = None
+    test_requests_per_mib_of_members_stay_bounded = None
+
+
+if __name__ == '__main__':
+    unittest.main()
