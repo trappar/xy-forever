@@ -476,8 +476,13 @@ extern "C" void xy_forever_key_ui() {
         }
 #if defined(XYF_MODS_PAGE)
         const bool settings_shown = !sim_mods && sim_app.screen == xyf::menu::Screen::settings; // as key_ui.cpp
-        if (settings_shown) mods_io::prepare();
-        if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown)) { // as key_ui.cpp
+        const bool home_shown = !sim_mods && (sim_app.screen == xyf::menu::Screen::main
+#if defined(XYF_SETTING_OPTIONS)
+                                              || sim_app.screen == xyf::menu::Screen::changes
+#endif
+                                             );
+        if (settings_shown || home_shown) mods_io::prepare();
+        if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown || home_shown)) { // as key_ui.cpp
             if (mods_io::converging() && redraw == 1) log_progress();
             else if (mods_io::converging()) log_bar();
             else if (sim_mods && redraw == 1) log_page();
@@ -498,6 +503,20 @@ extern "C" void xy_forever_key_ui() {
                          sim_app.continue_note ? sim_app.continue_note : "",
                          sim_app.safe_label ? sim_app.safe_label : "-");
         }
+#if defined(XYF_SETTING_OPTIONS)
+        { // #293: home's row and the list, on a change ("menu: changes Changes: 2: alpha=on; Mod memory=4 MiB")
+            static char sim_changes[512] = "-";
+            char now[512];
+            int at = snprintf(now, sizeof(now), "%s:", xyf::menu::main_label(sim_app, xyf::menu::item_changes));
+            for (uint32_t i = 0; i != sim_app.changes_shown && at > 0 && at < int(sizeof(now)); ++i)
+                at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "", sim_app.change_titles[i],
+                               sim_app.change_values[i]);
+            if (strcmp(now, sim_changes) != 0) {
+                snprintf(sim_changes, sizeof(sim_changes), "%s", now);
+                xyf_sim::log("menu: changes %s", now);
+            }
+        }
+#endif
 #endif
 #if defined(XYF_CONTENT_SWITCH)
         if (const char* line = usb_service::content_line()) {

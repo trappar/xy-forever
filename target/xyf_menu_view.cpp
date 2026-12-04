@@ -64,7 +64,8 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         const uint32_t marked = s.settings_marked | (s.memory_pending ? 1u << settings::row_memory : 0u);
         for (uint32_t i = 0; i != settings::rows; ++i) rows[i].marked = marked >> i & 1u;
         // The line: a note, else what a marked value (accent) means: #191, a pick not written yet (saved on its own).
-        const char* hint = marked ? "Saving...   STOP  back" : "PLAY  change   STOP  back";
+        const char* hint = s.settings_marked ? "Saving...   STOP  back" : "PLAY  change   STOP  back";   // #293: Mod
+                                                                    // memory's mark is the changes list's
 #else
         static ui::ListRow rows[settings::rows] XYF_DATA = {       // xyf_settings.hpp Row, labels
                                                             {"Mod memory", 0, false},
@@ -126,6 +127,23 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
                            pack_deletable(s) ? "K1 open  PLAY on/off  SHIFT+PLAY all  SHIFT+M4 delete  STOP back" :
                                                "K1 open  PLAY on/off  SHIFT+PLAY all  STOP back";
         draw_rows(fb, "Content", rows, count, s.pack_selected, hint, chrome, s.disk_text);
+#endif
+        return;
+    }
+    case Screen::changes: {                              // #293: a row per change, its new value; PLAY undoes it
+#if defined(XYF_SETTING_OPTIONS)
+        static ui::ListRow rows[40] XYF_DATA = {};       // xyf_changes.hpp max_rows
+        const uint32_t count = s.changes_shown < 40 ? s.changes_shown : 40;
+        for (uint32_t i = 0; i != count; ++i) {
+            rows[i].title = s.change_titles[i];
+            rows[i].detail = s.change_values[i];
+            rows[i].marked = true;
+        }
+        const char* hint = s.changes_note ? s.changes_note :
+                           !count         ? "Nothing to change: the next boot starts as it is.   STOP back" :
+                           s.safe_restore ? "PLAY undo   STOP back   Mod changes wait for Restore." :
+                                            "PLAY undo   STOP back";
+        draw_rows(fb, "Changes", rows, count, s.changes_selected, hint, chrome, 0);
 #endif
         return;
     }

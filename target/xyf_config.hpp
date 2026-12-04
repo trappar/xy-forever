@@ -18,7 +18,8 @@
 //   memory=standard|expanded           Mod memory (Settings): expanded, the 4 MiB layout (mods.apply flag
 //                                      bit 1); absent or anything else: standard. built= then ends " expanded".
 //   safe=0|1                           safe mode ("Boot without mods"): the base boots with its official content,
-//                                      the rest is kept for "Restore Open-XY"; absent: 0, also with no slot or mods
+//                                      the rest is kept for "Restore Open-XY"; absent: 0, also with no slot. #293: it
+//                                      stays with every mod off (safe mode lasts until "Restore Open-XY")
 //   mods=<name>,<name>,...             the mods switched on: machine folders, then ext-<id>; empty: none (last)
 // Save replaces config.json with config.json.part and config.json.old. Legacy
 // config.txt and its rollback copy remain readable when both native names are absent.
@@ -103,7 +104,7 @@ static inline void parse(const char* t, uint32_t length, Record& r) {
     for (uint32_t i = 0; m && i != n; ++i)
         if ((i == 0 || m[i - 1] == ',') && m[i] != ',') ++r.count;
     if (!same(r.slot, "mods-a") && !same(r.slot, "mods-b")) r.slot[0] = r.built[0] = r.stamp[0] = 0;
-    if (!r.slot[0] || !r.count) r.safe = 0;              // nothing to restore
+    if (!r.slot[0]) r.safe = 0;                          // nothing to restore (#293: all off keeps safe mode)
 }
 // Is name (an extension with its "ext-" prefix) in the record's mods= line?
 static inline bool listed(const char* t, uint32_t length, const char* prefix, const char* name) {

@@ -26,9 +26,10 @@ struct ContentPage {
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
     const char* facts[xmenu::pack_facts_count];
-    char size[16], disk[40];
+    char size[16], disk[40], refusal[56];
+    const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, peek_row, peek_ms, busy_passes, cache_next;
-    bool scanned, free_known, peeking;
+    bool scanned, free_known, peeking, failed, plan_seen;
     PeekCached cache[peek_slots];
 };
 static ContentPage content __attribute__((section(".data"))) = {};
@@ -46,9 +47,11 @@ static void content_scan(xmenu::State& s) {
     ContentPage& c = content;
     const U32 code = pack_scan(c.actual);
     c.scanned = true;
+    c.failed = code != 0;
     s.pack_ready = true;
     s.pack_note = code ? "Cannot read content packs.   STOP back" : 0;
     if (code) c.actual.count = 0;
+    for (U32 i = 0; i != xpk::max_packs; ++i) c.by_pack[i] = c.rows[i].name;
     for (U32 i = 0; i != c.actual.count; ++i) {
         ContentRow& r = c.rows[i];
         content_copy(r.name, c.actual.packs[i].id, sizeof(r.name));
@@ -168,10 +171,9 @@ static bool content_rows(xmenu::State& s) {
         costs[n].file = c.rows[i].file;
         ++n;
         if (marked || count == xmenu::max_packs) continue;
-        const bool active = p.kind == xpk::k_enabled;
         const uint8_t f =
             uint8_t((on ? xmenu::pf_on : 0) | xmenu::pf_ours | (runs && official ? 0 : xmenu::pf_unavailable) |
-                    (on != active ? xmenu::pf_changes : 0));
+                    (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
         if (c.shown[count] != i || c.flags[count] != f) changed = true;
         c.shown[count] = i;
         c.flags[count] = f;
@@ -197,8 +199,19 @@ static bool content_rows(xmenu::State& s) {
     }
     char disk[sizeof(c.disk)]; // "2087.4 MiB free after boot"
     disk[0] = 0;
+    c.refusal[0] = 0;
     if (c.free_known) {
+        const uint32_t short_kib = xpk::disk_short(c.free_kib, costs, n);
         xpk::size_text(disk, xpk::disk_after(c.free_kib, costs, n));
+        if (short_kib) { // #293 (B7): "Too little space for the packs: 120.0 MiB short."
+            char size[16];
+            xpk::size_text(size, short_kib);
+            const char* const parts[3] = {"Too little space for the packs: ", size, " short."};
+            U32 at = 0;
+            for (U32 k = 0; k != 3; ++k)
+                for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
+            c.refusal[at] = 0;
+        }
         U32 at = text_bytes(disk);
         for (const char* t = " free after boot"; *t && at + 1 < sizeof(disk); ++t) disk[at++] = *t;
         disk[at] = 0;
@@ -263,7 +276,21 @@ static bool content_step(xmenu::State& s) {
         content_peeked();
         changed = true;
     }
-    if (s.screen != xmenu::Screen::content && s.screen != xmenu::Screen::pack) return changed;
+    // #293: off the page too, the packs are read once (and again after a boot plan ran) for the changes list and the
+    // disk refusal: at home and on Changes, a request at most every 500 ms, never while a plan runs.
+    const bool page = s.screen == xmenu::Screen::content || s.screen == xmenu::Screen::pack;
+    if (xy_forever::mods_io::converging()) {
+        c.plan_seen = true;
+        return changed;
+    }
+    if (c.plan_seen) { // the plan changed the packs: read them again
+        c.plan_seen = false;
+        c.scanned = false;
+    }
+    if (!page &&
+        ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
+         (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) || now() - c.peek_ms < 500u))
+        return changed || (c.scanned && content_rows(s));
     if (s.pack_reload) {
         s.pack_reload = false;
         c.scanned = s.pack_ready = false;
@@ -272,7 +299,9 @@ static bool content_step(xmenu::State& s) {
     }
     if (!c.scanned) {
         if (!menu_link::usb_idle() || page_busy() || closing) return changed;
+        if (!page) c.peek_ms = now(); // (the background's pace)
         if (!a_serving()) {
+            if (!page) return changed;
             s.pack_ready = true;
             s.pack_note = "Storage unavailable.   STOP back";
             return true;
@@ -292,7 +321,12 @@ static bool content_step(xmenu::State& s) {
             } else if (content_read_tfw(i)) changed = true;
         }
     }
-    if (content_save(s)) changed = true;
+    if (page && content_save(s)) changed = true;
     if (content_rows(s)) changed = true;
     return changed;
 }
+const xpk::Actual* content_packs(const char* const*& names) {
+    names = content.by_pack;
+    return content.scanned && !content.failed ? &content.actual : nullptr;
+}
+const char* disk_refusal() { return content.scanned && content.refusal[0] ? content.refusal : nullptr; }

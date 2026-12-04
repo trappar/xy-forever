@@ -417,8 +417,14 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_MODS_PAGE)
                 // The Settings page reads the mod packages too (its Mod memory row needs the base's layouts)
                 const bool settings_shown = !mods_shown && app.screen == xyf::menu::Screen::settings;
-                if (settings_shown) xy_forever::mods_io::prepare();
-                if (xy_forever::mods_io::pump(mods_shown || settings_shown) &&
+                // #293: home and Changes read them too (the changes list's mods rows, the build refusal)
+                const bool home_shown = !mods_shown && (app.screen == xyf::menu::Screen::main
+#if defined(XYF_SETTING_OPTIONS)
+                                                        || app.screen == xyf::menu::Screen::changes
+#endif
+                                                       );
+                if (settings_shown || home_shown) xy_forever::mods_io::prepare();
+                if (xy_forever::mods_io::pump(mods_shown || settings_shown || home_shown) &&
                     (mods_shown || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
                 if (xy_forever::mods_io::menu_state(app) && !mods_shown) dirty = 1; // pending, the first row
@@ -508,6 +514,16 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_CONTENT_SWITCH)
                     if (action == uint32_t(Action::undo)) { // the source-missing line's offer: the previous entry back
                         if (const char* line = xy_forever::usb_service::content_undo()) status = line;
+                        continue;
+                    }
+#endif
+#if defined(XYF_MODS_PAGE) && defined(XYF_SETTING_OPTIONS)
+                    if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back, its line
+                        app.changes_note = xy_forever::mods_io::undo_change(app.entry);
+#if defined(XYF_MENU_LOG)
+                        xy_forever::usb_service::menu_log_event("changes: undo:",
+                                                                app.changes_note ? app.changes_note : "-");
+#endif
                         continue;
                     }
 #endif

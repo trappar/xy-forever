@@ -29,8 +29,9 @@ static const uint32_t key_turn = 0x100u;
 #if !defined(XYF_SMALL_CRC)
 #define XYF_SETTING_OPTIONS 1
 #endif
-// content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page.
-enum class Screen : uint32_t { main, info, home_empty, settings, options, content, pack };
+// content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page. changes (#293): what the
+// next boot changes (xyf_changes.hpp), a row each.
+enum class Screen : uint32_t { main, info, home_empty, settings, options, content, pack, changes };
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
@@ -41,20 +42,23 @@ enum class Action : uint32_t {
     change_setting, // the Settings page's PLAY on setting `entry` (xyf_settings.hpp Row): the caller opens its options
     pick_setting, // #21: the option list's PLAY: setting `entry` takes option_selected (back on the Settings page)
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
-    apply // the first row while the saved setup is not applied (pending): converge to it, then boot
+    apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
+    undo_change // #293: PLAY on a Changes row (entry): the caller puts that input back as applied (changes_note)
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
 // row (Settings' About). The safe-mode row (State::safe_label) sits where the Firmware library row was. #197: no
 // Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command). #292: Content beside Mods (the
 // product's: the offline stage-2 modes have no content packs).
+// #293: Changes after Content (the count of what the next boot changes; the product's).
 #if defined(XYF_SETTING_OPTIONS)
 enum MainItem : uint32_t {
     item_continue = 0,
     item_safe = 1,
     item_mods = 2,
     item_content = 3,
-    item_settings = 4,
-    main_items = 5
+    item_changes = 4,
+    item_settings = 5,
+    main_items = 6
 };
 #else
 enum MainItem : uint32_t { item_continue = 0, item_safe = 1, item_mods = 2, item_settings = 3, main_items = 4 };
@@ -83,12 +87,24 @@ struct State {
     const catalog::Catalog* catalog; // may be null (library not loaded)
     uint32_t entry; // the setting for change_setting / pick_setting
     // Set by the caller (xyf_mods_io) every pass. pending: the plan of the saved inputs is not empty (#197; or a
-    // toggle flipped is not written yet): PLAY on the first row converges, then boots. continue_label: the first
-    // row's text (0: the default's name). continue_note: why the saved selection cannot be built (the first row's
-    // status line while it is selected; PLAY still converges and fails with it), 0: none.
+    // toggle flipped is not written yet, or the changes list has a row): PLAY on the first row converges, then boots.
+    // continue_label: the first row's text (0: the default's name). continue_note: why the saved selection cannot be
+    // built (the first row's status line while it is selected), 0: none.
+    // #293 (B7): refusal_build, why the saved mods cannot be built (Continue out of safe mode and Restore Open-XY are
+    // refused with it); refusal_disk, why the packs to unpack do not fit (every boot that applies changes is refused):
+    // the row's PLAY then says it (note) and nothing starts.
     bool pending;
     const char* continue_label;
     const char* continue_note;
+    const char* refusal_build;
+    const char* refusal_disk;
+    // #293 (B6): the changes list (the caller's, every pass): changes_count rows in all (home's Changes row),
+    // changes_shown of them listed (change_titles, change_values); the Changes screen's row and its line (an undo's).
+    uint32_t changes_count, changes_shown, changes_selected;
+    const char* const* change_titles;
+    const char* const* change_values;
+    const char* changes_note;
+    char changes_text[20]; // the home row while changes_count is not 0 ("Changes: 3"; the caller's)
     // Set by the caller every pass: the safe-mode row's text, 0 while no setup with mods is saved (the row reads
     // "Boot without mods", dimmed, and PLAY says why); safe_restore: it is "Restore Open-XY". PLAY acts at once
     // (no confirmation). undo_offer: the status line offers to undo a content change whose source is missing

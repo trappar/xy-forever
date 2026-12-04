@@ -181,6 +181,10 @@ uint32_t config_store(const char* text, uint32_t length, const char* default_id)
 uint32_t mark_store(const char* text, uint32_t length) {
     return config_begin(text, length, "", xyf::converge::mark_path, xyf::converge::mark_old, xyf::converge::mark_part);
 }
+uint32_t applied_store(const char* text, uint32_t length) {
+    return config_begin(text, length, "", xyf::converge::applied_path, xyf::converge::applied_old,
+                        xyf::converge::applied_part);
+}
 bool plan_running() {
     namespace cv = xyf::converge;
     uint8_t text[sizeof(cv::plan_running_text)];

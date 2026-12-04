@@ -279,6 +279,8 @@ void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
         if (r && p.packages[p.list[r - 1]].kind != m.kind) fill(fb, margin, y - 2, width - 2 * margin, 1, grey);
         box(fb, margin + 4, y + 1, (m.flags & flag_on) != 0, fg);
         text(fb, margin + 24, y, text_at(p, m.name), fg, 2);
+        if (m.flags & flag_changes) // #293: the next boot changes it (the changes list's row): a dot after the name
+            fill(fb, margin + 24 + text_width(text_at(p, m.name), 2) + 4, y + 6, 4, 4, on ? black : accent);
         at = line;
         put(at, end, kind_name(m.kind));
         put(at, end, "  ");

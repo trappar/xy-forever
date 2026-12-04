@@ -31,6 +31,7 @@ it is changed, except the boot partition (`os.ldr`) and the components an offici
   content-official/         the official op1_factory.json and content.sha256, saved before the first content change
   config.json               the saved configuration: base, mods on, what Open-XY was built from (below)
   converged.txt             format=1, inputs=<SHA-256 of the saved configuration>, default=<id>: the last convergence (#197; state.md); plan=running|failed: a plan not finished (#291)
+  applied.txt               the saved configuration's text view as the last finished plan applied it (#293: the menu's changes list; state.md), .old/.part as config.json
   cleanup.txt               files=<n>, catalog=0|1: completed Open-XY cleanup at first start or upgrade (#342; content-set.md)
   onboarding.txt            state=running|done: the first start's setup (#289; jobs.md), .old/.part as config.json; absent: never ran (an update)
   settings.txt              device settings (#21, the Settings page; target/xyf_settings.hpp), format=1: power_on=play|always, usb=mtp_serial|mtp_only|serial (#191: serial or MTP off, live; usb=mtp: mtp_serial), confirm=0|1 (Ask before USB control, #65: no USB command changes it; a file transfer can), saver=1|2|5|10|off (Screen saver, #315: minutes idle; default 1); absent, unreadable or a missing key: the defaults; a newer format: the defaults, never rewritten

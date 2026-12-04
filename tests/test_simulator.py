@@ -1127,7 +1127,7 @@ class SimulatorTest(unittest.TestCase):
         self.sim.until(lambda: 'woken by a knob turn' in log(), 'the knob wake', 2000)
         # Settings (the last home row), Screen saver (its fifth row), - to Off (the last option), picked.
         for k, line in (
-            (53, 'menu: screen 0 row 4'),
+            (53, 'menu: screen 0 row 5'),  # #293: Changes before it
             (51, 'menu: screen 3 '),
             (54, 'setting 1'),
             (54, 'setting 2'),

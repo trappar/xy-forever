@@ -79,6 +79,13 @@ void dispatch(uint32_t key, uint32_t pressed) {
             return;
         }
 #endif
+#if defined(XYF_SETTING_OPTIONS)
+        if (action == xyf::menu::Action::undo_change) { // as key_ui (#293)
+            sim_app.changes_note = mods_io::undo_change(sim_app.entry);
+            xyf_sim::log("menu: undo change %u: %s", sim_app.entry, sim_app.changes_note ? sim_app.changes_note : "-");
+            return;
+        }
+#endif
         if (action == xyf::menu::Action::redraw) info_drawn();
         if (action == xyf::menu::Action::redraw && sim_app.note) // 193: a row refused while storage starts
             xyf_sim::log("menu: line: %s", sim_app.note);
