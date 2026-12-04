@@ -257,22 +257,115 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     }
 }
 
-void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps) {
-    for (uint32_t i = 0; i != framebuffer_halfwords; ++i) fb[i] = Color(fb[i] >> 3 & 0x18e3u); // the page at an eighth
-    const int filled = int(scale(uint32_t(frame_w), done, steps));
+namespace {
+// The band's title over its fill (filled px from the left), centred at y 100.
+void band_title(uint16_t* fb, const char* title, int filled) {
     fill(fb, 0, 74, frame_w, 40, tone::band);
     fill(fb, 0, 74, filled, 40, tone::band_fill);
     font::draw(fb, (frame_w - font::width(title, font::body)) >> 1, 100, title, font::body, tone::fg, tone::band,
                x1 - 20);
+}
+// A grey line centred at y in the tiny face (a long one from the left, cut).
+void centred_tiny(uint16_t* fb, int y, const char* s) {
+    const int w = font::width(s, font::tiny);
+    font::draw(fb, w > x1 - 20 ? 10 : (frame_w - w) >> 1, y, s, font::tiny, tone::ro, black, x1 - 20);
+}
+// Label i (m1-m4) under the screen, white.
+void label_at(uint16_t* fb, uint32_t i, const char* label) {
+    const int lw = font::width(label, font::body);
+    int lx = label_x[i] - (lw >> 1);
+    if (lx < 6) lx = 6;
+    if (lx > frame_w - 6 - lw) lx = frame_w - 6 - lw;
+    font::draw(fb, lx, 210, label, font::body, tone::fg, black);
+}
+}
+
+void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps) {
+    for (uint32_t i = 0; i != framebuffer_halfwords; ++i) fb[i] = Color(fb[i] >> 3 & 0x18e3u); // the page at an eighth
+    band_title(fb, title, int(scale(uint32_t(frame_w), done, steps)));
     for (int i = 0; i != 16; ++i) { // the orange x
         fill(fb, 232 + i, 128 + i, 2, 2, tone::accent);
         fill(fb, 246 - i, 128 + i, 2, 2, tone::accent);
     }
-    const int w = font::width(sub, font::tiny);
-    font::draw(fb, w > x1 - 20 ? 10 : (frame_w - w) >> 1, 164, sub, font::tiny, tone::ro, black, x1 - 20);
+    centred_tiny(fb, 164, sub);
     fill(fb, 0, 192, frame_w, 24, black);
-    const int lw = font::width(label, font::body);
-    font::draw(fb, frame_w - 6 - lw < label_x[3] - (lw >> 1) ? frame_w - 6 - lw : label_x[3] - (lw >> 1), 210, label,
-               font::body, tone::fg, black);
+    label_at(fb, 3, label);
+}
+
+void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes) {
+    clear(fb, black);
+    band_title(fb, title, 0);
+    centred_tiny(fb, 136, sub);
+    centred_tiny(fb, 152, sub2);
+    label_at(fb, 0, no);
+    label_at(fb, 3, yes);
+}
+
+const char* lower_first(char* out, uint32_t bytes, const char* s) {
+    uint32_t n = 0;
+    for (; s && s[n] && n + 1 < bytes; ++n) out[n] = s[n];
+    out[n] = 0;
+    if (n > 1 && out[0] >= 'A' && out[0] <= 'Z' && !(out[1] >= 'A' && out[1] <= 'Z')) out[0] = char(out[0] + 32);
+    return out;
+}
+
+void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
+                const Chrome* chrome) {
+    char head[40];
+    Frame f; // field by field: no memset in the cold build
+    f.title = lower_first(head, sizeof(head), title);
+    f.detail = 0;
+    f.meter_used = f.meter_total = 0;
+    f.detail_bad = f.shift = false;
+    f.columns = 0;
+    f.column_count = 0;
+    f.empty = f.line = 0;
+    f.foot = foot;
+    f.labels[0] = f.labels[1] = f.labels[2] = f.labels[3] = "";
+    f.lit = 0;
+    f.chrome = chrome;
+    draw_frame(fb, f);
+    int row = 0;
+    for (uint32_t i = 0; i != count && row != 7; ++i) { // empty lines take no row
+        const char* s = lines[i];
+        if (!s || !*s) continue;
+        const font::Face face = font::width(s, font::body) > x1 - 12 ? font::small : font::body;
+        font::draw(fb, 8, frame_rows_top + 15 + row++ * frame_row_h, s, face, tone::fg, black, x1 - 12);
+    }
+}
+
+void draw_starting(uint16_t* fb, const char* what, const char* why) {
+    clear(fb, black);
+    logo(fb, (frame_w - 220) >> 1, 70, accent, white); // gfx::logo is 220 px wide
+    char line[64];
+    const char* const head = "starting ";
+    uint32_t n = 0;
+    for (; head[n]; ++n) line[n] = head[n];
+    for (; what && *what && n + 1 < sizeof(line); ++what) line[n++] = *what;
+    line[n] = 0;
+    font::draw(fb, (frame_w - font::width(line, font::body)) >> 1, 140, line, font::body, tone::fg, black, x1 - 20);
+    if (why && *why) centred_tiny(fb, 166, why);
+}
+
+void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t phase) {
+    const uint32_t off = phase * 3u;
+    for (int i = 0; i != w; ++i) {
+        uint16_t* col = fb + (width - 1 - (x + i)) * column_stride + y;
+        const bool on = i < filled;
+        for (int r = 0; r != h; ++r) // "/" stripes, 6 px of every 16, the top row furthest right
+            col[r] = ((uint32_t(i + r) + 32u - (off & 15u)) & 15u) < 6u ? (on ? tone::ro : tone::dark) :
+                     on                                                 ? tone::fg :
+                                                                          tone::band;
+    }
+}
+
+void spinner(uint16_t* fb, int cx, int cy, uint32_t phase) {
+    static const int8_t ring[8][2] = {{0, -8}, {6, -6}, {8, 0}, {6, 6}, {0, 8}, {-6, 6}, {-8, 0}, {-6, -6}};
+    fill(fb, cx - 10, cy - 10, 21, 21, black);
+    for (uint32_t i = 0; i != 8; ++i) {
+        const uint32_t behind = (phase - i) & 7u; // 0: the lit dot, then its tail
+        const Color c = behind == 0 ? tone::fg : behind == 1 ? tone::ro : behind == 2 ? tone::mid : tone::dark;
+        fill(fb, cx + ring[i][0] - 1, cy + ring[i][1] - 1, 3, 3, c);
+    }
 }
 }}

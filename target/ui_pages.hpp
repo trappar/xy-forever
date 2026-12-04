@@ -1,8 +1,8 @@
 #ifndef XYF_UI_PAGES_HPP
 #define XYF_UI_PAGES_HPP
 #include <stdint.h>
-// XY Forever pages beyond the main menu: firmware library list (scrolling),
-// progress screen and the "no firmware" home screen.
+// XY Forever pages beyond the main menu (the offline stage-2 modes' 5x7 pages; #187: the product's are ui_frame's): the
+// list (scrolling) and the "no firmware" home screen; the Chrome and the USB and MTP marks every page draws.
 // Same rules as ui_screens: full repaint, no stock calls, no division helpers.
 namespace xyf { namespace ui {
 static const uint32_t list_visible = 7;          // the compact title bar leaves room for 7 rows (was 5)
@@ -49,15 +49,7 @@ struct List {
     const char* hint;
     const Chrome* chrome;
 };
-struct Progress {
-    const char* heading;      // e.g. "Installing OP-XY 1.2.5"
-    const char* step;         // e.g. "Keyboard firmware"
-    uint32_t done, total;     // bar = done / total (total 0 -> empty bar)
-    const char* warning;      // e.g. "Do not power off"
-    const Chrome* chrome;
-};
 void draw_list(uint16_t* fb, const List& list);
-void draw_progress(uint16_t* fb, const Progress& progress);
 // No bootable firmware anywhere: explain, and the one row (About, selected).
 void draw_home_empty(uint16_t* fb, const Chrome* chrome);
 // First visible row for a scrolling list (keeps the selection on screen).

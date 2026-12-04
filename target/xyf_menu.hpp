@@ -177,6 +177,11 @@ struct State {
     const char* note;
     bool no_firmware; // start(): nothing to boot (Screen::home_empty is home)
 #if defined(XYF_SETTING_OPTIONS)
+    // #187: while storage starts, is checked or repaired, home's striped bar moves a step each time this does (the
+    // caller's, every ~200 ms).
+    uint32_t wait_phase;
+#endif
+#if defined(XYF_SETTING_OPTIONS)
     // #187: home's values and dots, set by the caller (xyf_mods_io menu_state) every pass: the base the next boot
     // starts (firmware, 0: the catalog's default; shown as name and version), how many mods are on (mods_known: the
     // saved setup is read), and a bit per MainItem the next boot changes (the changes list's rows). Content's count

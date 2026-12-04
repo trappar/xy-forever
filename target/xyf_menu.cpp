@@ -104,9 +104,10 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
 }
 
 uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
+    uint32_t at = 0; // #187: a row gone (changes, its last change undone): the one before it (mods), not settings
     for (uint32_t i = 0; i != n; ++i)
-        if (rows[i] >= s.main_selected) return i;       // a row gone (changes): the one after it
-    return n - 1;
+        if (rows[i] <= s.main_selected) at = i;
+    return at;
 }
 
 uint32_t bases(const State& s, uint32_t* rows) {

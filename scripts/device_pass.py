@@ -32,8 +32,8 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            reads of 1-4 KiB, 4 KiB stage.data; Test 038: a 4 KiB reply hung B). Every
            request passes Wire, which refuses anything that could write or leave home.
   boot     default: `continue --dry-run` and back with a new result; REBOOT to the
-           menu and back; keys STOP, TRACK3 (188: the Mods row; the screen must change and
-           show the Mods row selected, the first row not; no PLAY).
+           menu and back; keys m1, knob 1 to the first row, then two rows on (#187: the mods row; the
+           screen must change and show the mods row selected, the first row not; never m4).
   writes   default: put-file /yaffs2/xy-forever/log/device-pass.txt (2,500 B,
            overwritten each pass) and log/device-pass-2.txt (1,000 B) back to back,
            ranged read-back of both (one read-write window); no write for ~10 s:
@@ -72,15 +72,15 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            listed exactly as before; the entry removed. A failure after the first switch still sets the
            previous default back (the row says the device's state). The OS is never booted.
            writes (set-default), mods and content: before and after, all saved configuration records,
-           the default, the library and the first home row (STOP, TRACK1, screenshot: no
-           "(to apply)" or "(rebuild)" mark) must be as found.
+           the default, the library and home's rows (m1, knob 1 to the first row, screenshot: no
+           orange mark of a pending change) must be as found.
   config   default (keys): only when the device holds the package set (alone), the saved configuration has
            no saved mods and the saved base, if given, is the default, the default has its official content (else
-           SKIP, nothing sent but reads): STOP, TRACK3 (the Mods row seen selected), PLAY: the Mods page;
-           PLUS to fm2op (its row from the local set), PLAY: on, saved at once (#197: saved mods=fm2op, read
-           back while the page is still shown); STOP, TRACK1: the first row's text longer (the "(rebuild)" mark);
-           the Mods page again, PLAY: fm2op off, saved (mods= empty); home: the first row as at the start. Never
-           PLAY on the first row (it would build and boot). A failure: STOP (up to 2) until the home menu shows; the
+           SKIP, nothing sent but reads): m1, knob 1 to the mods row (seen selected), knob 1's push: the Mods
+           page; knob 2 to fm2op (its row from the local set, seen selected), knob 3's push: on, saved at once
+           (#197: saved mods=fm2op, read back while the page is still shown); m1, home: an orange mark (the mods
+           dot, the changes count); the Mods page again, knob 3's push: fm2op off, saved (mods= empty); home as at
+           the start. Never m4 on home (it would build and boot). A failure: m1 (up to 3) until home shows; the
            row says what may be saved (fm2op off on the Mods page saves it back).
   mtp      default: mtp-test --hold-ms 2000 (097: processor A's storage executor;
            a hang inside it needs a power cycle), then home answers without a
@@ -185,17 +185,16 @@ SETTLE = 9.0  # B closes the write window 8 s after the last write (storage_serv
 T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polled once a second
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
-# The saved configuration (target/xyf_config.hpp) and what the home menu's first row shows. Screenshots (xyf_host screen_png: 480 x 216 RGB, filter none): ui_screens
-# draw_menu puts seven rows 18 px apart from y 60 (build 184: Settings; row i's white bar: y 58 + 18 i .. +16,
-# x 10..469, its text y 60 + 18 i .. +13 from x 20).
-# #197: four rows (no MTP mode, no Info, no Uninstall row): 22 px apart (row_selected's probe, 20 px apart, stays
-# inside each bar), row i's bar y 56 + 22 i .. +19, its text y 60 + 22 i .. +13.
-ROW0_BAND = (59, 78)  # the first row's pixels (bar and text), compared before and after
-HOME_ROWS, ROW_TOP, ROW_PITCH = 4, 60, 20  # home rows; the first row's probe base; rows apart (row_selected)
-BAR_X, BAR_RIGHT = 12, 470  # inside a row's bar, left of its text; the bar's right end
+# The saved configuration (target/xyf_config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
+# RGB, filter none) of #187's frame (target/ui_frame.cpp): home's rows are 20 px apart from y 49 (frame_rows_top_home):
+# firmware, content, mods, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
+# an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 20 i). The mods row is row 2.
+HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, MODS_HOME_ROW = 5, 49, 20, 2, 2
+HOME_BAND = (46, 151)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
+ACCENT = bytes((255, 154, 24))  # ui_frame tone::accent (0xfcc3): the orange dots and the changes count
+MARK_PIXELS = 20  # a change the next boot makes adds at least this many accent pixels to home (a dot, the count)
 T_PAGE = 30  # the Mods page reads its package list (screenshots 1.5 s apart until two equal)
 T_SAVED = 10  # s: a flip on the Mods page is written (quiet_ms after it, then the config job)
-MARK_GROWTH = 60  # px: "(rebuild)" lengthens the first row's text by more than this
 # Protocol stage (docs/PROTOCOL.md).
 PRE_V1 = 'pre-v1 device'
 HELLO_ROUNDS = 5
@@ -274,7 +273,8 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'keys',
                 T_ANSWER,
-                'keys STOP, TRACK3: screen stable, then changed, the Mods row selected and the first row not (no PLAY)',
+                'keys m1, knob 1 to the top, then 2 rows on: screen stable, then changed, the mods row selected and the '
+                'first row not (never m4)',
             ),
         ),
     ),
@@ -369,9 +369,8 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
                 T_ANSWER * 6 + 2 * T_PAGE + 2 * T_SAVED,
                 'keys (only with the package set, official content and a saved configuration without mods; '
                 'else SKIP: reads only, no key): Mods, %s on: saved at once (mods=, the page still '
-                'shown); home: the first row shows the "(rebuild)" mark; Mods, %s off: saved; home: the mark gone. '
-                'Never PLAY on the first row, never a boot; on a failure STOP until home'
-                % (MODS_MACHINE, MODS_MACHINE),
+                'shown); home: an orange mark (the mods dot, the changes count); Mods, %s off: saved; home: as at '
+                'the start. Never m4 on home, never a boot; on a failure m1 until home' % (MODS_MACHINE, MODS_MACHINE),
             ),
         ),
     ),
@@ -442,18 +441,24 @@ def png_pixels(data):
     return [raw[y * stride : (y + 1) * stride] for y in range(image.height)]
 
 
-def white(rows, x, y):
-    return rows[y][3 * x : 3 * x + 3] == b'\xff\xff\xff'
+def lit(rows, x, y):
+    return rows[y][3 * x : 3 * x + 3] != b'\0\0\0'
 
 
 def row_selected(rows, row):
-    """Is home menu row `row` (0..6) the selected one (its white bar)?"""
-    return white(rows, BAR_X, ROW_TOP + ROW_PITCH * row + 8)
+    """Is home row `row` (0..4) the selected one (knob 1's outline at its left edge)?"""
+    return lit(rows, SELECT_X, ROW_TOP + ROW_PITCH * row + 10)
+
+
+def accent_pixels(rows, band):
+    return sum(r[i : i + 3] == ACCENT for r in rows[band[0] : band[1]] for i in range(0, len(r), 3))
 
 
 MODS_KINDS = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')  # xyf_mods Kind order
-# packages only (status, filter, all rows first); xyf_mods_view visible_rows, rows_top, row_height
-MODS_VISIBLE_ROWS, MODS_ROWS_TOP, MODS_ROW_HEIGHT = 9, 43, 18
+# The Mods page (kind . mod . on/off, xyf_mods_view draw): a page's rows (ui_frame frame_rows_top, frame_row_h, 8 at
+# once); knob 2's selection in the mod column is a dark fill (tone::dark 0x39c7), the only one on the page.
+MODS_VISIBLE_ROWS, MODS_ROWS_TOP, MODS_ROW_HEIGHT = 8, 28, 20
+DARK = bytes((57, 56, 57))
 
 
 def mods_row(packages, machine):
@@ -493,17 +498,17 @@ def mods_row(packages, machine):
 
 
 def mods_screen_row(position, rows):
-    """xyf_mods_view first_row(): the selected row's place among the visible rows."""
-    half = MODS_VISIBLE_ROWS // 2
-    if rows <= MODS_VISIBLE_ROWS or position < half:
+    """ui_frame first_row(): the selected row's place among the visible rows."""
+    if rows <= MODS_VISIBLE_ROWS or position < 3:
         return position
-    first = min(position - half, rows - MODS_VISIBLE_ROWS)
-    return position - first
+    return position - min(position - 3, rows - MODS_VISIBLE_ROWS)
 
 
 def mods_row_selected(rows, row):
-    """Is visible Mods page row `row` (0..8) the selected one (its white bar left of the text)?"""
-    return white(rows, BAR_X, MODS_ROWS_TOP + MODS_ROW_HEIGHT * row + 6)
+    """Is visible Mods page row `row` (0..7) the selected mod (knob 2's dark fill: a whole row of it; the scroll rail
+    gives a row one pixel a line)?"""
+    top = MODS_ROWS_TOP + MODS_ROW_HEIGHT * row
+    return sum(r[i : i + 3] == DARK for r in rows[top + 1 : top + MODS_ROW_HEIGHT] for i in range(0, len(r), 3)) > 100
 
 
 class StepFail(Exception):
@@ -851,14 +856,19 @@ class Pass:
         fields['on'] = [x for x in fields.get('on', '').split(',') if x]
         return fields
 
+    def to_home_top(self):
+        """m1 (back: a page, or nothing on home), then knob 1 to the first row (it stops there). Never m4."""
+        self.key('m1')
+        for _ in range(HOME_ROWS):
+            self.key('knob1-')
+
     def home_view(self, name):
-        """STOP, TRACK1 (selects the first row; PLAY is never sent here): what the first row shows. Device: its
-        pixels (band) and its text's right end (right), the bar checked; simulator: its log's last home row line
-        (label, pending); None in the simulator without --sim-log."""
+        """m1, knob 1 to the first row (m4 is never sent here): what home shows. Device: its rows' pixels (band) and
+        their orange pixels (accent: the dots, the changes count), the first row checked selected; simulator: its
+        log's last home row line (label, pending); None in the simulator without --sim-log."""
         if self.opts.sim and not self.opts.sim_log:
             return None
-        self.key('stop')
-        self.key('track1')
+        self.to_home_top()
         self.sleep(0.3)
         if self.opts.sim:
             lines = self.sim_lines('menu: home row: ')
@@ -870,12 +880,9 @@ class Pass:
         shot = self.shot(name)
         rows = png_pixels(shot)
         if not row_selected(rows, 0) or row_selected(rows, 1):
-            raise StepFail('%s: the first row is not the selected one after STOP, TRACK1: not the home menu' % name)
-        right = max(
-            (x for x in range(20, BAR_RIGHT) if any(not white(rows, x, y) for y in range(ROW_TOP + 2, ROW_TOP + 16))),
-            default=0,
-        )
-        return dict(band=b''.join(rows[ROW0_BAND[0] : ROW0_BAND[1]]), right=right, pending=None, shot=shot)
+            raise StepFail('%s: the first row is not the selected one after m1, knob 1 back: not home' % name)
+        band = b''.join(rows[HOME_BAND[0] : HOME_BAND[1]])
+        return dict(band=band, accent=accent_pixels(rows, HOME_BAND), pending=None, shot=shot)
 
     def saved_state(self, tag):
         """What the menu compares (the saved configuration, the default, the library) and the first home row."""
@@ -894,11 +901,11 @@ class Pass:
         after = self.saved_state(tag)
         changed = [k for k in (*config_records.NAMES, 'default', 'library') if after[k] != before[k]]
         if before['home'] is not None and after['home']['band'] != before['home']['band']:
-            changed.append('the first home row (a mark such as "(to apply)": see %s-home.png)' % tag)
+            changed.append("home's rows (an orange mark: see %s-home.png)" % tag)
         if changed:
             raise StepFail('not as found: %s' % ', '.join(changed))
         return 'saved configuration, the default, the library%s as found' % (
-            '' if before['home'] is None else ' and the first home row'
+            '' if before['home'] is None else " and home's rows"
         )
 
     # -- check and session -----------------------------------------------------------------------
@@ -1336,20 +1343,21 @@ class Pass:
         return 'home in %.1f s' % self.restart()[0]
 
     def step_keys(self):
-        # TRACK1..4 select the four rows (#197: Continue, the safe-mode row, Mods, Settings); TRACK3 is the Mods row.
-        self.key('stop')
+        # #187: knob 1 moves home's selection (firmware, content, mods, ...); m1 is back, m4 (never sent) boots.
+        self.to_home_top()
         first, second = self.shot('menu-a.png'), self.shot('menu-b.png')
         if first != second:
-            raise StepFail('the screen changes by itself: key effects cannot be checked, PLAY not sent')
-        self.key('track3')
+            raise StepFail('the screen changes by itself: key effects cannot be checked')
+        for _ in range(MODS_HOME_ROW):
+            self.key('knob1+')
         self.sleep(0.3)
         selected = self.shot('selected.png')
         if selected == second:
-            raise StepFail('TRACK3 did not change the screen')
+            raise StepFail('knob 1 did not change the screen')
         rows = png_pixels(selected)
-        if not row_selected(rows, 2) or row_selected(rows, 0) or row_selected(rows, 3):
-            raise StepFail('after TRACK3 the Mods row is not the selected one (or another row is)')
-        return 'STOP, TRACK3 changed the screen: the Mods row selected'
+        if not row_selected(rows, MODS_HOME_ROW) or row_selected(rows, 0) or row_selected(rows, MODS_HOME_ROW + 1):
+            raise StepFail('after knob 1 two rows on, the mods row is not the selected one (or another row is)')
+        return 'knob 1 changed the screen: the mods row selected'
 
     # -- writes --------------------------------------------------------------------------------
     def step_put_file(self):
@@ -2035,9 +2043,10 @@ class Pass:
         raise StepFail('simulator: %s not seen (last page line %s)' % (what, self.sim_page()))
 
     def open_mods(self, name):
-        """STOP, TRACK3: the Mods row, seen selected (never the first row); PLAY; the list read."""
-        self.key('stop')
-        self.key('track3')
+        """m1, knob 1 to the mods row, seen selected; knob 1's push opens it; the list read. Never m4."""
+        self.to_home_top()
+        for _ in range(MODS_HOME_ROW):
+            self.key('knob1+')
         self.sleep(0.3)
         if self.opts.sim:
             rows = self.sim_lines('menu: screen ')
@@ -2047,9 +2056,9 @@ class Pass:
         else:
             selected = self.shot(name + '-row.png')
             rows = png_pixels(selected)
-            if not row_selected(rows, 2) or row_selected(rows, 0) or row_selected(rows, 3):
-                raise StepFail('after TRACK3 the Mods row is not the selected one: PLAY not sent')
-        self.key('play')
+            if not row_selected(rows, MODS_HOME_ROW) or row_selected(rows, 0):
+                raise StepFail('the mods row is not the selected one: knob 1 not pushed')
+        self.key('click1')
         if self.opts.sim:
             return self.sim_wait(lambda p: p.get('view') == '1' and p.get('shown', '0') != '0', 'the list read', shown)
         last = None
@@ -2086,74 +2095,70 @@ class Pass:
         try:
             page0 = self.open_mods('config-page0.png')
             for _ in range(position):
-                self.key('plus')
+                self.key('knob2+')  # #187: knob 2 moves the mod column
             # Row 0 is selected as the page opens (no key, no change); either way the row is checked below.
-            chosen = self.seen('config-chosen.png', page0, 'PLUS x%d' % position) if position else page0
+            chosen = self.seen('config-chosen.png', page0, 'knob 2 x%d' % position) if position else page0
             if self.opts.sim:
                 self.sim_wait(lambda p: p.get('selected') == MODS_MACHINE, '%s selected' % MODS_MACHINE)
             else:  # the bar on the row worked out (sorted; packages only), alone
                 pixels, row = png_pixels(chosen), mods_screen_row(position, total)
                 if not all(mods_row_selected(pixels, r) == (r == row) for r in range(MODS_VISIBLE_ROWS)):
                     raise StepFail(
-                        'after PLUS x%d the selected Mods page row is not visible row %d (of %d rows; '
-                        'config-chosen.png): PLAY not sent' % (position, row, total)
+                        'after knob 2 x%d the selected Mods page row is not visible row %d (of %d rows; '
+                        'config-chosen.png): knob 3 not pushed' % (position, row, total)
                     )
             stage = '%s may be saved on' % MODS_MACHINE
-            self.key('play')
-            on = self.seen('config-on.png', chosen, 'PLAY on %s' % MODS_MACHINE)
+            self.key('click3')  # knob 3's push steps on/off
+            on = self.seen('config-on.png', chosen, 'knob 3 on %s' % MODS_MACHINE)
             if self.opts.sim:
                 self.sim_wait(lambda p: MODS_MACHINE in p['on'], '%s on' % MODS_MACHINE)
             self.saved_mods('config1.txt', MODS_MACHINE)  # saved, the page still shown
-            self.key('stop')
             h1 = self.home_view('config-home1.png')
             if self.opts.sim:
-                if not h1['pending'] or '(rebuild)' not in h1['label']:
-                    raise StepFail('the first row shows no "(rebuild)" mark: %r' % h1['band'])
-            elif h1['band'] == h0['band'] or h1['right'] < h0['right'] + MARK_GROWTH:
+                if not h1['pending']:
+                    raise StepFail('home shows nothing pending: %r' % h1['band'])
+            elif h1['band'] == h0['band'] or h1['accent'] < h0['accent'] + MARK_PIXELS:
                 raise StepFail(
-                    'the first row did not get the longer "(rebuild)" text (text end x %d -> %d)'
-                    % (h0['right'], h1['right'])
+                    'home shows no orange mark for the change (orange pixels %d -> %d)' % (h0['accent'], h1['accent'])
                 )
             again = self.open_mods('config-page1.png')
             if self.opts.sim:
                 if again.get('selected') != MODS_MACHINE or MODS_MACHINE not in again['on']:
                     raise StepFail('the page came back without %s selected and on: %s' % (MODS_MACHINE, again))
             elif again != on:
-                raise StepFail('the page came back differently (config-page1.png, config-on.png): PLAY not sent')
-            self.key('play')
-            self.seen('config-off.png', again, 'PLAY on %s' % MODS_MACHINE)
+                raise StepFail('the page came back differently (config-page1.png, config-on.png): knob 3 not pushed')
+            self.key('click3')
+            self.seen('config-off.png', again, 'knob 3 on %s' % MODS_MACHINE)
             if self.opts.sim:
                 self.sim_wait(lambda p: MODS_MACHINE not in p['on'], '%s off' % MODS_MACHINE)
             self.saved_mods('config2.txt', '')
             stage = '%s off again: saved without mods' % MODS_MACHINE
-            self.key('stop')
             h3 = self.home_view('config-home3.png')
             if h3['band'] != h0['band']:
                 raise StepFail(
-                    'the first row is not as before: %s'
+                    'home is not as before: %s'
                     % ('%r' % h3['band'] if self.opts.sim else 'see config-home0.png, config-home3.png')
                 )
         except Exception as error:
             raise StepFail('%s; %s' % (error, self.config_recover(stage)))
         return (
-            '%s on (Mods row %d): saved at once, the first row showed the "(rebuild)" mark; %s off: saved, the mark '
-            'gone (%s). No boot'
+            '%s on (Mods row %d): saved at once, home showed it pending; %s off: saved, home as before (%s). No boot'
             % (MODS_MACHINE, position, MODS_MACHINE, h3['label'] if self.opts.sim else 'screenshots')
         )
 
     def config_recover(self, stage):
-        """STOP until the home menu shows (STOP: the page goes back; never PLAY); the state in words."""
+        """m1 until home shows (m1: a page back; never m4); the state in words."""
         home = None
         try:
-            for _ in range(2):  # the page -> home, home: nothing
-                self.key('stop')
+            for _ in range(3):  # a mod's page -> a kind's -> Mods -> home, home: nothing
+                self.key('m1')
                 self.sleep(0.3)
             if not self.opts.sim:
                 rows = png_pixels(self.shot('recover.png'))
                 home = any(row_selected(rows, r) for r in range(HOME_ROWS))
         except StepFail:
             pass
-        return 'state: %s; STOP sent%s. A saved %s is undone on the Mods page (%s off: saved at once)' % (
+        return 'state: %s; m1 sent%s. A saved %s is undone on the Mods page (%s off: saved at once)' % (
             stage,
             '' if self.opts.sim else (', the home menu shown' if home else ', the home menu NOT seen'),
             MODS_MACHINE,

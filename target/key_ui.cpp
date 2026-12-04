@@ -6,6 +6,7 @@
 #include "xyf_menu_view.hpp"   // XY Forever menu state machine + pages
 #include "xyf_boot.hpp"        // Test030: link hooks, library catalog and boot choice
 #include "ui_screens.hpp"  // XY Forever screens (own font/logo; no stock console)
+#include "ui_frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
 #include "xyf_mods_io.hpp"     // the Mods page (product build: XYF_MODS_PAGE)
 #include "xyf_mods_view.hpp"
 #include "key_repeat.hpp"        // - / + repeat while held
@@ -343,6 +344,7 @@ extern "C" void xy_forever_key_ui() {
     if (byte(psoc_greeted)) r.stages |= stage_greeted;
     if (!byte(psoc_open)) {
         r.exit_reason = exit_link;
+        starting_why = "no key link.";
         show(2, "No key link. Booting normal OP-XY...");
     } else {
         const char* status = " ";
@@ -396,7 +398,7 @@ extern "C" void xy_forever_key_ui() {
                 if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
                     // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
                     if (leave == 1) xy_forever::xyf_boot::choose_default();
-                    else xy_forever::xyf_boot::choose_dev(leave - 2);
+                    else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
                     r.exit_reason = exit_play;
                     break;
                 }
@@ -410,6 +412,21 @@ extern "C" void xy_forever_key_ui() {
                         dirty = 1;
                     }
                 }
+#if defined(XYF_SETTING_OPTIONS)
+                { // #187: home's storage wait moves (its bar a step about every 200 ms)
+                    using xyf::menu::Screen;
+                    const uint32_t v = app.storage;
+                    if (app.screen == Screen::main &&
+                        (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking ||
+                         v == xyf::menu::storage_repairing)) {
+                        const uint32_t step = (ms_since(r.start_cycles) * 41u) >> 13;
+                        if (step != app.wait_phase) {
+                            app.wait_phase = step;
+                            dirty = 1;
+                        }
+                    }
+                }
+#endif
 #endif
 #if defined(XYF_ONE_SESSION)
                 const bool lost = xy_forever::xyf_boot::link_lost();
@@ -465,7 +482,7 @@ extern "C" void xy_forever_key_ui() {
                         xy_forever::usb_service::menu_log_leave("leave: the saved setup applied, booting",
                                                                 once != ~0u ? "once" : "the default");
 #endif
-                        if (once != ~0u) xy_forever::xyf_boot::choose_dev(once);
+                        if (once != ~0u) xy_forever::xyf_boot::choose_dev(boot_entry = once);
                         else xy_forever::xyf_boot::choose_default();
                         r.exit_reason = exit_play;
                         break;
@@ -626,6 +643,8 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_STAGE2)
         }
 #endif
+        starting_name();
+        if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";
         show(2, r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
     }
     crash_off(); // the vector the stock code left, before any hand-off
@@ -671,6 +690,11 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d) 
     service_lines[3] = d ? d : "";
     show(4, "");
     return true;
+}
+bool fault_screen(const char* a, const char* b) {
+    service_title = "can't start";
+    service_foot = 0;
+    return service_screen(a, b, "", "");
 }
 // Test 058: a key event from the host (menu over USB), as if from the PSoC.
 void inject_key(uint32_t key, uint32_t pressed) {

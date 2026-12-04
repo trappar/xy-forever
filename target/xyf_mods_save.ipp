@@ -155,8 +155,10 @@ void plan_step(const char* label, bool titled = false) {
     if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
     ++sv.step_now;
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
+    run.title = label; // #187: the screen's label, the step of the plan in its caption
+    run.plan_now = sv.step_now;
+    run.plan_steps = sv.plan_steps;
     if (titled) {
-        run.title = label;
         run.step_now = sv.step_now;
         run.steps = sv.plan_steps;
         run.job = 0x30000u + (sv.serial << 8) + sv.step_now;
@@ -181,6 +183,8 @@ void setup_step(uint32_t i, const char* label) {
     sv.setup_at = i;
     usb_service::plan_progress(i, setup_steps, label);
     run.title = label;
+    run.plan_now = i;
+    run.plan_steps = setup_steps;
 #if defined(XYF_MENU_LOG)
     char n[24];
     xg::Out o = {n, n + sizeof(n) - 1, true};
@@ -194,12 +198,13 @@ void setup_step(uint32_t i, const char* label) {
 const char* again() {
     return sv.why == why_safe ? "Safe boot" : sv.why == why_restore ? "Restore mods" : "Boot"; // #187: m4's labels
 }
-// The progress bar every progress_ms (2), or a redraw (1) on a stage or phase change.
+// The progress screen every progress_ms (2: its spinner and bar move even when nothing else does, #187), or a redraw
+// (1) on a stage or phase change.
 uint32_t moved(bool phase) {
     const uint32_t now = units();
     m::progress(run, xyf::clock::ms_from_units(now - io.job_units));
     if (phase) return 1;
-    return now - io.drawn >= progress_units && (run.bar != io.drawn_bar || run.job_done != io.drawn_done) ? 2u : 0u;
+    return now - io.drawn >= progress_units ? 2u : 0u;
 }
 // The page's selection (which: flag_saved, the saved marks): how many, and built= for it (the order-free sum of each name's CRC-32, as xg::built_text takes it) into sv.built.
 uint32_t selection(uint8_t which, const char* base) {

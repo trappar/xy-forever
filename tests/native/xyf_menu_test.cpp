@@ -65,8 +65,9 @@ TEST_CASE("menu state machine") {
     s.changes_count = 2;                     // the Changes row comes: knob 1 stops on it
     REQUIRE(
         (menu::home_rows(s, rows) == 5 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
-    s.changes_count = 0;                     // and goes: the selection moves to the row after it
-    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 3 && rows[3] == menu::item_settings));
+    s.changes_count = 0; // and goes (its last change undone): the selection is the row before it, not settings
+    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 2 && rows[2] == menu::item_mods));
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // turns on from there
     // Knob 1's push goes into a row: Mods opens the page (stage 1 runs it; the menu itself stays on main).
     s.main_selected = menu::item_mods;
     REQUIRE((press(s, menu::key_knob1) == Action::open_mods && s.screen == Screen::main));

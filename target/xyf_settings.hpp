@@ -210,10 +210,10 @@ static const char note_saved[] = "Settings saved.";
 static const char note_failed[] = "Settings not saved: change the value again, or leave Settings, to try again.";
 static const char note_link[] = "Settings not saved: storage link lost.";
 
-// The question (#65, usb_service_trust.ipp): "Allow this computer to control your OP-XY?", PLAY = yes, STOP = no,
-// with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the host
-// can never answer for the user.
-static const uint32_t key_play = 51, key_stop = 52;     // xyf_menu.hpp Key (KPlay, KStop)
+// The question (#65, usb_service_trust.ipp): "Allow this computer to control your OP-XY?"; #187: its band, m4 = yes,
+// m1 = no, with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
+// host can never answer for the user.
+static const uint32_t key_m1 = 6, key_m4 = 9;           // xyf_menu.hpp Key (key_track1, key_track1 + 3)
 static const char note_on_device[] = "Ask before control changes only with the OP-XY's own keys.";
 enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4 };
 struct Gate {
@@ -223,8 +223,8 @@ static inline void gate_clear(Gate& g) { g.state = idle; }
 static inline void gate_open(Gate& g) { g.state = pending; }
 static inline void gate_key(Gate& g, uint32_t key, uint32_t pressed, bool injected) {
     if (g.state != pending || injected || !pressed) return;
-    if (key == key_play) g.state = yes;
-    else if (key == key_stop) g.state = no;
+    if (key == key_m4) g.state = yes;
+    else if (key == key_m1) g.state = no;
 }
 }}
 #endif

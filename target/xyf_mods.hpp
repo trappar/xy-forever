@@ -92,7 +92,12 @@ struct Progress {
     // #375: a boot plan's pack step has the screen (its label the title): step_now of steps (0: none), its own bar:
     // t / (t + plan_step_ms) of it after t ms, or its done of total (an import's files) when that is further
     uint32_t step_now, steps;
-    const char* title; // the title bar ("Saving changes", "Booting without mods", ...)
+    const char*
+        title; // what runs now: the plan's step ("Building mods", a pack's), else the sequence's ("Saving changes")
+    // #187: the sequence ("Applying changes", "First start"), its plan's step plan_now of plan_steps (0: no plan), and
+    // the ms progress() last had: the screen's motion (one step about every 200 ms)
+    const char* head;
+    uint32_t plan_now, plan_steps, ms;
     char job_name[16];
     char note[64];
 };

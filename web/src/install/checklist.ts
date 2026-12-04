@@ -272,7 +272,7 @@ export function installFlow(deps: InstallDeps) {
         fraction: state.total > 0 ? state.done / state.total : null,
         yourTurn,
         note: yourTurn
-          ? 'On your OP–XY, choose what power-on does: the XY Forever menu every time (Always), or OS 1.2.1 with PLAY held for the menu. Turn the knob, then press PLAY.'
+          ? 'On your OP–XY, choose what power-on does: the XY Forever menu every time (Always), or OS 1.2.1 with PLAY held for the menu. Turn knob 1 to your choice, then press m4 (done).'
           : '',
       };
     }

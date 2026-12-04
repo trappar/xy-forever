@@ -162,6 +162,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "boot safe" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
+    if (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)
+        ui::stripes(fb, 8, 156, 464, 6, 0, s.wait_phase); // #187: a wait always moves
 }
 // #187: the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
 // own (every value; the line under them says what the selected one does). Mod memory's dot while the next boot builds
@@ -248,6 +250,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.labels[1] = f.labels[2] = "";
     f.labels[3] = s.setup ? "done" : "";
     f.lit = s.setup ? 8u : 0u;
+    if (s.setup) f.title = "first start"; // #289's question: Menu at power-on's page
     f.chrome = chrome;
     ui::draw_frame(fb, f);
 }

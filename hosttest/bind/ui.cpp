@@ -9,6 +9,7 @@
 #include "hosttest/bind/glue.hpp"
 #include "target/crash_screen.hpp"
 #include "target/ui_gfx.hpp"
+#include "target/ui_frame.hpp"
 #include "target/ui_pages.hpp"
 #include "target/ui_screens.hpp"
 #include "target/xyf_menu_view.hpp"
@@ -54,7 +55,7 @@ mods::Page page;
 mods::Progress run;                             // the progress screen (shown while progress_shown)
 bool progress_shown;
 mods::Frame frame;
-std::string progress_title;
+std::string progress_title, progress_head;
 
 void bind_screens(nb::module_ m) {
     m.def("ui_chrome", [](CStr version, unsigned usb, CStr activity) {
@@ -94,13 +95,29 @@ void bind_screens(nb::module_ m) {
                                &bridge_chrome};
         ui::draw_message(Frame(fb), message);
     });
-    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114).
-    m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where) {
-        static crash::Text text;
-        const crash::Record record = {1, seqstat, retx, rets};
-        crash::describe(record, where, text);
-        const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
-        ui::draw_message(Frame(fb), crash::message(text, &still));
+    // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114); #187:
+    // in the frame (the product's), or old: the 5x7 message the offline stage-2 modes keep.
+    m.def("ui_render_crash",
+          [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where, unsigned old) {
+              static crash::Text text;
+              const crash::Record record = {1, seqstat, retx, rets};
+              crash::describe(record, where, text);
+              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
+              const ui::Message msg = crash::message(text, &still);
+              if (old) ui::draw_message(Frame(fb), msg);
+              else ui::draw_lines(Frame(fb), msg.heading, msg.lines, msg.count, msg.hint, &still);
+          });
+    // #187: the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
+    m.def("ui_render_starting",
+          [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });
+    m.def("ui_render_ask", [](nb::handle fb) {
+        ui::draw_ask(Frame(fb), "ALLOW THIS COMPUTER?",
+                     "it can then control your op-xy until you unplug it or restart.",
+                     "settings > usb > ask before control turns this question off.", "don't allow", "allow");
+    });
+    m.def("ui_render_lines", [](nb::handle fb, CStr title, CStr a, CStr b, CStr c, CStr foot) {
+        const char* const lines[3] = {a, b, c};
+        ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
     });
     // The menu with a long wait's code in the corner (key_ui present: the screen, then where::draw).
     m.def("ui_render_where", [](nb::handle fb, unsigned code) {
@@ -134,15 +151,6 @@ void bind_screens(nb::module_ m) {
                          "- / +  choose      PLAY  boot once      SHIFT+PLAY  set default",
                          &bridge_chrome};
         ui::draw_list(Frame(fb), list);
-    });
-    m.def("ui_render_progress", [](nb::handle fb, unsigned done, unsigned total) {
-        ui::Progress p = {"Installing OP-XY 1.2.5",
-                          "Keyboard firmware (2 of 4)",
-                          done,
-                          total,
-                          "Do not power off the OP-XY.",
-                          &bridge_chrome};
-        ui::draw_progress(Frame(fb), p);
     });
     // #21: one row, always selected
     m.def("ui_render_home", [](nb::handle fb, unsigned) { ui::draw_home_empty(Frame(fb), &bridge_chrome); });
@@ -398,12 +406,13 @@ void bind_mods(nb::module_ m) {
     m.def("mods_note", [] { return bytes_or_none(run.note); });
     // after mods_saving (#197: from the home menu)
     m.def("mods_progress_title", [](CStr title) { run.title = kept(progress_title, title); });
+    m.def("mods_progress_head", [](CStr head) { run.head = kept(progress_head, head); }); // #187: the sequence
     // #375: a boot plan's pack step (xyf_mods_save plan_step): step of steps, its done of total, its bar from now
     m.def("mods_plan_step", [](unsigned step, unsigned steps, unsigned done, unsigned total) {
         if (run.step_now != step) run.bar_step = ~0u;
         if (run.step_now != step) run.bar = 0;
-        run.step_now = step;
-        run.steps = steps;
+        run.step_now = run.plan_now = step;
+        run.steps = run.plan_steps = steps;
         run.job_done = done;
         run.job_total = total;
     });
@@ -419,7 +428,7 @@ void bind_mods(nb::module_ m) {
     // the save's progress
     m.def("mods_saving", [](unsigned build, unsigned stage, unsigned done, unsigned total) {
         if (!progress_shown) run.bar = run.bar_step = run.bar_since = 0;
-        if (!progress_shown) run.title = "Saving changes";
+        if (!progress_shown) run.title = run.head = "Saving changes";
         progress_shown = true;
         run.job = 0x10001;
         run.reading = 0;

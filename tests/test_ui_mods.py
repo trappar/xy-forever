@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 import ui_preview as P
 from test_modpatch import PACKAGES, finish, kit_for, profile_for, stock
+from ui_preview import shot
 
 from xy_forever import modkit as M
 from xy_forever import modsend as MS
@@ -290,8 +291,9 @@ class Progress(Base, unittest.TestCase):
             self.assertGreater(values[-1][1], 900000, name)
 
     def test_update_draws_only_what_changed(self):
-        """After a full repaint each update leaves the rest of the framebuffer alone (sentinels in the title
-        bar and in the bar's filled part survive) and the result equals a full repaint of the same state."""
+        """#187: after a full repaint an update with the same texts leaves them alone (sentinels in the caption's row
+        and between the label and the detail survive) and redraws a changed detail line; every update equals a full
+        repaint of the same state."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_ready(b'', b'')
@@ -308,25 +310,55 @@ class Progress(Base, unittest.TestCase):
         lib.mods_job(1, 1, 0, 40, b'Mods: 7', 0, 0)
         lib.mods_progress(0)
         lib.mods_draw(fb)
-        SENTINEL = 0x1234
-        for job, phase, done, total, cancelling, commit, ms in states:
+        SENTINEL, marks = 0x1234, [(300, 4), (300, 76)]
+        for i, (job, phase, done, total, cancelling, commit, ms) in enumerate(states):
             if job == 'later':
                 lib.mods_stop_later()
             else:
                 lib.mods_job(job, phase, done, total, b'Mods: 7', cancelling, commit)
             lib.mods_progress(ms)
-            filled = [x for x in range(16, 464) if self.pixel(x, 48) == ACCENT]
-            marks = [(4, 4), (240, 26)] + ([(filled[0], 48)] if filled else [])
             for x, y in marks:
                 self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] = SENTINEL
             lib.mods_update(fb)
+            if i < 4:  # the same caption, label and bottom line: only the moving parts and the detail line drawn
+                for x, y in marks:
+                    self.assertEqual(self.pixel(x, y), SENTINEL, (job, phase, x, y))
             for x, y in marks:
-                self.assertEqual(self.pixel(x, y), SENTINEL, (job, phase, x, y))
-                self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] = ACCENT if y == 48 else 0
+                self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] = 0
             updated = list(fb)
             lib.mods_draw(fb)
             self.assertEqual(updated, list(fb), (job, phase, done))
             self.assertEqual(self.hidden_writes(), 0)
+
+    def test_screen_moves_every_frame(self):
+        """#187 (progress always shows movement): two frames 200 ms apart differ in the spinner and in the bar's stripes
+        even when the bar and the texts do not move; m1 is labelled "stop" until it was pressed."""
+        lib, fb = self.lib, self.fb
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_job(1, 5, 60, 120, b'Mods: 7', 0, 0)
+        lib.mods_progress(5000)
+        lib.mods_set_bar(500000)
+        lib.mods_draw(fb)
+        first = list(fb)
+        lib.mods_progress(5200)
+        lib.mods_set_bar(500000)
+        lib.mods_update(fb)
+        moved = {
+            (x, y)
+            for x in range(P.WIDTH)
+            for y in range(P.HEIGHT)
+            if self.pixel(x, y) != first[(P.WIDTH - 1 - x) * P.STRIDE + y]
+        }
+        self.assertTrue(any(450 <= x <= 476 and 40 <= y <= 68 for x, y in moved))  # the spinner
+        self.assertTrue(any(8 <= x < 472 and 110 <= y < 118 for x, y in moved))  # the stripes
+        self.assertTrue(all((450 <= x <= 476 and 40 <= y <= 68) or 100 <= y < 140 for x, y in moved), moved)
+        stop = [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)]
+        self.assertIn(TONE_FG, stop)  # "stop", lit
+        self.assertEqual(press(lib, M1), REDRAW)
+        lib.mods_job(1, 5, 60, 120, b'Mods: 7', 1, 0)
+        lib.mods_update(fb)
+        self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
 
     def test_plan_steps_draw_their_label_and_their_bar_moves(self):
         """#375: a boot plan's pack step (a save without a build) has the screen: its label, a new title under the
@@ -358,8 +390,8 @@ class Progress(Base, unittest.TestCase):
         self.assertGreaterEqual(lib.mods_progress(70000), 400000)
 
     def test_update_draws_the_usb_mark_and_line(self):
-        """On the building screen a change of the USB mark or the activity line alone is drawn by an update
-        (the bar's filled part stays) and equals a full repaint; the line sits below the footer."""
+        """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
+        draws it: the mark top right, the line under the bottom line."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_ready(b'', b'')
@@ -370,14 +402,10 @@ class Progress(Base, unittest.TestCase):
             lib.mods_draw(fb)
             for usb, line in ((1, b''), (1, b'USB: building Open-XY'), (0, b'USB: building Open-XY'), (0, b'')):
                 lib.ui_chrome(b'build 186', usb, line)
-                filled = [x for x in range(16, 464) if self.pixel(x, 48) == ACCENT]
-                self.fb[(P.WIDTH - 1 - filled[0]) * P.STRIDE + 48] = 0x1234
                 lib.mods_update(fb)
-                self.assertEqual(self.pixel(filled[0], 48), 0x1234)
-                self.fb[(P.WIDTH - 1 - filled[0]) * P.STRIDE + 48] = ACCENT
-                self.assertEqual(self.pixel(P.WIDTH - 20, 12) == ACCENT, bool(usb))
+                self.assertEqual(self.pixel(P.WIDTH - 10, 12) == ACCENT, bool(usb))
                 self.assertEqual(
-                    any(self.pixel(x, P.HEIGHT - 11 + y) == ACCENT for x in range(16, 60) for y in range(8)), bool(line)
+                    any(self.pixel(x, y) == TONE_ACCENT for x in range(8, 60) for y in range(174, 190)), bool(line)
                 )
                 updated = list(fb)
                 lib.mods_draw(fb)
@@ -625,15 +653,15 @@ class SyntheticPage(Base, unittest.TestCase):
         for key, want in ((M1, (False, True)), (M1, (False, False))):  # back a page at a time
             self.assertEqual((press(lib, key), (lib.mods_detail(), lib.mods_kind_page())), (REDRAW, want))
         self.assertEqual(press(lib, M1), LEAVE)
-        lib.mods_job(1, 2, 1, 5, b'Mods: 1', 0, 0)  # building: only STOP acts
-        for key in (PLAY, PLUS, MINUS, SHIFT, 6):
+        lib.mods_job(1, 2, 1, 5, b'Mods: 1', 0, 0)  # building: only STOP (#187: or m1, its label) acts
+        for key in (PLAY, PLUS, MINUS, SHIFT, M4):
             self.assertEqual(press(lib, key), NONE)
-        self.assertEqual(press(lib, STOP), REDRAW)
+        self.assertEqual(press(lib, M1), REDRAW)
         self.assertEqual(lib.mods_request(), REQUEST_CANCEL)
         lib.mods_job(1, 2, 1, 5, b'Mods: 1', 1, 0)
         self.assertEqual(press(lib, STOP), NONE)  # once
         lib.mods_job(1, 7, 1, 3, b'Mods: 1', 0, 1)  # #291: the commit goes on to the plan's end, then the menu
-        for key in (PLAY, PLUS, MINUS, SHIFT, 6):
+        for key in (PLAY, PLUS, MINUS, SHIFT, M4):
             self.assertEqual(press(lib, key), NONE)
         self.assertEqual(press(lib, STOP), REDRAW)  # asked and said
         self.assertEqual(
@@ -721,6 +749,24 @@ class SyntheticPage(Base, unittest.TestCase):
         self.draw(REAL_PREVIEWS / 'mods-shift.png' if KEEP else None)
         lib.mods_key(SHIFT, 0)
         self.assertNotEqual(list(self.fb), plain)  # the shift mark, m3's label
+
+    def test_device_pass_reads_the_selected_row(self):
+        """scripts/device_pass.py's Mods page geometry (config/pending checks knob 2's selection by screenshot) is the
+        one drawn: the list's first rows, every fifth and its last rows, the selection on mods_screen_row's visible
+        row alone."""
+        import test_device_pass
+
+        dp = test_device_pass.dp
+        lib = self.lib
+        load(lib, self.gen)
+        total = lib.mods_listed()
+        for position in sorted({*range(5), *range(0, total, 5), *range(total - 4, total)} & set(range(total))):
+            goto(lib, position)
+            self.draw()
+            rows, want = shot(dp, self.fb), dp.mods_screen_row(position, total)
+            self.assertEqual(
+                [r for r in range(dp.MODS_VISIBLE_ROWS) if dp.mods_row_selected(rows, r)], [want], position
+            )
 
     def test_result_lines(self):
         lib = self.lib
@@ -968,6 +1014,7 @@ class PublishedPage(Base, unittest.TestCase):
     (test_modkit) and the 2032 KiB limit; previews kept for review."""
 
     gen = PACKAGES
+    test_device_pass_reads_the_selected_row = SyntheticPage.test_device_pass_reads_the_selected_row  # 81 rows: scrolled
 
     def test_real_set_meter(self):
         lib = self.lib

@@ -104,6 +104,8 @@ void crash_fault(uint32_t kind);
 #if defined(XYF_SERVICE_SCREEN)
 // Test 054: draw the USB service screen (b); false when the display code check failed.
 bool service_screen(const char* a, const char* b, const char* c, const char* d);
+// #187: a fault no menu follows ("Internal link lost.", "Firmware copy failed."): the same screen, titled "can't start".
+bool fault_screen(const char* a, const char* b);
 void inject_key(uint32_t key, uint32_t pressed);   // Test 058
 #if defined(XYF_ONE_SESSION)
 void refresh_catalog();                 // return to the main menu and redraw the current default

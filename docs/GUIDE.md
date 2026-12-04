@@ -30,8 +30,8 @@ What it keeps intact:
   says why, for example "Default opxy-125: file missing" or "content not installed".
 - The first start after installing opens the menu, PLAY held or not, and sets XY Forever up there:
   it checks your OP-XY's own OS 1.2.1, adds it to the library with its content list, reads the
-  add-ons on the device and saves the OS as the base. Then it asks what power-on does (knob 1:
-  play held or always; m4 answers) and stays in the menu. Until it has asked, every start opens the
+  add-ons on the device and saves the OS as the base ("first start, step n of 5"). Then it asks what
+  power-on does (the "first start" page; knob 1: play held or always; m4 answers) and stays in the menu. Until it has asked, every start opens the
   menu and finishes the setup, also after a power cut. If the OS file is missing or not official
   1.2.1, the menu says so: reinstall official OS 1.2.1, then start again.
 
@@ -75,7 +75,8 @@ m4 refuses, and the bottom line says why, when the next boot cannot work; nothin
   Every boot that applies changes is refused, safe mode included. Turn a pack off, or delete
   one, first.
 
-While storage starts (the header says so), the rows that need it are grey and m4 refuses; Settings still opens.
+While storage starts (the header says so, and a striped bar moves), the rows that need it are grey and m4
+refuses; Settings still opens.
 With no firmware the firmware row reads "none" and the bottom line says how to add one.
 
 ### The safe boot (SHIFT + m4)
@@ -151,7 +152,9 @@ Settings' mod memory carries the orange dot while it has a change.
 ### Converging before boot
 
 Every action that boots (m4, SHIFT + m4) runs only the steps that
-differ, on a progress screen, then boots. The steps:
+differ, on a progress screen, then boots. The screen names the run and its step ("applying changes,
+step 2 of 4"), what runs now, its percent, a striped bar and 16 segments for the whole run; the
+spinner and the stripes move every frame, so a still screen means a hang. The steps:
 
 1. **Checking.** If the same mods were already built from the same packages and that
    build is still intact, it is reused and no build runs.
@@ -165,12 +168,12 @@ differ, on a progress screen, then boots. The steps:
 With all mods off it skips the build and puts the official content back. Content packs
 turned on, off or deleted on the Content page are applied first, before the build.
 
-STOP stops the running step at once (a pack import, the build) and the menu stays: "Stopped.
+STOP (or m1, "stop") stops the running step at once (a pack import, the build) and the menu stays: "Stopped.
 The next start goes on from here." What is done stays done. At the next start, held PLAY or
 not, the OP-XY finishes the changes first. An import or a build goes on from where it
-stopped, and a power cut is handled the same way. From "Adding to the library" on, the
-footer says "Almost done: STOP stops at the end": STOP there lets the changes finish, then
-the menu stays and nothing boots.
+stopped, and a power cut is handled the same way. From "adding to the library" on, the
+bottom line says "almost done: stop waits for the end": STOP there lets the changes finish, then
+the menu stays and nothing boots. The last screen before the OS reads "starting" and its name.
 
 ### After a failure or a power cut
 
@@ -200,8 +203,8 @@ at once and saves itself a moment later; never a restart.
 - **start-up, menu at power-on:** play held (default) or always.
 - **usb, usb mode:** mtp + serial (default), mtp or serial. The computer always sees both; mtp turns serial
   off (the host tool and web app say so), serial turns MTP off.
-- **usb, ask before control:** on (default): a computer's first command asks; PLAY allows it until you unplug
-  or restart, STOP refuses it. MTP never asks. Only the OP-XY's own keys change it.
+- **usb, ask before control:** on (default): a computer's first command asks; m4 (allow) allows it until you
+  unplug or restart, m1 (don't allow) refuses it. MTP never asks. Only the OP-XY's own keys change it.
 - **screen, screen saver:** 1 (default), 2, 5 or 10 minutes idle, or off.
 - **mods, mod memory:** 2 MiB or 4 MiB (experimental), built at the next boot; "not available": the
   packages have no 4 MiB layout.
