@@ -165,6 +165,7 @@ void changes_marks() {
     for (uint32_t i = 0; i != p.shown; ++i) {
         m::Package& k = p.packages[p.rows[i]];
         const bool marked = xch::find(changes_list, xch::k_mod, p.rows[i]) != 0;
+        if (marked != ((k.flags & m::flag_changes) != 0)) io.dirty = 1; // #187: the page's dots drawn again
         k.flags = uint8_t((k.flags & ~m::flag_changes) | (marked ? m::flag_changes : 0));
     }
 }

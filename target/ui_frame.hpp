@@ -20,7 +20,7 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gf
 // The prototype's colours (RGB565).
 namespace tone {
 static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, accent = 0xfcc3, outline = 0xdedb,
-                        dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7;
+                        dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7, track = 0x2945;
 }
 // A cell: a row's name in a list column, or its value in a value column.
 enum CellFlag : uint32_t {
@@ -45,6 +45,7 @@ static const uint32_t max_columns = 4;
 struct Frame {
     const char* title;            // 0: the logo (home, with its taller header)
     const char* detail;           // right-aligned in the header (0: none); detail_bad: in accent
+    uint32_t meter_used, meter_total; // a budget's meter left of the detail (total 0: none; over it: accent)
     bool detail_bad, shift;       // shift: SHIFT is held (the mark; the labels are its)
     const Column* columns;
     uint32_t column_count;

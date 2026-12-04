@@ -182,29 +182,9 @@ uint32_t position(const Page& p) {
     return 0;
 }
 
-uint32_t on_count(const Page& p) {
-    uint32_t n = 0;
-    for (uint32_t r = 0; r != p.listed; ++r) n += p.packages[p.list[r]].flags & flag_on ? 1u : 0u;
-    return n;
-}
-
 void set_filter(Page& p, uint32_t filter) {
     p.filter = filter > filter_on ? filter_all : filter;
     relist(p, true);
-}
-
-uint32_t kind_count(const Page& p, uint32_t kind) {
-    uint32_t n = 0;
-    for (uint32_t r = 0; r != p.shown; ++r) n += p.packages[p.sorted[r]].kind == kind ? 1u : 0u;
-    return n;
-}
-
-uint32_t next_filter(const Page& p, uint32_t f, bool back) {
-    for (uint32_t i = 0; i != filter_on + 1; ++i) {
-        f = back ? (f == filter_all || f > filter_on ? filter_on : f - 1) : f >= filter_on ? filter_all : f + 1;
-        if (f == filter_all || f == filter_on || kind_count(p, f - 1)) return f;
-    }
-    return filter_all;
 }
 
 bool all_on(const Page& p) {
@@ -214,8 +194,8 @@ bool all_on(const Page& p) {
 }
 
 const char* filter_name(uint32_t f) {
-    static const char* const names[filter_on + 1] = {"All",     "Synths",  "Drums",      "Samplers",
-                                                     "Effects", "Players", "Extensions", "On only"};
+    static const char* const names[filter_on + 1] = {"all",     "synths",  "drums",      "samplers",
+                                                     "effects", "players", "extensions", "on only"};
     return f <= filter_on ? names[f] : "";
 }
 
@@ -243,7 +223,8 @@ void reset(Page& p) {
     p.filter = filter_all;
     p.listed = 0;
     p.profile[0] = p.generation[0] = p.needs_os[0] = 0;
-    p.base_other = p.detail = false;
+    p.base_other = p.kind_page = p.detail = false;
+    p.fact = 0;
     p.limit = p.expanded_limit = p.base_bytes = p.service_count = 0;
     p.pool_used = 1;
     p.pool[0] = 0;              // offset 0: the empty text
@@ -284,61 +265,45 @@ void author_of(const char* source, char* out, uint32_t room) {
     out[n] = 0;
 }
 
+namespace {
+// The selected package on or off (it changed: redraw); never on where it does not run (the line says why).
+Effect set_on(Page& p, bool on) {
+    if (p.selected >= p.count) return effect_none;
+    Package& m = p.packages[p.selected];
+    if (((m.flags & flag_on) != 0) == on) return effect_none;
+    if (on && !available(p, m)) {
+        say(p, line_error, "Not made for this firmware: it runs on ", runs_on(p, m), ".");
+        return effect_redraw;
+    }
+    m.flags ^= flag_on;
+    toggled(p);
+    return effect_redraw;
+}
+// A knob turn's next row: clamped to 0 .. last.
+uint32_t clamped(uint32_t at, uint32_t last, bool forward) {
+    return forward ? (at < last ? at + 1 : last) : at ? at - 1 : 0;
+}
+}
+
 Effect key(Page& p, uint32_t k, bool pressed) {
-    const bool turn = (k & key_turn) != 0;      // a knob turn's row (key_ui turn_knobs)
-    const bool knob1 = (k & ~key_turn) == key_knob1;
-    k = as_play(k & ~key_turn);                 // a knob push is PLAY
-    if (k == key_shift) {
+    if (k == key_shift) {                       // its labels (SHIFT + m3)
+        const bool was = p.shift;
         p.shift = pressed;
-        return effect_none;
+        return was != pressed ? effect_redraw : effect_none;
     }
     if (!pressed) return effect_none;
-    if (p.detail) {                             // #292: the package's page
-        if (k == key_stop) p.detail = false;
-        else if ((k == key_minus || k == key_plus) && p.listed) {
-            const uint32_t at = position(p), last = p.listed - 1;
-            p.selected = p.list[k == key_plus ? (at == last ? 0 : at + 1) : (at == 0 ? last : at - 1)];
-        } else if (k != key_play || knob1 || p.shift || p.selected >= p.count) return effect_none;
-        else {
-            Package& m = p.packages[p.selected];
-            if (!(m.flags & flag_on) && !available(p, m)) {
-                say(p, line_error, "Not made for this firmware: it runs on ", runs_on(p, m), ".");
-                return effect_redraw;
-            }
-            m.flags ^= flag_on;
-            toggled(p);
-        }
+    if (k == key_track1) {                      // m1: back
+        if (p.shift) {                          // SHIFT + m1: unknown bases
+            p.unknown_ok = !p.unknown_ok;
+            say(p, line_info,
+                p.unknown_ok ? "Unknown mod bases allowed for the next build." : "Unknown mod bases refused.");
+        } else if (p.detail) p.detail = false;
+        else if (p.kind_page) p.kind_page = false;
+        else return effect_leave;
         return effect_redraw;
     }
-    if (k == key_stop) {
-        if (!p.shift) return effect_leave;
-        p.unknown_ok = !p.unknown_ok;           // unknown bases (SHIFT+STOP; was the status row)
-        say(p, line_info,
-            p.unknown_ok ? "Unknown mod bases allowed for the next build." : "Unknown mod bases refused.");
-        return effect_redraw;
-    }
-    if (k == key_minus || k == key_plus) {
-        if (turn && p.shift) {                  // SHIFT + turn: the filter, one step per click
-            set_filter(p, next_filter(p, p.filter, k == key_minus));
-            return effect_redraw;
-        }
-        if (!p.listed) return effect_none;
-        const uint32_t at = position(p), last = p.listed - 1;
-        const uint32_t next = p.shift && !turn ? (k == key_plus ? last : 0) :     // SHIFT + - / +: first / last
-                                  k == key_plus ? (at == last ? 0 : at + 1) :
-                                                  (at == 0 ? last : at - 1);
-        p.selected = p.list[next];
-        return effect_redraw;
-    }
-    if (k != key_play) return effect_none;
-    if (knob1 && !p.shift) {                    // #292: into the selected package's page
-        if (p.selected >= p.count || !p.listed) return effect_none;
-        p.detail = true;
-        p.line = line_none;
-        return effect_redraw;
-    }
-    if (p.shift) {                              // every listed row on, or (all on) off: pending only
-        if (!p.listed) return effect_none;
+    if (k == key_track1 + 2) {                  // SHIFT + m3: every listed row on, or (all on) off
+        if (!p.shift || p.detail || !p.listed) return effect_none;
         const bool on = !all_on(p);
         for (uint32_t r = 0; r != p.listed; ++r) {
             Package& m = p.packages[p.list[r]];
@@ -348,15 +313,45 @@ Effect key(Page& p, uint32_t k, bool pressed) {
         toggled(p);
         return effect_redraw;
     }
-    if (p.selected >= p.count) return effect_none;
-    Package& m = p.packages[p.selected];
-    if (!(m.flags & flag_on) && !available(p, m)) {
-        say(p, line_error, "Not made for this firmware: it runs on ", runs_on(p, m), ".");
+    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    if (!turn && k - key_knob1 >= knobs) return effect_none;
+    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
+    if (p.detail) {                             // a mod's page: fact . value (only on/off turns)
+        if (knob == 1 && turn) {
+            const uint32_t to = clamped(p.fact, facts - 1, forward);
+            if (to == p.fact) return effect_none;
+            p.fact = to;
+            return effect_redraw;
+        }
+        if (knob != 2 || p.fact) return effect_none;
+        return set_on(p, turn ? forward : !(p.packages[p.selected].flags & flag_on));
+    }
+    const uint32_t column = knob - 1 + (p.kind_page ? 1u : 0u);
+    if (column == 0) {                          // the kind
+        if (!turn) {
+            p.kind_page = true;
+            return effect_redraw;
+        }
+        const uint32_t to = clamped(p.filter, filter_on, forward);
+        if (to == p.filter) return effect_none;
+        set_filter(p, to);
         return effect_redraw;
     }
-    m.flags ^= flag_on;
-    toggled(p);
-    return effect_redraw;
+    if (!p.listed || p.selected >= p.count) return effect_none;
+    if (column == 1) {                          // the mod
+        if (!turn) {
+            p.detail = true;
+            p.fact = 0;
+            p.line = line_none;
+            return effect_redraw;
+        }
+        const uint32_t at = position(p), to = clamped(at, p.listed - 1, forward);
+        if (to == at) return effect_none;
+        p.selected = p.list[to];
+        return effect_redraw;
+    }
+    if (column != 2) return effect_none;        // its on/off
+    return set_on(p, turn ? forward : !(p.packages[p.selected].flags & flag_on));
 }
 
 bool generation_token(const char* t) {
@@ -759,7 +754,7 @@ void job_ended(Page& p, const char* name, uint32_t phase, uint32_t error, uint32
     else if (e == E::content && status == uint32_t(xyf_core::mod_content::Status::official))
         why = "a mod would replace official content.";
     else if ((e == E::patch || e == E::base) && status == uint32_t(xyf_core::mod_patch::Status::unverified)) {
-        say(p, line_error, "Unknown mod base: SHIFT+STOP on the Mods page allows it.");
+        say(p, line_error, "Unknown mod base: SHIFT + m1 on the Mods page allows it.");
         return;
     } else if (e == E::patch && status == uint32_t(xyf_core::mod_patch::Status::stock))
         why = "the base firmware is not the stock image the mods need.";
@@ -850,11 +845,6 @@ uint32_t progress(Progress& p, uint32_t ms) {
     const uint32_t value = from + ui::scale(to - from, t, t + typical);
     if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
     return p.bar;
-}
-
-const char* kind_name(uint32_t kind) {
-    static const char* const names[7] = {"synth", "drum", "sample", "effect", "player", "extension", ""};
-    return kind < 7 ? names[kind] : "";
 }
 
 const char* phase_text(uint32_t phase) {

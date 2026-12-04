@@ -37,12 +37,12 @@ What it keeps intact:
 
 ## Keys and knobs
 
-Home and Settings work like the OP-XY's own screens (#187); the other pages follow in turn.
+Home, Mods and Settings work like the OP-XY's own screens (#187); the other pages follow in turn.
 
 | Control | Home | The other pages |
 |---|---|---|
 | Knob 1 turn | Moves through the rows. | Any knob: − / + (clockwise moves down). |
-| Knob 1 push | Opens the row. | As PLAY; on Mods and Content it opens the item's page. |
+| Knob 1 push | Opens the row. | As PLAY; on Content it opens the pack's page. |
 | Other knob pushes | Nothing. | As PLAY. |
 | m1 (first button under the screen) | Nothing. | Back. |
 | m4 (last button) | Boots. | Content: SHIFT + m4 deletes a pack. |
@@ -50,8 +50,9 @@ Home and Settings work like the OP-XY's own screens (#187); the other pages foll
 | − / + | Nothing. | Move; hold to repeat. |
 | PLAY, STOP | Nothing. | Select, back. SHIFT + PLAY: a row's second action. |
 
-On Settings, knob n turns column n: on a list it moves, its push goes in; on a value it changes it (a push:
-the next). Home and Settings label m1–m4 (with SHIFT held, its actions); other pages list keys on the bottom line.
+On Mods and Settings, knob n turns column n: on a list it moves, its push goes in; on a value it changes it (a
+push: the next). m1 goes back. These pages label m1–m4 (with SHIFT held, its actions); others list keys on the
+bottom line.
 
 ## The home menu
 
@@ -95,44 +96,24 @@ Both show the progress screen (below) and never open the Mods page.
 
 ### Mods
 
-This page lists the open-xy mod packages on the device. It needs packages sent from a
-computer first (see `mods push` below, and [MODS-DEV.md](MODS-DEV.md): `xyf dev`). It shows
-"Reading mod packages..." while it reads them, and "No mod packages on this OP-XY."
-if there are none.
+The open-xy mod packages on the device, sent from a computer first (`mods push` below, and
+[MODS-DEV.md](MODS-DEV.md): `xyf dev`). Three columns: kind, mod, on/off.
 
-The title bar shows the filter and how many of the mods it shows are on, for example
-"Mods - Synths 3/57", then the package set's profile and version. Under it:
+- **Kind (knob 1):** all, synths, drums, samplers, effects, players, extensions, on only. Its push
+  opens that kind's own page (mod, on/off).
+- **Mod (knob 2):** sorted by name within each kind. A mod not made for this firmware is grey and
+  cannot be turned on. Its push opens the mod's page: on/off, RAM, runs on, version, by.
+- **On/off (knob 3):** clockwise on, anticlockwise off; a push switches it.
+- **SHIFT + m3:** every mod listed on, or off if they all are.
+- **SHIFT + m1:** allows a base firmware XY Forever does not recognise for the next build; again:
+  refused.
 
-- **The memory meter:** a bar along the title bar's edge, and the line under it:
-  "Memory N of M KiB, K free" ("S shared" instead: shared services, counted once). M is 2032, or 4080 with
-  Mod memory at 4 MiB. Over it the bar and text turn red ("K over"). An estimate from package sizes.
-- **Status (same line, on the right):** for example "3 mods on: saved", or "All off:
-  saving..." just after a change. When the choice cannot be built it shows why, in red: "Too large: turn something off", "Turn on at least one
-  machine first.", "At most 64 machines in one build.", "At most 8 extensions in one
-  build.". A message (reading, a result, an error) takes the whole line until you next
-  turn a mod on or off.
-- **Package rows:** a box, the name, the kind and the size. PLAY (or a knob push)
-  turns it on or off. Rows are sorted by kind (synths, drums, samplers, effects,
-  players, extensions), then by name. A thin line separates the kinds. Nine rows show.
+The header shows the RAM the mods on need against Mod memory ("1 644 / 2 032 KiB", an estimate), in
+orange when over it; in safe mode it says "safe mode". The bottom line says why the choice cannot be
+built ("Too big for the mods memory: turn some mods off.", "Turn on at least one machine first.").
 
-Keys (the bottom line names the SHIFT ones):
-
-- **- / +** or **turning a knob:** move. SHIFT + - / +: the first / last row.
-- **SHIFT + turn any knob:** the filter, one step per click: All, Synths, Drums,
-  Samplers, Effects, Players, Extensions, On only (clockwise: next; it wraps). Kinds
-  with no packages are skipped.
-- **SHIFT + PLAY** or **SHIFT + a knob push:** turns every mod the filter shows on, or
-  off if they are all on already.
-- **SHIFT + STOP:** allows a base firmware XY Forever does not recognise, for the next
-  build ("Unknown mod bases allowed for the next build."); again: refused.
-
-Turning a mod on or off is saved at once (a moment after your last change, in one
-write). It is built when you next boot (m4 on home). A dot after a mod's name
-means the next boot turns it on or off (it is on the Changes page). STOP goes back.
-
-A mod's page (knob 1's push): on/off, RAM, the firmware it runs on, version and author. PLAY
-turns it on or off, - / + shows the next one. A mod not made for the running firmware is grey and
-cannot be turned on.
+A change is saved at once and built when you next boot (m4 on home). An orange dot after a mod, and
+its kind, means the next boot turns it on or off (it is on the Changes page).
 
 ### Content
 

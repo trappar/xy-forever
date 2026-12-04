@@ -132,6 +132,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     f.title = 0;
     f.detail = s.no_firmware ? "no firmware to boot" : storage_detail(s.storage);
     f.detail_bad = s.no_firmware || s.storage == storage_unavailable;
+    f.meter_used = f.meter_total = 0;
     f.shift = s.shift_held;
     f.columns = columns;
     f.column_count = 2;
@@ -226,6 +227,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     }
     f.detail = 0;
     f.detail_bad = false;
+    f.meter_used = f.meter_total = 0;
     f.shift = s.shift_held;
     f.columns = columns;
     f.column_count = c;

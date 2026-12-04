@@ -423,8 +423,19 @@ void bind_mods(nb::module_ m) {
         run.job_total = total;
     });
     m.def("mods_text", [] { return bytes_or_none(page.text); });
-    // #292: the package's own page (open: the knob 1 push), the base verdict and a package's facts.
+    // #292: the package's own page (#187: knob 2's push on Mods), the base verdict and a package's facts; #187: a
+    // kind's page (knob 1's push), the selected fact on a mod's page, safe mode (xyf_mods_io menu_state sets it).
     m.def("mods_detail", [] { return page.detail; });
+    m.def("mods_kind_page", [] { return page.kind_page; });
+    m.def("mods_fact", [] { return unsigned(page.fact); });
+    m.def("mods_safe", [](unsigned safe) { page.safe = safe != 0; });
+    // #293: the changes list's mark on a package (its id), as xyf_mods_io changes_marks sets it
+    m.def("mods_set_changes", [](CStr id, unsigned on) {
+        for (unsigned i = 0; i != page.count; ++i)
+            if (!std::strcmp(mods::text_at(page, page.packages[i].id), id))
+                page.packages[i].flags =
+                    uint8_t((page.packages[i].flags & ~mods::flag_changes) | (on ? mods::flag_changes : 0));
+    });
     m.def("mods_base_other", [](CStr sha256) {
         mods::set_base_other(page, sha256);
         return page.base_other;

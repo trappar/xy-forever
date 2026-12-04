@@ -1,7 +1,7 @@
 """The Mods page on the host: the device's page model and view (target/xyf_mods.cpp,
-xyf_mods_view.cpp) fed with real package texts: the list, toggles and keys, the memory estimate against
-an independent Python sum, mods.apply's request bytes, the result lines, and previews (empty, a few on,
-over the limit, building, done, failed) drawn inside the visible rows. Synthetic packages always; the
+xyf_mods_view.cpp) fed with real package texts: the list, toggles and keys (#187: kind . mod . on/off, knob n turns
+column n), the memory estimate against an independent Python sum, mods.apply's request bytes, the result lines, and
+previews (empty, a few on, over the limit, a kind's page, a mod's page, building, done, failed). Synthetic packages always; the
 published 0.0.6 set when present, whose previews are kept in
 <private>/xy-forever/previews/mods-page/. No device, no simulator."""
 
@@ -21,13 +21,14 @@ from xy_forever import modkit as M
 from xy_forever import modsend as MS
 from xy_forever import package_records, paths
 
-PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1 = 51, 52, 53, 54, 55, 10
-M4 = 9  # #187: m4 boots from home
+PLAY, STOP, MINUS, PLUS, SHIFT = 51, 52, 53, 54, 55
+M1, M3, M4 = 6, 8, 9  # #187: back; SHIFT + m3 all on / off; m4 boots from home
+CLICK1, CLICK2, CLICK3 = 10, 11, 12  # #187: knob n's push
 NONE, REDRAW, LEAVE = range(3)
 LINE_NONE, LINE_INFO, LINE_ERROR, LINE_DONE = range(4)
 REQUEST_NONE, REQUEST_BUILD, REQUEST_UNVERIFIED, REQUEST_CANCEL = range(4)
 TURN = 0x100  # menu::key_turn (a knob turn's row)
-RED, ACCENT = 0xF9E7, 0xFD20
+ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (ui_frame tone)
 REAL_PREVIEWS = paths.PREVIEWS / 'mods-page'
 KEEP = paths.XYF.is_dir()  # previews kept only in a private area
 
@@ -85,20 +86,35 @@ def press(lib, key):
     return effect
 
 
+def turn(knob, forward=True):
+    """menu::turn_key: knob turned one row (clockwise: forward)."""
+    return (PLUS if forward else MINUS) | TURN | (knob - 1) << 10
+
+
+def goto(lib, position, knob=2):
+    """The mod column's knob (2 on Mods, 1 on a kind's page) to the listed row at position."""
+    for _ in range(lib.mods_listed()):
+        at = lib.mods_position()
+        if at == position:
+            return
+        assert press(lib, turn(knob, position > at)) == REDRAW
+    raise AssertionError('position %d never reached' % position)
+
+
 def select(lib, folder):
     """Moves the selection to the package in folder (ext-<id> for an extension)."""
     want = folder[4:] if folder.startswith('ext-') else folder
-    for _ in range(lib.mods_listed()):
-        if lib.mods_list_id(lib.mods_position()).decode() == want:
-            return
-        press(lib, PLUS)
-    raise AssertionError('%s not listed' % folder)
+    ids = [lib.mods_list_id(r).decode() for r in range(lib.mods_listed())]
+    if want not in ids:
+        raise AssertionError('%s not listed' % folder)
+    goto(lib, ids.index(want))
 
 
 def toggle(lib, folders):
+    """Each one's on/off stepped: its row, then knob 3's push."""
     for f in folders:
         select(lib, f)
-        assert press(lib, PLAY) == REDRAW
+        assert press(lib, CLICK3) == REDRAW
 
 
 def shifted(lib, key):
@@ -140,6 +156,15 @@ class Base:
     def text(self):
         return self.lib.mods_text().decode()
 
+    def meter(self):
+        """The header's RAM meter (ui_frame: 44 x 3 px at y 14): 'over' (all accent), 'used' (a filled part), or ''."""
+        row = [self.pixel(x, 14) for x in range(200, P.WIDTH)]
+        runs = [len(list(g)) for c, g in itertools.groupby(row) if c in (TONE_ACCENT, TONE_FG)]
+        filled = [c for c, g in itertools.groupby(row) if c in (TONE_ACCENT, TONE_FG) and len(list(g)) >= 3]
+        if TONE_ACCENT in filled and max(runs) >= 44:
+            return 'over'
+        return 'used' if TONE_FG in filled else ''
+
     def previews(self, folder, few, over_base):
         """The six states drawn (and kept in folder): empty, reading, a few on, over the limit, building,
         cancelling, done, failed."""
@@ -154,15 +179,24 @@ class Base:
         load(lib, self.gen)
         toggle(lib, few)
         self.draw(folder / 'mods-3-list.png')
-        if lib.mods_used() * 448 // lib.mods_limit():
-            self.assertEqual(self.pixel(16, 25), ACCENT)  # the meter's used part
-        shifted(lib, PLUS)  # SHIFT + +: the last row
+        self.assertEqual(self.meter(), 'used' if lib.mods_used() * 44 // lib.mods_limit() else '')
+        goto(lib, lib.mods_listed() - 1)
         self.draw(folder / 'mods-4-last-row.png')
+        self.assertEqual(press(lib, CLICK1), REDRAW)  # the first kind's own page
+        self.draw(folder / 'mods-4b-kind-page.png')
+        self.assertEqual(press(lib, M1), REDRAW)
+        self.assertEqual(press(lib, CLICK2), REDRAW)  # the selected mod's own page
+        self.draw(folder / 'mods-4c-mod-page.png')
+        self.assertEqual(press(lib, M1), REDRAW)
+        lib.mods_safe(1)
+        self.draw(folder / 'mods-4d-safe-mode.png')  # "safe mode" in place of the budget
+        self.assertEqual(self.meter(), '')
+        lib.mods_safe(0)
         if over_base:
             load(lib, self.gen, over_base)
             toggle(lib, few)
             self.draw(folder / 'mods-5-over-limit.png')
-            self.assertEqual(self.pixel(460, 25), RED)  # the whole bar, red
+            self.assertEqual(self.meter(), 'over')  # the whole meter, in accent
             self.assertIn('Too big', lib.mods_refusal().decode())
         lib.mods_job(3, 2, 40, 120, b'Mods: %d' % len(few), 0, 0)
         lib.mods_progress(300)
@@ -541,14 +575,14 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(lib.mods_changed(), 1)
         toggle(lib, ['gamma'])
         self.assertEqual(lib.mods_changed(), 0)
-        self.assertEqual(shifted(lib, STOP), REDRAW)  # SHIFT+STOP: unknown bases
+        self.assertEqual(shifted(lib, M1), REDRAW)  # SHIFT + m1: unknown bases
         self.assertEqual(
             (lib.mods_request(), lib.mods_line(), self.text()),
             (REQUEST_NONE, LINE_INFO, 'Unknown mod bases allowed for the next build.'),
         )
-        self.assertEqual(shifted(lib, STOP), REDRAW)
+        self.assertEqual(shifted(lib, M1), REDRAW)
         self.assertEqual(self.text(), 'Unknown mod bases refused.')
-        self.assertEqual(shifted(lib, STOP), REDRAW)
+        self.assertEqual(shifted(lib, M1), REDRAW)
         payload = lib.mods_payload(b'modbase', 1, 1024)
         want = MS.apply_request(
             'modbase',
@@ -563,27 +597,34 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(lib.mods_payload(b'modbase', 0, 20), b'')  # does not fit: nothing
 
     def test_keys(self):
+        """#187: knob 1 the kind (clamped), knob 2 the mod (clamped), knob 3 its on/off (clockwise on, a push steps
+        it); knob 1's push a kind's page (mod . on/off: knob 1 the mod), knob 2's push the mod's page; m1 back a page,
+        and from Mods itself, out. -, +, PLAY and STOP do nothing."""
         lib = self.lib
         load(lib, self.gen)
-        self.assertEqual(press(lib, STOP), LEAVE)
-        self.assertEqual(press(lib, 6), NONE)  # other keys: nothing
-        self.assertEqual(lib.mods_position(), 0)  # the first package
-        self.assertEqual(press(lib, MINUS), REDRAW)  # wraps to the last row
-        self.assertEqual(lib.mods_position(), lib.mods_shown() - 1)
-        self.assertEqual(press(lib, PLUS), REDRAW)  # and back to the first
-        self.assertEqual(lib.mods_position(), 0)
-        press(lib, PLUS)
-        press(lib, PLUS)
-        self.assertEqual(shifted(lib, PLUS), REDRAW)  # SHIFT + +: the last row
-        self.assertEqual(lib.mods_position(), lib.mods_shown() - 1)
-        self.assertEqual(shifted(lib, MINUS), REDRAW)  # SHIFT + -: the first
-        self.assertEqual(lib.mods_position(), 0)
-        self.assertEqual(press(lib, PLUS | TURN), REDRAW)  # a turn moves as - / +
-        self.assertEqual((lib.mods_position(), lib.mods_filter()), (1, 0))
-        self.assertEqual(press(lib, MINUS | TURN), REDRAW)
-        self.assertEqual(lib.mods_position(), 0)
-        self.assertEqual(press(lib, MINUS), REDRAW)  # wraps to the last row
-        self.assertEqual(lib.mods_position(), lib.mods_shown() - 1)
+        for key in (PLAY, STOP, MINUS, PLUS, M4, CLICK1 + 3, turn(4)):
+            self.assertEqual(press(lib, key), NONE, key)
+        self.assertEqual(press(lib, M1), LEAVE)
+        self.assertEqual((lib.mods_position(), lib.mods_filter()), (0, 0))  # the first package, all
+        self.assertEqual(press(lib, turn(2, False)), NONE)  # it stops at the ends
+        self.assertEqual(press(lib, turn(2)), REDRAW)
+        self.assertEqual(lib.mods_position(), 1)
+        goto(lib, lib.mods_shown() - 1)
+        self.assertEqual(press(lib, turn(2)), NONE)
+        self.assertEqual(press(lib, turn(3)), REDRAW)  # clockwise: on
+        self.assertEqual((press(lib, turn(3)), lib.mods_list_on(lib.mods_position())), (NONE, 1))
+        self.assertEqual((press(lib, CLICK3), lib.mods_list_on(lib.mods_position())), (REDRAW, 0))  # a push steps it
+        self.assertEqual(press(lib, turn(3, False)), NONE)  # off already
+        self.assertEqual(press(lib, turn(1, False)), NONE)
+        self.assertEqual((press(lib, turn(1)), lib.mods_filter()), (REDRAW, 1))  # synths
+        self.assertEqual(press(lib, CLICK1), REDRAW)  # its own page: mod . on/off
+        self.assertTrue(lib.mods_kind_page())
+        self.assertEqual((press(lib, turn(1)), lib.mods_position()), (REDRAW, 1))  # knob 1: the mod
+        self.assertEqual((press(lib, turn(2)), lib.mods_list_on(1)), (REDRAW, 1))  # knob 2: its on/off
+        self.assertEqual((press(lib, CLICK1), lib.mods_detail(), lib.mods_fact()), (REDRAW, True, 0))  # the mod's page
+        for key, want in ((M1, (False, True)), (M1, (False, False))):  # back a page at a time
+            self.assertEqual((press(lib, key), (lib.mods_detail(), lib.mods_kind_page())), (REDRAW, want))
+        self.assertEqual(press(lib, M1), LEAVE)
         lib.mods_job(1, 2, 1, 5, b'Mods: 1', 0, 0)  # building: only STOP acts
         for key in (PLAY, PLUS, MINUS, SHIFT, 6):
             self.assertEqual(press(lib, key), NONE)
@@ -602,24 +643,31 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(press(lib, STOP), NONE)  # said once
         lib.mods_ended(8, 0, 0, 0)
         self.assertEqual(lib.mods_line(), LINE_DONE)
-        self.assertEqual(press(lib, STOP), LEAVE)  # the list again: STOP leaves
+        self.assertEqual(press(lib, M1), LEAVE)  # the list again: m1 leaves
 
     def test_a_packages_own_page_and_an_unavailable_one(self):
-        """#292: knob 1's push opens the selected package's page: on/off, RAM, runs on (its profile), version and by
-        (source='s owner), from its manifest.json as from info.txt; PLAY steps its on/off, - / + the next package,
-        STOP back to the list. A package made for another profile, or every package when the current base is not
-        the one the set was built on (needs_os), is unavailable: never turned on, one by one or all together."""
+        """#292: knob 2's push (#187) opens the selected package's page: on/off, RAM, runs on (its profile), version
+        and by (source='s owner), from its manifest.json as from info.txt; knob 1 the fact, knob 2 on/off (only while
+        on/off is the selected fact), m1 back to the list. A package made for another profile, or every package when
+        the current base is not the one the set was built on (needs_os), is unavailable: never turned on, one by one
+        or all together."""
         lib = self.lib
         load(lib, self.gen)
         select(lib, 'alpha')
-        self.assertEqual((press(lib, KNOB1), lib.mods_detail()), (REDRAW, True))
+        self.assertEqual((press(lib, CLICK2), lib.mods_detail(), lib.mods_fact()), (REDRAW, True, 0))
         self.draw(REAL_PREVIEWS / 'mod-page.png' if KEEP else None)
         alpha = info(self.gen / 'alpha')
         self.assertEqual(lib.mods_facts(), (alpha['version'].encode(), b'example', b'opxy-test', True))
-        self.assertEqual((press(lib, PLAY), lib.mods_list_on(lib.mods_position())), (REDRAW, 1))
-        self.assertEqual(press(lib, PLUS), REDRAW)  # the next package, still on its page
+        self.assertEqual((press(lib, CLICK2), lib.mods_list_on(lib.mods_position())), (REDRAW, 1))
+        self.assertEqual((press(lib, turn(2, False)), lib.mods_list_on(lib.mods_position())), (REDRAW, 0))
+        self.assertEqual((press(lib, turn(1)), lib.mods_fact()), (REDRAW, 1))  # ram: read-only
+        self.assertEqual(press(lib, CLICK2), NONE)
+        for _ in range(5):
+            press(lib, turn(1))
+        self.assertEqual((lib.mods_fact(), press(lib, turn(1, False))), (4, REDRAW))  # by is the last
+        self.assertEqual(press(lib, CLICK1), NONE)  # a fact has nothing inside
         self.assertTrue(lib.mods_detail())
-        self.assertEqual((press(lib, STOP), lib.mods_detail()), (REDRAW, False))
+        self.assertEqual((press(lib, M1), lib.mods_detail()), (REDRAW, False))
         self.assertEqual(lib.mods_author(b'https://github.com/mmockett/OP-XY-Nonagon@aca5518'), b'mmockett')
         self.assertEqual(lib.mods_author(b'local@abc'), b'local')
         # made for another profile: unavailable
@@ -631,15 +679,17 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertTrue(lib.mods_package(lib.mods_add(b'beta'), metadata_view(self.gen / 'beta')))
         lib.mods_ready(b'opxy-test', self.gen.name.encode())
         select(lib, 'alpha')
-        self.assertEqual(press(lib, PLAY), REDRAW)
+        self.assertEqual(press(lib, CLICK3), REDRAW)
         self.assertEqual(lib.mods_list_on(lib.mods_position()), 0)
         self.assertEqual(lib.mods_text(), b'Not made for this firmware: it runs on opxy-9.9.9.')
-        self.assertEqual(shifted(lib, PLAY), REDRAW)  # all on: but not this one
+        self.draw(REAL_PREVIEWS / 'mods-unavailable.png' if KEEP else None)
+        self.assertEqual(shifted(lib, M3), REDRAW)  # all on: but not this one
         self.assertEqual(lib.mods_list_on(lib.mods_position()), 0)
-        press(lib, KNOB1)
+        press(lib, CLICK2)
         self.assertEqual(lib.mods_facts()[2:], (b'opxy-9.9.9', False))
+        self.assertEqual((press(lib, CLICK2), lib.mods_list_on(lib.mods_position())), (REDRAW, 0))  # said, not on
         self.draw(REAL_PREVIEWS / 'mod-page-unavailable.png' if KEEP else None)
-        press(lib, STOP)
+        press(lib, M1)
         # the current base is another firmware than the set's (needs_os): nothing is available
         needs = lib.mods_needs_os()
         self.assertEqual(len(needs), 64)
@@ -647,24 +697,27 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertFalse(lib.mods_base_other(b''))  # unknown: no verdict
         self.assertTrue(lib.mods_base_other(b'0' * 64))
         select(lib, 'beta')
-        self.assertEqual((press(lib, PLAY), lib.mods_list_on(lib.mods_position())), (REDRAW, 0))
+        self.assertEqual((press(lib, CLICK3), lib.mods_list_on(lib.mods_position())), (REDRAW, 0))
 
-    def test_device_pass_reads_the_selected_row(self):
-        """scripts/device_pass.py's Mods page geometry (config/pending checks the bar by screenshot) is the
-        one drawn: every position of the list, the bar on mods_screen_row's visible row alone."""
-        import test_device_pass
-
-        dp = test_device_pass.dp
+    def test_dots_and_labels(self):
+        """#293's marks (flag_changes, from the changes list): a dot after the mod's name and after its kind's (and
+        all's, and on only's); SHIFT shows m3's "all on" or "all off"."""
         lib = self.lib
         load(lib, self.gen)
-        total = lib.mods_listed()
-        for position in range(total):
-            goto(lib, position)
-            self.draw()
-            rows, want = P.pixels(self.fb), dp.mods_screen_row(position, total)
-            self.assertEqual(
-                [r for r in range(dp.MODS_VISIBLE_ROWS) if dp.mods_row_selected(rows, r)], [want], position
-            )
+        self.draw()
+        plain = list(self.fb)
+        lib.mods_set_changes(b'gamma', 1)
+        self.draw(REAL_PREVIEWS / 'mods-dots.png' if KEEP else None)
+        dots = [x for x in range(300) for y in range(28, 190) if self.pixel(x, y) == TONE_ACCENT]
+        self.assertTrue(dots)
+        self.assertLess(min(dots), 120)  # one in the kind column
+        lib.mods_set_changes(b'gamma', 0)
+        self.draw()
+        self.assertEqual(list(self.fb), plain)
+        lib.mods_key(SHIFT, 1)
+        self.draw(REAL_PREVIEWS / 'mods-shift.png' if KEEP else None)
+        lib.mods_key(SHIFT, 0)
+        self.assertNotEqual(list(self.fb), plain)  # the shift mark, m3's label
 
     def test_result_lines(self):
         lib = self.lib
@@ -686,8 +739,8 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertNotIn('tmp/', self.text())
         ended = [
             ((9, 15, 4), 'Build failed: the content catalog is not the official one.'),
-            ((9, 14, 18), 'Unknown mod base: SHIFT+STOP on the Mods page allows it.'),
-            ((9, 12, 18), 'Unknown mod base: SHIFT+STOP on the Mods page allows it.'),
+            ((9, 14, 18), 'Unknown mod base: SHIFT + m1 on the Mods page allows it.'),
+            ((9, 12, 18), 'Unknown mod base: SHIFT + m1 on the Mods page allows it.'),
             ((9, 17, 2), 'Build failed: writing to storage failed.'),  # a commit rename
             ((9, 13, 45), 'Build failed: the mods do not fit in the mods memory.'),
             ((9, 21, 0), 'Build failed: the storage side stopped answering.'),
@@ -727,30 +780,22 @@ def display_order(gen):
     return [(r[3], r[0]) for r in sorted(rows)]
 
 
-def goto(lib, position):
-    for _ in range(lib.mods_listed()):
-        if lib.mods_position() == position:
-            return
-        press(lib, MINUS)
-    raise AssertionError('position %d never reached' % position)
-
-
 def listed(lib):
     return [folder_of(lib.mods_list_id(r).decode(), lib.mods_list_kind(r)) for r in range(lib.mods_listed())]
 
 
 def to_filter(lib, want):
-    """Steps the filter (SHIFT + a knob turn clockwise) to want."""
+    """Knob 1 (the kind column) to want."""
     for _ in range(FILTER_ON + 1):
         if lib.mods_filter() == want:
             return
-        assert shifted(lib, PLUS | TURN) == REDRAW
+        assert press(lib, turn(1, want > lib.mods_filter())) == REDRAW
     raise AssertionError('filter %d never reached' % want)
 
 
 @pytest.mark.gate
 class PageOrder(Base, unittest.TestCase):
-    """The order (kind, then name), the filter row (All, each kind present, On only), all shown on / off,
+    """The order (kind, then name), the kind column (all, each kind, on only), all shown on / off,
     and the meter counting every mod whatever the filter shows. The published set when present (previews kept
     under <private>/xy-forever/previews/mods-config/modspage-*.png), else the synthetic one."""
 
@@ -802,48 +847,37 @@ class PageOrder(Base, unittest.TestCase):
         self.assertEqual(listed(lib), [f for f, _ in self.order])
 
     def test_filter_cycle_and_counts(self):
+        """#187: knob 1 turns the kind column (all, each kind, on only; an empty kind listed too), stopping at the
+        ends; the selection stays on its mod while the kind lists it, else the first row."""
         lib = self.lib
         load(lib, self.gen)
         toggle(lib, [self.order[0][0], self.order[-1][0]])
         goto(lib, 0)
         seen = [(lib.mods_filter(), lib.mods_listed())]
-        for _ in range(FILTER_ON + 1):  # SHIFT + turn clockwise: the next
-            self.assertEqual(shifted(lib, PLUS | TURN), REDRAW)
-            self.assertLess(lib.mods_position(), lib.mods_listed())
+        for _ in range(FILTER_ON):  # clockwise: the next
+            self.assertEqual(press(lib, turn(1)), REDRAW)
+            self.assertLessEqual(lib.mods_position(), max(lib.mods_listed() - 1, 0))
             seen.append((lib.mods_filter(), lib.mods_listed()))
-            if lib.mods_filter() == 0:
-                break
-        want = (
-            [(0, len(self.order))]
-            + [(k + 1, n) for k, n in enumerate(self.counts) if n]
-            + [(FILTER_ON, 2), (0, len(self.order))]
-        )
+        self.assertEqual(press(lib, turn(1)), NONE)  # on only is the last
+        want = [(0, len(self.order))] + [(k + 1, n) for k, n in enumerate(self.counts)] + [(FILTER_ON, 2)]
         self.assertEqual(seen, want)
         back = [(lib.mods_filter(), lib.mods_listed())]
-        for _ in range(FILTER_ON + 1):  # anticlockwise: the one before, wrapping
-            self.assertEqual(shifted(lib, MINUS | TURN), REDRAW)
+        for _ in range(FILTER_ON):  # anticlockwise: the one before
+            self.assertEqual(press(lib, turn(1, False)), REDRAW)
             back.append((lib.mods_filter(), lib.mods_listed()))
-            if lib.mods_filter() == 0:
-                break
+        self.assertEqual(press(lib, turn(1, False)), NONE)
         self.assertEqual(back, want[::-1])
-        self.assertEqual(press(lib, PLUS | TURN), REDRAW)  # a turn without SHIFT moves
-        self.assertEqual((lib.mods_filter(), lib.mods_position()), (0, 1))
-        self.assertEqual(press(lib, PLUS), REDRAW)  # (- / + with SHIFT: first / last, not filters)
-        self.assertEqual(shifted(lib, PLUS), REDRAW)
-        self.assertEqual((lib.mods_filter(), lib.mods_position()), (0, len(self.order) - 1))
         goto(lib, 1)
         self.assertEqual(self.order[1][1], self.order[0][1])  # (two of the first kind)
         sel = lib.mods_list_id(1)
-        self.assertEqual(shifted(lib, PLUS | TURN), REDRAW)  # that kind: the selection stays (listed)
-        self.assertEqual((lib.mods_filter(), lib.mods_list_id(lib.mods_position())), (self.order[0][1] + 1, sel))
-        self.assertEqual(shifted(lib, PLUS | TURN), REDRAW)  # the next kind: not listed, the first row
-        self.assertNotEqual(lib.mods_filter(), self.order[0][1] + 1)
+        to_filter(lib, self.order[0][1] + 1)  # that kind: the selection stays (listed)
+        self.assertEqual(lib.mods_list_id(lib.mods_position()), sel)
+        to_filter(lib, self.order[-1][1] + 1)  # another kind: not listed, the first row
         self.assertEqual(lib.mods_position(), 0)
-        for k, n in enumerate(self.counts):
-            if n:
-                to_filter(lib, k + 1)
-                self.assertEqual(listed(lib), [f for f, kind in self.order if kind == k])
-        press(lib, STOP)  # (leaves; the page keeps its state)
+        for k in range(len(self.counts)):
+            to_filter(lib, k + 1)
+            self.assertEqual(listed(lib), [f for f, kind in self.order if kind == k])
+            self.draw()  # (an empty kind: "no mods of this kind")
 
     def test_all_shown_on_off_touches_only_shown_rows(self):
         lib = self.lib
@@ -854,15 +888,15 @@ class PageOrder(Base, unittest.TestCase):
         to_filter(lib, kind + 1)
         shown = [f for f, k in self.order if k == kind]
         self.assertEqual(lib.mods_all_on(), 0)
-        self.assertEqual(shifted(lib, PLAY), REDRAW)  # SHIFT + PLAY: all shown
+        self.assertEqual(shifted(lib, M3), REDRAW)  # SHIFT + m3: all shown
         self.assertEqual([lib.mods_list_on(r) for r in range(lib.mods_listed())], [1] * len(shown))
         self.assertEqual(lib.mods_used(), estimate(self.gen, shown + [outside]))  # the meter counts everything
         self.assertEqual((lib.mods_changed(), lib.mods_all_on()), (1, 1))
         self.keep('type-all-on') if self.real else None
-        self.assertEqual(shifted(lib, 11), REDRAW)  # all on: SHIFT + knob 2 push: all shown off
+        self.assertEqual(shifted(lib, M3), REDRAW)  # all on: SHIFT + m3 again: all shown off
         self.assertEqual(lib.mods_used(), estimate(self.gen, [outside]))
         to_filter(lib, 0)
-        shifted(lib, PLAY)  # All: every row on (over the limit)
+        shifted(lib, M3)  # All: every row on (over the limit)
         everything = [f for f, _ in self.order]
         self.assertEqual(lib.mods_used(), estimate(self.gen, everything))
         if self.real:
@@ -878,8 +912,8 @@ class PageOrder(Base, unittest.TestCase):
                 else b'Too big for the mods memory: turn some mods off.',
             )  # refused: not saved
             self.keep('over-limit')
-            self.assertEqual(self.pixel(460, 25), RED)  # the meter: over
-        shifted(lib, 13)
+            self.assertEqual(self.meter(), 'over')
+        shifted(lib, M3)
         self.assertEqual((lib.mods_used(), lib.mods_changed()), (estimate(self.gen, []), 0))
 
     def test_on_only_keeps_rows_until_the_filter_changes(self):
@@ -892,7 +926,7 @@ class PageOrder(Base, unittest.TestCase):
         toggle(lib, [on[1]])  # off while shown: stays listed
         self.assertEqual(listed(lib), [f for f, _ in self.order if f in on])
         self.assertEqual(lib.mods_used(), estimate(self.gen, [on[0], on[2]]))
-        self.assertEqual(lib.mods_all_on(), 0)  # SHIFT + PLAY would turn them on
+        self.assertEqual(lib.mods_all_on(), 0)  # SHIFT + m3 would turn them on
         to_filter(lib, 0)
         to_filter(lib, FILTER_ON)  # chosen again: what is on now
         self.assertEqual(listed(lib), [f for f, _ in self.order if f in (on[0], on[2])])
@@ -900,10 +934,10 @@ class PageOrder(Base, unittest.TestCase):
         to_filter(lib, 0)
         to_filter(lib, FILTER_ON)
         self.assertEqual(lib.mods_listed(), 0)
-        self.draw()  # "Nothing on."
+        self.draw()  # "no mods are on"
 
     def test_previews(self):
-        """All (top, and the first kind boundary), a kind, On only; (all shown on in a kind and over the limit
+        """All (top, and the first kind boundary), a kind, on only; (all shown on in a kind and over the limit
         after all on: test_all_shown_on_off_touches_only_shown_rows)."""
         lib = self.lib
         load(lib, self.gen)
@@ -931,9 +965,6 @@ class PublishedPage(Base, unittest.TestCase):
     (test_modkit) and the 2032 KiB limit; previews kept for review."""
 
     gen = PACKAGES
-    test_device_pass_reads_the_selected_row = (
-        SyntheticPage.test_device_pass_reads_the_selected_row
-    )  # 81 rows: scrolling
 
     def test_real_set_meter(self):
         lib = self.lib
@@ -1087,10 +1118,10 @@ class PublishedPage(Base, unittest.TestCase):
         )
         self.assertGreater(lib.mods_used(), lib.mods_limit())
         self.draw(REAL_PREVIEWS / 'mods-5-over-limit.png')
-        self.assertEqual(self.pixel(460, 25), RED)
+        self.assertEqual(self.meter(), 'over')
         load(lib, self.gen)
         toggle(lib, many)
-        self.draw(REAL_PREVIEWS / '176-mods-list.png')  # 9 rows under the compact bar
+        self.draw(REAL_PREVIEWS / '176-mods-list.png')  # 8 rows under the title
         print('\nreal-set previews: %s' % REAL_PREVIEWS, file=sys.stderr)
 
 

@@ -7,15 +7,15 @@ import time
 from pathlib import Path
 
 import test_sim_mod_job as J
-from test_ui_mods import FILTER_ON
 
 from xy_forever import bounds, package_records, sim
 from xy_forever import modsend as MS
 from xy_forever import usb_proto as P
 
-PLAY, STOP, MINUS, PLUS, SHIFT = 51, 52, 53, 54, 55
-M1, M4, CLICK1 = 6, 9, 10  # #187: back, boot (SHIFT: the safe boot), knob 1's push
-TURN_BACK, TURN_ON = 56, 57  # diag.key: knob 1 turned one row (injected only)
+PLAY, STOP, SHIFT = 51, 52, 55
+M1, M4, CLICK1, CLICK3 = 6, 9, 10, 12  # #187: back (SHIFT: unknown bases), boot (SHIFT: the safe boot), knob pushes
+TURN_BACK, TURN_ON = 56, 57  # diag.key: knob 1 turned one row (injected only); knob n: + 2 (n - 1)
+MOD_BACK, MOD_ON = 58, 59  # knob 2: the Mods page's mod column
 MODS_ROW, CONTENT_ROW = 2, 1  # home's rows from the top: firmware, content, mods (xyf_menu MainItem)
 VIEW_READING, VIEW_LIST = range(2)  # (#197: no building view)
 LINE_NONE, LINE_INFO, LINE_ERROR, LINE_DONE = range(4)
@@ -46,6 +46,7 @@ class PageBase(J.Base):
             fields = dict(f.split('=', 1) for f in head.split(' '))
             fields = {k: (int(v) if v.isdigit() else v) for k, v in fields.items()}
             fields['on'] = [x for x in str(fields['on']).split(',') if x]
+            fields['marked'] = [x for x in str(fields['marked']).split(',') if x]
             fields['text'] = text
             out.append(fields)
         return out
@@ -118,78 +119,21 @@ class PageBase(J.Base):
         return self.wait(lambda p: p['view'] == VIEW_LIST and p['shown'] == 1, 'listed', timeout)
 
     def select(self, folder):
+        """Knob 2 (the mod column; it stops at the ends) to the first row, then down to folder."""
         want = folder[4:] if folder.startswith('ext-') else folder
-        for _ in range(200):
+        for _ in range(self.page()['listed']):
+            self.press(MOD_BACK)
+        for _ in range(self.page()['listed']):
             if self.page()['selected'] == want:
                 return
-            self.press(PLUS)
+            self.press(MOD_ON)
         self.fail('%s never selected' % folder)
-
-    def walk(self):
-        """The rows' selections in order from the first row (SHIFT + -), by + presses (one full turn)."""
-        self.shifted(MINUS)
-        first = self.page()['selected']
-        order = []
-        for _ in range(self.page()['listed']):
-            order.append(self.page()['selected'])
-            before = len(self.pages())
-            self.press(PLUS)
-            self.wait(lambda p: len(self.pages()) > before, 'moved')
-        self.assertEqual(self.page()['selected'], first)
-        return order
-
-    def shifted(self, key, field=None):
-        """Key with SHIFT held; the page's answer (with field: the first line where it changed)."""
-        before, was = len(self.pages()), field and self.page()[field]
-        self.key(SHIFT, 1)
-        self.press(key)
-        self.key(SHIFT, 0)
-        return self.wait(
-            lambda p: len(self.pages()) > before and (not field or p[field] != was), 'answered SHIFT + %d' % key
-        )
-
-    def spin(self, clicks, knob=1):
-        """Knob turns as the PSoC reports them (the simulator's knob frames): clicks clockwise (< 0:
-        anticlockwise), one click = 2 counts (knob_input counts_per_row)."""
-        reply = self.sim.control('knob %d %d %d' % (knob, 1 if clicks > 0 else -1, 2 * abs(clicks)))
-        self.assertTrue(reply.get('ok'), reply)
-
-    def shift_spin(self, clicks, knob=1):
-        """SHIFT held, one click: the filter steps; the page's answer."""
-        before, was = len(self.pages()), self.page()['filter']
-        self.key(SHIFT, 1)
-        self.spin(clicks, knob)
-        q = self.wait(lambda p: len(self.pages()) > before and p['filter'] != was, 'answered SHIFT + turn', 10.0)
-        self.key(SHIFT, 0)
-        return q
-
-    def goto(self, row):
-        for _ in range(200):
-            if self.page()['selected'] == row:
-                return
-            before = len(self.pages())
-            self.press(MINUS)
-            self.wait(lambda p: len(self.pages()) > before, 'moved')
-        self.fail('%s never selected' % row)
-
-    def play(self):
-        before = len(self.pages())
-        self.press(PLAY)
-        return self.wait(lambda p: len(self.pages()) > before, 'answered PLAY')
-
-    def to_filter(self, want):
-        """SHIFT + a knob turn clockwise until the filter is want."""
-        for _ in range(FILTER_ON + 1):
-            if self.page()['filter'] == want:
-                return self.page()
-            self.shift_spin(1)
-        self.fail('filter %d never reached' % want)
 
     def toggle(self, folders):
         for f in folders:
             self.select(f)
             before = len(self.pages())
-            self.press(PLAY)
+            self.press(CLICK3)  # its on/off's knob
             self.wait(lambda p: len(self.pages()) > before, 'toggled')
 
     def ended(self, timeout=bounds.WAIT_S):

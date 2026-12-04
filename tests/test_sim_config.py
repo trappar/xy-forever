@@ -18,7 +18,7 @@ import zlib
 import pytest
 import test_sim_content_switch as CS
 import test_sim_mod_job as J
-from sim_mods_page import M4, SHIFT, STOP, PageBase, synthetic_setup
+from sim_mods_page import M1, M4, SHIFT, PageBase, synthetic_setup
 
 from xy_forever import bounds, native_json
 
@@ -93,11 +93,13 @@ class ConfigBase(PageBase, CS.Switch):
         self.open_page()
         if unknown and not self.page()['text'].startswith('Unknown mod bases allowed'):
             self.key(SHIFT, 1)
-            self.press(STOP)
-            self.key(SHIFT, 0)  # SHIFT + STOP
+            self.press(M1)
+            self.key(SHIFT, 0)  # SHIFT + m1
             self.wait(lambda p: p['text'].startswith('Unknown mod bases allowed'), 'unknown base allowed', 5.0)
         self.toggle(folders)
-        self.press(STOP)
+        # #187: the changes list's dots, drawn again once it has the flips (xyf_mods_io changes_marks)
+        self.wait(lambda p: sorted(p['marked']) == sorted(folders), 'the flips marked', 5.0)
+        self.press(M1)
         self.wait(lambda p: p['shown'] == 0, 'left the page', 5.0)
 
     def cont(self):
