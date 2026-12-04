@@ -7,6 +7,7 @@ volatile U32 b_last_send __attribute__((section(".data"))) = 0;
 volatile U32 b_sequence __attribute__((section(".data"))) = 0;
 volatile U32 b_choice __attribute__((section(".data"))) = 0;      // 0 none, 1 default, 2 entry
 volatile U32 b_entry __attribute__((section(".data"))) = 0;
+volatile U32 b_dev_once __attribute__((section(".data"))) = 0;   // #345: the choice came from choose_dev
 #if defined(XYF_ONE_SESSION)
 volatile U32 b_patience_ms __attribute__((section(".data"))) = 0;   // Test 065
 volatile U32 b_keepalives __attribute__((section(".data"))) = 0;

@@ -224,6 +224,10 @@ void rpc_reset(uint32_t item);
 bool home_active();
 bool home_begin();
 void home_start();
+// b, right before a file boot starts the OS. dev (xyf_boot::choose_dev): the marker as "menu" (marker_reboot |
+// marker_menu, 0 crash restarts), so the OS's own restart (its reboot SysEx, `xyf menu`, #345) opens the menu
+// again; otherwise cleared, so no restart of the OS ever does. A power-off clears SDRAM: a plain power-on is unchanged.
+void home_os_start(bool dev);
 uint32_t home_pump();
 // #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active. drawn(start): a redraw
 // that began at start (cycles), counted in MTP's timing while that traffic is active.

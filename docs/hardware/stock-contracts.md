@@ -35,7 +35,14 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
     (B's main loop is safe; an interrupt above the USB interrupt is not).
   - A stock flag `B[0x88a1cdc1]` (set by the inter-CPU command handler `0x88a5a454`)
     makes a bootloader reset itself; unused by XY Forever.
-- **Timing diagnostics:** `diag.mtp` op 7 admits A's normal read service before reading or clearing
+- **The OS restarts on TE's SysEx reboot command** (#345, `xy_forever/midi_menu.py`): on USB MIDI,
+  `F0 00 20 76 21 40 40 00 03 00 05 F7` (TE's command framing, byte 5 `0x40`, parsed at `8c046ba0`; flags
+  `0x40`: a request; command 3; payload `[5]` packed 7-bit). Dispatch `8d57aa2c` (table `0x84075f9c`), command 3 at
+  `8d57ad34`: `[5]` restarts (control `0x14`, 500 ms); `[1, m, delay]` picks codes `0x1e`, `0x0a` or `0x28`, the
+  bootloader's upgrade mode: never send it. SysEx reaches it only while `B[obj + 0x1f8c]` is set: zeroed in the
+  MIDI object's constructor (`8d578010`), set by `8d575e6a` from the start-up init `8c0b704c` (when
+  `B[0x86c05ca4]` is not 0). Open-XY's ferret framing (byte 5 `0x66`: COBS, CRC-8) is read after it, into a
+  separate stream (`8d575496`). The 1.2.1 bootloader's te-boot also restarts on this message (`88a22b32`). `diag.mtp` op 7 admits A's normal read service before reading or clearing
   its counters: a catalog refresh leaves A outside file RPC, where a raw timing request would remain
   unanswered. Busy jobs, uploads, MTP operations and window closes exclude these queries. An outstanding
   file request keeps its slot; unavailable counters never cancel it or reset a processor.

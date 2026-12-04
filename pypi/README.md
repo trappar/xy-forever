@@ -46,7 +46,10 @@ Any other firmware works the same way: `xyf dev FOLDER` (holding `os.ldr`, and o
 over the official content) or `xyf dev path/to/os.ldr`. The push line says `Open-XY build on 1.2.1` when the image is
 exactly Open-XY's build on the stock OS (checked against the stock os.ldr and your checkout's profile), else `custom
 image`; without content it boots with the official content. `xyf logs` copies the OP-XY's new crash logs and XY
-Forever's reports of the last boot into `./xyf-logs` and prints the text ones.
+Forever's reports of the last boot into `./xyf-logs` and prints the text ones. `xyf menu` brings the OP-XY back to the
+XY Forever menu with no hands after `xyf dev` booted a build: on macOS it asks the running OS over USB MIDI to
+restart (the stock OS's own reboot message, nothing else), and XY Forever opens its menu instead of booting the
+build again. `xyf dev` does this by itself when the OP-XY is in its OS.
 
 ## For AI agents
 
@@ -63,6 +66,7 @@ What each line means:
 | Line | Meaning |
 |---|---|
 | `Power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
+| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: it was not booted by `xyf dev`, or it hangs), ask for the power cycle. |
 | `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
 | `[push] 41.20 s: xyf-dev: Open-XY build on 1.2.1, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (or `custom image`; `the official content` when it has none). |
 | `[content] 43.10 s: recorded the official 1.2.1 content (once)` | Only the first time on an OP-XY that never saved mods: it read its official content (the OP-XY shows "Reading OS 1.2.1 content"). |
@@ -91,5 +95,5 @@ again.
 ## Compatibility
 
 `xyf` checks the protocol the OP-XY reports when it connects: `xyf dev` needs XY Forever protocol 1.31 or a later 1.x,
-`xyf logs` and `xyf stock-os` 1.5 or later; `xyf --version` says so. The package has its own version numbers, separate from XY Forever's: `pip install
+`xyf logs`, `xyf menu` and `xyf stock-os` 1.5 or later; `xyf --version` says so. The package has its own version numbers, separate from XY Forever's: `pip install
 xy-forever` gets the latest normal version, `pip install --pre xy-forever` also the newest development version.

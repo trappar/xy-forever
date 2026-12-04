@@ -240,6 +240,29 @@ class SimulatorTest(unittest.TestCase):
         self.sim.control('power play')
         self.wait(lambda s: s['listening'], what='menu with USB')
 
+    @pytest.mark.sim
+    def test_an_os_restart_opens_the_menu_only_after_a_boot_once(self):
+        """Kept: #345: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`), so
+        the OS's own restart (its reboot SysEx) opens the menu; cleared after any other boot, so it boots the OS."""
+        both_os = lambda s: s['a'] == 'os' and s['b'] == 'os'
+        marker = lambda: self.sim.control('peek b %d' % 0x8BFFF000)['words']
+        self.assertEqual(self.library_boot(self.connect(), 'opxy-121')[0], 0)
+        self.wait(both_os, what='booted once')
+        self.assertEqual(marker(), [0x52465859, 0xADB9A7A6, 0x401, 0])  # "YXFR", ~, reboot | menu, no crash
+        boots = self.sim.status()['b_boots']
+        self.assertTrue(self.sim.control('os reboot')['ok'])
+        self.restarted(boots)
+        dev = self.connect()
+        usb = host.decode_status(dev.call(P.STATUS)[1])['usb_service']
+        self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))  # home on the marker
+        self.assertEqual(marker()[2] & 0xFF, 2)  # active while home: a crash would come back
+        self.assertEqual(dev.call(P.CONTINUE)[0], 0)
+        self.wait(both_os, what='the default booted')
+        self.assertEqual(marker(), [0, 0, 0, 0])
+        boots = self.sim.status()['b_boots']
+        self.assertTrue(self.sim.control('os reboot')['ok'])
+        self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the OS again')
+
     # -- the file engine on A, B's checks bypassed ----------------------------------
     def a_request(self, cls, op, argument=0, path=None, body=b'', timeout=3.0):
         """One raw request to A from the board (B never sees it): (result, errno) or None."""

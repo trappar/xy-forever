@@ -40,7 +40,10 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **Cold layout:** ROM trampoline at `0x11a00000`, RAM loader `0x88a3477a`; the embedded OS at
   `0x8b000000` exists in offline modes only (none in the product). Memory map below.
 - **Reboot marker:** SDRAM `0x8bfff000` ("YXFR"; magic, ~magic, reason, crash
-  restarts). SDRAM survives a soft reset, not a power cycle.
+  restarts). SDRAM survives a soft reset, not a power cycle. As B starts the OS
+  (`usb_service::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB
+  (`library.boot`, `menu.converge` mode 2: `xyf dev`), so the OS's own restart (`xyf menu`) opens the menu;
+  any other OS start clears it.
 - **WDOG0** at `0x20046000`: the stock reset `11a03518` arms it with a short count. XY Forever
   does not use it (its watchdog guard was removed in protocol 1.14: it never recovered a hang).
 - **Timing:** read the current boot's timing fields, not old stopwatch estimates. A full yaffs scan

@@ -71,6 +71,22 @@ std::string command(const std::string& line, bool& quit, int client) {
         resetting(k);
         return "{\"ok\": true}";
     }
+    if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "reboot")) { // #345: the OS's own restart (its reboot SysEx)
+        if (procs[0].state != "os" || procs[1].state != "os") return "{\"ok\": false, \"error\": \"not in the OS\"}";
+        log("control: the OS restarts both processors (SDRAM kept)");
+        resetting(0);
+        resetting(1);
+        return "{\"ok\": true}";
+    }
+    if (n == 3 && !strcmp(verb, "peek") && (!strcmp(name, "a") || !strcmp(name, "b"))) { // peek a|b ADDR: 4 SDRAM words
+        uint32_t w[4] = {0};
+        const long long at = value - 0x80000000ll;
+        if (at < 0 || at > 0x10000000ll - 16 || pread(sdram_fds[name[0] == 'b'], w, 16, at) != 16)
+            return "{\"ok\": false, \"error\": \"peek: SDRAM\"}";
+        char text[96];
+        snprintf(text, sizeof(text), "{\"ok\": true, \"words\": [%u, %u, %u, %u]}", w[0], w[1], w[2], w[3]);
+        return text;
+    }
     if (n == 1 && !strcmp(verb, "unplug")) { // #65: the cable out and in: a bus reset (sim/stock.cpp)
         shared->usb_bus_resets.fetch_add(1);
         return "{\"ok\": true}";

@@ -18,7 +18,7 @@ import pytest
 from test_ldr import header, image
 from test_modpatch import profile_for, stock
 
-from xy_forever import dev_entry, device_client, moddev, package_records, sim, transport, xyf
+from xy_forever import dev_entry, device_client, midi_menu, moddev, package_records, sim, transport, xyf
 from xy_forever import usb_proto as P
 from xy_forever.ldr import parse_ldr
 
@@ -178,10 +178,10 @@ class CheckTest(Synthetic, unittest.TestCase):
 
 
 class DevTest(Synthetic, unittest.TestCase):
-    def dev(self, folder, connect=None, **kw):
+    def dev(self, folder, connect=None, menu=lambda log: False, **kw):
         lines = []
         args = dev_args(**{'sdk': self.sdk, 'stock_os': self.stock_path, **kw})
-        code = xyf.dev_build(args, folder, lines.append, connect or (lambda *a, **k: self.fail('connected')))
+        code = xyf.dev_build(args, folder, lines.append, connect or (lambda *a, **k: self.fail('connected')), menu)
         return code, lines
 
     def test_a_refusal_before_the_device(self):
@@ -201,6 +201,21 @@ class DevTest(Synthetic, unittest.TestCase):
                 self.assertEqual(
                     (code, lines), (2, [moddev.POWER, 'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...'])
                 )
+
+    def test_the_os_asked_to_restart_into_the_menu(self):
+        """#345: an OP-XY MIDI port: its OS asked to restart (dev and menu), never the power line."""
+
+        def connect(timeout, log, waiting):
+            waiting()
+            raise xyf.Incompatible('...')
+
+        asked = []
+        menu = lambda log: asked.append(1) or True
+        self.assertEqual(self.dev(self.build(), connect, menu)[1], [midi_menu.SENT, 'xyf dev: ...'])
+        lines = []
+        args = SimpleNamespace(wait=1.0, verbose=False)
+        self.assertEqual(xyf.menu(args, lines.append, connect, menu), 2)
+        self.assertEqual((lines, len(asked)), ([midi_menu.SENT, 'xyf menu: ...'], 2))
 
 
 class WatchTest(Synthetic, unittest.TestCase):
