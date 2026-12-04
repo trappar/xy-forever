@@ -2,6 +2,7 @@
 #include "doctest.h"
 #include "xyf_menu.hpp"
 #include "xyf_settings.hpp"
+#include <initializer_list>
 #include <string.h>
 using namespace xyf;
 using menu::Action;
