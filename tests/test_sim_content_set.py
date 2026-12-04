@@ -29,13 +29,13 @@ ENV = 'XYF_SIM_OFFICIAL_CONTENT'
 HEADER = paths.REPO / 'target/usb_service.hpp'
 
 
-def official_env(files):
-    """XYF_SIM_OFFICIAL_CONTENT for the official content files ({path: bytes}, dlc/ aside) with CATALOG: the list's
+def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_types=1'):
+    """XYF_SIM_OFFICIAL_CONTENT for the official content files ({path: bytes}, dlc/ aside) with catalog: the list's
     and the catalog's SHA-256, its lists' official counts, each path's hash (target/xyf_official_content.hpp)."""
     listed = ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files)).encode()
     hashes = sorted(hashlib.sha256(p.encode()).hexdigest()[:8] for p in files)
-    digests = hashlib.sha256(listed).hexdigest(), hashlib.sha256(CATALOG).hexdigest()
-    return '%s %s 1,1,1 %s' % (*digests, ' '.join(hashes))
+    digests = hashlib.sha256(listed).hexdigest(), hashlib.sha256(catalog).hexdigest()
+    return '%s %s %s %s' % (*digests, lists, ' '.join(hashes))
 
 
 def open_xy(catalog=CATALOG):

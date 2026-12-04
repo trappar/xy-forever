@@ -36,6 +36,35 @@ OPEN_XY = {  # Open-XY's files beside the official ones
 }
 KEPT = {'user/mine.json': b'{"mine": 1}', 'dlc/pack/sound.wav': b'pack'}  # the owner's, a sound pack
 EMPTY = 'projects/empty'  # a folder that was empty: never removed
+# Shaped as OS 1.2.1's catalog: only lists, each `]` on a line of its own, indented with spaces or a tab.
+STOCK = (
+    b'{\n    "filter_types": [\n        {\n            "type": "lp",\n            "id": 9\n        }\n    ],\n'
+    b'\t"fx_types": [\n        {\n            "type": "f1",\n            "id": 1\n        }\n    ],\n'
+    b'\t"lfo_types": [\n\t\t{\n\t\t\t"type": "l1"\n\t\t}\n\t],\n'
+    b'    "seq_types": [\n        {"type": "s1", "id": 5}\n    ],\n'
+    b'\t"engine_types": [\n        {"type": "e1"}\n\t]\n}\n'
+)
+STOCK_LISTS = 'filter_types=1,fx_types=1,lfo_types=1,seq_types=1,engine_types=1'
+# As Open-XY's source build leaves it: two filters on the line of the list's `]`, an effect and a player appended
+# after the last official entry. Its builder never touched filter_types.
+SOURCE_BUILT = (
+    STOCK.replace(
+        b'        }\n    ],\n\t"fx',
+        b'        }\n    , {"type": "trine", "id": 11}, {"type": "septet", "id": 7}],\n\t"fx',
+    )
+    .replace(
+        b'"id": 1\n        }',
+        b'"id": 1\n        },\n        {\n            "type": "kiln",\n            "id": 37\n        }',
+    )
+    .replace(b'"id": 5}', b'"id": 5},\n        {\n            "type": "hocket",\n            "id": 15\n        }')
+)
+SOURCE_EXTRAS = {  # its seven files: an aux preset and its machines' screens
+    'aux_presets/cv/init.json': b'{}',
+    **{
+        'display/%s.svg' % name: b'<svg id="%s"/>' % name.encode()
+        for name in ('hocket', 'kiln', 'm3_main', 'm3_setup', 'morphcapture', 'septet')
+    },
+}
 
 
 def seeder(extras, catalog=CATALOG):
@@ -86,19 +115,22 @@ class FirstStartCleanup(AdoptBase):
         self.assertEqual(CS.content(self.root), self.official())
         self.assertEqual(self.note(), b'files=0\ncatalog=0\n')
 
-    def old_install(self, root):
+    def old_install(self, root, extras=OPEN_XY, catalog=None):
         sim.seed(root, self.image)
         (root / 'xy-forever/cleanup.txt').unlink()
         (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121'))
-        seeder(OPEN_XY, open_xy())(root)
+        seeder(extras, open_xy() if catalog is None else catalog)(root)
 
     @pytest.mark.sim
     def test_upgrade_cleans_once_before_the_normal_boot(self):
-        """An old default and matching fingerprint must still go through the cleanup on upgrade."""
-        self.start(play=False, seed=self.old_install)
+        """An old default and matching fingerprint must still go through the cleanup on upgrade, here after Open-XY
+        built from source, then v0.1.0: its catalog is put back too."""
+        os.environ[ENV] = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
+        self.start(play=False, seed=lambda root: self.old_install(root, SOURCE_EXTRAS, SOURCE_BUILT))
         self.wait(self.in_os, 'first boot after upgrading')
-        self.assertEqual(CS.content(self.root), self.official())
-        self.assertEqual(self.note(), b'files=5\ncatalog=1\n')
+        files, dirs = self.official()
+        self.assertEqual(CS.content(self.root), ({**files, 'op1_factory.json': STOCK}, dirs))
+        self.assertEqual(self.note(), b'files=7\ncatalog=1\n')
         self.assertFalse((self.root / 'xy-forever/firmware/opxy-121/content.sha256').exists())
         # A later file is left alone: the upgrade check has finished.
         extra = self.root / 'content/display/later.svg'

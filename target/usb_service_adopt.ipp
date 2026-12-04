@@ -26,8 +26,8 @@
 // one-job rule, slices and window as the adoption.
 // #331, an OP-XY another tool changed (Open-XY): only the official paths are read (xyf_official_content.hpp; other
 // files stay where they are, outside the set), and an op1_factory.json that is not the official one is put back by
-// taking out the entries Open-XY inserted, accepted only when that gives the official SHA-256 (else error 22, before
-// anything is written). Then, after firmware.version, the official bytes replace it through an upload's name
+// keeping only the official lists' official entries (xo::restore), accepted only when that gives the official SHA-256
+// (else error 22, before anything is written). Then, after firmware.version, the official bytes replace it through an upload's name
 // (tmp/put-...), read back and renamed over the file: a cut leaves the old file or the new one, never neither, and the
 // next build reads the content again.
 // #334: those other files are removed too, after the catalog and before the list (cs_extras: regular files only, a
@@ -147,7 +147,8 @@ const uint8_t* official_digest(bool catalog) {
     return catalog ? usb_service::official_catalog_sha256 : usb_service::official_list_sha256;
 }
 // #331: is rel (relative to content/) an official path? In the simulator, XYF_SIM_OFFICIAL_CONTENT's further fields
-// " <engine>,<fx>,<seq> <path hash>..." (decimal counts; 8 hex digits each, sorted) replace the table and the counts.
+// " <list>=<count>,... <path hash>..." (the catalog's lists with their official counts, at most 8; 8 hex digits each,
+// sorted) replace the lists and the table.
 namespace xo = xyf::official;
 #if defined(XYF_SIM)
 const char* sim_official() {
@@ -186,18 +187,25 @@ bool official_known() {
     return true;
 #endif
 }
-const xo::List* official_lists() {
+// The official catalog's lists (n: how many). In the simulator, the field's lists replace the firmware's.
+const xo::List* official_lists(U32& n) {
 #if defined(XYF_SIM)
-    static xo::List lists[xo::list_count];
+    static xo::List lists[8];
+    static char keys[8][24];
     if (const char* p = sim_official()) {
-        for (U32 k = 0; k != xo::list_count; ++k, ++p) {
-            lists[k] = xo::lists[k];
-            lists[k].count = 0;
-            for (; *p >= '0' && *p <= '9'; ++p) lists[k].count = lists[k].count * 10 + U32(*p - '0');
+        for (n = 0; n != 8 && *p && *p != ' '; ++n) {
+            U32 k = 0;
+            for (; *p && *p != '=' && k != sizeof keys[n] - 1; ++p) keys[n][k++] = *p;
+            keys[n][k] = 0;
+            lists[n].key = keys[n];
+            lists[n].count = 0;
+            for (++p; *p >= '0' && *p <= '9'; ++p) lists[n].count = lists[n].count * 10 + U32(*p - '0');
+            if (*p == ',') ++p;
         }
         return lists;
     }
 #endif
+    n = xo::list_count;
     return xo::lists;
 }
 // #331: w.catalog (catalog_n bytes, not the official file) put back in place: true when that is the official file
@@ -205,7 +213,9 @@ const xo::List* official_lists() {
 bool catalog_put_back(ContentSetWork& w) {
     w.restored_n = 0;
     if (w.catalog_n > xo::catalog_max) return false;
-    const U32 n = xo::restore(w.catalog, w.catalog_n, official_lists(), xo::list_count);
+    U32 count = 0;
+    const xo::List* lists = official_lists(count);
+    const U32 n = xo::restore(w.catalog, w.catalog_n, lists, count);
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
     if (!n || !h.update(w.catalog, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;

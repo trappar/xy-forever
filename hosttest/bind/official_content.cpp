@@ -15,6 +15,12 @@ void bind_official_content(nb::module_ m) {
     // The table's entries, in order.
     m.def("path_hashes", [] { return std::vector<uint32_t>(o::path_hashes, o::path_hashes + o::path_count); });
     m.def("listed", [](const std::string& path) { return o::listed(path.c_str(), o::path_hashes, o::path_count); });
+    // The official catalog's lists: (key, count) pairs.
+    m.def("lists", [] {
+        std::vector<std::tuple<std::string, uint32_t>> out;
+        for (uint32_t k = 0; k != o::list_count; ++k) out.emplace_back(o::lists[k].key, o::lists[k].count);
+        return out;
+    });
     // restore(text[, lists]): the text put back, or None (0). lists: (key, count) pairs, else the firmware's.
     m.def(
         "restore",
