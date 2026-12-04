@@ -14,7 +14,9 @@ from xy_forever import modsend as MS
 from xy_forever import usb_proto as P
 
 PLAY, STOP, MINUS, PLUS, SHIFT = 51, 52, 53, 54, 55
-MODS_ROW = 2  # xyf_menu item_mods
+M1, M4, CLICK1 = 6, 9, 10  # #187: back, boot (SHIFT: the safe boot), knob 1's push
+TURN_BACK, TURN_ON = 56, 57  # diag.key: knob 1 turned one row (injected only)
+MODS_ROW, CONTENT_ROW = 2, 1  # home's rows from the top: firmware, content, mods (xyf_menu MainItem)
 VIEW_READING, VIEW_LIST = range(2)  # (#197: no building view)
 LINE_NONE, LINE_INFO, LINE_ERROR, LINE_DONE = range(4)
 BUILT = 'Built: Mods: %d (content not installed yet).'
@@ -103,10 +105,16 @@ class PageBase(J.Base):
             self.assertLess(time.monotonic(), deadline, 'page never %s: %s' % (what, p))
             self.sim.advance(10)
 
+    def home_row(self, row):
+        """#187: knob 1 to home's row `row` (from the top) and its push: into that row's page."""
+        for _ in range(5):
+            self.press(TURN_BACK)
+        for _ in range(row):
+            self.press(TURN_ON)
+        self.press(CLICK1)
+
     def open_page(self, timeout=bounds.WAIT_S):
-        for _ in range(MODS_ROW):
-            self.press(PLUS)
-        self.press(PLAY)
+        self.home_row(MODS_ROW)
         return self.wait(lambda p: p['view'] == VIEW_LIST and p['shown'] == 1, 'listed', timeout)
 
     def select(self, folder):

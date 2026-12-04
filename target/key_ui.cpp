@@ -206,12 +206,16 @@ void on_key(uint32_t key, uint32_t pressed) {
 // A key to the page on screen: the Mods page or the menu (on_key, and the repeat of a held - / +).
 void dispatch(uint32_t key, uint32_t pressed) {
 #if defined(XYF_MODS_PAGE)
+    // #187: m1 is back (STOP) on the Mods page and stops the progress screen; a knob turn is - / + there (key_turn
+    // kept: SHIFT + turn is its filter).
+    const uint32_t page_key =
+        key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key & ~xyf::menu::knob_bits;
     if (xy_forever::mods_io::converging()) {         // #197: the progress screen (STOP cancels a build)
-        if (xy_forever::mods_io::progress_key(key, pressed != 0) != xyf::mods::effect_none) dirty = 1;
+        if (xy_forever::mods_io::progress_key(page_key, pressed != 0) != xyf::mods::effect_none) dirty = 1;
         return;
     }
     if (mods_shown) {                                // the page has the keys (STOP on its list: back)
-        const xyf::mods::Effect effect = xy_forever::mods_io::key(key, pressed != 0);
+        const xyf::mods::Effect effect = xy_forever::mods_io::key(page_key, pressed != 0);
         if (effect == xyf::mods::effect_leave) mods_shown = 0;
         if (effect != xyf::mods::effect_none) dirty = 1;
         return;
@@ -222,16 +226,17 @@ void dispatch(uint32_t key, uint32_t pressed) {
     else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
 }
 
-// Knob turns (knob_input.hpp) move the selection as - / + do, not on the progress screen. On the Mods page with
-// key_turn (SHIFT + turn: its filter).
+// Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (#187: home's knob 1 moves its
+// rows; the other pages read any knob as - / +, the Mods page with key_turn: SHIFT + turn is its filter).
 void turn_knobs(uint32_t now_ms) {
 #if defined(XYF_MODS_PAGE)
-    const bool job = xy_forever::mods_io::converging(), page = mods_shown != 0 && !job;
+    const bool job = xy_forever::mods_io::converging();
 #else
-    const bool page = false, job = false;
+    const bool job = false;
 #endif
     const uint32_t frames = xy_forever::knob_input::result.frames;
-    const int32_t rows = xy_forever::knob_input::pass(now_ms, !job);
+    int32_t moves[4];
+    xy_forever::knob_input::pass(now_ms, !job, moves);
 #if defined(XYF_SETTINGS)
     if (xy_forever::knob_input::result.frames != frames &&   // #315: a turn is activity; one that wakes moves nothing
         xyf::saver::input(saver, xyf::saver::none, true, xyf::clock::ms())) {
@@ -241,8 +246,10 @@ void turn_knobs(uint32_t now_ms) {
 #else
     (void)frames;
 #endif
-    const uint32_t step = (rows > 0 ? xyf::menu::key_plus : xyf::menu::key_minus) | (page ? xyf::menu::key_turn : 0u);
-    for (int32_t i = rows < 0 ? -rows : rows; i; --i) dispatch(step, 1);   // the Mods page knows a turn
+    for (uint32_t k = 0; k != 4; ++k) {
+        const uint32_t step = xyf::menu::turn_key(k + 1, moves[k] > 0);
+        for (int32_t i = moves[k] < 0 ? -moves[k] : moves[k]; i; --i) dispatch(step, 1);
+    }
 }
 
 // One noinline wrapper per stock entry: the address load stays next to its
@@ -669,6 +676,11 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d) 
 }
 // Test 058: a key event from the host (menu over USB), as if from the PSoC.
 void inject_key(uint32_t key, uint32_t pressed) {
+    if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // #187: a knob turn, one row
+        const uint32_t knob = ((key - xyf::menu::key_turn_first) >> 1) + 1;
+        if (pressed) dispatch(xyf::menu::turn_key(knob, (key & 1u) != 0), 1);
+        return;
+    }
     key_injected = 1;
     on_key(key, pressed);
     key_injected = 0;

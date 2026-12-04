@@ -489,7 +489,7 @@
       "summary": "inject a key event into the menu (test only)",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [8, 8], "fields": [
-        {"name": "key", "type": "u32", "range": [0, 63], "doc": "key number (xyf_host.py KEYS)"},
+        {"name": "key", "type": "u32", "range": [0, 63], "doc": "key number (xyf_host.py KEYS); 56..63 turn a knob one row, injected only: 56 + 2 × (knob − 1) back, the next number forward (a press turns; a release does nothing)"},
         {"name": "pressed", "type": "u32", "range": [0, 1], "doc": "1 press, 0 release"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},

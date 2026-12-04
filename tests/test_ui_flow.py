@@ -10,6 +10,8 @@ MAIN, INFO, HOME_EMPTY, SETTINGS, OPTIONS, CONTENT, PACK = range(7)  # xyf_menu 
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES = 1, 2, 4, 8  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE = range(4)  # xyf_menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, TRACK4 = 51, 52, 53, 54, 55, 10, 9
+M1, M4 = 6, 9  # #187: the buttons under the screen
+FIRMWARE, CONTENT_ROW, MODS, CHANGES, SETTINGS_ROW = range(5)  # xyf_menu MainItem (#187)
 
 
 class UiFlowTest(unittest.TestCase):
@@ -25,49 +27,68 @@ class UiFlowTest(unittest.TestCase):
         )
         self.assertEqual(hidden, 0)
 
+    def open_row(self, index):
+        """#187: home's row `index` (knob 1 from the top), then knob 1's push: the answer."""
+        self.lib.flow_turn(1, -9)
+        self.lib.flow_turn(1, index)
+        return self.lib.flow_key(KNOB1)
+
+    def shift_m4(self):
+        self.lib.flow_hold(SHIFT, 1)
+        answer = self.lib.flow_key(M4)
+        self.lib.flow_hold(SHIFT, 0)
+        return answer
+
     def test_every_screen_draws_and_actions_flow(self):
         self.lib.flow_start(1)
         self.drawn()
-        self.assertEqual(self.lib.flow_key(54), REDRAW)  # -> the safe-mode row
-        self.assertEqual(self.lib.flow_key(51), REDRAW)
+        self.assertEqual(self.lib.flow_key(M4), CONTINUE)  # #187: m4 boots
+        self.assertEqual(self.shift_m4(), REDRAW)
         self.drawn()  # no setup saved: the line says why
         self.lib.flow_safe(b'Boot without mods', 0)
-        self.assertEqual((self.lib.flow_key(51), self.lib.flow_screen()), (SAFE_MODE, MAIN))  # #197: at once
+        self.assertEqual((self.shift_m4(), self.lib.flow_screen()), (SAFE_MODE, MAIN))  # #197: at once
         self.lib.flow_safe(b'Restore Open-XY (2 mods)', 1)
         self.drawn()
-        self.assertEqual(self.lib.flow_key(51), RESTORE)
+        self.assertEqual(self.shift_m4(), RESTORE)
         self.lib.flow_safe(b'', 0)
-        self.lib.flow_key(54)  # Mods
-        self.assertEqual(self.lib.flow_key(51), OPEN_MODS)
+        self.assertEqual(self.open_row(MODS), OPEN_MODS)
         self.lib.flow_start(0)
         self.drawn()  # built-in only
-        self.assertEqual(self.lib.flow_key(51), CONTINUE)
+        self.assertEqual(self.lib.flow_key(M4), CONTINUE)
         self.lib.flow_start(2)
-        self.drawn()  # nothing bootable: home
-        self.assertEqual(self.lib.flow_key(51), REDRAW)
-        self.drawn()  # 188: its one row, About (#21)
+        self.drawn()  # nothing bootable: home is firmware ("none") and settings
+        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_screen()), (REDRAW, HOME_EMPTY))
+        self.drawn()
+        self.assertEqual((self.open_row(1), self.lib.flow_screen()), (REDRAW, SETTINGS))
+        self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, HOME_EMPTY))
 
     def test_safe_mode_has_no_confirm_screen(self):
-        """#197: Boot without mods acts on PLAY: no screen but the home menu is ever shown for it, whatever keys follow."""
+        """#197: Boot without mods acts at once (#187: SHIFT + m4): no screen but home is ever shown for it, whatever
+        keys follow."""
         self.lib.flow_start(1)
         self.lib.flow_safe(b'Boot without mods', 0)
-        self.lib.flow_key(54)  # the safe-mode row
-        for key, action in ((51, SAFE_MODE), (54, REDRAW), (53, REDRAW), (51, SAFE_MODE), (52, NONE), (51, SAFE_MODE)):
-            self.assertEqual((self.lib.flow_key(key), self.lib.flow_screen()), (action, MAIN), key)
+        for answer in (self.shift_m4(), self.lib.flow_key(PLUS), self.lib.flow_key(STOP), self.shift_m4()):
+            self.assertIn(answer, (SAFE_MODE, NONE))
+            self.assertEqual(self.lib.flow_screen(), MAIN)
         self.drawn()
 
     def test_home_menu_has_no_uninstall_row(self):
-        """#197: six rows (Continue, the safe-mode row, Mods, #292's Content, #293's Changes, Settings): + wraps after
-        six, TRACK4 is Settings."""
+        """#187: home is firmware, content, mods, settings (changes only while there are some): knob 1 stops at both
+        ends, the other knobs, - / +, PLAY and m1-m3 do nothing there."""
         self.lib.flow_start(1)
-        for _ in range(6):
-            self.lib.flow_key(54)
-        self.assertEqual(self.lib.flow_key(51), CONTINUE)  # wrapped back to Continue
-        self.lib.flow_key(9)  # TRACK4
-        self.assertEqual((self.lib.flow_key(51), self.lib.flow_screen()), (REDRAW, SETTINGS))
+        self.assertEqual((self.lib.flow_turn(1, 3), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
+        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (NONE, SETTINGS_ROW))
+        for key in (PLUS, MINUS, PLAY, STOP, M1, 7, 8, KNOB1 + 1):
+            self.assertEqual(self.lib.flow_key(key), NONE, key)
+        self.assertEqual(self.lib.flow_turn(2, -1), NONE)
+        self.lib.flow_home(b'OP-XY 1.2.1', 3, 1 << MODS, 2)  # two changes: the Changes row, before Settings
+        self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, CHANGES))
+        self.drawn()
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, 7))  # Screen::changes
+        self.lib.flow_home(b'', 0xFFFFFFFF, 0, 0)
 
     def test_settings_page(self):
-        """Settings, the last home row: - / + choose, PLAY acts (change_setting, entry = row), STOP back.
+        """Settings, the last home row: - / + (any knob) choose, PLAY acts (change_setting, entry = row), STOP back.
         Row 0 is Mod memory, its value and pending mark as xyf_mods_io sets them. Saves previews
         (settings-memory-standard.png, settings-memory-expanded-pending.png) in XYF_MEMORY_PREVIEW when set."""
         import os
@@ -76,9 +97,7 @@ class UiFlowTest(unittest.TestCase):
         STANDARD, EXPANDED = 2, 3
         self.lib.flow_start(1)
         self.lib.flow_settings(STANDARD, 0, b'')
-        for _ in range(5):
-            self.lib.flow_key(54)  # #293: Settings is row 5
-        self.assertEqual(self.lib.flow_key(51), REDRAW)
+        self.assertEqual(self.open_row(3), REDRAW)  # #187: Settings, the last home row
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
         self.drawn()
         if out:
@@ -114,8 +133,7 @@ class UiFlowTest(unittest.TestCase):
 
         self.lib.flow_start(1)
         self.lib.flow_settings(2, 0, b'')
-        self.lib.flow_key(53)  # - : Settings, the last row
-        self.assertEqual(self.lib.flow_key(51), REDRAW)
+        self.assertEqual(self.open_row(3), REDRAW)  # Settings, the last row
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
         for power_on in range(2):
             for usb in range(3):
@@ -180,9 +198,7 @@ class UiFlowTest(unittest.TestCase):
                 P.png(Path(out) / name, P.pixels(self.fb))
 
         self.lib.flow_start(1)
-        for _ in range(3):
-            self.lib.flow_key(PLUS)
-        self.assertEqual((self.lib.flow_key(PLAY), self.lib.flow_screen()), (REDRAW, CONTENT))
+        self.assertEqual((self.open_row(CONTENT_ROW), self.lib.flow_screen()), (REDRAW, CONTENT))
         self.lib.flow_packs([], [], b'', b'Reading content packs...')
         save('content-reading.png')
         self.lib.flow_packs([], [], b'2116.3 MiB free after boot', b'')

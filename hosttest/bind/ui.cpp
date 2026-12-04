@@ -253,6 +253,32 @@ void bind_flow(nb::module_ m) {
         flow_state.safe_label = kept(flow_safe_label, label, false);
         flow_state.safe_restore = restore != 0;
     });
+    // #187: home's values and dots as menu_state sets them: the base's name, the mods on (mods ~0: not read yet),
+    // a bit per menu::MainItem the next boot changes, and the changes count.
+    m.def("flow_home", [](CStr firmware, unsigned mods, unsigned marks, unsigned changes) {
+        static xyf::catalog::Item item; // the name, then the version after its last space ("" : the default's)
+        const char* f = firmware;
+        std::string text(f ? f : "");
+        const size_t space = text.rfind(' ');
+        const std::string name = space == std::string::npos ? text : text.substr(0, space),
+                          version = space == std::string::npos ? "" : text.substr(space + 1);
+        item = {};
+        name.copy(item.name, sizeof(item.name) - 1);
+        version.copy(item.version, sizeof(item.version) - 1);
+        flow_state.firmware = text.empty() ? nullptr : &item;
+        flow_state.mods_known = mods != ~0u;
+        flow_state.mods_on = mods;
+        flow_state.home_marks = marks;
+        flow_state.changes_count = changes;
+    });
+    // #187: knob `knob` turned `rows` rows (< 0: back), as key_ui sends it; the last answer.
+    m.def("flow_turn", [](unsigned knob, int rows) {
+        unsigned a = 0;
+        for (int i = rows < 0 ? -rows : rows; i; --i)
+            a = unsigned(menu::key(flow_state, menu::turn_key(knob, rows > 0), true));
+        return a;
+    });
+    m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
     // #292: the Content page as usb_service_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
     // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and

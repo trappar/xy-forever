@@ -184,7 +184,7 @@ void setup_step(uint32_t i, const char* label) {
 #endif
 }
 const char* again() {
-    return sv.why == why_safe ? "Boot without mods" : sv.why == why_restore ? "Restore Open-XY" : "Continue";
+    return sv.why == why_safe ? "Safe boot" : sv.why == why_restore ? "Restore mods" : "Boot"; // #187: m4's labels
 }
 // The progress bar every progress_ms (2), or a redraw (1) on a stage or phase change.
 uint32_t moved(bool phase) {

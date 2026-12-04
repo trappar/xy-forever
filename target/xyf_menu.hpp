@@ -7,7 +7,8 @@
 namespace xyf { namespace menu {
 // Key enum indices from the stock bootloader table (KLeft/KRight are the
 // physical "-" / "+" keys). Stop = back on every screen. A push of any of the four knobs
-// (KEncClick1..4 = key_knob1..+3) is PLAY everywhere (SHIFT + push = SHIFT + PLAY); the turns are not keys here.
+// (KEncClick1..4 = key_knob1..+3) is PLAY on the pages not redesigned yet (SHIFT + push = SHIFT + PLAY); #187's home
+// takes knob 1's push as "go in". The turns come as turn_key().
 enum Key : uint32_t {
     key_minus = 53,
     key_plus = 54,
@@ -21,8 +22,16 @@ enum Key : uint32_t {
 };
 // A knob push as PLAY; any other key unchanged.
 inline uint32_t as_play(uint32_t k) { return k - key_knob1 < knobs ? uint32_t(key_play) : k; }
-// Or'd into - / + for a knob turn's row (key_ui turn_knobs; the Mods page only: SHIFT + turn = its filter).
-static const uint32_t key_turn = 0x100u;
+// Or'd into - / + for a knob turn's row (key_ui turn_knobs; the Mods page: SHIFT + turn = its filter), with the knob
+// (#187: knob n turns column n) in knob_bits: turn_key(n, forward). A page that knows no knobs reads it as - / +.
+static const uint32_t key_turn = 0x100u, knob_shift = 10u, knob_bits = 3u << knob_shift;
+inline uint32_t turn_key(uint32_t knob, bool forward) {
+    return (forward ? uint32_t(key_plus) : uint32_t(key_minus)) | key_turn | ((knob - 1u) & 3u) << knob_shift;
+}
+inline uint32_t turn_knob(uint32_t k) { return ((k & knob_bits) >> knob_shift) + 1u; }   // 1..4
+// #187: what the host's diag.key injects for a knob turn (test only; the PSoC never sends these): key 56 + 2 (n - 1)
+// turns knob n back one row, the next key forward.
+static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // options (#21): a setting's option list, opened from the Settings page by the caller (open_options). The offline
 // stage-2 modes build without it (XYF_SETTING_OPTIONS): their narrow stage 1 (XYF_SMALL_CRC, xyf_build.py) has
 // no settings.txt and no room; their Settings page keeps its rows (PLAY answers nothing there).
@@ -46,19 +55,18 @@ enum class Action : uint32_t {
     undo_change // #293: PLAY on a Changes row (entry): the caller puts that input back as applied (changes_note)
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
-// row (Settings' About). The safe-mode row (State::safe_label) sits where the Firmware library row was. #197: no
-// Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command). #292: Content beside Mods (the
-// product's: the offline stage-2 modes have no content packs).
-// #293: Changes after Content (the count of what the next boot changes; the product's).
+// row (Settings' About). #197: no Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command).
+// #187 (the redesign): home is firmware, content, mods, changes (only while the next boot changes something) and
+// settings, each with its value; m4 boots and SHIFT + m4 is the safe boot (or Restore). The offline stage-2 modes keep
+// the old home (Continue, the safe-mode row, Mods, Settings): their narrow stage 1 has no room for the new frame.
 #if defined(XYF_SETTING_OPTIONS)
 enum MainItem : uint32_t {
-    item_continue = 0,
-    item_safe = 1,
+    item_firmware = 0,
+    item_content = 1,
     item_mods = 2,
-    item_content = 3,
-    item_changes = 4,
-    item_settings = 5,
-    main_items = 6
+    item_changes = 3,
+    item_settings = 4,
+    main_items = 5
 };
 #else
 enum MainItem : uint32_t { item_continue = 0, item_safe = 1, item_mods = 2, item_settings = 3, main_items = 4 };
@@ -78,8 +86,8 @@ enum StorageView : uint32_t {
     storage_repairing,
     storage_unavailable
 };
-// TRACK1..TRACK4 (keys 6..9) jump to Continue, the safe-mode row, Mods and Settings (the last row). (Keys 10 and 11,
-// once taken for TRACK5/6, are knob pushes.)
+// The offline modes: TRACK1..TRACK4 (keys 6..9) jump to Continue, the safe-mode row, Mods and Settings (the last row).
+// #187: they are m1-m4, the buttons under the screen: m1 back, m4 boot. (Keys 10..13 are the knob pushes.)
 struct State {
     Screen screen, info_return; // info_return: screen PLAY goes back to from Info
     uint32_t main_selected; // (the "no firmware" home has one row: no selection)
@@ -148,6 +156,16 @@ struct State {
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
     uint32_t storage;
     const char* note;
+    bool no_firmware; // start(): nothing to boot (Screen::home_empty is home)
+#if defined(XYF_SETTING_OPTIONS)
+    // #187: home's values and dots, set by the caller (xyf_mods_io menu_state) every pass: the base the next boot
+    // starts (firmware, 0: the catalog's default; shown as name and version), how many mods are on (mods_known: the
+    // saved setup is read), and a bit per MainItem the next boot changes (the changes list's rows). Content's count
+    // comes from pack_flags.
+    const catalog::Item* firmware;
+    uint32_t mods_on, home_marks;
+    bool mods_known;
+#endif
 };
 // Holding + or - moves through lists. Confirm dialogs take one press per choice.
 #if defined(XYF_SETTING_OPTIONS)
@@ -178,10 +196,19 @@ bool needs_storage(const State& state, uint32_t item);
 void start(State& state, const catalog::Catalog* catalog, bool has_builtin);
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
-// Label of a main-menu row (e.g. "Continue: OP-XY 1.2.1").
+// Label of a main-menu row ("mods"; the offline modes' first row: boot_label).
 const char* main_label(const State& state, uint32_t item);
-// The main menu's line for a refused row (State::note) while it applies, else continue_note while the first row is
-// selected, else 0.
+// What the next boot starts ("OP-XY 1.2.1", "Open-XY - 2 mods - 1.2.1"; while storage starts, that), as the first
+// row said before #187 (the simulator's log and the menu log still say it).
+const char* boot_label(const State& state);
+#if defined(XYF_SETTING_OPTIONS)
+// #187: home's rows now, MainItem values in order (changes only while there are some; no firmware: firmware and
+// settings), and the index of the selected one among them (a row that went: the next one).
+uint32_t home_rows(const State& state, uint32_t* rows);
+uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
+#endif
+// The main menu's line: a refused key's (State::note), else why the saved setup cannot boot (continue_note, the disk
+// refusal; the offline modes: while the first row is selected), else 0.
 const char* main_note(const State& state);
 #if defined(XYF_SETTING_OPTIONS)
 // #21: the caller's answer to change_setting: the setting's options (texts[current] in effect, selected first).

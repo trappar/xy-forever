@@ -334,7 +334,13 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d) 
     xyf_sim::log("screen: %s | %s | %s | %s", a ? a : "", b ? b : "", c ? c : "", d ? d : "");
     return true;
 }
-void inject_key(uint32_t key, uint32_t pressed) { key_event(key, pressed, true); }
+void inject_key(uint32_t key, uint32_t pressed) {
+    if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // as key_ui (#187): a knob turn
+        if (pressed) dispatch(xyf::menu::turn_key(((key - xyf::menu::key_turn_first) >> 1) + 1, (key & 1u) != 0), 1);
+        return;
+    }
+    key_event(key, pressed, true);
+}
 void host_view() {
     if (sim_menu) usb_view();
 } // as key_ui (the menu loop has the screen)
@@ -432,16 +438,16 @@ extern "C" void xy_forever_key_ui() {
 #else
             const bool job = false;
 #endif
-            const int32_t rows = knob_input::pass(device_ms(), !job);
+            int32_t moves[4];
+            const int32_t rows = knob_input::pass(device_ms(), !job, moves);
             const bool woke = k.frames != before[0] && // as key_ui turn_knobs (#315): a turn that wakes moves nothing
                               xyf::saver::input(sim_saver, xyf::saver::none, true, device_ms());
             if (woke)
                 xyf_sim::log("saver: off at %u ms: woken by a knob turn after %u frames", device_ms(),
                              sim_saver_frames);
-            const uint32_t step =
-                (rows > 0 ? xyf::menu::key_plus : xyf::menu::key_minus) | (sim_mods && !job ? xyf::menu::key_turn : 0u);
-            for (int32_t i = woke ? 0 : rows < 0 ? -rows : rows; i; --i)
-                dispatch(step, 1); // as key_ui (the Mods page knows a turn)
+            for (uint32_t n = 0; n != 4 && !woke; ++n) // as key_ui: each knob's turns, with its knob (#187)
+                for (int32_t i = moves[n] < 0 ? -moves[n] : moves[n]; i; --i)
+                    dispatch(xyf::menu::turn_key(n + 1, moves[n] > 0), 1);
             const uint32_t after[] = {k.frames, k.dropped, k.resyncs, k.idle, k.pass_read, k.max_read};
             if (rows || memcmp(before, after, sizeof(before)))
                 xyf_sim::log("knob: rows=%d read=%u screen=%u main=%u mods=%d frames=%u "
@@ -470,7 +476,7 @@ extern "C" void xy_forever_key_ui() {
             if (view != sim_app.storage) {
                 sim_app.storage = view;
                 storage_moved = true;
-                xyf_sim::log("menu: storage view %u: row: %s; line: %s", view, xyf::menu::main_label(sim_app, 0),
+                xyf_sim::log("menu: storage view %u: row: %s; line: %s", view, xyf::menu::boot_label(sim_app),
                              xyf_boot::status());
             }
         }
@@ -498,7 +504,7 @@ extern "C" void xy_forever_key_ui() {
             sim_pending = int(sim_app.pending);
             sim_note = sim_app.continue_note;
             xyf_sim::log("menu: home row: %s pending=%u memory=%s; note=%s; safe=%s", // memory, the safe row
-                         xyf::menu::main_label(sim_app, 0), sim_app.pending ? 1u : 0u,
+                         xyf::menu::boot_label(sim_app), sim_app.pending ? 1u : 0u,
                          xyf::settings::memory_text(sim_app.memory, sim_app.memory_pending),
                          sim_app.continue_note ? sim_app.continue_note : "",
                          sim_app.safe_label ? sim_app.safe_label : "-");
@@ -507,7 +513,7 @@ extern "C" void xy_forever_key_ui() {
         { // #293: home's row and the list, on a change ("menu: changes Changes: 2: alpha=on; Mod memory=4 MiB")
             static char sim_changes[512] = "-";
             char now[512];
-            int at = snprintf(now, sizeof(now), "%s:", xyf::menu::main_label(sim_app, xyf::menu::item_changes));
+            int at = snprintf(now, sizeof(now), "%s:", sim_app.changes_count ? sim_app.changes_text : "No changes");
             for (uint32_t i = 0; i != sim_app.changes_shown && at > 0 && at < int(sizeof(now)); ++i)
                 at += snprintf(now + at, sizeof(now) - size_t(at), "%s %s=%s", i ? ";" : "", sim_app.change_titles[i],
                                sim_app.change_values[i]);

@@ -27,6 +27,7 @@ GC_MODULES = (
         'xyf_catalog',
         'xyf_crc32',
         'ui_pages',
+        'ui_frame',
         'ui_gfx',
         'ui_screens',
         'xyf_menu',

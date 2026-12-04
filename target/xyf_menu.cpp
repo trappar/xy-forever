@@ -21,26 +21,56 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
     bool any = has_builtin;
     for (uint32_t i = 0; !any && catalog && i != catalog->count; ++i) any = usable(s, i);
     s.screen = any ? Screen::main : Screen::home_empty;
+    s.no_firmware = !any;
 }
 
+const char* boot_label(const State& s) {
+    // 193: while storage starts or is unavailable the row says so (product), never a fallback name.
+    if (s.storage == storage_waiting) return "";
+    if (s.storage == storage_unavailable) return "Storage unavailable";
+    if (storage_down(s)) return "Starting storage...";
+    if (s.continue_label) return s.continue_label;
+    if (s.catalog && s.catalog->default_index < s.catalog->count)
+        return s.catalog->items[s.catalog->default_index].name;
+    if (s.storage == storage_ready) return "Continue (no default firmware set)";
+    return "Continue (built-in OP-XY)";                                    // offline modes: the embedded stock OS
+}
+
+#if defined(XYF_SETTING_OPTIONS)
+const char* main_label(const State&, uint32_t item) {
+    static const char* const names[main_items] = {"firmware", "content", "mods", "changes", "settings"};
+    return item < main_items ? names[item] : "";
+}
+
+uint32_t home_rows(const State& s, uint32_t* rows) {
+    uint32_t n = 0;
+    rows[n++] = item_firmware;
+    if (!s.no_firmware) {
+        rows[n++] = item_content;
+        rows[n++] = item_mods;
+        if (s.changes_count) rows[n++] = item_changes;   // only while the next boot changes something
+    }
+    rows[n++] = item_settings;
+    return n;
+}
+
+uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
+    for (uint32_t i = 0; i != n; ++i)
+        if (rows[i] >= s.main_selected) return i;       // a row gone (changes): the one after it
+    return n - 1;
+}
+
+const char* main_note(const State& s) {     // a refused key's line; the saved selection's while it stands
+    if (s.note) return s.note;
+    if (storage_down(s)) return 0;
+    return s.continue_note ? s.continue_note : s.refusal_disk;
+}
+#else
 const char* main_label(const State& s, uint32_t item) {
     switch (item) {
-    case item_continue:
-        // 193: while storage starts or is unavailable the row says so (product), never a fallback name.
-        if (s.storage == storage_waiting) return "";
-        if (s.storage == storage_unavailable) return "Storage unavailable";
-        if (storage_down(s)) return "Starting storage...";
-        if (s.continue_label) return s.continue_label;
-        if (s.catalog && s.catalog->default_index < s.catalog->count)
-            return s.catalog->items[s.catalog->default_index].name;
-        if (s.storage == storage_ready) return "Continue (no default firmware set)";
-        return "Continue (built-in OP-XY)";                                // offline modes: the embedded stock OS
+    case item_continue: return boot_label(s);
     case item_safe: return s.safe_label ? s.safe_label : "Boot without mods";
     case item_mods: return "Mods";
-#if defined(XYF_SETTING_OPTIONS)
-    case item_content: return "Content";
-    case item_changes: return s.changes_count && s.changes_text[0] ? s.changes_text : "No changes";   // #293
-#endif
     case item_settings: return "Settings";
     default: return "";
     }
@@ -51,6 +81,7 @@ const char* main_note(const State& s) {     // a storage line while storage is d
     if (s.note && s.note != no_setup && (s.note == s.refusal_build || s.note == s.refusal_disk)) return s.note; // #293
     return s.main_selected == item_continue && !storage_down(s) ? s.continue_note : 0; // the saved selection's
 }
+#endif
 
 #if defined(XYF_SETTING_OPTIONS)
 namespace {
@@ -69,14 +100,112 @@ Action pack_toggle(State& s) {
 }
 #endif
 
+namespace {
+// The first row's PLAY before #187, m4 since: converge to what is saved, then boot (#197).
+Action boot(State& s) {
+    if (s.undo_offer) return Action::undo; // the status line's offer comes first
+    if (!s.pending) return Action::continue_boot;
+    // #293 (B7): refused up front, nothing starts (the saved mods only build out of safe mode)
+    s.note = s.refusal_disk ? s.refusal_disk : s.safe_restore ? 0 : s.refusal_build;
+    return s.note ? Action::redraw : Action::apply;
+}
+// The safe-mode row's PLAY before #187, SHIFT + m4 since: Boot without mods, or Restore, at once.
+Action safe_boot(State& s) {
+    if (!s.safe_label) {
+        s.note = no_setup;
+        return Action::redraw;
+    }
+    s.note = s.refusal_disk ? s.refusal_disk : s.safe_restore ? s.refusal_build : 0; // #293 (B7)
+    if (s.note) return Action::redraw;
+    return s.safe_restore ? Action::restore : Action::safe_mode;
+}
+const char* storage_refusal(const State& s) {
+    return s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
+                                              "Storage is still starting.";
+}
+#if defined(XYF_SETTING_OPTIONS)
+// Home (#187): knob 1 turns the rows, its click goes into the selected one; m4 boots, SHIFT + m4 boots safe. Values
+// are read-only here, and PLAY, STOP, - / + and the other knobs do nothing.
+Action home_key(State& s, uint32_t k) {
+    uint32_t rows[main_items];
+    const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
+    if (k & key_turn) {
+        if (turn_knob(k) != 1) return Action::none;
+        const bool down = (k & ~(key_turn | knob_bits)) == key_plus;
+        const uint32_t to = down ? (at + 1 < n ? at + 1 : at) : (at ? at - 1 : 0);
+        if (rows[to] == s.main_selected) return Action::none;
+        s.main_selected = rows[to];
+        s.note = 0;
+        return Action::redraw;
+    }
+    if (k == key_track1 + 3) { // m4
+        if (s.no_firmware) {
+            s.note = "No firmware to boot yet.";
+            return Action::redraw;
+        }
+        if (storage_down(s)) {
+            s.note = storage_refusal(s);
+            return Action::redraw;
+        }
+        s.note = 0;
+        return s.shift_held ? safe_boot(s) : boot(s);
+    }
+    if (k != key_knob1) return Action::none;
+    const uint32_t row = rows[at];
+    s.main_selected = row;
+    if (needs_storage(s, row)) { // 193: refused with the reason (Settings still opens)
+        s.note = storage_refusal(s);
+        return Action::redraw;
+    }
+    s.note = 0;
+    switch (row) {
+    case item_content: // #292: read again on every opening
+        s.screen = Screen::content;
+        s.pack_reload = true;
+        s.pack_ready = s.pack_confirm = false;
+        s.pack_selected = s.pack_count = 0;
+        s.pack_op = pack_op_none;
+        s.pack_result = 0;
+        return Action::redraw;
+    case item_mods: return Action::open_mods;
+    case item_changes: // #293
+        s.screen = Screen::changes;
+        s.changes_selected = 0;
+        s.changes_note = 0;
+        return Action::redraw;
+    case item_settings:
+        s.screen = Screen::settings;
+        s.settings_note = 0;
+        return Action::redraw;
+    default: return Action::none; // firmware: its page comes with base switching's (#188)
+    }
+}
+#endif
+Screen home(const State& s) { return s.no_firmware ? Screen::home_empty : Screen::main; }
+}
+
 Action key(State& s, uint32_t k, bool pressed) {
-    const bool knob1 = k == key_knob1;
-    k = as_play(k);
     if (k == key_shift) {
+#if defined(XYF_SETTING_OPTIONS)
+        // #187: home labels m1-m4 with what SHIFT does, so its press and release show at once
+        const bool shown = s.shift_held != pressed && (s.screen == Screen::main || s.screen == Screen::home_empty);
+        s.shift_held = pressed;
+        return shown ? Action::redraw : Action::none;
+#else
         s.shift_held = pressed;
         return Action::none;
+#endif
     }
     if (!pressed) return Action::none;
+#if defined(XYF_SETTING_OPTIONS)
+    if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
+    if (k == key_track1) k = key_stop; // #187: m1 is back on every page
+#endif
+    if (k & key_turn) k &= ~(key_turn | knob_bits); // a knob turn: - / + on these pages
+#if defined(XYF_SETTING_OPTIONS)
+    const bool knob1 = k == key_knob1; // the Content page: knob 1 goes into a pack
+#endif
+    k = as_play(k);
     const bool minus = k == key_minus, plus = k == key_plus, play = k == key_play;
     if (k == key_stop) { // back
 #if defined(XYF_SETTING_OPTIONS)
@@ -91,12 +220,16 @@ Action key(State& s, uint32_t k, bool pressed) {
                             s.screen == Screen::options ? Screen::settings :   // #21: nothing picked
                             s.screen == Screen::pack    ? Screen::content :    // #292: back on the list
 #endif
-                            Screen::main;
+                            home(s);
         if (back == s.screen) return Action::none;
         s.screen = back;
         return Action::redraw;
     }
     switch (s.screen) {
+#if defined(XYF_SETTING_OPTIONS)
+    case Screen::main:
+    case Screen::home_empty: return Action::none; // (home_key above)
+#else
     case Screen::main:
         if (minus || plus) {
             s.note = 0;
@@ -110,47 +243,20 @@ Action key(State& s, uint32_t k, bool pressed) {
         }
         if (!play) return Action::none;
         if (needs_storage(s, s.main_selected)) { // 193: refused with the reason (Settings still opens)
-            s.note = s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
-                                                        "Storage is still starting.";
+            s.note = storage_refusal(s);
             return Action::redraw;
         }
         s.note = 0;
         switch (s.main_selected) {
-        case item_continue: // #197: converge to what is saved, then boot
-            if (s.undo_offer) return Action::undo; // the status line's offer comes first
-            if (!s.pending) return Action::continue_boot;
-            // #293 (B7): refused up front, nothing starts (the saved mods only build out of safe mode)
-            s.note = s.refusal_disk ? s.refusal_disk : s.safe_restore ? 0 : s.refusal_build;
-            return s.note ? Action::redraw : Action::apply;
-        case item_safe: // at once: Boot without mods, or Restore
-            if (!s.safe_label) {
-                s.note = no_setup;
-                return Action::redraw;
-            }
-            s.note = s.refusal_disk ? s.refusal_disk : s.safe_restore ? s.refusal_build : 0; // #293 (B7)
-            if (s.note) return Action::redraw;
-            return s.safe_restore ? Action::restore : Action::safe_mode;
+        case item_continue: return boot(s); // #197: converge to what is saved, then boot
+        case item_safe: return safe_boot(s); // at once: Boot without mods, or Restore
         case item_mods: return Action::open_mods;
-#if defined(XYF_SETTING_OPTIONS)
-        case item_content: // #292: read again on every opening
-            s.screen = Screen::content;
-            s.pack_reload = true;
-            s.pack_ready = s.pack_confirm = false;
-            s.pack_selected = s.pack_count = 0;
-            s.pack_op = pack_op_none;
-            s.pack_result = 0;
-            return Action::redraw;
-        case item_changes: // #293
-            s.screen = Screen::changes;
-            s.changes_selected = 0;
-            s.changes_note = 0;
-            return Action::redraw;
-#endif
         default:
             s.screen = Screen::settings;
             s.settings_note = 0;
             return Action::redraw;
         }
+#endif
     case Screen::info:
         if (play) {
             s.screen = s.info_return;
@@ -225,13 +331,15 @@ Action key(State& s, uint32_t k, bool pressed) {
     case Screen::content:
     case Screen::pack:
     case Screen::changes:
-    case Screen::options: break;                  // never opened here
+    case Screen::options: break; // never opened here
 #endif
+#if !defined(XYF_SETTING_OPTIONS)
     case Screen::home_empty:
         if (!play) return Action::none; // 188: one row, About (MTP is always on)
         s.info_return = Screen::home_empty;
         s.screen = Screen::info;
         return Action::redraw;
+#endif
     }
     return Action::none;
 }

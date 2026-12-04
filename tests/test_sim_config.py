@@ -18,7 +18,7 @@ import zlib
 import pytest
 import test_sim_content_switch as CS
 import test_sim_mod_job as J
-from sim_mods_page import MINUS, PLAY, SHIFT, STOP, PageBase, synthetic_setup
+from sim_mods_page import M4, SHIFT, STOP, PageBase, synthetic_setup
 
 from xy_forever import bounds, native_json
 
@@ -99,13 +99,12 @@ class ConfigBase(PageBase, CS.Switch):
         self.toggle(folders)
         self.press(STOP)
         self.wait(lambda p: p['shown'] == 0, 'left the page', 5.0)
-        for _ in range(2):  # Mods row -> Continue
-            self.press(MINUS)
 
     def cont(self):
-        """PLAY on the first row (Continue): it converges to what is saved and boots (#197: no dialog)."""
+        """m4 on home (#187; PLAY on the first row before): it converges to what is saved and boots (#197: no
+        dialog)."""
         self.mark = len(self.lines('menu: boots the default ')), len(self.lines('menu: save failed: '))
-        self.key(PLAY, 1)  # it boots: no release reaches B
+        self.key(M4, 1)  # it boots: no release reaches B
 
     def saved(self, mods):
         """The flips are saved (desired.mods, written at a quiet moment) and the write is over."""
