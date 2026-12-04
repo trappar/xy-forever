@@ -357,13 +357,15 @@ uint32_t pack_scan_step() {
     if (usb_service::page_busy()) return moved(false);
     // #293 (B7): refused before any step: the saved mods cannot be built (their list read first), or the packs to
     // unpack do not fit (the Content page's figure, once it knows the sizes). Nothing has started: the menu says why.
-    if (sv.ops & xc::op_build) {
+    // A resumed plan (#291) is not refused: its partial import already holds some of the space it needs.
+    if ((sv.ops & xc::op_build) && sv.why != why_resume) {
         if (io.step == s_idle) open();
         if (io.step != s_done) return moved(false);
         if (the_page.line != m::line_error)
             if (const char* why = m::save_refusal(the_page)) return fail(why);
     }
-    if (const char* why = usb_service::disk_refusal()) return fail(why);
+    if (sv.why != why_resume)
+        if (const char* why = usb_service::disk_refusal()) return fail(why);
     const uint32_t code = usb_service::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) {
