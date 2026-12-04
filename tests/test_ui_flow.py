@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import ui_preview as P
+from ui_preview import shot
 
 NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, SETUP_DONE, _, _, UNDO_CHANGE = range(11)
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
@@ -38,6 +39,29 @@ class UiFlowTest(unittest.TestCase):
         answer = self.lib.flow_key(M4)
         self.lib.flow_hold(SHIFT, 0)
         return answer
+
+    def test_device_pass_reads_home(self):
+        """scripts/device_pass.py's home geometry is the one drawn: each row it reads selected alone, and a change the
+        next boot makes (the mods dot, the changes row's count) adds its orange mark to the rows' band."""
+        import test_device_pass
+
+        dp = test_device_pass.dp
+        lib = self.lib
+        lib.flow_start(1)
+        lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+        lib.flow_turn(1, -9)
+        for row in range(4):
+            lib.flow_draw(self.fb, b'')
+            self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(shot(dp, self.fb), r)], [row])
+            lib.flow_turn(1, 1)
+        lib.flow_turn(1, -9)
+        lib.flow_draw(self.fb, b'')
+        before = dp.accent_pixels(shot(dp, self.fb), dp.HOME_BAND)
+        lib.flow_home(b'OP-XY 1.2.1', 1, 1 << MODS, 1)
+        lib.flow_draw(self.fb, b'')
+        rows = shot(dp, self.fb)
+        self.assertGreaterEqual(dp.accent_pixels(rows, dp.HOME_BAND), before + dp.MARK_PIXELS)
+        self.assertTrue(dp.row_selected(rows, 0))
 
     def test_every_screen_draws_and_actions_flow(self):
         self.lib.flow_start(1)

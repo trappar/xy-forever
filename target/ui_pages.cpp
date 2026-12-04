@@ -106,41 +106,6 @@ void draw_list(uint16_t* fb, const List& list) {
     hint_line(fb, list.hint, list.chrome);
 }
 
-void draw_progress(uint16_t* fb, const Progress& p) {
-    compact_header(fb, p.heading, p.chrome);
-    const int bar_y = compact_top + 10, bar_w = width - 2 * margin, bar_h = 16;
-    if (p.step && *p.step) text(fb, margin, bar_y + bar_h + 8, p.step, white, 2);
-    fill(fb, margin, bar_y, bar_w, bar_h, dark);
-    const uint32_t done = p.done > p.total ? p.total : p.done;
-    const int filled = int(scale(uint32_t(bar_w), done, p.total));
-    fill(fb, margin, bar_y, filled, bar_h, accent);
-    // percentage text: 0..100
-    const uint32_t percent = scale(100, done, p.total);
-    char digits[5] = {0, 0, 0, '%', 0};
-    uint32_t v = percent, n = 0;
-    if (v >= 100) {
-        digits[n++] = '1';
-        v -= 100;
-        digits[n++] = '0';
-        digits[n++] = '0';
-    } else {
-        if (v >= 10) {
-            char t = '0';
-            while (v >= 10) {
-                v -= 10;
-                ++t;
-            }
-            digits[n++] = t;
-        }
-        digits[n++] = char('0' + v);
-    }
-    digits[n++] = '%';
-    digits[n] = 0;
-    text(fb, margin, bar_y + bar_h + 30, digits, grey, 1);
-    if (p.warning && *p.warning) text(fb, margin, height - 30, p.warning, accent, 1);
-    hint_line(fb, "", p.chrome);                      // the activity line only
-}
-
 void draw_home_empty(uint16_t* fb, const Chrome* chrome) {
     home_header(fb, chrome);                          // a home screen: the logo header (as ui_screens)
     int y = home_bar + 8;

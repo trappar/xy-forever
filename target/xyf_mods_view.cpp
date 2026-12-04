@@ -5,9 +5,10 @@
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
-// The progress screen (until #187's slice 6): the compact title bar (ui_pages), the bar, the step, the footer.
-const int margin = 16, hint_y = height - 11, bar_y = ui::compact_top + 10, bar_h = 16, step_y = bar_y + bar_h + 8,
-          detail_y = step_y + 22, footer_y = height - 30, bar_w = width - 2 * margin;
+// The progress screen (#187: the prototype's applying screen): the caption (the sequence, its step n of N), the
+// spinner, the label (what runs), the detail (how far it is in that: its phase, its percent and count), the striped bar,
+// the 16 segments of the whole plan (the step keys' look), the bottom line, the activity, m1 "stop".
+const int left = 8, bar_y = 110, bar_w = 464, bar_h = 8, seg_y = 132, spin_x = 464, spin_y = 54;
 
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
@@ -26,121 +27,108 @@ void put_grouped(char*& at, const char* end, uint32_t v) {
         *at++ = d[i];
     }
 }
-// The progress screen. full: everything (the title bar clears the screen); else only the parts whose
-// inputs differ from what frame says is drawn, each over its own background in the same framebuffer.
-// The title's text as one word (#375: a new title, a pack step's label in the same buffer, is drawn whole).
-uint32_t title_sum(const char* t) {
-    uint32_t h = 2166136261u;
-    for (uint32_t i = 0; t && t[i] && i != 64; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
-    return h;
+// Text as one word (FNV-1a), to tell what the framebuffer holds from what a frame would draw.
+uint32_t sum(uint32_t h, const char* t) {
+    for (uint32_t i = 0; t && t[i] && i != 96; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
+    return (h ^ 0xffu) * 16777619u;
 }
-void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
-    const uint32_t title = title_sum(p.save ? p.title : p.job_name);
-    const bool full = !f.drawn || f.job != p.job || f.title != title;
-    char line[64];
-    char* at = line;
-    const char* end = line + sizeof(line) - 1;
-    if (full) {
-        if (p.save) put(at, end, p.title ? p.title : "Saving changes");   // the converge sequence
-        else {
-            put(at, end, "Building ");
-            put(at, end, p.job_name);
-        }
+struct Texts {
+    char caption[64], label[48], detail[48], count[32];
+    const char* line;   // the bottom line
+    bool line_accent, stop;
+};
+void texts(const Progress& p, Texts& x) {
+    char* at = x.caption;
+    const char* end = x.caption + sizeof(x.caption) - 1;
+    char word[48];
+    put(at, end, ui::lower_first(word, sizeof(word), p.head ? p.head : p.title ? p.title : "applying changes"));
+    if (p.plan_steps) {
+        put(at, end, ", step ");
+        put_number(at, end, p.plan_now);
+        put(at, end, " of ");
+        put_number(at, end, p.plan_steps);
+    }
+    *at = 0;
+    if (p.save || p.steps) ui::lower_first(x.label, sizeof(x.label), p.title ? p.title : "");
+    else { // a build alone (the Mods page's)
+        at = x.label;
+        put(at, x.label + sizeof(x.label) - 1, "building ");
+        put(at, x.label + sizeof(x.label) - 1, p.job_name);
         *at = 0;
-        ui::compact_header(fb, line, chrome);
-        fill(fb, margin, bar_y, bar_w, bar_h, dark);
-        f.drawn = 1;
-        f.job = p.job;
-        f.title = title;
-        f.bar_px = 0;
     }
-    const uint32_t px = ui::scale(uint32_t(bar_w), p.bar, bar_full);
-    if (px > f.bar_px) {
-        fill(fb, margin + int(f.bar_px), bar_y, int(px - f.bar_px), bar_h, accent);
-        f.bar_px = px;
-    }
-    // The step (step 8 is B's commit into the library).
     const bool cancelling = p.cancel != 0;
     const uint32_t phase = p.job_phase > 7 ? 7 : p.job_phase;
-    const uint32_t step = cancelling             ? 0xffffu :
-                          p.reading              ? 0xfffeu :
-                          p.steps                ? 0x10000u | p.step_now :
-                          p.save && p.save_stage ? 8u + p.save_stage :
-                          p.job_commit           ? 8u :
-                          phase                  ? phase :
-                                                   1u;
-    if (full || step != f.step) {
-        at = line;
-        if (cancelling) put(at, end, "Cancelling...");
-        else if (p.reading) put(at, end, "Once, before the first build");
-        else if (p.steps) { // #375: a plan's pack step (its label the title)
-            put(at, end, "Step ");
-            put_number(at, end, p.step_now);
-            put(at, end, " of ");
-            put_number(at, end, p.steps);
-        } else if (p.save && p.save_stage) put(at, end, p.save_stage == 1 ? "Installing content" : "Saving settings");
-        else if (p.save && !(p.save & save_build)) put(at, end, "Checking");
-        else if (p.save) {
-            put(at, end, "Building: ");
-            put(at, end, p.job_commit ? "Adding to the library" : phase_text(phase));
-        } else {
-            put(at, end, "Step ");
-            put_number(at, end, step);
-            put(at, end, " of 8: ");
-            put(at, end, p.job_commit ? "Adding to the library" : phase_text(phase));
-        }
-        *at = 0;
-        fill(fb, margin, step_y, bar_w, 16, black);
-        text(fb, margin, step_y, line, white, 2);
-        f.step = step;
+    const char* what = p.reading                        ? "once, before the first build" :
+                       p.steps || p.save_stage          ? "" :
+                       p.save && !(p.save & save_build) ? "checking" :
+                       p.job_commit                     ? "adding to the library" :
+                                                          phase_text(phase);
+    ui::lower_first(x.detail, sizeof(x.detail), what);
+    at = x.count;
+    end = x.count + sizeof(x.count) - 1;
+    put_number(at, end, ui::scale(100, p.bar, bar_full));
+    put(at, end, "%");
+    if (p.job_total) {
+        put(at, end, "   ");
+        put_grouped(at, end, p.reading ? p.job_done >> 20 : p.job_done); // the content read: MiB
+        put(at, end, " of ");
+        put_grouped(at, end, p.reading ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
+        if (p.reading) put(at, end, " mb");
     }
-    const uint32_t percent = ui::scale(100, p.bar, bar_full);
-    if (full || percent != f.percent || p.job_done != f.done || p.job_total != f.total) {
-        fill(fb, margin, detail_y, bar_w, 8, black);
-        at = line;
-        put_number(at, end, percent);
-        put(at, end, "%");
-        *at = 0;
-        text(fb, margin, detail_y, line, grey, 1);
-        if (p.job_total) {
-            at = line;
-            put_number(at, end, p.reading ? p.job_done >> 20 : p.job_done);   // the content read: MiB
-            put(at, end, p.reading ? " of " : " / ");
-            put_number(at, end, p.reading ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
-            if (p.reading) put(at, end, " MB");
-            *at = 0;
-            text(fb, width - margin - text_width(line, 1), detail_y, line, grey, 1);
-        }
-        f.percent = percent;
-        f.done = p.job_done;
-        f.total = p.job_total;
-    }
-    // #291: STOP stops the running step and the next start goes on from there; the commit and the steps after it go
-    // on to the end: its footer says so, and STOP there gets the line (stop_later).
-    const bool said = p.note[0] != 0;
-    const uint32_t footer = said ? 1u : p.job_commit || p.save_stage ? 2u : 3u;
-    if (full || footer != f.footer) {
-        fill(fb, margin, footer_y, width - 2 * margin, 8, black);
-        text(fb, margin, footer_y,
-             said                         ? p.note :
-             p.job_commit || p.save_stage ? "Almost done: STOP stops at the end.      Keep the OP-XY powered." :
-                                            "STOP  stop (the next start goes on)      Keep the OP-XY powered.",
-             accent, 1);
-        f.footer = footer;
-    }
-    // The USB mark and the activity line (below the footer), each over its own background.
-    const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u);   // 188: both marks
+    *at = 0;
+    // #291: STOP (or m1) stops the running step and the next start goes on from there; the commit and the steps after
+    // it go on to the end: STOP there gets the note (stop_later).
+    x.line_accent = p.note[0] || cancelling;
+    x.line = p.note[0]                    ? p.note :
+             cancelling                   ? "stopping..." :
+             p.job_commit || p.save_stage ? "almost done: stop waits for the end." :
+                                            "a power cut resumes here.";
+    x.stop = !cancelling;
+}
+// The plan's 16 segments: those done white, the current one blinking orange, the rest dark.
+void segments(uint16_t* fb, const Progress& p) {
+    const uint32_t steps = p.plan_steps ? p.plan_steps : 1u, now = p.plan_steps && p.plan_now ? p.plan_now - 1u : 0u;
+    const uint32_t lit = ui::scale(16, now * bar_full + p.bar, steps * bar_full), phase = p.ms >> 8;
+    for (uint32_t k = 0; k != 16; ++k)
+        fill(fb, left + int(k) * 29 + int(k >> 2), seg_y, 25, 4,
+             k < lit  ? ui::tone::fg :
+             k == lit ? (phase & 1u ? ui::tone::accent : Color(0x59c0)) :
+                        ui::tone::track);
+}
+void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
+    Texts x;
+    texts(p, x);
+    const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u); // 188: both marks
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
-    if (!full && usb != f.usb) {
-        fill(fb, width - margin - ui::marks_w, ui::compact_mark_y, ui::marks_w, ui::mark_h, black);
-        ui::usb_mark(fb, width - margin, ui::compact_mark_y, usb & 1u, usb & 2u);
+    const uint32_t head = sum(sum(sum(sum(usb, x.caption), x.label), x.line), activity) ^ (x.stop ? 1u : 0u);
+    const uint32_t detail = sum(sum(0, x.detail), x.count);
+    const uint32_t phase = (p.ms * 41u) >> 13; // about one step every 200 ms
+    if (!f.drawn || f.job != p.job || f.title != head) {
+        clear(fb, black);
+        ui::font::draw(fb, left, 20, x.caption, ui::font::tiny, ui::tone::dim, black, 440);
+        ui::font::draw(fb, left, 66, x.label, ui::font::body, ui::tone::fg, black, 440);
+        if (usb) ui::usb_mark(fb, 476, 8, usb & 1u, usb & 2u);
+        ui::font::draw(fb, left, 166, x.line, x.line_accent ? ui::font::body : ui::font::small,
+                       x.line_accent ? ui::tone::accent : ui::tone::dim, black, 464);
+        if (activity) ui::font::draw(fb, left, 186, activity, ui::font::small, ui::tone::accent, black, 464);
+        if (x.stop)
+            ui::font::draw(fb, 49 - (ui::font::width("stop", ui::font::body) >> 1), 210, "stop", ui::font::body,
+                           ui::tone::fg, black);
+        f.drawn = 1;
+        f.job = p.job;
+        f.title = head;
+        f.step = ~detail;
     }
-    if (full || activity != f.activity) {
-        fill(fb, margin, hint_y, bar_w, 8, black);
-        ui::footer_line(fb, hint_y, "", chrome);
+    if (f.step != detail) { // the detail line, over its own background
+        fill(fb, 0, 80, width, 19, black);
+        ui::font::draw(fb, left, 94, x.detail, ui::font::small, ui::tone::dim, black, 300);
+        ui::font::draw(fb, left + bar_w - ui::font::width(x.count, ui::font::small), 94, x.count, ui::font::small,
+                       ui::tone::dim, black);
+        f.step = detail;
     }
-    f.usb = usb;
-    f.activity = activity;
+    ui::spinner(fb, spin_x, spin_y, phase);
+    ui::stripes(fb, left, bar_y, bar_w, bar_h, int(ui::scale(uint32_t(bar_w), p.bar, bar_full)), phase);
+    segments(fb, p);
 }
 }
 

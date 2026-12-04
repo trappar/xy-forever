@@ -70,11 +70,12 @@ void job_view(JobView& v) {                                             // as jo
     mj::Progress g;
     mj::progress(s.job, g);
     const bool committing = job_state == job_busy && s.stage >= js_away && s.stage != js_wipe;
+    const bool caching = committing && s.stage >= js_cache; // as job.status counts it: the cached outputs
     v.state = job_state;
     v.id = s.id;
     v.phase = s.commit_error ? U32(mj::Phase::failed) : committing ? U32(mj::Phase::finish) : U32(g.phase);
-    v.done = committing ? s.stage - js_away + 1 : g.done;
-    v.total = committing ? 3u : g.total;
+    v.done = caching ? s.cache_index : committing ? s.stage - js_away + 1 : g.done;
+    v.total = caching ? s.job.builder.listed_count : committing ? 3u : g.total;
     v.error = s.commit_error ? s.commit_error : s.link && g.phase == mj::Phase::failed ? job_link_error : U32(g.error);
     v.status = s.commit_error ? s.commit_code : g.status;
     v.debris = s.debris;

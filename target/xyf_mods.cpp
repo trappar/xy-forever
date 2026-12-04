@@ -681,8 +681,8 @@ uint32_t request(const Page& p, const char* base, bool unverified, bool expanded
 }
 
 Effect progress_key(Progress& r, uint32_t k, bool pressed) {
-    if (!pressed || as_play(k & ~key_turn) != key_stop || r.cancel)
-        return effect_none; // only STOP, once: the running step stops (#291), what is done stays done
+    if (!pressed || (as_play(k & ~key_turn) != key_stop && k != key_track1) || r.cancel)
+        return effect_none; // only STOP or m1 (#187), once: the running step stops (#291), what is done stays done
     r.cancel = 1;
     if (r.job_commit || r.save_stage) stop_later(r); // the library commit, installing content, saving: to the end
     return effect_redraw;
@@ -793,6 +793,7 @@ uint32_t stage_share(uint32_t i) { return i < bar_stages ? shares[i] : 0; }
 uint32_t stage_ms(uint32_t i) { return i < bar_stages ? times[i] : 0; }
 
 uint32_t progress(Progress& p, uint32_t ms) {
+    p.ms = ms;
     if (p.reading) {                            // #183: the bytes read of the content, the whole bar
         const uint32_t value = p.job_total ? ui::scale(bar_full, p.job_done, p.job_total) : 0u;
         if (value > p.bar) p.bar = value > bar_full ? bar_full : value;

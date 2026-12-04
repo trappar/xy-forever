@@ -3,7 +3,7 @@
 Part of [boot architecture](../boot.md).
 
 The boot plan ([convergence](convergence.md)) runs its steps in order: the content pack steps, the build, the
-content switch, the record and the fingerprint. STOP on the progress screen stops the running step at once and the
+content switch, the record and the fingerprint. STOP (or m1, #187) on the progress screen stops the running step at once and the
 menu stays. What is done stays done.
 
 ## The plan's record
@@ -35,7 +35,7 @@ PLAY on the first row tries again.
   whose `.part` (or a finished file) has the expected size, and writes the rest. Verify reads every output
   back, as always. The menu log says `build: outputs kept | <kept> | <outputs>`.
 - **The library commit, installing content, saving**: these go on to the plan's end (stopping there would leave a
-  build that the record does not name). Then the menu stays, with no boot. The footer says so.
+  build that the record does not name). Then the menu stays, with no boot. The bottom line says so.
 
 The startup sweep keeps `tmp/job-r-*` and `tmp/pkg-r-*` (with its records) only while the plan's record says
 running, and skips the idle blob collector on that start. Every other start removes them as leftovers.

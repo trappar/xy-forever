@@ -3,9 +3,29 @@
 volatile uint32_t ui_screen __attribute__((section(".data"))) = 0;
 const char* volatile ui_status __attribute__((section(".data"))) = 0;
 #if defined(XYF_SERVICE_SCREEN)
-// Test 054: the USB service's own screen (b), screen 4.
+// Test 054: the USB service's own screen (b), screen 4; #187: titled "can't start" for a fault (fault_screen).
 const char* volatile service_lines[4] __attribute__((section(".data"))) = {"", "", "", ""};
+const char* volatile service_title __attribute__((section(".data"))) = "USB service";
+const char* volatile service_foot __attribute__((section(".data"))) = "connected to a computer.";
 #endif
+// #187: the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default)
+// and why the menu did not run (0: it did).
+const char* volatile starting_why __attribute__((section(".data"))) = 0;
+uint32_t boot_entry __attribute__((section(".data"))) = ~0u;
+char starting_what[64] __attribute__((section(".data"))) = "the op-xy";
+void starting_name() {
+    const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
+    const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
+    if (!c || i >= c->count) return;
+    const xyf::catalog::Item& f = c->items[i];
+    uint32_t at = 0;
+    for (uint32_t k = 0; k != sizeof(f.name) && f.name[k] && at + 1 < sizeof(starting_what); ++k)
+        starting_what[at++] = f.name[k];
+    if (f.version[0] && at + 1 < sizeof(starting_what)) starting_what[at++] = ' ';
+    for (uint32_t k = 0; k != sizeof(f.version) && f.version[k] && at + 1 < sizeof(starting_what); ++k)
+        starting_what[at++] = f.version[k];
+    starting_what[at] = 0;
+}
 
 #if defined(XYF_ONE_SESSION)
 // The USB mark, activity line and image line on screen (set by draw_screen), and whether the menu loop has
@@ -73,7 +93,12 @@ void draw_screen(uint16_t* fb) {
 #endif
     if (crash_shown) {                               // key_ui_crash.ipp: the marks off (USB no longer answers)
         const Chrome still = {chrome.version, false, 0, false, chrome.image};
-        draw_message(fb, xyf::crash::message(crash_text, &still));
+        const Message m = xyf::crash::message(crash_text, &still);
+#if defined(XYF_SETTING_OPTIONS)
+        draw_lines(fb, m.heading, m.lines, m.count, m.hint, &still); // #187: in the frame
+#else
+        draw_message(fb, m);
+#endif
         return;
     }
 #if defined(XYF_SETTINGS)
@@ -81,31 +106,34 @@ void draw_screen(uint16_t* fb) {
     trust_drawn = asked;
 #endif
     if (ui_screen == 2) {
-        const Message bye = {"Starting", {ui_status}, 1, "", &chrome};
         log_shown(ui_status);
+#if defined(XYF_SETTING_OPTIONS)
+        draw_starting(fb, starting_what, starting_why); // #187
+#else
+        const Message bye = {"Starting", {ui_status}, 1, "", &chrome};
         draw_message(fb, bye);
+#endif
 #if defined(XYF_SETTINGS)
-    } else if (asked) {                              // #65: Ask before USB control (the current menu style)
-        const Message ask = {"USB control",
-                             {"Allow this computer to control your OP-XY?", "",
-                              "Allow: until you unplug the cable or restart.", "Don't allow: it is refused until then.",
-                              "settings > usb > ask before control turns this off.", "", "", ""},
-                             5,
-                             "PLAY  allow      STOP  don't allow",
-                             &chrome};
+    } else if (asked) { // #65: Ask before USB control; #187: the question band, m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
-        draw_message(fb, ask);
+        draw_ask(fb, "ALLOW THIS COMPUTER?", "it can then control your op-xy until you unplug it or restart.",
+                 "settings > usb > ask before control turns this question off.", "don't allow", "allow");
     } else if (saver.on) {                           // #315: the screen saver (the menu's state stays under it)
         draw_saver(fb);
 #endif
 #if defined(XYF_SERVICE_SCREEN)
     } else if (ui_screen == 4) {
-        const Message usb = {"USB service",
-                             {service_lines[0], service_lines[1], service_lines[2], service_lines[3]},
+        const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
+#if defined(XYF_SETTING_OPTIONS)
+        draw_lines(fb, service_title, lines, 4, service_foot, &chrome); // #187
+#else
+        const Message usb = {service_title,
+                             {lines[0], lines[1], lines[2], lines[3]},
                              4,
                              "Connected to a computer (xyf_host.py)",
                              &chrome};
         draw_message(fb, usb);
+#endif
 #endif
 #if defined(XYF_MODS_PAGE)
     } else if (xy_forever::mods_io::converging()) {   // #197: the progress screen, from the home menu

@@ -56,18 +56,19 @@ class CrashScreenTest(unittest.TestCase):
                 self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 
     def test_screen_draws_within_the_visible_rows(self):
-        self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)
-        lit = hidden = 0
-        for col in range(P.WIDTH):
-            base = (P.WIDTH - 1 - col) * P.STRIDE
-            for y in range(P.STRIDE):
-                if self.fb[base + y]:
-                    if y < P.HEIGHT:
-                        lit += 1
-                    else:
-                        hidden += 1
-        self.assertGreater(lit, 1000)
-        self.assertEqual(hidden, 0)
+        for old in (0, 1):  # #187: the product's, in the frame; the offline stage-2 modes' 5x7 one
+            self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, old)
+            lit = hidden = 0
+            for col in range(P.WIDTH):
+                base = (P.WIDTH - 1 - col) * P.STRIDE
+                for y in range(P.STRIDE):
+                    if self.fb[base + y]:
+                        if y < P.HEIGHT:
+                            lit += 1
+                        else:
+                            hidden += 1
+            self.assertGreater(lit, 1000, old)
+            self.assertEqual(hidden, 0, old)
 
     def test_where_corner_is_small_and_top_right(self):
         # #114: the code a wait past 500 ms paints over the menu: accent pixels only in the top-right corner box.

@@ -341,6 +341,7 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d) 
     xyf_sim::log("screen: %s | %s | %s | %s", a ? a : "", b ? b : "", c ? c : "", d ? d : "");
     return true;
 }
+bool fault_screen(const char* a, const char* b) { return service_screen(a, b, "", ""); }
 void inject_key(uint32_t key, uint32_t pressed) {
     if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // as key_ui (#187): a knob turn
         if (pressed) dispatch(xyf::menu::turn_key(((key - xyf::menu::key_turn_first) >> 1) + 1, (key & 1u) != 0), 1);

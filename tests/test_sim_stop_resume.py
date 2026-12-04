@@ -335,6 +335,14 @@ class BuildStopResume(C.ConfigBase, unittest.TestCase):
         self.saved_as(entry, ['alpha'])
         self.kept(written)
         self.assertEqual((self.root / MARK).read_text(), C.mark_text(self.root, entry))
+        # The applying screen's count (#187): the commit's cache step counts the outputs, never past its total.
+        frames = [
+            dict(f.split('=', 1) for f in line.partition(' title=')[0].split(' ') if '=' in f)
+            for line in self.lines('mods bar: ') + self.lines('progress: ')
+            if ' commit=' in line
+        ]
+        self.assertTrue([f for f in frames if f['commit'] == '1'])
+        self.assertEqual([f for f in frames if 0 < int(f['total']) < int(f['done'])], [])
 
     def test_a_cut_in_the_build_then_a_start_holding_play_goes_on(self):
         written = self.writing()

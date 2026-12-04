@@ -64,5 +64,21 @@ void draw_frame(uint16_t* fb, const Frame& f);
 // #187: holding m4 (the guide's delete prompt) over the page drawn: the page dimmed, a dark band with the title filling
 // from the left (done of steps), an orange x, the line under it (sub) and m4's label.
 void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps);
+// #187: a question (#65's "ALLOW THIS COMPUTER?"): the screen black, the same band with its title, two grey lines under
+// it, m1's answer (no) and m4's (yes) both lit.
+void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2, const char* no, const char* yes);
+// #187: a message in the frame (the USB service's lines; a fault: "can't start", "crashed"): the title (its first letter
+// lowercased), up to 7 lines one a row, empty ones skipped (a long one in the small face, cut to fit), the foot in grey at the bottom.
+void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
+                const Chrome* chrome);
+// #187: the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
+void draw_starting(uint16_t* fb, const char* what, const char* why);
+// #187: what keeps moving while the menu waits (phase: one step a frame). The prototype's bar: w x h, filled px from
+// the left in fg, the rest a dark track, diagonal stripes over both that move right a few px a step. The spinner: eight
+// dots on a ring of radius 8 around (cx, cy), the lit one going round clockwise; it clears its 21 x 21 box first.
+void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t phase);
+void spinner(uint16_t* fb, int cx, int cy, uint32_t phase);
+// s into out (bytes) with its first letter lowercased (not "OS ...": a capital after it), the redesign's text.
+const char* lower_first(char* out, uint32_t bytes, const char* s);
 }}
 #endif

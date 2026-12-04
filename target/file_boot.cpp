@@ -608,9 +608,9 @@ extern "C" void xy_forever_no_image() {
     using namespace xy_forever::file_boot;
     if (result.role != 1) return;
     const U32 o = result.outcome;
-    xy_forever::key_ui::service_screen(o == outcome_link ? "Internal link lost." :
-                                       o == outcome_copy ? "Firmware copy failed." :
-                                                           "No firmware could be started.",
-                                       "Turn the OP-XY off and on.", "", "");
+    xy_forever::key_ui::fault_screen(o == outcome_link ? "Internal link lost." :
+                                     o == outcome_copy ? "Firmware copy failed." :
+                                                         "No firmware could be started.",
+                                     "Turn the OP-XY off and on.");
 }
 #endif

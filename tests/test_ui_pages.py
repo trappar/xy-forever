@@ -1,4 +1,4 @@
-"""XY Forever pages: host-rendered device C++ (list, progress, home)."""
+"""XY Forever pages: host-rendered device C++ (the offline modes' list and home)."""
 
 import unittest
 
@@ -53,8 +53,6 @@ class UiPagesTest(unittest.TestCase):
         renders = [
             lambda: self.lib.ui_render_library(self.fb, 6, 7),
             lambda: self.lib.ui_render_library(self.fb, 0, 0),
-            lambda: self.lib.ui_render_progress(self.fb, 5, 0),
-            lambda: self.lib.ui_render_progress(self.fb, 9, 4),
             lambda: self.lib.ui_render_home(self.fb, 1),
         ]
         for render in renders:

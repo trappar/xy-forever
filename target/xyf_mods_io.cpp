@@ -54,7 +54,7 @@ struct Io {
     uint32_t step, folder, why;                 // why: the status of a failed step
     uint32_t candidate_count, candidate_at, package_at;
     uint32_t drawn, longest, dirty;               // drawn: units() of the last redraw
-    uint32_t job_units, drawn_bar, drawn_done;    // the job's start; the bar and done of the last redraw
+    uint32_t job_units; // the job's start
     uint32_t waiting;                             // the reading waits for another job (page_busy)
     uint32_t newer, broken;                       // any unreadable native metadata while opening the list
     uint32_t development;                         // #204: development sets skipped (xyf dev's own)
@@ -417,11 +417,7 @@ uint32_t pump(bool shown) {
     }
     const uint32_t pass = xyf::clock::ms_from_units(end - begin);
     if (pass > io.longest) io.longest = pass;
-    if (redraw) {
-        io.drawn = end;
-        io.drawn_bar = run.bar;
-        io.drawn_done = run.job_done;
-    }
+    if (redraw) { io.drawn = end; }
     return redraw;
 }
 
@@ -590,15 +586,16 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     r.save_stage = 0;
     r.cancel = 0;
     r.reading = 0;
-    r.step_now = r.steps = 0;
+    r.step_now = r.steps = r.plan_now = r.plan_steps = 0;
     r.title = why == why_safe     ? "Booting without mods" :
               why == why_restore  ? "Restoring Open-XY" :
               why == why_power_on ? "Checking the saved setup" :
-              why == why_adopt    ? "Setting up XY Forever" :
+              why == why_adopt    ? "First start" :
               why == why_tidy     ? "Checking OS 1.2.1 content" :
               why == why_once     ? "Booting once" :
               why == why_resume   ? "Finishing stopped changes" :
                                     "Applying changes";
+    r.head = r.title;
     r.job_name[0] = 0;
     r.note[0] = 0;
     io.job_units = units();
