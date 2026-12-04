@@ -198,6 +198,11 @@ bool needs_storage(const State& state, uint32_t item);
 // Start screen: the main menu, or the "no firmware" home when no catalog
 // entry is usable and there is nothing built in to continue to.
 void start(State& state, const catalog::Catalog* catalog, bool has_builtin);
+// A rescan (the library read again: a USB job's end, a pack save's own write): start() afresh (with the built-in copy),
+// keeping home's row, the storage view and the settings' rows and values (the next pass sets them again). The Settings
+// pages and Content (or a pack's page) stay on screen with their selection and line; Content is read again, with a held
+// m4 and a flip or delete not saved yet (pack_op: saved once the list is read again).
+void rescan(State& state, const catalog::Catalog* catalog);
 // One key event (pressed = 1 on press, 0 on release). Returns the action.
 Action key(State& state, uint32_t key, bool pressed);
 // Label of a main-menu row ("mods"; the offline modes' first row: boot_label).

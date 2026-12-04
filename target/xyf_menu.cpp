@@ -25,6 +25,45 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
     s.no_firmware = !any;
 }
 
+void rescan(State& s, const catalog::Catalog* catalog) {
+    const uint32_t row = s.main_selected, storage = s.storage;
+#if defined(XYF_SETTING_OPTIONS)
+    // Field by field: a copy of the whole state could compile to memcpy.
+    const Screen screen = s.screen, back = s.setting_back;
+    const bool packs = screen == Screen::content || screen == Screen::pack, keep = packs || in_settings(screen);
+    const uint32_t entry = s.entry, section = s.settings_section, pack = s.pack_selected, op = s.pack_op;
+    const char *const note = s.settings_note, *const result = s.pack_result;
+    const bool hold = s.pack_hold, timed = s.hold_timed, setup = s.setup;
+    const uint32_t since = s.hold_since, fill = s.hold_fill;
+    uint8_t rows[settings::sections + settings::rows];
+    for (uint32_t i = 0; i != settings::sections; ++i) rows[i] = s.settings_rows[i];
+    for (uint32_t i = 0; i != settings::rows; ++i) rows[settings::sections + i] = s.setting_value[i];
+#endif
+    start(s, catalog, true);
+    s.storage = storage; // 193: the view stays (the caller's loop updates it)
+    s.main_selected = row;
+#if defined(XYF_SETTING_OPTIONS)
+    for (uint32_t i = 0; i != settings::sections; ++i) s.settings_rows[i] = rows[i];
+    for (uint32_t i = 0; i != settings::rows; ++i) s.setting_value[i] = rows[settings::sections + i];
+    if (!keep) return;
+    s.screen = screen;
+    s.entry = entry;
+    s.settings_note = note;
+    s.settings_section = section;
+    s.setting_back = back;
+    s.setup = setup;
+    if (!packs) return;
+    s.pack_reload = true; // read again (a rescan can follow any change on the device)
+    s.pack_selected = pack;
+    s.pack_result = result;
+    s.pack_op = op;     // a flip made as a job ended: saved once the list is read again
+    s.pack_hold = hold; // and a held m4 (the save's rescan): its delete waits for the list
+    s.hold_timed = timed;
+    s.hold_since = since;
+    s.hold_fill = fill;
+#endif
+}
+
 const char* boot_label(const State& s) {
     // 193: while storage starts or is unavailable the row says so (product), never a fallback name.
     if (s.storage == storage_waiting) return "";

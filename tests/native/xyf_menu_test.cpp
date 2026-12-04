@@ -270,14 +270,28 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     REQUIRE(menu::hold_step(s, 3000) == Action::none);
     menu::key(s, m4, true);
     menu::hold_step(s, 4000);
-    s.pack_ready = false; // a rescan (its caller keeps the hold): the delete waits for the list
+    menu::rescan(s, &cat); // a rescan keeps the hold: the delete waits for the list
+    REQUIRE((s.screen == Screen::content && s.pack_reload && !s.pack_ready));
     REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::none && s.pack_hold && !menu::hold_due(s)));
+    s.pack_names = names; // read again (the caller)
+    s.pack_flags = flags;
+    s.pack_count = 3;
     s.pack_ready = true;
     REQUIRE((menu::hold_step(s, 4100 + menu::hold_ms) == Action::redraw && !s.pack_hold &&
              s.pack_op == menu::pack_op_delete));
     menu::key(s, m4, false);
     s.pack_op = menu::pack_op_none;
+    // A flip made as a job ends (its rescan before the caller's save): kept, saved once the list is read again.
+    REQUIRE((turn(s, 2, -1) == Action::redraw && s.pack_op == menu::pack_op_toggle));
+    s.pack_result = "Deleted at the next boot.";
+    menu::rescan(s, &cat);
+    REQUIRE((s.screen == Screen::content && s.pack_op == menu::pack_op_toggle && s.pack_selected == 0 &&
+             s.pack_reload && !s.pack_ready && !strcmp(s.pack_result, "Deleted at the next boot.")));
+    s.pack_op = menu::pack_op_none;
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    s.main_selected = menu::item_mods; // home: a rescan keeps its row, never another page
+    menu::rescan(s, &cat);
+    REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_mods && !s.pack_reload));
 }
 
 TEST_CASE("Changes (#293): home's count, the list, PLAY undoes a row, refusals before anything starts") {
