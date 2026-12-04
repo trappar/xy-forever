@@ -8,6 +8,7 @@
 #include "runtime.hpp"
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 #include "../native/ldr.hpp"
@@ -32,15 +33,21 @@ std::vector<uint8_t> stock_image;    // {u32 address, u32 bytes, bytes...} recor
 uint32_t driver() { return role ? b_driver : a_driver; }
 uint32_t greet_flag_address() { return xy_forever::usb_service::greet_sites[0].flag; }
 void os_loaded() { *static_cast<volatile uint8_t*>(host(greet_flag_address())) = 0; }
+// The board reads the stock image once, before it forks: each processor's start (power-on or reset) copies it from
+// memory it shares with the board, never reading the file again.
+void read_stock() {
+    if (!stock_image.empty()) return;
+    FILE* f = fopen(stock_path, "rb");
+    if (!f) crash("stock memory image %s missing", stock_path);
+    struct stat st;
+    if (fstat(fileno(f), &st) || st.st_size <= 0) crash("stock memory image %s unreadable", stock_path);
+    stock_image.resize(size_t(st.st_size));
+    if (fread(stock_image.data(), 1, stock_image.size(), f) != stock_image.size())
+        crash("stock memory image short read");
+    fclose(f);
+}
 void load_stock() {
-    if (stock_image.empty()) {
-        FILE* f = fopen(stock_path, "rb");
-        if (!f) crash("stock memory image %s missing", stock_path);
-        uint8_t chunk[65536];
-        size_t n;
-        while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0) stock_image.insert(stock_image.end(), chunk, chunk + n);
-        fclose(f);
-    }
+    read_stock();
     for (size_t at = 0; at + 8 <= stock_image.size();) {
         uint32_t address, bytes;
         memcpy(&address, &stock_image[at], 4);
