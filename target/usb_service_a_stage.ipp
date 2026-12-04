@@ -34,6 +34,7 @@ void rehearsal_pump() {
                 rehearsal_end(P::s_link);
                 return;
             }
+            file_client::rpc_entered(); // #281: claim asks A no more (it never waits here)
         } else if (s.step == rs_preflight) {
             if (r.value || r.error != ais::version) {
                 rehearsal_end(r.value ? U32(r.value) : U32(P::s_unsupported));

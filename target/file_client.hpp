@@ -169,6 +169,13 @@ Reply rmdir(const char* path);                                      // op 0x27
 // command_ack (A's bootloader, after a lone restart, answers the select 0 and has no path policy).
 // s_ok, else s_link. It also latches A's read entry, as the menu's command item did.
 uint32_t serving();
+// #281: whether A takes B's file requests now. A command item that puts it there answered (serving, the menu's
+// command, install, write and run items: rpc_entered), and no item since took it out (a catalog, a check or a boot
+// item: rpc_left, as B sends it). Every request but the command item itself asks A back first when it is out
+// (claim: serving, bounded), so a catalog fetch between two passes of a job (a window close's, the menu's own) can
+// never leave A to meet a file request outside its file loop, which ends A's session and halts it.
+void rpc_entered();
+void rpc_left();
 // READ_FILE: whole file (ranged false: <= capacity, else s_too_large) or up to capacity bytes from
 // offset (fewer = end of file). mounted: B's op-8 state across calls (mounted_stale: a request of
 // an earlier read ran out its bound, so A may hold a handle B never closes: op 9 before the next

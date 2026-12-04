@@ -314,7 +314,7 @@ uint32_t pack_scan_step() {
 }
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
-        // a step's write window closed with a catalog fetch, which takes A out of its file requests: back in first
+        // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim, #281)
         if (pk_plan.count && usb_service::page_busy()) return moved(false);
         if (pk_plan.count && usb_service::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
         uint32_t marks = 0;

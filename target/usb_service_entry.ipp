@@ -122,6 +122,7 @@ void progress(const char* a, const char* b) { say(a, b); }
 // ---- Test 065: one link session; the menu is home and answers every USB command ----
 void rpc_reset(uint32_t item) {                      // a left RPC mode (a transfer item was sent)
     read_enabled = 0;
+    file_client::rpc_left();                           // #281: the next file request asks A back first
     file_client::log_note(file_client::log_transfer, item);   // #195 diagnostic: B's log
 }
 void stack_watch(uint32_t painted_begin) { stack_paint_begin = painted_begin; }

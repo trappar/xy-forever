@@ -211,7 +211,9 @@ class PackImport(unittest.TestCase):
         self.assertFalse((self.root / 'xy-forever/blobs').exists())
 
     def test_seed_cut_leaves_no_partial_pack_and_retry_recovers(self):
-        """Kept: a power cut mid-import leaves no partial pack, and a retry completes."""
+        """Kept: a power cut mid-import leaves no partial pack, and a retry completes. #281: the retry goes at once,
+        while the startup's sweep of the cut import's leftovers still has A's write window open; the import closes it,
+        and the catalog fetch after the close no longer leaves A to meet the sweep's next request and halt."""
         self.sim.set('rename_fault_kind', 2)
         self.sim.set('rename_fault', 1)
         before = self.sim.status()['cuts']
@@ -220,8 +222,7 @@ class PackImport(unittest.TestCase):
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
         self.dev = self.connect(startup_ready=True)
-        # The menu's own window after the cut closes before the retry (an import that settles it halts A here).
-        self.wait(lambda s: not s['rw_open'], what="the menu's startup window closed")
+        self.assertTrue(self.sim.status()['rw_open'])  # the startup sweep's window: the retry meets it
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_OK)
         sample = self.retained / 'samples/hand.wav'
