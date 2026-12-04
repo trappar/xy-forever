@@ -17,6 +17,7 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 - [Write bodies and concurrency](hardware/write-concurrency.md): shared buffers and stock write serialization
 - [A install staging rehearsal](hardware/a-install-staging.md): RAM transfer, ownership and no-write admission
 - [Read-only boot-partition probe](hardware/boot-partition-probe.md): protocol, restoration and measured A preconditions
+- [The stock OS's log](hardware/os-log.md): the OS's logger, its per-start file in `/yaffs2/logs`, what a restart keeps
 - [Firmware packages](hardware/tfw.md): the `.tfw` format, keys, signatures, package contents, companion hazards
 - [OTP and the package check](hardware/otp.md): the OTP boot-ROM table, XY Forever's reader, `tfw.check`, the pack import's reader
 - [Reverse-engineering tools](hardware/tools.md): the listing scripts in `re/`, Ghidra

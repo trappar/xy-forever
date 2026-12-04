@@ -5,7 +5,8 @@
                                the device checks library images, pushed as library entry xyf-dev with its content
                                (if any), booted once (dev_entry.py)
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
-  xyf logs [--out DIR]         the OP-XY's new crash logs and reports, copied to DIR
+  xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
+                               OS's newest log (its last OS start), and whether that start was the last xyf dev boot
   xyf menu                     back to the XY Forever menu: the OS's own restart over USB MIDI after a dev boot
                                (midi_menu.py), else the power-cycle line
 
@@ -19,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -34,7 +36,14 @@ UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  #
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
 DONE = 'verification.json'  # `sdk.py build` writes it last, once the build passed its checks
 POLL_S = 0.5  # --watch: how often it looks for a new build
-LOG_FOLDERS = ('/yaffs2/logs', '/yaffs2/xy-forever/log')  # the OS's crash logs; XY Forever's reports of the last boot
+OS_LOGS = '/yaffs2/logs'  # the OS's logs: one file per OS start (stock 1.2.1 logs to a file by default)
+REPORTS = '/yaffs2/xy-forever/log'  # XY Forever's reports of the last boot
+LOG_FOLDERS = (OS_LOGS, REPORTS)
+# The OS names each log by its clock when it opens it, after storage mounts (the stock open at 8c0ce68c), and _N, the
+# first free number for that second (0..99): two starts in one clock second still order by N.
+OS_LOG_NAME = re.compile(r'log_(\d{4})-(\d\d)-(\d\d)_(\d\d)\.(\d\d)\.(\d\d)_(\d+)\.txt')
+TAIL = 40  # lines of the OS's newest log printed (--all: every line)
+DEV_RECORD = 'last-dev.json'  # this computer's record of the last xyf dev boot: the OS's logs before it
 LOG_LIMIT = 1 << 20  # bytes read of one log file
 SHOWN = 4096  # bytes of a text log printed inline
 SEEN = 'seen.json'  # in the --out folder: {device path: SHA-256} of what was copied before
@@ -165,6 +174,13 @@ def private_root():
     return Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local/share') / 'OPXY-SDK/private'
 
 
+def state_root():
+    """Where xyf keeps what it remembers between commands on this computer (the last xyf dev boot)."""
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library/Application Support/xy-forever'
+    return Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local/share') / 'xy-forever'
+
+
 def default_stock():
     """Where `xyf stock-os` writes the stock os.ldr and `xyf dev` reads it: Open-XY's stock-1.2.1/os.ldr."""
     return private_root() / 'stock-1.2.1' / 'os.ldr'
@@ -225,7 +241,11 @@ def dev_build(args, folder, out=print, connect=None, menu=None):
 
     def work(dev, detail):
         first = dev_entry.preflight(dev)
-        return dev_entry.run(dev, files, out, detail, kind, content_first=first)
+        before = os_log_names(dev)
+        code = dev_entry.run(dev, files, out, detail, kind, content_first=first)
+        if code == 0:
+            remember_dev(folder, before)
+        return code
 
     return session('xyf dev', args, work, out, connect or connector('dev'), menu or midi_request)
 
@@ -323,8 +343,39 @@ def show(out, data, local):
         out('  ... (the rest is in %s)' % local)
 
 
+def os_log_order(path):
+    """The order the OS's logs were started in, by name: its clock fields, then _N (a name it did not make: first)."""
+    found = OS_LOG_NAME.fullmatch(path.rsplit('/', 1)[-1])
+    return (1, tuple(int(field) for field in found.groups()), '') if found else (0, (), path)
+
+
+def os_log_names(dev):
+    """The names of the OS's logs on the OP-XY now."""
+    return sorted(path.rsplit('/', 1)[-1] for path, _ in device_files(dev, OS_LOGS, depth=1))
+
+
+def remember_dev(folder, before):
+    """Notes on this computer that a build in folder booted, and which of the OS's logs existed before it."""
+    record = {'build': str(Path(folder).resolve()), 'booted': time.strftime('%Y-%m-%d %H:%M:%S'), 'logs': before}
+    try:
+        state_root().mkdir(parents=True, exist_ok=True)
+        (state_root() / DEV_RECORD).write_text(json.dumps(record, indent=1) + '\n')
+    except OSError:  # xyf logs then names the newest log without saying whether it is the dev boot's
+        pass
+
+
+def last_dev():
+    """The record of the last xyf dev boot on this computer, or None."""
+    try:
+        record = json.loads((state_root() / DEV_RECORD).read_text())
+        return record if isinstance(record.get('logs'), list) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def copy_new(dev, folder, out=print):
-    """Copies each log file whose bytes are not the ones copied before into folder: [device path]."""
+    """Copies each log file whose bytes are not the ones copied before into folder: ([device path], {device path:
+    (local path, bytes)} of every file read)."""
     from xy_forever import moddev
 
     record = folder / SEEN
@@ -333,32 +384,72 @@ def copy_new(dev, folder, out=print):
     except (OSError, ValueError):
         seen = {}
     files = [f for root in LOG_FOLDERS for f in device_files(dev, root)]
-    new = []
+    new, read = [], {}
     for path, size in files:
         code, data = dev.read_all(path, limit=LOG_LIMIT)
         whole = not code
         if code and not (P.status_name(code) == 'too_large' and data):
             out('%s: not read (%s)' % (path, moddev.plain(code)))
             continue
+        local = folder / path[len('/yaffs2/') :]
+        read[path] = (local, data)
         digest = hashlib.sha256(data).hexdigest()
         if seen.get(path) == digest:
             continue
-        local = folder / path[len('/yaffs2/') :]
         local.parent.mkdir(parents=True, exist_ok=True)
         local.write_bytes(data)
         seen[path] = digest
         new.append(path)
         out('%s (%d bytes%s): %s' % (path, size, '' if whole else ', the first %d' % len(data), local))
-        show(out, data, local)
+        if not path.startswith(OS_LOGS + '/'):  # the OS's newest log is shown below, its tail
+            show(out, data, local)
     folder.mkdir(parents=True, exist_ok=True)
     record.write_text(json.dumps(seen, indent=1, sort_keys=True) + '\n')
     out('xyf logs: %d new of %d on the OP-XY' % (len(new), len(files)))
-    return new
+    return new, read
+
+
+def newest_os_log(read, out=print, every=False, dev_run=None):
+    """The OS's newest log (its last start; dev_run: the last xyf dev boot's record) named, and its last TAIL lines
+    (every: all) printed: its device path, or None."""
+    logs = sorted((p for p in read if p.startswith(OS_LOGS + '/')), key=os_log_order)
+    if not logs:
+        out('No OS log on the OP-XY (%s): the OS writes one each start, once storage mounts.' % OS_LOGS)
+        return None
+    newest = logs[-1]
+    local, data = read[newest]
+    if dev_run is None:
+        whose = 'its last start; no xyf dev boot noted on this computer'
+    else:
+        before = set(dev_run['logs'])
+        after = [p for p in logs if p.rsplit('/', 1)[-1] not in before]
+        when = 'the xyf dev boot of %s at %s' % (Path(dev_run.get('build', '?')).name, dev_run.get('booted', '?'))
+        if not after:
+            out(
+                "No OS log since %s: that build did not reach the OS's log (it opens after storage mounts). The "
+                'newest is from an earlier start: %s' % (when, newest)
+            )
+            return newest
+        if after[0] == newest:
+            whose = 'every line is from %s' % when
+        else:
+            whose = 'a later start than %s, whose log is %s (copied: %s)' % (when, after[0], read[after[0]][0])
+    text = (as_text(data) or data.decode('utf-8', 'replace')).rstrip('\n').splitlines()
+    shown = text if every else text[-TAIL:]
+    if len(shown) == len(text):
+        part = 'all %d lines' % len(text)
+    else:
+        part = 'its last %d of %d lines (--all: every line; the whole file: %s)' % (len(shown), len(text), local)
+    out("%s, the OS's newest log (%s): %s" % (newest, whose, part))
+    for line in shown:
+        out('  ' + line)
+    return newest
 
 
 def logs(args, out=print, connect=None):
     def work(dev, detail):
-        copy_new(dev, Path(args.out), out)
+        _, read = copy_new(dev, Path(args.out), out)
+        newest_os_log(read, out, getattr(args, 'all', False), last_dev())
         return 0
 
     return session('xyf logs', args, work, out, connect or connector('logs'))
@@ -409,11 +500,14 @@ def parser():
     )
     lg = sub.add_parser(
         'logs',
-        help="copy the OP-XY's new crash logs and reports from the last boot",
-        description="Copy the OP-XY's crash logs (%s) and XY Forever's reports of the last boot (%s) that are new "
-        'since the last run into --out; text ones are printed too.' % LOG_FOLDERS,
+        help="copy the OS's logs and XY Forever's reports, and print the tail of the OS's newest log",
+        description="Copy the OS's logs (%s, one per OS start) and XY Forever's reports of the last boot (%s) that "
+        "are new since the last run into --out, then print the last %d lines of the OS's newest log (its last start) "
+        'and say whether that start was the last xyf dev boot on this computer. After xyf menu, that log ends with '
+        'the OS\'s own "got request to reboot..." and "[close log file]".' % (OS_LOGS, REPORTS, TAIL),
     )
     lg.add_argument('--out', type=Path, default=Path('xyf-logs'), help='where they go (default: ./xyf-logs)')
+    lg.add_argument('--all', action='store_true', help="print every line of the OS's newest log, not only its tail")
     m = sub.add_parser(
         'menu',
         help='back to the XY Forever menu with no hands, after xyf dev booted a build',

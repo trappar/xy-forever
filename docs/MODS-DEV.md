@@ -51,8 +51,9 @@ it booted XY Forever opens its menu again, no hands) and `[wait]` only when the 
 [pypi/README.md](../pypi/README.md).
 
 Nothing saved changes: the next plain power-on goes back to your own setup. If an image does not start or crashes,
-power on holding PLAY: the XY Forever menu opens, ready for the next `xyf dev`; then `xyf logs` copies the OS's crash
-logs and XY Forever's reports that are new into `./xyf-logs`. `xyf dev --watch ../builds` repeats for each new build
+power on holding PLAY: the XY Forever menu opens, ready for the next `xyf dev`. `xyf logs` (after `xyf menu` or that
+power-on) copies the OS's logs (one per OS start, `/yaffs2/logs`) and XY Forever's reports that are new into
+`./xyf-logs` and prints the tail of the OS's newest log, saying whether it is the last `xyf dev` boot's. `xyf dev --watch ../builds` repeats for each new build
 in that folder, until Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
 
 ## Limits
