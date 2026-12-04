@@ -453,7 +453,7 @@ void bind_mods(nb::module_ m) {
         std::strncpy(run.job_name, name, sizeof(run.job_name) - 1);
         run.cancel = cancelling ? 1 : 0;
     });
-    m.def("mods_refuse_cancel", [] { mods::refuse_cancel(run); });
+    m.def("mods_stop_later", [] { mods::stop_later(run); });
     m.def("mods_ended", [](unsigned phase, unsigned error, unsigned status, unsigned debris) {
         progress_shown = false;
         run.cancel = 0;

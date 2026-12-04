@@ -9,7 +9,8 @@ Import or toggle a .tfw sound pack and inspect progress. Import decrypts the .tf
 signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact.
 Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark that hides the pack) and answer at once (`busy` while the saved
 settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained
-pack into the live packs at once.
+pack into the live packs at once. While an import runs, every other request but `status`, `screen` and (#291) `key` answers `busy`: a host can press STOP during
+the boot plan's import.
 
 | Request field (9 to 136 bytes) | Type | Meaning |
 |---|---|---|

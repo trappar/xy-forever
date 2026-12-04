@@ -138,16 +138,21 @@ differ, on a progress screen, then boots. The steps:
 1. **Checking.** If the same mods were already built from the same packages and that
    build is still intact, it is reused and no build runs.
 2. **Building.** The OP-XY assembles the mod firmware itself into a spare library
-   slot ("Building: Linking", "Patching", and so on). STOP cancels this step. The last
-   part, "Adding to the library", cannot be cancelled.
+   slot ("Building: Linking", "Patching", and so on).
 3. **Installing content.** The mod firmware's files are written into
    `/yaffs2/content/`. The original official files are saved first.
 4. **Saving settings.** The choice is written to `config.json`, and the default is set.
 5. The new firmware boots.
 
-During steps 3 and 4 the footer says "Almost done: it cannot be cancelled now. Keep
-the OP-XY powered." With all mods off it skips the build and puts the official content
-back.
+With all mods off it skips the build and puts the official content back. Content packs
+turned on, off or deleted on the Content page are applied first, before the build.
+
+STOP stops the running step at once (a pack import, the build) and the menu stays: "Stopped.
+The next start goes on from here." What is done stays done. At the next start, held PLAY or
+not, the OP-XY finishes the changes first. An import or a build goes on from where it
+stopped, and a power cut is handled the same way. From "Adding to the library" on, the
+footer says "Almost done: STOP stops at the end": STOP there lets the changes finish, then
+the menu stays and nothing boots.
 
 ### After a failure or a power cut
 

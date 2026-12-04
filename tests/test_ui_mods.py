@@ -267,7 +267,7 @@ class Progress(Base, unittest.TestCase):
             (1, 5, 60, 120, 0, 0, 5200),
             (1, 5, 61, 120, 1, 0, 5300),
             (1, 7, 1, 3, 0, 1, 8600),
-            ('refuse', 0, 0, 0, 0, 0, 8800),
+            ('later', 0, 0, 0, 0, 0, 8800),
             (1, 7, 2, 3, 0, 1, 9300),
         ]
         lib.mods_job(1, 1, 0, 40, b'Mods: 7', 0, 0)
@@ -275,8 +275,8 @@ class Progress(Base, unittest.TestCase):
         lib.mods_draw(fb)
         SENTINEL = 0x1234
         for job, phase, done, total, cancelling, commit, ms in states:
-            if job == 'refuse':
-                lib.mods_refuse_cancel()
+            if job == 'later':
+                lib.mods_stop_later()
             else:
                 lib.mods_job(job, phase, done, total, b'Mods: 7', cancelling, commit)
             lib.mods_progress(ms)
@@ -553,16 +553,15 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(lib.mods_request(), REQUEST_CANCEL)
         lib.mods_job(1, 2, 1, 5, b'Mods: 1', 1, 0)
         self.assertEqual(press(lib, STOP), NONE)  # once
-        lib.mods_job(1, 7, 1, 3, b'Mods: 1', 0, 1)  # the commit cannot be cancelled
+        lib.mods_job(1, 7, 1, 3, b'Mods: 1', 0, 1)  # #291: the commit goes on to the plan's end, then the menu
         for key in (PLAY, PLUS, MINUS, SHIFT, 6):
             self.assertEqual(press(lib, key), NONE)
-        self.assertEqual(press(lib, STOP), REDRAW)  # said, not cancelled
+        self.assertEqual(press(lib, STOP), REDRAW)  # asked and said
         self.assertEqual(
             (lib.mods_request(), lib.mods_note()),
-            (REQUEST_NONE, b'Cannot cancel now: it is being added to the library.'),
+            (REQUEST_CANCEL, b'Finishing the changes, then the menu: no boot.'),
         )  # its footer
         self.assertEqual(press(lib, STOP), NONE)  # said once
-        self.assertEqual(lib.mods_request(), REQUEST_NONE)
         lib.mods_ended(8, 0, 0, 0)
         self.assertEqual(lib.mods_line(), LINE_DONE)
         self.assertEqual(press(lib, STOP), LEAVE)  # the list again: STOP leaves

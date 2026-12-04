@@ -102,8 +102,8 @@ void reset(Page& page);
 // SHIFT + STOP allows (or refuses again) an unknown base for the next save.
 enum Effect : uint32_t { effect_none = 0, effect_redraw, effect_leave };
 Effect key(Page& page, uint32_t key, bool pressed);
-// A key on the progress screen: only STOP acts (once), asking the build to stop, or saying why not
-// (refuse_cancel). effect_redraw when it changed anything.
+// A key on the progress screen: only STOP acts (once), stopping the running step at once (#291), or, in a step that
+// goes on to the end, saying so (stop_later). effect_redraw when it changed anything.
 Effect progress_key(Progress& progress, uint32_t key, bool pressed);
 // The selection's row in list (0 when nothing is listed).
 uint32_t position(const Page& page);
@@ -172,9 +172,10 @@ uint32_t request(const Page& page, const char* base, bool unverified, bool expan
 // ended job (phase done 8, failed 9, cancelled 10; error and status as job.status; done: the job committed
 // library entry name, its content not installed). out: page.text.
 void start_refused(Page& page, uint32_t status, uint32_t missing);
-// STOP in the library commit: not cancelled, said (progress.note, on the progress screen). Also while the
-// sequence installs content or saves (stage 1, 2).
-void refuse_cancel(Progress& progress);
+// #291: STOP in the library commit, while the sequence installs content or while it saves (stage 1, 2): these go on
+// to the plan's end (stopping there would leave a build the record does not name), then the menu, no boot. Said
+// (progress.note, on the progress screen); progress.cancel set.
+void stop_later(Progress& progress);
 void job_ended(Page& page, const char* name, uint32_t phase, uint32_t error, uint32_t status, uint32_t debris);
 void say(Page& page, Line line, const char* a, const char* b = "", const char* c = "");
 void reading_line(Page& page, uint32_t at); // "Reading mod packages: <at> of <count>..."

@@ -130,5 +130,14 @@ static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored
         if (uint8_t(want[i]) != stored[i]) return false;
     return true;
 }
+// #291: the boot plan unfinished. A plan with a step that STOP can stop at once (a pack step, a build) first replaces
+// the fingerprint with plan_running_text (no fingerprint matches it: a plain power-on converges). A STOP or a power cut
+// leaves it, so the next start resumes the plan before the menu opens, PLAY held or not (xyf_mods_io pump, why_resume)
+// and its resumable work in tmp/ outlives the startup sweep (usb_service sweep_step). Its end writes the fingerprint
+// (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
+static const char plan_running_text[] = "format=1\nplan=running\n", plan_failed_text[] = "format=1\nplan=failed\n";
+static inline bool plan_running(const uint8_t* text, uint32_t length) {
+    return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
+}
 }}
 #endif

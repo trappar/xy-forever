@@ -292,9 +292,10 @@ const char* image_label();
 // request bytes, SHA-256 included; status, job id, missing input; missing = mods_ids_taken with
 // status state when both mods ids are the default and the boot-once entry). job_view: the running or last
 // job as job.status sees it (state 0 none, 1 running, 2 ended; the library commit is phase finish,
-// commit = 1 while it runs, done of 3; a failed commit is failed). job_stop: job.cancel's stop (s_ok; s_state
-// in the commit, which cannot be cancelled; s_not_found: no job runs; a content switch is shown with
-// its own id, commit 0, and job_stop never stops it: s_not_found). page_serving: is A XY Forever's file
+// commit = 1 while it runs, done of 3; a failed commit is failed). job_stop (#291): the build paused, its output kept
+// for the next start of the same request (phase cancelled; s_ok; s_state in the commit, which goes on to its end;
+// s_not_found: no job runs; a content switch is shown with its own id, commit 0, and job_stop never stops it:
+// s_not_found). mods_start's build is resumable (usb_service_mods_apply.ipp). page_serving: is A XY Forever's file
 // engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the page's reads. page_busy:
 // a job owns the slot (mods.apply or a content switch) or its write window is closing: the page
 // sends no storage request then (no request; A's handles are gone after the window).
@@ -305,6 +306,8 @@ struct JobView {
 uint32_t mods_start(const uint8_t* payload, uint32_t length, uint32_t& job, uint32_t& missing);
 void job_view(JobView& view);
 uint32_t job_stop();
+// #291: the boot plan is unfinished (xyf_converge.hpp plan_running_text in the fingerprint's place; one read).
+bool plan_running();
 uint32_t page_serving();
 volatile uint32_t& page_mount();
 bool page_busy();
@@ -372,6 +375,9 @@ enum AdoptMode : uint32_t {
     adopt_uninstall_tidy = 4
 };
 uint32_t adopt_start(const char* id, uint32_t mode);
+// #291: STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);
+// s_state past the reading (its writes go on to their end); s_not_found: no content set runs.
+uint32_t adopt_stop();
 // #334: what the last adopt_tidy (or content set) cleaned: files removed, catalog 1 when it put back op1_factory.json.
 void adopt_tidied(uint32_t& files, uint32_t& catalog);
 // #183: can a mod build have base id's content set? s_ok: it has one, or the live content looks official (the official
@@ -406,6 +412,10 @@ struct PackJobView {
 uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
 void pack_job_view(PackJobView& v);
+// #291: STOP in a pack step: an import pauses (what is extracted stays, the next import of it resumes), a delete's
+// tree removal or a collection ends now (the step's status s_cancelled): s_ok. s_state: a one-request step, which ends
+// at its next pass; s_not_found: no step runs.
+uint32_t pack_job_stop();
 #endif
 const char* job_target();
 // settings.txt (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.txt, else

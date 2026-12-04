@@ -31,7 +31,7 @@ uint32_t mods_start(const uint8_t* payload, uint32_t length, uint32_t& job, uint
     job = 0;
     missing = 0;
     if (job_blocks(P::t_mods_apply)) return P::s_busy;                  // as mods.apply (a job, the close)
-    const U32 code = mods_begin(payload, length, id, why, taken);
+    const U32 code = mods_begin(payload, length, id, why, taken, true); // #291: resumable
     job = id;
     missing = taken ? mods_ids_taken : why;                 // the page says why
     return code;
@@ -80,11 +80,13 @@ void job_view(JobView& v) {                                             // as jo
     v.debris = s.debris;
     v.commit = committing ? 1u : 0u;
 }
-uint32_t job_stop() {                                                   // as job.cancel (not in the commit)
+uint32_t job_stop() {                                                   // #291: a pause (not in the commit)
     if (job_state != job_busy || job_kind) return P::s_not_found;              // a content switch is not a mod job
-    if (slot().stage >= js_away) return P::s_state;
-    mj::cancel(slot().job);
-    job_finish(slot());
+    JobSlot& s = slot();
+    if (s.stage >= js_away) return P::s_state;
+    mj::pause(s.job);
+    s.paused = 1;
+    job_finish(s);
     return P::s_ok;
 }
 #if defined(XYF_CONTENT_SWITCH)
@@ -106,6 +108,16 @@ uint32_t content_switch_once(const char* id) {
     return code;
 }
 uint32_t adopt_start(const char* id, uint32_t mode) { return adopt_begin(id, mode); }
+// #291: STOP while the base's content set is read (adopt_content, nothing written yet): it ends now (error 19, as a
+// cancelled build's; the next start reads it again: one pass hashes the whole content, so it has nothing to resume).
+// Past the reading (its writes, a few requests) it goes on to its end: s_state.
+uint32_t adopt_stop() {
+    AdoptSlot& a = aslot();
+    if (job_state != job_busy || job_kind != 3 || a.copy != adopt_content) return P::s_not_found;
+    if (a.step < cs_entry || a.step >= cs_window) return P::s_state;
+    adopt_fail(a, U32(mj::Error::cancelled), P::s_cancelled);
+    return P::s_ok;
+}
 void adopt_tidied(uint32_t& files, uint32_t& catalog) {
     files = aslot().removed;
     catalog = aslot().restored;
@@ -169,6 +181,14 @@ uint32_t config_store(const char* text, uint32_t length, const char* default_id)
 uint32_t mark_store(const char* text, uint32_t length) {
     return config_begin(text, length, "", xyf::converge::mark_path, xyf::converge::mark_old, xyf::converge::mark_part);
 }
+bool plan_running() {
+    namespace cv = xyf::converge;
+    uint8_t text[sizeof(cv::plan_running_text)];
+    uint32_t got = 0;
+    U32 code = file_client::read_file(cv::mark_path, 0, false, text, sizeof(text), got, mounted);
+    if (code == P::s_not_found) code = file_client::read_file(cv::mark_old, 0, false, text, sizeof(text), got, mounted);
+    return code == P::s_ok && cv::plan_running(text, got);
+}
 const char* job_target() { return slot().target; }
 void plan_progress(uint32_t step, uint32_t steps, const char* label) {
     plan_step_now = step;
@@ -189,6 +209,32 @@ void pack_job_view(PackJobView& v) {
     v.done = j.stage == pj_import ? pack_import_done : 0u;
     v.total = j.stage == pj_import ? pack_import_total : 0u;
     v.folder = j.folder;
+}
+uint32_t pack_job_stop() {
+    PackJob& j = pack_job;
+    if (j.stage == pj_import) { // a pause: what is extracted stays for the resume (usb_service_pack_import.ipp)
+        if (pack_import_active) {
+            import_job().pause = true;
+            import_job().cancelled = true;
+        }
+        return P::s_ok;
+    }
+    if (j.stage == pj_tree) { // the folders are in tmp/ already: the startup sweep goes on with them
+        settle_begin();
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
+    if (j.stage == pj_collect) { // collected again whenever it is due
+        GarbageIo io;
+        io.link = 0;
+        xyf::blob::Collect& g = slot().garbage;
+        if (g.fd >= 0) io.close(g.fd);
+        g.fd = -1;
+        settle_begin();
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
+    return pack_job_running() ? P::s_state : P::s_not_found; // one request each: it ends at its next pass
 }
 #endif
 const char* content_line() {

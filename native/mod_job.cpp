@@ -392,6 +392,38 @@ __attribute__((noinline)) Error make_folders(Job& j, U32 i) {
     return Error::none;
 }
 
+// #291 (Input::resume): output i as an earlier run left it. Its size must be the one this run writes (a content file
+// from a package: that file's size, its out_sizes entry then); its final name, if that is there instead, goes back to
+// <name>.part (the finish renames it again). j.probing stays 1 when the part is there with that size, else 0.
+__attribute__((noinline)) Error probe_output(Job& j, U32 i) {
+    const Files& f = *j.files;
+    const U32 listed = j.out_count - fixed_outputs;
+    U32 want = j.out_sizes[i], size = 0;
+    if (i < listed && j.builder.listed[i].package != none) { // the package file's size
+        const mod_content::Listed& l = j.builder.listed[i];
+        const Job::Package& p = j.packages[l.package + 1];
+        char stored[24];
+        if (j.input->flat) stored_name(l.path, *l.sha256, stored);
+        if (!compose(j, j.input->generation, p.name, j.input->flat ? stored : l.path, 0)) return Error::path;
+        if (f.size(f.context, j.path, &want) < 0) return Error::open;
+    }
+    if (!compose(j, j.input->out, out_name(j, i), 0, part)) return Error::path;
+    int there = f.size(f.context, j.path, &size);
+    if (there == missing_file) { // the finish renamed it already?
+        char final_path[path_bytes];
+        for (U32 k = 0; k != path_bytes; ++k) {
+            final_path[k] = j.path[k];
+            if (!j.path[k]) break;
+        }
+        if (!compose(j, j.input->out, out_name(j, i), 0, 0)) return Error::path;
+        there = f.size(f.context, j.path, &size);
+        if (!there && size == want && f.rename(f.context, j.path, final_path) < 0) return Error::rename;
+    }
+    j.probing = !there && size == want ? 1u : 0u;
+    if (j.probing) j.out_sizes[i] = want;
+    return Error::none;
+}
+
 // Text into a bounded buffer (ok false once it overflows); decimal without division helpers.
 #include "mod_job_text.ipp"
 
@@ -506,6 +538,8 @@ Error start(Job& j, const Input& input, const Files& files, Byte* region, U32 re
     j.out_done = 0;
     j.out_count = 0;
     j.out_written = 0;
+    j.probing = input.resume ? 1u : 0u;
+    j.kept = 0;
     j.out_sizes = 0;
     j.source = 0;
     j.check_object = false;
@@ -823,6 +857,20 @@ Phase step(Job& j) {
     }
     case st_write: { // <name>.part: a content file loaded first, folders, open; one write call per step
         const U32 i = j.out_index, listed = j.out_count - fixed_outputs;
+        if (j.out_handle < 0 && j.probing) { // #291: resumed: an output written before is taken as it is
+            const Error e = probe_output(j, i);
+            if (e != Error::none) return fail(j, e);
+            if (j.probing) {
+                ++j.kept;
+                j.out_written = i + 1;
+                ++j.done;
+                if (++j.out_index == j.out_count) {
+                    j.out_index = 0;
+                    go(j, st_verify, j.out_count);
+                }
+                return j.phase;
+            }
+        }
         if (j.out_handle < 0) {
             if (i < listed && j.builder.listed[i].package != none) {
                 const mod_content::Listed& l = j.builder.listed[i];
@@ -939,6 +987,20 @@ void cancel(Job& j) {
     j.error = Error::cancelled;
     j.status = 0;
     cleanup(j);
+    j.phase = Phase::cancelled;
+}
+
+void pause(Job& j) {
+    if (j.phase == Phase::idle || j.phase == Phase::done || j.phase == Phase::failed || j.phase == Phase::cancelled)
+        return;
+    const Files& f = *j.files;
+    if (j.load.active && j.load.handle >= 0) f.close(f.context, j.load.handle);
+    j.load.active = j.load.ready = false;
+    j.load.handle = -1;
+    if (j.out_handle >= 0) f.close(f.context, j.out_handle); // a part cut short: written again (its size differs)
+    j.out_handle = -1;
+    j.error = Error::cancelled;
+    j.status = 0;
     j.phase = Phase::cancelled;
 }
 

@@ -1284,7 +1284,7 @@
         ]
       },
       "errors": ["bad_request", "unsupported", "busy", "link", "storage", "state", "not_found", "refused"],
-      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark that hides the pack) and answer at once (`busy` while the saved settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained pack into the live packs at once."
+      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark that hides the pack) and answer at once (`busy` while the saved settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained pack into the live packs at once. While an import runs, every other request but `status`, `screen` and (#291) `key` answers `busy`: a host can press STOP during the boot plan's import."
     }
   ],
   "events": [

@@ -687,23 +687,16 @@ uint32_t request(const Page& p, const char* base, bool unverified, bool expanded
 
 Effect progress_key(Progress& r, uint32_t k, bool pressed) {
     if (!pressed || as_play(k & ~key_turn) != key_stop || r.cancel)
-        return effect_none;   // only STOP: cancel (the job's own cleanup runs)
-    if (r.job_commit || r.save_stage) {         // the library commit cannot be cancelled: said once (and
-        if (r.note[0]) return effect_none;      // neither can installing content or saving)
-        refuse_cancel(r);
-        return effect_redraw;
-    }
+        return effect_none; // only STOP, once: the running step stops (#291), what is done stays done
     r.cancel = 1;
+    if (r.job_commit || r.save_stage) stop_later(r); // the library commit, installing content, saving: to the end
     return effect_redraw;
 }
 
-void refuse_cancel(Progress& r) {
-    r.cancel = 0;
+void stop_later(Progress& r) {
+    r.cancel = 1;
     char* at = r.note;
-    put(at, r.note + sizeof(r.note) - 1,
-        r.save_stage == 1 ? "Cannot cancel now: installing content." :
-        r.save_stage      ? "Cannot cancel now: saving." :
-                            "Cannot cancel now: it is being added to the library.");
+    put(at, r.note + sizeof(r.note) - 1, "Finishing the changes, then the menu: no boot.");
     *at = 0;
 }
 
