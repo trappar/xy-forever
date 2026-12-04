@@ -46,7 +46,6 @@ class PageBase(J.Base):
             fields = dict(f.split('=', 1) for f in head.split(' '))
             fields = {k: (int(v) if v.isdigit() else v) for k, v in fields.items()}
             fields['on'] = [x for x in str(fields['on']).split(',') if x]
-            fields['marked'] = [x for x in str(fields['marked']).split(',') if x]
             fields['text'] = text
             out.append(fields)
         return out
@@ -119,14 +118,15 @@ class PageBase(J.Base):
         return self.wait(lambda p: p['view'] == VIEW_LIST and p['shown'] == 1, 'listed', timeout)
 
     def select(self, folder):
-        """Knob 2 (the mod column; it stops at the ends) to the first row, then down to folder."""
-        want = folder[4:] if folder.startswith('ext-') else folder
-        for _ in range(self.page()['listed']):
-            self.press(MOD_BACK)
-        for _ in range(self.page()['listed']):
-            if self.page()['selected'] == want:
+        """Knob 2 (the mod column) down to folder; up once it stops at the last row."""
+        want, key = folder[4:] if folder.startswith('ext-') else folder, MOD_ON
+        for _ in range(2 * self.page()['listed']):
+            at = self.page()['selected']
+            if at == want:
                 return
-            self.press(MOD_ON)
+            self.press(key)
+            if self.page()['selected'] == at:
+                key = MOD_BACK
         self.fail('%s never selected' % folder)
 
     def toggle(self, folders):

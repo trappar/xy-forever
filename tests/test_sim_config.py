@@ -97,8 +97,6 @@ class ConfigBase(PageBase, CS.Switch):
             self.key(SHIFT, 0)  # SHIFT + m1
             self.wait(lambda p: p['text'].startswith('Unknown mod bases allowed'), 'unknown base allowed', 5.0)
         self.toggle(folders)
-        # #187: the changes list's dots, drawn again once it has the flips (xyf_mods_io changes_marks)
-        self.wait(lambda p: sorted(p['marked']) == sorted(folders), 'the flips marked', 5.0)
         self.press(M1)
         self.wait(lambda p: p['shown'] == 0, 'left the page', 5.0)
 

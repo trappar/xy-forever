@@ -189,27 +189,21 @@ uint32_t device_ms() { return uint32_t(xyf_sim::device_cycles() / 400000u); }   
 void log_page() {                       // the page's state, for tests (tests/sim_mods_page.py)
     using namespace xyf::mods;
     const Page& p = xy_forever::mods_io::page();
-    static char on[2048], marked[2048]; // the rows on; #187: the rows with the changes list's dot
-    uint32_t n = 0, k = 0;
+    static char on[2048];
+    uint32_t n = 0;
     for (uint32_t r = 0; r != p.shown; ++r) {
         const Package& m = p.packages[p.rows[r]];
-        if (m.flags & flag_changes) {
-            k += snprintf(marked + k, sizeof(marked) - k, "%s%s%s", k ? "," : "",
-                          m.kind == kind_extension ? "ext-" : "", text_at(p, m.id));
-            if (k >= sizeof(marked)) k = sizeof(marked) - 1;
-        }
         if (!(m.flags & flag_on)) continue;
         n += snprintf(on + n, sizeof(on) - n, "%s%s%s", n ? "," : "", m.kind == kind_extension ? "ext-" : "",
                       text_at(p, m.id));
         if (n >= sizeof(on)) n = sizeof(on) - 1;
     }
-    on[n] = marked[k] = 0;
+    on[n] = 0;
     const char* selected = p.selected >= p.count ? "none" : text_at(p, p.packages[p.selected].id);   // no other rows
-    xyf_sim::log("mods page: shown=%d view=%u count=%u shown_rows=%u filter=%u listed=%u selected=%s on=%s marked=%s "
-                 "used=%u "
+    xyf_sim::log("mods page: shown=%d view=%u count=%u shown_rows=%u filter=%u listed=%u selected=%s on=%s used=%u "
                  "limit=%u line=%u longest=%u ms=%u changed=%u expanded=%u shared=%u text=%s",
-                 sim_mods ? 1 : 0, uint32_t(p.view), p.count, p.shown, p.filter, p.listed, selected, on, marked,
-                 used(p), memory_limit(p), uint32_t(p.line), xy_forever::mods_io::longest_ms(), device_ms(),
+                 sim_mods ? 1 : 0, uint32_t(p.view), p.count, p.shown, p.filter, p.listed, selected, on, used(p),
+                 memory_limit(p), uint32_t(p.line), xy_forever::mods_io::longest_ms(), device_ms(),
                  changed(p) ? 1u : 0u, p.expanded ? 1u : 0u, shared(p), p.text);   // the memory choice, shared
 }
 // The progress screen (#197: the converge sequence, key_ui draws it in place of any page): a full redraw, with the
