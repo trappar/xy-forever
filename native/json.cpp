@@ -195,6 +195,15 @@ bool mod_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') 
 uint32_t mod_name_bytes(const char* name) {
     return name[0] == 'e' && name[1] == 'x' && name[2] == 't' && name[3] == '-' ? 36 : 31;
 }
+// #290: a pack's name (its folder, or the .tfw it is in): printable ASCII without / \\ : , ", at most 63 bytes, not
+// ending in . or a space.
+bool pack_char(char c) { return c >= 0x20 && c <= 0x7e && c != '/' && c != '\\' && c != ':' && c != ',' && c != '"'; }
+bool pack_name(const char* s, uint32_t n) {
+    if (!n || n > 63 || s[n - 1] == '.' || s[n - 1] == ' ') return false;
+    for (uint32_t i = 0; i != n; ++i)
+        if (!pack_char(s[i])) return false;
+    return true;
+}
 bool key_ok(const char* key) {
     uint32_t n = 0;
     for (; key[n]; ++n) {
@@ -327,6 +336,67 @@ Status package_text(const Document& doc, char* out, uint32_t capacity_, uint32_t
     bytes = o.bytes;
     return o.fits ? ok : capacity;
 }
+// #290: a list of pack names (no duplicates) as "a,b".
+Status pack_list(Out& o, const json_t* list) {
+    if (!list || list->type != JSON_ARRAY) return type;
+    uint32_t count = 0;
+    for (const json_t* p = list->u.c.child; p; p = p->sibling) {
+        if (++count > list_count || p->type != JSON_TEXT) return value;
+        uint32_t n = 0;
+        while (p->u.value[n]) ++n;
+        if (!pack_name(p->u.value, n)) return value;
+        for (const json_t* prior = list->u.c.child; prior != p; prior = prior->sibling)
+            if (same(prior->u.value, p->u.value)) return duplicate;
+        if (count != 1) o.text(",");
+        o.text(p->u.value);
+    }
+    return ok;
+}
+// #290: desired.packs (per base, the packs turned on) and desired.deleted (delete marks), both optional, as the text
+// view's packs:<base>= lines and its deleted= line (only when not empty).
+Status pack_text(Out& o, const json_t* desired) {
+    if (const json_t* packs = get(desired, "packs")) {
+        if (packs->type != JSON_OBJ) return type;
+        for (const json_t* base = packs->u.c.child; base; base = base->sibling) {
+            uint32_t n = 0;
+            while (base->name[n]) ++n;
+            if (n > 31 || !identifier(base->name, true, false)) return value;
+            o.text("packs:");
+            o.text(base->name);
+            o.text("=");
+            const Status status = pack_list(o, base);
+            if (status != ok) return status;
+            o.text("\n");
+        }
+    }
+    if (const json_t* deleted = get(desired, "deleted")) {
+        if (deleted->type != JSON_ARRAY) return type;
+        if (deleted->u.c.child) {
+            o.text("deleted=");
+            const Status status = pack_list(o, deleted);
+            if (status != ok) return status;
+            o.text("\n");
+        }
+    }
+    return ok;
+}
+// #290: "a,b" as a JSON array of pack names ("": []).
+Status pack_array(Out& o, const char* p, uint32_t n) {
+    o.byte('[');
+    for (uint32_t at = 0, count = 0; at < n;) {
+        uint32_t end = at;
+        while (end < n && p[end] != ',') ++end;
+        if (++count > list_count || !pack_name(p + at, end - at)) return value;
+        if (count != 1) o.byte(',');
+        o.byte('"');
+        for (uint32_t i = at; i != end; ++i) o.byte(p[i]);
+        o.byte('"');
+        at = end + 1;
+        if (end + 1 == n) return value; // a trailing comma
+    }
+    o.byte(']');
+    return ok;
+}
 Status config_text(const Document& doc, char* out, uint32_t capacity_, uint32_t& bytes) {
     bytes = 0;
     if (doc.status != ok) return doc.status;
@@ -391,6 +461,8 @@ Status config_text(const Document& doc, char* out, uint32_t capacity_, uint32_t&
         o.text(get(built, "sha256")->u.value);
         o.text("\n");
     }
+    const Status packs = pack_text(o, desired);
+    if (packs != ok) return packs;
     o.text("mods=");
     const json_t* mods = get(desired, "mods");
     if (!mods || mods->type != JSON_ARRAY) return type;
@@ -443,7 +515,42 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
             if (!*p) return value;
         }
     }
-    o.text("]},\"built\":");
+    o.text("]");
+    // #290: the pack lines of a text view (packs:<base>=a,b), then the delete marks
+    bool any = false;
+    for (const char* line = c.packs; line && *line;) {
+        const char* end = line;
+        while (*end && *end != '\n') ++end;
+        const char* eq = line;
+        while (eq != end && *eq != '=') ++eq;
+        const char prefix[] = "packs:";
+        uint32_t k = 0;
+        while (k != 6 && line + k != eq && line[k] == prefix[k]) ++k;
+        if (k == 6 && eq != end) {
+            char base[32];
+            const uint32_t n = uint32_t(eq - line) - 6;
+            if (n > 31) return value;
+            for (uint32_t i = 0; i != n; ++i) base[i] = line[6 + i];
+            base[n] = 0;
+            if (!identifier(base, true, false)) return value;
+            o.text(any ? ",\"" : ",\"packs\":{\"");
+            any = true;
+            o.text(base);
+            o.text("\":");
+            const Status status = pack_array(o, eq + 1, uint32_t(end - eq - 1));
+            if (status != ok) return status;
+        }
+        line = *end ? end + 1 : end;
+    }
+    if (any) o.byte('}');
+    if (c.deleted && *c.deleted) {
+        uint32_t n = 0;
+        while (c.deleted[n] && c.deleted[n] != '\n') ++n;
+        o.text(",\"deleted\":");
+        const Status status = pack_array(o, c.deleted, n);
+        if (status != ok) return status;
+    }
+    o.text("},\"built\":");
     if (const ConfigBuild* b = c.built) {
         if (!identifier(b->base, true, false) || !identifier(b->generation, false, false) || b->count > list_count ||
             !word(b->slot, "mods-a mods-b") || !digest(b->sha256))
