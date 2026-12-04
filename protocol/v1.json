@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.35",
+    "version": "1.36",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -1130,13 +1130,13 @@
       "since": "1.24",
       "switch": "XYF_USB_FILE_WRITE",
       "switch_optional": false,
-      "summary": "read the saved inputs: mod selection, safe mode, Mod memory",
+      "summary": "read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too)",
       "timeout_ms": 30000,
       "destructive": false,
       "request": {
         "size": [4, 4],
         "fields": [
-          {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"}
+          {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"}
         ]
       },
       "reply": {
@@ -1154,6 +1154,26 @@
         "on_error": "status",
         "extensible": false
       },
+      "versions": [
+        {
+          "version": 2, "since": "1.36",
+          "doc": "Version 2 (#290) adds the content packs: the choices saved for each base and the delete marks. The same request with `version` 2; the selection ends in a NUL, and `saving` covers a pack change too (one saved on the Packs page or by `packs.manage`).",
+          "request": {"size": [4, 4], "fields": [
+            {"name": "version", "type": "u32", "doc": "API version: 2"}
+          ]},
+          "reply": {"size": [23, 3155], "extensible": false, "on_error": "status", "fields": [
+            {"name": "version", "type": "u32", "doc": "reply format: 2"},
+            {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: a record is saved; 0: none (no mods, the default stock entry boots)"},
+            {"name": "count", "type": "u32", "doc": "mods selected"},
+            {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
+            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a set, a Mods-page flip or a pack change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest change"},
+            {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the stock library entry the setup is built on (empty: none in the library)"},
+            {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the mod package set the selection is from (empty: none saved)"},
+            {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection as saved: machine folders, then `ext-<id>`, comma-separated (empty: none)"},
+            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs:<base>=<names>` for each base with a saved choice (the packs turned on for that base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none), then `deleted=<names>`, the packs marked for deletion (hidden; the next boot deletes them), each line ending in LF (empty: nothing saved: every base keeps its packs as they are)"}
+          ]}
+        }
+      ],
       "errors": ["bad_request", "unsupported", "busy", "link", "storage"],
       "doc": "Reads the saved record (`config.txt`, else `config.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (builds, installs content, sets the default) before it boots: docs/storage/state.md."
     },
@@ -1165,13 +1185,13 @@
       "since": "1.24",
       "switch": "XYF_USB_FILE_WRITE",
       "switch_optional": false,
-      "summary": "save the mod selection, safe mode and Mod memory (built at the next boot)",
+      "summary": "save the mod selection, safe mode and Mod memory (version 2: content packs too), applied at the next boot",
       "timeout_ms": 30000,
       "destructive": true,
       "request": {
         "size": [41, 2088],
         "fields": [
-          {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
+          {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"},
           {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bit 0: the 4 MiB Mod memory layout; bit 1: safe mode on (needs a built selection: the base boots with its official content), off when clear; bit 2: allow an unknown base"},
           {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection: package folder names of the newest complete package set (machines; extensions as `ext-<id>`), comma-separated (empty: no mods)"},
           {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
@@ -1186,6 +1206,24 @@
         "on_error": "full",
         "extensible": false
       },
+      "versions": [
+        {
+          "version": 2, "since": "1.36",
+          "doc": "Version 2 (#290) saves the content packs with the selection, both or neither: every base's choice and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Packs page). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not a base and pack names is `bad_request`, lists over 1023 bytes `refused`.",
+          "request": {"size": [43, 3144], "fields": [
+            {"name": "version", "type": "u32", "doc": "API version: 2"},
+            {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
+            {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the base `config.get` reported (empty: none in the library)"},
+            {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection, as version 1"},
+            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 1024, "doc": "the content packs in `config.get` version 2's form: `packs:<base>=<names>` lines, then `deleted=<names>`, each ending in LF (empty: nothing saved)"},
+            {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
+          ]},
+          "reply": {"size": [4, 84], "extensible": false, "on_error": "full", "fields": [
+            {"name": "version", "type": "u32", "doc": "reply format: 2"},
+            {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why the change cannot be saved; else empty"}
+          ]}
+        }
+      ],
       "errors": ["bad_request", "unsupported", "sha", "link", "refused"],
       "doc": "As if the Mods page's toggles were flipped on the device. The first request reads the package list fresh and answers `busy` until that is done: send the same request again. It then checks that the selection can be built (every name a package of the set, within Mod memory, a stock base in the library, which has its content set or can get it at the build: an official OS 1.2.1 entry, the content official, or an op1_factory.json the build can put back, #331) and answers `refused` with the reason, changing nothing; or `ok`, and the record is written at the next quiet moment as a flip on the page is (`config.get` `saving`). It never builds and never changes the default: the next boot converges to it (docs/storage/state.md). `busy` also while the device converges, a job runs, or a flip on the page is not written yet."
     },
@@ -1288,7 +1326,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.35;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3083c5ec43"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.36;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30cfd32e4a"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,

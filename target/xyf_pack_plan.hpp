@@ -110,6 +110,67 @@ static inline void label(const Step& s, const Actual& a, char* out) {
     while (*name && n + 1 < label_bytes) out[n++] = *name++;
     out[n] = 0;
 }
+// A pack name as a save takes it (its folder, or its .tfw in the inbox): 1..63 printable ASCII bytes, none of / \ : , "
+// and not ending in '.' or ' ' (as usb_service's pack names, xyf_mods_io pack_save).
+static inline bool name_ok(const char* s, uint32_t n) {
+    if (!n || n >= name_bytes || s[n - 1] == '.' || s[n - 1] == ' ') return false;
+    for (uint32_t i = 0; i != n; ++i)
+        if (s[i] < 0x20 || s[i] > 0x7e || s[i] == '/' || s[i] == '\\' || s[i] == ':' || s[i] == ',' || s[i] == '"')
+            return false;
+    return true;
+}
+// The saved pack inputs as config.set version 2 sends them (n bytes, the record's text view lines): `packs:<base>=`
+// lines, each base once (1..31 bytes of a-z 0-9 _ -, a library id), then at most one `deleted=` line; each line ends
+// in LF and lists names (name_ok) comma-separated, none twice; a list may be empty.
+static inline bool inputs_ok(const char* t, uint32_t n) {
+    bool marks = false;
+    for (uint32_t at = 0; at < n;) {
+        uint32_t end = at;
+        while (end < n && t[end] != '\n') ++end;
+        if (end == n || marks) return false;                   // a line without its LF; a line after deleted=
+        uint32_t eq = at;
+        while (eq < end && t[eq] != '=') ++eq;
+        if (eq == end) return false;
+        if (eq - at == 7 && t[at] == 'd' && t[at + 1] == 'e' && t[at + 2] == 'l' && t[at + 3] == 'e' &&
+            t[at + 4] == 't' && t[at + 5] == 'e' && t[at + 6] == 'd')
+            marks = true;
+        else {
+            const uint32_t b = at + 6;
+            if (eq - at < 7 || eq - b > 31 || t[at] != 'p' || t[at + 1] != 'a' || t[at + 2] != 'c' ||
+                t[at + 3] != 'k' || t[at + 4] != 's' || t[at + 5] != ':')
+                return false;
+            for (uint32_t i = b; i != eq; ++i)
+                if (!((t[i] >= 'a' && t[i] <= 'z') || (t[i] >= '0' && t[i] <= '9') || t[i] == '_' || t[i] == '-'))
+                    return false;
+            for (uint32_t prev = 0; prev < at;) {                  // each base once
+                uint32_t e = prev, q = prev;
+                while (t[e] != '\n') ++e;
+                while (t[q] != '=') ++q;
+                uint32_t k = 0;
+                while (q - prev == eq - at && k != eq - at && t[prev + k] == t[at + k]) ++k;
+                if (q - prev == eq - at && k == eq - at) return false;
+                prev = e + 1;
+            }
+        }
+        for (uint32_t s = eq + 1; s < end;) {
+            uint32_t e = s;
+            while (e < end && t[e] != ',') ++e;
+            if (!name_ok(t + s, e - s)) return false;
+            for (uint32_t o = eq + 1; o < s;) {                    // none twice
+                uint32_t f = o;
+                while (t[f] != ',') ++f;
+                uint32_t k = 0;
+                while (f - o == e - s && k != e - s && t[o + k] == t[s + k]) ++k;
+                if (f - o == e - s && k == e - s) return false;
+                o = f + 1;
+            }
+            s = e + 1;
+            if (e != end && s == end) return false;                // a trailing comma
+        }
+        at = end + 1;
+    }
+    return true;
+}
 // An inbox file's first bytes (n of them): k_firmware for an official firmware .tfw (babecafe, beefcafe at 0x40, then
 // byte 0x44 = 1), else k_archive (a content pack's is 6; the import itself checks the rest).
 static inline uint8_t tfw_kind(const uint8_t* head, uint32_t n) {

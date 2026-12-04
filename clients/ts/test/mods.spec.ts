@@ -533,4 +533,26 @@ describe.skipIf(!sim)(`building mod firmware on the device${sim ? '' : ` (skippe
     expect(readFileSync(config)).toEqual(text);
     expect((await configGet(client)).mods).toEqual(['alpha', 'ext-cap']);
   });
+
+  test('the saved inputs version 2 (#290): the content packs per base and the delete marks, with the selection', async () => {
+    const config = join(sim!.root, 'xy-forever', 'config.json');
+    const { base } = await configGet(client);
+    const packs = { on: { [base]: ['snaps', 'opxy_content_dc_1_0_0.tfw'] }, deleted: ['old.tfw'] };
+    const saved = await configSet(client, { mods: ['alpha'], unverified: true, packs }, { pollMs: 20 });
+    expect(saved).toMatchObject({ mods: ['alpha'], write: 'saved', packs });
+    expect(await configGet(client)).toEqual(saved);
+    expect(JSON.parse(readFileSync(config, 'utf8'))).toMatchObject({
+      desired: { mods: ['alpha'], packs: packs.on, deleted: packs.deleted },
+    });
+    // without packs (version 1) they stay as saved
+    expect((await configSet(client, { mods: ['alpha', 'ext-cap'], unverified: true }, { pollMs: 20 })).packs).toEqual(
+      packs,
+    );
+    const cleared = await configSet(
+      client,
+      { mods: ['alpha', 'ext-cap'], unverified: true, packs: { on: {}, deleted: [] } },
+      { pollMs: 20 },
+    );
+    expect(cleared.packs).toEqual({ on: {}, deleted: [] });
+  });
 });

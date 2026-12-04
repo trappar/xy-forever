@@ -1,11 +1,12 @@
 """Publish or detach an inbox sound pack with one directory rename."""
 
+import hashlib
 import json
 import secrets
 import struct
 import time
 
-from . import depth
+from . import config_records, depth, modconfig, transport
 from . import package_store as store
 from . import usb_proto as P
 
@@ -69,6 +70,7 @@ def configure(sub):
     packs = sub.add_parser('packs', help='manage installed and inbox sound packs')
     actions = packs.add_subparsers(dest='pack_command', required=True)
     actions.add_parser('list', help='list installed pack IDs and vendor metadata')
+    actions.add_parser('saved', help='the packs saved for each base and the delete marks (applied at the next boot)')
     for action, help_text in (
         ('import', 'import an inbox .tfw and retain it'),
         ('enable', 'turn a pack (or an inbox .tfw) on at the next boot'),
@@ -88,7 +90,7 @@ def configure(sub):
 
 
 def plan(args):
-    if args.pack_command == 'list':
+    if args.pack_command in ('list', 'saved'):
         return None
     if not valid_name(args.id):
         print('refused: invalid pack folder ID')
@@ -242,6 +244,62 @@ def forget(session, pack_id):
     return session.collect()
 
 
+def saved(dev):
+    """(status, fields or None): config.get version 2 (protocol 1.36), with `on` ({base: [names turned on]}) and
+    `deleted` ([names marked]) from its `packs`, and `mods` as a list."""
+    code, body = dev.call(
+        P.ids.CONFIG_GET, struct.pack('<I', 2), timeout=P.ids.COMMANDS[P.ids.CONFIG_GET]['timeout_ms'] / 1000.0
+    )
+    _, f = P.decode_reply(P.ids.CONFIG_GET, struct.pack('<I', code) + body, version=2)
+    if code or f is None:
+        return code or P.ids.S_BAD_REQUEST, None
+    f['mods'] = f['mods'].split(',') if f['mods'] else []
+    f['on'], f['deleted'] = config_records.pack_inputs(f['packs'])
+    return code, f
+
+
+def save_request(f, on, deleted):
+    """config.set version 2 for config.get version 2's fields f (its selection, Mod memory and safe mode, its base)
+    with the pack inputs on and deleted."""
+    body = struct.pack('<II', 2, f['flags']) + b''.join(
+        text.encode('ascii') + b'\0' for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted))
+    )
+    return body + hashlib.sha256(body).digest()
+
+
+def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.READ_S):
+    """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ({base: [names]}) and
+    deleted ([names]); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
+    while the device reads its package list (busy). The next boot applies it; modconfig.written follows the write."""
+    sleep = sleep or (lambda s: transport.pause(dev.t, s))
+    code, f = saved(dev)
+    if code:
+        return code, ''
+    payload, start = save_request(f, on, deleted), clock()
+    while True:
+        code, body = dev.call(
+            P.ids.CONFIG_SET, payload, timeout=P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
+        )
+        if code != P.ids.S_BUSY or clock() - start > timeout:
+            return code, body[4:].decode('ascii', 'replace') if len(body) > 4 else ''
+        sleep(0.2)
+
+
+def print_saved(dev):
+    code, f = saved(dev)
+    if code:
+        print('packs saved: %s' % P.status_name(code))
+        return 1
+    print('base: %s' % (f['base'] or 'none'))
+    for base, names in f['on'].items():
+        print('on for %s: %s' % (base, ', '.join(names) or 'none'))
+    if not f['on']:
+        print('on: nothing saved (every base keeps its packs as they are)')
+    print('marked for deletion: %s' % (', '.join(f['deleted']) or 'none'))
+    print('saving: %s' % modconfig.SAVING[f['saving']])
+    return 0
+
+
 def manage_request(dev, operation, name='', busy_s=0.0):
     """busy_s: how long a busy device is asked again (an import right after a change waits for the
     write window to settle, about 8 s)."""
@@ -387,6 +445,8 @@ def import_change(dev, action, pack_id):
 def command(dev, args):
     if args.pack_command == 'list':
         return list_packs(dev)
+    if args.pack_command == 'saved':
+        return print_saved(dev)
     action, pack_id = args.pack_command, args.id
     try:
         if action in IMPORT_OPERATIONS:

@@ -193,12 +193,14 @@ def unpack(fields, payload, exact=True):
     return values
 
 
-def decode_reply(kind, payload):
+def decode_reply(kind, payload, version=1):
     """(status, {name: value} or None) of a reply payload to request type kind: the fields its
-    on_error names for an error, None for the status alone (the common statuses come so)."""
+    on_error names for an error, None for the status alone (the common statuses come so). version: the
+    API version the request was sent with (a later one has its own layouts: COMMANDS versions)."""
     if len(payload) < 4:
         raise ValueError('reply without a status')
     command, status, body = ids.COMMANDS[kind], struct.unpack_from('<I', payload)[0], payload[4:]
+    command = command['versions'][version] if version != 1 else command
     fields, on_error = command['reply'], command['reply_on_error']
     if status != OK:
         if not body or on_error == 'status':

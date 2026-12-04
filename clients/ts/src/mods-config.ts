@@ -41,3 +41,32 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
     throw new Error(`${entry}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }
+
+/** #290: the content packs saved as inputs: the names turned on for each base, and those marked for deletion. */
+export interface PackInputs {
+  readonly on: Readonly<Record<string, readonly string[]>>;
+  readonly deleted: readonly string[];
+}
+
+/** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). */
+export function packInputs(text: string): PackInputs {
+  const on: Record<string, string[]> = {};
+  let deleted: string[] = [];
+  for (const line of text.split('\n')) {
+    const at = line.indexOf('=');
+    if (at < 0) continue;
+    const key = line.slice(0, at),
+      value = line.slice(at + 1);
+    const names = value ? value.split(',') : [];
+    if (key.startsWith('packs:')) on[key.slice('packs:'.length)] = names;
+    else if (key === 'deleted') deleted = names;
+  }
+  return { on, deleted };
+}
+
+/** The text view config.set version 2 sends: a `packs:<base>=` line per base, then `deleted=` when any is marked. */
+export function packText(inputs: PackInputs): string {
+  const lines = Object.entries(inputs.on).map(([base, names]) => `packs:${base}=${names.join(',')}`);
+  if (inputs.deleted.length) lines.push(`deleted=${inputs.deleted.join(',')}`);
+  return lines.map((line) => line + '\n').join('');
+}

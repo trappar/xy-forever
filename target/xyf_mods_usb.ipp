@@ -123,5 +123,30 @@ uint32_t remote_view(ConfigView& v) {
     v.generation = have ? rec.generation : "";
     v.mods = have ? xg::value(reinterpret_cast<const char*>(io.buffer), bytes, "mods", n) : 0;
     v.mods_bytes = v.mods ? n : 0u;
+    v.packs = pack_view; // #290: as read just now, or a change not written yet
+    v.packs_saving = ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
+    return s_ok;
+}
+// #290: config.set version 2, the selection and the pack inputs together.
+uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, uint32_t crc,
+                          const char*& reason) {
+    const uint32_t n = text_length(packs);
+    if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
+    reason = "";
+    const char* saved = config_base();
+    if (!xg::same(base, saved ? saved : "")) {
+        reason = "Another base is saved now: read the saved inputs again.";
+        return xyf::usbp::s_refused;
+    }
+    if (n >= pack_view_bytes) {
+        reason = "The pack lists do not fit.";
+        return xyf::usbp::s_refused;
+    }
+    const uint32_t code = remote_set(flags, mods, crc, reason);
+    if (code != s_ok) return code;
+    for (uint32_t i = 0; i <= n; ++i) pack_view[i] = packs[i];
+    pack_dirty = 1;
+    ++ppick.flips;
+    ppick.since = units();
     return s_ok;
 }

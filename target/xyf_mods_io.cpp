@@ -634,5 +634,9 @@ bool pack_marked(const char* name) {
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason) {
     return remote_set(flags, mods, crc, reason);
 }
+uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, uint32_t crc,
+                          const char*& reason) {
+    return remote_set_packs(flags, base, mods, packs, crc, reason);
+}
 }}
 #endif
