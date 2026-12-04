@@ -112,7 +112,7 @@ void draw_screen(uint16_t* fb) {
         xyf::mods::draw_progress(fb, xy_forever::mods_io::progress(), &chrome, mods_frame);
         return;
     } else if (mods_shown) {
-        log_shown(xy_forever::mods_io::page().text);
+        log_shown(xyf::mods::bottom_line(xy_forever::mods_io::page()));
         xyf::mods::draw(fb, xy_forever::mods_io::page(), &chrome, mods_frame);
         return;
 #endif

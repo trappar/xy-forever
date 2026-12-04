@@ -210,6 +210,12 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     if (f.detail && *f.detail) {
         const int w = font::width(f.detail, font::small);
         font::draw(fb, right - w, base, f.detail, font::small, f.detail_bad ? tone::accent : tone::dim, black);
+        if (f.meter_total) {                     // the prototype's 44 x 3 px meter, 8 px left of the detail
+            const bool over = f.meter_used > f.meter_total;
+            fill(fb, right - w - 52, base - 5, 44, 3, tone::track);
+            fill(fb, right - w - 52, base - 5, over ? 44 : int(scale(44, f.meter_used, f.meter_total)), 3,
+                 over ? tone::accent : tone::fg);
+        }
     }
     fill(fb, 0, line, frame_w, 1, tone::divider);
     // The columns, packed to the left.
@@ -229,9 +235,11 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         } else if (c) draw_values(fb, col, f.columns[c - 1], c, x, w, top, rows);
         x += w + gap;
     }
-    // The bottom line: the activity or a note in accent, else the foot in grey (where the rows leave room).
+    // The bottom line: the activity or a note in accent (over a black band: it covers a full list's last row, as the
+    // prototype's note), else the foot in grey (where the rows leave room).
     const char* note = ch && ch->activity && *ch->activity ? ch->activity : f.line;
     if (note && *note) {                         // a long one in the small face (no wrap: one line)
+        fill(fb, 0, 167, frame_w, 21, black);
         const font::Face face = font::width(note, font::body) > x1 - 12 ? font::small : font::body;
         font::draw(fb, 8, 182, note, face, tone::accent, black, x1 - 12);
     } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)

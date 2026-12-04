@@ -2,9 +2,9 @@
 #define XYF_MODS_HPP
 #include <stdint.h>
 // The Mods page (processor B's menu): the machines and extensions of the newest complete
-// mod package generation on the device (docs/storage/mods.md, "Mod packages"), an on/off toggle each, the
-// memory the choice needs against the mods region, and a status row saying what Continue will do with
-// the toggles: they are a pending copy of the saved configuration (xyf_config.hpp), saved and built when you
+// mod package generation on the device (docs/storage/mods.md, "Mod packages"), kind . mod . on/off (#187), the
+// memory the choice needs against the mods region in the header, and the line saying why the choice cannot be built:
+// the toggles are a pending copy of the saved configuration (xyf_config.hpp), saved and built when you
 // boot (xyf_mods_io's converge sequence, #197, shown on the progress screen: Progress, draw_progress).
 // This part is pure (host-tested, previewed): the page model, its keys, the package texts it reads,
 // the memory estimate, the job request and the result line. Reading the packages and running the job
@@ -12,13 +12,13 @@
 namespace xyf { namespace mods {
 static const uint32_t max_packages = 104, pool_bytes = 4096, max_services = 16, name_chars = 22;
 static const uint32_t max_machines = 64, max_extensions = 8;    // mods.apply's bounds (usb_service)
-// Page::selected: no row (nothing listed). The list holds only packages; the status, filter and all rows of
-// earlier versions left it (the status joined the memory line, the filter the title bar; SHIFT + keys act on them).
+// Page::selected: no row (nothing listed). #187: the page is kind . mod . on/off; the filter is the kind column.
 static const uint32_t no_row = 0xffffu;
 static const uint32_t missing_ids_taken = 5;                    // start_refused: usb_service mods_ids_taken
 enum Kind : uint8_t { kind_synth, kind_drum, kind_sample, kind_effect, kind_player, kind_extension, kind_other };
-// Page::filter: filter_all, 1 + a Kind (that kind only), or filter_on (what was on when it was chosen).
-static const uint32_t filter_all = 0, filter_on = uint32_t(kind_other) + 1;
+// Page::filter (the kind column's row): filter_all, 1 + a Kind (that kind only), or filter_on (what was on when it was
+// chosen). facts: a mod's own page's rows (on/off, RAM, runs on, version, by).
+static const uint32_t filter_all = 0, filter_on = uint32_t(kind_other) + 1, facts = 5;
 enum Flag : uint8_t { flag_on = 1, flag_read = 2, flag_saved = 4, flag_listed = 8, flag_changes = 16 };
 // saved: on in the saved configuration; listed: the filter shows it; changes (#293): the changes list has its row (the
 // next boot turns it on or off: the row is marked)
@@ -49,9 +49,11 @@ struct Page {
     // (the saved one, xyf_mods_io) is another firmware: then no package runs here (set_base_other).
     char needs_os[65];
     bool base_other;
-    // #292: a package's own page (knob 1's push on the list): its facts (on/off, RAM, runs on, version, by) for the
-    // selected package. STOP goes back to the list; PLAY steps its on/off; - / + the previous / next listed package.
-    bool detail;
+    // #187: kind_page: a kind's own page (mod . on/off; knob 1's push on the kind column). detail: the selected
+    // package's own page (its facts, fact the selected one; a push on the mod column). m1 goes back a page.
+    // safe: safe mode is saved (xyf_mods_io menu_state): the header says so in place of the RAM budget.
+    bool kind_page, detail, safe;
+    uint32_t fact;
     // limit: the mods region of the standard layout (base info module_bytes); expanded_limit, the 4 MiB
     // layout's (module_bytes + module_base - expanded_module_base; 0: the base offers none). memory_limit() is
     // the one in use.
@@ -68,7 +70,7 @@ struct Page {
     uint32_t pool_used;
     Line line;
     char text[80]; // the reading or result line
-    // unknown_ok: SHIFT+STOP (was SHIFT+PLAY on the status row) allowed an unknown base;
+    // unknown_ok: SHIFT + m1 (SHIFT + STOP before #187) allowed an unknown base;
     // saved_missing: saved mods this package set does not list (xyf_mods_io; the selection then differs).
     uint32_t saved_missing;
     bool unknown_ok;
@@ -97,13 +99,13 @@ struct Progress {
 static const uint32_t save_on = 1, save_build = 2;
 // Empty page, reading (keeps nothing but the memory choice: expanded, expanded_saved).
 void reset(Page& page);
-// One key event. Returns 0 nothing, 1 redraw, 2 leave the page (STOP on the list).
-// #292: knob 1's push (menu::key_knob1, before it counts as PLAY) opens the selected package's page (detail); PLAY and
-// the other knobs' pushes step its on/off. A package that is not available is never turned on (the line says why).
-// - / + move (wrapping), SHIFT + - / + the first / last row; PLAY (a knob push) toggles the selected row,
-// SHIFT + PLAY turns every listed row on, or off when all are on; a knob turn (- / + with menu::key_turn, key_ui's
-// turn_knobs) moves as - / +, with SHIFT held it steps the filter (one step per click, wrapping); STOP leaves,
-// SHIFT + STOP allows (or refuses again) an unknown base for the next save.
+// One key event. Returns 0 nothing, 1 redraw, 2 leave the page (m1 on Mods itself).
+// #187: knob n turns column n (menu::turn_key; a push: menu::key_knob1 + n - 1). Mods is kind . mod . on/off, a kind's
+// page mod . on/off, a mod's page fact . value. A list's knob moves its selection (clamped) and its push goes into the
+// selected row (a kind: its page; a mod: its page); the on/off knob sets it (clockwise on) and its push steps it (on a
+// mod's page only while on/off is the selected fact). A package that is not available is never turned on (the line
+// says why). m1 goes back; SHIFT + m3 turns every listed mod on, or off when all are on; SHIFT + m1 allows (or
+// refuses again) an unknown base for the next save. -, +, PLAY and STOP do nothing.
 enum Effect : uint32_t { effect_none = 0, effect_redraw, effect_leave };
 Effect key(Page& page, uint32_t key, bool pressed);
 // A key on the progress screen: only STOP acts (once), stopping the running step at once (#291), or, in a step that
@@ -112,13 +114,9 @@ Effect progress_key(Progress& progress, uint32_t key, bool pressed);
 // The selection's row in list (0 when nothing is listed).
 uint32_t position(const Page& page);
 // The filter. set_filter: list again (filter_on: what is on now; the selection stays when listed, else
-// the first row); next_filter: the filter after f, back: before f (All, each kind with a package, On only,
-// wrapping); kind_count: shown packages of a kind; all_on: every listed row is on (false when none is listed);
-// on_count: listed rows on; filter_name: "All", "Synths", ... "On only".
+// the first row); all_on: every listed row is on (false when none is listed); filter_name: "all", "synths", ...
+// "on only".
 void set_filter(Page& page, uint32_t filter);
-uint32_t next_filter(const Page& page, uint32_t filter, bool back = false);
-uint32_t on_count(const Page& page);
-uint32_t kind_count(const Page& page, uint32_t kind);
 bool all_on(const Page& page);
 const char* filter_name(uint32_t filter);
 // Pool helpers.
@@ -197,7 +195,6 @@ uint32_t stage_share(uint32_t stage);
 uint32_t stage_ms(uint32_t stage);
 // Decimal text of v at out (no division); returns the digits written.
 uint32_t decimal(char* out, uint32_t v);
-const char* kind_name(uint32_t kind);
 const char* phase_text(uint32_t phase);
 }}
 #endif

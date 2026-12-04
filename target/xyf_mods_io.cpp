@@ -261,7 +261,7 @@ m::Page& page() { return the_page; }
 void open() {
     m::Page& p = the_page;
     if (rec.state == xg::failed) rec.state = xg::unread;   // try the record again
-    p.detail = false;                            // #292: back on the list
+    p.kind_page = p.detail = false;              // #187: back on Mods itself
     if (p.view == m::View::list && p.shown) return;   // kept for this boot
     if (io.folder) return;                       // (never: pump closes it when the page is left)
     restart_config_lookup();
@@ -408,7 +408,13 @@ uint32_t pump(bool shown) {
             io.dirty = 0;
             redraw = 1;
         }
-    } else end = units();
+    } else {
+        end = units();
+        if (shown && io.dirty) { // #187: the changes list's dots moved (changes_marks)
+            io.dirty = 0;
+            redraw = 1;
+        }
+    }
     const uint32_t pass = xyf::clock::ms_from_units(end - begin);
     if (pass > io.longest) io.longest = pass;
     if (redraw) {
@@ -529,6 +535,7 @@ bool menu_state(xyf::menu::State& a) {
     }
     a.safe_label = row[0] ? safe_text : 0;
     a.safe_restore = have && rec.safe;
+    the_page.safe = a.safe_restore; // #187: the Mods page's header
     bool same_row = true;
     for (uint32_t i = 0; i != sizeof(safe_text) && same_row; ++i) {
         same_row = safe_text[i] == row[i];

@@ -3,17 +3,16 @@
 void dispatch(uint32_t key, uint32_t pressed) {
 #if defined(XYF_MODS_PAGE)
     using namespace xy_forever;
-    // as key_ui (#187): m1 is STOP on the Mods page and the progress screen; a turn's knob is theirs to drop
-    const uint32_t page_key =
-        key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key & ~xyf::menu::knob_bits;
+    // as key_ui (#187): m1 is STOP on the progress screen; the Mods page takes the keys as they come
     if (mods_io::converging()) {                                       // as key_ui: the progress screen has the keys
-        const xyf::mods::Effect effect = mods_io::progress_key(page_key, pressed != 0);
+        const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
+        const xyf::mods::Effect effect = mods_io::progress_key(stop, pressed != 0);
         xyf_sim::log("progress: key %u %s: %s", key, pressed ? "pressed" : "released", effect ? "acts" : "nothing");
         if (effect != xyf::mods::effect_none) log_progress();
         return;
     }
     if (sim_mods) {                                                    // as key_ui's on_key
-        const xyf::mods::Effect effect = mods_io::key(page_key, pressed != 0);
+        const xyf::mods::Effect effect = mods_io::key(key, pressed != 0);
         if (effect == xyf::mods::effect_leave) sim_mods = false;
         if (effect != xyf::mods::effect_none) log_page();
         return;

@@ -206,16 +206,14 @@ void on_key(uint32_t key, uint32_t pressed) {
 // A key to the page on screen: the Mods page or the menu (on_key, and the repeat of a held - / +).
 void dispatch(uint32_t key, uint32_t pressed) {
 #if defined(XYF_MODS_PAGE)
-    // #187: m1 is back (STOP) on the Mods page and stops the progress screen; a knob turn is - / + there (key_turn
-    // kept: SHIFT + turn is its filter).
-    const uint32_t page_key =
-        key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key & ~xyf::menu::knob_bits;
+    // #187: m1 stops the progress screen, as STOP. The Mods page takes the keys as they come (knob n turns column n).
     if (xy_forever::mods_io::converging()) {         // #197: the progress screen (STOP cancels a build)
-        if (xy_forever::mods_io::progress_key(page_key, pressed != 0) != xyf::mods::effect_none) dirty = 1;
+        const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
+        if (xy_forever::mods_io::progress_key(stop, pressed != 0) != xyf::mods::effect_none) dirty = 1;
         return;
     }
-    if (mods_shown) {                                // the page has the keys (STOP on its list: back)
-        const xyf::mods::Effect effect = xy_forever::mods_io::key(page_key, pressed != 0);
+    if (mods_shown) {                                // the page has the keys (m1 on Mods itself: back)
+        const xyf::mods::Effect effect = xy_forever::mods_io::key(key, pressed != 0);
         if (effect == xyf::mods::effect_leave) mods_shown = 0;
         if (effect != xyf::mods::effect_none) dirty = 1;
         return;
@@ -226,8 +224,8 @@ void dispatch(uint32_t key, uint32_t pressed) {
     else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
 }
 
-// Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (#187: home's knob 1 moves its
-// rows; the other pages read any knob as - / +, the Mods page with key_turn: SHIFT + turn is its filter).
+// Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (#187: knob n turns column n on
+// the redesigned pages; the others read any knob as - / +).
 void turn_knobs(uint32_t now_ms) {
 #if defined(XYF_MODS_PAGE)
     const bool job = xy_forever::mods_io::converging();
