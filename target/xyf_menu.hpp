@@ -99,14 +99,17 @@ struct State {
     // (marked "current") and the selected one. The heading is the label of the Settings row (settings_selected).
     const char* const* options;
     uint32_t option_count, option_current, option_selected;
-    // Content packs: one page of installed or inbox folder IDs, and the current transaction.
+    // Content packs: one page of installed or inbox folder IDs, and the current transaction. pack_kinds: the caller's
+    // kind of each (0: a pack that is not ours, teenage engineering's own; else an inbox .tfw, retained or enabled:
+    // #290's). SHIFT+M4 (TRACK4) on one of ours asks to delete it (pack_delete: the dialog and the transaction are a
+    // delete; the redesign's hold of M4 comes with #187).
     const char* const* pack_names;
     const char* pack_note;
     const char* pack_result;
     const uint8_t* pack_kinds;
     uint32_t pack_page, pack_count, pack_selected;
     bool pack_ready, pack_more, pack_inbox, pack_confirm, pack_execute, pack_busy;
-    bool pack_importing, pack_cancel;
+    bool pack_importing, pack_cancel, pack_delete;
 
     bool confirm_accept; // which button the pack dialog highlights
 #endif
@@ -115,6 +118,12 @@ struct State {
     const char* note;
 };
 // Holding + or - moves through lists. Confirm dialogs take one press per choice.
+#if defined(XYF_SETTING_OPTIONS)
+// The selected pack is one of ours (#290): it can be deleted.
+inline bool pack_deletable(const State& s) {
+    return s.pack_ready && s.pack_selected < s.pack_count && s.pack_kinds && s.pack_kinds[s.pack_selected] != 0;
+}
+#endif
 inline bool repeat_keys(const State& s) {
 #if defined(XYF_SETTING_OPTIONS)
     return !(s.screen == Screen::packs && s.pack_confirm);

@@ -195,3 +195,34 @@ TEST_CASE("menu state machine") {
     cat.default_index = ~0u;
     REQUIRE(!strcmp(menu::main_label(s, 0), "Continue (no default firmware set)"));
 }
+
+TEST_CASE("packs page: SHIFT+M4 deletes one of ours (#290)") {
+    menu::State s;
+    menu::start(s, &cat, true);
+    static const char* const names[2] = {"teenage", "snaps"};
+    static const uint8_t kinds[2] = {0, 3}; // not ours (teenage engineering's own), then an enabled pack of ours
+    s.screen = Screen::packs;
+    s.pack_names = names;
+    s.pack_kinds = kinds;
+    s.pack_count = 2;
+    s.pack_selected = 0;
+    s.pack_ready = true;
+    s.pack_inbox = s.pack_confirm = s.pack_execute = s.pack_busy = s.pack_importing = s.pack_delete = false;
+    const uint32_t m4 = menu::key_track1 + 3;
+    menu::key(s, menu::key_shift, true);
+    REQUIRE((!menu::pack_deletable(s) && menu::key(s, m4, true) == Action::none && !s.pack_confirm)); // not ours
+    menu::key(s, menu::key_shift, false);
+    REQUIRE((press(s, menu::key_plus) == Action::redraw && menu::pack_deletable(s)));
+    REQUIRE((press(s, m4) == Action::none && !s.pack_confirm)); // M4 alone: nothing (the hold comes with #187)
+    menu::key(s, menu::key_shift, true);
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.pack_confirm && s.pack_delete && !s.confirm_accept));
+    menu::key(s, menu::key_shift, false);
+    REQUIRE((press(s, menu::key_stop) == Action::redraw && !s.pack_confirm && !s.pack_execute)); // cancelled
+    menu::key(s, menu::key_shift, true);
+    menu::key(s, m4, true);
+    menu::key(s, menu::key_shift, false);
+    press(s, menu::key_plus); // the dialog's Delete
+    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_execute && s.pack_delete && !s.pack_confirm));
+    s.pack_execute = false;
+    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_confirm && !s.pack_delete)); // PLAY: on/off again
+}

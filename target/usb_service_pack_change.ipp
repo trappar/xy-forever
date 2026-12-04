@@ -55,6 +55,12 @@ static void pack_start(xyf::menu::State& s) {
     }
 #if defined(XYF_TFW_CHECK) && defined(XYF_CONTENT_SWITCH)
     const auto kind = packs.kinds[s.pack_selected];
+    if (s.pack_delete) { // #290: a mark (the list hides the pack at once); the next boot deletes it and frees the space
+        const U32 code = kind == plain_pack ? U32(P::s_refused) :
+                                              xy_forever::mods_io::pack_save(xy_forever::mods_io::pack_delete, id);
+        pack_finish(s, code ? "Cannot delete this pack." : "Deleted at the next boot.");
+        return;
+    }
     if (kind == archive_pack || kind == retained_pack || kind == enabled_pack) { // #290: saved, applied at boot
         const bool on = kind != enabled_pack;
         const U32 code =
@@ -66,6 +72,10 @@ static void pack_start(xyf::menu::State& s) {
     }
 #elif defined(XYF_TFW_CHECK)
     const auto kind = packs.kinds[s.pack_selected];
+    if (s.pack_delete) {
+        pack_finish(s, "Cannot delete this pack.");
+        return;
+    }
     if (kind == archive_pack) {
         const U32 code = pack_import_start(id);
         if (code) {
