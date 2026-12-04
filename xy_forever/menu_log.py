@@ -1,5 +1,5 @@
 """The XY Forever menu's log (#356; target/xyf_menu_log.hpp): what the menu showed and did, kept on the OP-XY in PATH
-(the last 16 KiB of lines, `b<boot> <seconds>.<ms> <text>`, written at quiet moments and before every restart) and in
+(the last 16 KiB of lines, `b<boot> <seconds>.<ms> <text>`, written at the start, at quiet moments and before a boot into a firmware) and in
 RAM for the running boot (diag.menu_log, protocol 1.34). `xyf-host menu-log` and `xyf logs` read it."""
 
 import time

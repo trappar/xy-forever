@@ -74,6 +74,19 @@ static U32 greet_state(U32 flag) {
 
 // b, at the start of the file boot: a valid marker (our REBOOT, a dry-run return, or a reset
 // while home) makes this boot go home; at most max_crash_restarts such resets in a row.
+const char* home_why() {
+    const Result& r = result;
+    const U32 reason = r.boot_marker;
+    if (!reason) return 0;
+    if (reason == marker_os)
+        return r.greet == greet_set   ? "the OS restarted after a host's greet (xyf menu)" :
+               r.greet == greet_unset ? "no menu: the OS restarted without a host's greet (as a power-on)" :
+                                        "no menu: the OS restarted; its greet flag unreadable (as a power-on)";
+    if ((reason & 0xffu) == marker_active)
+        return r.crash_restarts >= max_crash_restarts ? "no menu: the menu restarted too often in a row" :
+                                                        "the menu restarted while it ran (reboot marker)";
+    return "a restart into the menu (reboot marker)";
+}
 bool home_begin() {
     Result& r = result;
     r.version = 7;
@@ -384,9 +397,8 @@ static U32 home_receive_chunk() {
             bool ok = length == 0 || (length == 4 && mode <= 1);
             if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
 #if defined(XYF_MENU_LOG)
-            if (ok)
-                menu_log_leave(mode == 1 ? "leave: dry run (menu.continue)" :
-                                           "leave: boot the default (menu.continue)");
+            if (ok && mode == 1) menu_log_restart("restart: dry run (menu.continue)");
+            else if (ok) menu_log_leave("leave: boot the default (menu.continue)");
 #endif
             if (ok) settle_writes(false); // A's window closed before the boot
             if (ok && mode == 1) ok = menu_link::usb_command(storage_server::dry_run_item);
@@ -411,8 +423,8 @@ static U32 home_receive_chunk() {
             else {
                 status_only(type, seq, P::s_ok);
 #if defined(XYF_MENU_LOG)
-                menu_log_leave("restart: device.reboot",
-                               target == reboot_os ? "to the default firmware" : "to the menu");
+                if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the default firmware");
+                else menu_log_restart("restart: device.reboot", "to the menu");
 #endif
                 settle_writes(false);
                 const U32 t = now();

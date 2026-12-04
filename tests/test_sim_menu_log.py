@@ -1,7 +1,7 @@
 """In the simulator: the menu's log (#356; target/xyf_menu_log.hpp). Its lines are readable live (diag.menu_log)
-from the boot's start; at a quiet moment the menu writes them to /yaffs2/xy-forever/log/menu.txt; a restart writes
-them first and the next boot numbers on; a power cut while it writes, or a file only left as its .part, loses nothing
-already written. The wrap and the file's size bound: tests/native/menu_log_test.cpp. Needs clang++ and the private
+from the boot's start; at the start and at a quiet moment the menu writes them to /yaffs2/xy-forever/log/menu.txt;
+a restart into the menu carries them in RAM and the next boot numbers on; a power cut while it writes, or a file only
+left as its .part, loses nothing already written. The wrap and the file's size bound: tests/native/menu_log_test.cpp. Needs clang++ and the private
 stock 1.2.1 images (skipped without them). No device access."""
 
 import shutil
@@ -45,49 +45,56 @@ class MenuLog(unittest.TestCase):
             self.sim.advance(500)
         self.fail('the menu log was never written: %s' % (dev.menu_log(0),))
 
-    def reboot_to_menu(self, dev):
+    @pytest.mark.sim
+    def test_live_then_kept_over_a_restart(self):
+        """Kept: the boot's lines live at once and in the file before storage.space says ready (its first write);
+        later lines once quiet; a restart into the menu writes nothing, its line carried in RAM to the next boot."""
+        dev = self.connect(startup_ready=True)
+        self.assertTrue(self.stored().startswith('b1 '))  # the seed has no log: boot 1, written at the start
+        code, _, _, lines = menu_log.live(dev)
+        self.assertEqual(code, 0)
+        self.assertRegex(lines[0], r'^b1 [0-9.]+ start: XY Forever \| v[0-9]+\.[0-9]+\.[0-9]+$')
+        self.assertEqual(self.write(dev, b'logged', '/yaffs2/xy-forever/log/x.txt')[0], 0)
+        lines = self.durable(dev)
+        self.assertTrue(any('Library file written and verified.' in line for line in lines), lines)
+        self.assertEqual(self.stored().splitlines(), lines)  # the file: the same lines
         boots = self.sim.status()['b_boots']
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
         self.wait(lambda s: s['b_boots'] > boots and s['listening'], 'B back home')
-        return self.connect(startup_ready=True)
-
-    @pytest.mark.sim
-    def test_live_then_kept_over_a_restart(self):
-        """Kept: the boot's lines live at once, in the file once quiet, and a restart writes its own line first."""
         dev = self.connect(startup_ready=True)
-        code, _, _, lines = menu_log.live(dev)
-        self.assertEqual(code, 0)
-        self.assertRegex(lines[0], r'^b\? [0-9.]+ start: XY Forever \| v[0-9]+\.[0-9]+\.[0-9]+$')
-        self.assertEqual(self.write(dev, b'logged', '/yaffs2/xy-forever/log/x.txt')[0], 0)
-        lines = self.durable(dev)
-        first = lines[0].split()[0]  # b<N>: the seed has no log: boot 1
-        self.assertEqual(first, 'b1')
-        self.assertTrue(any('Library file written and verified.' in line for line in lines), lines)
-        self.assertEqual(self.stored().splitlines(), lines)  # the file: the same lines
-        dev = self.reboot_to_menu(dev)
         kept = self.stored()
-        self.assertIn('b1 ', kept)
-        self.assertRegex(kept, r'b1 [0-9.]+ restart: device\.reboot \| to the menu\n$')  # written before the restart
-        lines = self.durable(dev, boot=2)
-        self.assertTrue(any('boot: the menu: | a restart into the menu' in line for line in lines), lines)
-        self.assertTrue(self.stored().startswith(kept))  # earlier boots' lines first, whole
+        self.assertTrue(kept.startswith('\n'.join(lines) + '\n'))  # earlier lines first, whole
+        self.assertRegex(
+            kept,
+            r'\nb1 [0-9.]+ restart: device\.reboot \| to the menu\nb1 [0-9.]+ Restarting\.\.\.\nb2 [0-9.]+ start: XY',
+        )
+        self.assertIn(' boot: the menu: | a restart into the menu (reboot marker)\n', kept)
+        self.assertIn(' log: this is boot | 2 | (the last boot', kept)
 
     @pytest.mark.sim
     def test_power_cut_while_writing_and_a_part_left(self):
         """Kept: a cut in the menu log's write leaves the file as it was; a file left only as its .part is read."""
         dev = self.connect(startup_ready=True)
+        status = self.sim.status()['storage_ops']
+        self.assertEqual(self.write(dev, b'one', '/yaffs2/xy-forever/log/x.txt')[0], 0)
+        write_ops = self.sim.status()['storage_ops'] - status
         before = '\n'.join(self.durable(dev)) + '\n'
-        self.sim.set('cut_after', 2)  # the restart's write: mkdir, the .part created
-        boots = self.sim.status()['power_ons']
-        try:
-            dev.call(P.REBOOT, struct.pack('<I', 2))
-        except OSError, TimeoutError:
-            pass
-        self.wait(lambda s: s['cuts'] == 1 and s['power_ons'] > boots and s['listening'], 'the cut and power-on')
-        self.assertEqual(self.stored(), before)  # untouched
-        dev = self.connect(startup_ready=True)
-        self.durable(dev, boot=2)
-        self.assertTrue(self.stored().startswith(before))
+        self.sim.advance(31000)  # past the repeat window: the same write's lines are new again
+        self.sim.set('cut_after', write_ops + 2)  # the same write, then the log's: mkdir, the .part created
+        ons = self.sim.status()['power_ons']
+        self.assertEqual(self.write(dev, b'two', '/yaffs2/xy-forever/log/x.txt')[0], 0)
+        for _ in range(100):  # the log's quiet write, cut
+            if self.sim.status()['cuts']:
+                break
+            self.sim.advance(500)
+        self.wait(lambda s: s['cuts'] == 1 and s['power_ons'] > ons and s['listening'], 'the cut and power-on')
+        self.connect(startup_ready=True)
+        kept = self.stored()
+        self.assertTrue(
+            kept.startswith(before), kept
+        )  # the cut write left the file as it was: the next boot's after it
+        self.assertEqual(kept.count('Library file written'), 1)  # the cut boot's later lines: lost with its RAM
+        self.assertIn('\nb2 ', kept)
         # As a cut between the unlink and the rename: only the .part (whole) is left; the next boot reads it.
         root = self.dir / 'yaffs2'
         kept = self.stored()
@@ -95,9 +102,9 @@ class MenuLog(unittest.TestCase):
         ons = self.sim.status()['power_ons']
         self.sim.control('cut')
         self.wait(lambda s: s['power_ons'] > ons and s['listening'], 'the power-on')
-        dev = self.connect(startup_ready=True)
-        self.durable(dev, boot=3)
+        self.connect(startup_ready=True)
         self.assertTrue(self.stored().startswith(kept))
+        self.assertIn('\nb3 ', self.stored())
 
 
 if __name__ == '__main__':

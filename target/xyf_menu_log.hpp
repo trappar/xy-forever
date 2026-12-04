@@ -18,6 +18,7 @@ static const uint32_t text_max = 160;                          // a line's text,
 static const uint32_t keys = 8, repeat_ms = 30000;             // shown(): one line per text and 30 s
 struct Log {
     uint32_t magic, boot, loaded;  // boot: 0 until load()
+    uint32_t restarting;           // a restart into the menu is under way: the next boot carries these lines on
     uint32_t base, n;              // lines[0] is byte `base` of this boot's lines; n bytes held
     uint32_t durable;              // this boot's bytes in the file (an offset as base + n)
     uint32_t dropped, flushes, failures;
@@ -28,7 +29,8 @@ struct Log {
     char out[file_max];     // the file as written, or as read for load()
 };
 static inline void begin(Log& l) {
-    l.boot = l.loaded = l.base = l.n = l.durable = l.dropped = l.flushes = l.failures = l.key_next = l.old_n = 0;
+    l.boot = l.loaded = l.restarting = l.base = l.n = l.durable = l.dropped = l.flushes = l.failures = l.key_next =
+        l.old_n = 0;
     for (uint32_t i = 0; i != keys; ++i) l.key[i] = l.key_ms[i] = 0;
     l.magic = magic;
 }
@@ -178,6 +180,16 @@ static inline uint32_t assemble(Log& l) {
         start = l.lines[i] == '\n';
     }
     return n;
+}
+// begin(), after a restart into the menu (B's RAM kept): the previous boot's Log, when it is one (whole, loaded,
+// restarting), carried on as the file it would have written: this boot then numbers after it, and its first write
+// keeps those lines. Else a fresh begin().
+static inline void carry(Log& l) {
+    const bool whole = l.magic == magic && l.loaded == 1 && l.restarting == 1 && l.boot && l.n <= lines_max &&
+                       l.old_n <= file_max && l.durable >= l.base && l.durable <= end(l);
+    const uint32_t n = whole ? assemble(l) : 0;
+    begin(l);
+    if (whole) load(l, l.out, n);
 }
 // diag.menu_log: this boot's bytes from offset `from` (an offset as end(); before base: from base), at most room.
 // at: the offset of the first byte copied. The count.

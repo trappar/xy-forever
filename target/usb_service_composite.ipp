@@ -295,7 +295,7 @@ void fallback_restart() {
     file_put(result_path, marks_text, marks_length);                     // enters A's writes itself if closed
     marks_end();
 #if defined(XYF_MENU_LOG)
-    menu_log_leave("restart: the USB device did not start (fallback restart)");
+    menu_log_restart("restart: the USB device did not start (fallback restart)");
 #endif
     settle_writes(false);
     home_reboot(reboot_menu);                                            // returns only if the link was refused
@@ -406,7 +406,7 @@ void mtp_usb_command(uint8_t seq, const uint8_t* payload, U32 length) {
         status_only(t_mtp_usb, seq, code);
         if (code != P::s_ok) return;
 #if defined(XYF_MENU_LOG)
-        menu_log_leave("restart: MTP USB trial");
+        menu_log_restart("restart: MTP USB trial");
 #endif
         settle_writes(false);                                            // as REBOOT: A's window closed first
         const U32 t = now();

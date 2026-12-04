@@ -4,7 +4,8 @@
 // (file_client, as FILE_WRITE): once read, at once (the boot's decision kept early; storage.space's startup readiness
 // waits for it, so a host's first storage steps never meet it); then with the menu quiet (storage ready, no job, transfer, write window or close, no line for
 // quiet_ms and no command for 300 ms; gap_ms since the last write, retry_ms after a failure), in a window of its own
-// closed at once; and before a boot or restart (menu_log_leave), before that path's own close.
+// closed at once; and before a boot into a firmware (menu_log_leave), before that path's own close. A restart into
+// the menu writes nothing: the next boot carries the RAM log on (xyf_menu_log.hpp carry).
 // Never during a job: a long job adds no flash writes; its lines become durable after it. A write's .part and rename
 // follow the config job's cut rules: a cut leaves the old file, or only the .part, which load() takes.
 #if defined(XYF_MENU_LOG)
@@ -15,18 +16,20 @@ U32 menu_log_try_ms __attribute__((section(".data"))) = 0;
 U32 menu_log_job_id __attribute__((section(".data"))) = 0, menu_log_job_state __attribute__((section(".data"))) = 0,
                     menu_log_job_phase __attribute__((section(".data"))) = 0;
 
-void menu_log_begin() {
-    mlg::begin(mlog());
-    menu_log_on = 1;
-    menu_log_add(false, "start: XY Forever", version_label(), "", "");
-}
-void menu_log_event(const char* a, const char* b, const char* c, const char* d) { menu_log_add(false, a, b, c, d); }
-void menu_log_shown(const char* a, const char* b, const char* c, const char* d) { menu_log_add(true, a, b, c, d); }
 void menu_log_number(const char* a, U32 v, const char* b = "") {
     char text[12];
     text[decimal_text(text, v)] = 0;
     menu_log_add(false, a, text, b, "");
 }
+void menu_log_begin() {
+    mlg::Log& l = mlog();
+    mlg::carry(l); // a restart into the menu: the last boot's lines (no write on the restart's path)
+    menu_log_on = 1;
+    menu_log_add(false, "start: XY Forever", version_label(), "", "");
+    if (l.loaded) menu_log_number("log: this is boot", l.boot, "(the last boot's lines carried over the restart)");
+}
+void menu_log_event(const char* a, const char* b, const char* c, const char* d) { menu_log_add(false, a, b, c, d); }
+void menu_log_shown(const char* a, const char* b, const char* c, const char* d) { menu_log_add(true, a, b, c, d); }
 // The file read whole (else its .part); unreadable or absent: a new file. A link or busy answer: again later.
 void menu_log_load() {
     mlg::Log& l = mlog();
@@ -156,6 +159,11 @@ void menu_log_turn() {
     menu_log_flush(opened);
     if (opened) settle_writes(false); // closed at once (op 9: nothing is held, see above), no catalog fetch (the
     // library is unchanged), no `closing` (the saver and the page see no work)
+}
+void menu_log_restart(const char* a, const char* b) {
+    if (!menu_log_on) return;
+    menu_log_add(false, a, b, "", "");
+    mlog().restarting = 1;
 }
 void menu_log_leave(const char* a, const char* b) {
     if (!menu_log_on) return;

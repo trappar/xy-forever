@@ -11,8 +11,11 @@ mlg::Log& mlog() { return *reinterpret_cast<mlg::Log*>(menu_log_area); }
 volatile U32 menu_log_on __attribute__((section(".data"))) = 0;   // begin() ran this boot
 U32 menu_log_ms __attribute__((section(".data"))) = 0;            // the last line's time
 U32 menu_log_started __attribute__((section(".data"))) = 0;       // the file read and the boot's first lines written
-// storage.space v1 (startup readiness) answers busy until then: a host's first storage steps never meet that write.
-bool menu_log_starting() { return menu_log_on && !menu_log_started; }
+// storage.space v1 (startup readiness) answers busy until then, while storage is ready: a host's first storage steps
+// never meet that write.
+bool menu_log_starting() {
+    return menu_log_on && !menu_log_started && xyf_boot::storage_view() == xyf::menu::storage_ready;
+}
 void menu_log_add(bool once, const char* a, const char* b, const char* c, const char* d) {
     if (!menu_log_on) return;
     mlg::Log& l = mlog();

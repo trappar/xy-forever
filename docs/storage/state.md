@@ -78,5 +78,6 @@ the old file removed, renamed); a failed write is ignored, a failed converge wri
 `log/menu.txt` (#356, `target/xyf_menu_log.hpp`; `uv run xyf-host menu-log [--follow | --file]`, `xyf logs`): what the
 menu showed and did, `b<boot> <seconds>.<ms> <text>`, the last 16 KiB of whole lines. B keeps the running boot's lines
 in RAM (diag.menu_log reads them live) and writes the whole file (`.part`, the old file removed, renamed; a missing
-file is read from its `.part`) only when the menu is quiet (no job, transfer or open write window; at most every
-10 s) and before a boot or restart. A boot straight to the default never reaches the menu: its lines are not kept.
+file is read from its `.part`) once at the start, then only when the menu is quiet (no job, transfer or open write
+window; at most every 10 s) and before a boot into a firmware. A restart into the menu writes nothing: the next boot
+carries the RAM lines on. A boot straight to the default never reaches the menu: its lines are not kept.

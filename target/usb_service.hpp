@@ -244,6 +244,8 @@ inline void stack_watch(uint32_t) {}        // no USB status in builds without t
 void rpc_reset(uint32_t item);
 bool home_active();
 bool home_begin();
+// #356: what home_begin found, for the menu log: the reboot marker's reason in words (0: no marker).
+const char* home_why();
 void home_start();
 // b, right before a file boot starts the OS (image: its LDR, bytes long, at the RAM-boot source). dev
 // (xyf_boot::choose_dev): the marker as "menu" (marker_reboot | marker_menu, 0 crash restarts), so the OS's own restart
@@ -321,13 +323,16 @@ inline const char* menu_busy() { return page_busy() ? "Busy: a build or content 
 // #356: the menu's log (xyf_menu_log.hpp; usb_service_menu_log*.ipp), readable live (diag.menu_log) and durable in
 // /yaffs2/xy-forever/log/menu.txt. menu_log_begin: this boot's lines start (role1_menu_boot, before its decision's
 // line). menu_log_event: a line (the boot decision, a job, a restart). menu_log_shown: a line the screen shows, at most
-// once per text and 30 s (the first part is the text; digits do not count). menu_log_leave: before a boot or restart,
-// its line, then the file written and A's window closed (bounded; best effort).
+// once per text and 30 s (the first part is the text; digits do not count). menu_log_leave: before a boot into a
+// firmware (its RAM is lost), its line, then the file written and A's window closed (bounded; best effort).
+// menu_log_restart: before a restart into the menu, its line only: the RAM log survives the reset (SDRAM) and the next
+// boot carries it on (menu_log_begin), so a restart adds no storage write.
 #define XYF_MENU_LOG 1
 void menu_log_begin();
 void menu_log_event(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_leave(const char* a, const char* b = "");
+void menu_log_restart(const char* a, const char* b = "");
 const char* content_line();
 bool content_offer();
 const char* content_undo();

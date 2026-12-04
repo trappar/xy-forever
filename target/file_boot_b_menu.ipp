@@ -229,15 +229,15 @@ bool role1_menu_boot(U32& bytes) {
     }
 #endif
 #if defined(XYF_ONE_SESSION)
-    if (usb_service::home_begin()) {    // Test 065: our REBOOT / dry-run return: home
+    if (usb_service::home_begin()) {    // Test 065: our REBOOT / dry-run return: home; #349: the OS's greet
         r.menu.play = 1;
-        why = "a restart into the menu (reboot marker)";
+        why = usb_service::home_why();
     }
 #endif
-    // #349 (PR #354): the greet flag's restart into the menu sets its own `why` here once it merges.
 #if defined(XYF_MENU_LOG)
     usb_service::menu_log_begin();                    // #356: this boot's lines start here
     if (why) usb_service::menu_log_event("boot: the menu:", why);
+    else if (const char* marker = usb_service::home_why()) usb_service::menu_log_event("boot:", marker);
 #endif
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);

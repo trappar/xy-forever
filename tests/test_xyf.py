@@ -640,20 +640,23 @@ class LogsInTheSimulatorTest(unittest.TestCase):
                 '/yaffs2/logs/log_2026-12-04_21.00.00_0.txt',
                 Path(tmp) / 'out/logs/log_2026-12-04_21.00.00_0.txt',
             )
+            menu = '/yaffs2/xy-forever/log/menu.txt'  # #356: written at the menu's start, copied as a report
             self.assertEqual(
                 lines[:7],
                 [
                     '%s (25 bytes): %s' % (path, local),
-                    'xyf logs: 1 new of 1 on the OP-XY',
+                    lines[1],
+                    'xyf logs: 2 new of 2 on the OP-XY',
                     "%s, the OS's newest log (its last start; no xyf dev boot noted on this computer): all 1 lines"
                     % path,
                     '  got request to reboot...',
-                    'No XY Forever menu log on the OP-XY yet (/yaffs2/xy-forever/log/menu.txt).',
-                    'Not written to the OP-XY yet (this boot, from RAM):',  # #356: diag.menu_log
+                    lines[5],
                     lines[6],
                 ],
             )
-            self.assertRegex(lines[6], r'^  b[?1] [0-9.]+ start: XY Forever \| v')
+            self.assertTrue(lines[1].startswith(menu + ' ('), lines)
+            self.assertRegex(lines[5], "^%s, the XY Forever menu's log: all [0-9]+ lines$" % menu)
+            self.assertRegex(lines[6], r'^  b1 [0-9.]+ start: XY Forever \| v')
 
 
 if __name__ == '__main__':
