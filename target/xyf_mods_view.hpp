@@ -17,6 +17,8 @@ struct Frame {
     const char* activity;
 };
 void draw(uint16_t* fb, const Page& page, const ui::Chrome* chrome, Frame& frame);
+// The page's bottom line (0: none): a result or the reading line, else on the list why the toggles cannot be built.
+const char* bottom_line(const Page& page);
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame);
 }}
 #endif

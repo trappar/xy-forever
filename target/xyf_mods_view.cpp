@@ -148,6 +148,11 @@ void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chr
     building(fb, progress, chrome, frame);
 }
 
+const char* bottom_line(const Page& p) {
+    if (p.line != line_none && p.text[0]) return p.text;
+    return p.view == View::list && !(p.detail && p.selected < p.count) ? save_refusal(p) : 0;
+}
+
 // #187: in the redesigned frame (ui_frame). Mods: kind . mod . on/off, the RAM budget right-aligned in the header (or
 // "safe mode"); a kind's page: mod . on/off; a mod's page: its facts as one list (on/off, RAM, runs on, version, by),
 // only on/off turnable. Orange dots: a mod the next boot turns on or off (flag_changes), its kind, its page's on/off.
@@ -255,7 +260,7 @@ void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
     f.shift = p.shift;
     f.columns = columns;
     f.column_count = c + 1;
-    f.line = p.line != line_none && p.text[0] ? p.text : p.view == View::list && !detail ? save_refusal(p) : 0;
+    f.line = bottom_line(p);
     f.foot = 0;
     const bool all = !detail && p.listed;
     f.labels[0] = p.shift ? "" : "back";
