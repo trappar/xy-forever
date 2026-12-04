@@ -10,6 +10,7 @@ uint32_t step(uint32_t value, uint32_t count, bool forward) {
 bool usable(const State& s, uint32_t i) { return s.catalog && i < s.catalog->count && (s.catalog->items[i].flags & 1); }
 const char* const no_setup = "No mods are saved: the OP-XY already boots without them.";
 bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
+Screen home(const State& s) { return s.no_firmware ? Screen::home_empty : Screen::main; }
 }
 
 bool needs_storage(const State& s, uint32_t item) { return storage_down(s) && item != item_settings; }
@@ -84,7 +85,75 @@ const char* main_note(const State& s) {     // a storage line while storage is d
 #endif
 
 #if defined(XYF_SETTING_OPTIONS)
+uint32_t setting_value(const State& s, uint32_t row) {
+    if (row == settings::row_memory)
+        return s.memory == settings::memory_standard || s.memory == settings::memory_expanded ?
+                   s.memory - settings::memory_standard :
+                   ~0u;
+    return row < settings::rows ? s.setting_value[row] : ~0u;
+}
+
+void open_setup(State& s) {
+    s.settings_section = settings::section_startup;
+    s.settings_rows[settings::section_startup] = 0;   // Menu at power-on
+    s.setting_back = Screen::settings;
+    s.screen = Screen::setting;
+    s.setup = true;
+}
+
 namespace {
+// #187: the Settings pages. Their columns: the section (Settings only), the setting, its value; knob n turns column n
+// from the page's first. A list's knob moves its selection (clamped) and its click goes into the selected item; a
+// value's knob sets the value at once (a turn: the next or previous, clamped; a click: the next, wrapping). m1 back;
+// m4 answers the first start's question. -, +, PLAY and STOP do nothing.
+Action settings_key(State& s, uint32_t k) {
+    if (k == key_track1) { // m1: back
+        s.settings_note = 0;
+        s.screen = s.screen == Screen::setting ? s.setting_back :
+                   s.screen == Screen::section ? Screen::settings :
+                                                 home(s);
+        s.setup = false;
+        return Action::redraw;
+    }
+    if (k == key_track1 + 3 && s.setup) { // m4: the question's answer
+        s.setup = false;
+        s.screen = home(s);
+        return Action::setup_done;
+    }
+    const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
+    const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
+    if (!turn && k - key_knob1 >= knobs) return Action::none;
+    const uint32_t column = knob - 1 + (s.screen == Screen::settings ? 0u : s.screen == Screen::section ? 1u : 2u);
+    const uint32_t section = s.settings_section, n = settings::section_rows(section);
+    uint8_t& at = s.settings_rows[section];
+    const uint32_t row = settings::section_row(section, at);
+    if (column == 0 || column == 1) {
+        if (turn) {
+            const uint32_t from = column ? at : section, last = column ? n - 1 : settings::sections - 1;
+            const uint32_t to = forward ? (from < last ? from + 1 : last) : (from ? from - 1 : 0);
+            if (to == from) return Action::none;
+            if (column) at = uint8_t(to);
+            else s.settings_section = to;
+            s.settings_note = 0;
+            return Action::redraw;
+        }
+        if (column == 1 && row >= settings::rows) return Action::none; // About's facts: nothing inside
+        s.setting_back = s.screen;
+        s.screen = column ? Screen::setting : Screen::section;
+        s.settings_note = 0;
+        return Action::redraw;
+    }
+    if (column != 2 || row >= settings::rows) return Action::none;
+    const uint32_t count = settings::option_counts[row], now = setting_value(s, row);
+    uint32_t to = now >= count ? 0 : now;
+    if (!turn) to = now >= count || now + 1 == count ? 0 : now + 1;
+    else if (now < count) to = forward ? (now + 1 < count ? now + 1 : now) : (now ? now - 1 : 0);
+    if (to == now) return Action::none;
+    s.entry = row;
+    s.setting_pick = to;
+    s.settings_note = 0;
+    return Action::set_setting;
+}
 // #292: PLAY on a pack (its row, or its own page): its on/off saved by the caller, or why not.
 Action pack_toggle(State& s) {
     if (!s.pack_ready || s.pack_selected >= s.pack_count || !s.pack_flags) return Action::none;
@@ -181,7 +250,6 @@ Action home_key(State& s, uint32_t k) {
     }
 }
 #endif
-Screen home(const State& s) { return s.no_firmware ? Screen::home_empty : Screen::main; }
 }
 
 Action key(State& s, uint32_t k, bool pressed) {
@@ -199,6 +267,7 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (!pressed) return Action::none;
 #if defined(XYF_SETTING_OPTIONS)
     if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
+    if (in_settings(s.screen)) return settings_key(s, k);
     if (k == key_track1) k = key_stop; // #187: m1 is back on every page
 #endif
     if (k & key_turn) k &= ~(key_turn | knob_bits); // a knob turn: - / + on these pages
@@ -217,8 +286,7 @@ Action key(State& s, uint32_t k, bool pressed) {
         const Screen back = s.screen == Screen::info ? s.info_return :
                             s.screen == Screen::home_empty ? Screen::home_empty :
 #if defined(XYF_SETTING_OPTIONS)
-                            s.screen == Screen::options ? Screen::settings :   // #21: nothing picked
-                            s.screen == Screen::pack    ? Screen::content :    // #292: back on the list
+                            s.screen == Screen::pack ? Screen::content : // #292: back on the list
 #endif
                             home(s);
         if (back == s.screen) return Action::none;
@@ -257,6 +325,7 @@ Action key(State& s, uint32_t k, bool pressed) {
             return Action::redraw;
         }
 #endif
+#if !defined(XYF_SETTING_OPTIONS)
     case Screen::info:
         if (play) {
             s.screen = s.info_return;
@@ -272,12 +341,13 @@ Action key(State& s, uint32_t k, bool pressed) {
         if (!play) return Action::none;
         if (s.settings_selected != settings::row_about) {
             s.entry = s.settings_selected;
-            return Action::change_setting;
+            return Action::set_setting;
         }
         s.info_return = Screen::settings;
         s.screen = Screen::info; // #21: the About page (once Info on the home menu)
         return Action::redraw;
     }
+#endif
 #if defined(XYF_SETTING_OPTIONS)
     case Screen::changes: // #293: - / + a row, PLAY undoes it (the caller; its line)
         if (minus || plus) {
@@ -319,19 +389,16 @@ Action key(State& s, uint32_t k, bool pressed) {
         }
         if (!play || knob1 || s.shift_held) return Action::none;
         return pack_toggle(s);
-    case Screen::options: // #21: - / + choose, PLAY picks (STOP above: back, unchanged)
-        if (minus || plus) {
-            s.option_selected = step(s.option_selected, s.option_count, plus);
-            return Action::redraw;
-        }
-        if (!play) return Action::none;
-        s.screen = Screen::settings;
-        return Action::pick_setting;
+    case Screen::info: // the offline modes' About
+    case Screen::settings:
+    case Screen::section:
+    case Screen::setting: break; // (settings_key above)
 #else
     case Screen::content:
     case Screen::pack:
     case Screen::changes:
-    case Screen::options: break; // never opened here
+    case Screen::section:
+    case Screen::setting: break; // never opened here
 #endif
 #if !defined(XYF_SETTING_OPTIONS)
     case Screen::home_empty:

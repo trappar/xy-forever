@@ -110,6 +110,7 @@ TEST_CASE("saver: the setting (settings.txt saver=)") {
     CHECK(r.saver == saver_1); // only exact values count
     parse("saver=OFF\n", 10, r);
     CHECK(r.saver == saver_1);
-    CHECK((saver_option_count == 5 && !std::strcmp(saver_text(saver_off), "Off") &&
-           !std::strcmp(saver_text(saver_1), "1 minute") && !std::strcmp(label(row_saver), "Screen saver")));
+    CHECK((option_counts[row_saver] == 5 && !std::strcmp(option_text(row_saver, saver_off), "off") &&
+           !std::strcmp(option_text(row_saver, saver_1), "1 min") &&
+           !std::strcmp(row_names[row_saver], "screen saver")));
 }

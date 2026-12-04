@@ -1,7 +1,6 @@
 # XY Forever user guide
 
-This guide describes the XY Forever source preview, which has been tested on one
-device. See the [serial protocol reference](PROTOCOL.md) for the current protocol.
+This guide describes the XY Forever source preview, tested on one device. See the [serial protocol reference](PROTOCOL.md) for the current protocol.
 
 ## What it is
 
@@ -23,27 +22,26 @@ What it keeps intact:
 ## Getting into the menu
 
 - **Plain power-on:** the default firmware starts, close to stock speed, writing nothing
-  (Settings, Menu at power-on, can open the menu instead). When what you saved is not in
+  (settings, menu at power-on, can open the menu instead). When what you saved is not in
   place yet (a mod flipped and never applied, a power cut, the first start after an
   install), the progress screen finishes it first, then the firmware starts.
 - **Power on holding PLAY:** the XY Forever menu opens. Let go of PLAY once you see it.
 - If the default firmware is missing or fails its checks, the menu opens by itself and
   says why, for example "Default opxy-125: file missing" or "content not installed".
-- With no bootable firmware at all, "No firmware found" shows one row: About.
 - The first start after installing opens the menu, PLAY held or not, and sets XY Forever up there:
   it checks your OP-XY's own OS 1.2.1, adds it to the library with its content list, reads the
-  add-ons on the device and saves the OS as the base. Then it asks what power-on does (Menu at
-  power-on: PLAY held, or Always) and stays in the menu. Until it has asked, every start opens the
+  add-ons on the device and saves the OS as the base. Then it asks what power-on does (knob 1:
+  play held or always; m4 answers) and stays in the menu. Until it has asked, every start opens the
   menu and finishes the setup, also after a power cut. If the OS file is missing or not official
   1.2.1, the menu says so: reinstall official OS 1.2.1, then start again.
 
 ## Keys and knobs
 
-Home works like the OP-XY's own screens (#187); the other pages follow in turn.
+Home and Settings work like the OP-XY's own screens (#187); the other pages follow in turn.
 
 | Control | Home | The other pages |
 |---|---|---|
-| Knob 1 turn | Moves through the rows. | Any knob: − / + (clockwise moves down; Settings can reverse it). |
+| Knob 1 turn | Moves through the rows. | Any knob: − / + (clockwise moves down). |
 | Knob 1 push | Opens the row. | As PLAY; on Mods and Content it opens the item's page. |
 | Other knob pushes | Nothing. | As PLAY. |
 | m1 (first button under the screen) | Nothing. | Back. |
@@ -52,8 +50,8 @@ Home works like the OP-XY's own screens (#187); the other pages follow in turn.
 | − / + | Nothing. | Move; hold to repeat. |
 | PLAY, STOP | Nothing. | Select, back. SHIFT + PLAY: a row's second action. |
 
-Home labels m1–m4 at the bottom (with SHIFT held, their SHIFT actions); the other pages list their keys on
-the bottom line.
+On Settings, knob n turns column n: on a list it moves, its push goes in; on a value it changes it (a push:
+the next). Home and Settings label m1–m4 (with SHIFT held, its actions); other pages list keys on the bottom line.
 
 ## The home menu
 
@@ -160,7 +158,7 @@ way (STOP, or a power cut), the list shows only what is still left to do.
 PLAY on a row undoes that one change: the input goes back to what is applied and is saved
 at once, and the bottom line says so ("Acid Rain stays off."). A firmware change is undone
 from a computer. In safe mode, mod changes wait for Restore Open-XY (the bottom line says
-so). STOP goes back. The Mod memory row on the Settings page is marked while it has a change.
+so). STOP goes back. Settings' mod memory carries the orange dot while it has a change.
 
 ### Converging before boot
 
@@ -208,17 +206,18 @@ the menu stays and nothing boots.
 
 ### Settings
 
-PLAY opens a row. A picked value applies at once and saves itself a moment after your last change, without
-leaving the page; never a restart.
+Section, setting, value; a setting's own page lists its values and what the selected one does. A value applies
+at once and saves itself a moment later; never a restart.
 
-- **Mod memory:** "2 MiB" or "4 MiB (experimental)", saved at once and built when you boot, like
-  the mods. "Not available with these mod packages": the set has no 4 MiB layout.
-- **Menu at power-on:** "PLAY held" (default) or "Always" (the menu opens at every power-on).
-- **USB mode:** "MTP + Serial" (default), "MTP" or "Serial". The computer always sees both; "MTP" turns
-  serial off (the host tool and web app say so until you change it back here), "Serial" turns MTP off.
-- **Ask before USB control:** "On" (default): a computer's first command asks; PLAY allows it until you
-  unplug or restart, STOP refuses it. MTP never asks.
-- **About:** the version, the real bootloader (1.2.1, never updated), how to open the menu.
+- **start-up, menu at power-on:** play held (default) or always.
+- **usb, usb mode:** mtp + serial (default), mtp or serial. The computer always sees both; mtp turns serial
+  off (the host tool and web app say so), serial turns MTP off.
+- **usb, ask before control:** on (default): a computer's first command asks; PLAY allows it until you unplug
+  or restart, STOP refuses it. MTP never asks. Only the OP-XY's own keys change it.
+- **screen, screen saver:** 1 (default), 2, 5 or 10 minutes idle, or off.
+- **mods, mod memory:** 2 MiB or 4 MiB (experimental), built at the next boot; "not available": the
+  packages have no 4 MiB layout.
+- **about:** version, image, bootloader (1.2.1, never updated), firmware.
 
 A settings file from a newer XY Forever reads as the defaults and is kept unchanged.
 

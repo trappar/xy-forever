@@ -45,7 +45,7 @@ struct ListRow {
     const char* detail;
     bool marked;
 };   // marked = default (large: the detail in accent)
-// large (#21: the Settings page, an option list): the detail at the title's size (2x, as the home menu's rows),
+// large (the Content and Changes pages): the detail at the title's size (2x, as the home menu's rows),
 // and a marked row's detail in accent instead of "(default)". subtitle (#292: the Content page's free disk; may be
 // null): after the heading in the title bar, as compact_header's.
 struct List {

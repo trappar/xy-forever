@@ -148,14 +148,20 @@ class ImportStopResume(unittest.TestCase):
 
     def cut(self, armed, at_least=1):
         """A power cut armed by armed() once at_least members are extracted; the start after it holds PLAY (the
-        simulator's)."""
+        simulator's). Returns the disk at the cut (resumable names, records, retained, live). The clock is held until
+        then: the restarted plan goes on by itself and would clear them if the host were slow to look."""
         self.converge()
         self.extracting(at_least)
         cuts = self.sim.status()['cuts']
+        self.sim.set('hold_clock', 1)  # device time moves by the test's advances alone
         armed()
         self.sim.set('a_slow_ms', 0)
-        self.until(lambda: (s := self.sim.status())['cuts'] == cuts + 1 and s['listening'], 'the cut and the restart')
+        self.until(lambda: self.sim.status()['cuts'] == cuts + 1, 'the cut')
+        at_cut = self.resumable(), self.records.exists(), self.retained.exists(), self.live.exists()
+        self.sim.set('hold_clock', 0)
+        self.until(lambda: self.sim.status()['listening'], 'the restart')
         self.dev = self.connect(startup_ready=True)
+        return at_cut
 
     def goes_on(self):
         """The start after: the menu's why_resume finishes the plan; the menu stays."""
@@ -242,26 +248,31 @@ class ImportStopResume(unittest.TestCase):
     def test_a_cut_in_the_blob_phase_goes_on(self):
         self.small()
         # the cut right after a member's file became its blob, before its link: the resume links it
-        self.cut(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES // 2 + 1)))
-        staging, *records = self.resumable()
+        (staging, *records), *_ = self.cut(
+            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES // 2 + 1))
+        )
         self.assertEqual(records, [staging + '.p0'])  # its record at the extraction's end
         self.assertEqual(self.goes_on(), 0)  # nothing extracted again
 
     def test_a_cut_between_the_records_and_the_pack_goes_on(self):
         """Publishing: the records' rename, then the pack's; a cut after the first redoes the records alone."""
         self.small()
-        self.cut(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 1)))
-        self.assertTrue(self.records.exists())
-        self.assertFalse(self.retained.exists())
+        _, records, retained, _ = self.cut(
+            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 1))
+        )
+        self.assertTrue(records)
+        self.assertFalse(retained)
         self.assertEqual(self.goes_on(), 0)
 
     @pytest.mark.gate  # two restarts
     def test_a_cut_after_the_import_goes_on_with_the_next_step(self):
         """Between steps: the pack published, its link and the .tfw's delete not done yet."""
         self.small()
-        self.cut(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 2)))
-        self.assertTrue(self.retained.exists())
-        self.assertFalse(self.live.exists())
+        _, _, retained, live = self.cut(
+            lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', BLOB_RENAMES + 2))
+        )
+        self.assertTrue(retained)
+        self.assertFalse(live)
         self.goes_on()
         self.sim.control('power play')  # the next start's sweep: nothing left
         self.sim.wait_listening(30.0)

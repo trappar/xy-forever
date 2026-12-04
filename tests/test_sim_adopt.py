@@ -45,7 +45,7 @@ def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_ty
 ENTRY = 'xy-forever/firmware/opxy-121'
 STATE_FILE = '/yaffs2/xy-forever/state-a.txt'
 SETUP = 'xy-forever/onboarding.txt'  # the setup's record (target/xyf_converge.hpp setup_path)
-PLAY, PLUS = 51, 54
+KNOB1_FORWARD, M4 = 57, 9  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1), the m4 button
 STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
     'setup: step | 1/5 | Checking the OS',
     'setup: step | 2/5 | Adding OS 1.2.1 to the library',
@@ -241,13 +241,14 @@ class AdoptBase(unittest.TestCase):
         """The setup reached its question (after seen questions): the Menu at power-on list is open, job.status at
         the last step."""
         self.wait(lambda: len(self.lines('setup: asks: ')) > seen, 'the question')
-        self.assertEqual(self.lines('setup: asks: ')[-1], 'screen 4 note=')  # xyf_menu Screen::options
+        self.assertEqual(self.lines('setup: asks: ')[-1], 'screen 4 note=')  # xyf_menu Screen::setting
         self.connect()
         self.assertEqual(self.plan(), (5, 5, 'Choosing what power-on does'))
 
     def answer(self, always):
-        """The question's answer (PLUS: Always), written: settings.txt, then the setup's record "done"."""
-        for key in (PLUS, PLAY) if always else (PLAY,):
+        """The question's answer (knob 1 forward: always; m4 answers), written: settings.txt, then the setup's record
+        "done"."""
+        for key in (KNOB1_FORWARD, M4) if always else (M4,):
             for pressed in (1, 0):
                 self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', key, pressed))[0], 0)
         self.wait(lambda: self.setup_record() == b'state=done\n' and self.plan() == (0, 0, ''), 'the setup done')

@@ -2,6 +2,7 @@
 #define XYF_MENU_HPP
 #include <stdint.h>
 #include "xyf_catalog.hpp"
+#include "xyf_settings.hpp"
 // XY Forever menu logic (processor b): a pure state machine. Keys in, an
 // action out, and a model the UI pages draw. No stock calls, no I/O.
 namespace xyf { namespace menu {
@@ -32,15 +33,16 @@ inline uint32_t turn_knob(uint32_t k) { return ((k & knob_bits) >> knob_shift) +
 // #187: what the host's diag.key injects for a knob turn (test only; the PSoC never sends these): key 56 + 2 (n - 1)
 // turns knob n back one row, the next key forward.
 static const uint32_t key_turn_first = 56, key_turn_last = 63;
-// options (#21): a setting's option list, opened from the Settings page by the caller (open_options). The offline
-// stage-2 modes build without it (XYF_SETTING_OPTIONS): their narrow stage 1 (XYF_SMALL_CRC, xyf_build.py) has
-// no settings.txt and no room; their Settings page keeps its rows (PLAY answers nothing there).
+// #187: Settings is section . setting . value (Screen::settings), with a section's own page (Screen::section) and a
+// setting's own page (Screen::setting); xyf_settings.hpp. The offline stage-2 modes build without them
+// (XYF_SETTING_OPTIONS): their narrow stage 1 (XYF_SMALL_CRC, xyf_build.py) has no settings.txt and no room; their
+// Settings page keeps its rows (PLAY answers nothing there).
 #if !defined(XYF_SMALL_CRC)
 #define XYF_SETTING_OPTIONS 1
 #endif
 // content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page. changes (#293): what the
-// next boot changes (xyf_changes.hpp), a row each.
-enum class Screen : uint32_t { main, info, home_empty, settings, options, content, pack, changes };
+// next boot changes (xyf_changes.hpp), a row each. info: the offline modes' About page.
+enum class Screen : uint32_t { main, info, home_empty, settings, setting, content, pack, changes, section };
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
@@ -48,8 +50,9 @@ enum class Action : uint32_t {
     safe_mode,       // "Boot without mods" (at once): the base with its official content, booted (the setup is kept)
     restore,         // "Restore Open-XY": the saved Open-XY back as the default, booted
     open_mods,       // open the Mods page (xyf_mods; stage 1 runs it)
-    change_setting, // the Settings page's PLAY on setting `entry` (xyf_settings.hpp Row): the caller opens its options
-    pick_setting, // #21: the option list's PLAY: setting `entry` takes option_selected (back on the Settings page)
+    set_setting, // #187: setting `entry` (xyf_settings.hpp Row) takes value `setting_pick` at once (the caller's;
+                 // settings_note: why not)
+    setup_done, // #289: m4 on the first start's question (Menu at power-on's page): the answer is the value set
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
     undo_change // #293: PLAY on a Changes row (entry): the caller puts that input back as applied (changes_note)
@@ -93,7 +96,7 @@ struct State {
     uint32_t main_selected; // (the "no firmware" home has one row: no selection)
     bool shift_held;
     const catalog::Catalog* catalog; // may be null (library not loaded)
-    uint32_t entry; // the setting for change_setting / pick_setting
+    uint32_t entry; // the setting for set_setting
     // Set by the caller (xyf_mods_io) every pass. pending: the plan of the saved inputs is not empty (#197; or a
     // toggle flipped is not written yet, or the changes list has a row): PLAY on the first row converges, then boots.
     // continue_label: the first row's text (0: the default's name). continue_note: why the saved selection cannot be
@@ -119,24 +122,22 @@ struct State {
     // (usb_service content_line): PLAY on the first row does that.
     const char* safe_label;
     bool safe_restore, undo_offer;
-    // The Settings page: its row and its line. The Mod memory row (xyf_settings.hpp Memory) and its
-    // pending mark, set by the caller (xyf_mods_io menu_state) every pass.
-    uint32_t settings_selected;
+    // The Settings pages' line. The Mod memory row (xyf_settings.hpp Memory) and its pending mark (the next boot
+    // builds it), set by the caller (xyf_mods_io menu_state) every pass. The offline modes: the page's row.
     const char* settings_note;
     uint32_t memory;
     bool memory_pending;
-#if defined(XYF_SETTING_OPTIONS)
-    // #21: the settings.txt rows' values, set by the caller every pass (usb_service settings_view; xyf_settings.hpp
-    // power_on_text, usb_text, confirm_text, saver_text); 0: blank. Texts, not values: the offline stage-2 modes have
-    // no settings.txt and no room for its texts. (A newer record's line is settings_note, set there too.)
-    const char *power_on_text, *usb_text, *confirm_text, *saver_text;
-    // #21: rows marked (a bit per xyf_settings.hpp Row; the value in accent): a settings.txt row changed and not saved
-    // yet (#191: saved on its own at a quiet moment), Mod memory likewise (memory_pending). Set by the caller.
-    uint32_t settings_marked;
-    // #21: the option list (Screen::options; open_options): the setting's option texts, how many, the one in effect
-    // (marked "current") and the selected one. The heading is the label of the Settings row (settings_selected).
-    const char* const* options;
-    uint32_t option_count, option_current, option_selected;
+#if !defined(XYF_SETTING_OPTIONS)
+    uint32_t settings_selected;
+#else
+    // #187: the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
+    // goes back to. setting_value: the settings.txt settings' values (xyf_settings.hpp Row; Mod memory's is memory),
+    // set by the caller every pass (usb_service settings_view). setting_pick: set_setting's value. setup: the first
+    // start's question is open (setup_ask: Menu at power-on's page, m4 answers).
+    uint32_t settings_section, setting_pick;
+    uint8_t settings_rows[settings::sections], setting_value[settings::rows];
+    Screen setting_back;
+    bool setup;
     // #292: the Content page (Screen::content) and a pack's own page (Screen::pack), as the Mods page works. The caller
     // (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows), pack_flags (Pack below), pack_count
     // (rows), pack_ready (read), pack_note (the line while reading, or why not), disk_text (the budget in the title bar:
@@ -211,14 +212,24 @@ uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
 // refusal; the offline modes: while the first row is selected), else 0.
 const char* main_note(const State& state);
 #if defined(XYF_SETTING_OPTIONS)
-// #21: the caller's answer to change_setting: the setting's options (texts[current] in effect, selected first).
-static const uint32_t max_options = 8;
-inline void open_options(State& s, const char* const* texts, uint32_t count, uint32_t current) {
-    s.options = texts;
-    s.option_count = count < max_options ? count : max_options;
-    s.option_current = s.option_selected = current < s.option_count ? current : 0;
-    s.screen = Screen::options;
+// #187: the Settings pages (Settings, a section's, a setting's).
+inline bool in_settings(Screen screen) {
+    return screen == Screen::settings || screen == Screen::section || screen == Screen::setting;
 }
+// The setting (or About's fact) selected on the Settings pages.
+inline uint32_t settings_row(const State& s) {
+    return settings::section_row(s.settings_section, s.settings_rows[s.settings_section]);
+}
+// A setting's value now (Mod memory: from memory; ~0: not known yet).
+uint32_t setting_value(const State& state, uint32_t row);
+// #289: the first start's question: Menu at power-on's own page, m4 answers.
+void open_setup(State& state);
+// About's facts are on screen (the image hash settles while the menu runs: draw again when it does).
+inline bool about_shown(const State& s) {
+    return in_settings(s.screen) && s.settings_section == settings::section_about && s.screen != Screen::setting;
+}
+#else
+inline bool about_shown(const State& s) { return s.screen == Screen::info; }
 #endif
 }}
 #endif

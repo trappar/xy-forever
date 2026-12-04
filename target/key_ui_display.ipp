@@ -24,7 +24,7 @@ bool usb_view_changed() {
 #endif
     return xy_forever::usb_service::host_marks() != usb_drawn ||
            xy_forever::usb_service::host_activity() != usb_drawn_line ||
-           (app.screen == xyf::menu::Screen::info && xy_forever::usb_service::image_label() != image_drawn);
+           (xyf::menu::about_shown(app) && xy_forever::usb_service::image_label() != image_drawn);
 }
 #endif
 
@@ -89,7 +89,7 @@ void draw_screen(uint16_t* fb) {
         const Message ask = {"USB control",
                              {"Allow this computer to control your OP-XY?", "",
                               "Allow: until you unplug the cable or restart.", "Don't allow: it is refused until then.",
-                              "Settings > Ask before USB control turns this off.", "", "", ""},
+                              "settings > usb > ask before control turns this off.", "", "", ""},
                              5,
                              "PLAY  allow      STOP  don't allow",
                              &chrome};
@@ -121,9 +121,10 @@ void draw_screen(uint16_t* fb) {
         if (!status || !*status || (status[0] == ' ' && !status[1])) status = xy_forever::xyf_boot::status();
         using xyf::menu::Screen;
         const char* note = app.screen == Screen::main ? xyf::menu::main_note(app) : 0;
-        log_shown(app.screen == Screen::main     ? (note ? note : status) :
-                  app.screen == Screen::settings ? app.settings_note :
-                                                   0);
+        log_shown(app.screen == Screen::main ? (note ? note : status) :
+                  app.screen == Screen::settings || app.screen == Screen::section || app.screen == Screen::setting ?
+                                               app.settings_note :
+                                               0);
 #if defined(XYF_SETTING_OPTIONS)
         if (app.screen == Screen::content || app.screen == Screen::pack)   // #292
             log_shown(app.pack_result ? app.pack_result : app.pack_note);

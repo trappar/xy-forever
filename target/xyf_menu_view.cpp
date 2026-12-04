@@ -50,7 +50,8 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     out[at] = 0;
     return out;
 }
-// The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1").
+// The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1"); home's and About's.
+char firmware_buf[96] XYF_DATA = "";
 const char* firmware_text(char (&out)[96], const catalog::Item& f) {
     uint32_t at = 0;
     for (uint32_t i = 0; i != sizeof(f.name) && f.name[i]; ++i) out[at++] = f.name[i];
@@ -71,7 +72,7 @@ const char* storage_detail(uint32_t storage) {
 // #187: home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots, SHIFT + m4 the safe boot (or Restore, in safe mode).
 void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
-    static char packs_text[16] XYF_DATA = "", mods_text[16] XYF_DATA = "", firmware_buf[96] XYF_DATA = "";
+    static char packs_text[16] XYF_DATA = "", mods_text[16] XYF_DATA = "";
     static ui::Cell names[main_items] XYF_DATA = {}, values[main_items] XYF_DATA = {};
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows);
@@ -148,6 +149,95 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     f.chrome = chrome;
     ui::draw_frame(fb, f);
 }
+// #187: the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
+// own (every value; the line under them says what the selected one does). Mod memory's dot while the next boot builds
+// it: on its section, its row and its value. About's facts are read-only values.
+void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    static ui::Cell sections[settings::sections] XYF_DATA = {}, names[settings::saver_modes] XYF_DATA = {},
+                                                 values[settings::saver_modes] XYF_DATA = {};
+    const uint32_t section = s.settings_section, row = settings_row(s);
+    const bool memory_dot = s.memory_pending;
+    ui::Column columns[3];
+    uint32_t c = 0;
+    ui::Frame f; // field by field: no memset in the cold build
+    f.foot = 0;
+    if (s.screen == Screen::setting) { // the setting's values, the one in effect selected
+        const uint32_t now = setting_value(s, row), count = settings::option_counts[row];
+        for (uint32_t i = 0; i != count; ++i) {
+            names[i].text = settings::option_text(row, i);
+            names[i].flags = row == settings::row_memory && memory_dot && i == now ? ui::cell_dot : 0u;
+            names[i].count = 0;
+        }
+        columns[0].cells = names;
+        columns[0].count = now < count ? count : 0; // not known yet: "checking"
+        columns[0].selected = now;
+        columns[0].list = true;
+        c = 1;
+        f.title = settings::row_names[row];
+        f.foot = settings::effect(row, now);
+    } else {
+        if (s.screen == Screen::settings) {
+            for (uint32_t i = 0; i != settings::sections; ++i) {
+                sections[i].text = settings::section_names[i];
+                sections[i].flags = i == settings::section_mods && memory_dot ? ui::cell_dot : 0u;
+                sections[i].count = 0;
+            }
+            columns[0].cells = sections;
+            columns[0].count = settings::sections;
+            columns[0].selected = section;
+            columns[0].list = true;
+            c = 1;
+        }
+        const uint32_t n = settings::section_rows(section);
+        for (uint32_t i = 0; i != n; ++i) {
+            const uint32_t r = settings::section_row(section, i);
+            names[i].text = settings::row_names[r];
+            names[i].flags = r == settings::row_memory && memory_dot ? ui::cell_dot : 0u;
+            names[i].count = values[i].count = 0;
+            values[i].flags = r < settings::rows ? ui::cell_turnable : 0u;
+            const char* v = r < settings::rows ? settings::option_text(r, setting_value(s, r)) : "";
+            if (r == settings::row_memory && s.memory == settings::memory_reading) v = "checking";
+            else if (r == settings::row_memory && s.memory == settings::memory_unavailable) {
+                v = "not available";
+                values[i].flags = ui::cell_dim;
+            } else if (r == settings::info_version) v = chrome && chrome->version ? chrome->version : "";
+            else if (r == settings::info_image) {
+                v = chrome && chrome->image ? chrome->image : "";
+                if (v[0] == 'i' && v[5] == ' ') v += 6; // "image f458e3cc": the hash
+            } else if (r == settings::info_bootloader) v = "1.2.1";
+            else if (r == settings::info_firmware) {
+                const catalog::Item* fw = s.firmware;
+                if (!fw && s.catalog && s.catalog->default_index < s.catalog->count)
+                    fw = &s.catalog->items[s.catalog->default_index];
+                v = fw ? firmware_text(firmware_buf, *fw) : "none";
+            }
+            values[i].text = v;
+        }
+        columns[c].cells = names;
+        columns[c].count = n;
+        columns[c].selected = s.settings_rows[section];
+        columns[c].list = true;
+        columns[c + 1].cells = values;
+        columns[c + 1].count = n;
+        columns[c + 1].selected = columns[c].selected;
+        columns[c + 1].list = false;
+        c += 2;
+        f.title = s.screen == Screen::settings ? "settings" : settings::section_names[section];
+    }
+    f.detail = 0;
+    f.detail_bad = false;
+    f.shift = s.shift_held;
+    f.columns = columns;
+    f.column_count = c;
+    f.empty = "checking";
+    f.line = s.settings_note;
+    f.labels[0] = "back";
+    f.labels[1] = f.labels[2] = "";
+    f.labels[3] = s.setup ? "done" : "";
+    f.lit = s.setup ? 8u : 0u;
+    f.chrome = chrome;
+    ui::draw_frame(fb, f);
+}
 #endif
 }
 
@@ -176,36 +266,25 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         return;
     }
 #endif
-    case Screen::settings: {                             // the compact title bar
 #if defined(XYF_SETTING_OPTIONS)
-        static ui::ListRow rows[settings::rows] XYF_DATA = {
-            // xyf_settings.hpp Row, labels
-            {"Mod memory", 0, false},   {"Menu at power-on", 0, false},
-            {"USB mode", 0, false},     {"Ask before USB control", 0, false},
-            {"Screen saver", 0, false}, {"About", 0, false}};
-        rows[settings::row_memory].detail = settings::memory_text(s.memory, false);   // pending: marked
-        rows[settings::row_power_on].detail = s.power_on_text;     // #21: 0 (blank) without settings.txt
-        rows[settings::row_usb].detail = s.usb_text;               // (About: none; its page has the version)
-        rows[settings::row_confirm].detail = s.confirm_text;       // #65
-        rows[settings::row_saver].detail = s.saver_text;           // #315
-        const uint32_t marked = s.settings_marked | (s.memory_pending ? 1u << settings::row_memory : 0u);
-        for (uint32_t i = 0; i != settings::rows; ++i) rows[i].marked = marked >> i & 1u;
-        // The line: a note, else what a marked value (accent) means: #191, a pick not written yet (saved on its own).
-        const char* hint = s.settings_marked ? "Saving...   STOP  back" : "PLAY  change   STOP  back";   // #293: Mod
-                                                                    // memory's mark is the changes list's
+    case Screen::settings:
+    case Screen::section:
+    case Screen::setting: draw_settings(fb, s, chrome); return;
 #else
+    case Screen::settings: {                             // the compact title bar
         static ui::ListRow rows[settings::rows] XYF_DATA = {       // xyf_settings.hpp Row, labels
                                                             {"Mod memory", 0, false},
                                                             {"Menu at power-on", 0, false},
                                                             {"USB mode", 0, false},
                                                             {"About", 0, false}};
         rows[settings::row_memory].detail = settings::memory_text(s.memory, s.memory_pending);
-        const char* const hint = "PLAY  change   STOP  back";
-#endif
-        draw_rows(fb, "Settings", rows, settings::rows, s.settings_selected, s.settings_note ? s.settings_note : hint,
-                  chrome, 0);
+        draw_rows(fb, "Settings", rows, settings::rows, s.settings_selected,
+                  s.settings_note ? s.settings_note : "PLAY  change   STOP  back", chrome, 0);
         return;
     }
+    case Screen::section:
+    case Screen::setting: return; // never opened here
+#endif
     case Screen::pack:                                   // #292: a pack's facts, the on/off row selected
     case Screen::content: {                              // #292: pack . on/off, the free disk after the next boot
 #if defined(XYF_SETTING_OPTIONS)
@@ -274,19 +353,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
 #endif
         return;
     }
-    case Screen::options: {                              // #21: a setting's options, the one in effect marked
-#if defined(XYF_SETTING_OPTIONS)
-        static ui::ListRow rows[max_options] XYF_DATA = {};
-        for (uint32_t i = 0; i != s.option_count; ++i) {
-            rows[i].title = s.options[i];
-            rows[i].detail = i == s.option_current ? "current" : 0;
-            rows[i].marked = false;
-        }
-        draw_rows(fb, settings::label(s.settings_selected), rows, s.option_count, s.option_selected,
-                  "- / +  choose   PLAY  pick   STOP  back", chrome, 0);
-#endif
-        return;
-    }
+#if !defined(XYF_SETTING_OPTIONS)
     case Screen::info: {
         // Every slot explicit: a zero-filled tail would compile to memset.
         // The release version as the home page shows it (v0.1.0) and the running image (hello image=).
@@ -301,8 +368,9 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         ui::draw_message(fb, info);
         return;
     }
-#if !defined(XYF_SETTING_OPTIONS)
     case Screen::home_empty: ui::draw_home_empty(fb, chrome); return;
+#else
+    case Screen::info: return; // the offline modes' About
 #endif
     }
 }

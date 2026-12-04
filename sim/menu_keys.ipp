@@ -45,25 +45,21 @@ void dispatch(uint32_t key, uint32_t pressed) {
             return;
         }
 #if defined(XYF_SETTINGS)
-        using namespace xyf::settings;
-        if (action == xyf::menu::Action::change_setting) { // as key_ui (#21: the option list)
-            if (sim_app.entry != row_memory) sim_app.settings_note = usb_service::settings_open(sim_app, sim_app.entry);
-            else if (sim_app.memory == memory_standard || sim_app.memory == memory_expanded)
-                xyf::menu::open_options(sim_app, memory_options, 2, sim_app.memory - memory_standard);
-            else sim_app.settings_note = mods_io::memory_flip(); // why not (it changes nothing)
-            xyf_sim::log("settings: play on row %u: note=%s", sim_app.entry,
+#if defined(XYF_SETTING_OPTIONS)
+        if (action == xyf::menu::Action::set_setting) { // as key_ui (#187: a value's knob)
+            if (sim_app.entry != xyf::settings::row_memory)
+                sim_app.settings_note = usb_service::settings_set(sim_app.entry, sim_app.setting_pick);
+            else sim_app.settings_note = mods_io::memory_flip(); // (or why not)
+            xyf_sim::log("settings: set row %u to %u: note=%s", sim_app.entry, sim_app.setting_pick,
                          sim_app.settings_note ? sim_app.settings_note : "");
-            if (sim_app.screen == xyf::menu::Screen::options)
-                xyf_sim::log("settings: options current %u", sim_app.option_current);
             return;
         }
-        if (action == xyf::menu::Action::pick_setting) { // as key_ui
-            sim_app.settings_note = 0;
-            if (sim_app.entry != row_memory) usb_service::settings_pick(sim_app);
-            else if (sim_app.option_selected != sim_app.option_current) sim_app.settings_note = mods_io::memory_flip();
-            xyf_sim::log("settings: pick on row %u: option %u", sim_app.entry, sim_app.option_selected);
+        if (action == xyf::menu::Action::setup_done) { // as key_ui (#289)
+            usb_service::setup_answer();
+            xyf_sim::log("settings: setup answered");
             return;
         }
+#endif
 #endif
         if (boots) { // as key_ui: the inputs set, then converge
             xyf_sim::log("menu: %s", action == Action::safe_mode ? "safe mode" :
@@ -94,7 +90,11 @@ void dispatch(uint32_t key, uint32_t pressed) {
             xyf_sim::log("menu: line: %s", sim_app.note);
         else if (action == xyf::menu::Action::redraw)
             xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(sim_app.screen), sim_app.main_selected,
+#if defined(XYF_SETTING_OPTIONS)
+                         xyf::menu::settings_row(sim_app)); // #187: the setting (xyf_settings.hpp Row) or fact
+#else
                          sim_app.settings_selected);
+#endif
         else if (action != xyf::menu::Action::none)
             xyf_sim::log("menu: action %u (not simulated: no effect)", uint32_t(action));
         return;

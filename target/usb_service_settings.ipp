@@ -64,9 +64,8 @@ uint32_t setup_store(bool done) {
 const char* setup_ask(xyf::menu::State& s) {
     setup_stage = 1;
     settings_load();
-    s.screen = xyf::menu::Screen::settings;
-    s.settings_selected = s.entry = xs::row_power_on;
-    return settings_open(s, xs::row_power_on);
+    xyf::menu::open_setup(s);
+    return !settings_loaded ? xs::note_loading : settings_record.newer ? xs::note_newer : 0;
 }
 // The setup's record "done" once the answer is written; then its plan ends (job.status) and the menu log says so.
 void setup_finish() {
@@ -111,19 +110,6 @@ U32 settings_marks() {
 // #191: USB mode as B's copy holds it: a pick applies at once (usb_service.hpp serial_off, mtp_off).
 bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }
 bool mtp_off() { return settings_record.usb == xs::usb_serial; }
-const char* settings_open(xyf::menu::State& s, uint32_t row) {
-    if (!settings_loaded) return xs::note_loading;
-    const xs::Record& r = settings_record;
-    if (r.newer) return xs::note_newer;                                 // a newer record: never rewritten here
-    if (row == xs::row_confirm && key_from_host) return xs::note_on_device;   // #65: never from the host
-    if (row == xs::row_power_on)
-        xyf::menu::open_options(s, xs::power_on_options, xs::power_on_option_count, r.power_on);
-    else if (row == xs::row_usb) xyf::menu::open_options(s, xs::usb_options, xs::usb_option_count, r.usb);
-    else if (row == xs::row_confirm)
-        xyf::menu::open_options(s, xs::confirm_options, xs::confirm_option_count, r.confirm);
-    else if (row == xs::row_saver) xyf::menu::open_options(s, xs::saver_options, xs::saver_option_count, r.saver);
-    return 0;
-}
 void packs_reopen(xyf::menu::State& s, uint32_t selected, const char* result) {
     s.pack_reload = true;      // read again (a rescan can follow any change on the device)
     s.pack_selected = selected;
@@ -131,21 +117,28 @@ void packs_reopen(xyf::menu::State& s, uint32_t selected, const char* result) {
     s.pack_op = xyf::menu::pack_op_none;
     s.pack_confirm = false;
 }
-void settings_pick(const xyf::menu::State& s) {
+const char* settings_set(uint32_t row, uint32_t value) {
+    if (!settings_loaded) return xs::note_loading;
     xs::Record& r = settings_record;
-    if (r.newer || s.option_selected >= s.option_count) return;
-    if (s.entry == xs::row_power_on) {
-        r.power_on = s.option_selected;
-        if (setup_stage == 1) { // #289: the setup's answer
-            setup_stage = 2;
-            menu_log_event("setup: power-on:", xs::power_on_text(r.power_on));
-        }
-    } else if (s.entry == xs::row_usb) r.usb = s.option_selected;
-    else if (s.entry == xs::row_confirm && !key_from_host) r.confirm = s.option_selected;
-    else if (s.entry == xs::row_saver) r.saver = s.option_selected;   // #315: key_ui's next pass uses it
-    else return;
+    if (r.newer) return xs::note_newer; // a newer record: never rewritten here
+    if (row == xs::row_confirm && key_from_host) return xs::note_on_device; // #65: never from the host
+    if (row >= xs::rows || value >= xs::option_counts[row]) return 0;
+    if (row == xs::row_power_on) r.power_on = value;
+    else if (row == xs::row_usb) r.usb = value;
+    else if (row == xs::row_confirm) r.confirm = value;
+    else if (row == xs::row_saver) r.saver = value; // #315: key_ui's next pass uses it
+    else return 0;
+    if (row == xs::row_power_on && setup_stage == 1) setup_answer(); // #289: the setup's answer
     settings_due = 1;
-    settings_since = now();                           // saved once quiet
+    settings_since = now(); // saved once quiet
+    return 0;
+}
+void setup_answer() {
+    if (setup_stage != 1) return;
+    setup_stage = 2; // written even when unchanged (settings_step)
+    settings_due = 1;
+    settings_since = now();
+    menu_log_event("setup: power-on:", xs::power_on_text(settings_record.power_on));
 }
 // The write once due (now: the page was left), or the end of the one running: a line about it, or 0.
 const char* settings_step(bool now_due) {
@@ -189,37 +182,29 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     using xyf::menu::Screen;
     settings_load(); // once A serves (one bounded read)
     const xs::Record& r = settings_record;
-    const char* const power_on = xs::power_on_text(r.power_on);
-    const char* const usb = xs::usb_text(r.usb);
-    const char* const confirm = xs::confirm_text(r.confirm);
-    const char* const saver = xs::saver_text(r.saver);
     bool changed = false;
     if (content_step(s)) changed = true;   // #292
     if (r.newer && !s.settings_note) {
         s.settings_note = xs::note_newer;
         changed = true;
     } // the page says so
-    // Left (not the page, its option list or the About page opened from it): a waiting write starts the pass after
+    // Left (none of the Settings pages: a section's, a setting's): a waiting write starts the pass after
     // (the home menu is drawn first: the write's first request waits for A's window).
-    const bool on_page = s.screen == Screen::settings || s.screen == Screen::options ||
-                         (s.screen == Screen::info && s.info_return == Screen::settings);
+    const bool on_page = xyf::menu::in_settings(s.screen);
     const bool now_due = settings_left == 1;
     settings_left = on_page ? 0u : settings_left ? 2u : 1u;
     if (!settings_job) setup_finish(); // #289
     if (const char* note = settings_step(now_due)) {
         line = note;
         changed = true;
-        if (note != xs::note_saved && s.screen == Screen::settings) s.settings_note = note; // on the page too
+        if (note != xs::note_saved && on_page) s.settings_note = note; // on the page too
     }
-    const U32 marks = settings_marks();
-    if (s.power_on_text != power_on || s.usb_text != usb || s.confirm_text != confirm || s.saver_text != saver ||
-        s.settings_marked != marks)
-        changed = true;
-    s.power_on_text = power_on;
-    s.usb_text = usb;
-    s.confirm_text = confirm;
-    s.saver_text = saver;
-    s.settings_marked = marks;
+    const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver}; // xs::Row from row_power_on
+    for (U32 i = 0; i != 4; ++i) {
+        uint8_t& v = s.setting_value[xs::row_power_on + i];
+        if (v != values[i]) changed = true;
+        v = uint8_t(values[i]);
+    }
     return changed;
 }
 #endif

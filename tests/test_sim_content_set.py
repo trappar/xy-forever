@@ -20,7 +20,7 @@ import unittest
 import pytest
 import test_sim_content_switch as CS
 import test_sim_mod_job as J
-from sim_mods_page import PLAY, STOP
+from sim_mods_page import M4
 from test_modpatch import CATALOG, INSERTS
 from test_sim_adopt import ENV, SETUP, expected_entry, official_env
 from test_sim_config import ConfigBase
@@ -258,9 +258,8 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.wait_log(lambda: self.lines('setup: asks: '), 'the setup', 30.0)
         onboarded = self.root / 'xy-forever/firmware/opxy-121'
         self.assertEqual((onboarded / 'content.sha256').read_text(), self.official_text)
-        self.press(PLAY)  # Menu at power-on: PLAY held
+        self.press(M4)  # Menu at power-on: play held, the answer (back home)
         self.wait_log(lambda: (self.root / SETUP).read_bytes() == b'state=done\n', 'the setup done', 30.0)
-        self.press(STOP)  # the Settings page, then home
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
         self.assertEqual(self.config()['base'], 'opxy-121')

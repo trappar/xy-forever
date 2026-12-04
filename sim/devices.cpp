@@ -233,8 +233,7 @@ const char* sim_usb_line = 0;
 const char* sim_image_drawn = 0;
 void info_drawn() {
     sim_image_drawn = xy_forever::usb_service::image_label();
-    if (sim_app.screen == xyf::menu::Screen::info)
-        xyf_sim::log("menu: info image: %s at %u ms", sim_image_drawn, device_ms());
+    if (xyf::menu::about_shown(sim_app)) xyf_sim::log("menu: info image: %s at %u ms", sim_image_drawn, device_ms());
 }
 void usb_view() {
     const bool seen = xy_forever::usb_service::host_seen();
@@ -243,7 +242,7 @@ void usb_view() {
     if (line != sim_usb_line) xyf_sim::log("menu: usb line: %s at %u ms", line ? line : "none", device_ms());
     sim_usb_seen = seen;
     sim_usb_line = line;
-    if (sim_app.screen == xyf::menu::Screen::info && xy_forever::usb_service::image_label() != sim_image_drawn)
+    if (xyf::menu::about_shown(sim_app) && xy_forever::usb_service::image_label() != sim_image_drawn)
         info_drawn(); // as key_ui: the hash settled while Info is open
 }
 // The PSoC frames the board holds for B (runtime.hpp) reach the stock receive queue where the stock poll
@@ -370,8 +369,8 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
     const uint32_t row = sim_app.main_selected; // #197: as key_ui, never the home row
 #if defined(XYF_SETTINGS)
     const xyf::menu::State kept = sim_app; // as key_ui (the Settings page, its list stay)
-    const bool keep = kept.screen == xyf::menu::Screen::settings || kept.screen == xyf::menu::Screen::options ||
-                      kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack;
+    const bool keep = xyf::menu::in_settings(kept.screen) || kept.screen == xyf::menu::Screen::content ||
+                      kept.screen == xyf::menu::Screen::pack;
 #endif
     const uint32_t storage = sim_app.storage; // 193: as key_ui.cpp
     xyf::menu::start(sim_app, xyf_boot::catalog(), true);
@@ -381,16 +380,18 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
         sim_app.screen = kept.screen;
         sim_app.main_selected = kept.main_selected;
         sim_app.entry = kept.entry;
-        sim_app.settings_selected = kept.settings_selected;
         sim_app.settings_note = kept.settings_note;
-        sim_app.options = kept.options;
-        sim_app.option_count = kept.option_count;
-        sim_app.option_current = kept.option_current;
-        sim_app.option_selected = kept.option_selected;
+        sim_app.settings_section = kept.settings_section;
+        sim_app.setting_back = kept.setting_back;
+        sim_app.setup = kept.setup;
         xyf_sim::log("menu: rescan kept the settings page");
         if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack)
             usb_service::packs_reopen(sim_app, kept.pack_selected, kept.pack_result);
     }
+#endif
+#if defined(XYF_SETTINGS)
+    for (uint32_t i = 0; i != xyf::settings::sections; ++i) sim_app.settings_rows[i] = kept.settings_rows[i];
+    for (uint32_t i = 0; i != xyf::settings::rows; ++i) sim_app.setting_value[i] = kept.setting_value[i];
 #endif
     sim_app.main_selected = row;
 }
@@ -481,7 +482,9 @@ extern "C" void xy_forever_key_ui() {
             }
         }
 #if defined(XYF_MODS_PAGE)
-        const bool settings_shown = !sim_mods && sim_app.screen == xyf::menu::Screen::settings; // as key_ui.cpp
+        const bool settings_shown =
+            !sim_mods && (sim_app.screen == xyf::menu::Screen::settings || // as key_ui.cpp
+                          sim_app.screen == xyf::menu::Screen::section || sim_app.screen == xyf::menu::Screen::setting);
         const bool home_shown = !sim_mods && (sim_app.screen == xyf::menu::Screen::main
 #if defined(XYF_SETTING_OPTIONS)
                                               || sim_app.screen == xyf::menu::Screen::changes

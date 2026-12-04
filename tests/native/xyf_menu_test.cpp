@@ -102,65 +102,75 @@ TEST_CASE("menu state machine") {
     REQUIRE(menu::main_note(s) == s.continue_note);
     s.pending = false;
     s.continue_note = 0;
-    // #21: Settings: Mod memory, Menu at power-on, USB mode, Ask before USB control (#65), About. PLAY on a setting is change_setting with its
-    // row; About opens the About page (the home menu has no Info row) and returns to Settings.
+    // #187: Settings is section . setting . value: knob 1 the section, knob 2 its setting, knob 3 the value (set at
+    // once: set_setting with entry and setting_pick; a turn clamps, a click wraps). Knob 1's click goes into the
+    // section's page (setting . value: knobs 1 and 2), knob 2's into the setting's page (its values: knob 1). m1 back
+    // to where each came from; -, +, PLAY and STOP do nothing there.
     menu::start(s, &cat, false);
     turn(s, 1, 9);
-    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings && s.settings_selected == 0));
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings &&
+             s.settings_section == settings::section_startup && menu::settings_row(s) == settings::row_power_on));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main)); // m1: back
     REQUIRE((s.main_selected == menu::item_settings && press(s, menu::key_knob1) == Action::redraw &&
              s.screen == Screen::settings));
-    REQUIRE((turn(s, 3, 1) == Action::redraw && s.settings_selected == 1)); // any knob: - / + here (not redesigned)
+    for (uint32_t k :
+         {uint32_t(menu::key_minus), uint32_t(menu::key_plus), uint32_t(menu::key_play), uint32_t(menu::key_stop), m4})
+        REQUIRE(press(s, k) == Action::none);
+    REQUIRE((turn(s, 1, -1) == Action::none && turn(s, 1, 1) == Action::redraw &&
+             s.settings_section == settings::section_usb && menu::settings_row(s) == settings::row_usb));
+    REQUIRE((turn(s, 2, 1) == Action::redraw && menu::settings_row(s) == settings::row_confirm));
+    REQUIRE(turn(s, 2, 1) == Action::none); // the last setting: clamped
+    s.setting_value[settings::row_confirm] = 1;
+    REQUIRE((turn(s, 3, 1) == Action::none && turn(s, 3, -1) == Action::set_setting &&
+             s.entry == settings::row_confirm && s.setting_pick == 0));
+    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && s.setting_pick == 0)); // a click wraps
     turn(s, 1, -1);
-    REQUIRE((settings::rows == 6 && !strcmp(settings::label(settings::row_power_on), "Menu at power-on") &&
-             !strcmp(settings::label(settings::row_usb), "USB mode") &&
-             !strcmp(settings::label(settings::row_about), "About")));
-    REQUIRE((press(s, menu::key_play) == Action::change_setting && s.entry == settings::row_memory));
-    press(s, menu::key_plus);
-    REQUIRE((press(s, menu::key_play) == Action::change_setting && s.entry == settings::row_power_on));
-    press(s, menu::key_plus);
-    REQUIRE((press(s, menu::key_play) == Action::change_setting && s.entry == settings::row_usb));
-    press(s, menu::key_plus);
-    REQUIRE((press(s, menu::key_play) == Action::change_setting && s.entry == settings::row_confirm));
-    press(s, menu::key_plus);
-    REQUIRE((press(s, menu::key_play) == Action::change_setting && s.entry == settings::row_saver));   // #315
-    press(s, menu::key_plus);
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.screen == Screen::info));       // About
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.screen == Screen::settings));
-    press(s, menu::key_play);
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::settings));
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::main));
-    // #21: the option list the caller opens on change_setting (any number of options): - / + move and wrap, PLAY
-    // picks (pick_setting, back on Settings), STOP leaves it unchanged; the heading's row stays selected.
-    {
-        static const char* const three[] = {"One", "Two", "Three"};
-        press(s, menu::key_knob1);                                      // Settings (still the row), on About
-        press(s, menu::key_minus);
-        press(s, menu::key_minus);
-        press(s, menu::key_minus);
-        press(s, menu::key_minus);
-        REQUIRE((press(s, menu::key_play) == Action::change_setting && s.entry == settings::row_power_on));
-        menu::open_options(s, three, 3, 1);
-        REQUIRE(
-            (s.screen == Screen::options && s.option_count == 3 && s.option_current == 1 && s.option_selected == 1));
-        REQUIRE((press(s, menu::key_plus) == Action::redraw && s.option_selected == 2));
-        REQUIRE((press(s, menu::key_plus) == Action::redraw && s.option_selected == 0));   // wraps
-        REQUIRE((press(s, menu::key_minus) == Action::redraw && s.option_selected == 2));
-        REQUIRE((press(s, menu::key_track1 + 1) == Action::none && press(s, menu::key_shift) == Action::none));
-        REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::settings)); // back: nothing picked
-        REQUIRE((s.settings_selected == settings::row_power_on && s.option_current == 1));
-        press(s, menu::key_play);
-        menu::open_options(s, three, 3, 1);
-        press(s, menu::key_minus);
-        REQUIRE((press(s, menu::key_knob1) == Action::pick_setting && s.screen == Screen::settings &&
-                 s.entry == settings::row_power_on && s.option_selected == 0));
-        static const char* const ten[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
-        menu::open_options(s, ten, 10, 9); // bounded: max_options, current in range
-        REQUIRE((s.option_count == menu::max_options && s.option_current == 0));
-        press(s, menu::key_stop);
-        press(s, menu::key_stop);
-        REQUIRE(s.screen == Screen::main);
-    }
+    REQUIRE(menu::settings_row(s) == settings::row_power_on); // each section keeps its row
+    turn(s, 1, 1);
+    REQUIRE(menu::settings_row(s) == settings::row_confirm);
+    turn(s, 2, -1);
+    s.setting_value[settings::row_usb] = settings::usb_serial;
+    REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && s.setting_pick == settings::usb_mtp_serial));
+    REQUIRE((turn(s, 4, 1) == Action::none));                                 // no fourth column
+    // Mod memory's value comes from memory; not known yet, a value's knob still asks (the caller says why not).
+    turn(s, 1, 2);
+    REQUIRE((s.settings_section == settings::section_mods && menu::settings_row(s) == settings::row_memory));
+    s.memory = settings::memory_reading;
+    REQUIRE((menu::setting_value(s, settings::row_memory) == ~0u && turn(s, 3, 1) == Action::set_setting &&
+             s.entry == settings::row_memory));
+    s.memory = settings::memory_expanded;
+    REQUIRE((menu::setting_value(s, settings::row_memory) == 1 && turn(s, 3, 1) == Action::none &&
+             turn(s, 3, -1) == Action::set_setting && s.setting_pick == 0));
+    // About's facts: read-only, nothing inside.
+    turn(s, 1, 1);
+    REQUIRE((s.settings_section == settings::section_about && menu::about_shown(s) &&
+             press(s, menu::key_knob1 + 1) == Action::none && turn(s, 3, 1) == Action::none));
+    // A section's page: knob 1 the setting, knob 2 its value; back to Settings.
+    turn(s, 1, -3);
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::section &&
+             s.settings_section == settings::section_usb));
+    REQUIRE((turn(s, 1, 1) == Action::redraw && menu::settings_row(s) == settings::row_confirm));
+    REQUIRE(
+        (turn(s, 2, -1) == Action::set_setting && s.entry == settings::row_confirm && turn(s, 3, 1) == Action::none));
+    // A setting's page from there: knob 1 its value; back to the section's page, then Settings, then home.
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::setting));
+    REQUIRE((turn(s, 1, -1) == Action::set_setting && s.entry == settings::row_confirm && s.setting_pick == 0));
+    REQUIRE((press(s, menu::key_knob1) == Action::set_setting && s.setting_pick == 0)); // its click: the next
+    REQUIRE((turn(s, 2, 1) == Action::none && press(s, menu::key_knob1 + 1) == Action::none));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::section));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
+    REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::setting)); // knob 2: in
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    // #289: the first start's question: Menu at power-on's page; m4 answers, back home.
+    menu::open_setup(s);
+    REQUIRE((s.screen == Screen::setting && s.setup && menu::settings_row(s) == settings::row_power_on));
+    REQUIRE((turn(s, 1, 1) == Action::set_setting && s.entry == settings::row_power_on));
+    REQUIRE((press(s, m4) == Action::setup_done && s.screen == Screen::main && !s.setup));
+    menu::open_setup(s);
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings && !s.setup));
+    REQUIRE(press(s, m4) == Action::none);
+    press(s, menu::key_track1);
     // No usable firmware and nothing built in: home is firmware ("none") and settings; m4 says why it cannot boot.
     cat.items[0].flags = cat.items[2].flags = 0;
     menu::start(s, &cat, false);
@@ -169,7 +179,7 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, m4) == Action::redraw && !strcmp(s.note, "No firmware to boot yet.")));
     REQUIRE((turn(s, 1, 1) == Action::redraw && press(s, menu::key_knob1) == Action::redraw &&
              s.screen == Screen::settings));
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::home_empty));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::home_empty)); // m1: back
     menu::start(s, &cat, true);
     REQUIRE((s.screen == Screen::main && !s.no_firmware)); // built-in copy counts
     menu::start(s, 0, true);
@@ -194,7 +204,7 @@ TEST_CASE("menu state machine") {
     turn(s, 1, 1);
     REQUIRE((s.main_selected == menu::item_settings && s.note == 0 && press(s, menu::key_knob1) == Action::redraw &&
              s.screen == Screen::settings));
-    press(s, menu::key_stop);
+    press(s, menu::key_track1); // m1: back home
     s.storage = menu::storage_checking;
     REQUIRE(!strcmp(menu::boot_label(s), "Starting storage..."));
     s.storage = menu::storage_unavailable;

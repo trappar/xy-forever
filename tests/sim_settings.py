@@ -4,12 +4,13 @@
 import time
 import unittest
 
-from sim_mods_page import MINUS, PLAY, PLUS, PageBase, synthetic_setup
+from sim_mods_page import PageBase, synthetic_setup
 from test_sim_config import MARK, mark_text
 
 from xy_forever import xyf_host as host
 
-MAIN, INFO, SETTINGS, OPTIONS = 0, 1, 3, 4  # xyf_menu Screen (#197)
+MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # xyf_menu Screen (#187)
+KNOB_TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n back, the next key forward
 SAVED = 'menu: line: Settings saved.'
 ACCESS_DENIED = 0x200F
 NEWER = 'note=settings.txt is from a newer XY Forever'
@@ -56,26 +57,23 @@ class Rows(PageBase):
         except FileNotFoundError:
             return None
 
-    def pick(self, row, moves):
-        """Settings row `row` (from row 0): PLAY opens its options, `moves` x + (- when negative), PLAY picks; back
-        to row 0. The option picked."""
-        opened, picks = self.count('settings: options current'), self.count('settings: pick on row %d:' % row)
-        for _ in range(row):
-            self.press(PLUS)
-        self.press(PLAY)
-        self.until(lambda: self.count('settings: options current') > opened, 'the option list')
-        for _ in range(abs(moves)):
-            self.press(PLUS if moves > 0 else MINUS)
-        self.press(PLAY)
-        self.until(lambda: self.count('settings: pick on row %d:' % row) > picks, 'the pick')
-        for _ in range(row):
-            self.press(MINUS)
-        return int(self.lines('settings: pick on row %d: option ' % row)[-1])
+    def pick(self, section, row, moves):
+        """Settings (open, its first section selected): section `section`, its row `row`, then knob 3 turned `moves`
+        values (back when negative), each set at once; back to the first section. The value set last."""
+        sets = self.count('settings: set row ')
+        for knob, n in ((1, section), (2, row), (3, moves)):
+            for _ in range(abs(n)):
+                self.press(KNOB_TURN + 2 * (knob - 1) + (n > 0))
+        self.until(lambda: self.count('settings: set row ') > sets, 'the value set')
+        for knob, n in ((2, row), (1, section)):
+            for _ in range(n):
+                self.press(KNOB_TURN + 2 * (knob - 1))
+        return int(self.lines('settings: set row ')[-1].split(' to ')[1].split(':')[0])
 
     def saved(self, seen):
         """Until a save's end since `seen` lines; still on the Settings page (nothing left)."""
         self.until(lambda: self.count(SAVED) > seen, 'the save')
-        self.assertIn(self.lines('menu: screen ')[-1].split()[0], ('%d' % SETTINGS, '%d' % OPTIONS))  # never home
+        self.assertIn(self.lines('menu: screen ')[-1].split()[0], ('%d' % SETTINGS, '%d' % SETTING, '%d' % SECTION))
 
     def in_os(self):
         return self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os'
