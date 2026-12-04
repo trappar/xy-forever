@@ -117,6 +117,7 @@ def auto_workers(cores, load):
     return max(2, min(cores, round(cores - load)))
 
 
+@pytest.hookimpl(optionalhook=True)
 def pytest_xdist_auto_num_workers(config):
     if os.environ.get('PYTEST_XDIST_AUTO_NUM_WORKERS'):
         return None  # an explicit count wins (xdist's own hook reads it)
