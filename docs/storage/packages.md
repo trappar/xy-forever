@@ -25,6 +25,7 @@ a firmware entry. See [JSON encoding and typed fields](native-json/schemas.md).
 | `generation`, `profile` | kit export and OS profile (`opxy-1.2.1`): `[a-z0-9][a-z0-9._-]*`, at most 31 bytes |
 | `machine` | `synth`, `drum`, `sample`, `effect`, `player` or `extension` |
 | `source`, `licence` | `<repository>@<commit>` (127 bytes) and licence (63 bytes) |
+| `companions` | optional, `firmware` (#289, #188): the companion chips' firmware the release goes with, as `backplane 1.0.8, ble 1.0.2` (127 bytes); written when known, read by nothing yet: every reader keeps it as an unknown key |
 
 | `type` | Required | Also allowed |
 |---|---|---|

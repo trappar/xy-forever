@@ -59,10 +59,12 @@ build `fixtures` verified (`doctor`, "verified build"), as in [at the device](at
 3. Ask: Track 2 (exit), Track 5 ("write os to boot partition"), wait for "firmware written ok!", switch off
    and on.
 
-At first start XY Forever checks the device's stock copy in `/upgrade`, adds OS 1.2.1 to the library and makes
-it the default; let the "Adding OS 1.2.1" progress finish. No key is needed for that first start. To open the
-menu later, start `uv run xyf-host --timeout 120 status` first, then ask for a power-on holding PLAY, released
-at the logo. First-start errors: the [guide](../GUIDE.md).
+At first start XY Forever opens its menu and runs the setup there (#289): it checks the device's stock copy in
+`/upgrade`, adds OS 1.2.1 to the library with its content set, reads the content packs and saves the base; then it
+asks what power-on does (the Menu at power-on list). No key is needed to start it; `job.status` and `uv run xyf-host
+menu-log` show each step. Answer the question at the device, or the menu opens at every start until it is
+answered. To open the menu later, start `uv run xyf-host --timeout 120 status` first, then ask for a power-on
+holding PLAY, released at the logo. First-start errors: the [guide](../GUIDE.md).
 
 ## 4. Device pass and known-good kit
 

@@ -30,9 +30,12 @@ What it keeps intact:
 - If the default firmware is missing or fails its checks, the menu opens by itself and
   says why, for example "Default opxy-125: file missing" or "content not installed".
 - With no bootable firmware at all, "No firmware found" shows one row: About.
-- The first start after installing adds your OP-XY's own OS 1.2.1 to the library as the
-  default ("Adding OS 1.2.1"). If that file is missing or not official 1.2.1, the menu
-  says so: reinstall official OS 1.2.1, then start again.
+- The first start after installing opens the menu, PLAY held or not, and sets XY Forever up there:
+  it checks your OP-XY's own OS 1.2.1, adds it to the library with its content list, reads the
+  add-ons on the device and saves the OS as the base. Then it asks what power-on does (Menu at
+  power-on: PLAY held, or Always) and stays in the menu. Until it has asked, every start opens the
+  menu and finishes the setup, also after a power cut. If the OS file is missing or not official
+  1.2.1, the menu says so: reinstall official OS 1.2.1, then start again.
 
 ## Keys and knobs
 
