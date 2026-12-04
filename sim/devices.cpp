@@ -367,6 +367,7 @@ void where_leave(uint32_t before) {
 }
 void refresh_catalog() { // as key_ui (the page stays, and its row)
     const uint32_t row = sim_app.main_selected; // #197: as key_ui, never the home row
+    xyf_sim::log("menu: the library read again");
 #if defined(XYF_SETTINGS)
     const xyf::menu::State kept = sim_app; // as key_ui (the Settings page, its list stay)
     const bool keep = xyf::menu::in_settings(kept.screen) || kept.screen == xyf::menu::Screen::content ||

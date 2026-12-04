@@ -266,6 +266,28 @@ class PacksAtBoot(I.PackImport):
                 self.assertLess(time.monotonic(), deadline, (shown, want))
                 self.sim.advance(100)
 
+        # home's content value, before the page was ever opened (it once stayed blank until then)
+        def home_content():
+            return [line.split('] menu: home content: ', 1)[1] for line in log() if '] menu: home content: ' in line]
+
+        def home_content_is(want):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while home_content()[-1:] != [want]:
+                self.assertLess(time.monotonic(), deadline, home_content()[-3:])
+                self.sim.advance(100)
+
+        home_content_is('0 on')
+        # a file write: its end reads the library again, which starts the menu's state afresh; then the next passes
+        reads = sum('] menu: the library read again' in line for line in log())
+        self.assertEqual(self.dev.stage(b'x'), 0)
+        path, digest = '/yaffs2/xy-forever/tmp/home.txt', hashlib.sha256(b'x').digest()
+        self.assertEqual(self.dev.file_write(path, digest, 10.0)[0], 0)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while sum('] menu: the library read again' in line for line in log()) == reads:
+            self.assertLess(time.monotonic(), deadline, 'the library read')
+            self.sim.advance(100)
+        self.sim.advance(100)
+        self.assertEqual(home_content()[-1], '0 on')
         for k in row(1):  # home -> Content
             press(k)
         page(

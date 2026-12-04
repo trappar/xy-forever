@@ -14,6 +14,17 @@ void sim_settings_pass(bool& settings_logged) {
     }
     // #292: the Content page once read (or changed): its rows, the line, the budget
     using xyf::menu::Screen;
+    // #187: home's content value ("-": blank, the packs not read) when it changes
+    static uint32_t home_packs = ~0u;
+    uint32_t packs_on = 0;
+    for (uint32_t i = 0; sim_app.pack_ready && sim_app.pack_flags && i != sim_app.pack_count; ++i)
+        packs_on += sim_app.pack_flags[i] & xyf::menu::pf_on ? 1u : 0u;
+    const uint32_t home = sim_app.pack_ready && sim_app.pack_flags ? packs_on : 0xffffu;
+    if (sim_app.screen == Screen::main && home != home_packs) {
+        home_packs = home;
+        if (home == 0xffffu) xyf_sim::log("menu: home content: -");
+        else xyf_sim::log("menu: home content: %u on", home);
+    }
     static Screen pack_screen = Screen::main;       // the list or a pack's page: logged again when it turns
     const bool on_packs = sim_app.screen == Screen::content || sim_app.screen == Screen::pack;
     const bool turned = on_packs && sim_app.screen != pack_screen;

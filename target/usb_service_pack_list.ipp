@@ -180,8 +180,9 @@ static bool content_rows(xmenu::State& s) {
         c.names[count] = c.rows[i].name;
         ++count;
     }
-    if (count != s.pack_count) changed = true;
+    if (count != s.pack_count || !s.pack_ready) changed = true;
     s.pack_count = count;
+    s.pack_ready = true; // read (a library read, menu::start, clears it: home's value comes back with the rows)
     if (s.pack_selected >= count) s.pack_selected = count ? count - 1 : 0;
     s.pack_names = c.names;
     s.pack_flags = c.flags;
