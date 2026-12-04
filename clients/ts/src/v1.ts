@@ -1095,7 +1095,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     errors: ["bad_request", "unsupported", "busy", "link", "storage", "state", "not_found", "refused"],
     request: { size: [9, 136], ignored: false, fields: [
       { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "operation", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 6] },
+      { name: "operation", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 7] },
       { name: "name", type: "cstr", bytes: null, optional: false, encoding: "ascii", maxBytes: 128, range: null },
     ] },
     reply: { size: [32, 544], onError: "status", extensible: false, fields: [

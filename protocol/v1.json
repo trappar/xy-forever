@@ -1226,9 +1226,9 @@
         "size": [9, 136],
         "fields": [
           {"name": "version", "type": "u32", "doc": "API version 1"},
-          {"name": "operation", "type": "u32", "range": [0, 6], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28)"},
+          {"name": "operation", "type": "u32", "range": [0, 7], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28), 7 delete (since 1.35). Since 1.35 enable, disable and delete only save the choice (config.json; the next boot applies it)"},
           {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 128,
-           "doc": "Inbox .tfw basename to import, pack ID to toggle, empty for status or cancel"}
+           "doc": "Inbox .tfw basename to import, pack ID (or its .tfw) to enable, disable or delete, empty for status or cancel"}
         ]
       },
       "reply": {
@@ -1246,7 +1246,7 @@
         ]
       },
       "errors": ["bad_request", "unsupported", "busy", "link", "storage", "state", "not_found", "refused"],
-      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Enable moves a retained pack into the live packs (not tested on this firmware)."
+      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark that hides the pack) and answer at once (`busy` while the saved settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained pack into the live packs at once."
     }
   ],
   "events": [

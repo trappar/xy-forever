@@ -23,13 +23,13 @@ Creating the report folder is a storage write, so it takes `--yes-write`:
 
 ### Sound packs
 
-Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Select it in
-Settings > Content packs > Inbox, or run `uv run xyf-host packs import NAME.tfw --yes`.
-XY Forever decrypts the archive, checks every file's CRC-32 and SHA-256 (not the `.tfw` signature) and retains
-the extracted pack. `packs enable ID --yes` (or the menu) enables it, noting that it is not tested
-on this firmware, and `packs disable ID --yes` retains it again. Enabling moves the pack folder only; getting its
-sounds into the OS is #188. `packs forget ID --yes` deletes a retained pack, its records and the blobs no
-other pack or firmware uses, so it can be imported again.
+Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on in Settings > Content packs > Inbox, or run
+`uv run xyf-host packs enable NAME.tfw --yes`: that only saves the choice (#290). The next boot from the menu
+imports it as a step of its plan (decrypts the archive, checks every file's CRC-32 and SHA-256, not the `.tfw`
+signature), turns it on and deletes the `.tfw`; from then on its folder is its name. `packs disable ID --yes` and
+`packs delete ID --yes` save too: the next boot unlinks it (its files stay), or deletes its folder and records and
+frees the blobs no other pack or firmware uses. A deleted pack is hidden at once. `packs import NAME.tfw --yes`
+still imports at once (retained, not turned on), and `packs forget ID --yes` deletes a retained pack at once.
 
 When an import ends, `packs import` prints where its time went on B (`packs.manage` operation 6): the phases
 (admit, extract, finish), then extraction by what B did: `source` and `put` are B waiting for A's
