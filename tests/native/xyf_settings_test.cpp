@@ -56,23 +56,29 @@ TEST_CASE("record, page and gate") {
             CHECK((n && n <= max_text && back.power_on == p && back.usb == u && !back.newer));
         }
     CHECK(format(out, 10, w) == 0);                                  // does not fit
-    // #21: the option lists, in value order (an option's index is the value it picks).
-    CHECK((std::strcmp(power_on_options[power_play], "PLAY held") == 0 &&
-           std::strcmp(power_on_options[power_always], "Always") == 0));
-    CHECK((usb_option_count == 3 && std::strcmp(usb_options[usb_mtp_serial], "MTP + Serial") == 0 &&
-           std::strcmp(usb_options[usb_mtp_only], "MTP") == 0 && std::strcmp(usb_options[usb_serial], "Serial") == 0));
-    CHECK((std::strcmp(memory_options[memory_standard - memory_standard], "2 MiB") == 0 &&
-           std::strcmp(memory_options[memory_expanded - memory_standard], "4 MiB (experimental)") == 0));
-    CHECK((std::strcmp(power_on_text(power_play), "PLAY held") == 0 &&
-           std::strcmp(power_on_text(power_always), "Always") == 0));
-    CHECK((std::strcmp(usb_text(usb_mtp_serial), "MTP + Serial") == 0 &&
-           std::strcmp(usb_text(usb_serial), "Serial") == 0));
-    CHECK(std::strcmp(usb_text(usb_mtp_only), "MTP (no web app)") == 0);
-    CHECK((rows == 6 && std::strcmp(label(row_memory), "Mod memory") == 0 &&
-           std::strcmp(label(row_about), "About") == 0));
-    CHECK((std::strcmp(label(row_confirm), "Ask before USB control") == 0 && confirm_option_count == 2));   // #65
-    CHECK((std::strcmp(confirm_options[0], "Off") == 0 && std::strcmp(confirm_options[1], "On") == 0));
-    CHECK((std::strcmp(confirm_text(0), "Off") == 0 && std::strcmp(confirm_text(1), "On") == 0));
+    // #187: the option lists, in value order (an option's index is the value it sets), each with its line.
+    CHECK((std::strcmp(option_text(row_power_on, power_play), "play held") == 0 &&
+           std::strcmp(power_on_text(power_always), "always") == 0));
+    CHECK((option_counts[row_usb] == 3 && std::strcmp(option_text(row_usb, usb_mtp_serial), "mtp + serial") == 0 &&
+           std::strcmp(option_text(row_usb, usb_mtp_only), "mtp") == 0 &&
+           std::strcmp(option_text(row_usb, usb_serial), "serial") == 0));
+    CHECK((std::strcmp(option_text(row_memory, memory_expanded - memory_standard), "4 MiB") == 0 &&
+           std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));
+    CHECK((std::strcmp(effect(row_usb, usb_mtp_only), "files only: no web app or host tools.") == 0 &&
+           !*effect(rows, 0)));
+    for (uint32_t r = 0; r != rows; ++r)
+        for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
+    // The sections: every setting once, then About's facts.
+    uint32_t seen = 0, all = 0;
+    for (uint32_t s = 0; s != sections; ++s) {
+        CHECK(section_rows(s) != 0);
+        for (uint32_t i = 0; i != section_rows(s); ++i) {
+            seen |= 1u << section_row(s, i);
+            all += 1;
+        }
+    }
+    CHECK((all == infos && seen == (1u << infos) - 1 && section_row(section_about, 0) == info_version &&
+           std::strcmp(row_names[row_confirm], "ask before control") == 0));
     CHECK(std::strcmp(memory_text(memory_standard, false), "2 MiB") == 0);
     CHECK(std::strcmp(memory_text(memory_expanded, false), "4 MiB (experimental)") == 0);
     CHECK(std::strcmp(memory_text(memory_expanded, true), "4 MiB (experimental): applied when you boot") == 0);

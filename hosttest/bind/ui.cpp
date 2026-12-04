@@ -213,33 +213,22 @@ void bind_flow(nb::module_ m) {
         flow_state.memory_pending = pending != 0;
         flow_state.settings_note = kept(flow_note, note, false);
     });
-    // #21: the settings.txt rows (usb_service settings_view): Menu at power-on, USB mode, a newer record.
+    // #21: the settings.txt settings' values (usb_service settings_view): Menu at power-on, USB mode, a newer record;
+    // Ask before USB control and Screen saver follow from them (each of their values drawn across the calls).
     m.def("flow_settings_rows", [](unsigned power_on, unsigned usb, unsigned newer) {
-        flow_state.power_on_text = settings::power_on_text(power_on);
-        flow_state.usb_text = settings::usb_text(usb);
-        flow_state.confirm_text = settings::confirm_text(usb & 1);           // #65: On / Off
-        flow_state.saver_text = settings::saver_text(power_on * 2 + usb);    // #315: each of its five values
+        flow_state.setting_value[settings::row_power_on] = uint8_t(power_on);
+        flow_state.setting_value[settings::row_usb] = uint8_t(usb);
+        flow_state.setting_value[settings::row_confirm] = uint8_t(usb & 1);           // #65: on / off
+        flow_state.setting_value[settings::row_saver] = uint8_t((power_on * 2 + usb) % settings::saver_modes);
         if (newer) flow_state.settings_note = settings::note_newer;
     });
-    // #21: the rows' marks (settings_view: not saved yet; bit per settings::Row) and the option list key_ui opens
-    // on change_setting for the selected row (current: the value in effect).
-    m.def("flow_settings_marked", [](unsigned marks) { flow_state.settings_marked = marks; });
-    m.def("flow_options", [](unsigned current) {
-        const unsigned row = flow_state.settings_selected;
-        const bool memory = row == settings::row_memory, power_on = row == settings::row_power_on,
-                   saver = row == settings::row_saver;
-        menu::open_options(flow_state,
-                           memory   ? settings::memory_options :
-                           power_on ? settings::power_on_options :
-                           saver    ? settings::saver_options :
-                                      settings::usb_options,
-                           memory   ? 2 :
-                           power_on ? settings::power_on_option_count :
-                           saver    ? settings::saver_option_count :
-                                      settings::usb_option_count,
-                           current);
+    // #187: where the Settings pages are (the section, the selected setting or fact: settings::Row) and the last
+    // set_setting (entry, value).
+    m.def("flow_setting", [] {
+        return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(menu::settings_row(flow_state)),
+                              unsigned(flow_state.entry), unsigned(flow_state.setting_pick));
     });
-    m.def("flow_option", [] { return unsigned(flow_state.option_selected); });
+    m.def("flow_setup", [] { menu::open_setup(flow_state); }); // #289: the first start's question
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // 193: xyf::menu::StorageView
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
     // the saved configuration as xyf_mods_io::menu_state sets it (#197: pending, the first row's note).

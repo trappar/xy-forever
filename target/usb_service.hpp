@@ -433,31 +433,30 @@ const char* job_target();
 bool settings_load();
 xyf::settings::Record& settings();
 uint32_t settings_store();
-// #21: settings_open, PLAY on a settings.txt row (xyf_settings.hpp Row: Menu at power-on, USB mode, Ask before USB control, Screen saver): its option
-// list opened (menu::open_options; 0), or the page's note why not (still reading, a newer record: never changed).
-// settings_pick, the list's PLAY: B's copy takes the option at once (#191; the row marked until written).
-// settings_view, each menu pass: settings_load, the rows' values and marks into the menu state; a pick's write of the
-// whole record (settings_store) at a quiet moment, xyf_settings.hpp quiet_ms after the last pick (quick picks: one
-// write), or the pass after the page is left; the line about its end in line (0: none). True: draw again. A failed
-// write keeps the rows marked; the next pick, or leaving the page, tries again. A power cut before the write loses
-// only that change. serial_off, mtp_off (#191): USB mode as picked (the composite always carries both): "MTP" turns
-// serial off (every request but hello answers serial_off; hello serial=off), "Serial" turns MTP off.
-const char* settings_open(xyf::menu::State& state, uint32_t row);
+// #187: settings_set, a value's knob on the Settings pages: B's copy takes value at once (#191), or the line why not
+// (0: done; still reading, a newer record: never changed; Ask before USB control from the host, #65).
+// settings_view, each menu pass: settings_load, the settings' values into the menu state; a change's write of the
+// whole record (settings_store) at a quiet moment, xyf_settings.hpp quiet_ms after the last change (quick changes:
+// one write), or the pass after the pages are left; the line about its end in line (0: none). True: draw again. A
+// failed write is tried again on the next change, or on leaving. A power cut before the write loses only that change.
+// serial_off, mtp_off (#191): USB mode as set (the composite always carries both): "mtp" turns serial off (every
+// request but hello answers serial_off; hello serial=off), "serial" turns MTP off.
+const char* settings_set(uint32_t row, uint32_t value);
 // #292: the Content page (or a pack's page) after a rescan (refresh_catalog: key_ui's, the simulator's): read again,
 // the same row selected, with its last result (a pack change's own write ends in a rescan).
 void packs_reopen(xyf::menu::State& state, uint32_t selected, const char* result);
-void settings_pick(const xyf::menu::State& state);
 bool settings_view(xyf::menu::State& state, const char*& line);
-// #289: the setup's last step (xyf_mods_io setup_question): the Settings page's Menu at power-on list opened in state
-// (0), or the page's note why not (settings_open's; PLAY on the row opens it then). Its pick is written to settings.txt
-// even when it is the value already there, then the setup's record "done" (setup_store); job.status' plan ends there.
-// Until then the menu opens at every start and the setup asks again.
+// #289: the setup's last step (xyf_mods_io setup_question): Menu at power-on's own page opened in state (0), or the
+// line why its value cannot change yet. setup_answer (m4 there, or a change of the value): the value is written to
+// settings.txt even when it is the one already there, then the setup's record "done" (setup_store); job.status'
+// plan ends there. Until then the menu opens at every start and the setup asks again.
 const char* setup_ask(xyf::menu::State& state);
+void setup_answer();
 bool serial_off();
 bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the #65 question is open it takes every key
 // (true: not for the menu); only a real PLAY / STOP answers it (xyf_settings.hpp gate_key). An injected key never
-// opens or picks the Ask before USB control row (settings_open: xyf_settings.hpp note_on_device).
+// changes Ask before USB control (settings_set: xyf_settings.hpp note_on_device).
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 // #65 (usb_service_trust.ipp): the device asks "Allow this computer to control your OP-XY?" (key_ui draws it in
 // place of the page). confirm_on: Ask before USB control as settings.txt holds it (settings_load first; 1 until it

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import ui_preview as P
 
-NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, CHANGE_SETTING, PICK_SETTING = range(8)  # xyf_menu Action
-MAIN, INFO, HOME_EMPTY, SETTINGS, OPTIONS, CONTENT, PACK = range(7)  # xyf_menu Screen (#197: no confirm screens)
+NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, SETUP_DONE = range(8)  # xyf_menu Action
+MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, _, SECTION = range(9)  # xyf_menu Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES = 1, 2, 4, 8  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE = range(4)  # xyf_menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, TRACK4 = 51, 52, 53, 54, 55, 10, 9
@@ -87,40 +87,11 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, 7))  # Screen::changes
         self.lib.flow_home(b'', 0xFFFFFFFF, 0, 0)
 
-    def test_settings_page(self):
-        """Settings, the last home row: - / + (any knob) choose, PLAY acts (change_setting, entry = row), STOP back.
-        Row 0 is Mod memory, its value and pending mark as xyf_mods_io sets them. Saves previews
-        (settings-memory-standard.png, settings-memory-expanded-pending.png) in XYF_MEMORY_PREVIEW when set."""
-        import os
-
-        out = os.environ.get('XYF_MEMORY_PREVIEW')
-        STANDARD, EXPANDED = 2, 3
-        self.lib.flow_start(1)
-        self.lib.flow_settings(STANDARD, 0, b'')
-        self.assertEqual(self.open_row(3), REDRAW)  # #187: Settings, the last home row
-        self.assertEqual(self.lib.flow_screen(), SETTINGS)
-        self.drawn()
-        if out:
-            Path(out).mkdir(parents=True, exist_ok=True)
-            P.png(Path(out) / 'settings-memory-standard.png', P.pixels(self.fb))
-        self.assertEqual(self.lib.flow_key(51), CHANGE_SETTING)  # row 0: Mod memory
-        self.assertEqual(self.lib.flow_key(54), REDRAW)
-        self.lib.flow_settings(EXPANDED, 1, b'')
-        self.drawn()
-        if out:
-            P.png(Path(out) / 'settings-memory-expanded-pending.png', P.pixels(self.fb))
-        for memory in range(4):  # reading, unavailable, standard, expanded
-            for pending in (0, 1):
-                self.lib.flow_settings(
-                    memory, pending, b'These mod packages have no 4 MiB layout.' if memory == 1 else b''
-                )
-                self.drawn()
-        self.assertEqual(self.lib.flow_key(52), REDRAW)  # STOP: back to the menu
-        self.assertEqual(self.lib.flow_screen(), MAIN)
-
-    def test_settings_rows_and_about(self):
-        """#21: Menu at power-on, USB mode, About (the About page, back to Settings); every value draws. Saves
-        previews (settings-rows.png, about.png) in XYF_SETTINGS_PREVIEW when set."""
+    def test_settings_pages(self):
+        """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
+        line on what the selected one does); the keys as tests/native/xyf_menu_test.cpp has them. Here: every page
+        draws inside the visible rows with each value, Mod memory's states and pending dot, a newer record's line, and
+        the first start's question. Previews into XYF_SETTINGS_PREVIEW when set."""
         import os
 
         out = os.environ.get('XYF_SETTINGS_PREVIEW')
@@ -131,56 +102,67 @@ class UiFlowTest(unittest.TestCase):
                 Path(out).mkdir(parents=True, exist_ok=True)
                 P.png(Path(out) / name, P.pixels(self.fb))
 
+        STANDARD, EXPANDED = 2, 3
         self.lib.flow_start(1)
-        self.lib.flow_settings(2, 0, b'')
-        self.assertEqual(self.open_row(3), REDRAW)  # Settings, the last row
+        self.lib.flow_settings(STANDARD, 0, b'')
+        self.lib.flow_settings_rows(1, 0, 0)
+        self.assertEqual((self.open_row(3), self.lib.flow_screen()), (REDRAW, SETTINGS))  # Settings, the last row
+        save('settings.png')
+        for _ in range(5):  # start-up, usb, screen, mods, about: each section's settings and their values
+            for power_on in range(2):
+                for usb in range(3):
+                    self.lib.flow_settings_rows(power_on, usb, 0)
+                    self.drawn()
+            self.lib.flow_turn(1, 1)
+        self.assertEqual(self.lib.flow_setting()[:2], (4, 5))  # about: its first fact (settings::info_version)
+        save('settings-about.png')
+        self.lib.flow_turn(1, -1)  # mods: Mod memory in each state, pending or not (the dot)
+        for memory in range(4):
+            for pending in (0, 1):
+                self.lib.flow_settings(memory, pending, b'')
+                self.drawn()
+        self.lib.flow_settings(EXPANDED, 1, b'')
+        save('settings-memory-pending.png')
+        self.assertEqual((self.lib.flow_turn(3, -1), self.lib.flow_setting()[2:]), (SET_SETTING, (0, 0)))
+        self.lib.flow_settings(STANDARD, 0, b'')
+        self.lib.flow_turn(1, -2)  # usb
+        self.lib.flow_settings_rows(0, 0, 1)  # a newer record: the line says so
+        save('settings-newer.png')
+        self.lib.flow_settings_rows(0, 0, 0)
+        self.lib.flow_settings(STANDARD, 0, b'')
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SECTION))
+        save('section-usb.png')
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SETTING))  # usb mode's page
+        for usb in range(3):
+            self.lib.flow_settings_rows(0, usb, 0)
+            self.drawn()
+        self.lib.flow_settings_rows(0, 1, 0)
+        save('setting-usb-mode.png')
+        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_setting()[2:]), (SET_SETTING, (2, 2)))
+        for _ in range(2):
+            self.lib.flow_key(M1)
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
+        self.lib.flow_turn(1, 1)  # screen: the saver's page, each value
+        self.assertEqual((self.lib.flow_key(KNOB1 + 1), self.lib.flow_screen()), (REDRAW, SETTING))
         for power_on in range(2):
             for usb in range(3):
-                for newer in (0, 1):
-                    self.lib.flow_settings_rows(power_on, usb, newer)
-                    self.drawn()
-        self.lib.flow_settings_rows(1, 1, 0)
-        self.lib.flow_key(54)  # Menu at power-on
-        save('settings-rows.png')
-        self.assertEqual(self.lib.flow_key(51), CHANGE_SETTING)
-        self.lib.flow_key(54)
-        self.assertEqual(self.lib.flow_key(51), CHANGE_SETTING)  # USB mode
-        self.lib.flow_key(54)
-        self.assertEqual(self.lib.flow_key(51), CHANGE_SETTING)  # #65: Ask before USB control
-        self.lib.flow_key(54)
-        self.assertEqual(self.lib.flow_key(51), CHANGE_SETTING)  # #315: Screen saver
-        self.lib.flow_options(0)
-        self.assertEqual(self.lib.flow_screen(), OPTIONS)
-        save('saver-options.png')
-        self.lib.flow_key(53)
-        self.assertEqual((self.lib.flow_key(51), self.lib.flow_option()), (PICK_SETTING, 4))  # - wraps to Off
-        self.lib.flow_key(54)
-        self.assertEqual(self.lib.flow_key(51), REDRAW)  # About
-        self.assertEqual(self.lib.flow_screen(), INFO)
-        save('about.png')
-        self.assertEqual(self.lib.flow_key(52), REDRAW)  # STOP: back to Settings
-        self.assertEqual(self.lib.flow_screen(), SETTINGS)
-        # The option list (PLAY on USB mode: key_ui opens it), its moves, its pick; marked rows draw.
-        for _ in range(3):
-            self.lib.flow_key(53)
-        self.assertEqual(self.lib.flow_key(51), CHANGE_SETTING)
-        self.lib.flow_options(2)
-        self.assertEqual(self.lib.flow_screen(), OPTIONS)
-        save('options.png')
-        self.assertEqual((self.lib.flow_key(54), self.lib.flow_option()), (REDRAW, 0))  # + wraps (three options)
-        self.assertEqual(self.lib.flow_key(52), REDRAW)  # STOP: back, nothing picked
-        self.assertEqual(self.lib.flow_screen(), SETTINGS)
-        self.lib.flow_key(51)
-        self.lib.flow_options(1)
-        self.lib.flow_key(53)
-        self.assertEqual(
-            (self.lib.flow_key(51), self.lib.flow_option(), self.lib.flow_screen()), (PICK_SETTING, 0, SETTINGS)
-        )
-        for marks in (0, 2, 4, 6, 1, 7, 8, 15, 16, 31):
-            self.lib.flow_settings_marked(marks)
-            self.drawn()
-        save('settings-unsaved.png')
+                self.lib.flow_settings_rows(power_on, usb, 0)
+                self.drawn()
+        save('setting-screen-saver.png')
+        self.lib.flow_key(M1)
+        self.lib.flow_turn(1, 1)  # mods: Mod memory's page, pending
+        self.lib.flow_key(KNOB1 + 1)
+        self.lib.flow_settings(EXPANDED, 1, b'')
+        save('setting-mod-memory.png')
+        self.lib.flow_settings(0, 0, b'')  # not known yet: "checking"
+        self.drawn()
+        self.lib.flow_settings(STANDARD, 0, b'')
+        for _ in range(2):
+            self.lib.flow_key(M1)
+        self.assertEqual(self.lib.flow_screen(), MAIN)
+        self.lib.flow_setup()  # #289: the first start's question, m4 answers
+        save('setup-question.png')
+        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_screen()), (SETUP_DONE, MAIN))
 
     def test_content_page_and_a_packs_page(self):
         """#292: Content, the row after Mods: pack . on/off (unavailable for a pack not made for the base, marked when

@@ -26,7 +26,7 @@
 // Readers: B's menu (usb_service settings_load, through A) and A at each check of the default (file_boot a_power_on:
 // settings.txt, else settings.old; bounded, read-only), whose answer tells B to open the menu without PLAY.
 // No USB command changes the confirm setting, only the Settings row with the OP-XY's own keys (injected keys may not:
-// usb_service settings_open). File transfers (MTP, the serial file commands) stay open: they may replace or delete
+// usb_service settings_set). File transfers (MTP, the serial file commands) stay open: they may replace or delete
 // settings.txt like any file (the question covers serial commands, not files).
 namespace xyf { namespace settings {
 static const char path[] = "/yaffs2/xy-forever/settings.txt";
@@ -127,39 +127,74 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
     return n;
 }
 
-// The Settings page: one row per setting that works, then About; PLAY or a knob push acts on the selected one
-// (xyf_menu.cpp: About opens the About page, once the home menu's Info row). #65: Ask before USB control (confirm=), On
-// or Off; the offline stage-2 modes (XYF_SMALL_CRC: no settings.txt, no USB service) have no such row.
-// #21: PLAY on a setting opens its option list (xyf_menu Screen::options: - / + choose, PLAY picks, STOP leaves it
-// unchanged); a value index is its option's index (memory_options, power_on_options, usb_options, confirm_options). #191:
-// a settings.txt row's pick takes effect at once (B's copy; marked until written) and saves on its own at a quiet
-// moment, quiet_ms after the last pick (quick picks: one write), or at once when the page is left (usb_service
-// settings_view: the config job, so settings.txt or settings.old always holds a whole record). A power cut before
-// that loses only that change, never half-written.
-// Mod memory, part of the saved configuration (config.txt memory=, xyf_config.hpp), not of this record: saved the same
-// way as the Mods page's toggles (#197, xyf_mods_io pick_step), and built at the next boot (Continue, or a power-on:
-// the fingerprint hashes memory=). xyf_mods_io says what the row shows (menu::State memory, memory_pending: not saved yet).
+// The Settings pages (#187): section . setting . value (xyf_menu Screen::settings; knob n turns column n), a
+// section's own page (setting . value) and a setting's own page (every value, and one line on what the selected one
+// does). A value's knob sets it at once: #191, B's copy, saved on its own at a quiet moment, quiet_ms after the last
+// change (quick changes: one write), or at once when the pages are left (usb_service settings_view: the config job, so
+// settings.txt or settings.old always holds a whole record). A power cut before that loses only that change.
+// Mod memory is part of the saved configuration (config.txt memory=, xyf_config.hpp), not of this record: saved as the
+// Mods page's toggles (#197, xyf_mods_io memory_flip) and built at the next boot, so it carries the orange dot until
+// then. #65: Ask before USB control changes only with the OP-XY's own keys (usb_service settings_set).
+// The offline stage-2 modes (XYF_SMALL_CRC: no settings.txt, no USB service) keep the old page: Mod memory and the
+// rest as rows, then About (xyf_menu.cpp).
+enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
 #if !defined(XYF_SMALL_CRC)
-enum Row : uint32_t { row_memory = 0, row_power_on, row_usb, row_confirm, row_saver, row_about, rows };
-static const char* const labels[rows] = {
-    "Mod memory", "Menu at power-on", "USB mode", "Ask before USB control", "Screen saver", "About"};
+// A setting (its value: setting_value in xyf_menu State), then About's facts (read-only).
+enum Row : uint32_t {
+    row_memory = 0,
+    row_power_on,
+    row_usb,
+    row_confirm,
+    row_saver,
+    rows,
+    info_version = rows,
+    info_image,
+    info_bootloader,
+    info_firmware,
+    infos
+};
+enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_mods, section_about, sections };
+static const char* const section_names[sections] = {"start-up", "usb", "screen", "mods", "about"};
+// Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
+static const uint8_t order[infos] = {row_power_on, row_usb,    row_confirm,     row_saver,    row_memory,
+                                     info_version, info_image, info_bootloader, info_firmware};
+static const uint8_t section_first[sections + 1] = {0, 1, 3, 4, 5, infos};
+static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "usb mode", "ask before control",
+                                             "screen saver", "xy forever",       "image",    "bootloader",
+                                             "firmware"};
+// A setting's values in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver), and the
+// line on what each does. Mod memory: the base's reserved region, 2 MiB (reserved_bytes 0x200000,
+// mod_known_bases.inc), or its 4 MiB layout.
+static const char* const memory_options[] = {"2 MiB", "4 MiB"};
+static const char* const power_on_options[] = {"play held", "always"};
+static const char* const usb_options[usb_modes] = {"mtp + serial", "mtp", "serial"};
+static const char* const confirm_options[] = {"off", "on"};
+static const char* const saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
+static const char* const* const options[rows] = {memory_options, power_on_options, usb_options, confirm_options,
+                                                 saver_options};
+static const uint8_t option_counts[rows] = {2, 2, usb_modes, 2, saver_modes};
+static const char* const effects[rows][saver_modes] = {
+    {"mods get 2 MiB, from the next boot.", "mods get 4 MiB (experimental), from the next boot."},
+    {"the os starts. hold play at power-on for this menu.", "this menu opens at every power-on."},
+    {"files and control over usb.", "files only: no web app or host tools.", "control only: no file transfers."},
+    {"a computer takes control without asking.", "the op-xy asks before a computer takes control."},
+    {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
+     "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
+     "no screen saver: the screen stays on."}};
+static inline uint32_t section_rows(uint32_t s) { return s < sections ? section_first[s + 1] - section_first[s] : 0; }
+// Row i of section s (a Row or an info_ value).
+static inline uint32_t section_row(uint32_t s, uint32_t i) { return order[section_first[s] + i]; }
+static inline const char* option_text(uint32_t row, uint32_t value) {
+    return row < rows && value < option_counts[row] ? options[row][value] : "";
+}
+static inline const char* effect(uint32_t row, uint32_t value) {
+    return row < rows && value < option_counts[row] ? effects[row][value] : "";
+}
+static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
 #else
 enum Row : uint32_t { row_memory = 0, row_power_on, row_usb, row_about, rows };
-static const char* const labels[rows] = {"Mod memory", "Menu at power-on", "USB mode", "About"};
 #endif
-enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
-static inline const char* label(uint32_t row) { return row < rows ? labels[row] : ""; }
-// The options, in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver).
-// Mod memory: the base's reserved region, 2 MiB (reserved_bytes 0x200000, mod_known_bases.inc), or its 4 MiB layout.
-static const char* const memory_options[] = {"2 MiB", "4 MiB (experimental)"};
-static const char* const power_on_options[] = {"PLAY held", "Always"};
-static const char* const usb_options[usb_modes] = {"MTP + Serial", "MTP", "Serial"};
-static const char* const confirm_options[] = {"Off", "On"};
-static const char* const saver_options[saver_modes] = {"1 minute", "2 minutes", "5 minutes", "10 minutes", "Off"};
-static const uint32_t power_on_option_count = 2, usb_option_count = usb_modes, confirm_option_count = 2,
-                      saver_option_count = saver_modes;
-// The row's value (short: the page draws it at the label's size); pending: the Mods page's mark (": applied when
-// you boot"; the simulator's log; the page marks the value instead).
+// Mod memory as the old page and the simulator's log say it (pending: ": applied when you boot").
 static inline const char* memory_text(uint32_t memory, bool pending) {
     if (memory == memory_reading) return "Checking...";
     if (memory == memory_unavailable) return "Not available";
@@ -167,26 +202,19 @@ static inline const char* memory_text(uint32_t memory, bool pending) {
         return pending ? "4 MiB (experimental): applied when you boot" : "4 MiB (experimental)";
     return pending ? "2 MiB: applied when you boot" : "2 MiB";
 }
-static inline const char* power_on_text(uint32_t p) { return power_on_options[p == power_always ? 1 : 0]; }
-// MTP alone: the row says what it costs (the host tool and the web app need the serial interface).
-static inline const char* usb_text(uint32_t u) {
-    return u == usb_mtp_only ? "MTP (no web app)" : usb_options[u == usb_serial ? 2 : 0];
-}
-static inline const char* confirm_text(uint32_t c) { return confirm_options[c ? 1 : 0]; }
-static inline const char* saver_text(uint32_t s) { return saver_options[s < saver_modes ? s : saver_1]; }
-// The page's notes, and the lines about a save (#191: quiet_ms after the last pick, as xyf_mods_io.hpp quiet_ms).
+// The pages' notes, and the lines about a save (#191: quiet_ms after the last change, as xyf_mods_io.hpp quiet_ms).
 static const uint32_t quiet_ms = 1000;
 static const char note_newer[] = "settings.txt is from a newer XY Forever: kept unchanged.";
 static const char note_loading[] = "Settings are still being read.";
 static const char note_saved[] = "Settings saved.";
-static const char note_failed[] = "Settings not saved: pick the value again, or leave Settings, to try again.";
+static const char note_failed[] = "Settings not saved: change the value again, or leave Settings, to try again.";
 static const char note_link[] = "Settings not saved: storage link lost.";
 
 // The question (#65, usb_service_trust.ipp): "Allow this computer to control your OP-XY?", PLAY = yes, STOP = no,
 // with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the host
 // can never answer for the user.
 static const uint32_t key_play = 51, key_stop = 52;     // xyf_menu.hpp Key (KPlay, KStop)
-static const char note_on_device[] = "Ask before USB control changes only with the OP-XY's own keys.";
+static const char note_on_device[] = "Ask before control changes only with the OP-XY's own keys.";
 enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4 };
 struct Gate {
     uint32_t state;

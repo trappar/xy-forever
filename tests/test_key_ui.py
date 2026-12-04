@@ -164,7 +164,7 @@ class KeyUiTest(unittest.TestCase):
 
     def test_simulator_mirrors_every_menu_action(self):
         """The simulator does not compile key_ui.cpp: sim/devices.cpp handles each menu action key_ui does (but
-        MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both run the Mod memory row's PLAY through mods_io::memory_flip, have the
+        MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both run Mod memory's value through mods_io::memory_flip, have the
         Settings page read the mod packages (prepare, pump while it is shown), and no longer turn knob rows by a
         stored direction (the demo setting left)."""
         actions = {}
@@ -173,7 +173,7 @@ class KeyUiTest(unittest.TestCase):
             if path == 'sim/devices.cpp':  # its part: the keys (dispatch)
                 text += (ROOT / 'sim/menu_keys.ipp').read_text()
             actions[path] = set(re.findall(r'Action::(\w+)', text))
-            self.assertIn('change_setting', actions[path], path)
+            self.assertIn('set_setting', actions[path], path)
             self.assertIn('mods_io::memory_flip()', text, path)
             self.assertIn('mods_io::prepare()', text, path)
             self.assertNotIn('settings::direct(', text, path)

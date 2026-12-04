@@ -6,7 +6,7 @@ void sim_settings_pass(bool& settings_logged) {
     const bool settings_moved = usb_service::settings_view(sim_app, settings_line);   // as key_ui.cpp
     if (settings_line) xyf_sim::log("menu: line: %s", settings_line);
     const bool settings_first = !settings_logged && usb_service::settings_load();   // the record read: once
-    if (settings_first || (settings_moved && settings_logged && sim_app.screen == xyf::menu::Screen::settings)) {
+    if (settings_first || (settings_moved && settings_logged && xyf::menu::in_settings(sim_app.screen))) {
         const xyf::settings::Record& s = usb_service::settings();
         xyf_sim::log("settings: confirm=%u power_on=%u usb=%u saver=%u newer=%u; note=%s", s.confirm, s.power_on, s.usb,
                      s.saver, s.newer, sim_app.settings_note ? sim_app.settings_note : "");
