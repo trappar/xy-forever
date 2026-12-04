@@ -516,6 +516,13 @@ extern "C" void xy_forever_key_ui() {
             } else if (saved == mods_io::converge_note) { // #178: as key_ui.cpp (the stock entry added)
                 xyf_sim::log("menu: line: %s", mods_io::converge_reason());
                 mods_io::converge_done();
+#if defined(XYF_SETTINGS)
+                if (mods_io::setup_question()) { // #289: as key_ui.cpp
+                    sim_app.settings_note = usb_service::setup_ask(sim_app);
+                    xyf_sim::log("setup: asks: screen %u note=%s", unsigned(sim_app.screen),
+                                 sim_app.settings_note ? sim_app.settings_note : "");
+                }
+#endif
             } else if (saved == mods_io::converge_failed) {
                 xyf_sim::log("menu: save failed: %s", mods_io::converge_reason());
                 mods_io::converge_done();

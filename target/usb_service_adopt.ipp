@@ -138,6 +138,28 @@ bool hex_digest(const char* t, uint8_t* out) {
     return true;
 }
 #endif
+// The stock image the adoption takes (usb_service.hpp stock_os_bytes, stock_os_sha256): in the simulator,
+// XYF_SIM_STOCK_OS="<sha256 hex> <bytes>" replaces it, so a test's synthetic stock, which its synthetic mod packages
+// need, can be set up from the stock updater's place (#289).
+const uint8_t* stock_sha() {
+#if defined(XYF_SIM)
+    static uint8_t sim[32];
+    const char* e = getenv("XYF_SIM_STOCK_OS");
+    if (e && hex_digest(e, sim) && e[64] == ' ') return sim;
+#endif
+    return usb_service::stock_os_sha256;
+}
+U32 stock_bytes() {
+#if defined(XYF_SIM)
+    const char* e = getenv("XYF_SIM_STOCK_OS");
+    if (e && e[64] == ' ') {
+        U32 n = 0;
+        for (const char* p = e + 65; *p >= '0' && *p <= '9'; ++p) n = n * 10 + U32(*p - '0');
+        return n;
+    }
+#endif
+    return usb_service::stock_os_bytes;
+}
 const uint8_t* official_digest(bool catalog) {
 #if defined(XYF_SIM)
     static uint8_t sim[64];
@@ -303,14 +325,14 @@ U32 adopt_texts(AdoptSlot& a, U32 which) {
     char h[65];
     h[64] = 0;
     for (U32 i = 0; i != 32; ++i) {
-        h[2 * i] = hex[usb_service::stock_os_sha256[i] >> 4];
-        h[2 * i + 1] = hex[usb_service::stock_os_sha256[i] & 15u];
+        h[2 * i] = hex[stock_sha()[i] >> 4];
+        h[2 * i + 1] = hex[stock_sha()[i] & 15u];
     }
     if (which == 1) {
         char c[9], b[12];
         for (U32 i = 0; i != 8; ++i) c[i] = hex[(a.crc >> (28 - 4 * i)) & 15u];
         c[8] = 0;
-        decimal_text(b, usb_service::stock_os_bytes);
+        decimal_text(b, stock_bytes());
         xg::put(o, "{\"schema\":\"xy-forever.package\",\"schema_version\":1,"
                    "\"type\":\"firmware\",\"name\":\"OP-XY\",\"version\":\"1.2.1\",\"kind\":\"official\",\"bytes\":");
         xg::put(o, b);
@@ -340,8 +362,7 @@ U32 adopt_texts(AdoptSlot& a, U32 which) {
 }
 bool adopt_stock(AdoptSlot& a) {                                         // a.sha over a.bytes: the stock image?
     xyf_core::hash::Digest d;
-    return a.bytes == usb_service::stock_os_bytes && a.sha.finish(d) &&
-           sha_equal(d.bytes, usb_service::stock_os_sha256);
+    return a.bytes == stock_bytes() && a.sha.finish(d) && sha_equal(d.bytes, stock_sha());
 }
 // #183 helpers. Bytewise order of two NUL-ended paths (as LC_ALL=C sort).
 int path_order(const char* a, const char* b) {
@@ -527,8 +548,7 @@ void adopt_step(AdoptSlot& a) {
             if (a.step == ad_hash) a.crc = xyf::crc::update(a.crc, a.piece, n);
         }
         a.bytes += n;
-        if (a.bytes > usb_service::stock_os_bytes)
-            return adopt_fail(a, a.step == ad_back ? xc::e_verify : xc::e_sha256, P::s_sha);
+        if (a.bytes > stock_bytes()) return adopt_fail(a, a.step == ad_back ? xc::e_verify : xc::e_sha256, P::s_sha);
         if (n) return;
         const int fd = a.in;
         a.in = -1;
@@ -972,7 +992,7 @@ void adopt_view(JobView& v) {
     v.phase = adopt_phase(a);
     const bool content = a.step >= cs_entry && a.step <= cs_compare; // the content's bytes, as listed
     v.done = a.step == ad_hash || a.step == ad_copy || a.step == ad_back || content ? a.bytes : 0u;
-    v.total = content ? a.total : v.phase == 1 || v.phase == 5 || v.phase == 6 ? usb_service::stock_os_bytes : 0u;
+    v.total = content ? a.total : v.phase == 1 || v.phase == 5 || v.phase == 6 ? stock_bytes() : 0u;
     v.error = a.step == ad_ended ? a.error : 0u;
     v.status = a.code;
     v.debris = a.step == ad_ended ? a.debris : 0u;

@@ -455,6 +455,11 @@ extern "C" void xy_forever_key_ui() {
                         status = xy_forever::mods_io::converge_reason();
                         xy_forever::mods_io::converge_done();
                         dirty = 1;
+#if defined(XYF_SETTINGS)
+                        // #289: the first start's setup ends by asking what power-on does
+                        if (xy_forever::mods_io::setup_question())
+                            app.settings_note = xy_forever::usb_service::setup_ask(app);
+#endif
                     }
                 }
 #endif

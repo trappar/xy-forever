@@ -13,20 +13,14 @@ import unittest
 import pytest
 import test_sim_content_switch as CS
 from test_modpatch import CATALOG
-from test_sim_adopt import AdoptBase
+from test_sim_adopt import EMPTY, ENV, KEPT, OFFICIAL, SETUP, AdoptBase, official_env, official_list, seeder
 from test_sim_config import mark_text
-from test_sim_content_set import ENV, official_env, open_xy
+from test_sim_content_set import open_xy
 from test_sim_mod_job import UNAVAILABLE
 
 from xy_forever import modsend as MS
 from xy_forever import sim
 
-OFFICIAL = {
-    'op1_factory.json': CATALOG,
-    'display/synth.svg': b'<svg id="synth"/>',
-    'presets/synth/init.json': b'{"synth": 1}',
-    'samples/kick/one.wav': bytes(range(200)),
-}
 OPEN_XY = {  # Open-XY's files beside the official ones
     'display/fm2op.svg': b'<svg/>',
     'presets/fm2op/init.json': b'{}',
@@ -34,8 +28,6 @@ OPEN_XY = {  # Open-XY's files beside the official ones
     'aux_presets/cv/one.json': b'{}',
     'aux_presets/conductor/two.json': b'{}',
 }
-KEPT = {'user/mine.json': b'{"mine": 1}', 'dlc/pack/sound.wav': b'pack'}  # the owner's, a sound pack
-EMPTY = 'projects/empty'  # a folder that was empty: never removed
 # Shaped as OS 1.2.1's catalog: only lists, each `]` on a line of its own, indented with spaces or a tab.
 STOCK = (
     b'{\n    "filter_types": [\n        {\n            "type": "lp",\n            "id": 9\n        }\n    ],\n'
@@ -67,16 +59,6 @@ SOURCE_EXTRAS = {  # its seven files: an aux preset and its machines' screens
 }
 
 
-def seeder(extras, catalog=CATALOG):
-    def seed(root):
-        for path, data in {**OFFICIAL, **KEPT, **extras, 'op1_factory.json': catalog}.items():
-            (root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
-            (root / 'content' / path).write_bytes(data)
-        (root / 'content' / EMPTY).mkdir(parents=True, exist_ok=True)
-
-    return seed
-
-
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class FirstStartCleanup(AdoptBase):
     def setUp(self):
@@ -101,7 +83,7 @@ class FirstStartCleanup(AdoptBase):
         self.assertEqual(
             self.lines('menu: line: '), ["Removed 5 files from Open-XY, put back OS 1.2.1's op1_factory.json."]
         )
-        self.adopted()
+        self.adopted(official_list())  # #289: the set written after the cleanup
         self.assertEqual(CS.content(self.root), self.official())
         self.assertEqual(self.note(), b'files=5\ncatalog=1\n')
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('put-*')), [])
@@ -118,6 +100,7 @@ class FirstStartCleanup(AdoptBase):
     def old_install(self, root, extras=OPEN_XY, catalog=None):
         sim.seed(root, self.image)
         (root / 'xy-forever/cleanup.txt').unlink()
+        (root / SETUP).unlink(missing_ok=True)  # an earlier XY Forever had no setup (#289)
         (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121'))
         seeder(extras, open_xy() if catalog is None else catalog)(root)
 
@@ -131,7 +114,9 @@ class FirstStartCleanup(AdoptBase):
         files, dirs = self.official()
         self.assertEqual(CS.content(self.root), ({**files, 'op1_factory.json': STOCK}, dirs))
         self.assertEqual(self.note(), b'files=7\ncatalog=1\n')
-        self.assertFalse((self.root / 'xy-forever/firmware/opxy-121/content.sha256').exists())
+        # #289: the entry, without a content set from the earlier first start, gets it on the way (no upload)
+        listed = official_list({**OFFICIAL, 'op1_factory.json': STOCK})
+        self.assertEqual((self.root / 'xy-forever/firmware/opxy-121/content.sha256').read_bytes(), listed)
         # A later file is left alone: the upgrade check has finished.
         extra = self.root / 'content/display/later.svg'
         extra.write_bytes(b'later')

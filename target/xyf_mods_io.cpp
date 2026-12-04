@@ -305,21 +305,30 @@ uint32_t pump(bool shown) {
     shown = shown || sv.stage == sv_reading || sv.stage == sv_listing || // the sequence reads the list, page hidden,
             remote.stage == 1; // as does config.set (#26)
     uint32_t redraw = converge_follow();
-    // #178: once A serves the library and the record is read: check()'s own condition (no stock entry, or no record and
-    // no default: PLAY at the first start after Track 5, or after a cut adoption) converges as a plain power-on would,
-    // adopting the stock entry, and the menu stays. On an older install PLAY can run the content cleanup alone.
+    // #289: once A serves the library and the record is read: the first start's setup when it is due (no official
+    // entry, or its record says it is running), whatever opened the menu; the menu stays. Else the start's own checks
+    // (#178, #334, #289: no record and no default, the content cleanup, the base's content set) without applying
+    // settings or booting. The menu log says which.
     if (!sv.looked && sv.stage == sv_idle && !reading() && xyf_boot::catalog() && !usb_service::page_busy() &&
         usb_service::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
         sv.looked = 1;
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const char* base = config_base();
-        if (!base || (rec.state == xg::none && c->default_index >= c->count)) {
+        if (!base || setup_running()) {
+#if defined(XYF_MENU_LOG)
+            usb_service::menu_log_event("setup: due:",
+                                        base ? "it was not finished" : "no official firmware in the library");
+#endif
             converge_begin(why_adopt);
             redraw = 1;
-        } else if (tidy_due(base)) {
-            converge_begin(why_tidy); // PLAY on an old install: migrate without applying settings or booting
-            tidy();
-            redraw = 1;
+        } else {
+#if defined(XYF_MENU_LOG)
+            usb_service::menu_log_event("setup: not due:", base, "is in the library");
+#endif
+            if ((rec.state == xg::none && c->default_index >= c->count) || tidy_due(base) || cset_due(base)) {
+                converge_begin(why_tidy);
+                redraw = 1;
+            }
         }
     }
     // The saved configuration, once the menu runs and again after a failed sequence.
@@ -477,6 +486,7 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     if (sv.stage != sv_idle) return;
     sv.why = why;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.checked = sv.tidied = sv.restored = 0;
+    sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.looked = 1;
     ++sv.serial;
     sv.reason[0] = 0;
@@ -492,7 +502,8 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     r.title = why == why_safe     ? "Booting without mods" :
               why == why_restore  ? "Restoring Open-XY" :
               why == why_power_on ? "Checking the saved setup" :
-              why == why_adopt    ? "Adding OS 1.2.1" :
+              why == why_adopt    ? "Setting up XY Forever" :
+              why == why_tidy     ? "Checking OS 1.2.1 content" :
               why == why_once     ? "Booting once" :
                                     "Applying changes";
     r.job_name[0] = 0;
@@ -557,12 +568,24 @@ const char* converge_reason() { // at sv_boot only why_adopt's line (converge_no
     }
     return sv.adopted == 2 ? "OS 1.2.1 is in the library and is the default." :
            sv.adopted == 1 ? "OS 1.2.1 is the default." :
+           sv.cset == 2    ? "OS 1.2.1's content list is in the library." :
                              "";
 }
 
 void converge_done() {
+    sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // #289: the setup ended: its question next
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
     usb_service::plan_progress(0, 0, ""); // #290: no plan runs
+}
+
+bool setup_question() {
+    if (!sv.ask) return false;
+    sv.ask = 0;
+    usb_service::plan_progress(setup_steps, setup_steps, "Choosing what power-on does");
+#if defined(XYF_MENU_LOG)
+    usb_service::menu_log_event("setup: step", "5/5", "Choosing what power-on does");
+#endif
+    return true;
 }
 
 uint32_t converge_request(uint32_t mode, const char* id) {

@@ -51,6 +51,51 @@ U32 settings_since __attribute__((section(".data"))) = 0;
 U32 settings_job __attribute__((section(".data"))) = 0;
 U32 settings_left __attribute__((section(".data"))) = 0;
 xs::Record settings_written __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
+// #289: the setup's question: 1 open, 2 answered (settings.txt due even when unchanged), 3 its write runs, 4 written:
+// the setup's record "done" next, 5 that write runs.
+U32 setup_stage __attribute__((section(".data"))) = 0;
+U32 setup_job __attribute__((section(".data"))) = 0;
+uint32_t setup_store(bool done) {
+    namespace cv = xyf::converge;
+    const char* text = done ? cv::setup_done_text : cv::setup_running_text;
+    U32 n = 0;
+    while (text[n]) ++n;
+    return config_begin(text, n, "", cv::setup_path, cv::setup_old, cv::setup_part);
+}
+const char* setup_ask(xyf::menu::State& s) {
+    setup_stage = 1;
+    settings_load();
+    s.screen = xyf::menu::Screen::settings;
+    s.settings_selected = s.entry = xs::row_power_on;
+    return settings_open(s, xs::row_power_on);
+}
+// The setup's record "done" once the answer is written; then its plan ends (job.status) and the menu log says so.
+void setup_finish() {
+    if (setup_stage == 4) {
+        const U32 code = setup_store(true);
+        if (code == P::s_busy) return; // a job: the next pass
+        if (code == P::s_ok) {
+            JobView v;
+            job_view(v);
+            setup_job = v.id;
+            setup_stage = 5;
+            return;
+        }
+    } else if (setup_stage == 5) {
+        JobView v;
+        job_view(v);
+        if (v.id == setup_job && v.state == 1) return;
+        if (v.id == setup_job && v.state == 2 && v.phase == U32(xc::phase_done)) {
+            setup_stage = 0;
+            plan_progress(0, 0, "");
+            menu_log_event("setup: done");
+            return;
+        }
+    } else return;
+    setup_stage = 0; // not written: the next start asks again
+    plan_progress(0, 0, "");
+    menu_log_event("setup: its record could not be written; the next start asks again");
+}
 uint32_t settings_store() {
     char text[xs::max_text];
     const U32 n = xs::format(text, sizeof(text), settings_record);
@@ -97,8 +142,13 @@ void packs_reopen(xyf::menu::State& s, bool inbox, const char* result) {
 void settings_pick(const xyf::menu::State& s) {
     xs::Record& r = settings_record;
     if (r.newer || s.option_selected >= s.option_count) return;
-    if (s.entry == xs::row_power_on) r.power_on = s.option_selected;
-    else if (s.entry == xs::row_usb) r.usb = s.option_selected;
+    if (s.entry == xs::row_power_on) {
+        r.power_on = s.option_selected;
+        if (setup_stage == 1) { // #289: the setup's answer
+            setup_stage = 2;
+            menu_log_event("setup: power-on:", xs::power_on_text(r.power_on));
+        }
+    } else if (s.entry == xs::row_usb) r.usb = s.option_selected;
     else if (s.entry == xs::row_confirm && !key_from_host) r.confirm = s.option_selected;
     else if (s.entry == xs::row_saver) r.saver = s.option_selected;   // #315: key_ui's next pass uses it
     else return;
@@ -113,6 +163,7 @@ const char* settings_step(bool now_due) {
         if (v.id == settings_job && v.state == 1) return 0;              // still running
         const bool ok = v.id == settings_job && v.state == 2 && v.phase == U32(xc::phase_done);
         settings_job = 0;
+        if (setup_stage == 3) setup_stage = ok ? 4u : 2u; // #289: the answer written: the setup's record next
         if (!ok) {
             if (!settings_due) settings_due = 2;
             return xs::note_failed;
@@ -124,10 +175,10 @@ const char* settings_step(bool now_due) {
         return xs::note_saved;
     }
     if (!settings_due) return 0;
-    if (!settings_marks()) {
+    if (!settings_marks() && setup_stage != 2) {
         settings_due = 0;
         return 0;
-    }               // picked back to what is saved
+    }               // picked back to what is saved (the setup's answer is written all the same)
     if (!now_due && (settings_due == 2 || now() - settings_since < xs::quiet_ms)) return 0;
     const U32 code = settings_store();
     if (code == P::s_busy) return 0; // a job (or the Mods page's write): next pass
@@ -139,6 +190,7 @@ const char* settings_step(bool now_due) {
     job_view(v);
     settings_job = v.id;
     settings_due = 0;
+    if (setup_stage == 2) setup_stage = 3;
     return 0;
 }
 bool settings_view(xyf::menu::State& s, const char*& line) {
@@ -166,6 +218,7 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
                          (s.screen == Screen::info && s.info_return == Screen::settings);
     const bool now_due = settings_left == 1;
     settings_left = on_page ? 0u : settings_left ? 2u : 1u;
+    if (!settings_job) setup_finish(); // #289
     if (const char* note = settings_step(now_due)) {
         line = note;
         changed = true;

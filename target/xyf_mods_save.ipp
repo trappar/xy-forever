@@ -22,7 +22,8 @@ enum SaveStage : uint32_t {
     sv_tidying,
     sv_pack_scan,    // #290: the packs on the device read, the pack steps planned
     sv_pack_step,    // the next pack step started
-    sv_pack_running  // it runs
+    sv_pack_running, // it runs
+    sv_setup_marking // #289: the setup's record ("running") is written
 };
 // The sequence: why (converge_begin's: which inputs it set, for its texts only), the inputs (count, expanded, safe,
 // unverified, base, built), the plan (ops, target), the slot and stamp the record names (a build's new ones), the
@@ -33,6 +34,9 @@ struct Save {
     // #290: the boot plan: the stage check() chose for the mods (after the pack steps), the next pack step, the
     // plan's steps (the pack steps, then build, switch, record) and the one running (job.status, the progress screen)
     uint32_t next, pack_at, plan_steps, step_now;
+    // #289: cset: the base's content set from check() (0 not looked at, 1 its job runs, 2 written, 3 skipped); setup:
+    // the setup's record written this sequence; setup_at: the setup's step shown (job.status); ask: its question due
+    uint32_t cset, setup, setup_at, ask;
     char target[32], base[32], built[100], slot[8], stamp[65], reason[80];
 };
 xg::Record rec XYF_DATA = {};
@@ -129,7 +133,7 @@ const char* prefix() { return "Failed: "; }
 // #290: the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
 // screen's title (titled: the mods' steps keep their screens' own titles).
 void plan_step(const char* label, bool titled = false) {
-    if (!sv.plan_steps) return; // a sequence without a plan (adoption, a boot once)
+    if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
     ++sv.step_now;
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
     if (titled) run.title = label;
@@ -141,6 +145,24 @@ void plan_step(const char* label, bool titled = false) {
     xg::put_number(o, sv.plan_steps);
     *o.at = 0;
     usb_service::menu_log_event("plan: step", n, label);
+#endif
+}
+// #289: the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
+// the menu log and the progress screen's title say which. The last, the question, is setup_question's.
+static const uint32_t setup_steps = 5;
+void setup_step(uint32_t i, const char* label) {
+    if (sv.why != why_adopt || sv.setup_at >= i) return;
+    sv.setup_at = i;
+    usb_service::plan_progress(i, setup_steps, label);
+    run.title = label;
+#if defined(XYF_MENU_LOG)
+    char n[24];
+    xg::Out o = {n, n + sizeof(n) - 1, true};
+    xg::put_number(o, i);
+    xg::put(o, "/");
+    xg::put_number(o, setup_steps);
+    *o.at = 0;
+    usb_service::menu_log_event("setup: step", n, label);
 #endif
 }
 const char* again() {
@@ -205,6 +227,41 @@ uint32_t start_build(uint8_t which) {
 }
 uint32_t adopt(const char* base);
 uint32_t tidy();
+uint32_t content_set();
+// #289: the setup's record, "state=running", its first write (a cut after it resumes the setup at the next start).
+uint32_t setup_mark() {
+    const uint32_t code = usb_service::setup_store(false);
+    if (code == xyf::usbp::s_busy) return moved(false);
+    if (code != s_ok) return fail(prefix(), "the setup could not start.");
+    usb_service::JobView v;
+    usb_service::job_view(v);
+    sv.job = v.id;
+    sv.stage = sv_setup_marking;
+    return 1;
+}
+// #289: base (an official OS 1.2.1 entry whose content is installed, the content state official) has no content.sha256,
+// and the live content looks official (usb_service content_set_check: its catalog, without reading the rest): the
+// content set's job (adopt_content) writes it and firmware.version from the live content. Once per sequence.
+bool cset_due(const char* base) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    const uint32_t i = index_of(base);
+    if (sv.cset || !installed(i) || c->items[i].kind != xyf::store::kind_official || usb_service::content_unfinished())
+        return false;
+    const char* v = c->items[i].version;
+    if (!(v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' && (!v[5] || v[5] == '+')))
+        return false;
+    const char* parts[3] = {firmware, base, "/content.sha256"};
+    const char* why = 0;
+    return path_of(parts, 3) && !present(io.path) && io.why == s_ok &&
+           usb_service::content_set_check(base, why) == s_ok && !why;
+}
+// #289: the setup's record says it is running (setup_path, else its .old: a cut mid-replace).
+bool setup_running() {
+    uint32_t bytes = 0;
+    if (!read_text(xc::setup_path, bytes) && (io.why != xyf::usbp::s_not_found || !read_text(xc::setup_old, bytes)))
+        return false;
+    return xc::setup_running(io.buffer, bytes);
+}
 bool tidy_due(const char* base) {
     if (sv.checked || !installed(index_of(base)) || usb_service::content_unfinished()) return false;
     uint8_t record[fc::record_bytes];
@@ -226,10 +283,23 @@ uint32_t check() {
     const bool have = rec.state == xg::present;
     if (sv.why == why_safe && !(have && rec.count && rec.slot[0])) return fail("No Open-XY setup with mods is saved.");
     if (sv.why == why_restore && !(have && rec.count)) return fail("No Open-XY setup to restore.");
+    if (sv.why == why_adopt && !sv.setup) return setup_mark(); // #289: the setup's first write
+    setup_step(1, "Checking the OS");
     const char* base = config_base();
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (!base || (!have && !(c && c->default_index < c->count))) return adopt(base); // #178: nothing to boot yet
+    setup_step(2, "Adding OS 1.2.1 to the library");
     if (tidy_due(base)) return tidy();
+    if (cset_due(base)) { // #289: the base's content set, before anything reads it
+        copy(sv.base, base, sizeof(sv.base));
+        sv.cset = 1;
+        return content_set();
+    }
+    if (sv.why == why_tidy && !sv.adopted) { // the start's own checks only: nothing applied, no boot, no save line
+        usb_service::save_log_drop();
+        sv.stage = sv_boot;
+        return 1;
+    } // (made the default: the record and the fingerprint follow, as #178's first start wrote them)
     saved_inputs(base);
     copy(sv.base, base, sizeof(sv.base));
     // The actual state: the slot's stamp read now (the record's slot), the default, the installed content.
@@ -249,6 +319,7 @@ uint32_t check() {
                           installed(c ? c->default_index : ~0u)};
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
+    if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input
     copy(sv.target, plan.target ? plan.target : "", sizeof(sv.target));
     copy(sv.stamp, have ? rec.stamp : "",
          sizeof(sv.stamp)); // the record's slot and stamp, unless a build replaces them
@@ -256,6 +327,7 @@ uint32_t check() {
     // the pack steps first, in every case.
     sv.next = !sv.ops ? sv_mark : !(sv.ops & xc::op_build) ? sv_switch : sv_listing;
     sv.stage = sv_pack_scan;
+    setup_step(3, "Reading add-ons");
     return 1;
 }
 #if defined(XYF_TFW_CHECK)
@@ -322,6 +394,7 @@ uint32_t pack_step() {
         if (marks) pack_clear_marks(); // every marked pack is gone now
         if (pk_plan.count) run.title = pk_title;
         sv.stage = sv.next;
+        setup_step(4, "Saving the base");
         return 1;
     }
     if (run.cancel) return fail("Cancelled. What is done stays done.");
@@ -399,7 +472,7 @@ uint32_t adopt(const char* base) {
     sv.job = v.id;
     sv.adopted = base ? 1 : 2;
     sv.stage = sv_adopting;
-    run.title = "Adding OS 1.2.1";
+    if (sv.why != why_adopt) run.title = "Adding OS 1.2.1";
     run.job_done = run.job_total = 0;
     return 1;
 }
@@ -411,6 +484,7 @@ uint32_t adopting() {
         run.job_phase = v.phase;
         run.job_done = v.done;
         run.job_total = v.total;
+        if (v.phase >= 5) setup_step(2, "Adding OS 1.2.1 to the library"); // checked: copying
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) { // the catalog fetched again: the light check
@@ -452,7 +526,7 @@ uint32_t tidying() {
         if (usb_service::page_busy()) return moved(false);
         usb_service::adopt_tidied(sv.tidied, sv.restored);
         sv.checked = 1;
-        sv.stage = sv.why == why_tidy ? sv_boot : sv_check;
+        sv.stage = sv_check;
         return 1;
     }
     if (v.error == 8 && v.status == xyf::usbp::s_refused) return fail(prefix(), "content is not a folder.");
@@ -498,6 +572,14 @@ uint32_t content_setting() {
     if (v.id == sv.job && v.state == 2 && v.phase == 8) { // the window closed: the build (a boot once: the switch)
         if (usb_service::page_busy()) return moved(false);
         reading_screen(false);
+        if (sv.cset == 1) { // #289: check()'s: back to the check
+            sv.cset = 2;
+#if defined(XYF_MENU_LOG)
+            usb_service::menu_log_event("content set: written for", sv.base);
+#endif
+            sv.stage = sv_check;
+            return 1;
+        }
         if (sv.why == why_once) {
             sv.stage = sv_switch;
             return 1;
@@ -505,6 +587,16 @@ uint32_t content_setting() {
         return start_build(m::flag_saved);
     }
     reading_screen(false);
+    if (sv.cset == 1) { // #289: check()'s: skipped, whatever stopped it (a build asks again, and says why)
+        sv.cset = 3;
+        char d[12];
+        m::decimal(d, v.error);
+#if defined(XYF_MENU_LOG)
+        usb_service::menu_log_event("content set: skipped, error", d, sv.base);
+#endif
+        sv.stage = sv_check;
+        return 1;
+    }
     if (sv.why == why_once && v.error == 15) { // mods' content installed: the switch uses the saved official list
         sv.stage = sv_switch;
         return 1;
@@ -576,8 +668,9 @@ uint32_t compose() {
     const uint32_t code = read_record(false, bytes);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) return fail(io.config_error ? io.config_error : "Failed: the settings could not be read.");
-    const char* saved = rec.state == xg::present ? xg::value(text, bytes, "mods", n) : 0;
-    if (saved) text[saved - text + n] = 0;
+    // #289: no record yet (the setup saves its base): no mods
+    const char* saved = rec.state == xg::present ? xg::value(text, bytes, "mods", n) : "";
+    if (saved && rec.state == xg::present) text[saved - text + n] = 0;
     if (!saved || !(sv.length = encode_config(r, saved, false))) return fail(prefix(), "the settings do not fit.");
     return 1;
 }
@@ -769,6 +862,15 @@ uint32_t converge_follow() {
     case sv_adopting: return adopting();
     case sv_content_set: return content_setting();
     case sv_tidying: return tidying();
+    case sv_setup_marking: { // #289
+        usb_service::JobView v;
+        usb_service::job_view(v);
+        if (v.state == 1 && v.id == sv.job) return moved(false);
+        if (v.id != sv.job || v.state != 2 || v.phase != 8) return fail(prefix(), "the setup could not start.");
+        sv.setup = 1;
+        sv.stage = sv_check;
+        return 1;
+    }
     case sv_pack_scan: return pack_scan_step();
     case sv_pack_step: return pack_step();
     case sv_pack_running: return pack_running();

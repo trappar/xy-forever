@@ -52,10 +52,18 @@ uint32_t longest_ms();
 // fingerprint (xyf_converge.hpp mark_path) when the stored one differs.
 // progress_key: a key there (STOP cancels a build). converge_state: converge_running, then converge_boot (boot the
 // default: the desired state) or converge_failed (converge_reason; the default unchanged); converge_done: taken.
-// why_adopt (#178): the menu, its record read, found check()'s case: no stock entry, or no record and no default (PLAY
-// at the first start after Track 5): the stock entry adopted (xyf_mods_save.ipp adopt), made the default, the
-// fingerprint stored; it ends in converge_note (no boot: the menu stays, converge_reason its line: what was added or
-// made the default). Every other why adopts too when the check finds nothing to boot.
+// why_adopt (#178, #289): the first start's setup (onboarding), from the menu once its record is read: no official
+// entry in the library (a fresh install, PLAY held or not: A's doubt_onboard opens the menu), or the setup's record
+// (xyf_converge.hpp setup_path) says it is running (a power cut stopped it). Its steps (job.status' plan, the menu
+// log): the setup's record "running", the stock OS checked and copied in (xyf_mods_save.ipp adopt), its content set
+// written (content.sha256, firmware.version), the content packs read, the base saved in the record (the default, the
+// fingerprint); it ends in converge_note (no boot: the menu stays) and setup_question: true once, the plan at its
+// last step, then key_ui opens the Menu at power-on question (usb_service setup_ask), whose answer ends the setup.
+// Each step skips what is done, so a cut setup resumes. Every other why adopts too when the check finds nothing to
+// boot. why_tidy (#334, #289): from the menu at an older install's start: the content cleanup, the base's content set
+// (an entry the earlier web install left without one), or an entry with no record and no default made the default;
+// then converge_note, nothing else applied, no boot. Every why but a boot once writes the base's missing content set
+// first (check(): a refusal skips it; the build asks again).
 // why_once (#204, converge_once): library entry id booted once with its own content, the saved inputs, the default and
 // the fingerprint unchanged: its content switch (a job; its journal ends when it succeeds), then converge_boot with
 // converge_entry() its catalog index (~0u for every other why: the default). The next plain power-on finds the default's
@@ -70,6 +78,7 @@ xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();
 const char* converge_reason();
 void converge_done();
+bool setup_question();
 uint32_t converge_once(const char* id);
 uint32_t converge_entry();
 // #204, usb_service's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
