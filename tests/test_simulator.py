@@ -8,7 +8,6 @@ import gc
 import hashlib
 import io
 import json
-import shutil
 import socket
 import struct
 import tempfile
@@ -86,7 +85,7 @@ class SimulatorTest(unittest.TestCase):
     def setUp(self):
         type(self).runs += 1
         self.dir = Path(self.tmp.name) / ('run-%d' % self.runs)
-        shutil.copytree(self.seeded, self.dir / 'yaffs2')
+        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
         self.sim = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         ).start()

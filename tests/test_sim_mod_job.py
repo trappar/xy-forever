@@ -87,7 +87,7 @@ class Base:
         type(self).runs += 1
         self.dir = self.work / ('run-%d' % self.runs)
         self.root = self.dir / 'yaffs2'
-        shutil.copytree(self.seeded, self.root)
+        sim.copy_seed(self.seeded, self.root)
         if getattr(self, 'settings_text', None):  # settings.txt for this test
             (self.root / 'xy-forever/settings.txt').write_bytes(self.settings_text)
         if getattr(self, 'prepare', None):  # the device as this test finds it at power-on

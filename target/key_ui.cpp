@@ -383,8 +383,11 @@ extern "C" void xy_forever_key_ui() {
                 }
 #endif
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
-                if (xyf::key_repeat::due(held, ms_since(r.start_cycles)) && xyf::menu::repeat_keys(app))
-                    dispatch(held.key, 1); // a held - / + repeats
+                if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
+#if defined(XYF_SETTING_OPTIONS)
+                if (xyf::menu::hold_step(app, ms_since(r.start_cycles)) != xyf::menu::Action::none)
+                    dirty = 1; // #187: m4 held on Content
+#endif
 #if defined(XYF_ONE_SESSION)
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
                 if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
@@ -689,6 +692,8 @@ void refresh_catalog() {
     const uint32_t kept_entry = app.entry, kept_section = app.settings_section, kept_pack = app.pack_selected;
     const char* const kept_note = app.settings_note;
     const char* const kept_result = app.pack_result; // #292: the Content page read again, its row kept
+    const bool kept_hold = app.pack_hold, kept_timed = app.hold_timed; // #187: and a held m4 (the save's rescan)
+    const uint32_t kept_since = app.hold_since, kept_fill = app.hold_fill;
     const bool kept_setup = app.setup;
     uint8_t kept_rows[xyf::settings::sections + xyf::settings::rows];
     for (uint32_t i = 0; i != xyf::settings::sections; ++i) kept_rows[i] = app.settings_rows[i];
@@ -705,8 +710,13 @@ void refresh_catalog() {
         app.settings_section = kept_section;
         app.setting_back = kept_back;
         app.setup = kept_setup;
-        if (kept_screen == xyf::menu::Screen::content || kept_screen == xyf::menu::Screen::pack)
+        if (kept_screen == xyf::menu::Screen::content || kept_screen == xyf::menu::Screen::pack) {
             xy_forever::usb_service::packs_reopen(app, kept_pack, kept_result);
+            app.pack_hold = kept_hold;
+            app.hold_timed = kept_timed;
+            app.hold_since = kept_since;
+            app.hold_fill = kept_fill;
+        }
     }
     // The settings' values (the next pass sets them again) and each section's row, whichever page is shown.
     for (uint32_t i = 0; i != xyf::settings::sections; ++i) app.settings_rows[i] = kept_rows[i];

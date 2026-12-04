@@ -7,18 +7,6 @@ using namespace gfx;
 const int margin = 16, row_height = 22;
 
 void hint_line(uint16_t* fb, const char* hint, const Chrome* chrome) { footer_line(fb, height - 14, hint, chrome); }
-
-void button(uint16_t* fb, int x, int y, const char* label, bool on) {
-    const int w = text_width(label, 2) + 20;
-    if (on) fill(fb, x, y, w, 24, white);
-    else {
-        fill(fb, x, y, w, 1, grey);
-        fill(fb, x, y + 23, w, 1, grey);
-        fill(fb, x, y, 1, 24, grey);
-        fill(fb, x + w - 1, y, 1, 24, grey);
-    }
-    text(fb, x + 10, y + 4, label, on ? black : white, 2);
-}
 }
 
 void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp) {
@@ -37,32 +25,10 @@ void footer_line(uint16_t* fb, int y, const char* hint, const Chrome* chrome) {
     else if (hint && *hint) text(fb, margin, y, hint, grey, 1);
 }
 
-namespace {
-const int title_gap = 12;                             // after the title, and before the USB mark's place
-int subtitle_x(const char* title) { return margin + text_width(title, 2) + title_gap; }
-int subtitle_end() { return width - margin - marks_w - title_gap; }  // the marks' place stays free when they are off
-}
-
-uint32_t subtitle_room(const char* title) {
-    const int room = subtitle_end() - subtitle_x(title) + 1;           // n characters are 6 n - 1 px wide
-    return room < 5 ? 0 : scale(uint32_t(room + 1), 1, 6);           // no divide helper in the cold build
-}
-
-void compact_header(uint16_t* fb, const char* title, const char* subtitle, const Chrome* chrome) {
+void compact_header(uint16_t* fb, const char* title, const Chrome* chrome) {
     clear(fb, black);
     usb_mark(fb, width - margin, compact_mark_y, chrome && chrome->usb, chrome && chrome->mtp);
     text(fb, margin, 4, title, white, 2);
-    if (subtitle && *subtitle) {                      // as many characters as fit before the mark's place
-        char cut[64];
-        const uint32_t room = subtitle_room(title);
-        uint32_t n = 0;
-        while (subtitle[n] && n + 1 < sizeof(cut) && n < room) {
-            cut[n] = subtitle[n];
-            ++n;
-        }
-        cut[n] = 0;
-        text(fb, subtitle_x(title), 9, cut, grey, 1);
-    }
     fill(fb, margin, compact_bar, width - 2 * margin, 1, dark);
 }
 
@@ -115,7 +81,7 @@ uint32_t list_first(uint32_t count, uint32_t selected) {
 }
 
 void draw_list(uint16_t* fb, const List& list) {
-    compact_header(fb, list.heading, list.subtitle ? list.subtitle : "", list.chrome);
+    compact_header(fb, list.heading, list.chrome);
     const int top = compact_top + 4;
     const uint32_t first = list_first(list.count, list.selected);
     for (uint32_t i = 0; i < list_visible && first + i < list.count; ++i) {
@@ -150,19 +116,8 @@ void draw_list(uint16_t* fb, const List& list) {
     hint_line(fb, list.hint, list.chrome);
 }
 
-void draw_confirm(uint16_t* fb, const Confirm& c) {
-    compact_header(fb, c.heading, "", c.chrome);
-    int y = compact_top + 6;
-    for (uint32_t i = 0; i < c.count && i < 4; ++i, y += 12) text(fb, margin, y, c.lines[i], grey, 1);
-    const int by = height - 44;
-    button(fb, margin, by, c.cancel, !c.accept_selected);
-    const int aw = text_width(c.accept, 2) + 20;
-    button(fb, width - margin - aw, by, c.accept, c.accept_selected);
-    hint_line(fb, "- / +  choose      PLAY  confirm", c.chrome);
-}
-
 void draw_progress(uint16_t* fb, const Progress& p) {
-    compact_header(fb, p.heading, "", p.chrome);
+    compact_header(fb, p.heading, p.chrome);
     const int bar_y = compact_top + 10, bar_w = width - 2 * margin, bar_h = 16;
     if (p.step && *p.step) text(fb, margin, bar_y + bar_h + 8, p.step, white, 2);
     fill(fb, margin, bar_y, bar_w, bar_h, dark);

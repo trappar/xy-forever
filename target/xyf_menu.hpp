@@ -138,21 +138,24 @@ struct State {
     uint8_t settings_rows[settings::sections], setting_value[settings::rows];
     Screen setting_back;
     bool setup;
-    // #292: the Content page (Screen::content) and a pack's own page (Screen::pack), as the Mods page works. The caller
-    // (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows), pack_flags (Pack below), pack_count
-    // (rows), pack_ready (read), pack_note (the line while reading, or why not), disk_text (the budget in the title bar:
-    // the disk free after the next boot) and pack_facts (the selected pack's size, runs on, version, by). The keys set
-    // pack_selected, pack_reload (the page opened: read it again), pack_op (what to save: PackOp; the caller does it and
-    // clears it, its line in pack_result) and the delete dialog (pack_confirm, confirm_accept).
+    // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts), as
+    // the Mods page works. The caller (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows),
+    // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
+    // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
+    // (the selected pack's size, runs on, version, by) and pack_frees (the space its delete frees; 0: unknown). The keys
+    // set pack_selected, pack_fact (the pack's page's row), pack_reload (the page opened: read it again), pack_op (what
+    // to save: PackOp; the caller does it and clears it, its line in pack_result) and the hold band (pack_hold: m4 held
+    // on the list, hold_step fills it).
     const char* const* pack_names;
     const uint8_t* pack_flags;
     const char* const* pack_facts;
     const char* pack_note;
     const char* pack_result;
     const char* disk_text;
-    uint32_t pack_count, pack_selected, pack_op;
-    bool pack_ready, pack_reload, pack_confirm;
-    bool confirm_accept; // which button the pack dialog highlights
+    const char* pack_frees;
+    uint32_t pack_count, pack_selected, pack_fact, pack_op;
+    uint32_t hold_since, hold_fill;
+    bool pack_ready, pack_reload, disk_short, pack_hold, hold_timed;
 #endif
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
     uint32_t storage;
@@ -168,27 +171,27 @@ struct State {
     bool mods_known;
 #endif
 };
-// Holding + or - moves through lists. Confirm dialogs take one press per choice.
+// Holding + or - moves through lists.
 #if defined(XYF_SETTING_OPTIONS)
 // A row's flags (pack_flags): on (saved on for the current base), ours (#290: a pack XY Forever imported, or a .tfw in
 // the inbox: it can be turned on or off and deleted; else teenage engineering's own, always on), unavailable (not
 // made for the current base: it cannot be turned on), changes (the next boot changes it: the row is marked).
 enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes = 8 };
-// pack_op: PLAY on a row (its on/off), SHIFT+PLAY (every pack on, or off when all are on), the dialog's Delete.
+// pack_op: knob 2 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), a hold's delete.
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete };
 static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; xyf_pack_plan.hpp's
+// #187: holding m4 deletes (the guide's hold band): hold_ms in all, its fill in hold_steps.
+static const uint32_t hold_ms = 1200, hold_steps = 12;
 inline bool pack_deletable(const State& s) {
     return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
 }
+// A pass while m4 is held on the Content list (pack_hold): the band's fill (hold_fill of hold_steps, from the pass
+// after the press), at hold_ms the selected pack's delete (pack_op_delete, the band gone). redraw when either changed.
+// A rescan keeps the hold (its caller); the delete then waits for the list to be read again.
+// hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
+Action hold_step(State& state, uint32_t now_ms);
+uint32_t hold_due(const State& state);
 #endif
-inline bool repeat_keys(const State& s) {
-#if defined(XYF_SETTING_OPTIONS)
-    return !(s.screen == Screen::content && s.pack_confirm);
-#else
-    (void)s;
-    return true;
-#endif
-}
 // 193: the row needs the library (shown dimmed, PLAY refused while storage is not ready). Settings never does
 // (its About row; a setting that needs A says so).
 bool needs_storage(const State& state, uint32_t item);

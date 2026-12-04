@@ -78,7 +78,7 @@ class Harness:
     def setUp(self):
         type(self).runs += 1
         self.dir = self.work / ('run-%d' % self.runs)
-        shutil.copytree(self.seeded, self.dir / 'yaffs2')
+        sim.copy_seed(self.seeded, self.dir / 'yaffs2')
         self.sim = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         ).start()

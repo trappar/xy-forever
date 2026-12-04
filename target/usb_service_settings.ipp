@@ -115,7 +115,6 @@ void packs_reopen(xyf::menu::State& s, uint32_t selected, const char* result) {
     s.pack_selected = selected;
     s.pack_result = result;
     s.pack_op = xyf::menu::pack_op_none;
-    s.pack_confirm = false;
 }
 const char* settings_set(uint32_t row, uint32_t value) {
     if (!settings_loaded) return xs::note_loading;

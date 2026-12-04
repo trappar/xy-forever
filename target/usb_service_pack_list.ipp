@@ -26,7 +26,7 @@ struct ContentPage {
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
     const char* facts[xmenu::pack_facts_count];
-    char size[16], disk[40], refusal[56];
+    char size[16], frees[16], disk[40], refusal[56];
     const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, peek_row, peek_ms, busy_passes, cache_next;
     bool scanned, free_known, peeking, failed, stale;
@@ -49,7 +49,7 @@ static void content_scan(xmenu::State& s) {
     c.scanned = true;
     c.failed = code != 0;
     s.pack_ready = true;
-    s.pack_note = code ? "Cannot read content packs.   STOP back" : 0;
+    s.pack_note = code ? "Cannot read content packs." : 0;
     if (code) c.actual.count = 0;
     for (U32 i = 0; i != xpk::max_packs; ++i) c.by_pack[i] = c.rows[i].name;
     for (U32 i = 0; i != c.actual.count; ++i) {
@@ -180,24 +180,31 @@ static bool content_rows(xmenu::State& s) {
         c.names[count] = c.rows[i].name;
         ++count;
     }
-    if (count != s.pack_count) changed = true;
+    if (count != s.pack_count || !s.pack_ready) changed = true;
     s.pack_count = count;
+    s.pack_ready = true; // read (a library read, menu::start, clears it: home's value comes back with the rows)
     if (s.pack_selected >= count) s.pack_selected = count ? count - 1 : 0;
     s.pack_names = c.names;
     s.pack_flags = c.flags;
     s.pack_facts = c.facts;
-    if (count) { // the selected pack's facts
+    s.pack_frees = 0;
+    if (count) { // the selected pack's facts, and the space its delete frees (a .tfw's own, else its unpacked size)
         const U32 i = c.shown[s.pack_selected];
         const ContentRow& r = c.rows[i];
         const xpk::Pack& p = c.actual.packs[i];
         if (r.bytes) xpk::size_text(c.size, xpk::kib(r.bytes));
         else content_copy(c.size, r.read ? "unknown" : "reading...", sizeof(c.size));
+        const U32 frees = p.kind == xpk::k_archive ? r.file : r.bytes;
+        if (frees) {
+            xpk::size_text(c.frees, xpk::kib(frees));
+            s.pack_frees = c.frees;
+        }
         c.facts[0] = c.size;
         c.facts[1] = p.kind == xpk::k_archive || p.runs_official ? "official firmware" : "unknown";
         c.facts[2] = r.version[0] ? r.version : "-";
         c.facts[3] = r.author[0] ? r.author : "-";
     }
-    char disk[sizeof(c.disk)]; // "2087.4 MiB free after boot"
+    char disk[sizeof(c.disk)]; // "2087.4 MiB free" (after the next boot)
     disk[0] = 0;
     c.refusal[0] = 0;
     if (c.free_known) {
@@ -213,7 +220,7 @@ static bool content_rows(xmenu::State& s) {
             c.refusal[at] = 0;
         }
         U32 at = text_bytes(disk);
-        for (const char* t = " free after boot"; *t && at + 1 < sizeof(disk); ++t) disk[at++] = *t;
+        for (const char* t = " free"; *t && at + 1 < sizeof(disk); ++t) disk[at++] = *t;
         disk[at] = 0;
     }
     if (!content_same(disk, c.disk)) {
@@ -221,9 +228,10 @@ static bool content_rows(xmenu::State& s) {
         changed = true;
     }
     s.disk_text = c.disk;
+    s.disk_short = c.refusal[0] != 0;
     return changed;
 }
-// A key's save (State::pack_op): PLAY's on/off, SHIFT+PLAY's every pack, the delete dialog's mark.
+// A key's save (State::pack_op): knob 2's on/off, SHIFT + m3's every pack, a hold's delete mark.
 static bool content_save(xmenu::State& s) {
     namespace mi = xy_forever::mods_io;
     ContentPage& c = content;
@@ -290,7 +298,7 @@ static bool content_step(xmenu::State& s) {
     if (s.pack_reload) {
         s.pack_reload = false;
         c.scanned = s.pack_ready = false;
-        s.pack_note = "Reading content packs...";
+        s.pack_note = 0; // the page says "reading"
         changed = true;
     }
     // stale: a plan or a host save (content_stale) changed the packs: read them again, the last reading kept until then
@@ -300,7 +308,7 @@ static bool content_step(xmenu::State& s) {
         if (!a_serving()) {
             if (!page) return changed;
             s.pack_ready = true;
-            s.pack_note = "Storage unavailable.   STOP back";
+            s.pack_note = "Storage unavailable.";
             return true;
         }
         c.stale = false;

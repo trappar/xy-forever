@@ -46,13 +46,21 @@ void read_stock() {
         crash("stock memory image short read");
     fclose(f);
 }
-void load_stock() {
+// fresh_sdram: this processor's SDRAM is all zeros (a new or cleared file, never started on); its private memory is at
+// a power-on or reset start (reset_private_memory): a zero run is skipped there, written elsewhere.
+void load_stock(bool fresh, bool fresh_sdram) {
     read_stock();
     for (size_t at = 0; at + 8 <= stock_image.size();) {
         uint32_t address, bytes;
         memcpy(&address, &stock_image[at], 4);
         memcpy(&bytes, &stock_image[at + 4], 4);
         at += 8;
+        if (bytes & 0x80000000u) { // zero_run (xy_forever/sim.py)
+            bytes &= 0x7fffffffu;
+            const bool zero = address >= 0x80000000u ? fresh_sdram : fresh;
+            if (!zero && mapped(address, bytes)) memset(host(address), 0, bytes);
+            continue;
+        }
         if (at + bytes > stock_image.size()) crash("stock memory image truncated");
         if (mapped(address, bytes)) memcpy(host(address), &stock_image[at], bytes);
         at += bytes;
@@ -367,6 +375,7 @@ void where_leave(uint32_t before) {
 }
 void refresh_catalog() { // as key_ui (the page stays, and its row)
     const uint32_t row = sim_app.main_selected; // #197: as key_ui, never the home row
+    xyf_sim::log("menu: the library read again");
 #if defined(XYF_SETTINGS)
     const xyf::menu::State kept = sim_app; // as key_ui (the Settings page, its list stay)
     const bool keep = xyf::menu::in_settings(kept.screen) || kept.screen == xyf::menu::Screen::content ||
@@ -385,8 +394,13 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
         sim_app.setting_back = kept.setting_back;
         sim_app.setup = kept.setup;
         xyf_sim::log("menu: rescan kept the settings page");
-        if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack)
+        if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack) {
             usb_service::packs_reopen(sim_app, kept.pack_selected, kept.pack_result);
+            sim_app.pack_hold = kept.pack_hold; // as key_ui: a held m4 stays
+            sim_app.hold_timed = kept.hold_timed;
+            sim_app.hold_since = kept.hold_since;
+            sim_app.hold_fill = kept.hold_fill;
+        }
     }
 #endif
 #if defined(XYF_SETTINGS)
@@ -466,7 +480,12 @@ extern "C" void xy_forever_key_ui() {
             break;
         }
         xyf_sim::shared->package_gc = usb_service::idle_gc_state();
-        if (xyf::key_repeat::due(sim_held, device_ms()) && xyf::menu::repeat_keys(sim_app)) {
+#if defined(XYF_SETTING_OPTIONS)
+        if (xyf::menu::hold_step(sim_app, device_ms()) != xyf::menu::Action::none) // as key_ui.cpp (#187)
+            xyf_sim::log("menu: hold %u of %u%s at %u ms", sim_app.hold_fill, xyf::menu::hold_steps,
+                         sim_app.pack_hold ? "" : ", done", device_ms());
+#endif
+        if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp
             dispatch(sim_held.key, 1);
         }
@@ -609,7 +628,11 @@ extern "C" void xy_forever_key_ui() {
             xyf_sim::log("menu: storage link lost: %s (USB still answers)", xyf_boot::status());
         }
         // A held key's next repeat is the loop's own event: the clock's steps stop there (sim/clock.cpp).
-        xyf_sim::cdc_wait(1, sim_held.key != xyf::key_repeat::none ? uint64_t(sim_held.due_ms) * 400000u : 0);
+        uint32_t due = sim_held.key != xyf::key_repeat::none ? sim_held.due_ms : 0;
+#if defined(XYF_SETTING_OPTIONS)
+        if (const uint32_t hold = xyf::menu::hold_due(sim_app)) due = due && due < hold ? due : hold; // #187: m4 held
+#endif
+        xyf_sim::cdc_wait(1, uint64_t(due) * 400000u);
     }
 }
 

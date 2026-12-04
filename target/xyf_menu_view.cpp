@@ -18,7 +18,7 @@ const char* const hint_unavailable = "Turn the OP-XY off and on. If it stays, ho
 // A large list drawn: its fields assigned one by one (an aggregate of ui::List's size is zeroed with memset first,
 // which the cold build has not).
 void draw_rows(uint16_t* fb, const char* heading, const ui::ListRow* rows, uint32_t count, uint32_t selected,
-               const char* hint, const ui::Chrome* chrome, const char* subtitle) {
+               const char* hint, const ui::Chrome* chrome) {
     ui::List list;
     list.heading = heading;
     list.rows = rows;
@@ -27,7 +27,6 @@ void draw_rows(uint16_t* fb, const char* heading, const ui::ListRow* rows, uint3
     list.hint = hint;
     list.chrome = chrome;
     list.large = true;
-    list.subtitle = subtitle;
     ui::draw_list(fb, list);
 }
 #if defined(XYF_SETTING_OPTIONS)
@@ -240,6 +239,75 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.chrome = chrome;
     ui::draw_frame(fb, f);
 }
+// #187: Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
+// list, only on/off turnable). A pack not made for this firmware is grey and shows "-"; an orange dot where the next boot
+// changes it. Holding m4 on the list shows the hold band over the page.
+char* put(char* at, const char* end, const char* s) {
+    while (s && *s && at < end) *at++ = *s++;
+    return at;
+}
+void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
+    static const char* const facts[pack_facts_count + 1] = {"on/off", "size", "runs on", "version", "by"};
+    const bool page = s.screen == Screen::pack && s.pack_ready && s.pack_selected < s.pack_count;
+    const uint32_t count = page                                     ? pack_facts_count + 1 :
+                           s.pack_ready && s.pack_count < max_packs ? s.pack_count :
+                           s.pack_ready                             ? max_packs :
+                                                                      0;
+    bool all = count != 0; // every pack that runs here is on: SHIFT + m3 turns them off
+    for (uint32_t i = 0; i != count; ++i) {
+        const uint8_t pf = s.pack_flags[page ? s.pack_selected : i];
+        const bool on = (pf & pf_on) != 0, here = on || !(pf & pf_unavailable);
+        if (!on && here) all = false;
+        names[i].text = page ? facts[i] : s.pack_names[i];
+        names[i].flags = (pf & pf_changes) && (!page || !i) ? ui::cell_dot : 0u;
+        if (!page && !here) names[i].flags |= ui::cell_dim;
+        names[i].count = values[i].count = 0;
+        values[i].text = page && i ? (s.pack_facts ? s.pack_facts[i - 1] : "") : on ? "on" : here ? "off" : "-";
+        values[i].flags = page && i ? (i == 2 && !here ? ui::cell_accent : 0u) :
+                          here      ? ui::cell_turnable :
+                                      ui::cell_dim;
+    }
+    ui::Column columns[2];
+    columns[0].cells = names;
+    columns[0].count = count;
+    columns[0].selected = page ? s.pack_fact : s.pack_selected;
+    columns[0].list = true;
+    columns[1].cells = values;
+    columns[1].count = count;
+    columns[1].selected = columns[0].selected;
+    columns[1].list = false;
+    ui::Frame f; // field by field: no memset in the cold build
+    f.title = page ? s.pack_names[s.pack_selected] : "content";
+    f.detail = page ? 0 : s.disk_text;
+    f.detail_bad = s.disk_short;
+    f.meter_used = f.meter_total = 0;
+    f.shift = s.shift_held;
+    f.columns = columns;
+    f.column_count = 2;
+    f.empty = s.pack_ready ? "no content packs yet" : "reading";
+    f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
+    f.foot = s.pack_ready && !count ? "copy a pack's .tfw to xy-forever/inbox/ over usb, or use the web app." : 0;
+    const bool list = !page && count;
+    f.labels[0] = s.shift_held ? "" : "back";
+    f.labels[1] = "";
+    f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
+    f.labels[3] = !s.shift_held && list && pack_deletable(s) ? "delete" : "";
+    f.lit = s.shift_held ? 15u : 0u;
+    f.chrome = chrome;
+    ui::draw_frame(fb, f);
+    if (!s.pack_hold || !list || s.pack_selected >= s.pack_count) return; // (a rescan: no rows yet)
+    char title[48], sub[64];
+    char* at = put(title, title + sizeof(title) - 2, "DELETE ");
+    for (const char* n = s.pack_names[s.pack_selected]; *n && at < title + sizeof(title) - 2; ++n)
+        *at++ = *n >= 'a' && *n <= 'z' ? char(*n - 32) : *n;
+    *at++ = '?';
+    *at = 0;
+    at = put(sub, sub + sizeof(sub) - 1, s.pack_frees ? "frees " : "its space is freed");
+    at = put(at, sub + sizeof(sub) - 1, s.pack_frees);
+    *put(at, sub + sizeof(sub) - 1, " at the next boot. keep holding.") = 0;
+    ui::draw_hold(fb, title, sub, "delete", s.hold_fill, hold_steps);
+}
 #endif
 }
 
@@ -281,63 +349,18 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
                                                             {"About", 0, false}};
         rows[settings::row_memory].detail = settings::memory_text(s.memory, s.memory_pending);
         draw_rows(fb, "Settings", rows, settings::rows, s.settings_selected,
-                  s.settings_note ? s.settings_note : "PLAY  change   STOP  back", chrome, 0);
+                  s.settings_note ? s.settings_note : "PLAY  change   STOP  back", chrome);
         return;
     }
     case Screen::section:
     case Screen::setting: return; // never opened here
 #endif
-    case Screen::pack:                                   // #292: a pack's facts, the on/off row selected
-    case Screen::content: {                              // #292: pack . on/off, the free disk after the next boot
+    case Screen::pack:
+    case Screen::content:
 #if defined(XYF_SETTING_OPTIONS)
-        if (s.screen == Screen::pack && s.pack_selected < s.pack_count && s.pack_flags) {   // (else: being read)
-            const uint8_t f = s.pack_flags[s.pack_selected];
-            const char* const* facts = s.pack_facts;
-            static ui::ListRow rows[5] XYF_DATA = {{"On", "", false},
-                                                   {"Size", "", false},
-                                                   {"Runs on", "", false},
-                                                   {"Version", "", false},
-                                                   {"By", "", false}};   // (no memset)
-            rows[0].detail = (f & pf_on) ? "on" : (f & pf_unavailable) ? "unavailable" : "off";
-            for (uint32_t i = 0; i != pack_facts_count; ++i) rows[i + 1].detail = facts ? facts[i] : "";
-            const char* hint = s.pack_result ? s.pack_result :
-                               (f & pf_unavailable) && !(f & pf_on) ?
-                                               "Not made for this firmware.   - / + next   STOP back" :
-                                               "PLAY on/off   - / + next   STOP back";
-            draw_rows(fb, s.pack_names[s.pack_selected], rows, 5, 0, hint, chrome, 0);
-            return;
-        }
-        if (s.pack_confirm && s.pack_selected < s.pack_count) {
-            ui::Confirm dialog;                       // assign fields to keep the cold build free of memset
-            dialog.heading = "Delete sound pack?";
-            dialog.lines[0] = s.pack_names[s.pack_selected];
-            dialog.lines[1] = "Its space is freed at the next boot.";   // #290
-            dialog.lines[2] = dialog.lines[3] = "";
-            dialog.count = 2;
-            dialog.cancel = "Cancel";
-            dialog.accept = "Delete";
-            dialog.accept_selected = s.confirm_accept;
-            dialog.chrome = chrome;
-            ui::draw_confirm(fb, dialog);
-            return;
-        }
-        static ui::ListRow rows[max_packs] XYF_DATA = {};
-        const uint32_t count = s.pack_count < max_packs ? s.pack_count : max_packs;
-        for (uint32_t i = 0; i != count; ++i) {
-            const uint8_t f = s.pack_flags[i];
-            rows[i].title = s.pack_names[i];
-            rows[i].detail = (f & pf_on) ? "on" : (f & pf_unavailable) ? "unavailable" : "off";
-            rows[i].marked = (f & pf_changes) != 0;   // the next boot changes it
-        }
-        const char* hint = s.pack_result     ? s.pack_result :
-                           s.pack_note       ? s.pack_note :
-                           !count            ? "Copy a pack's .tfw to xy-forever/inbox/ over USB.   STOP back" :
-                           pack_deletable(s) ? "K1 open  PLAY on/off  SHIFT+PLAY all  SHIFT+M4 delete  STOP back" :
-                                               "K1 open  PLAY on/off  SHIFT+PLAY all  STOP back";
-        draw_rows(fb, "Content", rows, count, s.pack_selected, hint, chrome, s.disk_text);
+        draw_content(fb, s, chrome); // #187
 #endif
         return;
-    }
     case Screen::changes: {                              // #293: a row per change, its new value; PLAY undoes it
 #if defined(XYF_SETTING_OPTIONS)
         static ui::ListRow rows[40] XYF_DATA = {};       // xyf_changes.hpp max_rows
@@ -351,7 +374,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
                            !count         ? "Nothing to change: the next boot starts as it is.   STOP back" :
                            s.safe_restore ? "PLAY undo   STOP back   Mod changes wait for Restore." :
                                             "PLAY undo   STOP back";
-        draw_rows(fb, "Changes", rows, count, s.changes_selected, hint, chrome, 0);
+        draw_rows(fb, "Changes", rows, count, s.changes_selected, hint, chrome);
 #endif
         return;
     }

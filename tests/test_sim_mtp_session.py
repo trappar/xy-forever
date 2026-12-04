@@ -95,7 +95,7 @@ class MtpSessionTests(unittest.TestCase):
         type(self).runs += 1
         self.dir = self.work / ('run-%d' % self.runs)
         self.root = self.dir / 'yaffs2'
-        shutil.copytree(self.seeded, self.root)
+        sim.copy_seed(self.seeded, self.root)
         self.sim = sim.Simulator(self.root, self.dir / 'bootpart.bin', log=self.dir / 'log.txt').start()
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)
