@@ -49,11 +49,11 @@ image`; without content it boots with the official content. `xyf logs` copies th
 per start, `/yaffs2/logs`) and XY Forever's reports of the last boot that are new into `./xyf-logs`, then prints the
 last 40 lines of the OS's newest log (`--all`: every line) and says whether that start was your last `xyf dev` boot
 (noted on this computer). Lines read `seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other
-processor). After `xyf menu` it ends with `[close log file]` (the OS's own restart; its last few seconds' lines can
-be missing); a mod's own lines appear there too when it calls the OS's logger. `xyf menu` brings the OP-XY from its
-OS back to the XY Forever menu with no hands: on macOS it sends the stock OS's own greet and reboot over USB MIDI,
-nothing else. This works on stock 1.2.1 and Open-XY builds on it; another firmware (1.2.5) just restarts: power off,
-then on holding PLAY. `xyf dev` does this by itself when the OP-XY is in its OS.
+processor). After `xyf menu` it ends with `[close log file]` (the OS's restart; its last seconds' lines can be
+missing); a mod's lines appear there when it calls the OS's logger. Then the XY Forever menu's log (its boot decision,
+screen, jobs, restarts). `xyf menu` brings the OP-XY from its OS back to the menu with no hands: on macOS it sends the
+stock OS's own greet and reboot over USB MIDI. This works on stock 1.2.1 and Open-XY builds on it; another firmware
+(1.2.5) just restarts: power off, then on holding PLAY. `xyf dev` does this by itself when the OP-XY is in its OS.
 
 ## For AI agents
 

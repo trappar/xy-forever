@@ -492,7 +492,10 @@ extern "C" void xy_forever_key_ui() {
         }
 #endif
 #if defined(XYF_CONTENT_SWITCH)
-        if (const char* line = usb_service::content_line()) xyf_sim::log("menu: line: %s", line);
+        if (const char* line = usb_service::content_line()) {
+            xyf_sim::log("menu: line: %s", line);
+            usb_service::menu_log_shown("screen:", line); // #356: as key_ui's draw
+        }
         sim_app.undo_offer = usb_service::content_offer(); // as key_ui.cpp
 #endif
 #if defined(XYF_MODS_PAGE)
@@ -504,6 +507,8 @@ extern "C" void xy_forever_key_ui() {
                 } else if (!xyf_boot::link_lost() && xyf_boot::link_idle() && !usb_service::page_busy()) {
                     sim_once = mods_io::converge_entry(); // #204: as key_ui.cpp (a boot once)
                     mods_io::converge_done();
+                    usb_service::menu_log_leave("leave: the saved setup applied, booting", // as key_ui.cpp
+                                                sim_once != ~0u ? "once" : "the default");
                     xyf_sim::log("menu: saved");
                     sim_leave = true;
                 }

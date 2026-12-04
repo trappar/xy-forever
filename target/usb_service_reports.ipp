@@ -352,6 +352,9 @@ void storage_space(uint8_t seq, const uint8_t* payload, U32 length) {
     if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
         code = P::s_busy;
     if (!code && !a_serving()) code = P::s_link;
+#if defined(XYF_MENU_LOG)
+    if (!code && menu_log_starting()) code = P::s_busy;   // #356: its startup write first
+#endif
     if (!code) code = file_client::mount_ready(mounted);
     if (!code) {
         uint8_t record[file_client::space_bytes];

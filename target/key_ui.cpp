@@ -442,6 +442,10 @@ extern "C" void xy_forever_key_ui() {
 #endif
                         const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
                         xy_forever::mods_io::converge_done();
+#if defined(XYF_MENU_LOG)
+                        xy_forever::usb_service::menu_log_leave("leave: the saved setup applied, booting",
+                                                                once != ~0u ? "once" : "the default");
+#endif
                         if (once != ~0u) xy_forever::xyf_boot::choose_dev(once);
                         else xy_forever::xyf_boot::choose_default();
                         r.exit_reason = exit_play;
@@ -489,6 +493,9 @@ extern "C" void xy_forever_key_ui() {
                     }
 #endif
                     if (action == uint32_t(Action::continue_boot)) {
+#if defined(XYF_MENU_LOG)
+                        xy_forever::usb_service::menu_log_leave("leave: boot the default (PLAY)");
+#endif
                         xy_forever::xyf_boot::choose_default();
                         r.exit_reason = exit_play;
                         break;

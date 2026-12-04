@@ -96,6 +96,7 @@ extend-exclude = [
 "xy_forever/host_trust.py" = "py311"
 "xy_forever/host_write.py" = "py311"
 "xy_forever/ldr.py" = "py311"
+"xy_forever/menu_log.py" = "py311"
 "xy_forever/midi_menu.py" = "py311"
 "xy_forever/moddev.py" = "py311"
 "xy_forever/modconfig.py" = "py311"

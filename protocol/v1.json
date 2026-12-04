@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.33",
+    "version": "1.34",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -93,7 +93,7 @@
   "common_errors": [
     {"status": "state", "except": ["hello"], "doc": "the device has not answered a `hello` since it started; nothing was done"},
     {"status": "unsupported", "except": ["hello"], "doc": "this build does not answer the type (it is not in `cmds`)"},
-    {"status": "busy", "except": ["hello"], "doc": "a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot waits for it (`diag.status`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered)"},
+    {"status": "busy", "except": ["hello"], "doc": "a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered)"},
     {"status": "waiting", "except": ["hello"], "doc": "1.23: the device asks (`trust`); send it again"},
     {"status": "declined", "except": ["hello"], "doc": "1.23: not allowed until unplugged or restarted"},
     {"status": "serial_off", "except": ["hello"], "doc": "1.25: USB mode is MTP (`serial`); answered at once"}
@@ -120,6 +120,23 @@
       ]},
       "errors": [],
       "doc": "Development aid: the USB service's counters, the processor link, the file server, boot timing, the last dry-run boot, the menu's last input events and its frame times (`uv run xyf-host inputs`, `frames`)."
+    },
+    {
+      "type": "0x65", "name": "diag.menu_log", "symbol": "menu_log", "class": "dev", "since": "1.34", "switch": "XYF_USB_FILE_WRITE", "switch_optional": true,
+      "summary": "read the XY Forever menu's log of this boot, live",
+      "timeout_ms": 5000, "destructive": false,
+      "request": {"size": [4, 4], "fields": [
+        {"name": "from", "type": "u32", "doc": "offset into this boot's lines (0: from the oldest line kept)"}
+      ]},
+      "reply": {"size": [16, 1024], "extensible": false, "on_error": "status", "fields": [
+        {"name": "boot", "type": "u32", "doc": "this boot's number in the log file (0: the file is not read yet)"},
+        {"name": "at", "type": "u32", "doc": "offset of the first byte sent: past `from` when older lines were dropped (16 KiB kept)"},
+        {"name": "end", "type": "u32", "doc": "offset after this boot's last line"},
+        {"name": "durable", "type": "u32", "doc": "this boot's bytes already in `/yaffs2/xy-forever/log/menu.txt`"},
+        {"name": "text", "type": "rest", "max_bytes": 1008, "doc": "this boot's lines from `at`, ASCII, each `<seconds>.<ms> <text>` (the file's add `b<boot> ` before)"}
+      ]},
+      "errors": ["bad_request", "state"],
+      "doc": "Development aid (#356): what the menu showed and did this boot (its boot decision, notices and errors, jobs, restarts), from RAM, so it answers while storage does not. `state`: no menu log this boot. Changes nothing. `uv run xyf-host menu-log --follow` follows it."
     },
     {
       "type": "0x03", "name": "file.read", "symbol": "read_file", "class": "product", "since": "1.0", "switch": null,
@@ -1268,7 +1285,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.33;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000000000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33333b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303030303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30b9079ac7"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.34;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33343b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3078ca7df2"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1338,7 +1355,7 @@
     "types": [
       {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
-      {"first": "0x61", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
+      {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
       {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 is log today; progress 0xD1 with #14)"}
     ]
   }

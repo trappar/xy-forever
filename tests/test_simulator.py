@@ -600,6 +600,7 @@ class SimulatorTest(unittest.TestCase):
         """Kept: Fault: a failed write-window close is reported and retried. Every yaffs unmount fails: B's close gets 0 (status b_window 0), the window stays open;
         once unmounts work again A's own idle close takes it."""
         dev = self.connect(startup_ready=True)
+        _, windows, catalogs = self.b_window(dev)  # the menu log's start write (#356) closed one already
         self.assertEqual(self.write(dev, b'close\n', BASE + 'log/w/close.txt')[0], 0)
         self.sim.set('fail_unmount', 1)
         self.sim.advance(self.SETTLE_MS + 1000)
@@ -607,7 +608,7 @@ class SimulatorTest(unittest.TestCase):
         deadline = time.monotonic() + 10
         while self.b_window(dev)[0] != 0 and time.monotonic() < deadline:
             self.sim.advance(50)
-        self.assertEqual(self.b_window(dev), (0, 0, 1))
+        self.assertEqual(self.b_window(dev), (0, windows, catalogs + 1))
         self.assertEqual(self.sim.status()['rw_open'], 1)
         self.sim.set('fail_unmount', 0)
         self.sim.advance(self.IDLE_MS + 1000)
@@ -712,8 +713,9 @@ class SimulatorTest(unittest.TestCase):
             ),
             ('ok', 2, 'done', 'ok'),
         )
-        status = self.sim.status()
-        self.assertEqual((status['needs_repair'], status['rw_open'], status['rw_mounts']), (0, 0, rw + 1))
+        # The repair's mount, then the menu log's start write (#356).
+        status = self.wait(lambda s: s['rw_mounts'] == rw + 2 and s['rw_open'] == 0, what="the menu log's write")
+        self.assertEqual(status['needs_repair'], 0)
         self.assertTrue(self.menu_catalog(dev)['items'])
         self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
         dev = self.reboot_home(dev)  # repaired: the next boot is clean
@@ -1002,7 +1004,8 @@ class SimulatorTest(unittest.TestCase):
         with self.assertRaises((OSError, TimeoutError)):
             self.write(dev, data, path)
         status = self.wait(lambda s: s['cuts'] == 1 and s['listening'], what='power cut and restart')
-        self.assertEqual((status['storage_ops'], status['power_ons']), (ops + 3, 2))
+        self.assertGreaterEqual(status['storage_ops'], ops + 3)  # and the next start's (the menu log's, #356)
+        self.assertEqual(status['power_ons'], 2)
         self.assertEqual(self.file(path), data[:4096])  # what reached storage before the cut stays
         dev = self.connect()
         self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
@@ -1025,7 +1028,8 @@ class SimulatorTest(unittest.TestCase):
         want[b'sub'] = (1, 0)
         (folder / 'café.txt').write_bytes(b'12345')
         want['café.txt'.encode()] = (0, 5)
-        dev = self.connect()
+        dev = self.connect(startup_ready=True)
+        rw = self.sim.status()['rw_mounts']  # the menu log's start write (#356)
         pages, skip = 0, 0
         while True:
             code, body = dev.call(P.LIST_DIR, raw_path(BASE + 'big/') + struct.pack('<I', skip))
@@ -1042,7 +1046,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(len(entries), len(want))
         self.assertEqual(dev.list_dir(BASE + 'missing')[0], ids.S_NOT_FOUND)
         self.assertEqual(dev.list_dir(BASE + 'big/sub'), (0, []))
-        self.assertEqual(self.sim.status()['rw_mounts'], 0)
+        self.assertEqual(self.sim.status()['rw_mounts'], rw)
 
     @pytest.mark.sim
     def test_file_commands_refuse_brick_paths_before_storage(self):

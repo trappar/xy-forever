@@ -19,7 +19,7 @@ import pytest
 from test_ldr import header, image
 from test_modpatch import profile_for, stock
 
-from xy_forever import dev_entry, device_client, midi_menu, moddev, package_records, sim, transport, xyf
+from xy_forever import dev_entry, device_client, menu_log, midi_menu, moddev, package_records, sim, transport, xyf
 from xy_forever import usb_proto as P
 from xy_forever.ldr import parse_ldr
 
@@ -443,6 +443,40 @@ class LogsTest(unittest.TestCase):
             ],
         )
 
+    def test_the_menu_log_tail_then_what_ram_holds(self):
+        """#356: the file's last lines, then this boot's lines past what it holds, from diag.menu_log (as the device
+        sends them: a reply ends mid-line, and older lines may have left RAM); a device without it: the file only."""
+        ram = '1.000 start: XY Forever | v0.1.0\n2.500 screen: | Content switch FAILED.\n3.000 job | 4 | done\n'
+
+        class Live(FakeDevice):
+            hello_info = mock.Mock(pre_v1=False, answers=lambda kind: kind == P.ids.MENU_LOG)
+
+            def menu_log(self, start):
+                at = max(start, 6)  # bytes 0..5 dropped from RAM
+                return 0, 3, at, len(ram), 33, ram[at : at + 40]  # 40 bytes per reply; the first line in the file
+
+        kept = ''.join('b2 %d.000 line %d\n' % (n, n) for n in range(50)) + 'b3 1.000 start: XY Forever | v0.1.0\n'
+        files = {menu_log.PATH: kept.encode()}
+        lines = []
+        xyf.menu_tail(Live(files), {menu_log.PATH: (None, kept.encode())}, lines.append)
+        self.assertEqual(lines[0], "%s, the XY Forever menu's log: its last 40 of 51 lines" % menu_log.PATH)
+        self.assertEqual(lines[40], '  b3 1.000 start: XY Forever | v0.1.0')
+        self.assertEqual(
+            lines[41:],
+            [
+                'Not written to the OP-XY yet (this boot, from RAM):',
+                '  b3 2.500 screen: | Content switch FAILED.',
+                '  b3 3.000 job | 4 | done',
+            ],
+        )
+        code, end, _, live = menu_log.live(Live(files))
+        self.assertEqual((code, end, live[0]), (0, len(ram), '... (6 bytes of this boot dropped from RAM)'))
+        old = FakeDevice(files)
+        old.hello_info = mock.Mock(pre_v1=False, answers=lambda kind: False)
+        lines.clear()
+        xyf.menu_tail(old, {}, lines.append)
+        self.assertEqual(lines, ['No XY Forever menu log on the OP-XY yet (%s).' % menu_log.PATH])
+
     def test_the_order_of_the_os_logs(self):
         """By the clock fields, then _N as a number (the OS's first free number in that second); other names first."""
         names = [
@@ -606,16 +640,23 @@ class LogsInTheSimulatorTest(unittest.TestCase):
                 '/yaffs2/logs/log_2026-12-04_21.00.00_0.txt',
                 Path(tmp) / 'out/logs/log_2026-12-04_21.00.00_0.txt',
             )
+            menu = '/yaffs2/xy-forever/log/menu.txt'  # #356: written at the menu's start, copied as a report
             self.assertEqual(
-                lines,
+                lines[:7],
                 [
                     '%s (25 bytes): %s' % (path, local),
-                    'xyf logs: 1 new of 1 on the OP-XY',
+                    lines[1],
+                    'xyf logs: 2 new of 2 on the OP-XY',
                     "%s, the OS's newest log (its last start; no xyf dev boot noted on this computer): all 1 lines"
                     % path,
                     '  got request to reboot...',
+                    lines[5],
+                    lines[6],
                 ],
             )
+            self.assertTrue(lines[1].startswith(menu + ' ('), lines)
+            self.assertRegex(lines[5], "^%s, the XY Forever menu's log: all [0-9]+ lines$" % menu)
+            self.assertRegex(lines[6], r'^  b1 [0-9.]+ start: XY Forever \| v')
 
 
 if __name__ == '__main__':

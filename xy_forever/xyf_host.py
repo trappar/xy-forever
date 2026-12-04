@@ -82,6 +82,7 @@ from xy_forever import (
     host_trust,
     host_write,
     library_add,
+    menu_log,
     pack_change,
 )
 from xy_forever import usb_proto as P
@@ -285,6 +286,14 @@ def run(argv):
         help='print the save-time log (/yaffs2/xy-forever/log/save-times.txt) as a '
         'table: one row per Save, USB build or content switch, milliseconds per part (read-only)',
     )
+    mlog = sub.add_parser(
+        'menu-log',
+        help="the menu's log (#356): this boot's lines from RAM (diag.menu_log; --follow: then new ones live), or "
+        '--file: the lines kept on the OP-XY (%s) from earlier boots too' % menu_log.PATH,
+    )
+    mlog.add_argument('--follow', action='store_true', help='keep printing new lines (Ctrl-C ends)')
+    mlog.add_argument('--for', dest='seconds', type=float, help='--follow for this many seconds, then end')
+    mlog.add_argument('--file', action='store_true', help='print the file instead (what survives a power cycle)')
     cont = sub.add_parser('continue')
     cont.add_argument(
         '--dry-run', action='store_true', help='product build: run the whole boot path, then come back to the service'
@@ -451,6 +460,19 @@ def run(argv):
         return code
     if args.command in ('inputs', 'frames', 'space'):
         return host_probe.command(dev, args)
+    if args.command == 'menu-log':
+        if args.file:
+            code, body = dev.read_all(menu_log.PATH)
+            print(body.decode('utf-8', 'replace').rstrip('\n') if not code else 'read failed: %s' % P.status_name(code))
+            return code
+        if not args.follow:
+            code, _, _, lines = menu_log.live(dev)
+            print('\n'.join(lines) if not code else 'diag.menu_log: %s' % P.status_name(code))
+            return code
+        try:
+            return menu_log.follow(dev, seconds=args.seconds)
+        except KeyboardInterrupt:
+            return 0
     if args.command == 'save-times':
         code, body = dev.read_all(SAVE_TIMES)
         if code:
