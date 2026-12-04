@@ -753,7 +753,7 @@ class DevicePassTest(unittest.TestCase):
         a window that never closes is a FAIL that says so."""
         self.assertEqual(self.run_pass(['--stage', 'writes']), dp.EXIT_PASS)
         rows = self.rows()
-        self.assertIn('one window for both writes', rows[('writes', 'window-closed')]['detail'])
+        self.assertIn("the writes' window closed by B", rows[('writes', 'window-closed')]['detail'])
         self.assertIn(dp.SCRATCH_ID, rows[('writes', 'library-change')]['detail'])
         puts = [c.split()[2] for c in self.dev.calls if c.startswith('put-file')]
         self.assertEqual(puts, [dp.PASS_FILE, dp.PASS_FILE2, dp.SCRATCH_INFO])

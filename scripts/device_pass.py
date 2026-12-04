@@ -37,7 +37,8 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
   writes   default: put-file /yaffs2/xy-forever/log/device-pass.txt (2,500 B,
            overwritten each pass) and log/device-pass-2.txt (1,000 B) back to back,
            ranged read-back of both (one read-write window); no write for ~10 s:
-           STATUS shows B closed that one window (op 9: it was open) and fetched the
+           STATUS shows B closed it (op 9: it was open; the menu log's own writes, #356,
+           may open and close more) and fetched the
            catalog; put-file firmware/xyf-pass-scratch/info.txt (a scratch entry with
            no os.ldr, its name new each pass) and, once the window closed, the menu's
            catalog (PEEK of B's copy) shows that name, no restart; set-default to another
@@ -286,8 +287,8 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'window-closed',
                 T_WINDOW,
-                'no write for %g s: STATUS shows one window closed by B (op 9: it was '
-                'open) and the catalog fetched' % SETTLE,
+                'no write for %g s: STATUS shows the window closed by B (op 9: it was '
+                'open; the menu log may close its own too) and the catalog fetched' % SETTLE,
             ),
             (
                 'library-change',
@@ -1414,14 +1415,19 @@ class Pass:
     def step_window_closed(self):
         before = self.state['window0']
         usb, server = self.settled(before, 'window-closed')
+        # The menu log (#356) writes menu.txt in a window of its own: a line it adds around the puts can
+        # close one more, so the puts' window is one of those closed, not the only one.
         closed = server['b_windows'] - before['b_windows']
-        if server['b_window'] != 3 or closed != 1:
+        if server['b_window'] != 3 or closed < 1:
             raise StepFail(
-                'op 9 answered %s (3 = it closed the open window), windows closed %d (expected 1 for '
-                'the two writes)' % (server['b_window'], closed)
+                'op 9 answered %s (3 = it closed the open window), windows closed %d (expected 1 or more: '
+                "the two writes, and the menu log's own)" % (server['b_window'], closed)
             )
         self.state['window1'], self.state['crashes1'] = server, usb.get('crash_restarts')
-        return 'one window for both writes, closed by B (op 9 = 3); catalog fetched (%d)' % server['b_catalogs']
+        return "the writes' window closed by B (op 9 = 3; windows closed %d); catalog fetched (%d)" % (
+            closed,
+            server['b_catalogs'],
+        )
 
     def menu_catalog(self, name):
         out = self.artifact(name)
