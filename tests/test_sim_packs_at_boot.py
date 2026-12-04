@@ -62,10 +62,11 @@ class PacksAtBoot(I.PackImport):
             self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
             self.sim.advance(100)
 
-    def boot(self):
+    def boot(self, filed=None):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
-        while they ran (a short step may run between two polls)."""
+        while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
+        while the menu log's file already had their line (#376)."""
         logged = len(self.plan_lines())
         hang_deadline = time.monotonic() + bounds.WAIT_S
         while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
@@ -85,6 +86,11 @@ class PacksAtBoot(I.PackImport):
                 step = (f['plan_step'], f['plan_steps'], f['plan_label'])
                 if not steps or steps[-1] != step:
                     steps.append(step)
+                try:
+                    if filed is not None and 'plan: step | %d/%d | %s' % step in self.plan_lines():
+                        filed.add(step)
+                except FileNotFoundError:  # between its unlink and the .part's rename
+                    pass
             self.sim.advance(20)
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
@@ -106,7 +112,7 @@ class PacksAtBoot(I.PackImport):
     def test_turn_on_import_at_boot_turn_off_then_delete(self):
         """The whole life of a pack, every change a save that the next boot applies (#290's criteria). #375: freeing
         the space among many blobs another pack keeps reads the blob folder once (a listing by index read it again for
-        every blob: minutes on the device)."""
+        every blob: minutes on the device); #376: a step's line is in the menu log's file while the step runs."""
         blobs = self.root / 'xy-forever/blobs'
         blobs.mkdir(parents=True, exist_ok=True)
         kept = sorted(hashlib.sha256(b'kept %d' % i).hexdigest() for i in range(300))
@@ -147,7 +153,11 @@ class PacksAtBoot(I.PackImport):
         for i in range(2000):
             (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
         self.save(packs.OP_DELETE, 'fixture', ('', 'fixture'))
-        self.assertEqual(self.boot(), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
+        filed = set()
+        self.assertEqual(
+            self.boot(filed), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')]
+        )
+        self.assertIn((2, 3, 'Freeing space'), filed)
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
         self.assertEqual(sorted(p.name for p in blobs.iterdir()), kept)
