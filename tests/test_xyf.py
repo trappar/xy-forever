@@ -179,7 +179,7 @@ class CheckTest(Synthetic, unittest.TestCase):
 
 
 class DevTest(Synthetic, unittest.TestCase):
-    def dev(self, folder, connect=None, menu=lambda log: False, **kw):
+    def dev(self, folder, connect=None, menu=lambda log, last=True: False, **kw):
         lines = []
         args = dev_args(**{'sdk': self.sdk, 'stock_os': self.stock_path, **kw})
         code = xyf.dev_build(args, folder, lines.append, connect or (lambda *a, **k: self.fail('connected')), menu)
@@ -211,12 +211,36 @@ class DevTest(Synthetic, unittest.TestCase):
             raise xyf.Incompatible('...')
 
         asked = []
-        menu = lambda log: asked.append(1) or True
+        menu = lambda log, last: asked.append(1) or True
         self.assertEqual(self.dev(self.build(), connect, menu)[1], [midi_menu.SENT, 'xyf dev: ...'])
         lines = []
         args = SimpleNamespace(wait=1.0, verbose=False)
         self.assertEqual(xyf.menu(args, lines.append, connect, menu), 2)
         self.assertEqual((lines, len(asked)), ([midi_menu.SENT, 'xyf menu: ...'], 2))
+
+    def test_the_midi_port_or_its_answer_comes_late(self):
+        """#357: right after xyf dev the OS's MIDI port is not up (then does not answer the greet yet): looked for
+        again within --wait, no sleeps; the menu's own port coming first ends it too."""
+        for tries, port in ((4, 'late'), (1, 'menu')):
+            asked, lines = [], []
+
+            def menu(log, last):
+                asked.append(last)
+                return len(asked) >= tries
+
+            def connect(timeout, log, waiting):
+                for _ in range(5):
+                    if waiting():
+                        break
+                if port == 'menu':
+                    return SimpleNamespace(t=SimpleNamespace(close=lambda: None)), '/dev/cu.usbmodem1', 'hello'
+                raise xyf.Incompatible('...')
+
+            args = SimpleNamespace(wait=600.0, verbose=False)
+            with mock.patch.object(moddev, 'ready'):
+                self.assertEqual(xyf.menu(args, lines.append, connect, menu), 0 if port == 'menu' else 2)
+            self.assertEqual(asked, [False] * (tries - 1) + [False])
+            self.assertEqual(lines[0], moddev.POWER if tries > 1 else midi_menu.SENT)
 
 
 class WatchTest(Synthetic, unittest.TestCase):

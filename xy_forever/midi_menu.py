@@ -75,6 +75,18 @@ class CoreMidi:
         m.MIDIPacketListAdd.argtypes = [vp, ctypes.c_ulong, vp, ctypes.c_uint64, ctypes.c_ulong, ctypes.c_char_p]
         m.MIDISend.argtypes = [u32, u32, vp]
         self.display_name = vp.in_dll(m, 'kMIDIPropertyDisplayName')
+        cf.CFRunLoopRunInMode.restype = ctypes.c_int32
+        cf.CFRunLoopRunInMode.argtypes = [vp, ctypes.c_double, ctypes.c_ubyte]
+        self.mode = vp.in_dll(cf, 'kCFRunLoopDefaultMode')
+        self.client = u32()
+        name = cf.CFStringCreateWithCString(None, b'xyf', UTF8)
+        if m.MIDIClientCreate(name, None, None, ctypes.byref(self.client)):
+            raise OSError('CoreMIDI: no client')
+
+    def refresh(self):
+        """CoreMIDI tells a process of ports that came or went through its run loop only: without it a process that
+        started looking before the OS's port was up never sees it (#357, device). Returns at once."""
+        self.cf.CFRunLoopRunInMode(self.mode, 0.0, 0)
 
     def endpoints(self, sources=False):
         """[(name, endpoint)] of every MIDI destination (sources: every source)."""
@@ -103,10 +115,8 @@ class CoreMidi:
         bytes (CoreMIDI's thread). The client stays (the process's own: disposing it at once could drop what it just
         sent). Returns send(message)."""
         m, u32 = self.midi, ctypes.c_uint32
-        client, port, inport = u32(), u32(), u32()
+        client, port, inport = self.client, u32(), u32()
         name = self.cf.CFStringCreateWithCString(None, b'xyf', UTF8)
-        if m.MIDIClientCreate(name, None, None, ctypes.byref(client)):
-            raise OSError('CoreMIDI: no client')
         if m.MIDIOutputPortCreate(client, name, ctypes.byref(port)):
             raise OSError('CoreMIDI: no output port')
 
@@ -166,13 +176,25 @@ class Answers:
             return self.changed.wait_for(lambda: command in self.commands, seconds)
 
 
-def request(log=lambda line: None, midi=None):
+_shared = []
+
+
+def shared_midi():
+    """The process's one CoreMidi: its client stays, so each look sees the ports that came since the last."""
+    if not _shared:
+        _shared.append(CoreMidi())
+    return _shared[0]
+
+
+def request(log=lambda line: None, midi=None, last=True):
     """Sends GREET, waits for the OS's answer (at most GREET_ANSWER_S: the OS takes one message at a time, and a
     reboot that came while it answered the greet was lost on the device), then REBOOT, to the one OP-XY MIDI port: True
     once sent; False (log says why) when there is none, more than one, or no CoreMIDI. With no answer the reboot goes
-    alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always)."""
+    alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always), unless last is False: the
+    OS may still be starting, so nothing is sent but the greet and False comes back for the caller to try again (#357)."""
     try:
-        midi = midi or CoreMidi()
+        midi = midi or shared_midi()
+        midi.refresh()
         ports = [(name, endpoint) for name, endpoint in midi.endpoints() if NAME.search(name)]
         if len(ports) != 1:
             log('USB MIDI: %s' % ('no OP-XY port' if not ports else 'more than one OP-XY port: none used'))
@@ -183,6 +205,9 @@ def request(log=lambda line: None, midi=None):
         send(GREET)
         greeted = answers.wait(GREET[8], GREET_ANSWER_S)
         midi.quiet()
+        if not greeted and not last:
+            log('USB MIDI: no answer to the greet yet')
+            return False
         send(REBOOT)
     except (OSError, ValueError) as error:  # ValueError: a CoreMIDI without the symbol
         log('USB MIDI: %s' % error)
