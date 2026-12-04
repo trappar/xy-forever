@@ -10,6 +10,8 @@ import test_simulator as support
 from conftest import verified_build
 from test_simulator import ids, sim
 
+from xy_forever import xyf_host
+
 KEY = bytes((0xA5 + i * 29) & 255 for i in range(256))  # the representation's period: 256 bytes
 
 
@@ -43,6 +45,12 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual((written_at[0], written_at[-1], read_at[-1]), (0, total, total))
         self.assertEqual(written_at, sorted(written_at))
         self.assertEqual(read_at, list(range(128, total, 128)) + [total])
+        self.assertEqual(  # as xyf-host install prints it
+            xyf_host.progress_summary(dev.progress),
+            'progress: written %d of %d sectors (%d events), read back %d of %d sectors (%d events)'
+            % (total, total, len(written_at), total, total, len(read_at)),
+        )
+        self.assertEqual(xyf_host.progress_summary([]), 'progress: no events (protocol before 1.37)')
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(stock), zlib.crc32(stock)))
         self.assertEqual(raw[512 : 512 + len(stock)], represented(stock))

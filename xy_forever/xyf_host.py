@@ -152,6 +152,18 @@ def stage_progress(done, total):
         print('\rstaged %d/%d' % (done, total), end='', flush=True)
 
 
+def progress_summary(events):
+    """boot.install's progress events (1.37) in one line: how many of each phase and the last of each."""
+    if not events:
+        return 'progress: no events (protocol before 1.37)'
+    parts = []
+    for phase, name in ((1, 'written'), (2, 'read back')):
+        seen = [(done, total) for p, done, total in events if p == phase]
+        if seen:
+            parts.append('%s %d of %d sectors (%d events)' % (name, *seen[-1], len(seen)))
+    return 'progress: ' + ', '.join(parts)
+
+
 def sent_progress(done, total):
     if done == total or done % 0x10000 < PUT_CHUNK:
         print('\rsent %d/%d' % (done, total), end='\n' if done == total else '', flush=True)
@@ -497,6 +509,7 @@ def run(argv):
             'install: %s, written %d, active partition %d, verified sectors %d'
             % (P.status_name(code), written, partition, sectors)
         )
+        print(progress_summary(dev.progress))
         return code
     if args.command == 'uninstall':
         code = dev.stage(data, stage_progress)
