@@ -124,8 +124,8 @@ class PacksAtBoot(I.PackImport):
 
     def test_config_version_2_saves_the_packs_with_the_selection(self):
         """config.get and config.set version 2 (protocol 1.36): the base, the packs on for each base and the delete
-        marks, saved with the selection (the next boot applies them, as above); a malformed pack line, another base
-        and version 3 change nothing."""
+        marks, saved with the selection, an empty Mods page's too (the next boot applies them, as above); a malformed
+        pack line, another base and version 3 change nothing."""
         code, f = packs.saved(self.dev)
         self.assertEqual(code, ids.S_OK)
         self.assertEqual((f['version'], f['base'], f['on'], f['deleted']), (2, BASE, {}, []))
@@ -134,6 +134,9 @@ class PacksAtBoot(I.PackImport):
         hang_deadline = time.monotonic() + bounds.WAIT_S
         while self.saved() != ('test.tfw', 'old.tfw'):
             self.assertLess(time.monotonic(), hang_deadline, self.saved())
+            self.sim.advance(100)
+        while packs.saved(self.dev)[1]['saving']:  # written; a device without mods has a selection to save too
+            self.assertLess(time.monotonic(), hang_deadline, packs.saved(self.dev)[1]['saving'])
             self.sim.advance(100)
         self.assertEqual(modconfig.get(self.dev)[1]['version'], 1)  # version 1 still answers
         code, f = packs.saved(self.dev)

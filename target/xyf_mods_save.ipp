@@ -600,10 +600,10 @@ uint32_t pick_step(bool now) {
     if (!now && (pick.flipped == 2 || units() - pick.since < quiet_units)) return 1;
     const m::Page& p = the_page;
     if (io.step != s_done || usb_service::page_busy() || usb_service::page_serving() != s_ok) return 1; // the toggles
-    if (!p.limit || io.incomplete || io.config_error) {
+    if (io.incomplete || io.config_error || (!p.limit && m::chosen(p, false) + m::chosen(p, true))) {
         pick.flipped = 2;
         return 2;
-    } // no complete list: nothing to save from
+    } // no complete list: nothing to save from. An empty page (no mods/ folder: no base read, limit 0) saves no mods
     uint32_t bytes = 0;
     if (rec.state != xg::present && rec.state != xg::none) {
         const uint32_t code = read_record(false, bytes);
