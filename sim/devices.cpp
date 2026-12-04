@@ -375,7 +375,8 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
         sim_app.option_current = kept.option_current;
         sim_app.option_selected = kept.option_selected;
         xyf_sim::log("menu: rescan kept the settings page");
-        if (kept.screen == xyf::menu::Screen::packs) usb_service::settings_open(sim_app, xyf::settings::row_packs);
+        if (kept.screen == xyf::menu::Screen::packs)
+            usb_service::packs_reopen(sim_app, kept.pack_inbox, kept.pack_result);
     }
 #endif
     sim_app.main_selected = row;

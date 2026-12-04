@@ -89,6 +89,11 @@ const char* settings_open(xyf::menu::State& s, uint32_t row) {
     else if (row == xs::row_saver) xyf::menu::open_options(s, xs::saver_options, xs::saver_option_count, r.saver);
     return 0;
 }
+void packs_reopen(xyf::menu::State& s, bool inbox, const char* result) {
+    settings_open(s, xs::row_packs);
+    s.pack_inbox = inbox;
+    s.pack_result = result;
+}
 void settings_pick(const xyf::menu::State& s) {
     xs::Record& r = settings_record;
     if (r.newer || s.option_selected >= s.option_count) return;

@@ -14,12 +14,13 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, modconfig, moddev, modsend, native_json
+from xy_forever import bounds, menu_log, modconfig, moddev, modsend, native_json, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
+PLAY, MINUS, PLUS, SHIFT, TRACK4 = (xyf_host.KEYS[k] for k in ('play', 'minus', 'plus', 'shift', 'track4'))
 
 
 @pytest.mark.sim
@@ -152,6 +153,50 @@ class PacksAtBoot(I.PackImport):
         self.assertEqual((code, body[4:]), (ids.S_REFUSED, b'Another base is saved now: read the saved inputs again.'))
         self.assertEqual(self.dev.call(ids.CONFIG_GET, struct.pack('<I', 3))[0], ids.S_UNSUPPORTED)
         self.assertEqual(packs.saved(self.dev)[1]['on'], on)  # unchanged
+
+    @pytest.mark.gate  # the menu driven key by key
+    def test_the_menu_deletes_from_the_inbox_and_keeps_its_result(self):
+        """SHIFT+M4 on the Packs page (#290): Delete saves the mark, and the inbox hides the pack. The mark's own write
+        ends in a rescan, which reads the page again: it stays on the inbox and keeps "Deleted at the next boot."
+        (before, it went back to the installed side, the result gone before anyone could read it)."""
+
+        def log():
+            return self.sim.log.read_text(errors='replace').splitlines()
+
+        def key(k, pressed):
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
+
+        def press(k, shift=False):
+            if shift:
+                key(SHIFT, 1)
+            key(k, 1)
+            key(k, 0)
+            if shift:
+                key(SHIFT, 0)
+
+        def until(what, test):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while not test(log()):
+                self.assertLess(time.monotonic(), deadline, what)
+                self.sim.advance(100)
+
+        def shown_after(marker, lines):
+            at = max((i for i, line in enumerate(lines) if marker in line), default=-1)
+            return [line.split('] ', 1)[1] for line in lines[at + 1 :] if '] pack ' in line]
+
+        for k in (MINUS, PLAY, MINUS, PLAY):  # home -> Settings (the last row) -> Content packs (its last row)
+            press(k)
+        press(PLAY, shift=True)  # the inbox
+        until('the inbox read', lambda lines: 'pack id: test.tfw' in '\n'.join(lines))
+        press(TRACK4, shift=True)
+        press(PLUS)  # Cancel -> Delete
+        rescans = sum('rescan kept the settings page' in line for line in log())
+        press(PLAY)
+        until('the mark saved', lambda lines: self.saved()[1] == 'test.tfw')
+        until('the rescan', lambda lines: sum('rescan kept the settings page' in l for l in lines) > rescans)
+        until('the page read again', lambda lines: shown_after('rescan kept the settings page', lines))
+        shown = shown_after('rescan kept the settings page', log())
+        self.assertEqual(shown, ['pack result: Deleted at the next boot.', 'pack page 0: 0 entries, more=0, inbox'])
 
     def space(self):
         """The blobs' bytes (the space a pack's import takes and its delete frees)."""
