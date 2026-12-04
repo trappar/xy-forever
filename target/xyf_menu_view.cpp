@@ -347,7 +347,9 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t count = own ? base_facts : n;
     for (uint32_t i = 0; i != count; ++i) {
         const catalog::Item& b = s.catalog->items[rows[own ? s.base_selected : i]];
-        const bool here = &b == running, boots = &b == next, ready = b.flags == catalog::flag_usable;
+        // ready as mods_io's base_entry(): an official image whose content a mod set replaced boots too
+        const bool here = &b == running, boots = &b == next,
+                   ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing);
         names[i].count = values[i].count = 0;
         names[i].text = own ? facts[i] : firmware_text(texts[i], sizeof(texts[i]), b);
         names[i].flags = own ? 0u : (boots && !here ? ui::cell_dot : 0u) | (ready ? 0u : ui::cell_dim);

@@ -325,6 +325,7 @@ void bind_flow(nb::module_ m) {
         flow_state.running = &cat.items[running];
         flow_state.base_off = off;
     });
+    m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
     m.def("flow_base_state",
           [] { return nb::make_tuple(unsigned(flow_state.base_selected), unsigned(flow_state.base_fact)); });
 }

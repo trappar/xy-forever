@@ -250,6 +250,14 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, BASE))
         self.assertEqual((self.lib.flow_turn(1, 2), self.lib.flow_base_state()), (REDRAW, (1, 2)))
         save('firmware-base.png')
+        drawn = bytes(self.fb)
+        self.lib.flow_item_flags(2, 8)  # its content replaced by a mod set's: still boots (ready)
+        self.drawn()
+        self.assertEqual(bytes(self.fb), drawn)
+        self.lib.flow_item_flags(2, 0)  # no os.ldr: can't boot
+        self.drawn()
+        self.assertNotEqual(bytes(self.fb), drawn)
+        self.lib.flow_item_flags(2, 1)
         self.assertEqual([self.lib.flow_key(M1) for _ in range(2)], [REDRAW, REDRAW])
         self.assertEqual(self.lib.flow_screen(), MAIN)
         rows = [
