@@ -30,10 +30,8 @@ struct Plan {
     uint32_t ops; // Op bits
     const char* target; // the entry that boots: the base or the record's slot (0: the slot a build makes)
 };
-// Safe mode as a record keeps it (config::parse: it needs mods and a slot).
-static inline uint32_t safe_kept(const Inputs& in, const config::Record& r) {
-    return in.safe && in.count && r.slot[0] ? 1u : 0u;
-}
+// Safe mode as a record keeps it (config::parse: it needs a slot; #293: with every mod off too).
+static inline uint32_t safe_kept(const Inputs& in, const config::Record& r) { return in.safe && r.slot[0] ? 1u : 0u; }
 // The record already says these inputs, as a record written for them would. No record: no mods, standard memory.
 static inline bool recorded(const Inputs& in, const config::Record& r) {
     if (r.state != config::present) return !in.count && !in.expanded;
@@ -139,5 +137,11 @@ static const char plan_running_text[] = "format=1\nplan=running\n", plan_failed_
 static inline bool plan_running(const uint8_t* text, uint32_t length) {
     return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
 }
+// #293: the applied record, the saved record's text view (config::parse reads it) as the last finished boot plan applied
+// it. The changes list compares the saved inputs with it (xyf_changes.hpp). Written by B before the fingerprint, when
+// it differs, as config.txt is (.part, .old). A plan stopped or failed leaves the one before it.
+static const char applied_path[] = "/yaffs2/xy-forever/applied.txt";
+static const char applied_old[] = "/yaffs2/xy-forever/applied.old";
+static const char applied_part[] = "/yaffs2/xy-forever/applied.txt.part";
 }}
 #endif

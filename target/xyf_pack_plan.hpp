@@ -230,6 +230,18 @@ static inline uint32_t disk_after(uint32_t free_kib, const Cost* costs, uint32_t
     }
     return gain > cost ? gain - cost : 0u;
 }
+// #293 (B7): how much the packs the next boot unpacks do not fit by, in KiB (0: they fit; the boot is refused
+// otherwise). Each import unpacks next to its .tfw (deleted only once it is done), after the deletes freed theirs.
+static inline uint32_t disk_short(uint32_t free_kib, const Cost* costs, uint32_t count) {
+    uint32_t have = free_kib, need = 0;
+    auto add = [](uint32_t& sum, uint32_t v) { sum = sum + v < sum ? 0xffffffffu : sum + v; };
+    for (uint32_t i = 0; i != count; ++i) {
+        const Cost& c = costs[i];
+        if (c.marked) add(have, c.kind == k_archive ? kib(c.file) : kib(c.bytes));
+        else if (c.kind == k_archive && c.on && c.bytes) add(need, kib(c.bytes));
+    }
+    return need > have ? need - have : 0u;
+}
 // A size as the Content page shows it: "34.2 MiB" (one decimal) from 1 MiB on, else "812 KiB" (kib: KiB). out: 16
 // bytes. No division (Blackfin).
 static inline void size_text(char* out, uint32_t kib_value) {

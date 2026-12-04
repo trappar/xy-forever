@@ -52,23 +52,28 @@ The bottom line of each screen lists the keys that work there.
 
 ## The home menu
 
-Five rows, top to bottom: the first row (Continue), Boot without mods, Mods, Content, Settings.
-Nothing asks for confirmation: a change takes effect as soon as it can.
+Six rows, top to bottom: the first row (Continue), Boot without mods, Mods, Content, Changes,
+Settings. Nothing asks for confirmation: a change takes effect as soon as it can.
 
 ### The first row (Continue)
 
 It shows what PLAY will boot. Usually that is the default firmware's name. Once you
 have used the Mods page, it reads like "Open-XY - 3 mods - 1.2.1", or the stock
-firmware's name when all mods are off or in safe mode. A word in brackets may follow:
+firmware's name when all mods are off or in safe mode. In safe mode "(safe mode)" follows:
+the stock firmware boots and your mods are kept (below).
 
-- **(rebuild):** the saved mod setup needs its firmware built again (the built copy
-  is no longer in the library).
-- **(to apply):** the saved setup is not what will boot yet, for example because its
-  content is not installed.
-- **(safe mode):** the stock firmware boots; your mods are kept (below).
+With nothing to change (the Changes row reads "No changes"), PLAY boots. Otherwise PLAY
+applies the changes first (below).
 
-With nothing pending, PLAY boots. With (rebuild) or (to apply), PLAY applies the saved
-setup first (below). If it cannot be built, the bottom line says why.
+PLAY refuses to start, and the bottom line says why, when the next boot cannot work. Nothing
+starts and nothing changes:
+
+- **The mods cannot be built**, for example "Too big for the mods memory: turn some mods
+  off." The same line shows while the row is selected. In safe mode the stock firmware boots,
+  so only Restore Open-XY is refused.
+- **The packs to unpack do not fit**: "Too little space for the packs: 120.0 MiB short."
+  Every boot that applies changes is refused, safe mode included. Turn a pack off, or delete
+  one, first.
 
 ### Boot without mods (safe mode)
 
@@ -78,7 +83,12 @@ no mods saved the row is grey and PLAY says why.
 
 In safe mode the row reads "Restore Open-XY (3 mods)". PLAY puts your mod firmware's
 content back, makes it the default and boots it. If the saved build is no longer
-intact, it builds it again first.
+intact, or you changed mods in safe mode, it builds first.
+
+Safe mode lasts until Restore Open-XY. Turning a mod on or off, or changing Mod memory,
+saves the change and stays in safe mode: the Changes row lists it, and it is built at
+Restore. The first row keeps booting the stock firmware. Content packs stay on in safe
+mode, and pack changes apply at the next boot as usual.
 
 Both show the progress screen (below) and never open the Mods page.
 
@@ -116,7 +126,8 @@ Keys (the bottom line names the SHIFT ones):
   build ("Unknown mod bases allowed for the next build."); again: refused.
 
 Turning a mod on or off is saved at once (a moment after your last change, in one
-write). It is built when you next boot from the first row. STOP goes back.
+write). It is built when you next boot from the first row. A dot after a mod's name
+means the next boot turns it on or off (it is on the Changes page). STOP goes back.
 
 A mod's page (knob 1's push): on/off, RAM, the firmware it runs on, version and author. PLAY
 turns it on or off, - / + shows the next one. A mod not made for the running firmware is grey and
@@ -128,7 +139,26 @@ The sound packs: each one's name and on/off; the title bar shows the disk free a
 boot. A `.tfw` copied to `xy-forever/inbox/` shows its name a moment after the page opens. PLAY
 turns a pack on or off, SHIFT+PLAY all of them, SHIFT+M4 deletes one (its space is freed at the
 next boot). Knob 1's push opens a pack's page: on/off, size, runs on, version, author. The next
-boot applies the changes.
+boot applies the changes; a pack the next boot changes is marked (accent).
+
+### Changes
+
+The row shows how many changes the next boot makes ("Changes: 3"), or "No changes". PLAY
+opens the list: one row per change, with its new value on the right.
+
+- **Firmware:** the new base firmware's name.
+- **A sound pack deleted:** "delete".
+- **A mod or a sound pack:** "on" or "off".
+- **Mod memory:** "4 MiB" or "2 MiB".
+- **Safe mode:** "on" or "off".
+
+The list compares what is saved with what the last boot applied. If a boot stopped part
+way (STOP, or a power cut), the list shows only what is still left to do.
+
+PLAY on a row undoes that one change: the input goes back to what is applied and is saved
+at once, and the bottom line says so ("Acid Rain stays off."). A firmware change is undone
+from a computer. In safe mode, mod changes wait for Restore Open-XY (the bottom line says
+so). STOP goes back. The Mod memory row on the Settings page is marked while it has a change.
 
 ### Converging before boot
 

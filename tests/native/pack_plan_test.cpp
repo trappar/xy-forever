@@ -178,6 +178,11 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     CHECK(xp::disk_after(1000000, costs, 6) == 1000000 - xp::kib(35814138) + xp::kib(28424544) + 3072 + 512);
     CHECK(xp::disk_after(10, costs, 1) == 0);                 // never below nothing
     CHECK(xp::disk_after(0xfffffff0u, costs + 4, 1) == 0xffffffffu);
+    // #293 (B7): what the imports do not fit by: Snaps unpacks next to its .tfw, after the deletes freed theirs
+    const uint32_t need = xp::kib(35814138), freed = 3072 + 512;
+    CHECK(xp::disk_short(need - freed, costs, 6) == 0);
+    CHECK(xp::disk_short(need - freed - 1, costs, 6) == 1);
+    CHECK(xp::disk_short(0, costs + 1, 3) == 0);              // nothing to unpack (off, not read yet, imported)
 
     char text[16];
     xp::size_text(text, 812);

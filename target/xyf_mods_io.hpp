@@ -127,7 +127,7 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 // Saved to config.json at a quiet moment, quiet_ms after the last change, as a Mods page flip is; the boot plan does
 // the work (converge_begin, a power-on that doubts). s_ok; s_busy: the record is not read yet or a sequence runs (ask
 // again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
-enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete };
+enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away (#293)
 uint32_t pack_save(uint32_t what, const char* name);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page hides it at once.
 bool pack_marked(const char* name);
@@ -136,6 +136,11 @@ bool pack_marked(const char* name);
 // saved base is an official firmware (a pack that runs on every official firmware runs on it).
 bool pack_wanted(const char* id, const char* source, bool enabled);
 bool pack_base_official();
+// #293: the changes list (xyf_changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
+// back as applied and saved (a mod or a pack on or off again, a delete mark taken away, Mod memory, safe mode), the line
+// saying so; 0 while a sequence runs. pack_changing: pack index (of usb_service content_packs) has a row (its mark).
+const char* undo_change(uint32_t row);
+bool pack_changing(uint32_t index);
 #endif
 }}
 #endif

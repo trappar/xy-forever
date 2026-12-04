@@ -394,6 +394,8 @@ void save_log_drop();
 uint32_t config_store(const char* text, uint32_t length, const char* default_id);
 // #197: the fingerprint (xyf_converge.hpp mark_path) replaced as config.txt is, by the config job (no default change).
 uint32_t mark_store(const char* text, uint32_t length);
+// #293: the applied record (xyf_converge.hpp applied_path) replaced as config.txt is (the config job, no default change).
+uint32_t applied_store(const char* text, uint32_t length);
 // #289: the first start's setup record (xyf_converge.hpp setup_path): "state=running", or with done "state=done",
 // replaced as config.txt is (the config job, no default change; status as config_store).
 uint32_t setup_store(bool done);
@@ -417,6 +419,11 @@ void pack_job_view(PackJobView& v);
 // at its next pass; s_not_found: no step runs.
 uint32_t pack_job_stop();
 #endif
+// #293: the Content page's reading (usb_service_pack_list.ipp), off the page too: the packs on the device (0 until read;
+// names: each one's name as the page shows it, by its index) and why the next boot's imports do not fit (0: they fit,
+// or the sizes are not known yet).
+const xyf::packs::Actual* content_packs(const char* const*& names);
+const char* disk_refusal();
 const char* job_target();
 // settings.txt (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.txt, else
 // settings.old; absent or unreadable: the defaults); true when done (call each menu pass until then).

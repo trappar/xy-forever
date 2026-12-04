@@ -174,7 +174,8 @@ class PacksAtBoot(I.PackImport):
         the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
         boot in the title bar; PLAY saves it on (the figure counts its import, less the .tfw the import deletes),
         knob 1 opens its page, SHIFT+M4 then Delete saves the mark (#290) and hides it. A rescan (the save's write
-        ends in one) keeps the page and its result."""
+        ends in one) keeps the page and its result. #293: home's Changes row lists the pack turned on, then its delete,
+        PLAY there undoes each; with too little disk to unpack it, PLAY on the first row is refused, nothing started."""
         rows = [
             (I.PREFIX + 'partial_upgrade', b''),
             (I.PREFIX + 'dlc/fixture/manifest.json', MANIFEST),
@@ -246,6 +247,55 @@ class PacksAtBoot(I.PackImport):
             ]
         )
         press(STOP)
+
+        def changes(want):
+            """#293: home's Changes row and the list, as last logged, once they are want."""
+            deadline = time.monotonic() + bounds.WAIT_S
+            while True:
+                got = [line.split('] menu: changes ', 1)[1] for line in log() if '] menu: changes ' in line]
+                if got and got[-1] == want:
+                    return
+                self.assertLess(time.monotonic(), deadline, (got[-1:], want))
+                self.sim.advance(100)
+
+        def saved(want):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while self.saved() != want:
+                self.assertLess(time.monotonic(), deadline, self.saved())
+                self.sim.advance(100)
+
+        # #293: the Changes row (after Content) counts the pack turned on; PLAY on its row undoes it
+        press(STOP)
+        changes('Changes: 1: Fixture Pack=on')
+        for k in (PLUS, PLAY, PLAY):
+            press(k)
+        changes('No changes:')
+        saved(('', None))
+        # B7: too little disk to unpack it: PLAY on the first row says why, nothing starts
+        self.sim.set('statfs_free_blocks', 1)
+        for k in (STOP, MINUS, PLAY, PLAY):  # Content (read again), on again
+            press(k)
+        saved(('test.tfw', None))
+        changes('Changes: 1: Fixture Pack=on')
+        started = sum('] progress: ' in line for line in log())
+        for k in (STOP, MINUS, MINUS, MINUS, PLAY):  # the first row
+            press(k)
+        short = size(kib(unpacked) - 2)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while 'menu: line: Too little space for the packs: %s short.' % short not in '\n'.join(log()):
+            self.assertLess(time.monotonic(), deadline, 'refused')
+            self.sim.advance(100)
+        self.sim.settle()
+        self.assertEqual(sum('] progress: ' in line for line in log()), started)  # nothing started
+        self.sim.set('statfs_free_blocks', 1000000)
+        for k in (PLUS, PLUS, PLUS, PLAY):  # Content, read again
+            press(k)
+        page(
+            [
+                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack page: 1 rows, %s free after boot, the list' % size(on_after),
+            ]
+        )
         press(TRACK4, shift=True)
         press(PLUS)  # Cancel -> Delete
         press(PLAY)
@@ -259,6 +309,13 @@ class PacksAtBoot(I.PackImport):
         while self.saved()[1] != 'test.tfw':
             self.assertLess(time.monotonic(), until, self.saved())
             self.sim.advance(100)
+        # #293: the delete's row; its undo keeps the pack (off, as it is now)
+        press(STOP)
+        changes('Changes: 1: Fixture Pack=delete')
+        for k in (PLUS, PLAY, PLAY):
+            press(k)
+        changes('No changes:')
+        saved(('', None))
 
     def space(self):
         """The blobs' bytes (the space a pack's import takes and its delete frees)."""

@@ -79,7 +79,7 @@ World world(uint32_t state, uint32_t count, uint32_t slot, const char* built, ui
             set(w.rec.built, sizeof(w.rec.built), built);
             set(w.rec.stamp, sizeof(w.rec.stamp), stamp_ok ? w.stamp[slot] : "0000");
         }
-        w.rec.safe = safe && count && slot < 2;           // as config::parse reads it
+        w.rec.safe = safe && slot < 2;                    // as config::parse reads it (#293: all off keeps it)
     }
     set(w.def, sizeof(w.def), def);
     set(w.installed, sizeof(w.installed), installed);
@@ -109,6 +109,11 @@ void table() {
     CHECK(ops(applied, safe) == (S | R | D));
     const World in_safe = world(1, 2, 0, "A", 1, 1, 0, base, base, base);
     CHECK(ops(in_safe, safe) == 0);
+    // #293: every mod turned off in safe mode keeps it (nothing to do); its restore writes the record (safe=0).
+    const World safe_off = world(1, 0, 0, "A", 1, 1, 0, base, base, base);
+    CHECK(safe_off.rec.safe == 1);
+    CHECK(ops(safe_off, xc::Inputs{base, "", 0, 0, 1}) == 0);
+    CHECK(ops(safe_off, none) == R);
     // Restore: the slot's content back, the record (safe=0), the default; a stale slot builds first.
     CHECK(ops(in_safe, two) == (S | R | D));
     CHECK(ops(world(1, 2, 0, "A", 0, 1, 0, base, base, base), two) == (B | S | R | D));

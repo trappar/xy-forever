@@ -34,9 +34,10 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::main_label(s, menu::item_continue), "OP-XY 1.2.1"));
     REQUIRE(press(s, menu::key_play) == Action::continue_boot);
     // Navigation wraps both ways; Track keys jump to four rows (188: no MTP mode row; #21: no Info; #197: no
-    // Uninstall row; #292: Content beside Mods: Continue, the safe-mode row, Mods, Settings).
-    REQUIRE((menu::main_items == 5 && menu::item_content == 3 && menu::item_settings == 4));
+    // Uninstall row; #292: Content beside Mods; #293: Changes after it: Continue, the safe-mode row, Mods, Settings).
+    REQUIRE((menu::main_items == 6 && menu::item_content == 3 && menu::item_changes == 4 && menu::item_settings == 5));
     REQUIRE(!strcmp(menu::main_label(s, menu::item_content), "Content"));
+    REQUIRE(!strcmp(menu::main_label(s, menu::item_changes), "No changes"));
     for (uint32_t i = 0; i != menu::main_items; ++i) REQUIRE(!strstr(menu::main_label(s, i), "Uninstall"));
     REQUIRE((press(s, menu::key_minus) == Action::redraw && s.main_selected == menu::item_settings));
     REQUIRE((press(s, menu::key_plus) == Action::redraw && s.main_selected == 0));
@@ -246,4 +247,62 @@ TEST_CASE("the Content page (#292): packs toggled as mods are, a pack's own page
     REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_delete && !s.pack_confirm));
     s.pack_op = menu::pack_op_none;
     REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::main));
+}
+
+TEST_CASE("Changes (#293): home's count, the list, PLAY undoes a row, refusals before anything starts") {
+    cat.count = 1;
+    cat.default_index = 0;
+    strcpy(cat.items[0].id, "opxy-121");
+    strcpy(cat.items[0].name, "OP-XY 1.2.1");
+    cat.items[0].flags = 1;
+    menu::State s;
+    menu::start(s, &cat, false);
+    s.storage = menu::storage_ready;
+    REQUIRE(!strcmp(menu::main_label(s, menu::item_changes), "No changes"));
+    // The caller's list: two rows; the row reads the count.
+    static const char* const titles[] = {"alpha", "Mod memory"};
+    static const char* const values[] = {"on", "4 MiB"};
+    s.changes_count = s.changes_shown = 2;
+    s.change_titles = titles;
+    s.change_values = values;
+    strcpy(s.changes_text, "Changes: 2");
+    s.pending = true;
+    REQUIRE(!strcmp(menu::main_label(s, menu::item_changes), "Changes: 2"));
+    s.main_selected = menu::item_changes;
+    REQUIRE(press(s, menu::key_play) == Action::redraw);
+    REQUIRE((s.screen == Screen::changes && s.changes_selected == 0));
+    REQUIRE(press(s, menu::key_plus) == Action::redraw);
+    REQUIRE(press(s, menu::key_play) == Action::undo_change);
+    REQUIRE(s.entry == 1);
+    REQUIRE(press(s, menu::key_plus) == Action::redraw);   // wraps
+    REQUIRE(s.changes_selected == 0);
+    REQUIRE(press(s, menu::key_stop) == Action::redraw);
+    REQUIRE(s.screen == Screen::main);
+    s.changes_shown = 0;   // nothing listed: PLAY there does nothing
+    s.screen = Screen::changes;
+    REQUIRE(press(s, menu::key_play) == Action::none);
+    s.screen = Screen::main;
+    s.changes_shown = 2;
+    // B7: a refusal on the first row: its line, no action (nothing starts); in safe mode only the disk refuses.
+    s.main_selected = menu::item_continue;
+    s.refusal_build = "Too big for the mods memory: turn some mods off.";
+    REQUIRE(press(s, menu::key_play) == Action::redraw);
+    REQUIRE(menu::main_note(s) == s.refusal_build);
+    s.safe_label = "Restore Open-XY (1 mod)";
+    s.safe_restore = true;
+    REQUIRE(press(s, menu::key_play) == Action::apply);   // the base boots: no build
+    s.main_selected = menu::item_safe;
+    REQUIRE(press(s, menu::key_play) == Action::redraw);   // Restore builds: refused
+    REQUIRE(menu::main_note(s) == s.refusal_build);
+    s.refusal_build = 0;
+    REQUIRE(press(s, menu::key_play) == Action::restore);
+    s.refusal_disk = "Too little space for the packs: 12.0 MiB short.";
+    s.safe_restore = false;
+    s.safe_label = "Boot without mods";
+    REQUIRE(press(s, menu::key_play) == Action::redraw);   // the packs apply in safe mode too
+    REQUIRE(menu::main_note(s) == s.refusal_disk);
+    s.main_selected = menu::item_continue;
+    REQUIRE(press(s, menu::key_play) == Action::redraw);
+    s.pending = false;   // nothing to change: it boots as it is
+    REQUIRE(press(s, menu::key_play) == Action::continue_boot);
 }

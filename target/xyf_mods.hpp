@@ -19,8 +19,9 @@ static const uint32_t missing_ids_taken = 5;                    // start_refused
 enum Kind : uint8_t { kind_synth, kind_drum, kind_sample, kind_effect, kind_player, kind_extension, kind_other };
 // Page::filter: filter_all, 1 + a Kind (that kind only), or filter_on (what was on when it was chosen).
 static const uint32_t filter_all = 0, filter_on = uint32_t(kind_other) + 1;
-enum Flag : uint8_t { flag_on = 1, flag_read = 2, flag_saved = 4, flag_listed = 8 };   // saved: on in the saved
-                                                                // configuration; listed: the filter shows it
+enum Flag : uint8_t { flag_on = 1, flag_read = 2, flag_saved = 4, flag_listed = 8, flag_changes = 16 };
+// saved: on in the saved configuration; listed: the filter shows it; changes (#293): the changes list has its row (the
+// next boot turns it on or off: the row is marked)
 struct Package {
     uint16_t id, name;              // pool offsets: folder name (an extension's id without "ext-"), info name=
     uint8_t kind, flags;

@@ -57,10 +57,10 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
 
     def test_home_menu_has_no_uninstall_row(self):
-        """#197: five rows (Continue, the safe-mode row, Mods, #292's Content, Settings): + wraps after five, TRACK4 is
-        Settings."""
+        """#197: six rows (Continue, the safe-mode row, Mods, #292's Content, #293's Changes, Settings): + wraps after
+        six, TRACK4 is Settings."""
         self.lib.flow_start(1)
-        for _ in range(5):
+        for _ in range(6):
             self.lib.flow_key(54)
         self.assertEqual(self.lib.flow_key(51), CONTINUE)  # wrapped back to Continue
         self.lib.flow_key(9)  # TRACK4
@@ -76,8 +76,8 @@ class UiFlowTest(unittest.TestCase):
         STANDARD, EXPANDED = 2, 3
         self.lib.flow_start(1)
         self.lib.flow_settings(STANDARD, 0, b'')
-        for _ in range(4):
-            self.lib.flow_key(54)  # #292: Settings is row 4
+        for _ in range(5):
+            self.lib.flow_key(54)  # #293: Settings is row 5
         self.assertEqual(self.lib.flow_key(51), REDRAW)
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
         self.drawn()

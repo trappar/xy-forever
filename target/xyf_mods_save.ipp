@@ -27,7 +27,8 @@ enum SaveStage : uint32_t {
     sv_plan_mark,     // #291: the plan's record (xyf_converge.hpp plan_running_text) in the fingerprint's place
     sv_plan_marking,
     sv_unmark, // #291: a failed plan ends it (plan_failed_text), then sv_failed
-    sv_unmarking
+    sv_unmarking,
+    sv_applying // #293: the applied record is written (then the fingerprint)
 };
 // The sequence: why (converge_begin's: which inputs it set, for its texts only), the inputs (count, expanded, safe,
 // unverified, base, built), the plan (ops, target), the slot and stamp the record names (a build's new ones), the
@@ -45,6 +46,7 @@ struct Save {
     // step that goes on to the end (a build's commit, the switch, the record): no boot after it, the menu; stopping:
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
+    uint32_t noted; // #293: the applied record compared (and written when it differed) before the fingerprint
     char target[32], base[32], built[100], slot[8], stamp[65], reason[80];
 };
 xg::Record rec XYF_DATA = {};
@@ -90,6 +92,7 @@ const char* config_base() {
     return base_entry();
 }
 #include "xyf_mods_config.ipp"
+#include "xyf_mods_changes.ipp" // #293: the changes list, the applied record
 
 // The selected firmware record's stamp into out (65 bytes); "" when it cannot be read.
 void entry_stamp(const char* id, char* out) {
@@ -297,7 +300,7 @@ uint32_t check() {
     }
     const bool have = rec.state == xg::present;
     if (sv.why == why_safe && !(have && rec.count && rec.slot[0])) return fail("No Open-XY setup with mods is saved.");
-    if (sv.why == why_restore && !(have && rec.count)) return fail("No Open-XY setup to restore.");
+    if (sv.why == why_restore && !(have && (rec.count || rec.safe))) return fail("No Open-XY setup to restore.");
     if (sv.why == why_adopt && !sv.setup) return setup_mark(); // #289: the setup's first write
     setup_step(1, "Checking the OS");
     const char* base = config_base();
@@ -352,6 +355,15 @@ uint32_t check() {
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
     if (usb_service::page_busy()) return moved(false);
+    // #293 (B7): refused before any step: the saved mods cannot be built (their list read first), or the packs to
+    // unpack do not fit (the Content page's figure, once it knows the sizes). Nothing has started: the menu says why.
+    if (sv.ops & xc::op_build) {
+        if (io.step == s_idle) open();
+        if (io.step != s_done) return moved(false);
+        if (the_page.line != m::line_error)
+            if (const char* why = m::save_refusal(the_page)) return fail(why);
+    }
+    if (const char* why = usb_service::disk_refusal()) return fail(why);
     const uint32_t code = usb_service::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) {
@@ -693,7 +705,7 @@ uint32_t compose() {
     r.unverified = sv.unverified;
     r.expanded = sv.expanded;
     r.count = sv.count;
-    r.safe = sv.safe && sv.count && r.slot[0] ? 1u : 0u; // as xg::parse reads it back
+    r.safe = sv.safe && r.slot[0] ? 1u : 0u; // as xg::parse reads it back
     char* const text = reinterpret_cast<char*>(io.buffer);
     uint32_t n = 0;
     if (listed) {
@@ -760,7 +772,7 @@ uint32_t pick_step(bool now) {
     r.unverified = p.unknown_ok || (have && rec.unverified && xg::same(rec.base, base)) ? 1u : 0u;
     r.expanded = p.expanded ? 1u : 0u;
     r.count = m::chosen(p, false) + m::chosen(p, true);
-    r.safe = (pick.safe ? pick.safe == 2 : have && rec.safe) && r.count && r.slot[0] ? 1u : 0u;
+    r.safe = (pick.safe ? pick.safe == 2 : have && rec.safe) && r.slot[0] ? 1u : 0u; // #293: kept, all off too
     const uint32_t n = record_text(r, m::flag_on);
     const uint32_t code = n ? usb_service::config_store(reinterpret_cast<const char*>(io.buffer), n, "") : 1u;
     if (code == xyf::usbp::s_busy) return 1;
@@ -1040,7 +1052,23 @@ uint32_t converge_follow() {
     case sv_mark: // the record's window closed first
         if (usb_service::page_busy()) return moved(false);
         if (run.cancel) sv.stay = 1; // #291: STOP in a step that went on: the menu, no boot
+        if (!sv.noted) { // #293: the applied record first: a cut between leaves the fingerprint old (it converges again)
+            const uint32_t noted = applied_note();
+            if (noted == 2) return moved(false);
+            sv.noted = 1;
+            if (noted == 1) {
+                sv.stage = sv_applying;
+                return 1;
+            }
+        }
         return mark();
+    case sv_applying: { // written or not, the fingerprint follows
+        usb_service::JobView v;
+        usb_service::job_view(v);
+        if (v.state == 1 && v.id == sv.job) return moved(false);
+        sv.stage = sv_mark;
+        return 1;
+    }
     case sv_marking: { // written or not, it boots: a fingerprint not stored converges again
         usb_service::JobView v;
         usb_service::job_view(v);
