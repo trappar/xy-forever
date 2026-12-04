@@ -8,7 +8,8 @@
 // - delete: an archive's .tfw unlinked; a pack's folder, then its records, renamed into tmp/pkg-v1-delete-<n>
 //   (each rename is atomic: a cut leaves the pack whole, or gone with its scratch for the startup sweep), then those
 //   trees removed. The records last: until they go, the pack's blobs stay reachable.
-// - collect: the blob collector (xyf_blob_gc.hpp) run to its end in the foreground: the deleted packs' space freed.
+// - collect: the blob collector (xyf_blob_gc.hpp) run to its end in the foreground, in slices of job_slice_ms: the
+//   deleted packs' space freed.
 #if defined(XYF_TFW_CHECK)
 namespace xpk = xyf::packs;
 const U32 pack_error = 15, pack_phase_done = 8, pack_phase_failed = 9; // as a content switch's e_content, phases
@@ -225,15 +226,17 @@ void pack_job_pump() {
         if (t == tree_done && ++j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
         return;
     }
-    case pj_collect: { // as boot_sweep_turn's collection, one bounded step per pass
+    case pj_collect: { // as boot_sweep_turn's collection, its bounded steps in a slice per pass (#375)
         if (closing) return;
         GarbageIo io;
         io.link = 0;
         xyf::blob::Collect& g = slot().garbage;
-        const int done = xyf::blob::collect_step(g, io);
+        const U32 start = now();
+        int done = 0;
+        do done = xyf::blob::collect_step(g, io);
+        while (!done && now() - start < job_slice_ms);
         if (!done) return;
-        if (g.fd >= 0 && !io.link) io.close(g.fd);
-        g.fd = -1;
+        xyf::blob::collect_close(g, io);
         settle_begin();
         return pack_job_end(done < 0 ? pack_error : 0u, done < 0 ? U32(P::s_storage) : g.removed);
     }

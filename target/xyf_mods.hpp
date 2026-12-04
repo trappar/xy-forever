@@ -87,6 +87,9 @@ struct Progress {
     uint32_t bar, bar_step, bar_since;
     uint32_t save, save_stage, cancel;
     uint32_t reading; // #183: the base's content read (job_done of job_total bytes): its own bar
+    // #375: a boot plan's pack step has the screen (its label the title): step_now of steps (0: none), its own bar:
+    // t / (t + plan_step_ms) of it after t ms, or its done of total (an import's files) when that is further
+    uint32_t step_now, steps;
     const char* title; // the title bar ("Saving changes", "Booting without mods", ...)
     char job_name[16];
     char note[64];
@@ -187,7 +190,7 @@ void reading_line(Page& page, uint32_t at); // "Reading mod packages: <at> of <c
 // the build fills the first save_build_part of the bar (none without save_build), installing content
 // (done of total files) up to save_content_end, saving the rest.
 static const uint32_t save_build_part = 800000, save_content_end = 970000, save_content_only = 900000;
-static const uint32_t bar_full = 1000000, bar_stages = 9;
+static const uint32_t bar_full = 1000000, bar_stages = 9, plan_step_ms = 10000;
 uint32_t progress(Progress& progress, uint32_t ms);
 // Stage i's share of the bar (of bar_full) and its typical time on the device (ms): the one table.
 uint32_t stage_share(uint32_t stage);

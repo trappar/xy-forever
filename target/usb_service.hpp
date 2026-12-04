@@ -424,6 +424,9 @@ uint32_t pack_job_stop();
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
 const char* disk_refusal();
+// The packs read again at the next chance (a host's packs.manage save may name a .tfw it put in the inbox after
+// the last reading; its change and Home's pending state follow once read).
+void content_stale();
 const char* job_target();
 // settings.txt (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.txt, else
 // settings.old; absent or unreadable: the defaults); true when done (call each menu pass until then).

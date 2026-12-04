@@ -447,10 +447,7 @@ void stop_idle_gc() {
     if (!blob_collecting) return;
     xyf::blob::Collect& g = slot().garbage;
     ContentIo io = {0};
-    if (g.fd >= 0) {
-        io.close(g.fd);
-        g.fd = -1;
-    }
+    xyf::blob::collect_close(g, io);
     blob_collecting = 0;
     boot_sweep = 3;
     gc_defer_ms = now();
@@ -468,7 +465,7 @@ void boot_sweep_turn() {
         io.link = 0;
         const int done = xyf::blob::collect_step(s.garbage, io);
         if (done) {
-            if (s.garbage.fd >= 0 && !io.link) io.close(s.garbage.fd);
+            xyf::blob::collect_close(s.garbage, io);
             blob_collecting = 0;
             boot_sweep = 2;
             settle_begin();

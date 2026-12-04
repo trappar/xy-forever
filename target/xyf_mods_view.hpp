@@ -16,7 +16,7 @@
 namespace xyf { namespace mods {
 static const uint32_t visible_rows = 9;
 struct Frame {
-    uint32_t drawn, job, bar_px, step, percent, done, total, footer, usb;
+    uint32_t drawn, job, title, bar_px, step, percent, done, total, footer, usb;
     const char* activity;
 };
 void draw(uint16_t* fb, const Page& page, const ui::Chrome* chrome, Frame& frame);

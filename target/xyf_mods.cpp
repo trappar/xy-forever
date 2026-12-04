@@ -803,6 +803,19 @@ uint32_t progress(Progress& p, uint32_t ms) {
         if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
         return p.bar;
     }
+    if (p.steps) { // #375: a plan's pack step, the whole bar: by its time or by its done of total, the further
+        if (p.bar_step == ~0u) { // the step's first frame
+            p.bar_step = 0;
+            p.bar_since = ms;
+        }
+        const uint32_t t = ms - p.bar_since;
+        const uint32_t by_time = ui::scale(bar_full, t, t + plan_step_ms);
+        const uint32_t done = p.job_done > p.job_total ? p.job_total : p.job_done;
+        const uint32_t by_count = p.job_total ? ui::scale(bar_full, done, p.job_total) : 0u;
+        const uint32_t value = by_time > by_count ? by_time : by_count;
+        if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
+        return p.bar;
+    }
     const bool building = !p.save || !p.save_stage;
     const uint32_t stage = !building ? 8u + p.save_stage : p.job_commit ? 8u : p.job_phase > 7 ? 7u : p.job_phase;
     const uint32_t total = p.job_total ? p.job_total : 1u, done = p.job_done > total ? total : p.job_done;

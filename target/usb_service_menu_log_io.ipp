@@ -6,13 +6,21 @@
 // quiet_ms and no command for 300 ms; gap_ms since the last write, retry_ms after a failure), in a window of its own
 // closed at once; and before a boot into a firmware (menu_log_leave), before that path's own close. A restart into
 // the menu writes nothing: the next boot carries the RAM log on (xyf_menu_log.hpp carry).
-// Never during a job: a long job adds no flash writes; its lines become durable after it. A write's .part and rename
-// follow the config job's cut rules: a cut leaves the old file, or only the .part, which load() takes.
+// During a job only while a boot plan runs (#376: its lines are the ones a cut must keep): at each step's first pass
+// with a window open, then every plan_ms, riding the
+// write window the plan's job already holds (writes_due; nothing left out between its passes): no window of its own,
+// no close, no command item but the write entry (a_serving's would end the job's window). Never during a pack import:
+// A keeps its managed-blob state between the import's requests, and the import answers every other request busy;
+// its step's line is kept by the next step's write. Other jobs add no flash
+// writes; their lines become durable after them. A write's .part and rename follow the config job's cut rules: a cut
+// leaves the old file, or only the .part, which load() takes.
 #if defined(XYF_MENU_LOG)
-const U32 menu_log_quiet_ms = 2000, menu_log_command_ms = 300, menu_log_gap_ms = 10000, menu_log_retry_ms = 60000;
+const U32 menu_log_quiet_ms = 2000, menu_log_command_ms = 300, menu_log_gap_ms = 10000, menu_log_retry_ms = 60000,
+          menu_log_plan_ms = 2000;
 U32 menu_log_flush_ms __attribute__((section(".data"))) = 0;
 U32 menu_log_failed __attribute__((section(".data"))) = 0;
 U32 menu_log_try_ms __attribute__((section(".data"))) = 0;
+U32 menu_log_plan_step __attribute__((section(".data"))) = 0; // #376: the plan step the file last had
 U32 menu_log_job_id __attribute__((section(".data"))) = 0, menu_log_job_state __attribute__((section(".data"))) = 0,
                     menu_log_job_phase __attribute__((section(".data"))) = 0;
 
@@ -44,12 +52,13 @@ void menu_log_load() {
     if (code == P::s_link || code == P::s_busy) return;
     menu_log_number("log: this is boot", mlg::load(l, l.out, code == P::s_ok ? bytes : 0u));
 }
-// The file written (opened: this write entered A's window; the caller closes it). Status.
-U32 menu_log_flush(bool& opened) {
+// The file written (opened: this write entered A's window; the caller closes it). Status. riding: in a window a job
+// holds (A serves it: no a_serving, whose command item would end that window).
+U32 menu_log_flush(bool& opened, bool riding = false) {
     mlg::Log& l = mlog();
     opened = false;
     if (!l.loaded || l.durable == mlg::end(l)) return P::s_ok;
-    if (!a_serving()) return P::s_link;
+    if (!riding && !a_serving()) return P::s_link;
     const U32 to = mlg::end(l), n = mlg::assemble(l);
     const uint8_t* data = reinterpret_cast<const uint8_t*>(l.out);
     uint32_t error = 0, written = 0, back = 0;
@@ -133,6 +142,22 @@ void menu_log_turn() {
     if (!menu_log_on) return;
     menu_log_jobs();
     const U32 t = now();
+    if (!plan_steps_now) menu_log_plan_step = 0;
+    if (plan_steps_now && writes_due && job_running()) { // #376: a plan's job holds its window (see above)
+        if (!pack_import_active && mlog().loaded && mlog().durable != mlg::end(mlog()) && !closing &&
+            mounted != file_client::mounted_stale && menu_link::usb_idle() && !uploading() XYF_AND_NOT_MTP_BUSY &&
+            !file_client::left_out() &&
+            t - menu_log_flush_ms >= (menu_log_failed                     ? menu_log_retry_ms :
+                                      plan_step_now != menu_log_plan_step ? 0u :
+                                                                            menu_log_plan_ms)) {
+            bool opened = false;
+            if (menu_log_flush(opened, true) == P::s_ok) menu_log_plan_step = plan_step_now;
+#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
+            ::xyf_sim::log("menu log: written in plan step %u at %u ms", plan_step_now, t);
+#endif
+        }
+        return;
+    }
     // As a host's file.write_staged would be accepted (job_blocks: no job, recovery scan, probe or window close), with
     // no write window open (its own settle first) and nothing held across passes.
     if (xyf_boot::storage_view() != xyf::menu::storage_ready || !menu_link::usb_idle() || writes_due || closing ||

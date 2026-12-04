@@ -29,8 +29,15 @@ void box(uint16_t* fb, int x, int y, bool on, Color c) {
 }
 // The progress screen. full: everything (the title bar clears the screen); else only the parts whose
 // inputs differ from what frame says is drawn, each over its own background in the same framebuffer.
+// The title's text as one word (#375: a new title, a pack step's label in the same buffer, is drawn whole).
+uint32_t title_sum(const char* t) {
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; t && t[i] && i != 64; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
+    return h;
+}
 void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
-    const bool full = !f.drawn || f.job != p.job;
+    const uint32_t title = title_sum(p.save ? p.title : p.job_name);
+    const bool full = !f.drawn || f.job != p.job || f.title != title;
     char line[64];
     char* at = line;
     const char* end = line + sizeof(line) - 1;
@@ -45,6 +52,7 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
         fill(fb, margin, bar_y, bar_w, bar_h, dark);
         f.drawn = 1;
         f.job = p.job;
+        f.title = title;
         f.bar_px = 0;
     }
     const uint32_t px = ui::scale(uint32_t(bar_w), p.bar, bar_full);
@@ -57,6 +65,7 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
     const uint32_t phase = p.job_phase > 7 ? 7 : p.job_phase;
     const uint32_t step = cancelling             ? 0xffffu :
                           p.reading              ? 0xfffeu :
+                          p.steps                ? 0x10000u | p.step_now :
                           p.save && p.save_stage ? 8u + p.save_stage :
                           p.job_commit           ? 8u :
                           phase                  ? phase :
@@ -65,7 +74,12 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
         at = line;
         if (cancelling) put(at, end, "Cancelling...");
         else if (p.reading) put(at, end, "Once, before the first build");
-        else if (p.save && p.save_stage) put(at, end, p.save_stage == 1 ? "Installing content" : "Saving settings");
+        else if (p.steps) { // #375: a plan's pack step (its label the title)
+            put(at, end, "Step ");
+            put_number(at, end, p.step_now);
+            put(at, end, " of ");
+            put_number(at, end, p.steps);
+        } else if (p.save && p.save_stage) put(at, end, p.save_stage == 1 ? "Installing content" : "Saving settings");
         else if (p.save && !(p.save & save_build)) put(at, end, "Checking");
         else if (p.save) {
             put(at, end, "Building: ");

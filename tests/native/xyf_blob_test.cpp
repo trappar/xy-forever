@@ -55,15 +55,18 @@ struct Io {
         files.erase(from);
         return 0;
     }
-    int list_one(const char* folder, uint32_t skip, char* name, uint32_t& kind) {
+    std::map<std::string, uint32_t> children(const char* folder) const {
         std::map<std::string, uint32_t> found;
         const std::string prefix = std::string(folder) + "/";
-        for (const auto& f : files)
-            if (!f.first.compare(0, prefix.size(), prefix)) {
-                const std::string tail = f.first.substr(prefix.size());
-                const size_t slash = tail.find('/');
-                found[tail.substr(0, slash)] = slash == std::string::npos ? 0 : 1;
-            }
+        for (auto f = files.lower_bound(prefix); f != files.end() && !f->first.compare(0, prefix.size(), prefix); ++f) {
+            const std::string tail = f->first.substr(prefix.size());
+            const size_t slash = tail.find('/');
+            found[tail.substr(0, slash)] = slash == std::string::npos ? 0 : 1;
+        }
+        return found;
+    }
+    int list_one(const char* folder, uint32_t skip, char* name, uint32_t& kind) {
+        const std::map<std::string, uint32_t> found = children(folder);
         if (skip >= found.size()) return 0;
         auto it = found.begin();
         std::advance(it, skip);
@@ -71,6 +74,26 @@ struct Io {
         kind = it->second;
         return 1;
     }
+    // A folder read in order (#375): its children when it opened; readdirs counted.
+    std::map<uint32_t, std::vector<std::pair<std::string, uint32_t>>> folders;
+    uint32_t next_dir = 0x80000000u, readdirs = 0;
+    int open_dir(const char* folder, uint32_t& dir) {
+        const std::map<std::string, uint32_t> found = children(folder);
+        if (found.empty()) return 0;
+        dir = ++next_dir;
+        folders[dir].assign(found.rbegin(), found.rend());
+        return 1;
+    }
+    int read_dir(uint32_t dir, char* name, uint32_t& kind) {
+        ++readdirs;
+        auto& left = folders.at(dir);
+        if (left.empty()) return 0;
+        strcpy(name, left.back().first.c_str());
+        kind = left.back().second;
+        left.pop_back();
+        return 1;
+    }
+    int close_dir(uint32_t dir) { return folders.erase(dir) ? 0 : -1; }
 };
 static std::string digest(const std::string& data, uint8_t* out = nullptr) {
     xyf_core::hash::Sha256 h;
@@ -168,4 +191,36 @@ TEST_CASE("copy, gc, shared references and every cut") {
         REQUIRE((collect(io) == -1 && io.files.count(blob("shared")) && io.files.count(blob("old")) &&
                  io.files.count(blob("dead"))));
     }
+}
+
+TEST_CASE("the blob folder is read once, in order; a full workspace frees in rounds (#375)") {
+    Io io;
+    std::vector<std::pair<std::string, std::string>> lines; // (path, hash)
+    for (int i = 0; i != 2000; ++i) {
+        const std::string data = "kept" + std::to_string(i);
+        io.files[blob(data)] = data;
+        lines.emplace_back("k/" + std::to_string(100000 + i), digest(data));
+    }
+    std::string list;
+    for (const auto& l : lines) list += l.second + "  " + l.first + "\n";
+    io.files["/yaffs2/xy-forever/firmware/a/content.sha256"] = list;
+    for (int i = 0; i != 300; ++i) io.files[blob("dead" + std::to_string(i))] = "x";
+    const auto run = [](Io& io, uint32_t room) {
+        b::Collect g;
+        std::vector<uint8_t> workspace((2000 + room) * 32);
+        b::collect_begin(g, workspace.data(), uint32_t(workspace.size()));
+        for (int n = 0; n != 1000000; ++n)
+            if (const int r = b::collect_step(g, io)) return r == 1 && g.dir == 0 && g.fd < 0 ? int(g.removed) : -1;
+        return -2;
+    };
+    Io once = io;
+    REQUIRE(run(once, 1000) == 300);
+    CHECK(once.readdirs == 2300 + 1); // every entry once, then the end: never a readdir per entry before it
+    Io rounds = io;
+    REQUIRE(run(rounds, 7) == 300); // rounds of at most 7, the folder read again after each
+    for (int i = 0; i != 300; ++i) CHECK(!rounds.files.count(blob("dead" + std::to_string(i))));
+    for (int i = 0; i != 2000; ++i) CHECK(rounds.files.count(blob("kept" + std::to_string(i))));
+    Io full = io;
+    CHECK(run(full, 0) == -1); // the references fill it: nothing deleted
+    CHECK(full.files.size() == io.files.size());
 }

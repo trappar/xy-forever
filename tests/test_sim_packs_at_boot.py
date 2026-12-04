@@ -62,10 +62,11 @@ class PacksAtBoot(I.PackImport):
             self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
             self.sim.advance(100)
 
-    def boot(self):
+    def boot(self, filed=None):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
-        while they ran (a short step may run between two polls)."""
+        while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
+        while the menu log's file already had their line (#376)."""
         logged = len(self.plan_lines())
         hang_deadline = time.monotonic() + bounds.WAIT_S
         while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
@@ -85,6 +86,11 @@ class PacksAtBoot(I.PackImport):
                 step = (f['plan_step'], f['plan_steps'], f['plan_label'])
                 if not steps or steps[-1] != step:
                     steps.append(step)
+                try:
+                    if filed is not None and 'plan: step | %d/%d | %s' % step in self.plan_lines():
+                        filed.add(step)
+                except FileNotFoundError:  # between its unlink and the .part's rename
+                    pass
             self.sim.advance(20)
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
@@ -104,7 +110,17 @@ class PacksAtBoot(I.PackImport):
 
     @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):
-        """The whole life of a pack, every change a save that the next boot applies (#290's criteria)."""
+        """The whole life of a pack, every change a save that the next boot applies (#290's criteria). #375: freeing
+        the space among many blobs another pack keeps reads the blob folder once (a listing by index read it again for
+        every blob: minutes on the device); #376: a step's line is in the menu log's file while the step runs."""
+        blobs = self.root / 'xy-forever/blobs'
+        blobs.mkdir(parents=True, exist_ok=True)
+        kept = sorted(hashlib.sha256(b'kept %d' % i).hexdigest() for i in range(300))
+        for digest in kept:
+            (blobs / digest).write_bytes(b'k')
+        keeper = self.root / 'xy-forever/pack-records/keeper'
+        keeper.mkdir(parents=True)
+        (keeper / 'xyf-pack-v1.sha256').write_text(''.join('%s  s/%s\n' % (d, d) for d in kept))
         firmware = bytearray(self.data)
         firmware[0x44] = 1  # an official firmware's header (content packs have 6)
         (self.inbox / 'opxy_firmware_9_9_9.tfw').write_bytes(firmware)
@@ -133,15 +149,40 @@ class PacksAtBoot(I.PackImport):
         self.save(packs.OP_ENABLE, 'fixture', ('fixture', None))
         self.assertEqual(self.boot(), [(1, 1, 'Turning on fixture')])
         self.assertTrue(self.live.exists())
-        # deleted: a mark, then the folder, its records and its blobs go at the next boot
+        # deleted: a mark, then the folder, its records and its blobs go at the next boot (and blobs nothing keeps)
+        for i in range(2000):
+            (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
         self.save(packs.OP_DELETE, 'fixture', ('', 'fixture'))
-        self.assertEqual(self.boot(), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
+        filed = set()
+        self.assertEqual(
+            self.boot(filed), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')]
+        )
+        self.assertIn((2, 3, 'Freeing space'), filed)
         self.assertFalse(self.live.exists() or self.retained.exists() or self.records.exists())
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-delete-*')), [])
-        blobs = self.root / 'xy-forever/blobs'
-        self.assertEqual(list(blobs.iterdir()) if blobs.exists() else [], [])
+        self.assertEqual(sorted(p.name for p in blobs.iterdir()), kept)
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)
+
+    def test_a_tfw_put_in_the_inbox_after_the_reading_counts_once_turned_on(self):
+        """A .tfw the host puts in the inbox after the menu read the packs, then turns on (packs.manage): the packs are
+        read again, so Home's Changes count it (m4 then runs the plan; it booted the default without it)."""
+
+        def changes(text):
+            log = open(self.sim.log, errors='replace').read()
+            return 'menu: changes ' + text in log
+
+        def wait(text):
+            hang_deadline = time.monotonic() + bounds.WAIT_S
+            while not changes(text):
+                self.assertLess(time.monotonic(), hang_deadline, text)
+                self.sim.advance(50)
+
+        self.assertEqual(self.settled(packs.OP_ENABLE, 'test.tfw'), ids.S_OK)
+        wait('Changes: 1: test.tfw=on')  # the inbox read, test.tfw in it
+        (self.inbox / 'late.tfw').write_bytes(self.data)
+        self.assertEqual(self.settled(packs.OP_ENABLE, 'late.tfw'), ids.S_OK)
+        wait('Changes: 2: ')
 
     def test_config_version_2_saves_the_packs_with_the_selection(self):
         """config.get and config.set version 2 (protocol 1.36): the base, the packs on for each base and the delete

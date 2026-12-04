@@ -29,7 +29,7 @@ struct ContentPage {
     char size[16], disk[40], refusal[56];
     const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, peek_row, peek_ms, busy_passes, cache_next;
-    bool scanned, free_known, peeking, failed, plan_seen;
+    bool scanned, free_known, peeking, failed, stale;
     PeekCached cache[peek_slots];
 };
 static ContentPage content __attribute__((section(".data"))) = {};
@@ -280,12 +280,8 @@ static bool content_step(xmenu::State& s) {
     // disk refusal: at home and on Changes, a request at most every 500 ms, never while a plan runs.
     const bool page = s.screen == xmenu::Screen::content || s.screen == xmenu::Screen::pack;
     if (xy_forever::mods_io::converging()) {
-        c.plan_seen = true;
+        c.stale = true;
         return changed;
-    }
-    if (c.plan_seen) { // the plan changed the packs: read them again
-        c.plan_seen = false;
-        c.scanned = false;
     }
     if (!page &&
         ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
@@ -297,7 +293,8 @@ static bool content_step(xmenu::State& s) {
         s.pack_note = "Reading content packs...";
         changed = true;
     }
-    if (!c.scanned) {
+    // stale: a plan or a host save (content_stale) changed the packs: read them again, the last reading kept until then
+    if (!c.scanned || c.stale) {
         if (!menu_link::usb_idle() || page_busy() || closing) return changed;
         if (!page) c.peek_ms = now(); // (the background's pace)
         if (!a_serving()) {
@@ -306,6 +303,7 @@ static bool content_step(xmenu::State& s) {
             s.pack_note = "Storage unavailable.   STOP back";
             return true;
         }
+        c.stale = false;
         content_scan(s);
         changed = true;
     } else {
@@ -330,3 +328,4 @@ const xpk::Actual* content_packs(const char* const*& names) {
     return content.scanned && !content.failed ? &content.actual : nullptr;
 }
 const char* disk_refusal() { return content.scanned && content.refusal[0] ? content.refusal : nullptr; }
+void content_stale() { content.stale = true; }

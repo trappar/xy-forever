@@ -149,12 +149,20 @@ uint32_t stopped() {
     return fail("Stopped. The next start goes on from here.");
 }
 // #290: the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
-// screen's title (titled: the mods' steps keep their screens' own titles).
+// screen's title (titled: the mods' steps keep their screens' own titles); #375: and the step has the screen, drawn
+// whole, its own bar from the start (pack_steps_end gives it back).
 void plan_step(const char* label, bool titled = false) {
     if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
     ++sv.step_now;
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
-    if (titled) run.title = label;
+    if (titled) {
+        run.title = label;
+        run.step_now = sv.step_now;
+        run.steps = sv.plan_steps;
+        run.job = 0x30000u + (sv.serial << 8) + sv.step_now;
+        run.bar = 0;
+        run.bar_step = ~0u; // the step's time from its first frame (m::progress)
+    }
 #if defined(XYF_MENU_LOG)
     char n[24];
     xg::Out o = {n, n + sizeof(n) - 1, true};
@@ -433,7 +441,13 @@ uint32_t pack_step() {
         uint32_t marks = 0;
         pack_value("deleted", marks);
         if (marks) pack_clear_marks(); // every marked pack is gone now
-        if (pk_plan.count) run.title = pk_title;
+        if (pk_plan.count) { // the sequence's screen again, its bar from the start
+            run.title = pk_title;
+            run.steps = run.step_now = 0;
+            run.job = 0x10000u + sv.serial;
+            run.bar = 0;
+            run.bar_step = ~0u;
+        }
         sv.stage = sv.next;
         setup_step(4, "Saving the base");
         return 1;
