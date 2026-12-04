@@ -76,6 +76,24 @@ static const uint32_t marker_held = 0x100u;
 // with USB (marker_menu; like PLAY at power-on). Also from the menu over USB.
 static const uint32_t marker_menu = 0x400u;
 static const uint32_t reboot_service = 0, reboot_os = 1, reboot_menu = 2;
+// #349: the marker "OS started" (reason marker_os alone; word 12: the address of the OS's greet flag, below). As B
+// starts a stock OS it knows, it leaves this marker. The next start opens the menu only if the flag is 1 (a host sent
+// TE's greet before the OS's reboot, `xyf menu`); otherwise it clears the marker and boots as after a power-on.
+static const uint32_t marker_os = 0x800u;
+// The stock OS's greet (TE SysEx command 1, F0 00 20 76 21 40 40 00 01 F7; OS 1.2.1 dispatcher 8d57aa2c, op 1 at
+// 8d57abb8) sets a byte flag to 1 ("enable secret MTP mode until disconnect": it picks the vendor MTP descriptor at the
+// next enumeration). The OS image's own data sets it to 0 at every OS load, so after the OS's reboot (a soft reset:
+// SDRAM kept) it says whether a host greeted. One site per OS family: the store's code bytes and the flag. 1.2.1 and
+// the Open-XY builds made on it: 8d57abc4 R0 = R6, 8d57abc6 B[0x840068ac] = R7 (R7 = 1). 1.2.5 is not confirmed.
+struct GreetSite {
+    uint32_t code;
+    uint8_t bytes[10];
+    uint32_t flag;
+};
+static const GreetSite greet_sites[] = {
+    {0x8d57abc4u, {0x06, 0x30, 0x00, 0xd8, 0x00, 0x84, 0xac, 0x68, 0x07, 0x0a}, 0x840068acu}};
+// Result.greet: the "OS started" marker's flag as this start found it (none: no such marker).
+enum Greet : uint32_t { greet_none = 0, greet_unset, greet_set, greet_refused };
 // SET_DEFAULT (Test 048): b waits up to this long for a's state write to finish.
 static const uint32_t write_patience_ms = 60000;
 static const uint32_t image = 0x8b820000u, image_capacity = 0x700000u; // staging (b)
@@ -131,7 +149,10 @@ struct Result {
     // got out); reply_out_ms: now() | 1 when the current one began (0: replies get out; the reply that ends an outage was
     // composed while it ran, so it still shows it); reply_outage_max_ms: the longest that ended.
     uint32_t reply_outages, reply_out_ms, reply_outage_max_ms;
-    uint32_t diag[56]; // unused since Test 041 (diag_count 0)
+    // Version 7 (#349): boot_marker: the marker's reason word this start found (0: none; marker_os, marker_reboot |
+    // marker_menu, marker_active | ...); greet: Greet, what the "OS started" marker's flag said.
+    uint32_t boot_marker, greet;
+    uint32_t diag[54]; // unused since Test 041 (diag_count 0)
     // Version 3 (Test 034 INSTALL gave no reply): install log forwarding.
     uint32_t log_lines, log_sent, log_skipped, log_level_before;
     uint32_t log_sink_before, install_step, install_step_ms, session_cap;
@@ -224,10 +245,13 @@ void rpc_reset(uint32_t item);
 bool home_active();
 bool home_begin();
 void home_start();
-// b, right before a file boot starts the OS. dev (xyf_boot::choose_dev): the marker as "menu" (marker_reboot |
-// marker_menu, 0 crash restarts), so the OS's own restart (its reboot SysEx, `xyf menu`, #345) opens the menu
-// again; otherwise cleared, so no restart of the OS ever does. A power-off clears SDRAM: a plain power-on is unchanged.
-void home_os_start(bool dev);
+// b, right before a file boot starts the OS (image: its LDR, bytes long, at the RAM-boot source). dev
+// (xyf_boot::choose_dev): the marker as "menu" (marker_reboot | marker_menu, 0 crash restarts), so the OS's own restart
+// (its reboot SysEx, `xyf menu`, #345) opens the menu again. Otherwise "OS started" (marker_os) when the image holds a
+// known greet site (#349), else cleared. A power-off clears SDRAM: a plain power-on is unchanged.
+void home_os_start(bool dev, const uint8_t* image, uint32_t bytes);
+// #349: the greet flag's address when the image holds a known greet site with the flag 0 at load, else 0.
+uint32_t greet_flag(const uint8_t* image, uint32_t bytes);
 uint32_t home_pump();
 // #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active. drawn(start): a redraw
 // that began at start (cycles), counted in MTP's timing while that traffic is active.

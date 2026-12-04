@@ -223,6 +223,13 @@ class UsbServiceTest(unittest.TestCase):
         v6 = struct.pack('<%dI' % len(words), *words)
         out6 = usb_service([dict(address=0, bytes=len(v6), offset=0)], v6)
         self.assertEqual(out6['replies_lost'], dict(outages=2, out_since_ms=41232, longest_ms=1500))
+        self.assertNotIn('boot_marker', out6)
+        # Version 7 (#349): the marker this start found and its greet flag, after the replies.
+        words[1] = 7
+        words[base + 20 : base + 22] = [0x800, 2]
+        v7 = struct.pack('<%dI' % len(words), *words)
+        out7 = usb_service([dict(address=0, bytes=len(v7), offset=0)], v7)
+        self.assertEqual(out7['boot_marker'], dict(reason='0x800', greet='set'))
 
     def test_spans_match_bootloader_and_cover_calls(self):
         boot = STOCK_121 / 'bootloader.ldr'

@@ -42,7 +42,16 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
   bootloader's upgrade mode: never send it. SysEx reaches it only while `B[obj + 0x1f8c]` is set: zeroed in the
   MIDI object's constructor (`8d578010`), set by `8d575e6a` from the start-up init `8c0b704c` (when
   `B[0x86c05ca4]` is not 0). Open-XY's ferret framing (byte 5 `0x66`: COBS, CRC-8) is read after it, into a
-  separate stream (`8d575496`). The 1.2.1 bootloader's te-boot also restarts on this message (`88a22b32`). `diag.mtp` op 7 admits A's normal read service before reading or clearing
+  separate stream (`8d575496`). The 1.2.1 bootloader's te-boot also restarts on this message (`88a22b32`).
+- **The greet flag** (#349): command 1 with no payload, `F0 00 20 76 21 40 40 00 01 F7` (op 1 at `8d57abb8`), sets
+  `B[0x840068ac] = 1` (`8d57abc6`; "enable secret MTP mode until disconnect": it picks the vendor MTP descriptor at
+  the next enumeration) and answers with the device's identity. The OS image's data holds 0 there (loaded at every OS
+  start); `8d4d579e` clears it, `8d57a974` sets it from a state machine. The OS resets in two places only
+  (`8c0b6fe2`, reason `[0x84017954]`: a host's reboot and its own timed restarts, both `0x14`; `8c0ba1a6`, reason 0 after
+  30 s), and its reset `8c04319c` writes no cache back. The bootloader stays in itself for codes `0x0a`, `0x1e`,
+  `0x28`, `0x3c` (`88a3568e`) and boots NAND for the others; with no mailbox it reads `0x14`, so a host's reboot and a
+  power-on look the same to XY Forever (`boot_reason`, from `0x88a35938`). 1.2.5's dispatcher (`8c177a2c`) has the
+  same shape; its flag is not confirmed (`8c177b32` stores `B[0x8400cb98]`). `diag.mtp` op 7 admits A's normal read service before reading or clearing
   its counters: a catalog refresh leaves A outside file RPC, where a raw timing request would remain
   unanswered. Busy jobs, uploads, MTP operations and window closes exclude these queries. An outstanding
   file request keeps its slot; unavailable counters never cancel it or reset a processor.

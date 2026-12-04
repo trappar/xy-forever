@@ -1,12 +1,15 @@
-"""`xyf menu` (#345): ask the OP-XY's stock OS, over its USB MIDI port, to restart. After a one-time dev boot
-(`xyf dev`) XY Forever then opens its menu again (the reboot marker, docs/hardware/boot.md), so the next build needs
-no power cycle; after any other boot the OS starts again.
+"""`xyf menu` (#345, #349): ask the OP-XY's stock OS, over its USB MIDI port, to restart into the XY Forever menu,
+whatever "Menu at power-on" says. After a one-time dev boot (`xyf dev`) XY Forever opens its menu on the reboot
+marker; after any other boot of a stock OS it knows (1.2.1 and the Open-XY builds made on it), on the greet flag
+(docs/hardware/boot.md). Elsewhere the OS starts again.
 
-The message is the stock OS 1.2.1's own reboot command and nothing else: TE's SysEx command framing (byte 5 = 0x40,
-parsed at 8c046ba0), command 3, payload [5]. The OS answers it at 8d57ad34 with its "reboot" control (0x14, after
-500 ms); the 1.2.1 bootloader's te-boot answers the same message with a reboot too (88a22b32). Command 3 with payload
-[1, ...] selects other restart modes, one of them the bootloader's upgrade mode: no other payload is ever sent, so the
-bytes are one constant (REBOOT), never built from arguments. The framing shares Open-XY's builder/ferret.mjs SysEx
+The messages are the stock OS 1.2.1's own greet and reboot commands and nothing else, in that order: TE's SysEx
+command framing (byte 5 = 0x40, parsed at 8c046ba0), command 1 with no payload (the greet: 8d57abb8 sets the flag
+XY Forever reads after the restart, B[0x840068ac] = 1, and answers with the device's identity), then command 3,
+payload [5]. The OS answers that at 8d57ad34 with its "reboot" control (0x14, after 500 ms); the 1.2.1 bootloader's
+te-boot answers the same message with a reboot too (88a22b32). Command 3 with payload [1, ...] selects other restart
+modes, one of them the bootloader's upgrade mode: no other payload is ever sent, so the bytes are constants
+(MESSAGES), never built from arguments. The framing shares Open-XY's builder/ferret.mjs SysEx
 head (F0 00 20 76 21) and its 7-bit packing, not its te-serial stream (byte 5 = 0x66: COBS + CRC-8), which the OS
 reads elsewhere (tests/test_midi_menu.py derives the bytes).
 
@@ -22,8 +25,11 @@ import sys
 from . import no_device
 
 # F0, TE's id 00 20 76, the OP-XY 0x21, command framing 0x40, flags 0x40 (a request: no status byte, no id), id 0,
-# command 3, the payload [5] packed 7-bit (a high-bit byte 00, then 05), F7.
+# command 1 (the greet), no payload, F7.
+GREET = bytes.fromhex('f0 00 20 76 21 40 40 00 01 f7')
+# The same head, command 3, the payload [5] packed 7-bit (a high-bit byte 00, then 05), F7.
 REBOOT = bytes.fromhex('f0 00 20 76 21 40 40 00 03 00 05 f7')
+MESSAGES = (GREET, REBOOT)  # the only bytes this module ever sends, in this order
 # Open-XY's ferret.mjs port test (a whole-word "OP-XY", any case; "OP XY", "opxy" too).
 NAME = re.compile('(?:^|[^a-z0-9])op[-\\u2013 ]?xy(?:$|[^a-z0-9])', re.IGNORECASE)
 SENT = (
@@ -75,8 +81,8 @@ class CoreMidi:
         return found
 
     def send(self, endpoint):
-        """REBOOT to endpoint, one packet: the only bytes this class ever sends. The client stays (the process's own:
-        disposing it at once could drop what it just sent)."""
+        """MESSAGES to endpoint, one packet list (one packet each, in order): the only bytes this class ever sends. The
+        client stays (the process's own: disposing it at once could drop what it just sent)."""
         client, port = ctypes.c_uint32(), ctypes.c_uint32()
         name = self.cf.CFStringCreateWithCString(None, b'xyf', UTF8)
         if self.midi.MIDIClientCreate(name, None, None, ctypes.byref(client)):
@@ -84,15 +90,17 @@ class CoreMidi:
         if self.midi.MIDIOutputPortCreate(client, name, ctypes.byref(port)):
             raise OSError('CoreMIDI: no output port')
         packets = ctypes.create_string_buffer(256)
-        first = self.midi.MIDIPacketListInit(packets)
-        if not self.midi.MIDIPacketListAdd(packets, len(packets), first, 0, len(REBOOT), REBOOT):
-            raise OSError('CoreMIDI: the packet did not fit')
+        packet = self.midi.MIDIPacketListInit(packets)
+        for message in MESSAGES:
+            packet = self.midi.MIDIPacketListAdd(packets, len(packets), packet, 0, len(message), message)
+            if not packet:
+                raise OSError('CoreMIDI: the packet did not fit')
         if self.midi.MIDISend(port, endpoint, packets):
             raise OSError('CoreMIDI: the send failed')
 
 
 def request(log=lambda line: None, midi=None):
-    """Sends REBOOT to the one OP-XY MIDI port: True once sent; False (log says why) when there is none, more than
+    """Sends MESSAGES to the one OP-XY MIDI port: True once sent; False (log says why) when there is none, more than
     one, or no CoreMIDI."""
     try:
         midi = midi or CoreMidi()
@@ -104,5 +112,5 @@ def request(log=lambda line: None, midi=None):
     except (OSError, ValueError) as error:  # ValueError: a CoreMIDI without the symbol
         log('USB MIDI: %s' % error)
         return False
-    log('USB MIDI: the reboot request sent to %s' % ports[0][0])
+    log('USB MIDI: the greet and the reboot request sent to %s' % ports[0][0])
     return True

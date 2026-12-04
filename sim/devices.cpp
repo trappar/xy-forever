@@ -30,6 +30,8 @@ namespace {
 std::vector<uint8_t> stock_image;    // {u32 address, u32 bytes, bytes...} records (xy_forever/sim.py)
 }
 uint32_t driver() { return role ? b_driver : a_driver; }
+uint32_t greet_flag_address() { return xy_forever::usb_service::greet_sites[0].flag; }
+void os_loaded() { *static_cast<volatile uint8_t*>(host(greet_flag_address())) = 0; }
 void load_stock() {
     if (stock_image.empty()) {
         FILE* f = fopen(stock_path, "rb");

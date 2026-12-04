@@ -13,9 +13,10 @@ not its own simulator's).
 
 ## Power, cable and resets
 
-`power [play|plain]`, `cut`; `unplug` (the cable out and in: the connection closes and the bus-reset count that
-ends #65's trust moves); `reset a|b`; `os reboot` (both processors in the OS restart, SDRAM kept: the OS's own reboot,
-#345); `set a_boot_ms|b_boot_ms|a_redeliver|boot_a_window_ms|a_stall_now`. `peek a|b ADDR` (decimal): four SDRAM
+`power [play|plain|fast]` (fast: plain with SDRAM kept, as a quick off and on may leave it), `cut`; `unplug` (the
+cable out and in: the connection closes and the bus-reset count that ends #65's trust moves); `reset a|b`; `os reboot`
+(both processors in the OS restart, SDRAM kept: the OS's own reboot, #345); `os greet` (a host's greet: B's greet flag
+set, #349; every OS start clears it); `set a_boot_ms|b_boot_ms|a_redeliver|boot_a_window_ms|a_stall_now`. `peek a|b ADDR` (decimal): four SDRAM
 words of that processor (the reboot marker after the OS started).
 
 ## Faults

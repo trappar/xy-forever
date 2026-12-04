@@ -1,4 +1,5 @@
-"""`xyf menu`'s USB MIDI message (#345, xy_forever/midi_menu.py): the stock OS's reboot command and nothing else.
+"""`xyf menu`'s USB MIDI messages (#345, #349, xy_forever/midi_menu.py): the stock OS's greet and reboot commands and
+nothing else.
 
 The bytes are derived here from Open-XY's builder/ferret.mjs (etcetc000/open-xy e18bb03e): its SysEx head and its
 7-bit packing, checked on ferret's own golden packets (tests/test_ferret.mjs there). Then they are read back the way
@@ -63,6 +64,15 @@ class MessageTest(unittest.TestCase):
         self.assertEqual(stock_command(M.REBOOT), (3, b'\x05'))
         self.assertTrue(all(b < 0x80 for b in M.REBOOT[1:-1]))  # SysEx data bytes
         self.assertIsNone(stock_command(FERRET[0]))  # ferret's frames are not this framing
+
+    def test_the_greet_comes_first(self):
+        """#349: command 1 with no payload (the greet: its flag tells XY Forever to open the menu), then the reboot;
+        nothing else is ever sent."""
+        head = FERRET[0][:5]
+        self.assertEqual(M.GREET, head + bytes([0x40, 0x40, 0x00, 0x01]) + b'\xf7')
+        self.assertEqual(stock_command(M.GREET), (1, b''))
+        self.assertEqual(M.MESSAGES, (M.GREET, M.REBOOT))
+        self.assertEqual([stock_command(m)[0] for m in M.MESSAGES], [1, 3])
 
     def test_the_port_name(self):
         for name in ('OP-XY', 'OP-XY Midi', 'op xy', 'OPXY', 'OP' + chr(0x2013) + 'XY port'):

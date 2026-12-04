@@ -42,8 +42,12 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 - **Reboot marker:** SDRAM `0x8bfff000` ("YXFR"; magic, ~magic, reason, crash
   restarts). SDRAM survives a soft reset, not a power cycle. As B starts the OS
   (`usb_service::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB
-  (`library.boot`, `menu.converge` mode 2: `xyf dev`), so the OS's own restart (`xyf menu`) opens the menu;
-  any other OS start clears it.
+  (`library.boot`, `menu.converge` mode 2: `xyf dev`), so the OS's own restart (`xyf menu`) opens the menu.
+  Any other start of an OS with a known greet site (`usb_service.hpp` `greet_sites`: the image's bytes there, and its
+  flag 0 at load; 1.2.1 and the Open-XY builds on it) leaves "OS started" (`0x800`, word 12: the flag's address). The
+  next start then opens the menu only if the flag is 1 (`xyf menu` greets before the reboot,
+  [stock contracts](stock-contracts.md)); otherwise it boots as after a power-on. Any other OS start clears the
+  marker. STATUS `usb_service.boot_marker` says what this start found (`reason`, `greet`: none, unset, set, refused).
 - **WDOG0** at `0x20046000`: the stock reset `11a03518` arms it with a short count. XY Forever
   does not use it (its watchdog guard was removed in protocol 1.14: it never recovered a hang).
 - **Timing:** read the current boot's timing fields, not old stopwatch estimates. A full yaffs scan

@@ -170,7 +170,7 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect()
         code, body = dev.call(P.STATUS)
         decoded = host.decode_status(body)
-        self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 6, '0x0'))
+        self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 7, '0x0'))
         self.assertEqual(dev.read_file(BASE + 'state-a.txt'), (0, self.file(BASE + 'state-a.txt')))
         os_ldr = BASE + 'firmware/opxy-121/os.ldr'
         data = b''.join(dev.read_file(os_ldr, offset)[1] for offset in range(0, 8192, 1024))
@@ -241,11 +241,21 @@ class SimulatorTest(unittest.TestCase):
         self.wait(lambda s: s['listening'], what='menu with USB')
 
     @pytest.mark.sim
-    def test_an_os_restart_opens_the_menu_only_after_a_boot_once(self):
-        """Kept: #345: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`), so
-        the OS's own restart (its reboot SysEx) opens the menu; cleared after any other boot, so it boots the OS."""
+    def test_an_os_restart_opens_the_menu_after_a_boot_once_or_a_greet(self):
+        """Kept: #345, #349: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`),
+        so the OS's own restart (its reboot SysEx) opens the menu; after any other boot "OS started" with the stock
+        OS's greet flag, so its restart opens the menu only when a host greeted first (`xyf menu`). A power-on, a fast
+        power cycle that keeps SDRAM, and a restart with no greet boot the default."""
         both_os = lambda s: s['a'] == 'os' and s['b'] == 'os'
         marker = lambda: self.sim.control('peek b %d' % 0x8BFFF000)['words']
+        os_started = [0x52465859, 0xADB9A7A6, 0x800, 0x840068AC]  # "YXFR", ~, OS started, the greet flag (1.2.1)
+
+        def again(how):
+            boots = self.sim.status()['b_boots']
+            self.assertTrue(self.sim.control(how)['ok'], how)
+            self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the default after ' + how)
+            self.assertEqual(marker(), os_started, how)
+
         self.assertEqual(self.library_boot(self.connect(), 'opxy-121')[0], 0)
         self.wait(both_os, what='booted once')
         self.assertEqual(marker(), [0x52465859, 0xADB9A7A6, 0x401, 0])  # "YXFR", ~, reboot | menu, no crash
@@ -255,13 +265,22 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect()
         usb = host.decode_status(dev.call(P.STATUS)[1])['usb_service']
         self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))  # home on the marker
+        self.assertEqual(usb['boot_marker'], dict(reason='0x401', greet='none'))
         self.assertEqual(marker()[2] & 0xFF, 2)  # active while home: a crash would come back
         self.assertEqual(dev.call(P.CONTINUE)[0], 0)
         self.wait(both_os, what='the default booted')
-        self.assertEqual(marker(), [0, 0, 0, 0])
+        self.assertEqual(marker(), os_started)
+        again('os reboot')  # no greet: the default again
+        self.assertTrue(self.sim.control('os greet')['ok'])
+        again('power plain')  # a power-on clears SDRAM, the greet with it
+        again('power fast')  # SDRAM kept: the marker, but the OS's start set its flag to 0
+        self.assertTrue(self.sim.control('os greet')['ok'])
         boots = self.sim.status()['b_boots']
         self.assertTrue(self.sim.control('os reboot')['ok'])
-        self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the OS again')
+        self.restarted(boots)
+        usb = host.decode_status(self.connect().call(P.STATUS)[1])['usb_service']
+        self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))
+        self.assertEqual(usb['boot_marker'], dict(reason='0x800', greet='set'))
 
     # -- the file engine on A, B's checks bypassed ----------------------------------
     def a_request(self, cls, op, argument=0, path=None, body=b'', timeout=3.0):
