@@ -98,8 +98,15 @@ class ContentSet(ConfigBase, unittest.TestCase):
         )
 
     def prepare(self, root):
-        """The device as each test finds it at power-on: before_<test> changes it (the start's own content set reads it)."""
-        getattr(self, 'before_' + self._testMethodName[len('test_') :], lambda root: None)(root)
+        """The device as each test finds it at power-on (the start's own content set reads it)."""
+        before = {
+            'test_a_catalog_that_is_not_official_is_refused_at_saving': self.catalog_changed,
+            'test_other_content_that_is_not_official_fails_the_build_before_writing': self.sample_changed,
+            'test_an_op_xy_that_had_open_xy_builds': self.open_xy_left,
+            'test_mods_build_on_the_onboarded_entry': self.fresh_install,
+        }.get(self._testMethodName)
+        if before:
+            before(root)
 
     def started(self):
         """The start's own checks are over (#289: the base's content set written or skipped)."""
@@ -151,7 +158,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual(self.entry('firmware.version'), b'1.2.1+0\n')
 
-    def before_a_catalog_that_is_not_official_is_refused_at_saving(self, root):
+    def catalog_changed(self, root):
         (root / 'content/op1_factory.json').write_bytes(CATALOG + b' ')
 
     @pytest.mark.gate  # a refusal: the simulator core keeps the build
@@ -164,7 +171,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.assertIsNone(self.config())
         self.assertIsNone(self.entry('content.sha256'))
 
-    def before_other_content_that_is_not_official_fails_the_build_before_writing(self, root):
+    def sample_changed(self, root):
         sample = root / 'content/samples/kick/one.wav'
         sample.write_bytes(sample.read_bytes() + b'!')
 
@@ -188,7 +195,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         'presets/alpha/default.json': b'{"from": "open-xy"}',  # a machine both install: the mod's replaces it
     }
 
-    def before_an_op_xy_that_had_open_xy_builds(self, root):
+    def open_xy_left(self, root):
         for path, data in self.EXTRAS.items():
             (root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
             (root / 'content' / path).write_bytes(data)
@@ -230,7 +237,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.assertIsNone(self.entry('content.sha256'))
         self.assertIsNone(self.entry('firmware.version'))
 
-    def before_mods_build_on_the_onboarded_entry(self, root):
+    def fresh_install(self, root):
         """A fresh install (#289): no firmware in the library (the mod packages stay), the stock updater's os.ldr."""
         library = root / 'xy-forever'
         stock = (library / 'firmware' / self.base / 'os.ldr').read_bytes()
