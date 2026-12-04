@@ -14,6 +14,7 @@ export type {
   DeviceInfo,
   DirEntry,
   EntryKind,
+  InstallProgress,
   ProductCommand,
   ReplyOf,
   RequestOf,

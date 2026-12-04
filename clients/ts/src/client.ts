@@ -300,12 +300,20 @@ async function requestOnce(
   return link.request(command.type, payload, { timeoutMs, signal: options.signal });
 }
 
+/** boot.install's progress (1.37): sectors written by the boot-partition writer, then read back and compared. */
+export interface InstallProgress {
+  readonly phase: 'written' | 'read back';
+  readonly done: number;
+  readonly total: number;
+}
+
 export class Client {
   private current: Link;
   private infoNow: DeviceInfo;
   private readonly open: Opener;
   private readonly options: ConnectOptions;
   private readonly logListeners = new Set<(event: v1.LogEvent) => void>();
+  private readonly progressListeners = new Set<(event: InstallProgress) => void>();
   private readonly askListeners = new Set<(asking: boolean) => void>();
 
   /** Finds the device and says hello; throws XyfError `update_required` for a pre-1.1 device. */
@@ -345,6 +353,13 @@ export class Client {
   onLog(listener: (event: v1.LogEvent) => void): () => void {
     this.logListeners.add(listener);
     return () => this.logListeners.delete(listener);
+  }
+
+  /** 1.37: progress events (boot.install and boot.uninstall: sectors written, then read back); returns the
+   * unsubscribe function. */
+  onProgress(listener: (event: InstallProgress) => void): () => void {
+    this.progressListeners.add(listener);
+    return () => this.progressListeners.delete(listener);
   }
 
   /**
@@ -775,14 +790,18 @@ export class Client {
 
   private attach(link: Link): void {
     link.onEvent((f) => {
-      if (f.type !== v1.TYPE.log) return; // unknown events are ignored
-      let event: v1.LogEvent;
       try {
-        event = v1.decodeLogEvent(f.payload);
+        if (f.type === v1.TYPE.log) {
+          const event = v1.decodeLogEvent(f.payload);
+          for (const listener of this.logListeners) listener(event);
+        } else if (f.type === v1.TYPE.progress) {
+          const { phase, done, total } = v1.decodeProgressEvent(f.payload);
+          const event: InstallProgress = { phase: phase === 2 ? 'read back' : 'written', done, total };
+          for (const listener of this.progressListeners) listener(event);
+        } // unknown events are ignored
       } catch {
-        return;
+        // an unreadable event is ignored
       }
-      for (const listener of this.logListeners) listener(event);
     });
   }
 }

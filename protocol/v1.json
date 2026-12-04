@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.36",
+    "version": "1.37",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -57,7 +57,7 @@
     {"name": "pre_v1", "text": "Devices that send `proto=1` and no `cmds` speak 1.0 without the `hello` keys added in 1.1: tools treat every 1.0 command as answered (one the build lacks gets status 2) and expect no status above 13."},
     {"name": "stale_replies", "text": "Tools drop frames whose seq or type does not match the request they wait for, and reset their frame parser after a timeout: a late reply to an earlier request is then ignored."},
     {"name": "link_lost", "text": "After a `link` error, later file commands return `link` at once while the outstanding request remains unresolved. B never resets itself to recover a lost link; a power cycle restores the processors together."},
-    {"name": "events", "text": "Events are frames the device sends on its own, with seq 0 and a type of 0x80 or above that is not a reply to the request outstanding. Today there is one, `log` (0xD0). Tools accept events at any time, also while waiting for a reply, and ignore types they do not know."},
+    {"name": "events", "text": "Events are frames the device sends on its own, with seq 0 and a type of 0x80 or above that is not a reply to the request outstanding. Today there are two, `log` (0xD0) and `progress` (0xD1, since 1.37). Tools accept events at any time, also while waiting for a reply, and ignore types they do not know."},
     {"name": "resync", "text": "Both sides decode byte by byte. On a wrong magic, a length above `max_payload` or a CRC mismatch the decoder drops one byte and searches again, so a frame after noise or a damaged frame is still found (the `streams` in the spec file are test cases). A frame cut short (a write that stopped part way, bytes lost on the way) is dropped once no byte has arrived for `idle_reset_ms`, so a request sent after that silence is found. Tools send each frame in one go (no pause of `idle_reset_ms` inside a frame)."},
     {"name": "decoding", "text": "Requests are decoded strictly: exactly the listed fields (the device checks lengths). Replies and events are decoded leniently: a tool ignores bytes after the fields it knows, so a later 1.x can add fields at the end. A reply or event marked `extensible: false` ends in `rest` or `text` and can never gain fields; a later version that needs more adds a command. An error reply holds the fields its `on_error` names, or the status alone. A common status sent as such (`state` before `hello`, `unsupported`, `busy`) always comes alone; a command that lists the same status among its own errors may send its `on_error` fields with it (`file.write_staged` and `boot.install` do for `state`), so decoders accept both."},
     {"name": "optional", "text": "Optional fields come last and are all present or all absent (`optional_fields: all_or_none` on the layout): a `file.read` request is the path alone, or the path, offset and length."},
@@ -434,7 +434,7 @@
         {"name": "sectors", "type": "u32", "doc": "512-byte sectors read back and compared"}
       ]},
       "errors": ["state", "sha", "image", "link", "too_large", "install"],
-      "doc": "Accepts only a staged XY Forever build (its cold descriptor and a valid LDR structure; `image` otherwise) that fits the boot partition (`too_large`). Writes with the stock bootloader's own A/B boot-partition writer, then reads the partition back and compares every byte (`install` on any difference). Sends `log` events while it runs. A wrong-length request or no complete staging is `state`. Once the writer has run (`ok` or `install`) the staging is used up; a request refused before writing leaves it as it was. Takes minutes; the host waits up to 900 s."
+      "doc": "Accepts only a staged XY Forever build (its cold descriptor and a valid LDR structure; `image` otherwise) that fits the boot partition (`too_large`). Writes with the stock bootloader's own A/B boot-partition writer, then reads the partition back and compares every byte (`install` on any difference). Sends `log` events while it runs, and (1.37) `progress` events: the sectors the writer has written, then the sectors read back and compared. A wrong-length request or no complete staging is `state`. Once the writer has run (`ok` or `install`) the staging is used up; a request refused before writing leaves it as it was. Takes minutes; the host waits up to 900 s."
     },
     {
       "type": "0x21", "name": "boot.uninstall", "symbol": "uninstall", "class": "product", "since": "1.0", "switch": null,
@@ -1297,6 +1297,17 @@
         {"name": "text", "type": "text", "encoding": "ascii", "max_bytes": 200, "doc": "ASCII, no NUL, at most `max_log_text` bytes"}
       ]},
       "doc": "Sent with seq 0 while an install writes the boot partition, as long as the tool keeps reading (the device stops sending after the first line that cannot be delivered). Lines like `xyf install step N value 0x...` mark the install's steps."
+    },
+    {
+      "type": "0xd1", "name": "progress", "symbol": "progress", "since": "1.37",
+      "summary": "how far `boot.install` or `boot.uninstall` has come, in sectors",
+      "payload": {"size": [16, 16], "extensible": false, "fields": [
+        {"name": "zero", "type": "u32", "doc": "always 0"},
+        {"name": "phase", "type": "u32", "doc": "1 = written by the boot-partition writer; 2 = read back and compared"},
+        {"name": "done", "type": "u32", "doc": "sectors of the phase done so far"},
+        {"name": "total", "type": "u32", "doc": "sectors the phase covers: the image's 512-byte sectors, plus one"}
+      ]},
+      "doc": "Sent with seq 0 alongside the `log` events, under the same rule (only while the tool keeps reading). The stock writer is one blocking call with no progress of its own; it logs each 128-sector write, and phase 1 is the last sector it logged (`done` 0 first, before its erase). Phase 2 follows every 128 sectors of the read-back, its last at `total` when every sector compared. Nothing is sent for the writer's own verify (about 0.2 s for a 450 KB build) or after a refusal."
     }
   ],
   "hello": {
@@ -1326,7 +1337,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.36;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30cfd32e4a"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.37;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700037fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33373b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303337666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3034dcbffb"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1397,7 +1408,7 @@
       {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
       {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
-      {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 is log today; progress 0xD1 with #14)"}
+      {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 log, 0xD1 progress)"}
     ]
   }
 }

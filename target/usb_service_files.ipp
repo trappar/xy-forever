@@ -360,6 +360,7 @@ U32 verify(U32 size, U32 crc) {
                     break;
                 }
             result.verify_sectors = s + count;
+            install_progress(2, s + count, sectors);
             tick();
         }
     }

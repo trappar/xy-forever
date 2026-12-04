@@ -56,8 +56,9 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
    written ok!", then power-cycle.
 
 Copying `/os.ldr` alone installs nothing; the Track 5 step does. For a stock OP-XY the web app's Install page
-(#178, `web/README.md`) leads an owner through these steps, switching the dev menu on over Web MIDI first; the first
-power-on after Track 5 then adopts the stock 1.2.1 entry on the device (`docs/storage/jobs.md`). Reports can be
+(#178, #283, `web/README.md`) leads an owner through these steps as one checklist (the dev menu assumed on; Web MIDI
+switches it on only when asked); the first power-on after Track 5 then opens the XY Forever menu and sets up there,
+adopting the stock 1.2.1 entry (#289, `docs/storage/jobs.md`). Reports can be
 fetched through dev MTP without the USB service. To do that, create the destination
 folder on the Mac first and copy the report folder (see Reports). `/logs` survives
 an OS reinstall, so crash logs can be fetched from it.

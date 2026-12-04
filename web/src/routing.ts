@@ -1,4 +1,5 @@
-// The app's routes (TanStack Router), in two sections (#316): Install (/install/$stage; / opens it) and Manage (/manage/
+// The app's routes (TanStack Router), in two sections (#316): Install (/install/, one page: #283; / opens it, and the
+// earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/
 // the OP-XY itself, /manage/mods/, /manage/files/), always with a trailing slash so that each is a directory index on
 // static hosting. The links of the earlier pages (/connect/, /device/, /mods/, /files/) lead to their Manage pages.
 // The query (?sim=PORT among it) is kept across navigation. Components load lazily: vite.config.ts reads the paths it
@@ -12,8 +13,6 @@ import {
   retainSearchParams,
 } from '@tanstack/react-router';
 import { useConnection } from './connection.ts';
-import { INSTALL_STAGES, isInstallStage } from './install/stages.ts';
-import type { InstallStage } from './install/stages.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
 export interface AppSearch {
@@ -78,17 +77,18 @@ const installIndex = createRoute({
   path: '/',
   component: lazyRouteComponent(() => import('./pages/install.tsx')),
 });
+/** The earlier install flow had a path per stage (#178): each leads to the one Install page, and the static build
+ * still emits them so that old links work on static hosting. */
+const EARLIER_STAGES =
+  'boot menu enable refresh-open refresh-return confirm menu-help computer open-dev-menu start-transfer check-stock close-field-kit transfer exit-transfer write-os write-result write-help start mtp-help format-drive format-upload stop'.split(
+    ' ',
+  );
 const installStage = createRoute({
   getParentRoute: () => install,
   path: '$stage',
-  params: {
-    parse: ({ stage }): { stage: InstallStage } => {
-      if (!isInstallStage(stage)) throw redirect({ to: '/install/' });
-      return { stage };
-    },
-    stringify: ({ stage }) => ({ stage }),
+  beforeLoad: () => {
+    throw redirect({ to: '/install/', replace: true });
   },
-  component: lazyRouteComponent(() => import('./pages/install.tsx')),
 });
 
 const routeTree = root.addChildren([
@@ -112,16 +112,13 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
   }
-  interface HistoryState {
-    back?: number;
-  }
 }
 
-/** The paths the static build emits an index.html for: every route, each install stage. */
+/** The paths the static build emits an index.html for: every route, each earlier install stage. */
 export function staticPaths(): string[] {
   const paths = Object.keys(router.routesByPath).flatMap((full) => {
     const path = full.replace(/^\/|\/$/g, '');
-    return path.includes('$stage') ? INSTALL_STAGES.map((stage) => path.replace('$stage', stage)) : [path];
+    return path.includes('$stage') ? EARLIER_STAGES.map((stage) => path.replace('$stage', stage)) : [path];
   });
   return [...new Set(paths)].filter((path) => path !== '');
 }
@@ -132,21 +129,10 @@ export function simPort(): string | null {
   return typeof sim === 'string' ? sim : null;
 }
 
-/** The path this document was loaded at. */
-export const loadPath = typeof location === 'undefined' ? '' : location.pathname;
-
-/** How many stages lie behind this one in the install flow (the history entry's state). */
-export const backDepth = (): number => router.state.location.state.back ?? 0;
-
-/** Goes to an app path ('/manage/mods', '/install/<stage>'); the query is kept. */
-export function navigatePath(path: string, options: { replace?: boolean; back?: number } = {}): void {
-  const stage = path.match(/^\/install\/([^/]+)/)?.[1];
-  const common = { replace: options.replace ?? false, state: (s: object) => ({ ...s, back: options.back ?? 0 }) };
-  if (stage !== undefined && isInstallStage(stage))
-    void router.navigate({ to: '/install/$stage/', params: { stage }, ...common });
-  else
-    void router.navigate({
-      to: (path.endsWith('/') ? path : path + '/') as '/install/' | '/manage/' | '/manage/mods/' | '/manage/files/',
-      ...common,
-    });
+/** Goes to an app path ('/install', '/manage/mods'); the query is kept. */
+export function navigatePath(path: string, options: { replace?: boolean } = {}): void {
+  void router.navigate({
+    to: (path.endsWith('/') ? path : path + '/') as '/install/' | '/manage/' | '/manage/mods/' | '/manage/files/',
+    replace: options.replace ?? false,
+  });
 }

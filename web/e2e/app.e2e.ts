@@ -170,6 +170,14 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
   try {
     await serveRelease(page, release, image);
     const restart = await relayOlderFirstBoot(page, (info) => info.replace(/;version=[^;]+/, ';version=191'));
+    await page.addInitScript(() => {
+      // every text the update's bar shows, as it shows it (the device's write and read-back progress)
+      const seen: string[] = ((window as unknown as { barTexts: string[] }).barTexts = []);
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-testid=update-steps] [data-testid=bar]')?.textContent;
+        if (text && seen.at(-1) !== text) seen.push(text);
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
     const update = page.getByRole('button', { name: `Update to ${version}`, exact: true });
     await update.waitFor();
@@ -181,6 +189,10 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
     });
     expect(restart()).toBe(2);
     expect(await page.locator('[data-fact=image]').textContent()).toBe(release.image);
+    expect(await page.getByTestId('update-steps').locator('[data-tick=done]').count()).toBe(5); // all five ticked
+    const bar = await page.evaluate(() => (window as unknown as { barTexts: string[] }).barTexts);
+    expect(bar.some((t) => /Written \d+ of \d+ sectors/.test(t))).toBe(true);
+    expect(bar.some((t) => /Read back \d+ of \d+ sectors/.test(t))).toBe(true);
     expect(await update.count()).toBe(0);
   } finally {
     await page.close();

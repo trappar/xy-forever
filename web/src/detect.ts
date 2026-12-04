@@ -1,6 +1,6 @@
 // Finding XY Forever without a click (#316). The site opens on Install; when an OP-XY this browser was given before (a
 // granted Web Serial port: never the chooser) or the simulator answers as XY Forever, the app takes the connection
-// and switches to Manage. Install looks through its flow (install/flow.ts: on load, at each stage, when a port
+// and switches to Manage. Install looks through its checklist (install/checklist.ts: on load, when a port
 // appears), which also follows XY Forever's first setup, then calls toManage; Manage without a connection looks when
 // it shows and when a port appears (watchForDevice). One look at a time, so two never open two links on one OP-XY;
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).

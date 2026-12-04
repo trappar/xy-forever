@@ -10,8 +10,9 @@ type checks (`pnpm run typecheck`: tsc once each; the build does not run it). `m
 tests of both packages that your uncommitted changes affect (Vitest `--changed`), or that import the files given
 (`vitest related`). One file or test: `pnpm exec vitest run test/install.test.ts -t 'Mac'`. Budgets: as the client's
 ([its README](../../clients/ts/README.md)). `test/sections.test.ts` covers the switch from Install to Manage (found
-and not found, on load and when a port appears) and Manage's own look, with the install flow and `src/detect.ts` as the
-page runs them.
+and not found, on load and when a port appears) and Manage's own look, with the install checklist and `src/detect.ts`
+as the page runs them; `test/checklist.test.ts` the checklist's ticks, stall clock and failure paths;
+`test/update.test.ts` the update's steps and progress.
 
 ## Browser tests
 
@@ -24,10 +25,12 @@ drives the app in the system Chrome, headless, never a downloaded browser:
   switch to Canary with Stable offered back at once, the offline bug report; `e2e/open-xy.e2e.ts`: Open-XY's catalog, the kit and the
   vendored builder served by the test: a failed download, a builder that cannot be loaded, and
   with the published 0.0.7 kit from the private fixtures a newer kit's late entry, a transfer and the pinned kit) against the
-  simulator, Web Serial off in Chrome. `install` (`e2e/install.e2e.ts`: every
-  refusal and guidance branch of the Install page against fake te-boot MIDI and a fake dev-menu MTP device,
-  `test/fake-devices.ts`; `e2e/serial-reads.e2e.ts`: 3,000 file reads over the client's Web Serial transport; `e2e/install-sim.e2e.ts`: the install's end against the simulator, a stock OP-XY just
-  after Track 5, through the client's fake Web Serial port, `clients/ts/test/fake-serial.ts`), Web Serial and WebUSB
+  simulator, Web Serial off in Chrome. `install` (`e2e/install.e2e.ts`: the Install checklist's ticks, its
+  stall help and every refusal and guidance branch against fake te-boot MIDI and a fake dev-menu MTP device,
+  `test/fake-devices.ts`, on the platform under test; `e2e/serial-reads.e2e.ts`: 3,000 file reads over the client's Web Serial transport; `e2e/install-sim.e2e.ts`: the install against the simulator, a stock OP-XY just
+  after the write, through the client's fake Web Serial port, `clients/ts/test/fake-serial.ts`: the page follows
+  the first start's setup step by step, the question is answered with PLAY on the simulated OP-XY, and the page
+  hands over), Web Serial and WebUSB
   off. `bounds` (`e2e/hang-bound.e2e.ts`, only in `mise run web-e2e-bounds`: a check of the rig, so CI runs it when
   the rig's files change): a nested run of a planted hung page (`e2e/planted-hang.ts`) must fail, naming that test,
   within its bound.

@@ -44,26 +44,79 @@ export function updateOffer(
 export const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
   updateOffer(info, target, stable) !== null;
 
-type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect'>;
+type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect' | 'onLog' | 'onProgress'>;
 
-/** Installs the chosen release (Stable or Canary) and confirms its image from HELLO after a restart into the menu. */
+/** The update's five steps (#283), in order. */
+export const UPDATE_STEPS = [
+  'Downloading and checking',
+  'Sending to your OP–XY',
+  'Writing and reading back',
+  'Restarting into the XY Forever menu',
+  'Checking the version',
+] as const;
+
+/** Where an update stands: its step (an index into UPDATE_STEPS), the bar (null: no measure) with its words, and,
+ * while the OP–XY does not come back by itself, what to do. */
+export interface UpdateStep {
+  readonly step: number;
+  readonly fraction: number | null;
+  readonly detail: string;
+  readonly waiting?: string;
+}
+
+/** How long the restart is waited for before the owner is asked to switch on holding PLAY; each later try's bound. */
+const RESTART_MS = 20_000;
+export const NOT_BACK =
+  'Your OP–XY did not come back by itself. The update is written and checked. Switch your OP–XY off, then on while holding PLAY: this page reconnects by itself.';
+
+/**
+ * Installs the chosen release (Stable or Canary) and confirms its image from HELLO after a restart into the menu.
+ * report: each step and its progress; alive: every sign of the OP–XY while it works (a staged piece, a log line, a
+ * progress event), so the page can say when it stops answering. A restart that does not come back within RESTART_MS
+ * asks for PLAY at power-on and reconnects once the OP–XY answers (until signal fires).
+ */
 export async function updateXyf(
   client: UpdateClient,
   release: ReleasePin,
   stable: ReleasePin | null,
-  step: (message: string) => void,
+  report: (step: UpdateStep) => void,
   get?: Parameters<typeof fetchRelease>[1],
+  options: { alive?: () => void; signal?: AbortSignal } = {},
 ): Promise<DeviceInfo> {
   if (!updateAvailable(client.info, release, stable))
     throw new Error('This update is unavailable for the connected OP-XY.');
-  step('Downloading and checking the update…');
+  const alive = options.alive ?? (() => {});
+  report({ step: 0, fraction: null, detail: '' });
   const image = await fetchRelease(release, get);
-  step('Sending the update to your OP-XY…');
+  report({ step: 1, fraction: 0, detail: '' });
+  alive();
   const staged = await client.stage(image, {
-    onProgress: (done) => step(`Sending the update to your OP-XY… ${Math.floor((done * 100) / image.length)}%`),
+    onProgress: (done) => {
+      alive();
+      report({ step: 1, fraction: done / image.length, detail: '' });
+    },
   });
-  step('Installing and reading back the update. Keep your OP-XY powered and connected.');
-  const { written, partition, sectors } = await client.bootInstall(staged.sha256);
+  report({ step: 2, fraction: null, detail: 'Keep your OP–XY powered and connected.' });
+  alive();
+  const stopLog = client.onLog(alive);
+  const stopProgress = client.onProgress(({ phase, done, total }) => {
+    alive();
+    // the bar: written in its first half, read back in its second (1.37; an older OP–XY sends no progress)
+    const part = total > 0 ? Math.min(1, done / total) : 0;
+    report({
+      step: 2,
+      fraction: phase === 'written' ? part / 2 : 0.5 + part / 2,
+      detail: `${phase === 'written' ? 'Written' : 'Read back'} ${done} of ${total} sectors`,
+    });
+  });
+  let reply;
+  try {
+    reply = await client.bootInstall(staged.sha256);
+  } finally {
+    stopLog();
+    stopProgress();
+  }
+  const { written, partition, sectors } = reply;
   if (
     written !== image.length ||
     (partition !== 1 && partition !== 2) ||
@@ -72,17 +125,30 @@ export async function updateXyf(
     throw new Error('The OP-XY did not confirm a complete read-back of the update.');
   }
 
-  step('Restarting into the XY Forever menu…');
+  report({ step: 3, fraction: null, detail: '' });
   let info: DeviceInfo;
   try {
     await client.reboot('menu');
-    info = await client.reconnect({ timeoutMs: 20_000 });
-  } catch (error) {
-    throw new Error(
-      'The update was written and checked. Connect to your OP-XY again to check which version is running.',
-      { cause: error },
-    );
+    info = await client.reconnect({ timeoutMs: RESTART_MS });
+  } catch {
+    // not back by itself: the owner switches it on holding PLAY; this page tries again until it answers
+    report({ step: 3, fraction: null, detail: '', waiting: NOT_BACK });
+    for (;;) {
+      if (options.signal?.aborted)
+        throw new Error(
+          'The update was written and checked. Connect to your OP-XY again to check which version is running.',
+        );
+      const tried = Date.now();
+      try {
+        info = await client.reconnect({ timeoutMs: RESTART_MS, ...(options.signal ? { signal: options.signal } : {}) });
+        break;
+      } catch {
+        // not yet: a try that failed at once (no port at all) is not repeated in a tight loop
+        if (Date.now() - tried < 1000) await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
   }
+  report({ step: 4, fraction: null, detail: '' });
   if (info.image !== release.image || info.version !== release.version) {
     throw new Error(`The OP-XY restarted, but did not report ${releaseName(release)} (image ${release.image}).`);
   }

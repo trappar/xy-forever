@@ -203,6 +203,12 @@ U32 read_sector0(U32 sector, uint8_t* out) { return boot_read(sector, out, 1); }
 U32 read_sectors(U32 sector, uint8_t* out, U32 count) { return boot_read(sector, out, count); }
 void lines(uintptr_t, U32, bool) {}
 void tick() {}
+U32 last_progress[3];   // install_progress: its last phase, done and total (1.37, #283)
+void install_progress(U32 phase, U32 done, U32 total) {
+    last_progress[0] = phase;
+    last_progress[1] = done;
+    last_progress[2] = total;
+}
 #include "install_verify.inc"
 }  // namespace b_install
 
@@ -247,6 +253,8 @@ void installed(b_install::U32 code, uint32_t written, bool old_active) {
     const b_install::Result& r = b_install::result;
     REQUIRE((written == install_size && r.verify_partition == target && r.verify_sectors == install_sectors &&
              !r.verify_mismatch));
+    REQUIRE((b_install::last_progress[0] == 2 && b_install::last_progress[1] == install_sectors &&
+             b_install::last_progress[2] == install_sectors));   // the read-back's progress ends at every sector
     REQUIRE((media[target - 1][12] && !media[2 - target][12]));
     REQUIRE(!memcmp(media[target - 1].data() + 512, install_image.data(), install_size));
 }

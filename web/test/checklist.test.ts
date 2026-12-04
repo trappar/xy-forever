@@ -1,0 +1,221 @@
+// The Install page's live checklist (#283, src/install/checklist.ts) in Node: each group ticks itself from what the page
+// sees (the Mac copy and its read-back, WebUSB's disconnect when the owner leaves file transfer, XY Forever answering,
+// the first start's setup in the menu step by step), the help's stall clock, the refusals (Field Kit holding USB, a
+// skipped write, the 1.2.5 bootloader behind "I don't see 3. dev menu", an older image) and the hand-over. Fakes:
+// test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { XyfError } from 'xy-forever-client';
+import type { Client } from 'xy-forever-client';
+import { STOCK_121, STOCK_PATH, sha256Hex } from '../src/install/checks.ts';
+import { ADOPT_DETAIL, ENTRY } from '../src/install/finish.ts';
+import { POLL_MS, WAIT_START_MS, computerOf, installFlow } from '../src/install/checklist.ts';
+import type { InstallDeps, Lease } from '../src/install/checklist.ts';
+import type { ReleasePin } from '../src/install/release.ts';
+import { FakeMidi, FakeUsb } from './fake-devices.ts';
+
+const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
+const SHA = await sha256Hex(IMAGE);
+const PIN: ReleasePin = { schema: 1, version: '0.2.0', image: SHA.slice(0, 8), sha256: SHA, bytes: IMAGE.length };
+const kept = new Map<string, string>();
+vi.stubGlobal('sessionStorage', {
+  getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => kept.set(key, value),
+});
+vi.stubGlobal(
+  'fetch',
+  vi.fn(async () => new Response(IMAGE.slice())),
+);
+
+/** XY Forever as the page reads it: job.status (the plan's step), the stock entry, the default. */
+class Device {
+  plan: [number, number, string] | null = null;
+  entry = false;
+  image = PIN.image;
+  connected = true;
+  get info() {
+    return { image: this.image, version: '0.2.0' };
+  }
+  async call(): Promise<Record<string, unknown>> {
+    if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });
+    const [step, steps, label] = this.plan;
+    return {
+      job: 1,
+      phase: step === 2 ? 5 : 8,
+      done: step === 2 ? 1000 : 0,
+      total: step === 2 ? STOCK_121.bytes : 0,
+      error: 0,
+      code: 0,
+      elapsed_ms: 0,
+      steps: 0,
+      longest_ms: 0,
+      peak: 0,
+      debris: 0,
+      detail: new TextEncoder().encode(step === 2 ? ADOPT_DETAIL : 'config'),
+      plan_step: step,
+      plan_steps: steps,
+      plan_label: new TextEncoder().encode(label),
+    };
+  }
+  async libraryEntry(id: string): Promise<Record<string, string>> {
+    if (!this.entry || id !== ENTRY)
+      throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
+    return { sha256: STOCK_121.sha256 };
+  }
+  async readState() {
+    return { default: this.entry ? ENTRY : null };
+  }
+  async readFile(): Promise<Uint8Array> {
+    throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
+  }
+  async close() {}
+}
+
+function setup(more: Partial<InstallDeps> = {}) {
+  const usb = new FakeUsb({ [STOCK_PATH]: new Uint8Array(STOCK_121.bytes) }, 64 * 1024 * 1024);
+  const device = new Device();
+  const handed: [boolean, string | null][] = [];
+  let answering = false;
+  const lease = (): Lease => ({ client: device as unknown as Client, close: async () => {} });
+  const flow = installFlow({
+    midi: null,
+    usb,
+    computer: 'mac',
+    serial: true,
+    connect: async () => {
+      if (!answering) throw new Error('the chooser was cancelled');
+      return lease();
+    },
+    find: async () => (answering ? lease() : null),
+    granted: async () => true,
+    handoff: (_lease, installed, cleaned) => handed.push([installed, cleaned]),
+    release: PIN,
+    canary: async () => null,
+    ...more,
+  });
+  flow.setShown(true);
+  const v = () => flow.view.getState();
+  return { flow, usb, device, handed, v, answer: () => (answering = true) };
+}
+
+beforeEach(() => {
+  kept.clear();
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the live checklist', () => {
+  it('takes the computer from the browser', () => {
+    expect(computerOf({ userAgentData: { platform: 'macOS' } })).toBe('mac');
+    expect(computerOf({ platform: 'MacIntel' })).toBe('mac');
+    expect(computerOf({ userAgentData: { platform: 'Windows' } })).toBe('windows');
+  });
+
+  it('ticks each group from what it sees: the copy, leaving file transfer, XY Forever answering, its setup', async () => {
+    const { flow, usb, device, handed, v, answer } = setup();
+    expect([v().current, v().sendsDirectly]).toEqual([1, true]);
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
+    expect([v().current, v().busy, v().leftTransfer]).toEqual([2, false, false]);
+    usb.leave(); // 2: exit file transfer
+    expect(v().leftTransfer).toBe(true);
+
+    device.plan = [2, 5, 'Adding OS 1.2.1 to the library']; // written, power cycled: the first start's setup
+    answer();
+    await vi.advanceTimersByTimeAsync(3000); // the page's next look
+    expect(v()).toMatchObject({ found: true, current: 3 });
+    expect(v().setup).toMatchObject({ step: 2, steps: 5, fraction: 1000 / STOCK_121.bytes, yourTurn: false });
+    device.entry = true;
+    device.plan = [5, 5, 'Choosing what power-on does'];
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(v().setup).toMatchObject({
+      step: 5,
+      yourTurn: true,
+      note: expect.stringContaining('choose what power-on does'),
+    });
+    expect(handed).toEqual([]); // not before the owner answered
+    device.plan = null;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(handed).toEqual([[true, null]]); // Mods, while the OP-XY stays in its menu
+  });
+
+  it('restarts the stall clock with each new step', async () => {
+    const { flow, v } = setup();
+    const first = v().since;
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(v().since).toBe(first); // the same step: its help opens by itself (STALL_MS)
+    flow.send();
+    await vi.waitFor(() => expect(v().current).toBe(2));
+    expect(v().since).toBeGreaterThan(first);
+  });
+
+  it('Field Kit holding USB is an error on Send; nothing is copied', async () => {
+    const { flow, usb, v } = setup();
+    usb.held = true;
+    flow.send();
+    await vi.waitFor(() => expect(v().problem).not.toBeNull());
+    expect(v().problem).toMatchObject({ group: 1, title: 'Another app is using your OP–XY' });
+    expect(v().problem!.detail).toMatch(/Quit Field Kit.*Nothing was copied/);
+    expect(usb.find('os.ldr')).toBeUndefined();
+    expect(v().current).toBe(1);
+  });
+
+  it('a skipped write: Connect finds no XY Forever after the copy and says the usual OS means no write', async () => {
+    const { flow, v } = setup({ granted: async () => false });
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    expect(v().granted).toBe(false); // so Connect to your OP–XY shows
+    flow.connect();
+    await vi.waitFor(() => expect(v().problem).not.toBeNull());
+    expect(v().problem).toMatchObject({ group: 2, title: 'No XY Forever answered' });
+    expect(v().problem!.detail).toMatch(/usual OS, the write did not happen.*press 3, then 5/);
+  });
+
+  it('"I don\'t see 3. dev menu": te-boot is checked over MIDI; the dev menu is switched on, a 1.2.5 bootloader refused', async () => {
+    const ok = new FakeMidi({ product: 'OP-XY', serial: 'X1', bl_version: '1000.0.20+0', os_version: '1.2.1+0' });
+    let { flow, v } = setup({ midi: ok.requestMIDIAccess });
+    flow.devMenuHelp();
+    await vi.waitFor(() => expect(v().devMenu).toBe('enabled'));
+    expect(ok.sent.at(-1)!.type).toBe(0xac);
+    const old = new FakeMidi({ product: 'OP-XY', serial: 'X1', bl_version: '1000.0.23+0', os_version: '1.2.5+0' });
+    ({ flow, v } = setup({ midi: old.requestMIDIAccess }));
+    flow.devMenuHelp();
+    await vi.waitFor(() => expect(v().problem).not.toBeNull());
+    expect(v().problem).toMatchObject({
+      group: 1,
+      kind: 'refuse',
+      final: true,
+      title: 'This OP-XY has the 1.2.5 bootloader',
+    });
+    expect(old.sent.every((f) => f.type === 0x09)).toBe(true); // nothing but the identity request
+    expect(v().devMenu).toBeNull();
+  });
+
+  it('an older XY Forever that never starts the setup is named', async () => {
+    kept.set('xyf.install', JSON.stringify({ copied: true }));
+    const { device, v, answer } = setup();
+    device.image = 'ffffffff';
+    answer();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(v().found).toBe(true);
+    await vi.advanceTimersByTimeAsync(WAIT_START_MS + POLL_MS);
+    expect(v().problem).toMatchObject({ group: 3, title: 'Another XY Forever is running' });
+  });
+
+  it('XY Forever already there before any copy: Manage (not the installed notice)', async () => {
+    const { device, handed, answer } = setup();
+    device.entry = true;
+    answer();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(handed).toEqual([]); // before the copy, no look every few seconds: on load and when a port appears
+    const events = new EventTarget();
+    const again = setup({ onPort: (listener) => events.addEventListener('connect', listener) });
+    again.device.entry = true;
+    again.answer();
+    events.dispatchEvent(new Event('connect'));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(again.handed).toEqual([[false, null]]);
+  });
+});

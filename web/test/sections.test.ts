@@ -1,18 +1,18 @@
 // The site's two sections (#316): it opens on Install and switches to Manage by itself when XY Forever answers on a
-// port this browser was given (on load, at a stage, or when a port appears), and stays where it is when nothing
-// answers. The install flow and the app's finder (detect.ts) run as they do in the page; the router's navigation and
+// port this browser was given (on load, or when a port appears), and stays where it is when nothing answers. The
+// install checklist (#283) and the app's finder (detect.ts) run as they do in the page; the router's navigation and
 // the port's opening are stand-ins.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import { STOCK_121 } from '../src/install/checks.ts';
 import { ENTRY } from '../src/install/finish.ts';
-import { installFlow } from '../src/install/flow.ts';
+import { installFlow } from '../src/install/checklist.ts';
+import type { InstallDeps } from '../src/install/checklist.ts';
 
 const app = vi.hoisted(() => ({ paths: [] as string[], answering: null as unknown, opens: 0 }));
 vi.mock('../src/routing.ts', () => ({
   navigatePath: (path: string) => app.paths.push(path),
-  backDepth: () => 0,
   simPort: () => '7341', // a port to look on (the simulator's stand-in)
 }));
 vi.mock('../src/device.ts', async (actual) => ({
@@ -52,11 +52,19 @@ function installed(): Client {
   return fake as unknown as Client;
 }
 
-/** The Install page's flow with the app's finder and hand-over (pages/install.tsx). */
-function install() {
-  const flow = installFlow({
+/** sessionStorage in Node: what the page keeps for a reload (the copy done, after an install). */
+const kept = new Map<string, string>();
+vi.stubGlobal('sessionStorage', {
+  getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => kept.set(key, value),
+});
+
+/** The Install page's checklist with the app's finder and hand-over (pages/install.tsx). */
+function deps(): InstallDeps {
+  return {
     midi: null,
     usb: null,
+    computer: 'windows',
     serial: true,
     connect: async () => {
       throw new Error('no click in these tests');
@@ -68,7 +76,10 @@ function install() {
     handoff: (lease, done) => toManage(lease.client, done),
     release: { schema: 1, version: '0.1.0', image: 'abcd1234', sha256: 'a'.repeat(64), bytes: 1 },
     canary: async () => null,
-  });
+  };
+}
+function install(more: Partial<InstallDeps> = {}) {
+  const flow = installFlow({ ...deps(), ...more });
   flow.setShown(true);
   return flow;
 }
@@ -78,6 +89,7 @@ beforeEach(() => {
   app.paths = [];
   app.answering = null;
   app.opens = 0;
+  kept.clear();
   useConnection.setState({ client: null, installed: false, held: false });
 });
 afterEach(() => {
@@ -87,24 +99,21 @@ afterEach(() => {
 describe('Install', () => {
   it('switches to Manage when XY Forever answers on load', async () => {
     const device = (app.answering = installed());
-    install().show('/install/boot', 'load');
+    install();
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
     expect(useConnection.getState()).toMatchObject({ client: device, installed: false });
   });
   it('stays on Install when nothing answers', async () => {
     const flow = install();
-    flow.show('/install/boot', 'load');
     await findDevice(); // after the page's look
     expect(app.opens).toBe(2);
     expect(app.paths).toEqual([]);
-    expect(flow.view.getState().stage).toBe('boot');
+    expect(flow.view.getState().current).toBe(1);
     expect(useConnection.getState().client).toBeNull();
   });
   it('switches when XY Forever answers after a port appears', async () => {
     const events = new EventTarget();
-    const flow = installFlow({ ...install().deps, onPort: (listener) => events.addEventListener('connect', listener) });
-    flow.setShown(true);
-    flow.show('/install/boot', 'load');
+    install({ onPort: (listener) => events.addEventListener('connect', listener) });
     await findDevice();
     expect(app.paths).toEqual([]);
     app.answering = installed(); // switched on holding PLAY
@@ -113,8 +122,9 @@ describe('Install', () => {
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
   });
   it('after an install, Manage opens on Mods with the installed notice', async () => {
+    kept.set('xyf.install', JSON.stringify({ copied: true })); // the copy done, before a reload
     app.answering = installed();
-    install().show('/install/start', 'push');
+    install();
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage/mods']));
     expect(useConnection.getState().installed).toBe(true);
   });

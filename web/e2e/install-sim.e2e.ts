@@ -1,12 +1,15 @@
-// The Install page's end (#178) in the system Chrome (headless) against the device simulator, which runs XY Forever's own
-// code and command rules: after Track 5, XY Forever sets itself up on the device (it adopts the stock os.ldr as library
-// entry opxy-121, makes it the default, boots it), and the page hands the owner to Manage's Mods page once it finds it.
-// te-boot and the dev menu's MTP are the fakes of test/fake-devices.ts; Web Serial is the fake navigator.serial of the
-// client's Web Serial tests (clients/ts/test/fake-serial.ts: Chrome's 255-byte default receive buffer, the chooser,
-// granted ports, a device that goes away and comes back), reaching the simulator through the relay. Each test starts
-// a fresh simulator: a stock OP-XY just after Track 5 (`--fresh`). Skipped with the reason when Chrome or the
-// simulator cannot run here. No real-time waits: the device's clock moves by `until` (sim/clock.cpp), the page's
-// own timers (its looks, its polls) by Playwright's clock, and the checks wait for the page's events.
+// The Install page's live checklist (#178, #283) in the system Chrome (headless) against the device simulator, which
+// runs XY Forever's own code and command rules: after the write, XY Forever's first start opens its menu and sets
+// itself up there (#289: it adopts the stock os.ldr as library entry opxy-121, makes it the default, then asks what
+// power-on does); the page follows each step over job.status, shows the question as the owner's turn, and hands over to
+// Manage's Mods page once it is answered, the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
+// test/fake-devices.ts; Web Serial is the fake navigator.serial of the client's Web Serial tests
+// (clients/ts/test/fake-serial.ts: Chrome's 255-byte default receive buffer, the chooser, granted ports, a device that
+// goes away and comes back), reaching the simulator through the relay. Each test starts a fresh simulator: a stock
+// OP-XY just after the write (`--fresh`); its port is hidden (the relay's status says not attached) while the page is
+// before the power cycle, as te-boot and file transfer have none. Skipped with the reason when Chrome or the simulator
+// cannot run here. No real-time waits: the device's clock moves by `until` (sim/clock.cpp), the page's own timers (its
+// looks, its polls) by Playwright's clock, and the checks wait for the page's events.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,9 +28,11 @@ const IMAGE = Buffer.from(Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31 
 const OK_121 = 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.2.1+0';
 const FAKE_SERIAL = fileURLToPath(import.meta.resolve('xy-forever-client/test/fake-serial.ts'));
 const ENTRY = 'xy-forever/firmware/opxy-121';
-// The install page's timers (src/install/flow.ts): its look every LOOK_MS at the last stage, its poll while the device sets up.
+// The install page's timers (src/install/checklist.ts): its look every LOOK_MS after the copy, its poll of the setup.
 const LOOK_MS = 3000,
   POLL_MS = 700;
+const PLAY = 51; // the key code the PSoC sends (sim control realkey)
+const QUESTION = 'setup: asks: '; // the menu log's line when the setup asks what power-on does
 
 const nav = (page: Page, name: string): Locator =>
   page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true });
@@ -58,9 +63,9 @@ test.afterAll(async () => {
   if (!why) rmSync(STATE, { recursive: true, force: true });
 });
 
-/** A fresh simulator: a stock OP-XY just after Track 5 (stock: its updater's os.ldr; plain: no PLAY at power-on). */
-async function powerOn(stock: 'stock' | 'missing', plain: boolean): Promise<SimInfo> {
-  const started = await startAll(STATE, [['sim', ['--fresh', stock, ...(plain ? ['--plain'] : [])]]]);
+/** A fresh simulator: a stock OP-XY just after the write (stock: its updater's os.ldr), switched on. */
+async function powerOn(stock: 'stock' | 'missing'): Promise<SimInfo> {
+  const started = await startAll(STATE, [['sim', ['--fresh', stock]]]);
   const sim = started.infos['sim']!;
   const relay = await startRelay({ target: sim.port, control: sim.control });
   running = {
@@ -78,20 +83,40 @@ const status = async (sim: SimInfo): Promise<Record<string, unknown>> => control
 /** Until cond, the device's clock moved on between looks (it moves only when told: sim/clock.cpp); no host time waited. */
 const until = (what: string, cond: () => boolean | Promise<boolean>): Promise<boolean> =>
   simUntil(running!.sim.control, what, cond);
-const inOs = async (sim: SimInfo): Promise<boolean> => {
-  const s = await status(sim);
-  return s['a'] === 'os' && s['b'] === 'os';
-};
+/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks. */
+const untilPage = (page: Page, what: string, cond: () => boolean | Promise<boolean>, pageMs = POLL_MS) =>
+  until(what, async () => {
+    await page.clock.runFor(pageMs);
+    return cond();
+  });
 const listening = async (sim: SimInfo): Promise<boolean> => (await status(sim))['listening'] === 1;
+/** How many times the setup asked what power-on does (the simulator's log). */
+function asked(sim: SimInfo): number {
+  const log = join(sim.root, '..', 'sim.log'); // its output (simulators.ts startAll)
+  return existsSync(log) ? readFileSync(log, 'utf8').split(QUESTION).length - 1 : 0;
+}
+/** The setup's question (after seen ones) answered as the owner does: PLAY on the OP-XY; written once its record ends. */
+async function answer(sim: SimInfo, seen = 0): Promise<void> {
+  await until('the setup asks what power-on does', () => asked(sim) > seen);
+  for (const pressed of [1, 0]) expect((await control(sim.control, `realkey ${PLAY} ${pressed}`))['ok']).toBe(true);
+  const record = join(sim.root, 'xy-forever/onboarding.txt');
+  await until('the answer saved', () => existsSync(record) && readFileSync(record, 'utf8') === 'state=done\n');
+}
 
-/** The app with fake te-boot, MTP and Web Serial (granted: this site was given the port before; no chooser needed). Its
- * clock is Playwright's: it runs as the wall clock does until a test moves it on (fastForward, runFor). */
+/** The app on a Mac or Windows with fake te-boot, MTP and Web Serial (granted: this site was given the port before).
+ * visible: whether XY Forever's port is there (the relay's status, as the fake asks it). Its clock is Playwright's: it
+ * runs as the wall clock does until a test moves it on (fastForward, runFor). */
 async function open(
   relay: string,
   granted: boolean,
-  bytes = IMAGE,
-  prepare?: (page: Page) => Promise<void>,
+  options: {
+    computer?: 'Mac' | 'Windows';
+    bytes?: Buffer;
+    visible?: () => boolean;
+    prepare?: (page: Page) => Promise<unknown>;
+  } = {},
 ): Promise<Page> {
+  const { computer = 'Mac', bytes = IMAGE, visible, prepare } = options;
   const base = process.env['XYF_E2E_URL']!.slice(0, -1); // the run's dev server (playwright.config.ts webServer), no trailing /
   const pin = {
     schema: 1,
@@ -108,8 +133,14 @@ async function open(
   await page.route('**/release/os.ldr', (route) =>
     route.fulfill({ contentType: 'application/octet-stream', body: bytes }),
   );
+  if (visible)
+    await page.route(relay.replace(/^ws/, 'http') + '/status', (route) =>
+      visible()
+        ? route.continue()
+        : route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { attached: false } }),
+    );
   await prepare?.(page);
-  await page.goto(`${base}/manage/`); // no install flow yet: it starts with the fakes in place (the Install click below)
+  await page.goto(`${base}/manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
   await page.getByRole('heading', { name: 'Connect your OP-XY' }).waitFor(); // its look done before the fakes
   await page.addScriptTag({
     type: 'module',
@@ -121,40 +152,33 @@ async function open(
     const serial = new FakeSerial(${JSON.stringify(relay)}, { identity: { usbVendorId: 0x2367, usbProductId: 0x0021 }, granted: ${granted} });
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: midi.requestMIDIAccess, configurable: true });
     Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
+    Object.defineProperty(navigator, 'userAgentData', {
+      value: { platform: ${JSON.stringify(computer === 'Mac' ? 'macOS' : 'Windows')} }, configurable: true });
     serial.install();
     window.fakes = { midi, usb, serial };
     document.body.dataset.fakes = 'ready';`,
   });
   await page.waitForSelector('body[data-fakes=ready]');
-  await nav(page, 'Install').click();
+  await nav(page, 'Install').click(); // (an installed XY Forever found on load: Manage at once)
   return page;
 }
 
-const stage = (page: Page): Promise<string | null> => page.locator('[data-stage]').getAttribute('data-stage');
-/** Once the page shows that stage (a locator check: it waits for the page, not for a polling interval). */
-const atStage = (page: Page, name: string): Promise<void> =>
-  expect(page.locator('[data-stage]')).toHaveAttribute('data-stage', name);
+const step = (page: Page, n: number): Locator => page.locator(`[data-step="${n}"]`);
+/** Once the step shows that state (done, now, work, bad, todo): a locator check, it waits for the page. */
+const stepIs = (page: Page, n: number, state: string): Promise<void> =>
+  expect(step(page, n)).toHaveAttribute('data-state', state);
 const press = (page: Page, name: string): Promise<void> => page.getByRole('button', { name, exact: true }).click();
-
-/** te-boot to Track 5's "firmware written ok!": the last stage, "Switch your OP–XY off, then on." */
-async function toStart(page: Page, computer: 'Mac' | 'Windows'): Promise<void> {
-  await page.getByRole('button', { name: /Check my OP/ }).click();
-  await atStage(page, 'menu');
-  for (const name of ['Yes, I see it', computer, 'Dev menu is open', 'I see "mtp mode active"'])
-    await press(page, name);
-  if (computer === 'Mac') {
-    await press(page, 'They’re closed · Continue');
-    await press(page, 'Send to OP–XY');
-    await press(page, 'File sent · Continue'); // (the click waits for the copy's end)
-  } else {
-    await press(page, 'I see os.ldr, about 2,318 KB');
-    await press(page, 'File copied · Continue');
-  }
-  for (const name of ['I’m back at the dev menu', 'I pressed track 5', 'I see "firmware written ok!"'])
-    await press(page, name);
-  expect(await stage(page)).toBe('start');
-  expect(await page.locator('[data-stage]').textContent()).toContain('Switch your OP–XY off, then on.');
-}
+type Fakes = {
+  usb: { reads: string[]; leave(): void };
+  serial: { chooser: number; xyfPorts: { dropped: number; opens: number }[] };
+};
+/** Runs read on the page's fakes (sent as source: no closures). */
+const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
+  page.evaluate(`(${read.toString()})(window.fakes)`) as Promise<T>;
+const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads);
+/** The setup's question on the page: the owner's turn in step 3. */
+const question = (page: Page): Locator =>
+  step(page, 3).getByTestId('setup-note').filter({ hasText: 'choose what power-on does' });
 
 /** The page handed the owner to the app: Manage's Mods page, connected, the installed notice once. */
 async function handedOff(page: Page): Promise<void> {
@@ -165,6 +189,12 @@ async function handedOff(page: Page): Promise<void> {
   await page.getByRole('heading', { level: 1, name: 'Mods' }).waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Dismiss' }).click();
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
+}
+/** The setup answered on the device; the page's next poll hands over. */
+async function answeredThenHandedOff(page: Page, sim: SimInfo, seen = 0): Promise<void> {
+  await answer(sim, seen);
+  await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/mods/');
+  await handedOff(page);
 }
 
 /** XY Forever was already there: the page switched to Manage's Device page by itself, connected, no installed notice. */
@@ -259,8 +289,8 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const candidate = readFileSync(build);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
   image = digestOf(candidate).slice(0, 8);
-  const sim = await powerOn('stock', false);
-  await until('the first adoption', async () => existsSync(join(sim.root, 'xy-forever/state-a.txt')));
+  const sim = await powerOn('stock');
+  await answer(sim); // the first start's setup, answered on the device
   await simulatedTrack5(sim, candidate);
   const file = (rel: string): string => join(sim.root, rel);
   const catalog = readFileSync(file(CATALOG));
@@ -339,17 +369,7 @@ async function installedWithMods(build: string, interrupted: boolean) {
       },
     };
   };
-  const page = await open(relay.url, true, candidate, async (tab) => {
-    const relayStatus = relay.url.replace(/^ws/, 'http') + '/status';
-    await tab.route(relayStatus, (route) =>
-      serialVisible
-        ? route.continue()
-        : route.fulfill({
-            headers: { 'access-control-allow-origin': '*' },
-            json: { attached: false },
-          }),
-    );
-  });
+  const page = await open(relay.url, true, { bytes: candidate, visible: () => serialVisible });
   await foundInstalled(page);
   return {
     sim,
@@ -378,7 +398,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     // The stock os.ldr's 2.3 MB upload (4,600 requests), the boot partition write and the reboot: Install, or the error.
     const failure = page.locator('[data-testid=notice][data-type=error]');
     await Promise.race([
-      page.waitForURL((url) => url.pathname === '/install/boot/'),
+      page.waitForURL((url) => url.pathname === '/install/'),
       failure.waitFor().then(async () => {
         throw new Error(`uninstall failed: ${await failure.textContent()}`);
       }),
@@ -399,18 +419,19 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     expect(commands.some((path) => path.endsWith('/user-alias'))).toBe(false);
     expect((await status(sim))['rw_open']).toBe(0);
 
-    expect(await stage(page)).toBe('boot'); // the install starts over
-    await toStart(page, 'Mac');
-    expect(
-      await page.evaluate(() => (window as unknown as { fakes: { usb: { reads: string[] } } }).fakes.usb.reads),
-    ).toEqual(['os.ldr']);
+    await expect(page.locator('#page-install')).toHaveAttribute('data-current', '1'); // the install starts over
+    await press(page, 'Send XY Forever');
+    await stepIs(page, 2, 'now');
+    expect(await reads(page)).toEqual(['os.ldr']);
+    expect(await step(page, 2).textContent()).toContain('This page connects by itself'); // this browser connected before
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
     await simulatedTrack5(sim, candidate);
+    const seen = asked(sim);
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await page.clock.fastForward(LOOK_MS); // the last stage's next look
-    await handedOff(page);
+    await untilPage(page, 'the setup on the page', async () => (await question(page).count()) > 0, LOOK_MS);
+    await answeredThenHandedOff(page, sim, seen);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(relay.tapErrors).toEqual([]);
@@ -442,85 +463,92 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
   }
 });
 
-test('Mac: the first plain power-on sets up OS 1.2.1 on the device and starts it; PLAY then opens the app on Mods', async () => {
+test('Mac: sent, then (never granted here) Connect to your OP–XY; the page follows the setup step by step and hands over once PLAY answers it', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
-  const sim = await powerOn('stock', true); // the first plain power-on: the setup, then the OS
-  await until('the OS, after the setup', () => inOs(sim)); // (before the page walks: it would find XY Forever mid-flow)
-  const page = await open(running!.relay.url, false);
-  await toStart(page, 'Mac');
-  expect(
-    await page.evaluate(() => (window as unknown as { fakes: { usb: { reads: string[] } } }).fakes.usb.reads),
-  ).toEqual(['os.ldr']);
-  adopted(sim);
-  await control(sim.control, 'power play'); // the owner holds PLAY: the XY Forever menu
+  const sim = await powerOn('stock');
+  await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch the setup's steps
+  let visible = false; // te-boot and file transfer: no serial port
+  const page = await open(running!.relay.url, false, { visible: () => visible });
+  await stepIs(page, 1, 'now');
+  await press(page, 'Send XY Forever');
+  await stepIs(page, 2, 'now');
+  expect(await reads(page)).toEqual(['os.ldr']); // our copy read back; the stock file never
+  await fakes(page, (f) => f.usb.leave()); // 2: leave file transfer
+  await expect(step(page, 2).locator('[data-tick]', { hasText: 'Left file transfer' })).toHaveAttribute(
+    'data-tick',
+    'done',
+  );
+  expect(await step(page, 2).textContent()).toContain('has not connected to your OP–XY before');
+
+  visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
-  await press(page, 'Find my OP–XY'); // never granted on this computer: the chooser, from the click
-  await handedOff(page);
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { fakes: { serial: { chooser: number; xyfPorts: { dropped: number }[] } } }).fakes.serial,
-    ),
-  ).toMatchObject({ chooser: 1 });
-  expect(
-    await page.evaluate(() =>
-      (window as unknown as { fakes: { serial: { xyfPorts: { dropped: number }[] } } }).fakes.serial.xyfPorts.every(
-        (p) => p.dropped === 0,
-      ),
-    ),
-  ).toBe(true);
+  await page.locator('#serial-connect').click(); // the chooser, from the click
+  await stepIs(page, 2, 'done');
+  await expect(step(page, 2).locator('[data-tick]', { hasText: 'Written and started' })).toHaveAttribute(
+    'data-tick',
+    'done',
+  );
+  const bar = step(page, 3).getByRole('status');
+  await untilPage(page, 'step 2 on the page', async () =>
+    /Adding OS 1\.2\.1 to the library.*step 2 of 5/.test((await bar.textContent()) ?? ''),
+  );
+  await stepIs(page, 3, 'work');
+  await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
+  await untilPage(page, 'the question on the page', async () => (await question(page).count()) > 0);
+  expect(await bar.textContent()).toContain('step 5 of 5');
+  expect(new URL(page.url()).pathname).toBe('/install/'); // not before the owner answered
+  await answeredThenHandedOff(page, sim);
+  adopted(sim);
+  expect(readFileSync(join(sim.root, 'xy-forever/settings.txt'), 'utf8')).toContain('power_on=play\n');
+  expect(await listening(sim)).toBe(true); // still in its menu: no second power cycle
+  expect(await fakes(page, (f) => f.serial.chooser)).toBe(1);
+  expect(await fakes(page, (f) => f.serial.xyfPorts.every((p) => p.dropped === 0))).toBe(true);
   await page.close();
 });
 
-test('Windows: copied by hand; the page finds XY Forever by itself after the setup (a port granted before)', async () => {
+test('Windows: copied by hand; with a grant from before, the page finds XY Forever by itself (no click) and follows the setup', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
-  const sim = await powerOn('stock', true);
-  await until('the OS, after the setup', () => inOs(sim)); // before the page walks, as above
-  const page = await open(running!.relay.url, true);
-  await toStart(page, 'Windows');
-  adopted(sim);
-  expect(await stage(page)).toBe('start'); // the stock OS has no serial port: nothing to find
-  await control(sim.control, 'power play');
+  const sim = await powerOn('stock');
+  let visible = false;
+  const page = await open(running!.relay.url, true, {
+    computer: 'Windows',
+    visible: () => visible,
+    prepare: (tab) => tab.addInitScript(() => localStorage.setItem('xyf.granted', '1')), // this browser connected before
+  });
+  const download = page.waitForEvent('download');
+  await press(page, 'Download os.ldr');
+  await download;
+  await press(page, 'I copied it');
+  await stepIs(page, 2, 'now');
+  expect(await step(page, 2).textContent()).toContain('This page connects by itself');
+  expect(await page.locator('#serial-connect').isVisible()).toBe(false);
+  visible = true;
   await until('the menu', () => listening(sim));
-  await page.clock.fastForward(LOOK_MS); // no click: the last stage looks every few seconds
-  await handedOff(page);
+  await untilPage(page, 'the question on the page', async () => (await question(page).count()) > 0, LOOK_MS);
+  await answeredThenHandedOff(page, sim);
+  adopted(sim);
   await page.close();
 });
 
-test('at any stage: XY Forever found while it sets up shows the setup, then hands off', async () => {
+test('XY Forever found mid-setup on load (a grant from before): the page goes to its setup, then hands over', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
-  const sim = await powerOn('stock', false); // PLAY at the first start: the menu stays after the setup
+  const sim = await powerOn('stock');
   await control(sim.control, 'set a_slow_ms 10'); // slow enough to watch
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
-  await expect(page.locator('[data-stage] [role=status]')).toHaveText(/adding OS 1\.2\.1|about to add OS 1\.2\.1/);
-  expect(await stage(page)).toBe('start'); // jumped ahead from the first stage
-  await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
-  await until('the setup', () => existsSync(join(sim.root, 'xy-forever/state-a.txt')));
-  await page.clock.fastForward(POLL_MS); // the page's next look at the setup
-  await handedOff(page);
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '3'); // jumped ahead from the first step
+  await expect(step(page, 3).getByRole('status')).toContainText(/of 5/);
+  await control(sim.control, 'set a_slow_ms 0');
+  await answeredThenHandedOff(page, sim);
   adopted(sim);
   await page.close();
 });
 
-test('no look while the MTP copy runs; once it ends, XY Forever found mid-flow hands off', async () => {
+test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup is followed', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
-  const sim = await powerOn('stock', true); // set up, then the OS: no serial port yet
-  await until('the OS, after the setup', () => inOs(sim));
-  const page = await open(running!.relay.url, true); // the looks' timers run on demand
-  await page.getByRole('button', { name: /Check my OP/ }).click();
-  await atStage(page, 'menu');
-  for (const name of [
-    'Yes, I see it',
-    'Mac',
-    'Dev menu is open',
-    'I see "mtp mode active"',
-    'They’re closed · Continue',
-  ])
-    await press(page, name);
-  expect(await stage(page)).toBe('transfer');
-  await control(sim.control, 'power play'); // XY Forever's menu, with its serial port: no look yet
-  await until('the menu', () => listening(sim)); // (no stage change, no connect event)
+  const sim = await powerOn('stock');
+  let visible = false;
+  const page = await open(running!.relay.url, true, { visible: () => visible }); // the looks' timers run on demand
   await page.evaluate(() => {
     // the copy holds mid-session until released
     const w = window as unknown as {
@@ -552,40 +580,35 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-flow h
       return device;
     };
   });
-  await press(page, 'Send to OP–XY');
+  await press(page, 'Send XY Forever');
   await page.evaluate(() => (window as unknown as { gate: { held: Promise<void> } }).gate.held);
+  visible = true; // XY Forever's port appears mid-copy
+  await until('the menu', () => listening(sim));
   await page.evaluate(() =>
     (window as unknown as { fakes: { serial: EventTarget } }).fakes.serial.dispatchEvent(new Event('connect')),
   );
   await page.clock.runFor(6_000); // the looks after a port appears (5 s); MTP's timeout is 20 s
-  expect(
-    await page.evaluate(() =>
-      (window as unknown as { fakes: { serial: { xyfPorts: { opens: number }[] } } }).fakes.serial.xyfPorts.every(
-        (p) => p.opens === 0,
-      ),
-    ),
-  ).toBe(true);
-  expect(await stage(page)).toBe('transfer');
+  expect(await fakes(page, (f) => f.serial.xyfPorts.every((p) => p.opens === 0))).toBe(true);
+  expect(await page.locator('#page-install').getAttribute('data-current')).toBe('1');
   await page.evaluate(() => (window as unknown as { gate: { release: () => void } }).gate.release());
-  await handedOff(page); // the copy ended, then the look found XY Forever
-  expect(
-    await page.evaluate(() => (window as unknown as { fakes: { usb: { reads: string[] } } }).fakes.usb.reads),
-  ).toEqual(['os.ldr']); // read back: the copy finished first
+  await untilPage(page, 'the setup on the page', async () => (await question(page).count()) > 0, LOOK_MS);
+  expect(await reads(page)).toEqual(['os.ldr']); // read back: the copy finished first
+  await answeredThenHandedOff(page, sim);
   await page.close();
 });
 
 test('the device refuses a missing stock os.ldr: the page shows its words and the official 1.2.1 download', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
-  const sim = await powerOn('missing', true); // a plain first start: the menu stays, with USB
+  const sim = await powerOn('missing'); // the menu stays, with USB
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
-  await atStage(page, 'stop');
-  const card = page.locator('[data-verdict]');
-  expect(await card.getAttribute('data-verdict')).toBe('reinstall');
-  expect(await card.textContent()).toContain(
+  const refusal = page.locator('[data-problem=reinstall]');
+  await untilPage(page, 'the refusal on the page', async () => (await refusal.count()) > 0);
+  await stepIs(page, 3, 'bad');
+  expect(await refusal.textContent()).toContain(
     'No official OS 1.2.1 found. Reinstall official OS 1.2.1, then start again.',
   );
-  expect(await page.getByRole('link', { name: /Download official OS 1\.2\.1/ }).isVisible()).toBe(true);
-  expect(new URL(page.url()).pathname).toBe('/install/stop/');
+  expect(await refusal.getByRole('link', { name: /Download official OS 1\.2\.1/ }).isVisible()).toBe(true);
+  expect(new URL(page.url()).pathname).toBe('/install/');
   await page.close();
 });

@@ -5,7 +5,8 @@
 // /yaffs2/bootloader.dev (the vendored Ferret copy has no disable command).
 import { Session } from '../vendor/open-xy/ferret.mjs';
 import type { Identity } from '../vendor/open-xy/ferret.mjs';
-import { Device } from '../vendor/open-xy/mtp.mjs';
+import { BUSY, Device } from '../vendor/open-xy/mtp.mjs';
+export { BUSY };
 import {
   STOCK_121,
   STOCK_MISSING,
