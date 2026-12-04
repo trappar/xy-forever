@@ -31,9 +31,9 @@ enum CellFlag : uint32_t {
     cell_turnable = 8, // a value its column's knob turns: lit on the selected row
     cell_count = 16    // a value: the orange count pill of `count`, not text
 };
-struct Cell {
+struct Cell { // 8 bytes: a page's cells live on the stack while it draws
     const char* text;
-    uint32_t flags, count;
+    uint16_t flags, count;
 };
 // A column: a list (its rows; knob n moves the selection) or the values of the list before it (selected: that
 // list's row). Column i belongs to knob i + 1.

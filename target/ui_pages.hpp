@@ -41,16 +41,13 @@ struct ListRow {
     const char* title;
     const char* detail;
     bool marked;
-};   // marked = default (large: the detail in accent)
-// large (the Changes page): the detail at the title's size (2x, as the home menu's rows), and a marked row's detail
-// in accent instead of "(default)".
+};   // marked = default
 struct List {
     const char* heading;
     const ListRow* rows;
     uint32_t count, selected;
     const char* hint;
     const Chrome* chrome;
-    bool large;
 };
 struct Progress {
     const char* heading;      // e.g. "Installing OP-XY 1.2.5"

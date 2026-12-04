@@ -471,17 +471,13 @@ bool menu_state(xyf::menu::State& a) {
         if (!rows_moved && (!xg::same(t, change_titles[i]) || !xg::same(v, change_values[i]))) rows_moved = true;
         change_titles[i] = t;
         change_values[i] = v;
+        change_keeps[i] = xch::keep(l.rows[i]); // (the same for the same title and value)
     }
     a.changes_count = xch::total(l);
-    {
-        xg::Out o = {a.changes_text, a.changes_text + sizeof(a.changes_text) - 1, true};
-        xg::put(o, "Changes: ");
-        xg::put_number(o, a.changes_count);
-        *o.at = 0;
-    }
     a.changes_shown = l.count;
     a.change_titles = change_titles;
     a.change_values = change_values;
+    a.change_keeps = change_keeps;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
     a.pending = unsaved || ops || io.config_error || xch::total(l);
     // #293 (B7): why a boot is refused, known before any step: the saved mods cannot be built (refusal_build: Continue
@@ -558,8 +554,16 @@ bool menu_state(xyf::menu::State& a) {
                      k == xch::k_memory ? (1u << xyf::menu::item_mods | 1u << xyf::menu::item_settings) :
                                           1u << xyf::menu::item_mods; // a mod, safe mode, the saved setup
         }
-        home_moved = firmware != a.firmware || known != a.mods_known || on != a.mods_on || marks != a.home_marks;
+        // the base the last boot applied (the Firmware page's "running"): the applied record's, else the next one
+        const uint32_t r = ap.state == ap_present && applied_rec.state == xg::present && applied_rec.base[0] ?
+                               index_of(applied_rec.base) :
+                               b;
+        const xyf::catalog::Item* running = c && r < c->count ? &c->items[r] : firmware;
+        home_moved = firmware != a.firmware || known != a.mods_known || on != a.mods_on || marks != a.home_marks ||
+                     running != a.running;
         a.firmware = firmware;
+        a.running = running;
+        a.base_off = 0; // the add-ons a picked base turns off: with base switching (#188)
         a.mods_known = known;
         a.mods_on = on;
         a.home_marks = marks;
@@ -756,17 +760,16 @@ const char* undo_change(uint32_t row) {
         m::Package& k = p.packages[r.ref];
         k.flags = uint8_t(r.on ? (k.flags & ~m::flag_on) : (k.flags | m::flag_on));
         flipped();
-        return undo_say(r.name, r.on ? " stays off." : " stays on.");
+        break;
     }
-    case xch::k_memory: {
+    case xch::k_memory:
         if (const char* why = memory_flip()) return why;
-        return r.on ? "Mod memory stays 2 MiB." : "Mod memory stays 4 MiB.";
-    }
+        break;
     case xch::k_safe:
         if (io.step != s_done) return "Still reading the mod packages.";
         pick.safe = r.on ? 1u : 2u;
         flipped();
-        return r.on ? "Mods stay on." : "Safe mode stays on.";
+        break;
     case xch::k_pack:
     case xch::k_delete: {
         const char* const* names = 0;
@@ -783,11 +786,12 @@ const char* undo_change(uint32_t row) {
             if (!code && k.source[0]) code = pack_save(pack_off, k.source);
         } else code = pack_save(pack_on, k.id);
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Cannot save the pack change.";
-        return undo_say(r.name, r.kind == xch::k_delete ? " is kept." : r.on ? " stays off." : " stays on.");
+        break;
     }
     case xch::k_base: return "The firmware changes back from a computer.";
-    default: return "Nothing to undo: m4 applies it.";
+    default: return "Nothing to undo: the next boot applies it.";
     }
+    return undo_say(r);
 }
 
 bool pack_changing(uint32_t index) {

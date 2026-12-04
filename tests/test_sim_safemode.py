@@ -15,7 +15,7 @@ import unittest
 
 import pytest
 import test_sim_mod_job as J
-from sim_mods_page import M4, PLAY, SHIFT, STOP
+from sim_mods_page import M1, M4, SHIFT
 from test_sim_config import CONFIG, ConfigBase
 
 from xy_forever import native_json
@@ -67,13 +67,14 @@ class SafeMode(ConfigBase, unittest.TestCase):
         return rows[-1] if rows else ''
 
     def undo_first_change(self):
-        """Home's Changes row (#187: knob 1, its push), PLAY undoes its first row; back home."""
+        """Home's Changes row (#187: knob 1, its push), holding m4 undoes its first row; m1 back home."""
         undone = len(self.lines('menu: undo change '))
         self.home_row(3)
-        self.press(PLAY)
+        self.key(M4, 1)
         self.wait_log(lambda: len(self.lines('menu: undo change ')) > undone, 'the undo')
+        self.key(M4, 0)
         line = self.lines('menu: undo change ')[-1]
-        self.press(STOP)
+        self.press(M1)
         return line
 
     # -- the tests ---------------------------------------------------------------------------------
@@ -134,7 +135,7 @@ class SafeMode(ConfigBase, unittest.TestCase):
         c = self.config()
         (self.root / CONFIG).write_bytes(native_json.config_document(dict(c, memory='expanded')))
         self.menu_again()
-        self.wait_log(lambda: self.changes() == 'Changes: 1: Mod memory=4 MiB', 'the memory row')
+        self.wait_log(lambda: self.changes() == 'Changes: 1: mod memory=4 MiB', 'the memory row')
         self.wait_log(lambda: 'pending=1' in self.home() and 'note=4 MiB' in self.home(), 'the refusal known')
         started, refused = len(self.lines('progress: ')), len(self.lines('menu: line: 4 MiB mod memory needs'))
         self.press(M4)

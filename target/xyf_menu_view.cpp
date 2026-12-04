@@ -15,6 +15,7 @@ namespace {
 const char* const hint_main = "- / +  choose      PLAY  select";
 #endif
 const char* const hint_unavailable = "Turn the OP-XY off and on. If it stays, hold COM at power-on.";   // 193
+#if !defined(XYF_SETTING_OPTIONS)
 // A large list drawn: its fields assigned one by one (an aggregate of ui::List's size is zeroed with memset first,
 // which the cold build has not).
 void draw_rows(uint16_t* fb, const char* heading, const ui::ListRow* rows, uint32_t count, uint32_t selected,
@@ -26,9 +27,9 @@ void draw_rows(uint16_t* fb, const char* heading, const ui::ListRow* rows, uint3
     list.selected = selected;
     list.hint = hint;
     list.chrome = chrome;
-    list.large = true;
     ui::draw_list(fb, list);
 }
+#endif
 #if defined(XYF_SETTING_OPTIONS)
 // n as decimal, then tail ("3 on"), into out (no divide).
 const char* count_text(char* out, uint32_t n, const char* tail) {
@@ -49,15 +50,19 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     out[at] = 0;
     return out;
 }
-// The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1"); home's and About's.
-char firmware_buf[96] XYF_DATA = "";
-const char* firmware_text(char (&out)[96], const catalog::Item& f) {
+// The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1"), cut to fit out (bytes); home's,
+// About's and the Firmware pages'.
+const char* firmware_text(char* out, uint32_t bytes, const catalog::Item& f) {
     uint32_t at = 0;
-    for (uint32_t i = 0; i != sizeof(f.name) && f.name[i]; ++i) out[at++] = f.name[i];
-    if (f.version[0]) out[at++] = ' ';
-    for (uint32_t i = 0; i != sizeof(f.version) && f.version[i]; ++i) out[at++] = f.version[i];
+    for (uint32_t i = 0; i != sizeof(f.name) && f.name[i] && at + 1 < bytes; ++i) out[at++] = f.name[i];
+    if (f.version[0] && at + 1 < bytes) out[at++] = ' ';
+    for (uint32_t i = 0; i != sizeof(f.version) && f.version[i] && at + 1 < bytes; ++i) out[at++] = f.version[i];
     out[at] = 0;
     return out;
+}
+const catalog::Item* next_base(const State& s) { // the base the next boot starts
+    if (s.firmware) return s.firmware;
+    return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
 }
 const char* storage_detail(uint32_t storage) {
     switch (storage) {
@@ -68,11 +73,36 @@ const char* storage_detail(uint32_t storage) {
     default: return 0;
     }
 }
+// A page of two columns into f and c: a list (names) and its values, count rows, selected; its title, what an empty list
+// says, m1 back and no other label, no line (the caller's fields after this).
+__attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Cell* names, const ui::Cell* values,
+                                       uint32_t count, uint32_t selected, const char* title, const char* empty,
+                                       const State& s, const ui::Chrome* chrome) {
+    for (uint32_t i = 0; i != 2; ++i) {
+        c[i].cells = i ? values : names;
+        c[i].count = count;
+        c[i].selected = selected;
+        c[i].list = !i;
+    }
+    f.title = title;
+    f.detail = 0;
+    f.detail_bad = false;
+    f.meter_used = f.meter_total = 0;
+    f.shift = s.shift_held;
+    f.columns = c;
+    f.column_count = 2;
+    f.empty = empty;
+    f.line = f.foot = 0;
+    f.labels[0] = "back";
+    f.labels[1] = f.labels[2] = f.labels[3] = "";
+    f.lit = 0;
+    f.chrome = chrome;
+}
 // #187: home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots, SHIFT + m4 the safe boot (or Restore, in safe mode).
 void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
-    static char packs_text[16] XYF_DATA = "", mods_text[16] XYF_DATA = "";
-    static ui::Cell names[main_items] XYF_DATA = {}, values[main_items] XYF_DATA = {};
+    char packs_text[16], mods_text[16], firmware[64];
+    ui::Cell names[main_items], values[main_items]; // (on the stack: assigned one by one, no memset)
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows);
     const bool down = s.storage != storage_unknown && s.storage != storage_ready;
@@ -92,10 +122,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
                 values[i].text = "none";
                 values[i].flags = ui::cell_accent;
             } else {
-                const catalog::Item* f = s.firmware;
-                if (!f && s.catalog && s.catalog->default_index < s.catalog->count)
-                    f = &s.catalog->items[s.catalog->default_index];
-                if (f) values[i].text = firmware_text(firmware_buf, *f);
+                if (const catalog::Item* f = next_base(s))
+                    values[i].text = firmware_text(firmware, sizeof(firmware), *f);
             }
             break;
         case item_content:
@@ -119,44 +147,30 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
         }
     }
     ui::Column columns[2];
-    columns[0].cells = names;
-    columns[0].count = n;
-    columns[0].selected = home_index(s, rows, n);
-    columns[0].list = true;
-    columns[1].cells = values;
-    columns[1].count = n;
-    columns[1].selected = columns[0].selected;
-    columns[1].list = false;
-    ui::Frame f;                                       // field by field: no memset in the cold build
-    f.title = 0;
+    ui::Frame f; // field by field: no memset in the cold build
+    page_of(f, columns, names, values, n, home_index(s, rows, n), 0, 0, s, chrome); // (title 0: the logo)
     f.detail = s.no_firmware ? "no firmware to boot" : storage_detail(s.storage);
     f.detail_bad = s.no_firmware || s.storage == storage_unavailable;
-    f.meter_used = f.meter_total = 0;
-    f.shift = s.shift_held;
-    f.columns = columns;
-    f.column_count = 2;
-    f.empty = 0;
     const char* note = main_note(s);
     f.line = s.note ? s.note : status && *status ? status : note;
     f.foot = s.no_firmware                    ? "copy an official op-xy .tfw to xy-forever/inbox/ over usb." :
              s.storage == storage_unavailable ? hint_unavailable :
                                                 0;
     const bool can = !s.no_firmware && !down;
-    f.labels[0] = f.labels[1] = f.labels[2] = "";
+    f.labels[0] = "";
     if (s.shift_held) f.labels[3] = can && s.safe_label ? (s.safe_restore ? "restore mods" : "safe boot") : "";
     else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "boot safe" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
-    f.chrome = chrome;
     ui::draw_frame(fb, f);
 }
 // #187: the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
 // own (every value; the line under them says what the selected one does). Mod memory's dot while the next boot builds
 // it: on its section, its row and its value. About's facts are read-only values.
 void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    static ui::Cell sections[settings::sections] XYF_DATA = {}, names[settings::saver_modes] XYF_DATA = {},
-                                                 values[settings::saver_modes] XYF_DATA = {};
+    ui::Cell sections[settings::sections], names[settings::saver_modes], values[settings::saver_modes]; // (the stack)
     const uint32_t section = s.settings_section, row = settings_row(s);
     const bool memory_dot = s.memory_pending;
+    char firmware[64];
     ui::Column columns[3];
     uint32_t c = 0;
     ui::Frame f; // field by field: no memset in the cold build
@@ -206,10 +220,8 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                 if (v[0] == 'i' && v[5] == ' ') v += 6; // "image f458e3cc": the hash
             } else if (r == settings::info_bootloader) v = "1.2.1";
             else if (r == settings::info_firmware) {
-                const catalog::Item* fw = s.firmware;
-                if (!fw && s.catalog && s.catalog->default_index < s.catalog->count)
-                    fw = &s.catalog->items[s.catalog->default_index];
-                v = fw ? firmware_text(firmware_buf, *fw) : "none";
+                const catalog::Item* fw = next_base(s);
+                v = fw ? firmware_text(firmware, sizeof(firmware), *fw) : "none";
             }
             values[i].text = v;
         }
@@ -246,6 +258,20 @@ char* put(char* at, const char* end, const char* s) {
     while (s && *s && at < end) *at++ = *s++;
     return at;
 }
+// Holding m4 (hold): the band over the page drawn, "<verb><NAME>?", the line under it (a, b, c, then "keep holding.")
+// and m4's label.
+void band(uint16_t* fb, const State& s, const char* verb, const char* name, const char* a, const char* b, const char* c,
+          const char* label) {
+    char title[48], sub[96];
+    char* at = put(title, title + sizeof(title) - 2, verb);
+    for (; name && *name && at < title + sizeof(title) - 2; ++name)
+        *at++ = *name >= 'a' && *name <= 'z' ? char(*name - 32) : *name;
+    *at++ = '?';
+    *at = 0;
+    const char* const end = sub + sizeof(sub) - 1;
+    *put(put(put(put(sub, end, a), end, b), end, c), end, " keep holding.") = 0;
+    ui::draw_hold(fb, title, sub, label, s.hold_fill, hold_steps);
+}
 void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
     static const char* const facts[pack_facts_count + 1] = {"on/off", "size", "runs on", "version", "by"};
@@ -269,44 +295,80 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                       ui::cell_dim;
     }
     ui::Column columns[2];
-    columns[0].cells = names;
-    columns[0].count = count;
-    columns[0].selected = page ? s.pack_fact : s.pack_selected;
-    columns[0].list = true;
-    columns[1].cells = values;
-    columns[1].count = count;
-    columns[1].selected = columns[0].selected;
-    columns[1].list = false;
     ui::Frame f; // field by field: no memset in the cold build
-    f.title = page ? s.pack_names[s.pack_selected] : "content";
+    page_of(f, columns, names, values, count, page ? s.pack_fact : s.pack_selected,
+            page ? s.pack_names[s.pack_selected] : "content", s.pack_ready ? "no content packs yet" : "reading", s,
+            chrome);
     f.detail = page ? 0 : s.disk_text;
     f.detail_bad = s.disk_short;
-    f.meter_used = f.meter_total = 0;
-    f.shift = s.shift_held;
-    f.columns = columns;
-    f.column_count = 2;
-    f.empty = s.pack_ready ? "no content packs yet" : "reading";
     f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
     f.foot = s.pack_ready && !count ? "copy a pack's .tfw to xy-forever/inbox/ over usb, or use the web app." : 0;
     const bool list = !page && count;
-    f.labels[0] = s.shift_held ? "" : "back";
-    f.labels[1] = "";
+    if (s.shift_held) f.labels[0] = "";
     f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
     f.labels[3] = !s.shift_held && list && pack_deletable(s) ? "delete" : "";
     f.lit = s.shift_held ? 15u : 0u;
-    f.chrome = chrome;
     ui::draw_frame(fb, f);
-    if (!s.pack_hold || !list || s.pack_selected >= s.pack_count) return; // (a rescan: no rows yet)
-    char title[48], sub[64];
-    char* at = put(title, title + sizeof(title) - 2, "DELETE ");
-    for (const char* n = s.pack_names[s.pack_selected]; *n && at < title + sizeof(title) - 2; ++n)
-        *at++ = *n >= 'a' && *n <= 'z' ? char(*n - 32) : *n;
-    *at++ = '?';
-    *at = 0;
-    at = put(sub, sub + sizeof(sub) - 1, s.pack_frees ? "frees " : "its space is freed");
-    at = put(at, sub + sizeof(sub) - 1, s.pack_frees);
-    *put(at, sub + sizeof(sub) - 1, " at the next boot. keep holding.") = 0;
-    ui::draw_hold(fb, title, sub, "delete", s.hold_fill, hold_steps);
+    if (!s.hold || !list || s.pack_selected >= s.pack_count) return; // (a rescan: no rows yet)
+    band(fb, s, "DELETE ", s.pack_names[s.pack_selected], s.pack_frees ? "frees " : "its space is freed", s.pack_frees,
+         " at the next boot.", "delete");
+}
+// #187: Changes (change . its new value, in accent); holding m4 on a row the band, "UNDO ACID RAIN?". Firmware (base .
+// running / boots next; the line: what the next base turns off) and a base's own page (boots next, version, status).
+void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    const uint32_t most = 40; // xyf_changes.hpp max_rows
+    ui::Cell names[most], values[most]; // (on the stack: assigned one by one, no memset)
+    const uint32_t count = s.changes_shown < most ? s.changes_shown : most, at = s.changes_selected;
+    for (uint32_t i = 0; i != count; ++i) {
+        names[i].text = s.change_titles[i];
+        values[i].text = s.change_values[i];
+        names[i].flags = names[i].count = values[i].count = 0;
+        values[i].flags = ui::cell_accent;
+    }
+    const bool undo = at < count && s.change_keeps && s.change_keeps[at];
+    ui::Column columns[2];
+    ui::Frame f; // field by field: no memset in the cold build
+    page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
+    f.line = s.changes_note;
+    f.foot = !count ? "boot starts the op-xy at once." : s.safe_restore ? "mod changes wait for restore mods." : 0;
+    f.labels[3] = undo ? "undo" : "";
+    ui::draw_frame(fb, f);
+    if (s.hold && undo) band(fb, s, "UNDO ", s.change_titles[at], s.change_titles[at], s.change_keeps[at], 0, "undo");
+}
+void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    static const char* const facts[base_facts] = {"boots next", "version", "status"};
+    ui::Cell names[max_bases], values[max_bases];
+    char texts[max_bases][40], line[40];
+    uint32_t rows[max_bases];
+    const uint32_t n = bases(s, rows);
+    const catalog::Item* next = next_base(s);
+    const catalog::Item* running = s.running ? s.running : next;
+    const bool own = s.screen == Screen::base && s.base_selected < n; // the base's page: its facts
+    const uint32_t count = own ? base_facts : n;
+    for (uint32_t i = 0; i != count; ++i) {
+        const catalog::Item& b = s.catalog->items[rows[own ? s.base_selected : i]];
+        const bool here = &b == running, boots = &b == next, ready = b.flags == catalog::flag_usable;
+        names[i].count = values[i].count = 0;
+        names[i].text = own ? facts[i] : firmware_text(texts[i], sizeof(texts[i]), b);
+        names[i].flags = own ? 0u : (boots && !here ? ui::cell_dot : 0u) | (ready ? 0u : ui::cell_dim);
+        values[i].text = !own   ? (here  ? "running" :
+                                   boots ? "boots next" :
+                                           "-") :
+                         i == 0 ? (boots ? "yes" : "no") :
+                         i == 1 ? (b.version[0] ? b.version : "-") :
+                         ready  ? "ready" :
+                                  "can't boot";
+        values[i].flags = own ? (i == 2 && !ready ? ui::cell_accent : 0u) : here || boots ? 0u : ui::cell_dim;
+    }
+    ui::Column columns[2];
+    ui::Frame f; // field by field: no memset in the cold build
+    page_of(f, columns, names, values, count, own ? s.base_fact : s.base_selected,
+            own ? firmware_text(line, sizeof(line), s.catalog->items[rows[s.base_selected]]) : "firmware",
+            "no firmware yet", s, chrome);
+    if (!own && next != running && s.base_off)
+        f.line = count_text(line, s.base_off, s.base_off == 1 ? " add-on turns off" : " add-ons turn off");
+    if (!n) f.foot = "copy an official op-xy .tfw to xy-forever/inbox/ over usb.";
+    ui::draw_frame(fb, f);
 }
 #endif
 }
@@ -361,23 +423,14 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         draw_content(fb, s, chrome); // #187
 #endif
         return;
-    case Screen::changes: {                              // #293: a row per change, its new value; PLAY undoes it
+    case Screen::changes:
+    case Screen::firmware:
+    case Screen::base:
 #if defined(XYF_SETTING_OPTIONS)
-        static ui::ListRow rows[40] XYF_DATA = {};       // xyf_changes.hpp max_rows
-        const uint32_t count = s.changes_shown < 40 ? s.changes_shown : 40;
-        for (uint32_t i = 0; i != count; ++i) {
-            rows[i].title = s.change_titles[i];
-            rows[i].detail = s.change_values[i];
-            rows[i].marked = true;
-        }
-        const char* hint = s.changes_note ? s.changes_note :
-                           !count         ? "Nothing to change: the next boot starts as it is.   STOP back" :
-                           s.safe_restore ? "PLAY undo   STOP back   Mod changes wait for Restore." :
-                                            "PLAY undo   STOP back";
-        draw_rows(fb, "Changes", rows, count, s.changes_selected, hint, chrome);
+        if (s.screen == Screen::changes) draw_changes(fb, s, chrome); // #187
+        else draw_firmware(fb, s, chrome);
 #endif
         return;
-    }
 #if !defined(XYF_SETTING_OPTIONS)
     case Screen::info: {
         // Every slot explicit: a zero-filled tail would compile to memset.

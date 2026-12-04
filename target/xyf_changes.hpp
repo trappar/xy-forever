@@ -45,14 +45,26 @@ static inline const Row* find(const List& l, uint8_t kind, uint32_t ref) {
         if (l.rows[i].kind == kind && (kind == k_memory || kind == k_safe || l.rows[i].ref == ref)) return &l.rows[i];
     return 0;
 }
-// The row's title and its new value as the row shows them (a base row: "Firmware", the new base's name).
+// The row's title and its new value as the row shows them (a base row: "firmware", the new base's name).
 static inline const char* title(const Row& r) {
     switch (r.kind) {
-    case k_base: return "Firmware";
-    case k_memory: return "Mod memory";
-    case k_safe: return "Safe mode";
-    case k_setup: return "Saved setup";
+    case k_base: return "firmware";
+    case k_memory: return "mod memory";
+    case k_safe: return "safe mode";
+    case k_setup: return "saved setup";
     default: return r.name;
+    }
+}
+// What stays when the row is undone, after its title ("Acid Rain stays off."); 0: not undone on the device (the base
+// goes back from a computer until bases can be picked, #188; the saved setup: the next boot applies it).
+static inline const char* keep(const Row& r) {
+    switch (r.kind) {
+    case k_delete: return " is kept.";
+    case k_memory: return r.on ? " stays 2 MiB." : " stays 4 MiB.";
+    case k_mod:
+    case k_pack:
+    case k_safe: return r.on ? " stays off." : " stays on.";
+    default: return 0;
     }
 }
 static inline const char* value(const Row& r) {

@@ -67,12 +67,10 @@ TEST_CASE("menu state machine") {
         (menu::home_rows(s, rows) == 5 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
     s.changes_count = 0;                     // and goes: the selection moves to the row after it
     REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 3 && rows[3] == menu::item_settings));
-    // Knob 1's push goes into a row: Mods opens the page (stage 1 runs it; the menu itself stays on main);
-    // firmware has no page until base switching (#188).
+    // Knob 1's push goes into a row: Mods opens the page (stage 1 runs it; the menu itself stays on main).
     s.main_selected = menu::item_mods;
     REQUIRE((press(s, menu::key_knob1) == Action::open_mods && s.screen == Screen::main));
     s.main_selected = menu::item_firmware;
-    REQUIRE(press(s, menu::key_knob1) == Action::none);
     // SHIFT + m4: no setup with mods saved: it says why; with one, safe_mode at once (#197: no confirmation); in safe
     // mode it restores at once.
     REQUIRE(menu::key(s, menu::key_shift, true) == Action::redraw); // home's labels change with SHIFT
@@ -255,30 +253,30 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     REQUIRE((turn(s, 1, -2) == Action::redraw && s.pack_selected == 0));
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::pack && s.pack_fact == 0));
     REQUIRE(press(s, menu::key_knob1) == Action::none);
-    REQUIRE((press(s, m4) == Action::none && !s.pack_hold)); // deletes only where the pack is listed
+    REQUIRE((press(s, m4) == Action::none && !s.hold)); // deletes only where the pack is listed
     REQUIRE((turn(s, 2, -1) == Action::redraw && s.pack_op == menu::pack_op_toggle));
     s.pack_op = menu::pack_op_none;
     REQUIRE((turn(s, 1, menu::pack_facts_count) == Action::redraw && s.pack_fact == menu::pack_facts_count));
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::none && !s.pack_op));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::content));
     // Holding m4: the band fills over hold_ms (from the pass after the press), then the delete; let go first: nothing.
-    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.pack_hold));
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
     REQUIRE(press(s, menu::key_knob1) == Action::none); // the band has the keys
     REQUIRE((menu::hold_step(s, 1000) == Action::none && menu::hold_due(s) == 1000 + menu::hold_ms / menu::hold_steps));
     REQUIRE((menu::hold_step(s, 1600) == Action::redraw && s.hold_fill == 6));
-    REQUIRE((menu::key(s, m4, false) == Action::redraw && !s.pack_hold && !s.pack_op && !menu::hold_due(s)));
+    REQUIRE((menu::key(s, m4, false) == Action::redraw && !s.hold && !s.pack_op && !menu::hold_due(s)));
     REQUIRE(menu::hold_step(s, 3000) == Action::none);
     menu::key(s, m4, true);
     menu::hold_step(s, 4000);
     menu::rescan(s, &cat); // a rescan keeps the hold: the delete waits for the list
     REQUIRE((s.screen == Screen::content && s.pack_reload && !s.pack_ready));
-    REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::none && s.pack_hold && !menu::hold_due(s)));
+    REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::none && s.hold && !menu::hold_due(s)));
     s.pack_names = names; // read again (the caller)
     s.pack_flags = flags;
     s.pack_count = 3;
     s.pack_ready = true;
-    REQUIRE((menu::hold_step(s, 4100 + menu::hold_ms) == Action::redraw && !s.pack_hold &&
-             s.pack_op == menu::pack_op_delete));
+    REQUIRE(
+        (menu::hold_step(s, 4100 + menu::hold_ms) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete));
     menu::key(s, m4, false);
     s.pack_op = menu::pack_op_none;
     // A flip made as a job ends (its rescan before the caller's save): kept, saved once the list is read again.
@@ -294,7 +292,7 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_mods && !s.pack_reload));
 }
 
-TEST_CASE("Changes (#293): home's count, the list, PLAY undoes a row, refusals before anything starts") {
+TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row, refusals before anything starts") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
@@ -305,49 +303,118 @@ TEST_CASE("Changes (#293): home's count, the list, PLAY undoes a row, refusals b
     s.storage = menu::storage_ready;
     uint32_t rows[menu::main_items];
     REQUIRE(menu::home_rows(s, rows) == 4);
-    // The caller's list: two rows; home gets the Changes row, its count the caller's.
-    static const char* const titles[] = {"alpha", "Mod memory"};
-    static const char* const values[] = {"on", "4 MiB"};
-    s.changes_count = s.changes_shown = 2;
+    // The caller's list: three rows; home gets the Changes row, its count the caller's.
+    static const char* const titles[] = {"alpha", "mod memory", "firmware"};
+    static const char* const values[] = {"on", "4 MiB", "OP-XY 1.2.5"};
+    static const char* const keeps[] = {" stays off.", " stays 2 MiB.", 0};
+    s.changes_count = s.changes_shown = 3;
     s.change_titles = titles;
     s.change_values = values;
+    s.change_keeps = keeps;
     s.pending = true;
     REQUIRE((menu::home_rows(s, rows) == 5 && rows[3] == menu::item_changes &&
              !strcmp(menu::main_label(s, menu::item_changes), "changes")));
     s.main_selected = menu::item_changes;
     REQUIRE(press(s, menu::key_knob1) == Action::redraw);
     REQUIRE((s.screen == Screen::changes && s.changes_selected == 0));
-    REQUIRE(press(s, menu::key_plus) == Action::redraw);
-    REQUIRE(press(s, menu::key_play) == Action::undo_change);
-    REQUIRE(s.entry == 1);
-    REQUIRE(press(s, menu::key_plus) == Action::redraw);   // wraps
-    REQUIRE(s.changes_selected == 0);
-    REQUIRE(press(s, menu::key_stop) == Action::redraw);
-    REQUIRE(s.screen == Screen::main);
-    s.changes_shown = 0;   // nothing listed: PLAY there does nothing
+    // Knob 1 turns the list (clamped); rows have no page; -, +, PLAY, STOP and the other knobs do nothing.
+    for (uint32_t k :
+         {uint32_t(menu::key_minus), uint32_t(menu::key_plus), uint32_t(menu::key_play), uint32_t(menu::key_stop),
+          uint32_t(menu::key_knob1), menu::key_knob1 + 1u, menu::key_track1 + 1u, menu::key_track1 + 2u})
+        REQUIRE((press(s, k) == Action::none && s.screen == Screen::changes));
+    REQUIRE((turn(s, 2, 1) == Action::none && turn(s, 1, -1) == Action::none));
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.changes_selected == 1));
+    // Holding m4: the band (from the pass after the press), then the selected row's undo; let go first: nothing.
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
+    REQUIRE(turn(s, 1, 1) == Action::none); // the band has the keys
+    menu::hold_step(s, 100);
+    REQUIRE((menu::key(s, m4, false) == Action::redraw && !s.hold));
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
+    menu::hold_step(s, 1000);
+    REQUIRE((menu::hold_step(s, 1600) == Action::redraw && s.hold_fill == 6));
+    menu::rescan(s, &cat); // a rescan (an undo's save) keeps the page, its row and the hold
+    REQUIRE((s.screen == Screen::changes && s.changes_selected == 1 && s.hold && s.hold_fill == 6));
+    REQUIRE((menu::hold_step(s, 1000 + menu::hold_ms) == Action::none && s.hold && !menu::hold_due(s))); // no list yet
+    s.changes_count = s.changes_shown = 3; // the caller's next pass
+    s.pending = true;
+    s.change_titles = titles;
+    s.change_values = values;
+    s.change_keeps = keeps;
+    REQUIRE(menu::hold_due(s) == 1000 + 7 * (menu::hold_ms / menu::hold_steps));
+    REQUIRE((menu::hold_step(s, 1000 + menu::hold_ms) == Action::undo_change && s.entry == 1 && !s.hold));
+    menu::key(s, m4, false);
+    // A row that can't be undone here (the base): m4's press asks the caller, who says why; no band.
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.changes_selected == 2 && turn(s, 1, 1) == Action::none));
+    REQUIRE((press(s, m4) == Action::undo_change && s.entry == 2 && !s.hold));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    s.changes_shown = 0; // nothing listed: m4 there does nothing
     s.screen = Screen::changes;
-    REQUIRE(press(s, menu::key_play) == Action::none);
+    REQUIRE((press(s, m4) == Action::none && !s.hold));
     s.screen = Screen::main;
-    s.changes_shown = 2;
+    s.changes_shown = 3;
     // B7: a refusal: m4 says it, no action (nothing starts); in safe mode only the disk refuses.
     s.refusal_build = "Too big for the mods memory: turn some mods off.";
     REQUIRE(press(s, m4) == Action::redraw);
     REQUIRE(menu::main_note(s) == s.refusal_build);
     s.safe_label = "Restore Open-XY (1 mod)";
     s.safe_restore = true;
-    REQUIRE(press(s, m4) == Action::apply);   // the base boots: no build
-    REQUIRE(shift_m4(s) == Action::redraw);   // Restore builds: refused
+    REQUIRE(press(s, m4) == Action::apply); // the base boots: no build
+    REQUIRE(shift_m4(s) == Action::redraw); // Restore builds: refused
     REQUIRE(menu::main_note(s) == s.refusal_build);
     s.refusal_build = 0;
     REQUIRE(shift_m4(s) == Action::restore);
     s.refusal_disk = "Too little space for the packs: 12.0 MiB short.";
     s.safe_restore = false;
     s.safe_label = "Boot without mods";
-    REQUIRE(shift_m4(s) == Action::redraw);   // the packs apply in safe mode too
+    REQUIRE(shift_m4(s) == Action::redraw); // the packs apply in safe mode too
     REQUIRE(menu::main_note(s) == s.refusal_disk);
     s.note = 0;
     REQUIRE(menu::main_note(s) == s.refusal_disk); // it stands while it holds
     REQUIRE(press(s, m4) == Action::redraw);
-    s.pending = false;   // nothing to change: it boots as it is
+    s.pending = false; // nothing to change: it boots as it is
     REQUIRE(press(s, m4) == Action::continue_boot);
+}
+
+TEST_CASE("Firmware (#187): the bases, running and boots next; a base's own page") {
+    cat.count = 3;
+    cat.default_index = 0;
+    strcpy(cat.items[0].id, "opxy-121");
+    strcpy(cat.items[0].name, "OP-XY");
+    cat.items[0].kind = store::kind_official;
+    cat.items[0].flags = 1;
+    strcpy(cat.items[1].id, "mods-a"); // a build slot: not a base
+    cat.items[1].kind = store::kind_open_xy;
+    cat.items[1].flags = 1;
+    strcpy(cat.items[2].id, "opxy-125");
+    strcpy(cat.items[2].name, "OP-XY");
+    cat.items[2].kind = store::kind_official;
+    cat.items[2].flags = catalog::flag_content_missing;
+    menu::State s;
+    menu::start(s, &cat, false);
+    s.storage = menu::storage_ready;
+    uint32_t rows[menu::max_bases];
+    REQUIRE((menu::bases(s, rows) == 2 && rows[0] == 0 && rows[1] == 2));
+    // Knob 1's push on home's firmware row: the list, the base that boots next selected.
+    s.firmware = &cat.items[2];
+    s.running = &cat.items[0];
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && s.base_selected == 1));
+    // Knob 1 turns it (clamped); picking (knob 2), -, +, PLAY, STOP and m2-m4 do nothing yet (#188).
+    for (uint32_t k :
+         {uint32_t(menu::key_minus), uint32_t(menu::key_plus), uint32_t(menu::key_play), uint32_t(menu::key_stop),
+          menu::key_knob1 + 1u, menu::key_track1 + 1u, menu::key_track1 + 2u, m4})
+        REQUIRE((press(s, k) == Action::none && s.screen == Screen::firmware && !s.hold));
+    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 1, 1) == Action::none));
+    REQUIRE((turn(s, 1, -1) == Action::redraw && s.base_selected == 0));
+    // Its push: the base's page (boots next, version, status), knob 1 through them; m1 back, then home.
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::base && s.base_fact == 0));
+    REQUIRE((turn(s, 1, 2) == Action::redraw && s.base_fact == menu::base_facts - 1 && turn(s, 1, 1) == Action::none));
+    REQUIRE(press(s, menu::key_knob1) == Action::none);
+    menu::rescan(s, &cat); // a rescan keeps the page
+    REQUIRE((s.screen == Screen::base && s.base_selected == 0 && s.base_fact == menu::base_facts - 1));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::firmware));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    // No base in the library: the page says so.
+    cat.count = 0;
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && !menu::bases(s, rows)));
+    REQUIRE((press(s, menu::key_knob1) == Action::none && turn(s, 1, 1) == Action::none));
 }

@@ -105,11 +105,11 @@ inline bool pass(State& s, uint32_t now, uint32_t timeout_ms, bool busy) {
     move(s);
     return true;
 }
-// The screens that stay (an error or a question): the #65 question (asked), m4 held on Content (the hold band), storage
+// The screens that stay (an error or a question): the #65 question (asked), m4 held on Content or Changes (the hold band), storage
 // unavailable (the main menu says how out).
 inline bool holds(const menu::State& m, bool asked) {
 #if defined(XYF_SETTING_OPTIONS)
-    if (m.pack_hold) return true;
+    if (m.hold) return true;
 #endif
     return asked || m.storage == menu::storage_unavailable;
 }

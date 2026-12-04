@@ -66,7 +66,7 @@ TEST_CASE("saver: a screen that stays or any work holds it off and ends it; off 
     CHECK(saver::holds(m, false));
     m.storage = menu::storage_ready;
     m.screen = menu::Screen::content;
-    m.pack_hold = true;
+    m.hold = true;
     CHECK(saver::holds(m, false)); // m4 held on Content (#187)
 }
 

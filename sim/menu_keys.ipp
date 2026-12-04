@@ -1,4 +1,11 @@
 // Part of sim/devices.cpp: the menu's and the Mods page's keys (as key_ui dispatch), included in place.
+#if defined(XYF_MODS_PAGE) && defined(XYF_SETTING_OPTIONS)
+// As key_ui's undo_change action (#293, #187): the Changes row's input put back, its line.
+void undo_change() {
+    sim_app.changes_note = xy_forever::mods_io::undo_change(sim_app.entry);
+    xyf_sim::log("menu: undo change %u: %s", sim_app.entry, sim_app.changes_note ? sim_app.changes_note : "-");
+}
+#endif
 // The page on screen gets the key (key_ui dispatch): the Mods page or the menu.
 void dispatch(uint32_t key, uint32_t pressed) {
 #if defined(XYF_MODS_PAGE)
@@ -78,9 +85,8 @@ void dispatch(uint32_t key, uint32_t pressed) {
         }
 #endif
 #if defined(XYF_SETTING_OPTIONS)
-        if (action == xyf::menu::Action::undo_change) { // as key_ui (#293)
-            sim_app.changes_note = mods_io::undo_change(sim_app.entry);
-            xyf_sim::log("menu: undo change %u: %s", sim_app.entry, sim_app.changes_note ? sim_app.changes_note : "-");
+        if (action == xyf::menu::Action::undo_change) { // as key_ui (#293: a row that can't be undone here)
+            undo_change();
             return;
         }
 #endif

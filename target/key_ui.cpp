@@ -385,8 +385,11 @@ extern "C" void xy_forever_key_ui() {
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
                 if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
 #if defined(XYF_SETTING_OPTIONS)
-                if (xyf::menu::hold_step(app, ms_since(r.start_cycles)) != xyf::menu::Action::none)
-                    dirty = 1; // #187: m4 held on Content
+                { // #187: m4 held on Content or Changes: the band, then its delete (pack_op) or undo (as a key's)
+                    const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
+                    if (held == xyf::menu::Action::undo_change) app_action = uint32_t(held);
+                    else if (held != xyf::menu::Action::none) dirty = 1;
+                }
 #endif
 #if defined(XYF_ONE_SESSION)
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.

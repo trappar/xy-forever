@@ -5,8 +5,8 @@ from pathlib import Path
 
 import ui_preview as P
 
-NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, SETUP_DONE = range(8)  # xyf_menu Action
-MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, _, SECTION = range(9)  # xyf_menu Screen
+NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, SETUP_DONE, _, _, UNDO_CHANGE = range(11)
+MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES = 1, 2, 4, 8  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE = range(4)  # xyf_menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
@@ -84,7 +84,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_home(b'OP-XY 1.2.1', 3, 1 << MODS, 2)  # two changes: the Changes row, before Settings
         self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, CHANGES))
         self.drawn()
-        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, 7))  # Screen::changes
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
         self.lib.flow_home(b'', 0xFFFFFFFF, 0, 0)
 
     def test_settings_pages(self):
@@ -222,6 +222,57 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_hold(M4, 0)
         self.assertEqual(self.lib.flow_pack_state()[1:3], (OP_DELETE, False))
         self.lib.flow_pack_done()
+        self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
+
+    def test_firmware_and_changes_pages(self):
+        """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its
+        facts; Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
+        why at m4's press. The keys as tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the
+        visible rows. Previews into XYF_FIRMWARE_PREVIEW when set."""
+        import os
+
+        out = os.environ.get('XYF_FIRMWARE_PREVIEW')
+
+        def save(name):
+            self.drawn()
+            if out:
+                Path(out).mkdir(parents=True, exist_ok=True)
+                P.png(Path(out) / name, P.pixels(self.fb))
+
+        self.lib.flow_start(1)
+        self.lib.flow_bases(1, 1, 0)  # one base: running, boots next
+        self.assertEqual((self.open_row(FIRMWARE), self.lib.flow_screen()), (REDRAW, FIRMWARE_PAGE))
+        save('firmware.png')
+        self.lib.flow_bases(2, 1, 3)  # 1.2.5 picked (#188): it boots next, 3 add-ons turn off
+        self.assertEqual((self.lib.flow_key(M1), self.open_row(FIRMWARE)), (REDRAW, REDRAW))
+        self.assertEqual(self.lib.flow_base_state(), (1, 0))  # the one that boots next selected
+        save('firmware-switch.png')
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, BASE))
+        self.assertEqual((self.lib.flow_turn(1, 2), self.lib.flow_base_state()), (REDRAW, (1, 2)))
+        save('firmware-base.png')
+        self.assertEqual([self.lib.flow_key(M1) for _ in range(2)], [REDRAW, REDRAW])
+        self.assertEqual(self.lib.flow_screen(), MAIN)
+        rows = [
+            (b'firmware', b'OP-XY 1.2.5', b''),
+            (b'Douglas Carr', b'delete', b' is kept.'),
+            (b'Acid Rain', b'on', b' stays off.'),
+            (b'mod memory', b'4 MiB', b' stays 2 MiB.'),
+        ]
+        self.lib.flow_changes(rows)
+        self.assertEqual((self.open_row(CHANGES), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
+        save('changes.png')
+        self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # the base: the caller says why
+        self.assertEqual(self.lib.flow_change_state(), (0, 0, False))
+        self.lib.flow_turn(1, 2)
+        self.lib.flow_hold(M4, 1)
+        self.lib.flow_hold_step(0)
+        self.assertEqual((self.lib.flow_hold_step(700), self.lib.flow_hold_fill()[0]), (REDRAW, 7))
+        save('changes-hold.png')
+        self.assertEqual(self.lib.flow_hold_step(1200), UNDO_CHANGE)
+        self.lib.flow_hold(M4, 0)
+        self.assertEqual(self.lib.flow_change_state(), (2, 2, False))
+        self.lib.flow_changes([])  # the last one undone: the page says so
+        save('changes-empty.png')
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
 
 
