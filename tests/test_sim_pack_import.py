@@ -116,8 +116,8 @@ class PackImport(unittest.TestCase):
         self.assertEqual(self.finish(), (3, 2, 2, ids.S_OK))
         self.assertEqual(self.traced, 0)  # nothing failed: no log kept
         listed = self.listed('fixture')
-        untested = dict(id='fixture', imported=True, firmware='not tested on this firmware')
-        self.assertEqual(listed, [dict(untested, state='retained')])
+        imported = dict(id='fixture', imported=True, firmware='every official firmware')
+        self.assertEqual(listed, [dict(imported, state='retained')])
         sample = self.retained / 'samples/hand.wav'
         self.assertEqual(sample.read_bytes(), SAMPLE)
         digest = hashlib.sha256(SAMPLE).hexdigest()
@@ -133,7 +133,10 @@ class PackImport(unittest.TestCase):
             self.assertEqual(session.collect(), 0)
         record = (self.records / 'xyf-pack.txt').read_text()
         sha = hashlib.sha256(self.data[0x380:]).hexdigest()
-        self.assertEqual(record, 'version=1\nsha256=%s\nsource=test.tfw\nruns_on=official\n' % sha)
+        unpacked = sum(len(data) for name, data in ROWS if '/dlc/' in name)  # #292: its size
+        self.assertEqual(
+            record, 'version=1\nsha256=%s\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % (sha, unpacked)
+        )
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_STATE)
         self.assertEqual(catalog.read_bytes(), original)

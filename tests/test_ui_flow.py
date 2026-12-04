@@ -6,7 +6,10 @@ from pathlib import Path
 import ui_preview as P
 
 NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, CHANGE_SETTING, PICK_SETTING = range(8)  # xyf_menu Action
-MAIN, INFO, HOME_EMPTY, SETTINGS, OPTIONS = range(5)  # xyf_menu Screen (#197: no confirm screens)
+MAIN, INFO, HOME_EMPTY, SETTINGS, OPTIONS, CONTENT, PACK = range(7)  # xyf_menu Screen (#197: no confirm screens)
+PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES = 1, 2, 4, 8  # xyf_menu PackFlag
+OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE = range(4)  # xyf_menu PackOp
+PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, TRACK4 = 51, 52, 53, 54, 55, 10, 9
 
 
 class UiFlowTest(unittest.TestCase):
@@ -54,9 +57,10 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
 
     def test_home_menu_has_no_uninstall_row(self):
-        """#197: four rows (Continue, the safe-mode row, Mods, Settings): + wraps after four, TRACK4 is Settings."""
+        """#197: five rows (Continue, the safe-mode row, Mods, #292's Content, Settings): + wraps after five, TRACK4 is
+        Settings."""
         self.lib.flow_start(1)
-        for _ in range(4):
+        for _ in range(5):
             self.lib.flow_key(54)
         self.assertEqual(self.lib.flow_key(51), CONTINUE)  # wrapped back to Continue
         self.lib.flow_key(9)  # TRACK4
@@ -72,8 +76,8 @@ class UiFlowTest(unittest.TestCase):
         STANDARD, EXPANDED = 2, 3
         self.lib.flow_start(1)
         self.lib.flow_settings(STANDARD, 0, b'')
-        for _ in range(3):
-            self.lib.flow_key(54)  # #197: Settings is row 3
+        for _ in range(4):
+            self.lib.flow_key(54)  # #292: Settings is row 4
         self.assertEqual(self.lib.flow_key(51), REDRAW)
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
         self.drawn()
@@ -159,6 +163,62 @@ class UiFlowTest(unittest.TestCase):
             self.lib.flow_settings_marked(marks)
             self.drawn()
         save('settings-unsaved.png')
+
+    def test_content_page_and_a_packs_page(self):
+        """#292: Content, the row after Mods: pack . on/off (unavailable for a pack not made for the base, marked when
+        the next boot changes it), the disk free after the next boot in the title bar; knob 1 into a pack's page (its
+        facts), PLAY its on/off there and on the list, STOP back. The page's keys as tests/native/xyf_menu_test.cpp has
+        them; here, that each screen draws inside the visible rows. Previews into XYF_CONTENT_PREVIEW when set."""
+        import os
+
+        out = os.environ.get('XYF_CONTENT_PREVIEW')
+
+        def save(name):
+            self.drawn()
+            if out:
+                Path(out).mkdir(parents=True, exist_ok=True)
+                P.png(Path(out) / name, P.pixels(self.fb))
+
+        self.lib.flow_start(1)
+        for _ in range(3):
+            self.lib.flow_key(PLUS)
+        self.assertEqual((self.lib.flow_key(PLAY), self.lib.flow_screen()), (REDRAW, CONTENT))
+        self.lib.flow_packs([], [], b'', b'Reading content packs...')
+        save('content-reading.png')
+        self.lib.flow_packs([], [], b'2116.3 MiB free after boot', b'')
+        save('content-empty.png')
+        rows = [
+            (b'snaps', PF_ON | PF_OURS),
+            (b'Douglas Carr', PF_OURS | PF_ON | PF_CHANGES),  # a .tfw turned on: imported at the next boot
+            (b'opxy_content_x_1_0_0.tfw', PF_OURS),  # its name not read yet
+            (b'Old pack', PF_OURS | PF_UNAVAILABLE),
+        ]
+        facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
+        self.lib.flow_packs(rows, facts, b'1856.0 MiB free after boot', b'')
+        save('content-list.png')
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, PACK))
+        save('content-pack.png')
+        self.assertEqual(self.lib.flow_key(PLAY), REDRAW)
+        self.assertEqual(self.lib.flow_pack_state()[1], OP_TOGGLE)
+        self.lib.flow_pack_done()
+        self.lib.flow_key(MINUS)  # the previous pack (wraps): the unavailable one
+        self.lib.flow_packs(rows, [b'unknown', b'unknown', b'-', b'-'], b'1856.0 MiB free after boot', b'')
+        save('content-pack-unavailable.png')
+        self.assertEqual(self.lib.flow_key(PLAY), REDRAW)
+        self.assertEqual(self.lib.flow_pack_state()[1:], (OP_NONE, False, b'Not made for this firmware.'))
+        save('content-pack-refused.png')
+        self.assertEqual((self.lib.flow_key(STOP), self.lib.flow_screen()), (REDRAW, CONTENT))
+        self.lib.flow_hold(SHIFT, 1)
+        self.lib.flow_key(PLAY)  # SHIFT+PLAY: every pack
+        self.assertEqual(self.lib.flow_pack_state()[1], OP_ALL)
+        self.lib.flow_pack_done()
+        self.lib.flow_key(TRACK4)
+        self.lib.flow_hold(SHIFT, 0)
+        self.assertTrue(self.lib.flow_pack_state()[2])
+        save('content-delete.png')
+        self.assertEqual(
+            (self.lib.flow_key(STOP), self.lib.flow_key(STOP), self.lib.flow_screen()), (REDRAW, REDRAW, MAIN)
+        )
 
 
 if __name__ == '__main__':

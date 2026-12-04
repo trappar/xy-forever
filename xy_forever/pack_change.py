@@ -496,7 +496,7 @@ def pack_rows(dev, root, state, rows, records):
         row = dict(id=pack, state=state)
         if raw in records:
             row['imported'] = True
-            row['firmware'] = 'not tested on this firmware'
+            row['firmware'] = 'every official firmware'  # #292: TE's sound packs run on each one
         if code:
             row['error'] = 'manifest too large'
         else:
@@ -515,7 +515,7 @@ def pack_rows(dev, root, state, rows, records):
 
 def list_packs(dev):
     """Installed packs (content/dlc/, state active) and retained imported packs (xy-forever/packs/, state retained),
-    with their manifest's metadata; an imported pack (its record in pack-records/) is not tested on this firmware, and
+    with their manifest's metadata; an imported pack (its record in pack-records/) runs on every official firmware, and
     says so."""
     rows = []
     code, folders = store.unless_busy(dev, lambda: dev.list_dir(RECORDS))

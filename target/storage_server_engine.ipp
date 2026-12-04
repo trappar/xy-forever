@@ -194,15 +194,17 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         if (dir) track_dir(dir);
         break;
     }
-    case file_engine::run_query: stock<0x889f72e4u, void>(request); break;
     case file_engine::run_readdir: stock<0x889f6b7cu, void>(request); break;
+#endif
+#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE) // #171: stat and statfs (storage.space) in every USB build
+    case file_engine::run_query: stock<0x889f72e4u, void>(request); break;
 #endif
     default: {
         const U32 error = action == file_engine::refuse_handle || action == file_engine::refuse_mount ? error_badf :
                           action == file_engine::refuse_full                                          ? error_mfile :
                           action == file_engine::refuse_read_only                                     ? error_rofs :
                                                                                                         error_access;
-#if defined(XYF_MTP)
+#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE) // #171
         if (vtable == file_engine::query_class) {
             // 131: the query class always answers with a body too (stock 889f72e4: 0x22 stat
             // 0x34 bytes, 0x23 statfs 0x0c, 0x31 a 64-bit value 8). Refuse with a zeroed one
@@ -217,6 +219,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             note(op, action, 0xfffcu);
             return;
         }
+#endif
+#if defined(XYF_MTP)
         if (vtable == sector_class && op == 0x2fu) {
             // 128: b's readdir always waits for a 0x10c-byte entry (stock 889f6b7c sends one
             // even at the end of a folder). A refusal without it froze b inside its USB

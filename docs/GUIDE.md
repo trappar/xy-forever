@@ -42,17 +42,17 @@ What it keeps intact:
 | Control | What it does |
 |---|---|
 | − / + | Move up and down. Hold to repeat (after 0.4 s, then every 0.08 s). |
-| Any of the four knobs | Turn to move (clockwise moves down; Settings can reverse it). Push to select, as PLAY. |
+| Any of the four knobs | Turn to move (clockwise moves down; Settings can reverse it). Push to select, as PLAY; on Mods and Content, knob 1's push opens the item's page. |
 | PLAY | Select the row. |
 | STOP | Back. |
 | SHIFT + PLAY | The second action of a row, where there is one (shown in the hint line). |
-| TRACK 1 to 4 | Jump to the four rows. |
+| TRACK 1 to 4 | Jump to the first three rows and Settings. |
 
 The bottom line of each screen lists the keys that work there.
 
 ## The home menu
 
-Four rows, top to bottom: the first row (Continue), Boot without mods, Mods, Settings.
+Five rows, top to bottom: the first row (Continue), Boot without mods, Mods, Content, Settings.
 Nothing asks for confirmation: a change takes effect as soon as it can.
 
 ### The first row (Continue)
@@ -118,6 +118,18 @@ Keys (the bottom line names the SHIFT ones):
 Turning a mod on or off is saved at once (a moment after your last change, in one
 write). It is built when you next boot from the first row. STOP goes back.
 
+A mod's page (knob 1's push): on/off, RAM, the firmware it runs on, version and author. PLAY
+turns it on or off, - / + shows the next one. A mod not made for the running firmware is grey and
+cannot be turned on.
+
+### Content
+
+The sound packs: each one's name and on/off; the title bar shows the disk free after the next
+boot. A `.tfw` copied to `xy-forever/inbox/` shows its name a moment after the page opens. PLAY
+turns a pack on or off, SHIFT+PLAY all of them, SHIFT+M4 deletes one (its space is freed at the
+next boot). Knob 1's push opens a pack's page: on/off, size, runs on, version, author. The next
+boot applies the changes.
+
 ### Converging before boot
 
 Every action that boots (the first row, the safe-mode row) runs only the steps that
@@ -170,7 +182,6 @@ leaving the page; never a restart.
 - **Ask before USB control:** "On" (default): a computer's first command asks; PLAY allows it until you
   unplug or restart, STOP refuses it. MTP never asks.
 - **About:** the version, the real bootloader (1.2.1, never updated), how to open the menu.
-- **Content packs:** SHIFT+PLAY toggles the inbox view.
 
 A settings file from a newer XY Forever reads as the defaults and is kept unchanged.
 

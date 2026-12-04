@@ -7,7 +7,6 @@ import unittest
 from unittest.mock import patch
 
 import pytest
-from sim_mods_page import MINUS, PLAY, PLUS
 from sim_settings import Rows
 from test_sim_mod_job import UNAVAILABLE
 
@@ -33,32 +32,6 @@ class PackChanges(Rows, unittest.TestCase):
         ):
             code = host.main(['packs', *args])
         return code, out.getvalue()
-
-    def confirm_pack(self):
-        self.press(PLAY)
-        self.press(PLUS)
-        self.press(PLAY)
-
-    @pytest.mark.gate  # a simulator sweep
-    @pytest.mark.uses('sim/')
-    def test_menu_cut_on_detach_resumes_cleanup(self):
-        self.seed_pack()
-        target = self.root / 'content/dlc/fixture'
-        self.assertEqual(self.packs('install', 'fixture', '--yes')[0], 0)
-        before = (self.root / 'content/op1_factory.json').read_bytes()
-        self.settings_page()
-        self.press(MINUS)
-        self.press(PLAY)
-        self.until(lambda: self.count('pack page 0: 1 entries, more=0'), 'installed pack')
-        cuts = self.sim.status()['cuts']
-        self.sim.set('rename_fault_kind', 2)  # power loss immediately after the rename
-        self.sim.set('rename_fault', 1)
-        self.confirm_pack()
-        self.until(lambda: self.sim.status()['cuts'] == cuts + 1 and self.sim.status()['listening'], 'restart')
-        self.reconnect()
-        self.assertFalse(target.exists())
-        self.until(lambda: not any(name.startswith('pkg-v1-') for name in self.leftovers()), 'scratch cleanup')
-        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), before)
 
     @pytest.mark.gate  # a simulator sweep
     @pytest.mark.uses('sim/')

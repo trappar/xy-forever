@@ -141,7 +141,7 @@ class Stage2MenuProgramTest(unittest.TestCase):
         self.assertGreaterEqual(frames, 2)
         self.assertGreater(ms, 60000)
         # #197: no Uninstall row (four rows: Settings, then Mods above it); nothing here requests an uninstall.
-        self.assertEqual(self.fresh().run(press(MINUS) * 2 + press(PLAY))[0], 1)  # Mods, below Settings's wrap
+        self.assertEqual(self.fresh().run(press(MINUS) * 3 + press(PLAY))[0], 1)  # Mods: Settings's wrap, then Content
         p = self.fresh()  # Mods -> the stage-1 menu runs the page
         self.assertEqual(p.run(press(PLUS) * 2 + press(PLAY))[0], 1)  # right below the safe-mode row
 
@@ -165,7 +165,7 @@ class Stage2MenuProgramTest(unittest.TestCase):
 
     def test_reentry_keeps_place_and_shows_note(self):
         p = self.fresh()
-        keys = press(MINUS) * 2 + [SHIFT | 1 << 8] + press(PLAY)
+        keys = press(MINUS) * 3 + [SHIFT | 1 << 8] + press(PLAY)
         self.assertEqual(p.run(keys, features=F_CATALOG | F_UNINSTALL)[0], 1)  # Mods (SHIFT left held)
         # Called again with a note: main page, menu row kept, so MINUS, PLUS, PLAY asks again.
         exit, frames, _ = p.run(

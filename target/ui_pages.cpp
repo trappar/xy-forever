@@ -115,7 +115,7 @@ uint32_t list_first(uint32_t count, uint32_t selected) {
 }
 
 void draw_list(uint16_t* fb, const List& list) {
-    compact_header(fb, list.heading, "", list.chrome);
+    compact_header(fb, list.heading, list.subtitle ? list.subtitle : "", list.chrome);
     const int top = compact_top + 4;
     const uint32_t first = list_first(list.count, list.selected);
     for (uint32_t i = 0; i < list_visible && first + i < list.count; ++i) {

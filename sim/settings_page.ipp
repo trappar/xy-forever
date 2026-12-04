@@ -12,11 +12,22 @@ void sim_settings_pass(bool& settings_logged) {
                      s.saver, s.newer, sim_app.settings_note ? sim_app.settings_note : "");
         settings_logged = true;
     }
-    if (settings_moved && sim_app.screen == xyf::menu::Screen::packs && sim_app.pack_ready) {
+    // #292: the Content page once read (or changed): its rows, the line, the budget
+    using xyf::menu::Screen;
+    static Screen pack_screen = Screen::main;       // the list or a pack's page: logged again when it turns
+    const bool on_packs = sim_app.screen == Screen::content || sim_app.screen == Screen::pack;
+    const bool turned = on_packs && sim_app.screen != pack_screen;
+    pack_screen = sim_app.screen;
+    if ((settings_moved || turned) && on_packs && sim_app.pack_ready) {
         if (sim_app.pack_result) xyf_sim::log("pack result: %s", sim_app.pack_result);
-        for (uint32_t i = 0; i < sim_app.pack_count; ++i) xyf_sim::log("pack id: %s", sim_app.pack_names[i]);
-        xyf_sim::log("pack page %u: %u entries, more=%u, %s", sim_app.pack_page, sim_app.pack_count,
-                     unsigned(sim_app.pack_more), sim_app.pack_inbox ? "inbox" : "installed");
+        for (uint32_t i = 0; i < sim_app.pack_count; ++i)
+            xyf_sim::log("pack row: %s | %u | %s | %s | %s | %s", sim_app.pack_names[i],
+                         unsigned(sim_app.pack_flags[i]), i == sim_app.pack_selected ? sim_app.pack_facts[0] : "",
+                         i == sim_app.pack_selected ? sim_app.pack_facts[1] : "",
+                         i == sim_app.pack_selected ? sim_app.pack_facts[2] : "",
+                         i == sim_app.pack_selected ? sim_app.pack_facts[3] : "");
+        xyf_sim::log("pack page: %u rows, %s, %s", sim_app.pack_count, sim_app.disk_text ? sim_app.disk_text : "",
+                     sim_app.screen == Screen::pack ? "a pack's page" : "the list");
     }
 }
 #endif

@@ -133,7 +133,8 @@ void bind_screens(nb::module_ m) {
                          selected,
                          "- / +  choose      PLAY  boot once      SHIFT+PLAY  set default",
                          &bridge_chrome,
-                         false};
+                         false,
+                         nullptr};
         ui::draw_list(Frame(fb), list);
     });
     m.def("ui_render_confirm", [](nb::handle fb, unsigned accept) {
@@ -178,6 +179,8 @@ void bind_screens(nb::module_ m) {
     m.def("ui_scale", [](uint32_t a, uint32_t b, uint32_t c) { return ui::scale(a, b, c); });
     m.def("ui_list_first", [](unsigned count, unsigned selected) { return unsigned(ui::list_first(count, selected)); });
 }
+
+nb::object text_or_empty(const char* s);
 
 void bind_flow(nb::module_ m) {
     // mode: 0 = built-in copy only, 1 = library + built-in, 2 = nothing bootable.
@@ -251,6 +254,41 @@ void bind_flow(nb::module_ m) {
         flow_state.safe_restore = restore != 0;
     });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
+    // #292: the Content page as usb_service_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
+    // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
+    // the selection.
+    m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {
+        static std::string names[menu::max_packs], fact_texts[menu::pack_facts_count], disk_text, note_text;
+        static const char* name_ptrs[menu::max_packs];
+        static const char* fact_ptrs[menu::pack_facts_count];
+        static uint8_t flags[menu::max_packs];
+        const unsigned count = unsigned(nb::len(rows)) < menu::max_packs ? unsigned(nb::len(rows)) : menu::max_packs;
+        for (unsigned i = 0; i != count; ++i) {
+            nb::tuple row = nb::cast<nb::tuple>(rows[i]);
+            names[i] = nb::cast<nb::bytes>(row[0]).c_str();
+            name_ptrs[i] = names[i].c_str();
+            flags[i] = uint8_t(nb::cast<unsigned>(row[1]));
+        }
+        for (unsigned i = 0; i != menu::pack_facts_count && i < nb::len(facts); ++i) {
+            fact_texts[i] = nb::cast<nb::bytes>(facts[i]).c_str();
+            fact_ptrs[i] = fact_texts[i].c_str();
+        }
+        disk_text = disk;
+        note_text = note;
+        flow_state.pack_names = name_ptrs;
+        flow_state.pack_flags = flags;
+        flow_state.pack_facts = fact_ptrs;
+        flow_state.pack_count = count;
+        flow_state.disk_text = disk_text.c_str();
+        flow_state.pack_note = note_text.empty() ? nullptr : note_text.c_str();
+        flow_state.pack_ready = true;
+        flow_state.pack_reload = false;
+    });
+    m.def("flow_pack_state", [] {
+        return nb::make_tuple(unsigned(flow_state.pack_selected), unsigned(flow_state.pack_op),
+                              bool(flow_state.pack_confirm), text_or_empty(flow_state.pack_result));
+    });
+    m.def("flow_pack_done", [] { flow_state.pack_op = menu::pack_op_none; });
 }
 
 void mods_update(uint16_t* fb) {
@@ -361,6 +399,23 @@ void bind_mods(nb::module_ m) {
         run.job_total = total;
     });
     m.def("mods_text", [] { return bytes_or_none(page.text); });
+    // #292: the package's own page (open: the knob 1 push), the base verdict and a package's facts.
+    m.def("mods_detail", [] { return page.detail; });
+    m.def("mods_base_other", [](CStr sha256) {
+        mods::set_base_other(page, sha256);
+        return page.base_other;
+    });
+    m.def("mods_needs_os", [] { return bytes_or_none(page.needs_os); });
+    m.def("mods_facts", [] {   // the selected package's
+        const mods::Package& p = page.packages[page.selected < page.count ? page.selected : 0];
+        return nb::make_tuple(nb::bytes(mods::text_at(page, p.version)), nb::bytes(mods::text_at(page, p.author)),
+                              nb::bytes(mods::runs_on(page, p)), mods::available(page, p));
+    });
+    m.def("mods_author", [](CStr source) {
+        char out[24];
+        mods::author_of(source, out, sizeof(out));
+        return nb::bytes(out);
+    });
     m.def("mods_line", [] { return unsigned(page.line); });
     m.def("mods_row_id",
           [](unsigned row) { return bytes_or_none(mods::text_at(page, page.packages[page.rows[row]].id)); });

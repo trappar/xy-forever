@@ -33,9 +33,10 @@ TEST_CASE("menu state machine") {
     REQUIRE((s.screen == Screen::main && s.main_selected == 0));
     REQUIRE(!strcmp(menu::main_label(s, menu::item_continue), "OP-XY 1.2.1"));
     REQUIRE(press(s, menu::key_play) == Action::continue_boot);
-    // Navigation wraps both ways; Track keys jump to the four rows (188: no MTP mode row; #21: no Info; #197: no
-    // Uninstall row: Continue, the safe-mode row, Mods, Settings).
-    REQUIRE((menu::main_items == 4 && menu::item_settings == 3));
+    // Navigation wraps both ways; Track keys jump to four rows (188: no MTP mode row; #21: no Info; #197: no
+    // Uninstall row; #292: Content beside Mods: Continue, the safe-mode row, Mods, Settings).
+    REQUIRE((menu::main_items == 5 && menu::item_content == 3 && menu::item_settings == 4));
+    REQUIRE(!strcmp(menu::main_label(s, menu::item_content), "Content"));
     for (uint32_t i = 0; i != menu::main_items; ++i) REQUIRE(!strstr(menu::main_label(s, i), "Uninstall"));
     REQUIRE((press(s, menu::key_minus) == Action::redraw && s.main_selected == menu::item_settings));
     REQUIRE((press(s, menu::key_plus) == Action::redraw && s.main_selected == 0));
@@ -196,33 +197,53 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::main_label(s, 0), "Continue (no default firmware set)"));
 }
 
-TEST_CASE("packs page: SHIFT+M4 deletes one of ours (#290)") {
+TEST_CASE("the Content page (#292): packs toggled as mods are, a pack's own page, SHIFT+M4 deletes one of ours") {
     menu::State s;
     menu::start(s, &cat, true);
-    static const char* const names[2] = {"teenage", "snaps"};
-    static const uint8_t kinds[2] = {0, 3}; // not ours (teenage engineering's own), then an enabled pack of ours
-    s.screen = Screen::packs;
+    s.storage = menu::storage_ready;
+    s.main_selected = menu::item_content;
+    REQUIRE(
+        (press(s, menu::key_play) == Action::redraw && s.screen == Screen::content && s.pack_reload && !s.pack_ready));
+    REQUIRE(press(s, menu::key_play) == Action::none); // nothing read yet
+    static const char* const names[3] = {"Snaps", "Douglas Carr", "Old"};
+    // on and ours; ours, off; ours, off and made for another base
+    static const uint8_t flags[3] = {menu::pf_on | menu::pf_ours, menu::pf_ours, menu::pf_ours | menu::pf_unavailable};
     s.pack_names = names;
-    s.pack_kinds = kinds;
-    s.pack_count = 2;
-    s.pack_selected = 0;
+    s.pack_flags = flags;
+    s.pack_count = 3;
     s.pack_ready = true;
-    s.pack_inbox = s.pack_confirm = s.pack_execute = s.pack_busy = s.pack_importing = s.pack_delete = false;
+    s.pack_reload = false;
+    // PLAY (any knob push but knob 1's) asks for the selected pack's on/off; the caller saves it, then clears it.
+    REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.pack_op == menu::pack_op_toggle));
+    REQUIRE(press(s, menu::key_plus) == Action::none); // not until the last one is saved
+    s.pack_op = menu::pack_op_none;
+    REQUIRE((press(s, menu::key_minus) == Action::redraw && s.pack_selected == 2)); // wraps
+    REQUIRE((press(s, menu::key_play) == Action::redraw && !s.pack_op && s.pack_result &&
+             !strcmp(s.pack_result, "Not made for this firmware."))); // unavailable: never on
+    // SHIFT+PLAY: every pack
+    menu::key(s, menu::key_shift, true);
+    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_all));
+    menu::key(s, menu::key_shift, false);
+    s.pack_op = menu::pack_op_none;
+    // Knob 1's push: into the pack's page; - / + the next pack there; PLAY its on/off; STOP back to the list.
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::pack && s.pack_selected == 2));
+    REQUIRE((press(s, menu::key_plus) == Action::redraw && s.screen == Screen::pack && s.pack_selected == 0));
+    REQUIRE(press(s, menu::key_knob1) == Action::none);
+    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_toggle));
+    s.pack_op = menu::pack_op_none;
+    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::content));
+    // SHIFT+M4: the delete dialog (M4 alone: nothing; the hold comes with #187); STOP cancels; Delete marks it.
     const uint32_t m4 = menu::key_track1 + 3;
+    REQUIRE((press(s, m4) == Action::none && !s.pack_confirm));
     menu::key(s, menu::key_shift, true);
-    REQUIRE((!menu::pack_deletable(s) && menu::key(s, m4, true) == Action::none && !s.pack_confirm)); // not ours
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.pack_confirm && !s.confirm_accept));
     menu::key(s, menu::key_shift, false);
-    REQUIRE((press(s, menu::key_plus) == Action::redraw && menu::pack_deletable(s)));
-    REQUIRE((press(s, m4) == Action::none && !s.pack_confirm)); // M4 alone: nothing (the hold comes with #187)
-    menu::key(s, menu::key_shift, true);
-    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.pack_confirm && s.pack_delete && !s.confirm_accept));
-    menu::key(s, menu::key_shift, false);
-    REQUIRE((press(s, menu::key_stop) == Action::redraw && !s.pack_confirm && !s.pack_execute)); // cancelled
+    REQUIRE((press(s, menu::key_stop) == Action::redraw && !s.pack_confirm && !s.pack_op)); // cancelled
     menu::key(s, menu::key_shift, true);
     menu::key(s, m4, true);
     menu::key(s, menu::key_shift, false);
     press(s, menu::key_plus); // the dialog's Delete
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_execute && s.pack_delete && !s.pack_confirm));
-    s.pack_execute = false;
-    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_confirm && !s.pack_delete)); // PLAY: on/off again
+    REQUIRE((press(s, menu::key_play) == Action::redraw && s.pack_op == menu::pack_op_delete && !s.pack_confirm));
+    s.pack_op = menu::pack_op_none;
+    REQUIRE((press(s, menu::key_stop) == Action::redraw && s.screen == Screen::main));
 }

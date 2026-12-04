@@ -10,7 +10,7 @@
 // the memory estimate, the job request and the result line. Reading the packages and running the job
 // is xyf_mods_io (processor B only); drawing is xyf_mods_view. No stock calls, no division, no BSS.
 namespace xyf { namespace mods {
-static const uint32_t max_packages = 104, pool_bytes = 3072, max_services = 16, name_chars = 22;
+static const uint32_t max_packages = 104, pool_bytes = 4096, max_services = 16, name_chars = 22;
 static const uint32_t max_machines = 64, max_extensions = 8;    // mods.apply's bounds (usb_service)
 // Page::selected: no row (nothing listed). The list holds only packages; the status, filter and all rows of
 // earlier versions left it (the status joined the memory line, the filter the title bar; SHIFT + keys act on them).
@@ -27,6 +27,9 @@ struct Package {
     uint16_t order;                 // info order= (collection order)
     uint32_t services;              // bit i: the base's service i (info services=)
     uint32_t bytes;                 // code + data + state + 8 per object (alignment allowance)
+    // #292, its page: version=, the author (by: source='s repository owner, as `<host>/<owner>/<repo>@<commit>`), and
+    // the profile it runs on when it names one other than the base's (0: the base's, Page::profile). Pool offsets.
+    uint16_t version, author, runs;
 };
 enum class View : uint32_t { reading, list };
 // What the I/O part should do next (set by keys, taken by xyf_mods_io).
@@ -35,12 +38,19 @@ enum Request : uint32_t { request_none = 0, request_build, request_build_unverif
 enum Line : uint32_t { line_none = 0, line_info, line_error, line_done };
 struct Page {
     View view;
-    uint32_t count;                 // packages listed (some may not be read yet)
-    uint32_t shown;                 // packages read and shown (rows)
-    uint32_t selected;              // a package index (a listed one), or no_row
+    uint32_t count; // packages listed (some may not be read yet)
+    uint32_t shown; // packages read and shown (rows)
+    uint32_t selected; // a package index (a listed one), or no_row
     uint32_t request;
     bool shift;
     char profile[32], generation[32];
+    // #292: the base's needs_os= (the stock os.ldr SHA-256 it is built on; "" unknown), and whether the current base
+    // (the saved one, xyf_mods_io) is another firmware: then no package runs here (set_base_other).
+    char needs_os[65];
+    bool base_other;
+    // #292: a package's own page (knob 1's push on the list): its facts (on/off, RAM, runs on, version, by) for the
+    // selected package. STOP goes back to the list; PLAY steps its on/off; - / + the previous / next listed package.
+    bool detail;
     // limit: the mods region of the standard layout (base info module_bytes); expanded_limit, the 4 MiB
     // layout's (module_bytes + module_base - expanded_module_base; 0: the base offers none). memory_limit() is
     // the one in use.
@@ -48,7 +58,7 @@ struct Page {
     uint32_t service_bytes[max_services];
     uint16_t service_names[max_services];
     Package packages[max_packages];
-    uint8_t rows[max_packages];     // build order (requests, saves): machines by order, then extensions by order
+    uint8_t rows[max_packages]; // build order (requests, saves): machines by order, then extensions by order
     // The display: sorted = every shown package by kind (Kind order), then name (case-insensitive), then
     // folder; list = the rows the filter shows (listed of them), in that order.
     uint8_t sorted[max_packages], list[max_packages];
@@ -56,7 +66,7 @@ struct Page {
     char pool[pool_bytes];
     uint32_t pool_used;
     Line line;
-    char text[80];                  // the reading or result line
+    char text[80]; // the reading or result line
     // unknown_ok: SHIFT+STOP (was SHIFT+PLAY on the status row) allowed an unknown base;
     // saved_missing: saved mods this package set does not list (xyf_mods_io; the selection then differs).
     uint32_t saved_missing;
@@ -75,8 +85,8 @@ struct Progress {
     uint32_t job, job_phase, job_done, job_total, job_commit;
     uint32_t bar, bar_step, bar_since;
     uint32_t save, save_stage, cancel;
-    uint32_t reading;               // #183: the base's content read (job_done of job_total bytes): its own bar
-    const char* title;              // the title bar ("Saving changes", "Booting without mods", ...)
+    uint32_t reading; // #183: the base's content read (job_done of job_total bytes): its own bar
+    const char* title; // the title bar ("Saving changes", "Booting without mods", ...)
     char job_name[16];
     char note[64];
 };
@@ -84,6 +94,8 @@ static const uint32_t save_on = 1, save_build = 2;
 // Empty page, reading (keeps nothing but the memory choice: expanded, expanded_saved).
 void reset(Page& page);
 // One key event. Returns 0 nothing, 1 redraw, 2 leave the page (STOP on the list).
+// #292: knob 1's push (menu::key_knob1, before it counts as PLAY) opens the selected package's page (detail); PLAY and
+// the other knobs' pushes step its on/off. A package that is not available is never turned on (the line says why).
 // - / + move (wrapping), SHIFT + - / + the first / last row; PLAY (a knob push) toggles the selected row,
 // SHIFT + PLAY turns every listed row on, or off when all are on; a knob turn (- / + with menu::key_turn, key_ui's
 // turn_knobs) moves as - / +, with SHIFT held it steps the filter (one step per click, wrapping); STOP leaves,
@@ -107,6 +119,16 @@ bool all_on(const Page& page);
 const char* filter_name(uint32_t filter);
 // Pool helpers.
 const char* text_at(const Page& page, uint16_t offset);
+// #292: whether a package runs on the current base (#188's rule: the base the add-on was made for is the current one):
+// not when the base is another firmware (base_other) or its own profile= names another profile. runs_on: the profile
+// it runs on (its own, else the base's). set_base_other: the current base's os.ldr SHA-256 (64 hex digits; "" unknown:
+// no verdict) against needs_os: another one makes every package unavailable (one already on can still be turned off).
+bool available(const Page& page, const Package& package);
+const char* runs_on(const Page& page, const Package& package);
+void set_base_other(Page& page, const char* sha256);
+// The author of a source= (`https://github.com/<owner>/<repo>@<commit>`: owner; no slash: the text before '@') into
+// out (room bytes, cut).
+void author_of(const char* source, char* out, uint32_t room);
 // A generation folder found: keeps the newest kit version (`<version>-<12 hex>`, dotted numbers
 // compared as numbers). >0: a newer than b.
 int compare_generation(const char* a, const char* b);
@@ -155,7 +177,7 @@ void start_refused(Page& page, uint32_t status, uint32_t missing);
 void refuse_cancel(Progress& progress);
 void job_ended(Page& page, const char* name, uint32_t phase, uint32_t error, uint32_t status, uint32_t debris);
 void say(Page& page, Line line, const char* a, const char* b = "", const char* c = "");
-void reading_line(Page& page, uint32_t at);   // "Reading mod packages: <at> of <count>..."
+void reading_line(Page& page, uint32_t at); // "Reading mod packages: <at> of <count>..."
 // The building bar for the job fields above at ms (since the job started): stage i (0..7 the job's
 // phases, 8 the library commit) fills its share of the bar by its own done of total, and within one step
 // by the time it has taken against the stage's typical time (approaching, never reaching, the step's end),

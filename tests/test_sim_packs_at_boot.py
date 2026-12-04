@@ -20,7 +20,20 @@ from xy_forever.usb_proto import ids
 
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
-PLAY, MINUS, PLUS, SHIFT, TRACK4 = (xyf_host.KEYS[k] for k in ('play', 'minus', 'plus', 'shift', 'track4'))
+PLAY, MINUS, PLUS, SHIFT, TRACK4, STOP = (
+    xyf_host.KEYS[k] for k in ('play', 'minus', 'plus', 'shift', 'track4', 'stop')
+)
+KNOB1 = 10  # its push (xyf_menu key_knob1)
+MANIFEST = b'{"folder":"fixture","name":"Fixture Pack","version":"1.2.3","author":"Tester"}'
+
+
+def kib(n):
+    return (n + 1023) // 1024
+
+
+def size(k):
+    """As the Content page shows a size (xyf_pack_plan.hpp size_text): KiB below 1 MiB, else MiB to one decimal."""
+    return '%d.%d MiB' % (k >> 10, (k & 1023) * 10 >> 10) if k >= 1024 else '%d KiB' % k
 
 
 @pytest.mark.sim
@@ -98,7 +111,8 @@ class PacksAtBoot(I.PackImport):
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertTrue((self.inbox / 'opxy_firmware_9_9_9.tfw').exists())  # never a pack
         record = (self.records / 'xyf-pack.txt').read_text()
-        self.assertTrue(record.endswith('\nsource=test.tfw\nruns_on=official\n'), record)
+        unpacked = sum(len(data) for name, data in I.ROWS if '/dlc/' in name)
+        self.assertTrue(record.endswith('\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % unpacked), record)
         self.assertEqual(self.saved(), ('fixture', None))  # one identity: the folder from now on
         self.assertEqual(self.listed('fixture')[0]['state'], 'active')
         lines = self.plan_lines()
@@ -155,10 +169,24 @@ class PacksAtBoot(I.PackImport):
         self.assertEqual(packs.saved(self.dev)[1]['on'], on)  # unchanged
 
     @pytest.mark.gate  # the menu driven key by key
-    def test_the_menu_deletes_from_the_inbox_and_keeps_its_result(self):
-        """SHIFT+M4 on the Packs page (#290): Delete saves the mark, and the inbox hides the pack. The mark's own write
-        ends in a rescan, which reads the page again: it stays on the inbox and keeps "Deleted at the next boot."
-        (before, it went back to the installed side, the result gone before anyone could read it)."""
+    def test_the_content_page_reads_toggles_and_deletes(self):
+        """The Content page (#292), beside Mods: a .tfw shows its pack's name, size, version and author a moment after
+        the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
+        boot in the title bar; PLAY saves it on (the figure counts its import, less the .tfw the import deletes),
+        knob 1 opens its page, SHIFT+M4 then Delete saves the mark (#290) and hides it. A rescan (the save's write
+        ends in one) keeps the page and its result."""
+        rows = [
+            (I.PREFIX + 'partial_upgrade', b''),
+            (I.PREFIX + 'dlc/fixture/manifest.json', MANIFEST),
+            (I.PREFIX + 'dlc/fixture/samples/hand.wav', I.SAMPLE * 40),
+        ]
+        data = I.signed(I.container(I.package(rows)))
+        (self.inbox / 'test.tfw').write_bytes(data)
+        unpacked = len(MANIFEST) + len(I.SAMPLE) * 40
+        self.sim.set('statfs_block_bytes', 2048)
+        self.sim.set('statfs_free_blocks', 1000000)
+        self.sim.set('statfs_override', 1)
+        free = 2048 * 1000000 // 1024
 
         def log():
             return self.sim.log.read_text(errors='replace').splitlines()
@@ -174,29 +202,63 @@ class PacksAtBoot(I.PackImport):
             if shift:
                 key(SHIFT, 0)
 
-        def until(what, test):
+        def page(want):
+            """The page's last logged rows and line once they are want (a list of 'pack row: ...' / 'pack page: ...')."""
             deadline = time.monotonic() + bounds.WAIT_S
-            while not test(log()):
-                self.assertLess(time.monotonic(), deadline, what)
+            while True:
+                lines = [line.split('] ', 1)[1] for line in log() if '] pack ' in line]
+                last = max((i for i, line in enumerate(lines) if line.startswith('pack page:')), default=-1)
+                first = last
+                while first > 0 and lines[first - 1].startswith(('pack row:', 'pack result:')):
+                    first -= 1
+                shown = lines[first : last + 1] if last >= 0 else []
+                if shown == want:
+                    return
+                self.assertLess(time.monotonic(), deadline, (shown, want))
                 self.sim.advance(100)
 
-        def shown_after(marker, lines):
-            at = max((i for i, line in enumerate(lines) if marker in line), default=-1)
-            return [line.split('] ', 1)[1] for line in lines[at + 1 :] if '] pack ' in line]
-
-        for k in (MINUS, PLAY, MINUS, PLAY):  # home -> Settings (the last row) -> Content packs (its last row)
+        for k in (PLUS, PLUS, PLUS, PLAY):  # home -> Content, the row after Mods
             press(k)
-        press(PLAY, shift=True)  # the inbox
-        until('the inbox read', lambda lines: 'pack id: test.tfw' in '\n'.join(lines))
+        page(
+            [
+                'pack row: Fixture Pack | 2 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack page: 1 rows, %s free after boot, the list' % size(free),
+            ]
+        )
+        self.assertIn('content: read | test.tfw', '\n'.join(menu_log.live(self.dev)[3]))
+        press(PLAY)  # on: saved by its .tfw name, imported at the next boot
+        on_after = free - kib(unpacked) + kib(len(data))
+        page(
+            [
+                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack page: 1 rows, %s free after boot, the list' % size(on_after),
+            ]
+        )
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved() != ('test.tfw', None):
+            self.assertLess(time.monotonic(), hang_deadline, self.saved())
+            self.sim.advance(100)
+        press(KNOB1)
+        page(
+            [
+                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                "pack page: 1 rows, %s free after boot, a pack's page" % size(on_after),
+            ]
+        )
+        press(STOP)
         press(TRACK4, shift=True)
         press(PLUS)  # Cancel -> Delete
-        rescans = sum('rescan kept the settings page' in line for line in log())
         press(PLAY)
-        until('the mark saved', lambda lines: self.saved()[1] == 'test.tfw')
-        until('the rescan', lambda lines: sum('rescan kept the settings page' in l for l in lines) > rescans)
-        until('the page read again', lambda lines: shown_after('rescan kept the settings page', lines))
-        shown = shown_after('rescan kept the settings page', log())
-        self.assertEqual(shown, ['pack result: Deleted at the next boot.', 'pack page 0: 0 entries, more=0, inbox'])
+        page(
+            [
+                'pack result: Deleted at the next boot.',
+                'pack page: 0 rows, %s free after boot, the list' % size(free + kib(len(data))),
+            ]
+        )
+        until = time.monotonic() + bounds.WAIT_S
+        while self.saved()[1] != 'test.tfw':
+            self.assertLess(time.monotonic(), until, self.saved())
+            self.sim.advance(100)
 
     def space(self):
         """The blobs' bytes (the space a pack's import takes and its delete frees)."""

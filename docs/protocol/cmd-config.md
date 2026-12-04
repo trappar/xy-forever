@@ -30,7 +30,7 @@ On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `lin
 #### `config.get` version 2
 
 Version 2 (#290) adds the content packs: the choices saved for each base and the delete marks. The same request with `version` 2; the selection ends in a NUL,
-and `saving` covers a pack change too (one saved on the Packs page or by `packs.manage`).
+and `saving` covers a pack change too (one saved on the Content page or by `packs.manage`).
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|
@@ -78,7 +78,7 @@ On an error: every field (zero where not reached). Errors: `bad_request`, `unsup
 #### `config.set` version 2
 
 Version 2 (#290) saves the content packs with the selection, both or neither: every base's choice and the delete marks are replaced by `packs` (a pack turned
-on, off or marked here is applied at the next boot, as one saved on the Packs page). `base` binds the request to the base `config.get` reported: another one
+on, off or marked here is applied at the next boot, as one saved on the Content page). `base` binds the request to the base `config.get` reported: another one
 saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not a base and pack names is `bad_request`,
 lists over 1023 bytes `refused`.
 

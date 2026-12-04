@@ -365,7 +365,7 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
 #if defined(XYF_SETTINGS)
     const xyf::menu::State kept = sim_app; // as key_ui (the Settings page, its list stay)
     const bool keep = kept.screen == xyf::menu::Screen::settings || kept.screen == xyf::menu::Screen::options ||
-                      kept.screen == xyf::menu::Screen::packs;
+                      kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack;
 #endif
     const uint32_t storage = sim_app.storage; // 193: as key_ui.cpp
     xyf::menu::start(sim_app, xyf_boot::catalog(), true);
@@ -382,8 +382,8 @@ void refresh_catalog() { // as key_ui (the page stays, and its row)
         sim_app.option_current = kept.option_current;
         sim_app.option_selected = kept.option_selected;
         xyf_sim::log("menu: rescan kept the settings page");
-        if (kept.screen == xyf::menu::Screen::packs)
-            usb_service::packs_reopen(sim_app, kept.pack_inbox, kept.pack_result);
+        if (kept.screen == xyf::menu::Screen::content || kept.screen == xyf::menu::Screen::pack)
+            usb_service::packs_reopen(sim_app, kept.pack_selected, kept.pack_result);
     }
 #endif
     sim_app.main_selected = row;

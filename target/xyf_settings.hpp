@@ -140,20 +140,11 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // way as the Mods page's toggles (#197, xyf_mods_io pick_step), and built at the next boot (Continue, or a power-on:
 // the fingerprint hashes memory=). xyf_mods_io says what the row shows (menu::State memory, memory_pending: not saved yet).
 #if !defined(XYF_SMALL_CRC)
-enum Row : uint32_t {
-    row_memory = 0,
-    row_power_on,
-    row_usb,
-    row_confirm,
-    row_saver,
-    row_about,
-    rows,
-    row_packs = rows
-};
+enum Row : uint32_t { row_memory = 0, row_power_on, row_usb, row_confirm, row_saver, row_about, rows };
 static const char* const labels[rows] = {
     "Mod memory", "Menu at power-on", "USB mode", "Ask before USB control", "Screen saver", "About"};
 #else
-enum Row : uint32_t { row_memory = 0, row_power_on, row_usb, row_about, rows, row_packs = rows };
+enum Row : uint32_t { row_memory = 0, row_power_on, row_usb, row_about, rows };
 static const char* const labels[rows] = {"Mod memory", "Menu at power-on", "USB mode", "About"};
 #endif
 enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };

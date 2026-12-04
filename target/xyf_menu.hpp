@@ -29,7 +29,8 @@ static const uint32_t key_turn = 0x100u;
 #if !defined(XYF_SMALL_CRC)
 #define XYF_SETTING_OPTIONS 1
 #endif
-enum class Screen : uint32_t { main, info, home_empty, settings, options, packs };
+// content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page.
+enum class Screen : uint32_t { main, info, home_empty, settings, options, content, pack };
 enum class Action : uint32_t {
     none,
     redraw,          // state changed: draw again
@@ -44,8 +45,20 @@ enum class Action : uint32_t {
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
 // row (Settings' About). The safe-mode row (State::safe_label) sits where the Firmware library row was. #197: no
-// Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command).
+// Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command). #292: Content beside Mods (the
+// product's: the offline stage-2 modes have no content packs).
+#if defined(XYF_SETTING_OPTIONS)
+enum MainItem : uint32_t {
+    item_continue = 0,
+    item_safe = 1,
+    item_mods = 2,
+    item_content = 3,
+    item_settings = 4,
+    main_items = 5
+};
+#else
 enum MainItem : uint32_t { item_continue = 0, item_safe = 1, item_mods = 2, item_settings = 3, main_items = 4 };
+#endif
 // 193: what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not reported (the offline modes, whose stock OS is embedded: "Continue (built-in OP-XY)");
 // waiting: the first 400 ms of A's mount (the first row stays blank: a normal library arrives in about
@@ -61,7 +74,8 @@ enum StorageView : uint32_t {
     storage_repairing,
     storage_unavailable
 };
-// TRACK1..TRACK4 (keys 6..9) jump to the four rows: Continue, the safe-mode row, Mods, Settings. (Keys 10 and 11, once taken for TRACK5/6, are knob pushes.)
+// TRACK1..TRACK4 (keys 6..9) jump to Continue, the safe-mode row, Mods and Settings (the last row). (Keys 10 and 11,
+// once taken for TRACK5/6, are knob pushes.)
 struct State {
     Screen screen, info_return; // info_return: screen PLAY goes back to from Info
     uint32_t main_selected; // (the "no firmware" home has one row: no selection)
@@ -99,18 +113,20 @@ struct State {
     // (marked "current") and the selected one. The heading is the label of the Settings row (settings_selected).
     const char* const* options;
     uint32_t option_count, option_current, option_selected;
-    // Content packs: one page of installed or inbox folder IDs, and the current transaction. pack_kinds: the caller's
-    // kind of each (0: a pack that is not ours, teenage engineering's own; else an inbox .tfw, retained or enabled:
-    // #290's). SHIFT+M4 (TRACK4) on one of ours asks to delete it (pack_delete: the dialog and the transaction are a
-    // delete; the redesign's hold of M4 comes with #187).
+    // #292: the Content page (Screen::content) and a pack's own page (Screen::pack), as the Mods page works. The caller
+    // (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows), pack_flags (Pack below), pack_count
+    // (rows), pack_ready (read), pack_note (the line while reading, or why not), disk_text (the budget in the title bar:
+    // the disk free after the next boot) and pack_facts (the selected pack's size, runs on, version, by). The keys set
+    // pack_selected, pack_reload (the page opened: read it again), pack_op (what to save: PackOp; the caller does it and
+    // clears it, its line in pack_result) and the delete dialog (pack_confirm, confirm_accept).
     const char* const* pack_names;
+    const uint8_t* pack_flags;
+    const char* const* pack_facts;
     const char* pack_note;
     const char* pack_result;
-    const uint8_t* pack_kinds;
-    uint32_t pack_page, pack_count, pack_selected;
-    bool pack_ready, pack_more, pack_inbox, pack_confirm, pack_execute, pack_busy;
-    bool pack_importing, pack_cancel, pack_delete;
-
+    const char* disk_text;
+    uint32_t pack_count, pack_selected, pack_op;
+    bool pack_ready, pack_reload, pack_confirm;
     bool confirm_accept; // which button the pack dialog highlights
 #endif
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
@@ -119,14 +135,20 @@ struct State {
 };
 // Holding + or - moves through lists. Confirm dialogs take one press per choice.
 #if defined(XYF_SETTING_OPTIONS)
-// The selected pack is one of ours (#290): it can be deleted.
+// A row's flags (pack_flags): on (saved on for the current base), ours (#290: a pack XY Forever imported, or a .tfw in
+// the inbox: it can be turned on or off and deleted; else teenage engineering's own, always on), unavailable (not
+// made for the current base: it cannot be turned on), changes (the next boot changes it: the row is marked).
+enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes = 8 };
+// pack_op: PLAY on a row (its on/off), SHIFT+PLAY (every pack on, or off when all are on), the dialog's Delete.
+enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete };
+static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; xyf_pack_plan.hpp's
 inline bool pack_deletable(const State& s) {
-    return s.pack_ready && s.pack_selected < s.pack_count && s.pack_kinds && s.pack_kinds[s.pack_selected] != 0;
+    return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
 }
 #endif
 inline bool repeat_keys(const State& s) {
 #if defined(XYF_SETTING_OPTIONS)
-    return !(s.screen == Screen::packs && s.pack_confirm);
+    return !(s.screen == Screen::content && s.pack_confirm);
 #else
     (void)s;
     return true;
@@ -147,7 +169,7 @@ const char* main_label(const State& state, uint32_t item);
 const char* main_note(const State& state);
 #if defined(XYF_SETTING_OPTIONS)
 // #21: the caller's answer to change_setting: the setting's options (texts[current] in effect, selected first).
-static const uint32_t max_options = 8, packs_per_page = 7;
+static const uint32_t max_options = 8;
 inline void open_options(State& s, const char* const* texts, uint32_t count, uint32_t current) {
     s.options = texts;
     s.option_count = count < max_options ? count : max_options;

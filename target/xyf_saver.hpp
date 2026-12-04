@@ -109,7 +109,7 @@ inline bool pass(State& s, uint32_t now, uint32_t timeout_ms, bool busy) {
 // unavailable (the main menu says how out).
 inline bool holds(const menu::State& m, bool asked) {
 #if defined(XYF_SETTING_OPTIONS)
-    if (m.screen == menu::Screen::packs && m.pack_confirm) return true;
+    if (m.screen == menu::Screen::content && m.pack_confirm) return true;
 #endif
     return asked || m.storage == menu::storage_unavailable;
 }

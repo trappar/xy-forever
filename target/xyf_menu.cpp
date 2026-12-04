@@ -37,6 +37,9 @@ const char* main_label(const State& s, uint32_t item) {
         return "Continue (built-in OP-XY)";                                // offline modes: the embedded stock OS
     case item_safe: return s.safe_label ? s.safe_label : "Boot without mods";
     case item_mods: return "Mods";
+#if defined(XYF_SETTING_OPTIONS)
+    case item_content: return "Content";
+#endif
     case item_settings: return "Settings";
     default: return "";
     }
@@ -47,7 +50,25 @@ const char* main_note(const State& s) {     // a storage line while storage is d
     return s.main_selected == item_continue && !storage_down(s) ? s.continue_note : 0;   // the saved selection's
 }
 
+#if defined(XYF_SETTING_OPTIONS)
+namespace {
+// #292: PLAY on a pack (its row, or its own page): its on/off saved by the caller, or why not.
+Action pack_toggle(State& s) {
+    if (!s.pack_ready || s.pack_selected >= s.pack_count || !s.pack_flags) return Action::none;
+    const uint8_t f = s.pack_flags[s.pack_selected];
+    if (!(f & pf_ours)) s.pack_result = "Teenage engineering's own pack: always on.";
+    else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = "Not made for this firmware.";
+    else {
+        s.pack_op = pack_op_toggle;
+        s.pack_result = 0;
+    }
+    return Action::redraw;
+}
+}
+#endif
+
 Action key(State& s, uint32_t k, bool pressed) {
+    const bool knob1 = k == key_knob1;
     k = as_play(k);
     if (k == key_shift) {
         s.shift_held = pressed;
@@ -57,12 +78,7 @@ Action key(State& s, uint32_t k, bool pressed) {
     const bool minus = k == key_minus, plus = k == key_plus, play = k == key_play;
     if (k == key_stop) {                              // back
 #if defined(XYF_SETTING_OPTIONS)
-        if (s.screen == Screen::packs && s.pack_importing) {
-            s.pack_cancel = true;
-            return Action::redraw;
-        }
-        if (s.screen == Screen::packs && s.pack_busy) return Action::none;
-        if (s.screen == Screen::packs && s.pack_confirm) {
+        if (s.screen == Screen::content && s.pack_confirm) {
             s.pack_confirm = false;
             return Action::redraw;
         }
@@ -70,7 +86,8 @@ Action key(State& s, uint32_t k, bool pressed) {
         const Screen back = s.screen == Screen::info ? s.info_return :
                             s.screen == Screen::home_empty ? Screen::home_empty :
 #if defined(XYF_SETTING_OPTIONS)
-                            (s.screen == Screen::options || s.screen == Screen::packs) ? Screen::settings :   // #21: nothing picked
+                            s.screen == Screen::options ? Screen::settings :   // #21: nothing picked
+                            s.screen == Screen::pack    ? Screen::content :    // #292: back on the list
 #endif
                             Screen::main;
         if (back == s.screen) return Action::none;
@@ -86,7 +103,7 @@ Action key(State& s, uint32_t k, bool pressed) {
         }
         if (k - key_track1 < tracks) {
             s.note = 0;
-            s.main_selected = k - key_track1;
+            s.main_selected = k == key_track1 + 3 ? uint32_t(item_settings) : k - key_track1;
             return Action::redraw;
         }
         if (!play) return Action::none;
@@ -107,6 +124,16 @@ Action key(State& s, uint32_t k, bool pressed) {
             }
             return s.safe_restore ? Action::restore : Action::safe_mode;
         case item_mods: return Action::open_mods;
+#if defined(XYF_SETTING_OPTIONS)
+        case item_content:                        // #292: read again on every opening
+            s.screen = Screen::content;
+            s.pack_reload = true;
+            s.pack_ready = s.pack_confirm = false;
+            s.pack_selected = s.pack_count = 0;
+            s.pack_op = pack_op_none;
+            s.pack_result = 0;
+            return Action::redraw;
+#endif
         default:
             s.screen = Screen::settings;
             s.settings_note = 0;
@@ -118,13 +145,9 @@ Action key(State& s, uint32_t k, bool pressed) {
             return Action::redraw;
         }
         return Action::none;
-    case Screen::settings: {                      // the extra row opens the installed-pack list on the product
-        uint32_t count = settings::rows;
-#if defined(XYF_SETTING_OPTIONS)
-        if (s.pack_names) ++count;
-#endif
+    case Screen::settings: {
         if (minus || plus) {
-            s.settings_selected = step(s.settings_selected, count, plus);
+            s.settings_selected = step(s.settings_selected, settings::rows, plus);
             s.settings_note = 0;
             return Action::redraw;
         }
@@ -138,36 +161,37 @@ Action key(State& s, uint32_t k, bool pressed) {
         return Action::redraw;
     }
 #if defined(XYF_SETTING_OPTIONS)
-    case Screen::packs:
-        if (s.pack_busy || s.pack_execute) return Action::none;
+    case Screen::content:                         // #292: the Mods page's keys, for packs
+        if (s.pack_op) return Action::none;       // the last one not saved yet
         if (s.pack_confirm) {
             if (minus || plus) s.confirm_accept = !s.confirm_accept;
             else if (play) {
-                s.pack_execute = s.confirm_accept;
+                if (s.confirm_accept) s.pack_op = pack_op_delete;
                 s.pack_confirm = false;
             } else return Action::none;
-        } else if (play && s.shift_held) {
-            s.pack_inbox = !s.pack_inbox;
-            s.pack_page = 0;
-            s.pack_ready = false;
-        } else if (!s.pack_ready) return Action::none;
-        else if (play && s.pack_count) {
-            s.pack_confirm = true;
-            s.pack_delete = s.confirm_accept = false;
-        } else if (k == key_track1 + 3 && s.shift_held && pack_deletable(s)) { // #290: SHIFT+M4 deletes
-            s.pack_confirm = s.pack_delete = true;
-            s.confirm_accept = false;
-        } else if (plus && s.pack_selected + 1 < s.pack_count) ++s.pack_selected;
-        else if (minus && s.pack_selected) --s.pack_selected;
-        else if (plus && s.pack_more) {
-            ++s.pack_page;
-            s.pack_ready = false;
-        } else if (minus && s.pack_page) {
-            --s.pack_page;
-            s.pack_ready = false;
-        } else return Action::none;
+            return Action::redraw;
+        }
+        if (!s.pack_ready || !s.pack_count) return Action::none;
         s.pack_result = 0;
+        if (minus || plus) s.pack_selected = step(s.pack_selected, s.pack_count, plus);
+        else if (k == key_track1 + 3 && s.shift_held) {    // #290: SHIFT+M4 deletes one of ours
+            if (!pack_deletable(s)) return Action::none;
+            s.pack_confirm = true;
+            s.confirm_accept = false;
+        } else if (play && knob1 && !s.shift_held) s.screen = Screen::pack;   // knob 1: into the pack's page
+        else if (play && s.shift_held) s.pack_op = pack_op_all;
+        else if (play) return pack_toggle(s);
+        else return Action::none;
         return Action::redraw;
+    case Screen::pack:                            // #292: a pack's page: PLAY its on/off, - / + the next pack
+        if (s.pack_op || !s.pack_ready || !s.pack_count) return Action::none;
+        if (minus || plus) {
+            s.pack_selected = step(s.pack_selected, s.pack_count, plus);
+            s.pack_result = 0;
+            return Action::redraw;
+        }
+        if (!play || knob1 || s.shift_held) return Action::none;
+        return pack_toggle(s);
     case Screen::options:                         // #21: - / + choose, PLAY picks (STOP above: back, unchanged)
         if (minus || plus) {
             s.option_selected = step(s.option_selected, s.option_count, plus);
@@ -177,7 +201,8 @@ Action key(State& s, uint32_t k, bool pressed) {
         s.screen = Screen::settings;
         return Action::pick_setting;
 #else
-    case Screen::packs:
+    case Screen::content:
+    case Screen::pack:
     case Screen::options: break;                  // never opened here
 #endif
     case Screen::home_empty:
