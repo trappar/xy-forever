@@ -526,6 +526,16 @@ export interface JobStatus {
   readonly final: boolean;
   /** Its work folder in tmp/ (where a failed or cancelled job's debris stays). */
   readonly folder: string;
+  /** 1.35 (#290): the boot plan's step (1-based) of steps and its label; 0 of 0 and '' when no plan runs (or an older device). */
+  readonly planStep: number;
+  readonly planSteps: number;
+  readonly planLabel: string;
+}
+
+/** The bytes before the first NUL. */
+function cString(bytes: Uint8Array): Uint8Array {
+  const nul = bytes.indexOf(0);
+  return nul < 0 ? bytes : bytes.subarray(0, nul);
 }
 
 function jobStatusOf(f: ReplyOf<'job.status'>): JobStatus {
@@ -545,6 +555,9 @@ function jobStatusOf(f: ReplyOf<'job.status'>): JobStatus {
     detail: String.fromCharCode(...(nul < 0 ? f.detail : f.detail.subarray(0, nul))),
     final: f.phase >= 8 && f.phase <= 10,
     folder: jobFolder(f.job),
+    planStep: f.plan_step ?? 0,
+    planSteps: f.plan_steps ?? 0,
+    planLabel: f.plan_label ? new TextDecoder().decode(cString(f.plan_label)) : '',
   };
 }
 

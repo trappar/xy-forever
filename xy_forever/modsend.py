@@ -415,6 +415,10 @@ def job_status(dev, job=0):
     _, fields = P.decode_reply(P.ids.JOB_STATUS, struct.pack('<I', code) + body)
     if fields is not None:
         fields['detail'] = bytes(fields['detail']).split(b'\0', 1)[0].decode('ascii', 'replace')
+        # 1.35 (#290): the boot plan's step of steps and its label (absent from older devices: no plan)
+        fields.setdefault('plan_step', 0)
+        fields.setdefault('plan_steps', 0)
+        fields['plan_label'] = bytes(fields.get('plan_label') or b'').split(b'\0', 1)[0].decode('utf-8', 'replace')
     return code, fields
 
 
@@ -428,7 +432,8 @@ def job_cancel(dev, job=0):
 
 def describe(f):
     error = ERRORS[f['error']] if f['error'] < len(ERRORS) else str(f['error'])
-    return '%s %d%s%s, %.1f s, %d steps%s%s' % (
+    plan = '[%d/%d %s] ' % (f['plan_step'], f['plan_steps'], f['plan_label']) if f.get('plan_steps') else ''
+    return plan + '%s %d%s%s, %.1f s, %d steps%s%s' % (
         PHASES[f['phase']] if f['phase'] < len(PHASES) else f['phase'],
         f['done'],
         '/%d' % f['total'] if f['total'] else '',

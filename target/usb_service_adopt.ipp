@@ -1000,6 +1000,6 @@ void adopt_status(uint8_t seq, U32 want) {
     const char* detail = ended && !a.error ? a.target : a.detail;
     for (U32 i = 0; i != 31 && detail[i]; ++i) p[48 + i] = uint8_t(detail[i]);
     result.last_status = code;
-    send(P::t_job_status, seq, p, 80);
+    job_status_send(seq, p);
 }
 #endif
