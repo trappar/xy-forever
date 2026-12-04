@@ -48,6 +48,16 @@ void draw_saver(uint16_t* fb) {
 }
 #endif
 
+// #356: the line a frame shows (a notice, an error, the main menu's status), to the menu log (at most once per text
+// and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; the USB
+// service's (say) and jobs log themselves.
+void log_shown(const char* line) {
+#if defined(XYF_MENU_LOG)
+    if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_service::menu_log_shown("screen:", line);
+#else
+    (void)line;
+#endif
+}
 void draw_screen(uint16_t* fb) {
     using namespace xyf::ui;
 #if defined(XYF_ONE_SESSION)
@@ -72,6 +82,7 @@ void draw_screen(uint16_t* fb) {
 #endif
     if (ui_screen == 2) {
         const Message bye = {"Starting", {ui_status}, 1, "", &chrome};
+        log_shown(ui_status);
         draw_message(fb, bye);
 #if defined(XYF_SETTINGS)
     } else if (asked) {                              // #65: Ask before USB control (the current menu style)
@@ -82,6 +93,7 @@ void draw_screen(uint16_t* fb) {
                              5,
                              "PLAY  allow      STOP  don't allow",
                              &chrome};
+        log_shown("USB control: allow this computer? (asked)");
         draw_message(fb, ask);
     } else if (saver.on) {                           // #315: the screen saver (the menu's state stays under it)
         draw_saver(fb);
@@ -100,12 +112,21 @@ void draw_screen(uint16_t* fb) {
         xyf::mods::draw_progress(fb, xy_forever::mods_io::progress(), &chrome, mods_frame);
         return;
     } else if (mods_shown) {
+        log_shown(xy_forever::mods_io::page().text);
         xyf::mods::draw(fb, xy_forever::mods_io::page(), &chrome, mods_frame);
         return;
 #endif
     } else {
         const char* status = ui_status;
         if (!status || !*status || (status[0] == ' ' && !status[1])) status = xy_forever::xyf_boot::status();
+        using xyf::menu::Screen;
+        const char* note = app.screen == Screen::main ? xyf::menu::main_note(app) : 0;
+        log_shown(app.screen == Screen::main     ? (note ? note : status) :
+                  app.screen == Screen::settings ? app.settings_note :
+                                                   0);
+#if defined(XYF_SETTING_OPTIONS)
+        if (app.screen == Screen::packs) log_shown(app.pack_result ? app.pack_result : app.pack_note);
+#endif
         xyf::menu::draw(fb, app, status, &chrome);
     }
 #if defined(XYF_MODS_PAGE)

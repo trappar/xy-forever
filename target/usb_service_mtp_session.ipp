@@ -22,9 +22,9 @@ namespace {
 // by the menu loop's settle window_settle_ms after the last one (as after serial writes).
 namespace ms = xy_forever::mtp_session;
 namespace mr = xyf_core::mtp;
-ms::Session& mslot() { return *reinterpret_cast<ms::Session*>(job_work_end); }
+ms::Session& mslot() { return *reinterpret_cast<ms::Session*>(mtp_slot); }
 static_assert(sizeof(ms::Session) <= mtp_slot_bytes - file_client::stream_capacity &&      // #144: the read-ahead
-                  job_work_end + mtp_slot_bytes == file_client::stream_buffer + file_client::stream_capacity,
+                  mtp_slot + mtp_slot_bytes == file_client::stream_buffer + file_client::stream_capacity,
               "the session fits its slot below the file client's read-ahead buffer (the slot's top)");
 const uint8_t t_mtp_tunnel = 0x61; // diag.mtp (dev, test only): the test transport
 const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000;

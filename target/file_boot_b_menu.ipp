@@ -221,11 +221,23 @@ bool role1_menu_boot(U32& bytes) {
     Result& r = result;
     const U32 frame = 0x8807ce7eu;                     // stock key status reply (Test017)
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
+    const char* why = r.menu.play ? "PLAY held at power-on" : 0;   // #356: the boot decision's reason, logged
 #if defined(XYF_USB_MENU)
-    if (usb_service::menu_requested()) r.menu.play = 1;    // Test 058: the host asked for the menu
+    if (usb_service::menu_requested()) {    // Test 058: the host asked for the menu
+        r.menu.play = 1;
+        why = "the host asked for it";
+    }
 #endif
 #if defined(XYF_ONE_SESSION)
-    if (usb_service::home_begin()) r.menu.play = 1;    // Test 065: our REBOOT / dry-run return: home
+    if (usb_service::home_begin()) {    // Test 065: our REBOOT / dry-run return: home
+        r.menu.play = 1;
+        why = "a restart into the menu (reboot marker)";
+    }
+#endif
+    // #349 (PR #354): the greet flag's restart into the menu sets its own `why` here once it merges.
+#if defined(XYF_MENU_LOG)
+    usb_service::menu_log_begin();                    // #356: this boot's lines start here
+    if (why) usb_service::menu_log_event("boot: the menu:", why);
 #endif
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);
@@ -281,6 +293,14 @@ bool role1_menu_boot(U32& bytes) {
                               boot_item ? "Booting it..." : "Opening the menu...");
 #endif
         r.menu.refused = reason | b_status().index << 8 | (reason == reason_ok ? 0u : 0x10000u);
+#if defined(XYF_MENU_LOG)
+        usb_service::menu_log_event(b_lost     ? "boot: storage link lost" :
+                                    b_power_on ? "boot: the menu: Menu at power-on is Always" :
+                                    b_doubt    ? "boot: the saved setup is not applied: the menu converges first" :
+                                    boot_item  ? "boot: the default checked: booting it" :
+                                                 "boot: the menu: the default cannot boot:",
+                                    b_failed ? b_notice : "");
+#endif
     }
 #if defined(XYF_ONE_SESSION)
     if (!b_lost && !boot_item) {                    // Test 065: home (USB on, marker)
@@ -317,6 +337,9 @@ bool role1_menu_boot(U32& bytes) {
         else if (!b_lost) {
             b_failed = 1;
             b_note(b_choice != 2, reason);
+#if defined(XYF_MENU_LOG)
+            usb_service::menu_log_event("boot: the choice cannot boot:", b_notice);   // back to the menu
+#endif
         }
     }
 #if defined(XYF_USB_MENU)

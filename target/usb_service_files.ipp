@@ -42,6 +42,9 @@ volatile U32 home __attribute__((section(".data"))) = 0;             // Test 065
 volatile U32 home_greeted __attribute__((section(".data"))) = 0;
 volatile U32 menu_usb __attribute__((section(".data"))) = 0;     // Test 058: USB kept up for the menu
 void say(const char* a, const char* b = "", const char* c = "", const char* d = "") {
+#if defined(XYF_MENU_LOG)
+    menu_log_add(true, a, b, c, d);                      // #356: what the service says, logged too
+#endif
 #if defined(XYF_SERVICE_SCREEN)
     if (screen_on) key_ui::service_screen(a, b, c, d);
 #else

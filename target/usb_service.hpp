@@ -318,6 +318,16 @@ inline const char* menu_busy() { return page_busy() ? "Busy: a build or content 
 // source is missing (the journal's previous entry); content_undo: the menu's PLAY on the first row then, the
 // switch back to it, the default written when it succeeds (the status line: started, or why not; 0: no offer).
 #define XYF_CONTENT_SWITCH 1
+// #356: the menu's log (xyf_menu_log.hpp; usb_service_menu_log*.ipp), readable live (diag.menu_log) and durable in
+// /yaffs2/xy-forever/log/menu.txt. menu_log_begin: this boot's lines start (role1_menu_boot, before its decision's
+// line). menu_log_event: a line (the boot decision, a job, a restart). menu_log_shown: a line the screen shows, at most
+// once per text and 30 s (the first part is the text; digits do not count). menu_log_leave: before a boot or restart,
+// its line, then the file written and A's window closed (bounded; best effort).
+#define XYF_MENU_LOG 1
+void menu_log_begin();
+void menu_log_event(const char* a, const char* b = "", const char* c = "", const char* d = "");
+void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
+void menu_log_leave(const char* a, const char* b = "");
 const char* content_line();
 bool content_offer();
 const char* content_undo();

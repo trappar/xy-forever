@@ -35,6 +35,9 @@ void dispatch(uint32_t key, uint32_t pressed) {
         }
         if (action == xyf::menu::Action::continue_boot) { // as key_ui
             xyf_sim::log("menu: continue");
+#if defined(XYF_MENU_LOG)
+            usb_service::menu_log_leave("leave: boot the default (PLAY)"); // as key_ui
+#endif
             sim_leave = true;
             return;
         }

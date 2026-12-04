@@ -181,6 +181,15 @@ class Device:
         code, body = self.call(P.READ_FILE, payload, timeout=15.0)
         return code, body
 
+    def menu_log(self, start=0):
+        """diag.menu_log (1.34, #356): (status, boot, at, end, durable, text) of this boot's menu log from offset start;
+        boot 0 until the menu read its file, at past start when older lines were dropped."""
+        code, body = self.call(P.ids.MENU_LOG, struct.pack('<I', start))
+        if code or len(body) < 16:
+            return code, 0, start, start, 0, ''
+        boot, at, end, durable = struct.unpack_from('<4I', body)
+        return code, boot, at, end, durable, body[16:].decode('ascii', 'replace')
+
     def read_all(self, path, limit=16 << 20, progress=None):
         """Any size: from 1.33 a read stream (file.read_stream: the file kept open, hello pipe= pieces in flight), before
         ranged reads (file.read); until a short piece."""

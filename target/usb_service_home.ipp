@@ -199,21 +199,24 @@ uint32_t home_pump() {
         stream_turn();                                     // #4: a streamed write left without data
         read_stream_turn();                                // a read stream left without requests
         settle_turn();                                     // a window close still out
+#if defined(XYF_MENU_LOG)
+        menu_log_turn(); // #356: jobs' lines; the log's file read or written once quiet
+#endif
         if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
             settle_writes();
     }
 #endif
 #if defined(XYF_MTP_USB)
-    composite_turn();                                  // the driver's pass, the HELLO bound (fallback restart)
+    composite_turn(); // the driver's pass, the HELLO bound (fallback restart)
 #endif
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
-    mtp_pump();                                        // responder steps for a slice (one file request each)
+    mtp_pump(); // responder steps for a slice (one file request each)
 #endif
 #if defined(XYF_MTP_USB)
-    mtp_burst();                                       // speed: more passes of both while MTP traffic is active
+    mtp_burst(); // speed: more passes of both while MTP traffic is active
 #endif
 #if defined(XYF_SETTINGS)
-    trust_turn();                                      // #65: the question's answer (the keys came this pass)
+    trust_turn(); // #65: the question's answer (the keys came this pass)
 #endif
     return home_receive();
 }
@@ -246,7 +249,7 @@ static U32 home_receive_chunk() {
     ++r.rx_events;
     r.rx_bytes += got;
 #if defined(XYF_MTP_USB)
-    if (got) composite_byte();                         // mark 10 once
+    if (got) composite_byte(); // mark 10 once
 #endif
     for (U32 i = 0; i != got; ++i) {
         if (!P::feed(parser, chunk[i])) continue;
@@ -358,6 +361,9 @@ static U32 home_receive_chunk() {
         else if (type == P::t_tfw_check) tfw_check(seq, payload, length);
         else if (type == P::t_tfw_check_role) tfw_check_role(seq, payload, length);
 #endif
+#if defined(XYF_USB_FILE_WRITE)
+        else if (type == P::t_menu_log) menu_log_read(seq, payload, length); // #356
+#endif
         else if (type == P::t_key) {
             const bool ok = length == 8 && P::get32(payload) < 64u && P::get32(payload + 4) <= 1u;
             if (ok) key_ui::inject_key(P::get32(payload), P::get32(payload + 4));
@@ -365,6 +371,9 @@ static U32 home_receive_chunk() {
         } else if (type == P::t_library_boot) { // boot a named entry once (as PLAY on it)
             const U32 chosen = library_boot(seq, payload, length);
             if (chosen) {
+#if defined(XYF_MENU_LOG)
+                menu_log_leave("leave: boot once (library.boot):", xyf_boot::catalog()->items[chosen - 1].id);
+#endif
                 dry_run = 0;
                 carried_flags = flags();
                 held = 0;
@@ -374,6 +383,11 @@ static U32 home_receive_chunk() {
             const U32 mode = length == 4 ? P::get32(payload) : 0;
             bool ok = length == 0 || (length == 4 && mode <= 1);
             if (ok && !menu_link::usb_link_up()) ok = false; // no boot over a lost link (menu stays)
+#if defined(XYF_MENU_LOG)
+            if (ok)
+                menu_log_leave(mode == 1 ? "leave: dry run (menu.continue)" :
+                                           "leave: boot the default (menu.continue)");
+#endif
             if (ok) settle_writes(false); // A's window closed before the boot
             if (ok && mode == 1) ok = menu_link::usb_command(storage_server::dry_run_item);
             if (ok) {
@@ -396,6 +410,10 @@ static U32 home_receive_chunk() {
             if (target > reboot_menu) status_only(type, seq, P::s_bad_request);
             else {
                 status_only(type, seq, P::s_ok);
+#if defined(XYF_MENU_LOG)
+                menu_log_leave("restart: device.reboot",
+                               target == reboot_os ? "to the default firmware" : "to the menu");
+#endif
                 settle_writes(false);
                 const U32 t = now();
                 while (now() - t < 50u) {}

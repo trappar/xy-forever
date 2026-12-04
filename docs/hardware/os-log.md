@@ -22,4 +22,4 @@ Addresses are in the stock OS 1.2.1 image (`os.ldr`), not the bootloader. Eviden
   (21 seen on one device).
 - **Other sinks** (message type `0xb0` turns them on or off, sets the threshold): queues over the internal link and
   a 24 KiB text ring at `0x84efc530`. Off by default.
-- **From the host:** `xyf logs` copies the files and prints the newest one's tail (`xy_forever/xyf.py`).
+- **From the host:** `xyf logs` copies the files and prints the newest one's tail (`xy_forever/xyf.py`), then the XY Forever menu's own log (#356, [state.md](../storage/state.md)).

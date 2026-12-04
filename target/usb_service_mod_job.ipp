@@ -18,10 +18,11 @@
 // library when B closes the window (settle_begin, as after a put).
 namespace mj = xyf_core::mod_job;
 const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_ids = 32, job_say_ms = 1000;
+// #356: the menu log's slot (usb_service_menu_log.ipp) above the work, then the MTP session's slot at the top.
+const U32 job_work_end = menu_log_area;
 #if defined(XYF_MTP_SESSION)
-const U32 mtp_slot_bytes = 0x10000u, job_work_end = XYF_JOB_REGION_END - mtp_slot_bytes; // the MTP session's slot above
-#else
-const U32 job_work_end = XYF_JOB_REGION_END;
+const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
+static_assert(menu_log_area + menu_log_bytes == mtp_slot, "the menu log's slot, then the MTP session's");
 #endif
 const U32 max_job_machines = 64, max_job_extensions = 8, job_link_error = 21;
 const char job_firmware[] = "/yaffs2/xy-forever/firmware/", job_mods[] = "/yaffs2/xy-forever/mods/";

@@ -6,7 +6,8 @@
                                (if any), booted once (dev_entry.py)
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
-                               OS's newest log (its last OS start), and whether that start was the last xyf dev boot
+                               OS's newest log (its last OS start), and whether that start was the last xyf dev boot;
+                               the tail of the XY Forever menu's log (what it showed and did, #356)
   xyf menu                     back to the XY Forever menu: the OS's own restart over USB MIDI after a dev boot
                                (midi_menu.py), else the power-cycle line
 
@@ -25,6 +26,7 @@ import sys
 import time
 from pathlib import Path
 
+from xy_forever import menu_log
 from xy_forever import usb_proto as P
 
 MAJOR = 1  # every later 1.x answers what an earlier one did
@@ -413,7 +415,7 @@ def copy_new(dev, folder, out=print):
         seen[path] = digest
         new.append(path)
         out('%s (%d bytes%s): %s' % (path, size, '' if whole else ', the first %d' % len(data), local))
-        if not path.startswith(OS_LOGS + '/'):  # the OS's newest log is shown below, its tail
+        if not path.startswith(OS_LOGS + '/') and path != menu_log.PATH:  # those two: their tails, below
             show(out, data, local)
     folder.mkdir(parents=True, exist_ok=True)
     record.write_text(json.dumps(seen, indent=1, sort_keys=True) + '\n')
@@ -460,10 +462,41 @@ def newest_os_log(read, out=print, every=False, dev_run=None):
     return newest
 
 
+def menu_tail(dev, read, out=print, every=False):
+    """The XY Forever menu's log (#356): the last TAIL lines kept on the OP-XY (every: all), then this boot's lines
+    not written there yet, from RAM (protocol 1.34)."""
+    _, data = read.get(menu_log.PATH, (None, b''))
+    kept = data.decode('utf-8', 'replace').rstrip('\n').splitlines()
+    shown = kept if every else kept[-TAIL:]
+    if kept:
+        out(
+            "%s, the XY Forever menu's log: %s"
+            % (
+                menu_log.PATH,
+                'all %d lines' % len(kept)
+                if len(shown) == len(kept)
+                else 'its last %d of %d lines' % (len(shown), len(kept)),
+            )
+        )
+    else:
+        out('No XY Forever menu log on the OP-XY yet (%s).' % menu_log.PATH)
+    for line in shown:
+        out('  ' + line)
+    if not menu_log.answers(dev):
+        return
+    code, *_, durable, _ = dev.menu_log(0)
+    code, _, _, lines = menu_log.live(dev, durable) if not code else (code, 0, 0, [])
+    if lines:
+        out('Not written to the OP-XY yet (this boot, from RAM):')
+    for line in lines:
+        out('  ' + line)
+
+
 def logs(args, out=print, connect=None):
     def work(dev, detail):
         _, read = copy_new(dev, Path(args.out), out)
         newest_os_log(read, out, getattr(args, 'all', False), last_dev())
+        menu_tail(dev, read, out, getattr(args, 'all', False))
         return 0
 
     return session('xyf logs', args, work, out, connect or connector('logs'))
@@ -514,7 +547,7 @@ def parser():
     )
     lg = sub.add_parser(
         'logs',
-        help="copy the OS's logs and XY Forever's reports, and print the tail of the OS's newest log",
+        help="copy the OS's logs and XY Forever's reports, and print the tails of the OS's newest log and the menu's log",
         description="Copy the OS's logs (%s, one per OS start) and XY Forever's reports of the last boot (%s) that "
         "are new since the last run into --out, then print the last %d lines of the OS's newest log (its last start) "
         'and say whether that start was the last xyf dev boot on this computer. After xyf menu, that log ends with '
