@@ -71,6 +71,11 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // when the stored text is the one these inputs and the library's default make and nothing is in doubt (Doubt), else B
 // converges first. Any other text (missing, another format, malformed) is no match: the sequence writes it again.
 // doubt_content (#204): the default's content is not installed (another entry was booted once with its own content).
+// doubt_onboard (#289): the first start's setup is due: no official firmware in the library (a fresh install), or
+// setup_path says it started and has not ended (a power cut mid-setup). B opens the menu, which runs it, never the OS.
+// doubt_content_set (#289): the default is an official entry whose content is installed, in the official content state,
+// without firmware/ID/content.sha256 (as the earlier web install left it, with no firmware.version either): B converges
+// first, and the sequence writes both from the live content (no upload).
 static const char mark_path[] = "/yaffs2/xy-forever/converged.txt";
 static const char mark_old[] = "/yaffs2/xy-forever/converged.old";
 static const char mark_part[] = "/yaffs2/xy-forever/converged.txt.part";
@@ -81,8 +86,27 @@ enum Doubt : uint32_t {
     doubt_switching = 4,
     doubt_default = 8,
     doubt_content = 16,
-    doubt_cleanup = 32
+    doubt_cleanup = 32,
+    doubt_onboard = 64,
+    doubt_content_set = 128
 };
+// #289: the first start's setup (onboarding). Its first write is setup_path with "state=running"; its last, after
+// power_on is in settings.txt, "state=done". Written by the config job as config.json is (.part, .old: a cut leaves the
+// old text or the new one, and a reader takes .old when the file is absent). Absent: the setup never started (an OP-XY
+// updated from an earlier XY Forever has none, and starts as it did).
+static const char setup_path[] = "/yaffs2/xy-forever/onboarding.txt";
+static const char setup_old[] = "/yaffs2/xy-forever/onboarding.old";
+static const char setup_part[] = "/yaffs2/xy-forever/onboarding.txt.part";
+static const char setup_running_text[] = "state=running\n", setup_done_text[] = "state=done\n";
+static const uint32_t setup_max = 32;
+// The text says the setup is running (starts with "state=running").
+static inline bool setup_running(const uint8_t* text, uint32_t length) {
+    static const char want[] = "state=running";
+    if (length < sizeof(want) - 1) return false;
+    for (uint32_t i = 0; i != sizeof(want) - 1; ++i)
+        if (text[i] != uint8_t(want[i])) return false;
+    return true;
+}
 // "format=1\ninputs=<64 hex>\ndefault=<id>\n" into out: bytes, 0 when it does not fit.
 static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target) {
     static const char hex[] = "0123456789abcdef";

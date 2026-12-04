@@ -388,6 +388,9 @@ void save_log_drop();
 uint32_t config_store(const char* text, uint32_t length, const char* default_id);
 // #197: the fingerprint (xyf_converge.hpp mark_path) replaced as config.txt is, by the config job (no default change).
 uint32_t mark_store(const char* text, uint32_t length);
+// #289: the first start's setup record (xyf_converge.hpp setup_path): "state=running", or with done "state=done",
+// replaced as config.txt is (the config job, no default change; status as config_store).
+uint32_t setup_store(bool done);
 // #290: the boot plan (xyf_mods_io's converge sequence). plan_progress: its step (1-based) of steps and the step's
 // label, which every job.status reply carries (0, 0, "": no plan runs). The pack steps (xyf_pack_plan.hpp;
 // usb_service_pack_plan.ipp): pack_scan reads the packs on the device into a (s_ok, or the failed request's status);
@@ -428,6 +431,11 @@ const char* settings_open(xyf::menu::State& state, uint32_t row);
 void packs_reopen(xyf::menu::State& state, bool inbox, const char* result);
 void settings_pick(const xyf::menu::State& state);
 bool settings_view(xyf::menu::State& state, const char*& line);
+// #289: the setup's last step (xyf_mods_io setup_question): the Settings page's Menu at power-on list opened in state
+// (0), or the page's note why not (settings_open's; PLAY on the row opens it then). Its pick is written to settings.txt
+// even when it is the value already there, then the setup's record "done" (setup_store); job.status' plan ends there.
+// Until then the menu opens at every start and the setup asks again.
+const char* setup_ask(xyf::menu::State& state);
 bool serial_off();
 bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the #65 question is open it takes every key

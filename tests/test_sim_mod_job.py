@@ -90,6 +90,8 @@ class Base:
         shutil.copytree(self.seeded, self.root)
         if getattr(self, 'settings_text', None):  # settings.txt for this test
             (self.root / 'xy-forever/settings.txt').write_bytes(self.settings_text)
+        if getattr(self, 'prepare', None):  # the device as this test finds it at power-on
+            self.prepare(self.root)
         self.sim = sim.Simulator(self.root, self.dir / 'bootpart.bin', otp=SP.OTP, log=self.dir / 'log.txt').start()
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)

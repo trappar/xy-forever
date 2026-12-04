@@ -39,12 +39,16 @@ Both native and host collectors suspend blob deletion while any authoritative jo
 including a malformed or newer one. Ordinary package publication/removal retains its existing
 rename transaction and disposable-scratch behavior.
 
+## The first start's setup (#289)
+
+A fresh install opens the menu and sets up there, in steps `job.status` reports: [the first start's
+setup](onboarding.md).
+
 ## The stock entry's adoption (#178)
 
 The first start after Track 5 wrote XY Forever onto a stock OP-XY finds no stock library entry and no default.
-The converge sequence's check (`xyf_mods_save.ipp` `adopt`; at a plain power-on A doubts the missing default,
-and PLAY at power-on starts it once the menu has read the library and the record, in the same case only: no stock
-entry, or no record and no default) then runs the adoption, a job of B's menu loop
+The converge sequence's check (`xyf_mods_save.ipp` `adopt`; at the first start's setup above, or a plain power-on
+A doubts for a missing default, or PLAY at power-on with no record and no default) then runs the adoption, a job of B's menu loop
 (`usb_service_adopt.ipp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact
 stock 1.2.1 image (the size and SHA-256 `boot.uninstall` admits) goes on; a missing or other file ends it with
@@ -53,8 +57,8 @@ nothing written, and the menu says why ("No official OS 1.2.1 found." or "OS fil
 `os.ldr` there and reads it back (SHA-256), writes `manifest.json` and `files.sha256` (as `uv run xyf-host library-add`
 and a package publish) and reads them back, then renames the folder to `firmware/opxy-121`: a cut leaves only
 `tmp/`, and the next start adopts again. After A's rescan it makes the entry the default; the sequence checks
-again and converges (a plain power-on boots it; after PLAY the menu stays: "OS 1.2.1 is in the library and is
-the default."). A stock entry there with no record and no default is only made the default ("OS 1.2.1 is the
+again and goes on (the setup's next steps; the menu stays: "OS 1.2.1 is in the library and is the default."). In
+the simulator `XYF_SIM_STOCK_OS` (`<sha256> <bytes>`) names a test's synthetic stock image instead. A stock entry there with no record and no default is only made the default ("OS 1.2.1 is the
 default."). A library A could not read (no catalog, or an `opxy-121` folder its catalog does not list, as after a
 failed scan) adopts nothing: "Failed: the library could not be read.". `job.status`:
 phase 1 hashing, 5 copying, 6 reading back (`done`/`total` in bytes), 7 the texts, rename and default; `detail`
@@ -64,8 +68,8 @@ lists is there already, unusable (incomplete), else 16, 18, 21 as other jobs.
 
 ## The base's content set (#183) and Open-XY's leftovers (#331, #334)
 
-A mod build first makes its base's `content.sha256` from the live content, and the first start removes what Open-XY
-left in it: [the content set](content-set.md).
+The first start's setup, a start whose base has no `content.sha256`, and a mod build make the base's content set
+from the live content, and the first start removes what Open-XY left in it: [the content set](content-set.md).
 
 ## Inspection
 

@@ -1,14 +1,19 @@
-"""In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY (#178). The library is empty, so
-the device adopts the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/os.ldr): it hashes it (the
-exact stock 1.2.1 image, else it writes nothing), copies it into tmp/, reads it back, writes manifest.json and files.sha256
-(as `uv run xyf-host library-add` and a package publish), renames the folder in as library entry opxy-121, makes it the
-default and converges (#197). A plain power-on then boots it; PLAY at power-on adopts and stays in the menu, and
-job.status reports the adoption. A missing or wrong file refuses with a plain reason; a power cut mid-copy is redone at
-the next start; a second start writes nothing. Needs clang++ and the private stock 1.2.1 images (skipped without
-them). No device access."""
+"""In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY (#178), as the first start's
+setup (onboarding, #289). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
+there with USB up, each step in job.status (step i of 5, its label) and the menu log: its record
+(xy-forever/onboarding.txt) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
+os.ldr) is hashed (the exact stock 1.2.1 image, else it writes nothing), copied into tmp/, read back, given manifest.json
+and files.sha256 (as `uv run xyf-host library-add` and a package publish), renamed in as library entry opxy-121 and made
+the default; its content set (content.sha256, firmware.version) is written from the live official content; the content
+packs are read; the base is saved in the record with the fingerprint. It ends by asking what power-on does, writes
+power_on in settings.txt and the record "done", and the menu stays. An OP-XY updated from an earlier XY Forever starts
+as it did. A power cut mid-setup resumes at the next start. A missing or wrong file refuses with a plain reason. Needs
+clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
+import os
 import shutil
+import struct
 import tempfile
 import time
 import unittest
@@ -16,14 +21,61 @@ import zlib
 from pathlib import Path
 
 import pytest
+from test_modpatch import CATALOG
+from test_sim_config import mark_text
 from test_sim_mod_job import UNAVAILABLE
 
 from xy_forever import bounds, native_json, sim
 from xy_forever import modsend as MS
+from xy_forever import usb_proto as P
 from xy_forever import xyf_host as host
+
+ENV = 'XYF_SIM_OFFICIAL_CONTENT'
+
+
+def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_types=1'):
+    """XYF_SIM_OFFICIAL_CONTENT for the official content files ({path: bytes}, dlc/ aside) with catalog: the list's
+    and the catalog's SHA-256, its lists' official counts, each path's hash (target/xyf_official_content.hpp)."""
+    listed = ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files)).encode()
+    hashes = sorted(hashlib.sha256(p.encode()).hexdigest()[:8] for p in files)
+    digests = hashlib.sha256(listed).hexdigest(), hashlib.sha256(catalog).hexdigest()
+    return '%s %s %s %s' % (*digests, lists, ' '.join(hashes))
+
 
 ENTRY = 'xy-forever/firmware/opxy-121'
 STATE_FILE = '/yaffs2/xy-forever/state-a.txt'
+SETUP = 'xy-forever/onboarding.txt'  # the setup's record (target/xyf_converge.hpp setup_path)
+PLAY, PLUS = 51, 54
+STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
+    'setup: step | 1/5 | Checking the OS',
+    'setup: step | 2/5 | Adding OS 1.2.1 to the library',
+    'setup: step | 3/5 | Reading add-ons',
+    'setup: step | 4/5 | Saving the base',
+    'setup: step | 5/5 | Choosing what power-on does',
+]
+OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
+    'op1_factory.json': CATALOG,
+    'display/synth.svg': b'<svg id="synth"/>',
+    'presets/synth/init.json': b'{"synth": 1}',
+    'samples/kick/one.wav': bytes(range(200)),
+}
+KEPT = {'user/mine.json': b'{"mine": 1}', 'dlc/pack/sound.wav': b'pack'}  # the owner's, a sound pack
+EMPTY = 'projects/empty'  # a folder that was empty: never removed
+
+
+def seeder(extras, catalog=CATALOG):
+    def seed(root):
+        for path, data in {**OFFICIAL, **KEPT, **extras, 'op1_factory.json': catalog}.items():
+            (root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / 'content' / path).write_bytes(data)
+        (root / 'content' / EMPTY).mkdir(parents=True, exist_ok=True)
+
+    return seed
+
+
+def official_list(files=OFFICIAL):
+    """content.sha256 of the official files (dlc/ and user/ aside), as the device writes it."""
+    return ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files)).encode()
 
 
 def expected_entry(image):
@@ -136,8 +188,12 @@ class AdoptBase(unittest.TestCase):
             else None
         )
 
-    def adopted(self):
-        self.assertEqual(self.entry(), expected_entry(self.image))  # byte-exact, nothing else
+    def adopted(self, content=None):
+        """The entry, byte-exact, nothing else; content: its content.sha256 (with firmware.version), or none."""
+        expected = expected_entry(self.image)
+        if content is not None:
+            expected.update({'content.sha256': content, 'firmware.version': b'1.2.1+0\n'})
+        self.assertEqual(self.entry(), expected)
         tmp = self.root / 'xy-forever/tmp'
         self.assertEqual(sorted(p.name for p in tmp.iterdir()) if tmp.exists() else [], [])  # no leftovers
         self.assertEqual((self.root / sim.STOCK_UPGRADE).read_bytes(), self.image)  # the source stays
@@ -160,6 +216,45 @@ class AdoptBase(unittest.TestCase):
         code, f = MS.job_status(self.dev, 0)
         return (code, f)
 
+    def plan(self):
+        code, f = self.job()
+        self.assertEqual(code, 0)
+        return f['plan_step'], f['plan_steps'], f['plan_label']
+
+    def menu_log(self):
+        """This boot's menu log, its lines without their times (#356), page by page."""
+        text, at = '', 0
+        while True:
+            code, _, got, end, _, part = self.dev.menu_log(at)
+            self.assertEqual(code, 0)
+            text += part
+            at = got + len(part)
+            if at >= end or not part:
+                break
+        return [line.split(' ', 1)[1] for line in text.splitlines() if ' ' in line]
+
+    def setup_record(self):
+        path = self.root / SETUP
+        return path.read_bytes() if path.exists() else None
+
+    def asked(self, seen=0):
+        """The setup reached its question (after seen questions): the Menu at power-on list is open, job.status at
+        the last step."""
+        self.wait(lambda: len(self.lines('setup: asks: ')) > seen, 'the question')
+        self.assertEqual(self.lines('setup: asks: ')[-1], 'screen 4 note=')  # xyf_menu Screen::options
+        self.connect()
+        self.assertEqual(self.plan(), (5, 5, 'Choosing what power-on does'))
+
+    def answer(self, always):
+        """The question's answer (PLUS: Always), written: settings.txt, then the setup's record "done"."""
+        for key in (PLUS, PLAY) if always else (PLAY,):
+            for pressed in (1, 0):
+                self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', key, pressed))[0], 0)
+        self.wait(lambda: self.setup_record() == b'state=done\n' and self.plan() == (0, 0, ''), 'the setup done')
+        settings = (self.root / 'xy-forever/settings.txt').read_text()
+        self.assertIn('power_on=%s\n' % ('always' if always else 'play'), settings)
+        self.assertIn('setup: done', self.menu_log())
+
     def refused(self, stock, error, line):
         self.start(stock, play=False)
         self.wait(lambda: self.lines('menu: save failed: '), 'the refusal')
@@ -176,40 +271,93 @@ class AdoptBase(unittest.TestCase):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class Adopt(AdoptBase):
-    @pytest.mark.sim
-    def test_first_plain_start_adopts_converges_and_boots_it(self):
-        """Kept: The first start after install adopts the stock OS and boots it."""
-        self.start(play=False)
-        self.wait(self.in_os, 'both in the OS')
-        self.assertEqual(self.lines('menu: boots the default '), ['opxy-121'])
-        self.assertEqual(self.lines('menu: save failed: '), [])
-        self.assertIn('Adding OS 1.2.1', ' '.join(self.lines('progress: job=')))
-        self.adopted()
-        state = (self.root / 'xy-forever/state-a.txt').read_text()
-        self.assertIn('default=opxy-121\n', state)
+class Onboarding(AdoptBase):
+    def setUp(self):
+        super().setUp()
+        before = os.environ.get(ENV)
+        os.environ[ENV] = official_env(OFFICIAL)  # the seeded content (seeder) is the official set
+        self.addCleanup(lambda: os.environ.pop(ENV) if before is None else os.environ.update({ENV: before}))
+
+    def set_up(self, always):
+        """The whole setup ran (its steps in order, once each), it asks, and the answer ends it; the menu stays."""
+        self.asked()
+        self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
+        self.adopted(official_list())
+        self.assertEqual(self.setup_record(), b'state=running\n')
+        config = native_json.config_text((self.root / 'xy-forever/config.json').read_bytes()).decode()
+        self.assertIn('base=opxy-121\n', config)  # the base, an input of the plan (#188)
+        self.assertIn('default=opxy-121\n', (self.root / 'xy-forever/state-a.txt').read_text())
         self.assertIn('default=opxy-121\n', (self.root / 'xy-forever/converged.txt').read_text())
+        self.answer(always)
+        self.assertFalse(self.in_os())
+        self.assertEqual(self.lines('menu: save failed: '), [])
+
+    @pytest.mark.sim
+    def test_a_fresh_first_start_runs_the_setup_in_the_menu(self):
+        """Kept: every fresh install starts this way, PLAY held or not."""
+        self.start(play=False, seed=seeder({}))
+        self.set_up(always=True)
+        self.assertIn("boot: the menu: the first start's setup is due", self.menu_log())
+
+    @pytest.mark.gate  # the sweep cuts the setup everywhere; the simulator core keeps the setup itself
+    def test_a_power_cut_mid_setup_resumes_at_the_next_start(self):
+        """A cut after the entry is in (its content set not yet) resumes there: the OS is not copied again."""
+        self.start(play=False, slow_ms=2, seed=seeder({}))
+        self.wait(lambda: (self.root / ENTRY / 'files.sha256').exists(), 'the entry renamed in')
+        self.assertIsNone(self.entry().get('content.sha256'))
+        cuts = self.sim.status()['power_ons']
+        self.sim.set('a_slow_ms', 0)
+        self.sim.control('power plain')  # the power lost mid-setup
+        self.wait(lambda: self.sim.status()['power_ons'] > cuts, 'the restart')
+        shown = len(self.lines('progress: job='))
+        self.set_up(always=False)
+        self.assertIn('setup: due: | it was not finished', self.menu_log())
+        self.assertFalse([p for p in self.lines('progress: job=')[shown:] if ' phase=5 ' in p])  # no copy
+
+    @pytest.mark.gate  # the simulator core keeps the plain power-on (test_sim_power_on) and the setup
+    def test_an_updated_op_xy_starts_as_it_did(self):
+        """An OP-XY updated from an earlier XY Forever never runs the setup; its entry gets its content set."""
+
+        def updated(root):  # its entry as the earlier first start left it: no content set
+            sim.seed(root, self.image)
+            seeder({})(root)
+            (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121'))
+
+        self.start(play=False, seed=updated)
+        self.wait(self.in_os, 'both in the OS')
+        # the content set written on the way (no upload), then the default booted, as before
+        self.assertEqual(self.lines('menu: power-on converge: doubt '), ['128'])  # xyf_converge.hpp doubt_content_set
+        self.assertEqual((self.root / ENTRY / 'content.sha256').read_bytes(), official_list())
+        self.assertEqual((self.root / ENTRY / 'firmware.version').read_bytes(), b'1.2.1+0\n')
+        self.assertEqual(self.lines('menu: boots the default '), ['opxy-121'])
+        self.assertIsNone(self.setup_record())
+        ons = self.sim.status()['power_ons']
+        self.sim.control('power play')  # the menu: it says why there is no setup
+        self.wait(lambda: self.sim.status()['power_ons'] > ons, 'the restart')
+        self.connect()
+        self.wait(lambda: 'setup: not due: | opxy-121 | is in the library' in self.menu_log(), 'the menu log line')
+        self.assertIsNone(self.setup_record())
 
     @pytest.mark.sweep  # parked: a serial chain of simulator restarts, the run's critical path
-    def test_power_cut_mid_copy_is_redone_at_the_next_start(self):
-        self.start()
-        self.wait(lambda: self.lines('menu: line: OS 1.2.1'), 'the first adoption')
+    def test_power_cut_anywhere_in_the_setup_resumes_at_the_next_start(self):
+        self.start(seed=seeder({}))
+        self.asked()
         total = self.sim.status()['storage_ops']  # every mutating storage operation
         self.assertGreater(total, 6)
         for at in sorted({1, 2, 3, 5, total // 4, total // 2, 3 * total // 4, total - 1}):
             with self.subTest(cut_after=at):
                 shutil.rmtree(self.root)  # a just-installed device again
                 sim.seed_fresh(self.root, 'stock', self.image)
-                cuts = self.sim.status()['cuts']
+                seeder({})(self.root)
+                cuts, seen = self.sim.status()['cuts'], len(self.lines('setup: asks: '))
                 self.sim.set('cut_after', at)  # the next start's at-th change: a cut
                 self.sim.control('power play')
                 self.wait(lambda: self.sim.status()['cuts'] > cuts, 'the cut')
                 self.sim.set('cut_after', 0)
-                self.connect()  # adopted again, or only the fingerprint
-                self.wait(lambda: self.settled() == 'opxy-121', 'adopted after the cut')  # was cut (then nothing to do)
-                self.quiet()  # the sequence ended, before the next rmtree
-                self.adopted()
+                self.asked(seen)
+                self.adopted(official_list())
                 self.assertEqual(self.lines('menu: save failed: '), [])
+                self.quiet()  # the sequence ended, before the next rmtree
 
 
 if __name__ == '__main__':

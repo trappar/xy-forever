@@ -369,6 +369,32 @@ bool a_config(cold_storage::Stock121ReadOnlySession& storage, Byte* text, uint32
     const uint32_t capacity = xg::native_record(index) ? xyf_core::json::document_bytes : xg::max_text;
     return a_read(storage, xg::paths[index], text, capacity, length);
 }
+// #289: the first start's setup is due (xyf_converge.hpp doubt_onboard): no official firmware in the library, or the
+// setup's record (setup_path, else its .old) says it is running. text: the scan scratch.
+bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib, Byte* text) {
+    namespace xc = xyf::converge;
+    bool official = false;
+    for (U32 i = 0; i != lib.count && !official; ++i)
+        official = lib.entries[i].has_info && lib.entries[i].image_present &&
+                   lib.entries[i].info.kind == xyf::store::kind_official;
+    if (!official) return true;
+    const char* file = a_present(storage, xc::setup_path) ? xc::setup_path : xc::setup_old;
+    uint32_t length = 0;
+    return a_read(storage, file, text, xc::setup_max, length) && xc::setup_running(text, length);
+}
+// #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_service_adopt.ipp), its
+// content is installed in the official state, and firmware/ID/ has no content.sha256 (the set's last file: without it,
+// firmware.version alone is a cut set, written again with it).
+bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
+                           const xyf::library::Entry& e) {
+    const char* v = e.info.version;
+    if (!e.has_info || e.info.kind != xyf::store::kind_official || lib.content.kind != xyf::content::official ||
+        !(v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' && (!v[5] || v[5] == '+')))
+        return false;
+    char path[xyf::library::detail::path_capacity];
+    return xyf::library::detail::path(path, "/yaffs2/xy-forever/firmware/", e.id, "/content.sha256") &&
+           !a_present(storage, path);
+}
 U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib) {
     namespace xc = xyf::converge;
     if (!mounted || !storage.direct_ready()) return 0;
@@ -380,8 +406,10 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     const int32_t def = xyf::library::find(lib, lib.state.default_id);
     if (def < 0) doubt |= xc::doubt_default;
     else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // #204: another entry's content, booted once
+    else if (a_content_set_missing(storage, lib, lib.entries[def])) doubt |= xc::doubt_content_set; // #289
     Byte* text = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
     uint32_t length = 0;
+    if (a_setup_due(storage, lib, text)) doubt |= xc::doubt_onboard; // #289: the first start's setup
     if (!a_config(storage, text, length)) return doubt | xc::doubt_mark;
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;

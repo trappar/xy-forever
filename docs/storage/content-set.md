@@ -4,9 +4,14 @@ Part of [content jobs](jobs.md). The adoption's job (`usb_service_adopt.ipp`, jo
 
 ## The base's content set (#183)
 
-The adoption writes no content set, and a mod build needs its base's `content.sha256`. So before each build the
-converge sequence (`xyf_mods_save.ipp` `content_set`) runs the same job in its content mode, which ends at once when
-the base has one. Otherwise, reading only, it checks that the base is an official OS 1.2.1 entry and that the content
+The adoption writes no content set, and a mod build needs its base's `content.sha256`. So the first start's setup,
+and every converge sequence but a boot once (its check: `xyf_mods_save.ipp` `cset_due`, #289), run the same job in its
+content mode when the base is an official OS 1.2.1 entry without `content.sha256` whose live content looks official
+(`content_set_check`: the official state, a catalog that is or can be put back). A refusal there is skipped and
+logged (`content set: skipped, error | <n> | <id>`); the build asks again and says why. At a plain power-on A's
+`doubt_content_set` (that entry the default, the official state, no `content.sha256`) makes B converge first, so an
+entry the earlier web install left without a set gets it at the next start, with no upload. Before each build the
+sequence runs the job again, which ends at once when the base has one. Otherwise, reading only, it checks that the base is an official OS 1.2.1 entry and that the content
 is in the official state. It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the paths bytewise and hashes
 every file (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu). The list it makes must hash to
 the official 1.2.1 set's digest (`official_list_sha256`, `target/usb_service.hpp`: facts, never the files). Then, in

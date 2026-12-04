@@ -176,6 +176,9 @@ class ManifestTest(unittest.TestCase):
                 status, _, _, got = self.outcome((DATA / name).read_bytes())
                 self.assertEqual(status, 'ok')
                 self.assertEqual({k: got[k] for k in want}, want)
+        # #289: an entry names the companion chips' firmware its release goes with (read by nothing yet)
+        named = (DATA / 'firmware-official.txt').read_bytes() + b'companions=backplane 1.0.8, ble 1.0.2\n'
+        self.assertEqual(self.outcome(named)[0], 'ok')
         m = self.parse((DATA / 'companion.txt').read_bytes())
         self.assertEqual(
             (STATUS[m.status], TYPES[m.type], m.line, KEYS[m.key]), ('refused_type', 'companion', 1, 'type')
