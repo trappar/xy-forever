@@ -457,6 +457,12 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_MODS_PAGE)
             if (held == xyf::menu::Action::undo_change) undo_change(); // Changes: the row's undo
 #endif
+#if defined(XYF_SETTINGS)
+            if (held == xyf::menu::Action::uninstall) { // #318: the Uninstall page's hold, to its end
+                sim_app.settings_note = usb_service::menu_uninstall();
+                xyf_sim::log("menu: %s", sim_app.settings_note);
+            }
+#endif
         }
 #endif
         if (xyf::key_repeat::due(sim_held, device_ms())) {

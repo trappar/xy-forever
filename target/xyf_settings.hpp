@@ -139,7 +139,8 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // rest as rows, then About (xyf_menu.cpp).
 enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
 #if !defined(XYF_SMALL_CRC)
-// A setting (its value: setting_value in xyf_menu State), then About's facts (read-only).
+// A setting (its value: setting_value in xyf_menu State), then About's facts (read-only), then About's last row,
+// Uninstall (#318): no value; its own page (xyf_menu Screen::uninstall) confirms with a held m4.
 enum Row : uint32_t {
     row_memory = 0,
     row_power_on,
@@ -151,17 +152,18 @@ enum Row : uint32_t {
     info_image,
     info_bootloader,
     info_firmware,
+    row_uninstall,
     infos
 };
 enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_mods, section_about, sections };
 static const char* const section_names[sections] = {"start-up", "usb", "screen", "mods", "about"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
-static const uint8_t order[infos] = {row_power_on, row_usb,    row_confirm,     row_saver,    row_memory,
-                                     info_version, info_image, info_bootloader, info_firmware};
+static const uint8_t order[infos] = {row_power_on, row_usb,    row_confirm,     row_saver,     row_memory,
+                                     info_version, info_image, info_bootloader, info_firmware, row_uninstall};
 static const uint8_t section_first[sections + 1] = {0, 1, 3, 4, 5, infos};
 static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "usb mode", "ask before control",
                                              "screen saver", "xy forever",       "image",    "bootloader",
-                                             "firmware"};
+                                             "firmware",     "uninstall"};
 // A setting's values in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver), and the
 // line on what each does. Mod memory: the base's reserved region, 2 MiB (reserved_bytes 0x200000,
 // mod_known_bases.inc), or its 4 MiB layout.

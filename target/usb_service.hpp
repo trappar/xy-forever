@@ -445,6 +445,12 @@ uint32_t settings_store();
 // serial_off, mtp_off (#191): USB mode as set (the composite always carries both): "mtp" turns serial off (every
 // request but hello answers serial_off; hello serial=off), "serial" turns MTP off.
 const char* settings_set(uint32_t row, uint32_t value);
+// #318: the Uninstall page's confirmed hold (menu_uninstall: the line, the same job as boot.uninstall_start); while that
+// job runs or its end shows, uninstall_key takes every key (m1, PLAY or STOP dismisses the end) and uninstall_message is the
+// line on screen (0: none).
+const char* menu_uninstall();
+bool uninstall_key(uint32_t key, bool pressed);
+const char* uninstall_message();
 bool settings_view(xyf::menu::State& state, const char*& line);
 // #289: the setup's last step (xyf_mods_io setup_question): Menu at power-on's own page opened in state (0), or the
 // line why its value cannot change yet. setup_answer (m4 there, or a change of the value): the value is written to

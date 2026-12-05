@@ -80,7 +80,8 @@ extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
             case menu::Action::apply: return stage2::exit_menu;   // stage 1's (never here: no record)
             case menu::Action::set_setting:
             case menu::Action::setup_done:
-            case menu::Action::undo_change: break;   // stage 1's Settings and Changes (no record here)
+            case menu::Action::undo_change:
+            case menu::Action::uninstall: break;   // stage 1's Settings and Changes (no record here)
             }
         }
         if (s.now_ms() - last_key > idle_ms) return request(stage2::request_continue, 0);

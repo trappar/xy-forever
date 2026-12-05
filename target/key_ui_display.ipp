@@ -118,6 +118,15 @@ void draw_screen(uint16_t* fb) {
         log_shown("USB control: allow this computer? (asked)");
         draw_ask(fb, "ALLOW THIS COMPUTER?", "it can then control your op-xy until you unplug it or restart.",
                  "settings > usb > ask before control turns this question off.", "don't allow", "allow");
+    } else if (const char* message = xy_forever::usb_service::uninstall_message()) { // #318: its step, or its end
+        log_shown(message);
+#if defined(XYF_SETTING_OPTIONS)
+        const char* const lines[1] = {message};
+        draw_lines(fb, "uninstall", lines, 1, "", &chrome);
+#else
+        const Message progress = {"Uninstall XY Forever", {message}, 1, "", &chrome};
+        draw_message(fb, progress);
+#endif
     } else if (saver.on) {                           // #315: the screen saver (the menu's state stays under it)
         draw_saver(fb);
 #endif
@@ -150,7 +159,8 @@ void draw_screen(uint16_t* fb) {
         using xyf::menu::Screen;
         const char* note = app.screen == Screen::main ? xyf::menu::main_note(app) : 0;
         log_shown(app.screen == Screen::main ? (note ? note : status) :
-                  app.screen == Screen::settings || app.screen == Screen::section || app.screen == Screen::setting ?
+                  app.screen == Screen::settings || app.screen == Screen::section || app.screen == Screen::setting ||
+                          app.screen == Screen::uninstall ?
                                                app.settings_note :
                                                0);
 #if defined(XYF_SETTING_OPTIONS)

@@ -42,7 +42,7 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 #endif
 // content (#292): the Content page (the content packs, beside Mods); pack: a pack's own page. changes (#293): what the
 // next boot changes (xyf_changes.hpp), a row each. firmware (#187): the bases (base switching: #188); base: a base's
-// own page. info: the offline modes' About page.
+// own page. info: the offline modes' About page. uninstall (#318): About's Uninstall row's own page (a Settings page).
 enum class Screen : uint32_t {
     main,
     info,
@@ -54,7 +54,8 @@ enum class Screen : uint32_t {
     changes,
     section,
     firmware,
-    base
+    base,
+    uninstall
 };
 enum class Action : uint32_t {
     none,
@@ -68,11 +69,13 @@ enum class Action : uint32_t {
     setup_done, // #289: m4 on the first start's question (Menu at power-on's page): the answer is the value set
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
-    undo_change // #293, #187: m4 held on a Changes row (entry; a row that can't be undone here: m4's press): the
-                // caller puts that input back as applied, or says why not (changes_note)
+    undo_change, // #293, #187: m4 held on a Changes row (entry; a row that can't be undone here: m4's press): the
+                 // caller puts that input back as applied, or says why not (changes_note)
+    uninstall // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
+              // settings_note)
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
-// row (Settings' About). #197: no Uninstall row (uninstalling is the web app's, #179: the USB boot.uninstall command).
+// row (Settings' About). #197: no Uninstall row on home (#318: it is About's last row, and the web app's).
 // #187 (the redesign): home is firmware, content, mods, changes (only while the next boot changes something) and
 // settings, each with its value; m4 boots and SHIFT + m4 is the safe boot (or Restore). The offline stage-2 modes keep
 // the old home (Continue, the safe-mode row, Mods, Settings): their narrow stage 1 has no room for the new frame.
@@ -160,7 +163,7 @@ struct State {
     // (the selected pack's size, runs on, version, by) and pack_frees (the space its delete frees; 0: unknown). The keys
     // set pack_selected, pack_fact (the pack's page's row), pack_reload (the page opened: read it again), pack_op (what
     // to save: PackOp; the caller does it and clears it, its line in pack_result) and the hold band (hold: m4 held on
-    // the Content or the Changes list, hold_step fills it).
+    // the Content or the Changes list or the Uninstall page, hold_step fills it).
     const char* const* pack_names;
     const uint8_t* pack_flags;
     const char* const* pack_facts;
@@ -215,7 +218,7 @@ inline bool pack_deletable(const State& s) {
 }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
 // (the band gone) on Content the selected pack's delete (pack_op_delete; redraw), on Changes the selected row's undo
-// (undo_change). redraw when the fill changed. A rescan keeps the hold; a delete then waits for the list to be read
+// (undo_change), on the Uninstall page the uninstall (#318: uninstall). redraw when the fill changed. A rescan keeps the hold; a delete then waits for the list to be read
 // again.
 // hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
 Action hold_step(State& state, uint32_t now_ms);
@@ -252,9 +255,10 @@ uint32_t bases(const State& state, uint32_t* rows);
 // refusal; the offline modes: while the first row is selected), else 0.
 const char* main_note(const State& state);
 #if defined(XYF_SETTING_OPTIONS)
-// #187: the Settings pages (Settings, a section's, a setting's).
+// #187: the Settings pages (Settings, a section's, a setting's; #318: Uninstall's).
 inline bool in_settings(Screen screen) {
-    return screen == Screen::settings || screen == Screen::section || screen == Screen::setting;
+    return screen == Screen::settings || screen == Screen::section || screen == Screen::setting ||
+           screen == Screen::uninstall;
 }
 // The setting (or About's fact) selected on the Settings pages.
 inline uint32_t settings_row(const State& s) {
@@ -266,7 +270,8 @@ uint32_t setting_value(const State& state, uint32_t row);
 void open_setup(State& state);
 // About's facts are on screen (the image hash settles while the menu runs: draw again when it does).
 inline bool about_shown(const State& s) {
-    return in_settings(s.screen) && s.settings_section == settings::section_about && s.screen != Screen::setting;
+    return (s.screen == Screen::settings || s.screen == Screen::section) &&
+           s.settings_section == settings::section_about;
 }
 #else
 inline bool about_shown(const State& s) { return s.screen == Screen::info; }

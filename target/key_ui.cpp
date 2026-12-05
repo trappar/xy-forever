@@ -206,6 +206,9 @@ void on_key(uint32_t key, uint32_t pressed) {
 
 // A key to the page on screen: the Mods page or the menu (on_key, and the repeat of a held - / +).
 void dispatch(uint32_t key, uint32_t pressed) {
+#if defined(XYF_SETTINGS)
+    if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
+#endif
 #if defined(XYF_MODS_PAGE)
     // #187: m1 stops the progress screen, as STOP. The Mods page takes the keys as they come (knob n turns column n).
     if (xy_forever::mods_io::converging()) {         // #197: the progress screen (STOP cancels a build)
@@ -387,9 +390,12 @@ extern "C" void xy_forever_key_ui() {
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
                 if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
 #if defined(XYF_SETTING_OPTIONS)
-                { // #187: m4 held on Content or Changes: the band, then its delete (pack_op) or undo (as a key's)
+                // #187: m4 held on Content, Changes or Uninstall (#318): the band, then its delete (pack_op), undo or
+                // uninstall (as a key's)
+                {
                     const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
-                    if (held == xyf::menu::Action::undo_change) app_action = uint32_t(held);
+                    if (held == xyf::menu::Action::undo_change || held == xyf::menu::Action::uninstall)
+                        app_action = uint32_t(held);
                     else if (held != xyf::menu::Action::none) dirty = 1;
                 }
 #endif
@@ -581,6 +587,11 @@ extern "C" void xy_forever_key_ui() {
                     }
                     if (action == uint32_t(Action::setup_done)) { // #289: the first start's answer
                         xy_forever::usb_service::setup_answer();
+                        continue;
+                    }
+                    if (action == uint32_t(Action::uninstall)) { // #318: the Uninstall page's hold, to its end
+                        app.settings_note = xy_forever::usb_service::menu_uninstall();
+                        dirty = 1;
                         continue;
                     }
 #endif

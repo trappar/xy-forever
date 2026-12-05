@@ -8,6 +8,9 @@ void undo_change() {
 #endif
 // The page on screen gets the key (key_ui dispatch): the Mods page or the menu.
 void dispatch(uint32_t key, uint32_t pressed) {
+#if defined(XYF_SETTINGS)
+    if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
+#endif
 #if defined(XYF_MODS_PAGE)
     using namespace xy_forever;
     // as key_ui (#187): m1 is STOP on the progress screen; the Mods page takes the keys as they come

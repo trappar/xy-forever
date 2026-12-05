@@ -191,7 +191,9 @@ the menu stays and nothing boots. The last screen before the OS reads "starting"
 
 - To boot stock and keep your mods for later: the safe boot (SHIFT + m4).
 - To leave mods for good: turn all mods off, then m4.
-- To remove XY Forever, see [Uninstall in the web app](../web/README.md#uninstall).
+- To remove XY Forever: Settings → about → uninstall (knob 2's push), then hold m4 until the band fills, or
+  start [Uninstall in the web app](../web/README.md#uninstall). It restores OS 1.2.1 and restarts. Your
+  projects and sound packs stay.
 - The last resort: hold COM at power-on to reach the stock recovery menu, and
   reinstall official 1.2.1 from there.
 
@@ -208,7 +210,7 @@ at once and saves itself a moment later; never a restart.
 - **screen, screen saver:** 1 (default), 2, 5 or 10 minutes idle, or off.
 - **mods, mod memory:** 2 MiB or 4 MiB (experimental), built at the next boot; "not available": the
   packages have no 4 MiB layout.
-- **about:** version, image, bootloader (1.2.1, never updated), firmware.
+- **about:** version, image, bootloader (1.2.1, never updated), firmware; uninstall, its own page (above).
 
 A settings file from a newer XY Forever reads as the defaults and is kept unchanged.
 

@@ -158,16 +158,24 @@ void open_setup(State& s) {
 }
 
 namespace {
+// m4 pressed where holding it deletes, undoes or uninstalls: the band from the next pass (hold_step).
+Action hold_begin(State& s) {
+    s.hold = true;
+    s.hold_timed = false;
+    s.hold_fill = 0;
+    return Action::redraw;
+}
 // #187: the Settings pages. Their columns: the section (Settings only), the setting, its value; knob n turns column n
 // from the page's first. A list's knob moves its selection (clamped) and its click goes into the selected item; a
 // value's knob sets the value at once (a turn: the next or previous, clamped; a click: the next, wrapping). m1 back;
-// m4 answers the first start's question. -, +, PLAY and STOP do nothing.
+// m4 answers the first start's question. -, +, PLAY and STOP do nothing. #318: the Uninstall page (About's last row,
+// knob 2's push there; knob 1's on a section's page): holding m4 to the end of its band uninstalls (hold_step); m1 back.
 Action settings_key(State& s, uint32_t k) {
     if (k == key_track1) { // m1: back
         s.settings_note = 0;
-        s.screen = s.screen == Screen::setting ? s.setting_back :
-                   s.screen == Screen::section ? Screen::settings :
-                                                 home(s);
+        s.screen = s.screen == Screen::settings ? home(s) :
+                   s.screen == Screen::section  ? Screen::settings :
+                                                  s.setting_back; // a setting's page, Uninstall's
         s.setup = false;
         return Action::redraw;
     }
@@ -175,6 +183,11 @@ Action settings_key(State& s, uint32_t k) {
         s.setup = false;
         s.screen = home(s);
         return Action::setup_done;
+    }
+    if (s.screen == Screen::uninstall) {
+        if (k != key_track1 + 3 || s.shift_held) return Action::none;
+        s.settings_note = 0;
+        return hold_begin(s);
     }
     const bool turn = (k & key_turn) != 0, forward = (k & ~(key_turn | knob_bits)) == key_plus;
     const uint32_t knob = turn ? turn_knob(k) : k - key_knob1 + 1;
@@ -193,9 +206,10 @@ Action settings_key(State& s, uint32_t k) {
             s.settings_note = 0;
             return Action::redraw;
         }
-        if (column == 1 && row >= settings::rows) return Action::none; // About's facts: nothing inside
+        if (column == 1 && row >= settings::rows && row != settings::row_uninstall)
+            return Action::none; // About's facts: nothing inside
         s.setting_back = s.screen;
-        s.screen = column ? Screen::setting : Screen::section;
+        s.screen = !column ? Screen::section : row == settings::row_uninstall ? Screen::uninstall : Screen::setting;
         s.settings_note = 0;
         return Action::redraw;
     }
@@ -209,13 +223,6 @@ Action settings_key(State& s, uint32_t k) {
     s.setting_pick = to;
     s.settings_note = 0;
     return Action::set_setting;
-}
-// m4 pressed where holding it deletes or undoes: the band from the next pass (hold_step).
-Action hold_begin(State& s) {
-    s.hold = true;
-    s.hold_timed = false;
-    s.hold_fill = 0;
-    return Action::redraw;
 }
 // A list's knob 1 turn (clamped): at moved, last its last row; redraw when it moved.
 Action clamp_turn(uint32_t& at, uint32_t last, uint32_t k) {
@@ -526,6 +533,10 @@ Action hold_step(State& s, uint32_t now_ms) {
     const uint32_t held = now_ms - s.hold_since;
     if (held >= hold_ms) {
         const bool changes = s.screen == Screen::changes;
+        if (s.screen == Screen::uninstall) { // #318: the caller starts it (the page stays: its line)
+            s.hold = false;
+            return Action::uninstall;
+        }
         if (changes ? !s.change_titles : !s.pack_ready) return Action::none; // a rescan: once the list is back
         s.hold = false;
         if (changes && s.changes_selected < s.changes_shown) {
@@ -542,7 +553,8 @@ Action hold_step(State& s, uint32_t now_ms) {
     return Action::redraw;
 }
 uint32_t hold_due(const State& s) {
-    if (!s.hold || !s.hold_timed || (s.screen == Screen::changes ? !s.change_titles : !s.pack_ready))
+    if (!s.hold || !s.hold_timed ||
+        (s.screen == Screen::changes ? !s.change_titles : s.screen != Screen::uninstall && !s.pack_ready))
         return 0; // (a rescan: the list's read is the next event)
     return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
 }

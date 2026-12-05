@@ -11,6 +11,7 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
     if (length == 4 && pack_job_latest()) return pack_job_status(seq, want); // #290: a boot plan's pack step
 #endif
 #if defined(XYF_CONTENT_SWITCH)
+    if (length == 4 && uninstall_owned()) return uninstall_status(seq, want);
     if (length == 4 && job_kind == 2) return config_status(seq, want);
     if (length == 4 && job_kind == 3) return adopt_status(seq, want);
     if (length == 4 && job_kind) return content_status(seq, want);

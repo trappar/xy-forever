@@ -144,6 +144,28 @@ TEST_CASE("menu state machine") {
     turn(s, 1, 1);
     REQUIRE((s.settings_section == settings::section_about && menu::about_shown(s) &&
              press(s, menu::key_knob1 + 1) == Action::none && turn(s, 3, 1) == Action::none));
+    // #318: About's last row, uninstall: knob 2's push opens its page (not About's facts there); m1 back. Only m4 held
+    // to the band's end uninstalls: let go early, nothing; the other keys do nothing.
+    turn(s, 2, 9);
+    REQUIRE((menu::settings_row(s) == settings::row_uninstall && turn(s, 3, 1) == Action::none &&
+             press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::uninstall &&
+             !menu::about_shown(s)));
+    for (uint32_t k : {uint32_t(menu::key_play), uint32_t(menu::key_stop), uint32_t(menu::key_knob1)})
+        REQUIRE(press(s, k) == Action::none);
+    REQUIRE((turn(s, 1, 1) == Action::none && s.screen == Screen::uninstall));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
+    REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::uninstall));
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
+    menu::hold_step(s, 5000);
+    REQUIRE((menu::hold_step(s, 5000 + menu::hold_ms / 2) == Action::redraw && menu::hold_due(s)));
+    REQUIRE((menu::key(s, m4, false) == Action::redraw && !s.hold && s.screen == Screen::uninstall));
+    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
+    menu::hold_step(s, 7000);
+    REQUIRE(
+        (menu::hold_step(s, 7000 + menu::hold_ms) == Action::uninstall && !s.hold && s.screen == Screen::uninstall));
+    REQUIRE(menu::key(s, m4, false) == Action::none);
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
+    turn(s, 2, -9);
     // A section's page: knob 1 the setting, knob 2 its value; back to Settings.
     turn(s, 1, -3);
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::section &&

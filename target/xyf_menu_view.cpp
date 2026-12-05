@@ -170,6 +170,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
 // it: on its section, its row and its value. About's facts are read-only values.
 void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell sections[settings::sections], names[settings::saver_modes], values[settings::saver_modes]; // (the stack)
+    static_assert(settings::infos - settings::info_version <= settings::saver_modes, "About's rows fit names");
     const uint32_t section = s.settings_section, row = settings_row(s);
     const bool memory_dot = s.memory_pending;
     char firmware[64];
@@ -338,6 +339,26 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::draw_frame(fb, f);
     if (s.hold && undo) band(fb, s, "UNDO ", s.change_titles[at], s.change_titles[at], s.change_keeps[at], 0, "undo");
 }
+// #318: the Uninstall page (About's last row): what it does, as facts; holding m4 the band, "UNINSTALL XY FOREVER?". The
+// line: why it did not start.
+void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
+    static const char* const facts[3][2] = {
+        {"restores", "os 1.2.1"}, {"removes", "xy forever"}, {"keeps", "projects, sound packs"}};
+    ui::Cell names[3], values[3];
+    for (uint32_t i = 0; i != 3; ++i) {
+        names[i].text = facts[i][0];
+        values[i].text = facts[i][1];
+        names[i].flags = values[i].flags = names[i].count = values[i].count = 0;
+    }
+    ui::Column columns[2];
+    ui::Frame f; // field by field: no memset in the cold build
+    page_of(f, columns, names, values, 3, 3, "uninstall", "", s, chrome); // (no row selected)
+    f.line = s.settings_note;
+    f.foot = "hold m4: the op-xy restarts into os 1.2.1.";
+    f.labels[3] = "uninstall";
+    ui::draw_frame(fb, f);
+    if (s.hold) band(fb, s, "UNINSTALL ", "xy forever", "restores os 1.2.1 and restarts.", 0, 0, "uninstall");
+}
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     static const char* const facts[base_facts] = {"boots next", "version", "status"};
     ui::Cell names[max_bases], values[max_bases];
@@ -407,6 +428,7 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     case Screen::settings:
     case Screen::section:
     case Screen::setting: draw_settings(fb, s, chrome); return;
+    case Screen::uninstall: draw_uninstall(fb, s, chrome); return;
 #else
     case Screen::settings: {                             // the compact title bar
         static ui::ListRow rows[settings::rows] XYF_DATA = {       // xyf_settings.hpp Row, labels
@@ -420,7 +442,8 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
         return;
     }
     case Screen::section:
-    case Screen::setting: return; // never opened here
+    case Screen::setting:
+    case Screen::uninstall: return; // never opened here
 #endif
     case Screen::pack:
     case Screen::content:
