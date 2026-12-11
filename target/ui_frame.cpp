@@ -334,6 +334,20 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
     }
 }
 
+void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* name, const char* at,
+                const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome) {
+    const char* const none[1] = {0};
+    draw_lines(fb, title, none, 0, 0, chrome);
+    const int big = 4; // the 5x7 font at 4: 24 px a character, 28 px tall; "At 0x8ab03d14" is 13 characters, 312 px
+    gfx::text(fb, 8, 30, cause, tone::fg, big);
+    const font::Face face = font::width(name, font::body) > x1 - 12 ? font::small : font::body;
+    font::draw(fb, 8, 76, name, face, tone::fg, black, x1 - 12);
+    gfx::text(fb, 8, 82, at, tone::fg, big);
+    for (uint32_t i = 0; i != count; ++i)
+        font::draw(fb, 8, 126 + int(i) * 18, lines[i], font::body, tone::fg, black, x1 - 12);
+    if (foot && *foot) font::draw(fb, 8, 206, foot, font::small, tone::dim, black, x1 - 12);
+}
+
 void draw_starting(uint16_t* fb, const char* what, const char* why) {
     clear(fb, black);
     logo(fb, (frame_w - 220) >> 1, 70, accent, white); // gfx::logo is 220 px wide

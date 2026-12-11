@@ -93,11 +93,10 @@ void draw_screen(uint16_t* fb) {
 #endif
     if (crash_shown) {                               // key_ui_crash.ipp: the marks off (USB no longer answers)
         const Chrome still = {chrome.version, false, 0, false, chrome.image};
-        const Message m = xyf::crash::message(crash_text, &still);
 #if defined(XYF_SETTING_OPTIONS)
-        draw_lines(fb, m.heading, m.lines, m.count, m.hint, &still); // #187: in the frame
+        xyf::crash::draw(fb, crash_text, &still);        // #187: in the frame; #387: the cause and address big
 #else
-        draw_message(fb, m);
+        draw_message(fb, xyf::crash::message(crash_text, &still));
 #endif
         return;
     }

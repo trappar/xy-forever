@@ -28,24 +28,27 @@ class CrashScreenTest(unittest.TestCase):
     def test_lines_name_the_cause_and_the_addresses(self):
         miss, undefined, software, unknown = self.screens
         self.assertEqual(
-            miss[1:6],
+            miss[:8],
             [
-                'Cause 0x26: data access to unmapped memory',
-                'At 0x8ab03d14, called from 0x8ab05a20',
+                'Cause 0x26',  # #387: these two are the screen's big lines
+                'data access to unmapped memory',
+                'At 0x8ab03d14',
+                'Called from 0x8ab05a20',
                 'SEQSTAT 0x00000026',
                 'Waiting in W1',
                 'image f458e3cc',
+                'Turn the OP-XY off and on again.',
             ],
         )
-        self.assertEqual(undefined[1], 'Cause 0x21: undefined instruction')  # EXCAUSE is bits 0-5 only
-        self.assertEqual(undefined[3], 'SEQSTAT 0x00002021')
-        self.assertEqual(software[1], 'Cause 0x03: software exception (EXCPT)')
-        self.assertEqual(unknown[1:3], ['Cause 0x3f: unknown exception', 'At 0xffffffff, called from 0xffffffff'])
+        self.assertEqual(undefined[:2], ['Cause 0x21', 'undefined instruction'])  # EXCAUSE is bits 0-5 only
+        self.assertEqual(undefined[4], 'SEQSTAT 0x00002021')
+        self.assertEqual(software[:2], ['Cause 0x03', 'software exception (EXCPT)'])
+        self.assertEqual(unknown[:4], ['Cause 0x3f', 'unknown exception', 'At 0xffffffff', 'Called from 0xffffffff'])
 
     def test_where_line_names_the_wait(self):
         # #114: the wait B was in at the fault, else the last one it left, else none.
         self.assertEqual(
-            [s[4] for s in self.screens],
+            [s[5] for s in self.screens],
             ['Waiting in W1', 'Not waiting; last wait W12', 'No wait yet', 'Waiting in W3'],
         )
 
@@ -69,6 +72,21 @@ class CrashScreenTest(unittest.TestCase):
                             hidden += 1
             self.assertGreater(lit, 1000, old)
             self.assertEqual(hidden, 0, old)
+
+    def test_cause_and_fault_address_are_in_the_largest_type(self):
+        # #387: "Cause 0xNN" and "At 0x........" are the 5x7 font at 4 (28 px tall, 24 px a character); the rest is in
+        # the 18 px face. Each fits across the screen, the widest address included.
+        white = P.rgb888(0xF79E)
+        for args in ((0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003), (0x2B, 0xFFFFFFFF, 0xFFFFFFFF, 0x000C0003)):
+            self.lib.ui_render_crash(self.fb, *args, 0)
+            rows = P.pixels(self.fb)
+            for name, top, characters in (('cause', 30, 10), ('at', 82, 13)):
+                lit = [
+                    (x, y) for y in range(top, top + 28) for x in range(P.WIDTH) if rows[y][3 * x : 3 * x + 3] == white
+                ]
+                self.assertTrue(lit, name)
+                self.assertGreaterEqual(max(y for _, y in lit) - min(y for _, y in lit), 20, name)  # tall glyphs
+                self.assertLessEqual(max(x for x, _ in lit), 8 + characters * 24, name)
 
     def test_where_corner_is_small_and_top_right(self):
         # #114: the code a wait past 500 ms paints over the menu: accent pixels only in the top-right corner box.
