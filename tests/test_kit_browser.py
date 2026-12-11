@@ -92,7 +92,11 @@ def refusals():
     kit['extensions'][-1]['settings']['release_floor']['value'] = -67
     out.append(('floor', kit, 'invalid extension release floor'))
     kit = capability_kit()
-    out.append(('limit', with_profile(kit, lambda p: p['patches'][-1].update(length=4)), 'unsupported limit length'))
+    out.append(('limit', with_profile(kit, lambda p: p['patches'][-1].update(length=4)), 'invalid limit before'))
+    kit = capability_kit()
+    out.append(
+        ('service', with_profile(kit, lambda p: p['patches'][-1].update(service='nowhere')), 'undeclared limit service')
+    )
     return out
 
 

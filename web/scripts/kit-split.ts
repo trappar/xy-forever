@@ -5,10 +5,13 @@
 // refused. With the Nth --assets JSON file ({machine id: {path: base64}}) a stand-in builder takes the kit as it is
 // (its objects read by readObject) and finishes each machine with those files: the synthetic kits of the host tests.
 // With --profile and --catalog, every kit is the stripped pinned one, refilled with them first (src/kit/pinned.ts).
+// With --core, Open-XY's builder of another release (its builder/core.mjs in a checkout of that release) splits the
+// kits instead of the vendored one, as the app loads the kit's own release.
 //   node web/scripts/kit-split.ts --kit KIT.json[.gz] ... --out OUT [--sdk-source URL@COMMIT] [--assets A.json ...]
-//     [--profile PROFILE.json --catalog op1_factory.json]
+//     [--profile PROFILE.json --catalog op1_factory.json] [--core SDK/builder/core.mjs]
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import * as vendored from '../src/vendor/open-xy/builder/core.mjs';
@@ -26,8 +29,12 @@ const { values } = parseArgs({
     assets: { type: 'string', multiple: true, default: [] },
     profile: { type: 'string' },
     catalog: { type: 'string' },
+    core: { type: 'string' },
   },
 });
+const builder: Core = values.core
+  ? ((await import(pathToFileURL(resolve(values.core)).href)) as Core)
+  : (vendored as unknown as Core);
 const out = values.out;
 if (!values.kit.length || !out) throw new Error('usage: kit-split.ts --kit KIT ... --out OUT [--sdk-source S]');
 
@@ -57,7 +64,7 @@ for (const [n, path] of values.kit.entries()) {
     let kit = JSON.parse(raw.toString('utf8')) as Kit;
     if (values.profile && values.catalog)
       kit = refill(kit, await readFile(values.profile), await readFile(values.catalog));
-    const set = await splitKit(kit, assets ? await standIn(assets) : vendored, values['sdk-source'] ?? null);
+    const set = await splitKit(kit, assets ? await standIn(assets) : builder, values['sdk-source'] ?? null);
     const root = join(out, String(n), 'mods', set.profile, set.generation);
     for (const [name, data] of set.files) {
       await mkdir(dirname(join(root, name)), { recursive: true });
