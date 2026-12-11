@@ -90,7 +90,7 @@ void applied_pump() {
         if (!(v.state == 1 && v.id == ap.job)) ap.write = 0;
         return;
     }
-    if (ap.write != 1 || sv.stage != sv_idle || pick.stage || pick.flipped || usb_service::page_busy() ||
+    if (ap.write != 1 || sv.stage != sv_idle || pick.stage || pick.flipped || usb_service::page_claim() ||
         usb_service::page_serving() != s_ok)
         return;
     if (usb_service::applied_store(applied_text, ap.bytes) != s_ok) return;

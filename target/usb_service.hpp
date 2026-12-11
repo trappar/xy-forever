@@ -298,7 +298,8 @@ const char* image_label();
 // s_not_found). mods_start's build is resumable (usb_service_mods_apply.ipp). page_serving: is A XY Forever's file
 // engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the page's reads. page_busy:
 // a job owns the slot (mods.apply or a content switch) or its write window is closing: the page
-// sends no storage request then (no request; A's handles are gone after the window).
+// sends no storage request then (no request; A's handles are gone after the window). It only asks (#379: the menu
+// polls it every frame); page_claim asks as work about to use storage does, and first stops the idle blob collector.
 static const uint32_t mods_ids_taken = 5;
 struct JobView {
     uint32_t state, id, phase, done, total, error, status, debris, commit;
@@ -311,12 +312,13 @@ bool plan_running();
 uint32_t page_serving();
 volatile uint32_t& page_mount();
 bool page_busy();
+bool page_claim();
 // One turn of scratch for the Mods metadata reader, after page_busy() clears.
 void* mods_metadata_work();
 static const uint32_t mods_metadata_bytes = 0x10000u;
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
 // window: this line instead of the action (null: none runs; injected keys see it too).
-inline const char* menu_busy() { return page_busy() ? "Busy: a build or content change is running." : nullptr; }
+inline const char* menu_busy() { return page_claim() ? "Busy: a build or content change is running." : nullptr; }
 #endif
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
 // b: the content switch (xyf_content_job.hpp), a job of B's menu loop. content_line: the menu's status line

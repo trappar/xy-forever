@@ -56,7 +56,7 @@ struct Io {
     uint32_t candidate_count, candidate_at, package_at;
     uint32_t drawn, longest, dirty;               // drawn: units() of the last redraw
     uint32_t job_units; // the job's start
-    uint32_t waiting;                             // the reading waits for another job (page_busy)
+    uint32_t waiting;                             // the reading waits for another job (page_claim)
     uint32_t newer, broken;                       // any unreadable native metadata while opening the list
     uint32_t development;                         // #204: development sets skipped (xyf dev's own)
     fc::NameScan metadata_scan;
@@ -317,7 +317,7 @@ uint32_t pump(bool shown) {
     // entry, or its record says it is running), whatever opened the menu; the menu stays. Else the start's own checks
     // (#178, #334, #289: no record and no default, the content cleanup, the base's content set) without applying
     // settings or booting. The menu log says which.
-    if (!sv.looked && sv.stage == sv_idle && !reading() && xyf_boot::catalog() && !usb_service::page_busy() &&
+    if (!sv.looked && sv.stage == sv_idle && !reading() && xyf_boot::catalog() && !usb_service::page_claim() &&
         usb_service::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
         sv.looked = 1;
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -348,7 +348,7 @@ uint32_t pump(bool shown) {
     // The saved configuration, once the menu runs and again after a failed sequence.
     uint32_t bytes = 0;
     if ((rec.state == xg::unread || pick.stage == 2) && sv.stage == sv_idle && !reading() &&
-        !usb_service::page_busy() && usb_service::page_serving() == s_ok) {
+        !usb_service::page_claim() && usb_service::page_serving() == s_ok) {
         const uint32_t code = read_record(false, bytes);
         if (code != s_ok && code != xyf::usbp::s_busy) {
             rec.state = xg::failed;
@@ -358,7 +358,7 @@ uint32_t pump(bool shown) {
         if (code == s_ok) applied_read(bytes); // #293: once per boot
     }
     if (ap.state == ap_unread && (rec.state == xg::present || rec.state == xg::none) && sv.stage == sv_idle &&
-        !reading() && !usb_service::page_busy() && usb_service::page_serving() == s_ok) {
+        !reading() && !usb_service::page_claim() && usb_service::page_serving() == s_ok) {
         uint32_t bytes = 0; // #293: the applied record's read was busy: the record (its view) and it again
         if (read_record(false, bytes) == s_ok) applied_read(bytes);
     }
@@ -368,7 +368,7 @@ uint32_t pump(bool shown) {
     // While another job owns the slot or its window closes, the reading sends nothing (a request
     // then met a stale folder handle or waited out A's bound). A's handles end with that window: the folder
     // is forgotten, not closed, and the reading starts again from the top once the job is over.
-    const bool busy = reading() && usb_service::page_busy();
+    const bool busy = reading() && usb_service::page_claim();
     if (busy) {
         io.folder = io.metadata_scan.folder = 0;
         restart_config_lookup();
@@ -687,7 +687,7 @@ bool setup_question() {
 }
 
 uint32_t converge_request(uint32_t mode, const char* id) {
-    if (sv.stage != sv_idle || usb_service::page_busy()) return xyf::usbp::s_busy;
+    if (sv.stage != sv_idle || usb_service::page_claim()) return xyf::usbp::s_busy;
     if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
     if (mode == 1) {
         converge_begin(why_apply);
@@ -728,7 +728,7 @@ uint32_t pack_save(uint32_t what, const char* name) {
     pack_key(key, base);
     uint32_t had = 0;
     if (!xg::value(pack_view, text_length(pack_view), key, had)) { // this base's first save: its enabled packs stay on
-        if (usb_service::page_busy()) return xyf::usbp::s_busy;
+        if (usb_service::page_claim()) return xyf::usbp::s_busy;
         const uint32_t code = usb_service::pack_scan(pk_actual);
         if (code) return code;
         for (uint32_t k = 0; k != pk_actual.count; ++k)

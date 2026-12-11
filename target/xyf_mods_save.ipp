@@ -371,7 +371,7 @@ uint32_t check() {
 // record is written then, as is a pack change not written yet.
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
-    if (usb_service::page_busy()) return moved(false);
+    if (usb_service::page_claim()) return moved(false);
     // #293 (B7): refused before any step: the saved mods cannot be built (their list read first), or the packs to
     // unpack do not fit (the Content page's figure, once it knows the sizes). Nothing has started: the menu says why.
     // A resumed plan (#291) is not refused: its partial import already holds some of the space it needs.
@@ -445,7 +445,7 @@ uint32_t pack_scan_step() {
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim, #281)
-        if (pk_plan.count && usb_service::page_busy()) return moved(false);
+        if (pk_plan.count && usb_service::page_claim()) return moved(false);
         if (pk_plan.count && usb_service::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
         uint32_t marks = 0;
         pack_value("deleted", marks);
@@ -554,7 +554,7 @@ uint32_t adopting() {
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) { // the catalog fetched again: the light check
-        if (usb_service::page_busy() || !xyf_boot::catalog()) return moved(false);
+        if (usb_service::page_claim() || !xyf_boot::catalog()) return moved(false);
         return tidy();
     }
     if (v.error == 4) return fail("No official OS 1.2.1 found.", reinstall);
@@ -589,7 +589,7 @@ uint32_t tidying() {
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
-        if (usb_service::page_busy()) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         usb_service::adopt_tidied(sv.tidied, sv.restored);
         sv.checked = 1;
         sv.stage = sv_check;
@@ -640,7 +640,7 @@ uint32_t content_setting() {
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) { // the window closed: the build (a boot once: the switch)
-        if (usb_service::page_busy()) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         reading_screen(false);
         if (sv.cset == 1) { // #289: check()'s: back to the check
             sv.cset = 2;
@@ -765,7 +765,7 @@ uint32_t pick_step(bool now) {
     if (!pick.flipped) return 0;
     if (!now && (pick.flipped == 2 || units() - pick.since < quiet_units)) return 1;
     const m::Page& p = the_page;
-    if (io.step != s_done || usb_service::page_busy() || usb_service::page_serving() != s_ok) return 1; // the toggles
+    if (io.step != s_done || usb_service::page_claim() || usb_service::page_serving() != s_ok) return 1; // the toggles
     if (io.incomplete || io.config_error || (!p.limit && m::chosen(p, false) + m::chosen(p, true))) {
         pick.flipped = 2;
         return 2;
@@ -828,7 +828,7 @@ uint32_t packs_pick(bool now) {
     }
     if (ppick.written == ppick.flips) return 0;
     if (!now && units() - ppick.since < quiet_units) return 1;
-    if (reading() || usb_service::page_busy() || usb_service::page_serving() != s_ok) return 1;
+    if (reading() || usb_service::page_claim() || usb_service::page_serving() != s_ok) return 1;
     uint32_t bytes = 0, n = 0;
     const uint32_t code = read_record(false, bytes);
     if (code == xyf::usbp::s_busy) return 1;
@@ -913,7 +913,7 @@ uint32_t converge_follow() {
             sv.stage = sv_reading;
             return 1;
         }
-        if (reading() || usb_service::page_busy()) return moved(false);
+        if (reading() || usb_service::page_claim()) return moved(false);
         if (usb_service::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
         const uint32_t write = pick_step(true); // the page's flip written first: the plan is of what is saved
         if (write == 2) return fail(io.config_error ? io.config_error : "Failed: the mods could not be saved.");
@@ -947,7 +947,7 @@ uint32_t converge_follow() {
     case sv_pack_scan: return pack_scan_step();
     case sv_plan_mark: // #291: the plan unfinished from here (a resumed one says so already)
     case sv_unmark: { // #291: a failed plan ended (then sv_failed)
-        if (usb_service::page_busy()) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         const bool mark = sv.stage == sv_plan_mark;
         if (mark && usb_service::plan_running()) {
             sv.marked = 1;
@@ -987,7 +987,7 @@ uint32_t converge_follow() {
     case sv_pack_step: return pack_step();
     case sv_pack_running: return pack_running();
     case sv_stamp:
-        if (usb_service::page_busy()) return moved(false); // the commit's window closes
+        if (usb_service::page_claim()) return moved(false); // the commit's window closes
         usb_service::save_log_lap(xyf::save_log::p_stamp);
         entry_stamp(sv.slot, sv.stamp);
         if (io.why == xyf::usbp::s_busy) return moved(false);
@@ -1001,7 +1001,7 @@ uint32_t converge_follow() {
         return 1;
     case sv_switch: { // the record made first: the switch's write window serves no reads
         // (a boot once starts here: a reading of the package list, as check() waits for it, ends first)
-        if (usb_service::page_busy() || (sv.why == why_once && reading())) return moved(false);
+        if (usb_service::page_claim() || (sv.why == why_once && reading())) return moved(false);
         if (!sv.length && (sv.ops & xc::op_record)) {
             const uint32_t draw = compose();
             if (!sv.length) return draw;
@@ -1045,7 +1045,7 @@ uint32_t converge_follow() {
         return fail("Installing content failed: ", again(), " again repairs it.");
     }
     case sv_record: // the record, then the default (the config job)
-        if (usb_service::page_busy()) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         if (!(sv.ops & xc::op_record)) { // #204: no record: a boot once boots (no fingerprint), else the fingerprint
             sv.stage = sv.why == why_once ? sv_boot : sv_mark;
             return 1;
@@ -1075,7 +1075,7 @@ uint32_t converge_follow() {
         return fail("Saving the settings failed: the previous setup is kept.");
     }
     case sv_mark: // the record's window closed first
-        if (usb_service::page_busy()) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         if (run.cancel) sv.stay = 1; // #291: STOP in a step that went on: the menu, no boot
         if (!sv.noted) { // #293: the applied record first: a cut between leaves the fingerprint old (it converges again)
             const uint32_t noted = applied_note();
