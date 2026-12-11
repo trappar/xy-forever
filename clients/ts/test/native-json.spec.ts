@@ -95,14 +95,10 @@ test('saved config uses the first literal record name and reports errors on that
   expect(await readModsConfig(client)).toContain('safe=1\nmods=alpha,missing\n');
   records = { 'config.json.part': bad, 'config.json.old': native, 'config.txt': legacy };
   expect(await readModsConfig(client)).toContain('safe=1\nmods=alpha,missing\n');
-  records = { 'config.json.part': bad, 'config.old': legacy };
-  expect(await readModsConfig(client)).toContain('mods=beta');
-  records = { 'config.json.part': bad };
+  records = { 'config.json.part': bad, 'config.txt': legacy, 'config.old': legacy }; // the old names: not read
   expect(await readModsConfig(client)).toBeNull();
-  records = { 'config.json': bad, 'config.txt': legacy };
+  records = { 'config.json': bad };
   await expect(readModsConfig(client)).rejects.toThrow('config.json:');
-  records = { 'config.json.old': null, 'config.txt': legacy };
+  records = { 'config.json.old': null };
   await expect(readModsConfig(client)).rejects.toThrow('config.json.old: entry unreadable');
-  records = { 'config.txt': new TextEncoder().encode('format=2\n'), 'config.old': legacy };
-  await expect(readModsConfig(client)).rejects.toThrow('config.txt: unsupported legacy configuration format');
 });

@@ -1,5 +1,5 @@
 // Strict package admission, matching xyf_entry/xyf_manifest. Boot reads remain lenient.
-import { LEGACY_MANIFEST, packageText } from './package-records.ts';
+import { packageText } from './package-records.ts';
 const decoder = new TextDecoder('ascii');
 const keys = [
   'type',
@@ -58,7 +58,7 @@ const fail = (why: string): never => {
   throw new Error(`package manifest: ${why}`);
 };
 
-export function parseManifest(data: Uint8Array, name = LEGACY_MANIFEST): Record<string, string> {
+export function parseManifest(data: Uint8Array, name?: string): Record<string, string> {
   data = packageText(data, name);
   if (!data.length || data.length > 4096 || data.at(-1) !== 10) fail('empty, oversized or cut text');
   const fields: Record<string, string> = {},

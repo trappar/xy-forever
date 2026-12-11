@@ -37,12 +37,10 @@ enum Step : uint32_t {
     s_store,
     s_base_list,
     s_base_native,
-    s_base_info,
     s_services,
     s_packages,
     s_package_list,
     s_package_native,
-    s_package_info,
     s_saved,
     s_done
 };

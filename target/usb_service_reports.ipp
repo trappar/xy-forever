@@ -5,7 +5,7 @@ struct PackageReport {
     xyf::manifest::Manifest manifest;
     xyf::package_record::Workspace record;
     xyf_core::hash::Sha256 sha;
-    U32 seq, area, outer, inner, stage, folder, valid, n, bytes, prefix_n, text_n, have_identity, single, legacy;
+    U32 seq, area, outer, inner, stage, folder, valid, n, bytes, prefix_n, text_n, have_identity, single;
     int fd;
     char path[240], parent[240], id[256], name[256], text[980];
     uint8_t buffer[xyf_core::json::document_bytes], prefix[268], identity[32];
@@ -42,7 +42,7 @@ void report_finish_item() {
     PackageReport& r = report_slot();
     char h[65];
     const char* type = "unknown";
-    if (r.folder && (r.valid || r.legacy || r.manifest.type == xyf::manifest::type_companion)) {
+    if (r.folder && (r.valid || r.manifest.type == xyf::manifest::type_companion)) {
         type = r.manifest.type == xyf::manifest::type_mod_base  ? "mod-base" :
                r.manifest.type == xyf::manifest::type_mod       ? "mod" :
                r.manifest.type == xyf::manifest::type_companion ? "companion" :
@@ -168,16 +168,12 @@ void report_step() {
         return;
     }
     if (r.stage == 2) {
-        if (!join(r.path, r.parent, r.legacy ? "/info.txt" : "/manifest.json")) {
+        if (!join(r.path, r.parent, "/manifest.json")) {
             report_end(P::s_too_large);
             return;
         }
         r.fd = r.io.open(r.path, false);
         if (r.fd == -2) {
-            if (!r.legacy) {
-                r.legacy = 1;
-                return;
-            }
             r.stage = 3;
             return;
         }
@@ -190,7 +186,7 @@ void report_step() {
         return;
     }
     if (r.stage == 6) {
-        const U32 cap = r.legacy ? xyf::store::max_text : xyf_core::json::document_bytes;
+        const U32 cap = xyf_core::json::document_bytes;
         uint8_t extra;
         const U32 want = cap - r.n < 1024 ? cap - r.n : 1024;
         const int n = r.io.read(r.fd, want ? r.buffer + r.n : &extra, want ? want : 1);
@@ -212,21 +208,11 @@ void report_step() {
             return;
         }
         r.fd = -1;
-        if (r.legacy) {
-            r.valid =
-                xyf::manifest::parse(reinterpret_cast<const char*>(r.buffer), r.n, r.manifest) == xyf::manifest::ok;
-            if (!r.valid) {
-                xyf::store::Info info = {};
-                xyf::store::parse_info(reinterpret_cast<const char*>(r.buffer), r.n, info);
-                xj::copy(r.manifest.version, info.version);
-            }
-        } else {
-            r.valid = xyf::package_record::parse(reinterpret_cast<const char*>(r.buffer), r.n, r.record) ==
-                          xyf_core::json::ok &&
-                      r.record.manifest.status == xyf::manifest::ok;
-            const uint8_t* from = reinterpret_cast<const uint8_t*>(&r.record.manifest);
-            for (U32 i = 0; i != sizeof(r.manifest); ++i) reinterpret_cast<uint8_t*>(&r.manifest)[i] = from[i];
-        }
+        r.valid =
+            xyf::package_record::parse(reinterpret_cast<const char*>(r.buffer), r.n, r.record) == xyf_core::json::ok &&
+            r.record.manifest.status == xyf::manifest::ok;
+        const uint8_t* from = reinterpret_cast<const uint8_t*>(&r.record.manifest);
+        for (U32 i = 0; i != sizeof(r.manifest); ++i) reinterpret_cast<uint8_t*>(&r.manifest)[i] = from[i];
         r.stage = 3;
         return;
     }
@@ -322,9 +308,11 @@ void state_get(uint8_t seq, const uint8_t* payload, U32 length) {
     }
     const U32 which = P::get32(payload + 4), offset = P::get32(payload + 8);
     uint32_t bytes = 0;
-    static const char* const paths[5] = {"/yaffs2/xy-forever/state-a.txt", "/yaffs2/xy-forever/state-b.txt",
-                                         "/yaffs2/xy-forever/state.txt", xc::record_path, xj::path};
-    code = file_client::read_file(paths[which], offset, true, files + 20, 1004, bytes, mounted);
+    // part 2 (the single legacy state file) is retired: not_found
+    static const char* const paths[5] = {xyf::state_write::slot_a_path, xyf::state_write::slot_b_path, 0,
+                                         xc::record_path, xj::path};
+    code = paths[which] ? file_client::read_file(paths[which], offset, true, files + 20, 1004, bytes, mounted) :
+                          U32(P::s_not_found);
     if (code == P::s_not_found && which >= 3)
         code = file_client::read_file(which == 3 ? xc::record_old : xj::old, offset, true, files + 20, 1004, bytes,
                                       mounted);

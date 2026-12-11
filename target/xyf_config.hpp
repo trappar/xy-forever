@@ -6,7 +6,7 @@
 // the simulator; processor B's xyf_mods_io reads and applies it, usb_service's config job writes it).
 // Functions are static: an inline (weak) function is a register call on Blackfin (the builder's call audit).
 //
-// The legacy record and the in-memory view of the JSON record (key=value lines, LF):
+// The in-memory view of the JSON record (key=value lines, LF; json::config_text renders it):
 //   format=1
 //   base=<library entry id>           the stock firmware the mods are built on
 //   profile=<p> generation=<g>         the mod package set the selection is from (one line each)
@@ -21,18 +21,14 @@
 //                                      the rest is kept for "Restore Open-XY"; absent: 0, also with no slot. #293: it
 //                                      stays with every mod off (safe mode lasts until "Restore Open-XY")
 //   mods=<name>,<name>,...             the mods switched on: machine folders, then ext-<id>; empty: none (last)
-// Save replaces config.json with config.json.part and config.json.old. Legacy
-// config.txt and its rollback copy remain readable when both native names are absent.
+// Save replaces config.json with config.json.part and config.json.old.
 namespace xyf { namespace config {
 static const char path[] = "/yaffs2/xy-forever/config.json";
 static const char old_path[] = "/yaffs2/xy-forever/config.json.old";
 static const char part_path[] = "/yaffs2/xy-forever/config.json.part";
-static const char legacy_path[] = "/yaffs2/xy-forever/config.txt";
-static const char legacy_old_path[] = "/yaffs2/xy-forever/config.old";
-static const char* const names[] = {"config.json", "config.json.old", "config.txt", "config.old"};
-static const char* const paths[] = {path, old_path, legacy_path, legacy_old_path};
+static const char* const names[] = {"config.json", "config.json.old"};
+static const char* const paths[] = {path, old_path};
 static const uint32_t path_count = sizeof(names) / sizeof(names[0]), max_text = 2048;
-static inline bool native_record(uint32_t index) { return index < 2; }
 enum State : uint32_t { unread = 0, none = 1, present = 2, failed = 3 };
 struct Record {
     uint32_t state, count, unverified, expanded, safe;
@@ -67,17 +63,6 @@ static inline const char* value(const char* t, uint32_t length, const char* key,
     }
     n = 0;
     return 0;
-}
-static inline bool supported_format(const char* t, uint32_t length) {
-    for (uint32_t at = 0; at < length;) {
-        uint32_t n = 0;
-        const char* f = value(t + at, length - at, "format", n);
-        if (!f) break;
-        at = uint32_t(f - t) + n + 1;
-        if (n && f[n - 1] == '\r') --n;
-        if (n != 1 || f[0] != '1') return false;
-    }
-    return true;
 }
 static inline void field(const char* t, uint32_t length, const char* key, char* out, uint32_t capacity) {
     uint32_t n = 0, k = 0;
@@ -124,7 +109,7 @@ static inline bool listed(const char* t, uint32_t length, const char* prefix, co
     }
     return false;
 }
-// The stamp of a library entry: its info.txt sha256= (64 lowercase hex), or "" (out: 65 bytes).
+// The stamp of a library entry: its manifest.json sha256= (64 lowercase hex), or "" (out: 65 bytes).
 static inline void stamp_of(const char* t, uint32_t length, char* out) {
     uint32_t n = 0;
     const char* v = value(t, length, "sha256", n);

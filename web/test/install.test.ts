@@ -3,7 +3,7 @@
 // reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { RELEASE_FILTERS, STATUS, XyfError, connectWebSerial } from 'xy-forever-client';
+import { CLEANUP_SCHEMA, RELEASE_FILTERS, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import {
   HEADROOM,
@@ -232,7 +232,7 @@ describe('the Mac copy over WebUSB MTP', () => {
 
 /**
  * A fake XY Forever over Web Serial, as its setup leaves it: job.status (the adoption job: target/usb_service_adopt.ipp),
- * library entry opxy-121's info.txt, the default; while the job runs, file reads answer busy (the device's job_blocks).
+ * library entry opxy-121's manifest fields, the default; while the job runs, file reads answer busy (the device's job_blocks).
  */
 class FakeClient {
   job: {
@@ -245,11 +245,11 @@ class FakeClient {
     plan?: [number, number, string];
   } | null = null;
   info_txt: string | null = null;
-  /** Other library entries (id -> info.txt), as mods-a after a build. */
+  /** Other library entries (id -> manifest fields), as mods-a after a build. */
   others: Record<string, string> = {};
   defaultEntry: string | null = null;
-  /** xy-forever/cleanup.txt (#334), or null: none. */
-  cleanup: string | null = null;
+  /** xy-forever/cleanup.json (#334), or null: none. */
+  cleanup: Uint8Array | null = null;
   info = { image: 'abcd1234' };
   connected = true;
   log: string[] = [];
@@ -302,9 +302,11 @@ class FakeClient {
     this.busy();
     if (path !== CLEANUP_FILE || this.cleanup === null)
       throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
-    return new TextEncoder().encode(this.cleanup);
+    return this.cleanup;
   }
 }
+
+const cleanup = (files: number, catalog: boolean): Uint8Array => nativeRecord(CLEANUP_SCHEMA, { files, catalog });
 
 const INFO = `type=firmware\nname=OP-XY\nversion=1.2.1\nkind=official\nbytes=${STOCK_121.bytes}\ncrc32=${STOCK_121.crc32}\nsha256=${STOCK_121.sha256}\n`;
 
@@ -377,15 +379,15 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     const c = new FakeClient();
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
-    c.cleanup = 'files=82\ncatalog=1\n';
+    c.cleanup = cleanup(82, true);
     expect(await state(c)).toEqual({
       kind: 'installed',
       cleaned: "Removed 82 files from Open-XY, put back OS 1.2.1's op1_factory.json.",
     });
-    expect(cleanupWords('files=1\ncatalog=0\n')).toBe('Removed 1 file from Open-XY.');
-    expect(cleanupWords('files=0\ncatalog=1\n')).toBe("Put back OS 1.2.1's op1_factory.json.");
-    expect(cleanupWords('files=0\ncatalog=0\n')).toBeNull();
-    expect(cleanupWords('files=x\n')).toBeNull();
+    expect(cleanupWords(cleanup(1, false))).toBe('Removed 1 file from Open-XY.');
+    expect(cleanupWords(cleanup(0, true))).toBe("Put back OS 1.2.1's op1_factory.json.");
+    expect(cleanupWords(cleanup(0, false))).toBeNull();
+    expect(cleanupWords(new TextEncoder().encode('files=1\ncatalog=0\n'))).toBeNull(); // not a record
   });
   it("#334: checking while the light check runs; its refusal in the device's own words", async () => {
     const c = new FakeClient();

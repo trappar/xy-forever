@@ -23,7 +23,7 @@ Part of [XY Forever goals](../GOALS.md).
   link loss at their source. A boot that loads no image shows why and halts
   until a power cycle.
 - **Boot transfers carry no SHA-256**: size and CRC-32 from
-  `info.txt` identify the image.
+  `manifest.json` identify the image.
 - **MTP and file features:** allow anything recoverable without external
   hardware ([SAFETY.md](../SAFETY.md)).
 - **Companion chips are deferred** until everything else is stable (a planned feature).

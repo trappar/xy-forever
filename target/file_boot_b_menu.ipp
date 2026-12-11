@@ -65,7 +65,7 @@ const char* reason_text(U32 reason) {
            reason == reason_open           ? "file missing" :
            reason == reason_size           ? "too large" :
            reason == reason_read           ? "read error" :
-           reason == reason_mismatch       ? "size/CRC differ from info.txt" :
+           reason == reason_mismatch       ? "size/CRC differ from manifest.json" :
            reason == reason_policy         ? "image rejected" :
            reason == reason_unmount        ? "storage error" :
            reason == reason_storage        ? "storage error" :
@@ -270,7 +270,7 @@ bool role1_menu_boot(U32& bytes) {
         usb_service::progress("Checking the default firmware...", "");
 #endif
         const U32 reason = b_check(session, xyf_boot::item_check_default);
-        // #21: Menu at power-on (A read settings.txt with the check): always opens the menu; PLAY held (the
+        // #21: Menu at power-on (A read settings.json with the check): always opens the menu; PLAY held (the
         // default, and anything else) boots the checked default.
         // #197: A doubts the saved inputs are applied (a fingerprint not matching or missing, the journal, a switch
         // unfinished, no default): the menu converges on the progress screen first, then boots the default.

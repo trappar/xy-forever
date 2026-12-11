@@ -19,6 +19,7 @@ import zlib
 
 from xy_forever import bounds, device_lock, host_trust, transport
 from xy_forever import usb_proto as P
+from xy_forever.native_json import parse_state_slot
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
 
 # Test 034: the stock CDC receive ring holds 0x800 bytes and the device drains it
@@ -29,7 +30,7 @@ READ_RANGE = 1024  # device read_range_max (Test 038: 4 KiB replies hung B on th
 RESEND_S = 3.0  # Device.pipeline: the last request in flight is sent once more when its reply has not come in this
 INSTALL_TIMEOUT = 900.0  # host bound for one INSTALL (v3 link sessions have no device cap)
 COPY_RATE = 10000.0  # file.copy: the host waits its timeout plus 1 s per this many bytes
-SLOTS = ('/yaffs2/xy-forever/state-a.txt', '/yaffs2/xy-forever/state-b.txt')
+SLOTS = ('/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json')
 
 
 SIM = os.environ.get('XYF_SIM') or None  # HOST:PORT,CONTROL of the device simulator (--sim)
@@ -381,30 +382,15 @@ def parse_entries(data):
 
 
 def parse_slot(data):
-    """Host copy of xyf::state::parse_slot: (seq, fields) or None."""
-    if len(data) < 16 or len(data) > 4096 or not data.endswith(b'\n'):
+    """Host copy of xyf::state::parse_slot: (seq, fields) or None; fields are the slot's text values and seq as
+    text (native_json.parse_state_slot)."""
+    if len(data) > 4096:
         return None
-    line = len(data) - 15
-    if data[line : line + 6] != b'crc32=' or (line and data[line - 1 : line] != b'\n'):
+    root = parse_state_slot(bytes(data))
+    if root is None:
         return None
-    try:
-        expected = int(data[line + 6 : line + 14].decode('ascii'), 16)
-    except ValueError:
-        return None
-    if (
-        data[line + 6 : line + 14] != data[line + 6 : line + 14].lower()
-        or zlib.crc32(data[:line]) & 0xFFFFFFFF != expected
-    ):
-        return None
-    fields = {}
-    for raw in data[:line].decode('utf-8', 'replace').splitlines():
-        raw = raw.strip()
-        if raw and not raw.startswith('#') and '=' in raw:
-            k, v = raw.split('=', 1)
-            fields[k.strip()] = v.strip()
-    if not fields.get('seq', '').isdigit():
-        return None
-    return int(fields['seq']), fields
+    fields = {k: str(v) for k, v in root.items() if k not in ('schema', 'schema_version', 'crc32')}
+    return root['seq'], fields
 
 
 def current_state(slot_bytes):

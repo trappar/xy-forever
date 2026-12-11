@@ -12,7 +12,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from xy_forever import paths, sim
+from xy_forever import paths
 from xy_forever import xyf_entry as E
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -143,9 +143,8 @@ class ManifestTest(unittest.TestCase):
         return got
 
     def legacy_same(self, text):
-        status, strict, legacy, fields = self.lib.legacy(text)
+        status, fields = self.lib.legacy(text)
         self.assertEqual(STATUS[status], 'ok', text)
-        self.assertEqual(strict, legacy, text)
         return types.SimpleNamespace(**fields)  # xyf_store::Info's fields
 
     # -- info.txt ------------------------------------------------------------------------------
@@ -195,11 +194,9 @@ class ManifestTest(unittest.TestCase):
         texts.append(E.info_text('OP-XY 1.2.5', '1.2.5+0', 'open-xy', image).encode())
         texts.append(E.info_text(entry_name('1.2.5+0'), '1.2.5+0', 'official', image).encode())
         texts.append(E.info_text('Custom', '', 'custom', image).encode())  # no version line
-        texts.append(sim.info_text(image, 'OP-XY 1.2.1', '1.2.1'))
+        texts.append(E.info_text('OP-XY 1.2.1', '1.2.1', 'official', image).encode())
         texts.append(b'name=OP-XY 1.2.1\nbytes=%d\ncrc32=%08x\n' % (len(image), zlib.crc32(image)))  # device_pass
         texts.append(b'name=Test image\nversion=9.9.9+0\nkind=official\nbytes=3\ncrc32=%08x\n' % zlib.crc32(b'abc'))
-        for path in (paths.SESSIONS / 'simulator/yaffs2/xy-forever/firmware').glob('*/info.txt'):
-            texts.append(path.read_bytes())  # private, when present
         for text in texts:
             with self.subTest(text=text):
                 self.assertEqual(self.outcome(text)[0], 'ok')
@@ -599,41 +596,45 @@ class ManifestTest(unittest.TestCase):
         info = lambda name: (DATA / name).read_bytes()
         legacy = info('legacy-xyf-entry.txt')
         cases = [
-            (['info.txt', 'os.ldr'], legacy, ('firmware_entry', 'ok', True, False)),
+            (['manifest.json', 'os.ldr'], legacy, ('firmware_entry', 'ok', True, False)),
             (
-                ['os.ldr', 'info.txt', 'layout.json'],
+                ['os.ldr', 'manifest.json', 'layout.json'],
                 info('firmware-official.txt'),
                 ('firmware_entry', 'ok', True, False),
             ),
-            (['os.ldr'], None, ('firmware_entry', 'ok', True, False)),  # copied in with no info.txt
+            (['os.ldr'], None, ('firmware_entry', 'ok', True, False)),  # copied in with no manifest.json
             (
-                ['os.ldr', 'info.txt', 'content.sha256', 'firmware.version', 'content'],
+                ['os.ldr', 'manifest.json', 'content.sha256', 'firmware.version', 'content'],
                 info('firmware-official.txt'),
                 ('firmware_entry', 'ok', True, True),
             ),
-            (['os.ldr', 'info.txt', 'content.sha256'], legacy, ('firmware_entry', 'content_set', False, False)),
+            (['os.ldr', 'manifest.json', 'content.sha256'], legacy, ('firmware_entry', 'content_set', False, False)),
             (['os.ldr', 'firmware.version'], None, ('firmware_entry', 'content_set', False, False)),
-            (['info.txt'], legacy, ('firmware_entry', 'missing_image', False, False)),
-            (['info.txt', 'OS.LDR'], legacy, ('firmware_entry', 'missing_image', False, False)),
-            (['info.txt', 'os.ldr', 'layout.json'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
-            (['info.txt', 'os.ldr'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
-            (['info.txt', 'files.sha256', 'objects'], info('mod-base.txt'), ('mod_base', 'ok', True, False)),
+            (['manifest.json'], legacy, ('firmware_entry', 'missing_image', False, False)),
+            (['manifest.json', 'OS.LDR'], legacy, ('firmware_entry', 'missing_image', False, False)),
+            (['manifest.json', 'os.ldr', 'layout.json'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
+            (['manifest.json', 'os.ldr'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
+            (['manifest.json', 'files.sha256', 'objects'], info('mod-base.txt'), ('mod_base', 'ok', True, False)),
             (
-                ['info.txt', 'files.sha256', 'objects', 'svg', 'presets'],
+                ['manifest.json', 'files.sha256', 'objects', 'svg', 'presets'],
                 info('mod-fm2op.txt'),
                 ('mod', 'ok', True, False),
             ),
             (['manifest.json', 'presets', 'projects'], None, ('unknown', 'need_manifest', False, False)),
             (['manifest.json', 'os.ldr'], None, ('unknown', 'need_manifest', False, False)),
             (['manifest.json', 'os.ldr'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
-            (['info.txt', 'manifest.json'], info('mod-fm2op.txt'), ('mod', 'ok', True, False)),
-            (['info.txt', 'manifest.json'], b'type=bad\n', ('unknown', 'manifest', False, False)),
-            (['info.txt', 'backplane.bin'], info('companion.txt'), ('companion', 'refused', False, False)),
-            (['info.txt', 'os.ldr'], b'name=x\nname=y\n', ('unknown', 'manifest', False, False)),
-            (['info.txt', 'os.ldr'], b'type=xyf-stage2\n', ('unknown', 'manifest', False, False)),
-            (['info.txt', 'os.ldr'], None, ('unknown', 'need_manifest', False, False)),
+            (['manifest.json'], info('mod-fm2op.txt'), ('mod', 'ok', True, False)),
+            (['manifest.json'], b'type=bad\n', ('unknown', 'manifest', False, False)),
+            (['manifest.json', 'backplane.bin'], info('companion.txt'), ('companion', 'refused', False, False)),
+            (['manifest.json', 'os.ldr'], b'name=x\nname=y\n', ('unknown', 'manifest', False, False)),
+            (['manifest.json', 'os.ldr'], b'type=xyf-stage2\n', ('unknown', 'manifest', False, False)),
+            (['manifest.json', 'os.ldr'], None, ('unknown', 'need_manifest', False, False)),
             (['os.ldr', 'bootloader.ldr'], None, ('bootloader', 'refused', False, False)),
-            (['info.txt', 'objects', 'Bootloader'], info('mod-fm2op.txt'), ('bootloader', 'refused', False, False)),
+            (
+                ['manifest.json', 'objects', 'Bootloader'],
+                info('mod-fm2op.txt'),
+                ('bootloader', 'refused', False, False),
+            ),
             (['os.ldr', 'ble.bin'], None, ('companion', 'refused', False, False)),
             (['os.ldr', '..'], None, ('unknown', 'bad_name', False, False)),
             (['readme.txt'], None, ('unknown', 'unknown', False, False)),

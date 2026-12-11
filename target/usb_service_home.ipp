@@ -200,7 +200,7 @@ uint32_t home_pump() {
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
 #if defined(XYF_SETTINGS)
-    // #21: the settings first (USB mode, #65's question: settings.txt through A, which serves within a pass or two); a
+    // #21: the settings first (USB mode, #65's question: settings.json through A, which serves within a pass or two); a
     // slow storage start (a full scan) or no answer: the defaults after usb_settings_ms. USB starts the same either way.
     if (usb_deferred && !settings_load() && now() - usb_deferred_ms < usb_settings_ms) return 0;
 #endif

@@ -23,11 +23,11 @@ class PackageRecords(unittest.TestCase):
             ({'config.json': native}, ['alpha', 'missing']),
             ({'config.json': native, 'config.json.old': b'{', 'config.txt': legacy}, ['alpha', 'missing']),
             ({'config.json.part': b'{', 'config.json.old': native, 'config.txt': legacy}, ['alpha', 'missing']),
-            ({'config.json.part': b'{', 'config.old': legacy}, ['beta']),
+            ({'config.json.part': b'{', 'config.old': legacy}, None),  # the old names are not read
             ({'config.json.part': b'{'}, None),
             ({'config.json': b'{', 'config.txt': legacy}, modsend.Refused),
             ({'config.json.old': None, 'config.txt': legacy}, modsend.Refused),
-            ({'config.txt': b'format=2\n', 'config.old': legacy}, modsend.Refused),
+            ({'config.txt': legacy, 'config.old': legacy}, None),
         ):
             with self.subTest(names=list(files)):
                 reads = []
@@ -46,7 +46,7 @@ class PackageRecords(unittest.TestCase):
                     read_all=read,
                 )
                 if want is modsend.Refused:
-                    with self.assertRaisesRegex(ValueError, r'config\.(json|txt)'):
+                    with self.assertRaisesRegex(ValueError, r'config\.json'):
                         config_records.read(dev)
                 elif want is None:
                     self.assertIsNone(config_records.read(dev))
@@ -72,11 +72,11 @@ class PackageRecords(unittest.TestCase):
                     self.assertEqual(R.parse(files[name], name), case['fields'])
                 self.assertEqual(files, before)
         self.assertIsNone(R.record_name(iter(())))
+        self.assertIsNone(R.record_name(iter(('info.txt',))))  # no longer a package record
 
     def test_integrity_precedes_native_semantics_and_covers_selected_file(self):
-        # A checked legacy record never authorizes an unchecked native override.
-        legacy = b'type=mod\nname=Old\nmachine=synth\ngeneration=v1\n'
-        files = {'info.txt': legacy}
+        # A checked file never authorizes an unchecked manifest.
+        files = {'other.txt': b'type=mod\nname=Old\nmachine=synth\ngeneration=v1\n'}
         files['files.sha256'] = package_store.list_text(files)
         files['manifest.json'] = b'{'
         with self.assertRaisesRegex(package_store.StoreError, 'exactly'):
@@ -99,7 +99,7 @@ class PackageRecords(unittest.TestCase):
             names = [p.name for p in root.iterdir() if p.is_dir()]
             for name in names:
                 self.assertEqual(R.local_name(root / name), R.NATIVE)
-                self.assertFalse((root / name / R.LEGACY).exists())
+                self.assertFalse((root / name / 'info.txt').exists())
             profile, generation, packages = modsend.local_set(root)
             self.assertEqual(set(packages), set(names))
             self.assertTrue(
@@ -130,7 +130,7 @@ class PackageRecords(unittest.TestCase):
             with self.assertRaisesRegex(modsend.Refused, 'manifest.json'):
                 moddev.resolve(root / 'alpha')
             alpha_record.write_bytes(good_alpha)
-            # Both metadata files exist but only legacy is listed: do not publish.
+            # manifest.json exists but files.sha256 does not list it: do not publish.
             folder = root / 'alpha'
             (folder / 'info.txt').write_bytes(b'type=mod\nname=Old\nmachine=synth\ngeneration=v1\n')
             old_json = (folder / 'manifest.json').read_bytes()

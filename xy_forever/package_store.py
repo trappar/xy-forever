@@ -65,7 +65,7 @@ def validate(files):
             raise StoreError('%s: SHA-256 differs' % path)
     name = package_records.record_name(files)
     if name is None:
-        raise StoreError('no manifest.json or info.txt')
+        raise StoreError('no manifest.json')
     fields = package_records.parse(files[name], name)
     if fields.get('type') in (None, 'firmware'):
         import zlib
@@ -305,8 +305,8 @@ class Session:
         # Complete, strict reachability snapshot first. A malformed/newer list
         # aborts before any deletion; the session prevents concurrent mutation.
         if (
-            self.read(ROOT + '/job.txt', optional=True) is not None
-            or self.read(ROOT + '/job.old', optional=True) is not None
+            self.read(ROOT + '/job.json', optional=True) is not None
+            or self.read(ROOT + '/job.json.old', optional=True) is not None
         ):
             return 0  # unresolved intent retains every content blob until replay or undo completes
         keep = self.references()

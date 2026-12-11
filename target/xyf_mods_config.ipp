@@ -3,8 +3,7 @@ void restart_config_lookup() { io.config_scan.skip = io.config_scan.choice = 0; 
 uint32_t read_record(bool toggles, uint32_t& bytes) {
     namespace P = xyf::usbp;
     auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
-    bool native = false;
-    const uint32_t code = config_io::read(io.config_scan, work.raw, bytes, native, usb_service::page_mount());
+    const uint32_t code = config_io::read(io.config_scan, work.raw, bytes, usb_service::page_mount());
     if (code == P::s_busy) return code;
     io.config_error = nullptr;
     if (code == P::s_not_found) {
@@ -16,23 +15,15 @@ uint32_t read_record(bool toggles, uint32_t& bytes) {
         xg::clear(rec, xg::failed);
         return code;
     } else {
-        if (native) {
-            const json::Document doc =
-                json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.parse.json, json::config_schema);
-            const json::Status status = json::config_text(doc, reinterpret_cast<char*>(io.buffer), read_bytes, bytes);
-            if (status != json::ok) {
-                io.config_error = status == json::version ? "Saved configuration needs a newer XY Forever." :
-                                                            "Invalid saved configuration in config.json or its backup.";
-                xg::clear(rec, xg::failed);
-                return status == json::version ? P::s_unsupported : P::s_refused;
-            }
-        } else if (!xg::supported_format(reinterpret_cast<const char*>(work.raw), bytes)) {
-            io.config_error = "Saved configuration uses an unsupported legacy format.";
+        const json::Document doc =
+            json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.parse.json, json::config_schema);
+        const json::Status status = json::config_text(doc, reinterpret_cast<char*>(io.buffer), read_bytes, bytes);
+        if (status != json::ok) {
+            io.config_error = status == json::version ? "Saved configuration needs a newer XY Forever." :
+                                                        "Invalid saved configuration in config.json or its backup.";
             xg::clear(rec, xg::failed);
-            return P::s_unsupported;
+            return status == json::version ? P::s_unsupported : P::s_refused;
         }
-        if (!native)
-            for (uint32_t i = 0; i != bytes; ++i) io.buffer[i] = work.raw[i];
         xg::parse(reinterpret_cast<const char*>(io.buffer), bytes, rec);
         pack_capture(reinterpret_cast<const char*>(io.buffer), bytes);   // #290: the saved pack inputs
     }

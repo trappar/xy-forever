@@ -22,8 +22,7 @@ bool load_package(const std::string& root, const std::string& name, Package& p) 
             st.st_size > json::document_bytes)
             return false;
         p.metadata = record::native_name;
-    } else if (errno == ENOENT) p.metadata = record::legacy_name;
-    else return false;
+    } else return false;
     Bytes list;
     if (!slurp(folder + "files.sha256", list)) return false;
     std::istringstream in(std::string(list.begin(), list.end()));
@@ -68,9 +67,7 @@ const Bytes* file_data(const Package& p, const std::string& path) {
     const auto it = p.files.find(path);
     return it == p.files.end() ? nullptr : &it->second;
 }
-const Bytes* info_data(const Package& p) {
-    return p.metadata == record::native_name ? &p.metadata_view : file_data(p, record::legacy_name);
-}
+const Bytes* info_data(const Package& p) { return &p.metadata_view; }
 json::Status metadata_view(Package& p, xyf::manifest::Type expected) {
     const Bytes* raw = file_data(p, p.metadata);
     if (!raw || raw->size() > json::document_bytes) return json::size;

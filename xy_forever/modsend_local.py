@@ -32,7 +32,7 @@ def local_set(package_dir, only=()):
         entries = package_store.read_files_sha256((folder / LIST).read_bytes())
         metadata = package_records.local_name(folder)
         if metadata is None or metadata not in [p for _, p in entries]:
-            raise Refused('%s/%s does not list %s' % (name, LIST, metadata or 'manifest.json or info.txt'))
+            raise Refused('%s/%s does not list %s' % (name, LIST, metadata or 'manifest.json'))
         files = []
         for sha, rel in entries:
             device = '%s/%s/%s/%s' % (ROOT, generation, name, modstore.stored_name(rel, sha))

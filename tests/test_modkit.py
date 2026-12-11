@@ -21,8 +21,8 @@ import pytest
 import test_xyf_manifest as TM
 
 from xy_forever import modkit as M
+from xy_forever import native_json, paths
 from xy_forever import package_records as R
-from xy_forever import paths
 from xy_forever import xyf_entry as E
 
 SDK_COMMIT = '52c8de911a415e043fd4d1afc396c3869fcd1029'  # open-xy main, release 0.0.6 (the kit's SDK)
@@ -256,14 +256,22 @@ def rewrite(folder, path, data):
     (folder / 'files.sha256').write_text(E.files_sha256_text(folder))
 
 
-def legacy_record(folder):
-    """An editable text metadata fixture for tests of legacy parsing."""
-    native, old = folder / R.NATIVE, folder / R.LEGACY
-    if native.is_file():
-        data = R.text_view(native.read_bytes(), R.NATIVE)
-        native.unlink()
-        rewrite(folder, R.LEGACY, data)
-    return old
+class RecordView:
+    """A package's manifest.json edited through its text view (key=value lines), written back as JSON with its
+    files.sha256 refreshed (a well-formed but hostile package)."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def read_text(self):
+        return R.text_view((self.folder / R.NATIVE).read_bytes()).decode()
+
+    def write_text(self, text):
+        rewrite(self.folder, R.NATIVE, native_json.package_document(R.view_values(text.encode())))
+
+
+def record_view(folder):
+    return RecordView(folder)
 
 
 @pytest.mark.gate
@@ -338,7 +346,7 @@ class Synthetic(unittest.TestCase):
         for folder in sorted(self.gen.iterdir()):
             with self.subTest(package=folder.name):
                 raw = (folder / R.NATIVE).read_bytes()
-                self.assertFalse((folder / R.LEGACY).exists())
+                self.assertFalse((folder / 'info.txt').exists())
                 status, _, _, fields = self.outcome(R.text_view(raw, R.NATIVE))
                 self.assertEqual(status, 'ok')
                 self.assertEqual(fields['generation'], self.gen.name)

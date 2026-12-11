@@ -1,5 +1,5 @@
 """STOP and a power cut in the boot plan (#291), in the simulator. STOP stops the running step at once (a pack import,
-a mod build) and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.txt,
+a mod build) and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.json,
 xyf_converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
 start holding PLAY (the menu's why_resume, the menu stays after it) or a plain power-on (A doubts the record, the plan
 runs, then the OS). Finished steps do not run again: an import goes on from its progress record (or, in the blob
@@ -18,13 +18,14 @@ import test_sim_pack_import as I
 import test_sim_packs_at_boot as B
 from sim_mods_page import PLAY, STOP, synthetic_setup
 
-from xy_forever import bounds, menu_log, moddev
+from xy_forever import bounds, menu_log, moddev, native_json
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 
-MARK = 'xy-forever/converged.txt'
+MARK = 'xy-forever/converged.json'
 TMP = 'xy-forever/tmp'
-PLAN_RUNNING = 'format=1\nplan=running\n'
+PLAN_RUNNING = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'running'}).decode()
+FINISHED = PLAN_RUNNING.split('"plan"')[0] + '"inputs":'  # a fingerprint: the plan finished
 STOPPED = 'Stopped. The next start goes on from here.'
 MEMBERS = 300  # past one progress record (usb_service_pack_import.ipp progress_members: every 256 members)
 RECORDED = 256
@@ -165,7 +166,7 @@ class ImportStopResume(unittest.TestCase):
 
     def goes_on(self):
         """The start after: the menu's why_resume finishes the plan; the menu stays."""
-        self.until(lambda: (self.mark() or '').startswith('format=1\ninputs='), 'the plan finished')
+        self.until(lambda: (self.mark() or '').startswith(FINISHED), 'the plan finished')
         self.until(lambda: self.report().get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.imported()
@@ -186,8 +187,8 @@ class ImportStopResume(unittest.TestCase):
             unpacked += len(data)
             refs.append('%s  %s' % (digest, relative))
         self.assertEqual((self.records / 'xyf-pack-v1.sha256').read_text().splitlines(), refs)
-        record = (self.records / 'xyf-pack.txt').read_text()
-        self.assertTrue(record.endswith('\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % unpacked), record)
+        record = native_json.parse((self.records / 'xyf-pack.json').read_bytes(), native_json.PACK_SCHEMA)
+        self.assertEqual((record['source'], record['runs_on'], record['bytes']), ('test.tfw', 'official', unpacked))
         self.assertIn('fixture', self.saved()[0].split(','))
         self.assertIsNone(self.saved()[1])
         self.assertFalse((self.inbox / 'test.tfw').exists())
@@ -350,7 +351,7 @@ class BuildStopResume(C.ConfigBase, unittest.TestCase):
         self.sim.set('cut_after', 3)
         self.sim.set('a_slow_ms', 0)
         self.cut(cuts)
-        self.wait_log(lambda: (self.root / MARK).read_text().startswith('format=1\ninputs='), 'the plan finished')
+        self.wait_log(lambda: (self.root / MARK).read_text().startswith(FINISHED), 'the plan finished')
         entry = self.disk_default()
         self.saved_as(entry, ['alpha'])
         self.kept(written)

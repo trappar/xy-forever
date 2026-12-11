@@ -516,11 +516,13 @@ describe('helpers', () => {
     expect([...rgba.subarray(0, 4)]).toEqual([0, 0, 0, 255]);
   });
 
-  test('parseSlot: the CRC line guards the state file', () => {
-    const body = new TextEncoder().encode('default=opxy-121\nseq=3\n');
-    const slot = cat(body, new TextEncoder().encode(`crc32=${v1.crc32(body).toString(16).padStart(8, '0')}\n`));
+  test('parseSlot: the CRC field guards the state file', () => {
+    const body = new TextEncoder().encode(
+      '{"schema":"xy-forever.state","schema_version":1,"default":"opxy-121","seq":3',
+    );
+    const slot = cat(body, new TextEncoder().encode(`,"crc32":"${v1.crc32(body).toString(16).padStart(8, '0')}"}\n`));
     expect(parseSlot(slot)).toEqual({ seq: 3, fields: { default: 'opxy-121', seq: '3' } });
-    slot[0] = 0x44;
+    slot[body.indexOf(0x6f)] = 0x4f; // one byte of opxy-121
     expect(parseSlot(slot)).toBeNull();
   });
 });

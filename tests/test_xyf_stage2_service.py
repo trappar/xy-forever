@@ -88,7 +88,7 @@ class Stage2ServiceTest(unittest.TestCase):
             self.assertEqual(record['detail'], detail, record)
         self.assertEqual(self.sim.status()['stage2_opens'], opens)
         self.assertEqual(self.sim.status()['stage2_calls'], 0)
-        self.assertEqual(dev.read_file('/yaffs2/xy-forever/state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file('/yaffs2/xy-forever/state-a.json')[0], 0)
         return dev, record
 
     @pytest.mark.sim
@@ -119,7 +119,7 @@ class Stage2ServiceTest(unittest.TestCase):
         self.assertEqual(self.sim.status()['stage2_opens'], 2)  # header, then the file
         self.assertEqual(dev.hello(), (0, text))  # no second load
         self.assertEqual(self.sim.status()['stage2_opens'], 2)
-        self.assertEqual(dev.read_file('/yaffs2/xy-forever/state-a.txt')[0], 0)  # stage 1 as before
+        self.assertEqual(dev.read_file('/yaffs2/xy-forever/state-a.json')[0], 0)  # stage 1 as before
 
     @pytest.mark.sim
     def test_hash_mismatch(self):

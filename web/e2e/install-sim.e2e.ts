@@ -99,8 +99,9 @@ function asked(sim: SimInfo): number {
 async function answer(sim: SimInfo, seen = 0): Promise<void> {
   await until('the setup asks what power-on does', () => asked(sim) > seen);
   for (const pressed of [1, 0]) expect((await control(sim.control, `realkey ${M4} ${pressed}`))['ok']).toBe(true);
-  const record = join(sim.root, 'xy-forever/onboarding.txt');
-  await until('the answer saved', () => existsSync(record) && readFileSync(record, 'utf8') === 'state=done\n');
+  const record = join(sim.root, 'xy-forever/onboarding.json');
+  const done = '{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n';
+  await until('the answer saved', () => existsSync(record) && readFileSync(record, 'utf8') === done);
 }
 
 /** The app on a Mac or Windows with fake te-boot, MTP and Web Serial (granted: this site was given the port before).
@@ -217,7 +218,7 @@ function adopted(sim: SimInfo): void {
     version: '1.2.1',
     kind: 'official',
   });
-  expect(readFileSync(join(sim.root, 'xy-forever/state-a.txt'), 'utf8')).toContain('default=opxy-121\n');
+  expect(readFileSync(join(sim.root, 'xy-forever/state-a.json'), 'utf8')).toContain('"default":"opxy-121",');
 }
 
 // The longest test first: the others run beside it.
@@ -313,7 +314,11 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const mod = Buffer.from('only this recorded mod file should go away');
   const modEntry = file('xy-forever/firmware/mods-a');
   mkdirSync(modEntry, { recursive: true });
-  writeFileSync(join(modEntry, 'info.txt'), 'name=Uninstall test mod\nversion=1.2.1\ngeneration=test\n');
+  const manifest = { type: 'firmware', name: 'Uninstall test mod', version: '1.2.1', generation: 'test' };
+  writeFileSync(
+    join(modEntry, 'manifest.json'),
+    `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...manifest })}\n`,
+  );
   writeFileSync(join(modEntry, 'files.sha256'), `${digestOf(mod)}  ${MOD_FILE}\n`);
   writeFileSync(join(modEntry, 'os.ldr'), candidate);
   writeFileSync(file('os.ldr'), candidate);
@@ -513,7 +518,7 @@ test('Mac: sent, then (never granted here) Connect to your OP–XY; the page fol
   expect(new URL(page.url()).pathname).toBe('/install/'); // not before the owner answered
   await answeredThenHandedOff(page, sim);
   adopted(sim);
-  expect(readFileSync(join(sim.root, 'xy-forever/settings.txt'), 'utf8')).toContain('power_on=play\n');
+  expect(readFileSync(join(sim.root, 'xy-forever/settings.json'), 'utf8')).toContain('"power_on":"play"');
   expect(await listening(sim)).toBe(true); // still in its menu: no second power cycle
   expect(await fakes(page, (f) => f.serial.chooser)).toBe(1);
   expect(await fakes(page, (f) => f.serial.xyfPorts.every((p) => p.dropped === 0))).toBe(true);

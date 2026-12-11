@@ -20,7 +20,7 @@ import test_sim_content_switch as CS
 import test_sim_mod_job as J
 from test_sim_config import MARK, ConfigBase
 
-from xy_forever import moddev, modstore
+from xy_forever import moddev, modstore, native_json
 from xy_forever import modsend as MS
 from xy_forever import usb_proto as P
 
@@ -94,7 +94,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         self.assertEqual(self.lines(ONCE)[booted:], [slot])
         # #345: the reboot marker says "menu" (0x401, no crash restarts): the OS's own restart opens the menu
         self.assertEqual(self.sim.control('peek b %d' % 0x8BFFF000)['words'], DEV_MARKER)
-        self.assertEqual(self.record().splitlines()[:2], ['state=installed', 'entry=%s' % slot])
+        self.assertEqual(native_json.content_state_head(self.record().encode()), {'state': 'installed', 'entry': slot})
         self.assertEqual(CS.content(self.root), self.expected(slot))
         manifest = json.loads((self.root / 'xy-forever/firmware' / slot / 'manifest.json').read_bytes())
         self.assertEqual(
@@ -102,7 +102,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         )
         self.assertEqual([p.read_bytes() if p.exists() else None for p in kept], saved)
         self.assertEqual(self.disk_default(), default)
-        self.assertFalse((self.root / 'xy-forever/job.txt').exists())  # the switch ended its journal
+        self.assertFalse((self.root / 'xy-forever/job.json').exists())  # the switch ended its journal
         store = self.root / 'xy-forever/mods' / ('dev-' + gen.name) / modstore.FILE
         self.assertEqual(store.read_bytes(), modstore.DEVELOPMENT_TEXT)
         self.assertEqual(
@@ -143,7 +143,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         self.assertEqual(self.booted(), a)
         self.assertEqual(self.lines('menu: power-on converge: doubt ')[-1], '16')
         self.saved_as(a, ['alpha'])
-        self.assertEqual(self.snapshot()['xy-forever/converged.txt'], before['xy-forever/converged.txt'])
+        self.assertEqual(self.snapshot()['xy-forever/converged.json'], before['xy-forever/converged.json'])
 
 
 @unittest.skipIf(J.UNAVAILABLE, J.UNAVAILABLE)
@@ -152,7 +152,7 @@ class NothingSaved(DevBuild):
     power-on opens the menu (no converge); PLAY on its first row installs the default's own content back (the switch
     alone: nothing saved is written) and boots it."""
 
-    settings_text = b'format=1\nconfirm=0\npower_on=always\n'
+    settings_text = native_json.record(native_json.SETTINGS_SCHEMA, {'confirm': False, 'power_on': 'always'})
 
     @pytest.mark.gate  # a simulator chain: one build, two content switches, three starts
     @pytest.mark.uses('sim/')
@@ -169,9 +169,9 @@ class NothingSaved(DevBuild):
         self.cont()
         self.assertEqual(self.booted(), self.base)
         self.assertEqual(CS.content(self.root), self.expected(None))
-        self.assertIn(self.record(), (None, 'state=official\n'))
+        self.assertIn(self.record(), (None, native_json.content_state('official').decode()))
         self.assertFalse((self.root / 'xy-forever/config.json').exists())
-        self.assertFalse((self.root / 'xy-forever/job.txt').exists())
+        self.assertFalse((self.root / 'xy-forever/job.json').exists())
 
     test_boot_once_rebuild_and_back_to_the_saved_setup = None
 
@@ -186,9 +186,10 @@ class Host(unittest.TestCase):
 
     def test_development_mark(self):
         self.assertTrue(modstore.development(modstore.DEVELOPMENT_TEXT))
-        self.assertTrue(modstore.development(b'version=1\r\ndevelopment=1\r\n'))
+        self.assertTrue(modstore.development(b'{"schema":"xy-forever.store","schema_version":1,"development":true}'))
         self.assertFalse(modstore.development(modstore.TEXT))
-        self.assertFalse(modstore.development(b'version=1\ndevelopment=10\n'))
+        self.assertFalse(modstore.development(b'{"schema":"xy-forever.store","schema_version":1,"development":1}'))
+        self.assertFalse(modstore.development(b'version=1\ndevelopment=1\n'))
         self.assertEqual(modstore.version_of(modstore.DEVELOPMENT_TEXT), modstore.VERSION)
 
     def follow(self, replies):

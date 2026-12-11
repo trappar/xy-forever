@@ -132,9 +132,9 @@ class PacksAtBoot(I.PackImport):
         self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
         self.assertFalse((self.inbox / 'test.tfw').exists())
         self.assertTrue((self.inbox / 'opxy_firmware_9_9_9.tfw').exists())  # never a pack
-        record = (self.records / 'xyf-pack.txt').read_text()
+        record = native_json.parse((self.records / 'xyf-pack.json').read_bytes(), native_json.PACK_SCHEMA)
         unpacked = sum(len(data) for name, data in I.ROWS if '/dlc/' in name)
-        self.assertTrue(record.endswith('\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % unpacked), record)
+        self.assertEqual((record['source'], record['runs_on'], record['bytes']), ('test.tfw', 'official', unpacked))
         self.assertEqual(self.saved(), ('fixture', None))  # one identity: the folder from now on
         self.assertEqual(self.listed('fixture')[0]['state'], 'active')
         lines = self.plan_lines()

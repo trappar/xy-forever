@@ -11,7 +11,7 @@ namespace xyf_core { namespace mod_job {
 // bytes out.
 //
 // Inputs, each read whole into the region and checked against its package's files.sha256 when it
-// belongs to a package: <generation>/{base,<machine>,ext-<id>}/files.sha256, manifest.json (or info.txt), catalog.txt
+// belongs to a package: <generation>/{base,<machine>,ext-<id>}/files.sha256, manifest.json, catalog.txt
 // (machines), the base's edits.bin, every file the linker asks for, every content file the entry needs;
 // the stock os.ldr (read straight into the image buffer; the patch pins its SHA-256), the stock
 // op1_factory.json (the content step pins it) and the firmware's content.sha256.
@@ -132,7 +132,7 @@ struct Job {
         U32 list_bytes; // files.sha256, each line's end turned into a NUL
         mod_content::File* files;
         U32 file_count; // its lines, package metadata excluded
-        const hash::Digest *info_sha256, *native_sha256; // original records' digests (0: not listed)
+        const hash::Digest* native_sha256; // the original manifest.json's digest (0: not listed)
         const char* metadata; // selected on-disk record name
         Byte* info;
         U32 info_bytes;

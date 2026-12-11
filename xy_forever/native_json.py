@@ -2,14 +2,27 @@
 
 The text views are internal adapters for the existing semantic readers. They are
 never written as competing native records. JSON identity is independent of the
-package's display version and of other on-device formats (state/jobs/settings).
+package's display version. The device's own small records (settings, state slots,
+jobs, ...) use the same identity and bounds: record() writes them as the firmware's
+json::Writer does, byte for byte.
 """
 
 import json
 import re
+import zlib
 
 PACKAGE_SCHEMA = 'xy-forever.package'
 CONFIG_SCHEMA = 'xy-forever.config'
+# The device's own records (docs/storage/native-json/schemas.md "Device records").
+SETTINGS_SCHEMA = 'xy-forever.settings'
+STATE_SCHEMA = 'xy-forever.state'
+JOB_SCHEMA = 'xy-forever.job'
+STORE_SCHEMA = 'xy-forever.store'
+PACK_SCHEMA = 'xy-forever.pack'
+CONVERGED_SCHEMA = 'xy-forever.converged'
+ONBOARDING_SCHEMA = 'xy-forever.onboarding'
+CLEANUP_SCHEMA = 'xy-forever.cleanup'
+CONTENT_STATE_SCHEMA = 'xy-forever.content-state'
 DOCUMENT_BYTES, PROPERTY_COUNT, FIELD_COUNT, LIST_COUNT, MAX_DEPTH = 8448, 128, 32, 96, 4
 VALUE_BYTES, KEY_BYTES = 127, 31
 NUMBERS = frozenset(
@@ -280,3 +293,75 @@ def config_document(fields):
     ).encode()
     config_text(data)
     return data
+
+
+def record(schema, fields):
+    """A device record as the firmware writes it (json::Writer): compact, the schema identity first, then fields in
+    order, one LF. Values are printable ASCII text, unsigned integers or booleans."""
+    for value in fields.values():
+        if isinstance(value, str):
+            _text(value)
+        elif type(value) is not bool:
+            _uint(value)
+    out = {'schema': schema, 'schema_version': 1, **fields}
+    return (json.dumps(out, separators=(',', ':')) + '\n').encode('ascii')
+
+
+def version(data, schema):
+    """The schema_version of a record of schema (a higher one: a newer XY Forever's), 0 when it is none."""
+    try:
+        root = json.loads(data)
+    except (ValueError, UnicodeError, RecursionError):
+        return 0
+    if not isinstance(root, dict) or root.get('schema') != schema or type(root.get('schema_version')) is not int:
+        return 0
+    return max(root['schema_version'], 0)
+
+
+def state_slot(fields, seq):
+    """A state slot (state-a.json, state-b.json): fields (default, once, stage2, stage2_previous, stage2_tries; empty
+    ones left out), seq, then crc32: the CRC-32 of every byte before the comma that precedes it."""
+    body = record(STATE_SCHEMA, {**{k: v for k, v in fields.items() if v}, 'seq': seq})[:-2]
+    return body + b',"crc32":"%08x"}\n' % (zlib.crc32(body) & 0xFFFFFFFF)
+
+
+def parse_state_slot(data):
+    """A state slot's fields (seq included), or None when it is not a valid slot (its CRC, its schema)."""
+    at = data.rfind(b',"crc32":"')
+    if at < 0:
+        return None
+    try:
+        root = parse(data, STATE_SCHEMA)
+    except RecordError:
+        return None
+    crc = root.get('crc32')
+    if not isinstance(crc, str) or crc != '%08x' % (zlib.crc32(data[:at]) & 0xFFFFFFFF):
+        return None
+    if type(root.get('seq')) is not int:
+        return None
+    return root
+
+
+def content_state(state, entry='', files=()):
+    """content-state.json as the content switch writes it: the head on its own line (state, then entry for installed
+    or target for switching), then one file per line, [path] or [path, sha256]. The device reads the head by its exact
+    bytes and the files line by line, so this layout is the format."""
+    head = {'state': state}
+    if entry:
+        head['entry' if state == 'installed' else 'target'] = entry
+    lines = [json.dumps(list(f), separators=(',', ':')) for f in files]
+    first = record(CONTENT_STATE_SCHEMA, head)[:-2] + b',"files":['
+    return first + b'\n' + ',\n'.join(lines).encode('ascii') + (b'\n' if lines else b'') + b']}\n'
+
+
+def content_state_head(data):
+    """The head of content-state.json (its first line, which is enough to know what content/ matches): the fields
+    without files, or None when it is not one. A cut record or another schema reads as None (switching)."""
+    first = bytes(data).split(b'\n', 1)[0]
+    if not first.endswith(b',"files":['):
+        return None
+    try:
+        root = parse(first + b']}', CONTENT_STATE_SCHEMA)
+    except RecordError:
+        return None
+    return {k: v for k, v in root.items() if k not in ('schema', 'schema_version', 'files')}

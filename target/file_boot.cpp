@@ -160,7 +160,7 @@ static_assert(xyf::catalog::max_bytes <= xyf_boot::catalog_capacity, "catalog bu
 
 #include "file_boot_b_link.ipp" // B: link state, poll, settle, ask, send
 
-// a: path and info.txt promises for library entry index.
+// a: path and manifest.json promises for library entry index.
 bool entry_selection(const xyf::library::Library& lib, U32 index, xyf::cold_library::Selection& out) {
     for (U32 i = 0; i != sizeof(out); ++i) reinterpret_cast<char*>(&out)[i] = 0;
     if (index >= lib.count || !lib.entries[index].usable) return false;
@@ -309,7 +309,7 @@ U32 a_content_reason(const xyf::library::Library& lib, U32& index) {
     return lib.content.kind == xyf::content::switching ? reason_content_repair : reason_content;
 }
 
-// #21: Menu at power-on for B's check of the default: settings.txt, else settings.old (absent: the menu's reader
+// #21: Menu at power-on for B's check of the default: settings.json, else its .old (absent: the menu's reader
 // takes .old too), parsed as the menu does (xyf_settings.hpp). Absent, unreadable, too long or a newer record:
 // power_play (the stock-speed boot). The library's bounded read-only text read into the scan scratch, free here
 // (the check's status is built there afterwards: xyf_boot status_buffer).
@@ -321,13 +321,13 @@ U32 a_power_on(cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
     const char* file = xyf::library::detail::present(storage, xs::path) ? xs::path : xs::old_path;
     if (!xyf::library::detail::read_text(storage, file, text, xs::max_text, length)) return xs::power_play;
     xs::Record record;
-    xs::parse(reinterpret_cast<const char*>(text), length, record);
+    xs::parse(reinterpret_cast<char*>(text), length, record);
     return record.newer ? U32(xs::power_play) : record.power_on;
 }
 
 #if defined(XYF_POWER_ON_CONVERGE)
 // #197: why a plain power-on converges before it boots (xyf_converge.hpp Doubt; 0: it boots at once): the journal
-// (job.txt or job.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
+// (job.json or job.json.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
 // entry booted once with its own content), or a stored fingerprint that is not the one
 // the selected configuration record and the default make. Reads go into the scan scratch,
 // as a_power_on; never the image again. Not mounted: 0 (the check failed; the menu says why).
@@ -367,8 +367,7 @@ bool a_config(cold_storage::Stock121ReadOnlySession& storage, Byte* text, uint32
     }
     if (storage.direct_closedir(dir) || !done) return false;
     if (index == xg::path_count) return true;
-    const uint32_t capacity = xg::native_record(index) ? xyf_core::json::document_bytes : xg::max_text;
-    return a_read(storage, xg::paths[index], text, capacity, length);
+    return a_read(storage, xg::paths[index], text, xyf_core::json::document_bytes, length);
 }
 // #289: the first start's setup is due (xyf_converge.hpp doubt_onboard): no official firmware in the library, or the
 // setup's record (setup_path, else its .old) says it is running. text: the scan scratch.
@@ -427,7 +426,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
 U32 a_converge(cold_storage::Stock121ReadOnlySession&, bool, const xyf::library::Library&) { return 0; }
 #endif
 
-// Read, match against info.txt and admit entry index into staging; storage stays
+// Read, match against manifest.json and admit entry index into staging; storage stays
 // mounted (admission only inspects memory). Records the library fields.
 U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib, U32 index,
               U32& bytes, U32& crc) {

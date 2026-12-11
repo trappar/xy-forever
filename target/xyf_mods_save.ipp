@@ -120,10 +120,6 @@ void entry_stamp(const char* id, char* out) {
             out[2 * i + 1] = digits[manifest.sha256[i] & 15u];
         }
         out[64] = 0;
-    } else if (io.why == xyf::usbp::s_not_found) {
-        parts[3] = record::legacy_name;
-        if (path_of(parts, 4) && read_text(io.path, bytes))
-            xg::stamp_of(reinterpret_cast<const char*>(io.buffer), bytes, out);
     }
 }
 // The sequence ends without booting: the reason for the home menu's status line (converge_reason).
@@ -355,6 +351,7 @@ uint32_t check() {
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
     if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input
+    if (sv.ops & xc::op_default) sv.ops |= xc::op_record; // the config job writes the default with the record
     copy(sv.target, plan.target ? plan.target : "", sizeof(sv.target));
     copy(sv.stamp, have ? rec.stamp : "",
          sizeof(sv.stamp)); // the record's slot and stamp, unless a build replaces them
@@ -870,9 +867,8 @@ uint32_t packs_pick(bool now) {
 uint32_t mark() {
     uint32_t bytes = 0, got = 0, n = 0;
     auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
-    bool native = false;
     uint32_t code = usb_service::page_serving();
-    if (code == s_ok) code = config_io::read(io.config_scan, work.raw, bytes, native, usb_service::page_mount());
+    if (code == s_ok) code = config_io::read(io.config_scan, work.raw, bytes, usb_service::page_mount());
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code == xyf::usbp::s_not_found) {
         code = s_ok;

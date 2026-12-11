@@ -64,11 +64,17 @@ bool text_value(const json_t* p, uint32_t maximum) {
 Document parse(const char* source, uint32_t bytes, Workspace& work, const char* expected) {
     Document d = {0, size};
     if (!source || !bytes || bytes > document_bytes) return d;
+    for (uint32_t i = 0; i != bytes; ++i) work.text[i] = source[i];
+    return parse_in_place(work.text, bytes, work.properties, property_count, expected);
+}
+Document parse_in_place(char* text, uint32_t bytes, json_t* pool, uint32_t count, const char* expected) {
+    Document d = {0, size};
+    if (!text || !bytes || bytes > document_bytes) return d;
     // This is a representation restriction, not another JSON syntax validator:
     // tiny-json's Unicode decoder is lossy. Do not silently turn identifiers into '?'.
     bool escaped = false;
     for (uint32_t i = 0; i != bytes; ++i) {
-        const char c = source[i];
+        const char c = text[i];
         if (!c) {
             d.status = syntax;
             return d;
@@ -78,10 +84,9 @@ Document parse(const char* source, uint32_t bytes, Workspace& work, const char* 
             return d;
         }
         escaped = !escaped && c == '\\';
-        work.text[i] = c;
     }
-    work.text[bytes] = 0;
-    d.root = json_create(work.text, work.properties, property_count);
+    text[bytes] = 0;
+    d.root = json_create(text, pool, count);
     d.status = syntax;
     if (!d.root || d.root->type != JSON_OBJ) return d;
     // Bounded iterative traversal: the parser itself uses no recursion. Check all
@@ -90,7 +95,7 @@ Document parse(const char* source, uint32_t bytes, Workspace& work, const char* 
     uint32_t level = 0, visited = 0;
     const json_t* p = d.root;
     while (p) {
-        if (++visited > property_count) {
+        if (++visited > count) {
             d.status = capacity;
             return d;
         }
@@ -151,6 +156,14 @@ Document parse(const char* source, uint32_t bytes, Workspace& work, const char* 
     d.status = ok;
     return d;
 }
+const char* text_field(const json_t* object, const char* name, uint32_t maximum) {
+    const json_t* p = get(object, name);
+    return text_value(p, maximum) ? p->u.value : 0;
+}
+uint32_t schema_version(const Document& doc) {
+    uint32_t v = 0;
+    return doc.status == version && unsigned_value(get(doc.root, "schema_version"), v) ? v : 0;
+}
 namespace {
 struct Out {
     char* data;
@@ -181,6 +194,55 @@ struct Out {
         }
     }
 };
+}
+void Writer::begin(char* out, uint32_t room, const char* schema) {
+    data = out;
+    bytes = 0;
+    capacity = room;
+    fits = true;
+    raw("{\"schema\":\"");
+    raw(schema);
+    raw("\",\"schema_version\":1");
+}
+void Writer::raw(const char* s) {
+    for (; *s; ++s) {
+        if (bytes == capacity) fits = false;
+        else data[bytes++] = *s;
+    }
+}
+namespace {
+void key(Writer& w, const char* name) {
+    w.raw(",\"");
+    w.raw(name);
+    w.raw("\":");
+}
+}
+void Writer::text(const char* name, const char* value) {
+    key(*this, name);
+    raw("\"");
+    for (char c[3] = {0, 0, 0}; *value; ++value) {
+        c[0] = *value == '"' || *value == '\\' ? '\\' : *value;
+        c[1] = c[0] == '\\' ? *value : 0;
+        raw(c);
+    }
+    raw("\"");
+}
+void Writer::number(const char* name, uint32_t value) {
+    key(*this, name);
+    Out o = {data, bytes, capacity, fits};   // its divide-free decimal digits
+    o.number(value);
+    bytes = o.bytes;
+    fits = o.fits;
+}
+void Writer::boolean(const char* name, bool value) {
+    key(*this, name);
+    raw(value ? "true" : "false");
+}
+uint32_t Writer::end() {
+    raw("}\n");
+    return fits ? bytes : 0;
+}
+namespace {
 bool word(const char* value, const char* words) {
     for (const char* p = words; *p;) {
         uint32_t i = 0;

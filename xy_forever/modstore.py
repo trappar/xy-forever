@@ -1,17 +1,18 @@
 """The device's mod package store (#124, docs/storage/mods.md): how a package set sits on the OP-XY.
 
-/yaffs2/xy-forever/mods/<generation>/store.txt names the store's version ("version=1"). Each package folder
-holds its files flat: a top-level file (info.txt, files.sha256, objects.txt, catalog.txt, ...) under its own
+/yaffs2/xy-forever/mods/<generation>/store.json (schema xy-forever.store) names the store's layout by its
+schema_version. Each package folder holds its files flat: a top-level file (manifest.json, files.sha256, objects.txt,
+catalog.txt, ...) under its own
 name, every other file under its stored name, the first 12 hex digits of its SHA-256 plus the extension of
 its last part (`content/presets/acidline/corroded.json` -> `3f9a1c0b7e21.json`). files.sha256 is the map
 back: the device job (native/mod_job.hpp stored_name) reads a listed path from its stored name. So every
 file sits 4 folders below /yaffs2 whatever the package's own folders are (the depth rule: docs/SAFETY.md).
 Two listed files with the same content share one stored file; two with different content and the same
-stored name are refused (a 48-bit prefix clash: rebuild or rename the package). No store.txt: an older
+stored name are refused (a 48-bit prefix clash: rebuild or rename the package). No store.json: an older
 layout (mods/<profile>/<generation>/ before protocol 1.16, or a mirrored package tree), listed so that it
 can be removed. A development set (#204: xyf dev's, one mod and its base) sits in a folder of its own,
 mods/dev-<generation>/ (a generation of the developer's own kit can equal a published one: it never mixes with it), and
-says so on a later line of store.txt, "development=1": the device's Mods page and config.set never take it as the
+says so in store.json, "development": true: the device's Mods page and config.set never take it as the
 newest set, and xyf dev removes the older ones.
 clients/ts/src/modstore.ts is the same.
 """
@@ -19,13 +20,14 @@ clients/ts/src/modstore.ts is the same.
 import hashlib
 import re
 
+from . import native_json
+
 VERSION = 1
-FILE = 'store.txt'
-TEXT = b'version=%d\n' % VERSION
-DEVELOPMENT_TEXT = TEXT + b'development=1\n'
+FILE = 'store.json'
+TEXT = native_json.record(native_json.STORE_SCHEMA, {})
+DEVELOPMENT_TEXT = native_json.record(native_json.STORE_SCHEMA, {'development': True})
 DEVELOPMENT_PREFIX = 'dev-'  # a development set's folder: dev-<generation>
 EXTENSION = re.compile(r'\.[A-Za-z0-9]{1,7}')
-VERSION_LINE = re.compile(rb'version=([0-9]{1,9})(?=[\r\n]|\Z)')
 
 
 class Clash(Exception):
@@ -44,14 +46,16 @@ def stored_name(rel, sha):
 
 
 def version_of(data):
-    """store.txt's version (0 when its first line names none)."""
-    m = VERSION_LINE.match(data or b'')
-    return int(m.group(1)) if m else 0
+    """store.json's layout version (its schema_version; 0 when it names none)."""
+    return native_json.version(data or b'', native_json.STORE_SCHEMA)
 
 
 def development(data):
-    """store.txt marks a development set (a line "development=1", as target/xyf_mods_store.hpp reads it)."""
-    return b'development=1' in (data or b'').replace(b'\r', b'').split(b'\n')
+    """store.json marks a development set ("development": true, as target/xyf_mods_store.hpp reads it)."""
+    try:
+        return native_json.parse(data or b'', native_json.STORE_SCHEMA).get('development') is True
+    except native_json.RecordError:
+        return False
 
 
 def stored_files(name, files):
@@ -77,7 +81,7 @@ def listed_names(list_entries):
 
 def copy_set(generation_dir, folder):
     """Writes a generation folder as `modkit split` left it into folder (a mods/<generation>/ on a simulator's or a
-    test's storage) as a push leaves it: store.txt, then each package's files under their stored names."""
+    test's storage) as a push leaves it: store.json, then each package's files under their stored names."""
     from pathlib import Path
 
     root, folder = Path(generation_dir), Path(folder)

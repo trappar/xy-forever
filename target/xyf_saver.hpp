@@ -5,7 +5,7 @@
 #include "xyf_menu.hpp"
 // #315: the menu's screen saver (processor b: key_ui; the simulator drives the same). Header only, pure: times are
 // the caller's millisecond clock (wrap-safe differences), no stock calls, no division.
-// After timeout_ms (settings.txt saver=, xyf_settings.hpp saver_ms; 0: off) with no key, knob or USB activity, the
+// After timeout_ms (settings.json saver=, xyf_settings.hpp saver_ms; 0: off) with no key, knob or USB activity, the
 // screen gives way to the infinity mark on black, moving diagonally step px every frame_ms (about 30 frames a second)
 // and bouncing off the edges, its colour changing at each bounce. Any key press or knob turn ends it and does nothing
 // else: that press, and its key's release, go nowhere (PLAY never boots from it); the menu then shows its current

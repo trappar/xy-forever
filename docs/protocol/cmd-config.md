@@ -5,8 +5,8 @@ Part of the [XY Forever serial protocol 1.38](../PROTOCOL.md).
 
 ### 0x4d `config.get`
 
-Read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too). Reads the saved record (`config.txt`, else `config.old`) fresh from
-storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to
+Read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too). Reads the saved record (`config.json`, else `config.json.old`) fresh
+from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to
 (builds, installs content, sets the default) before it boots: docs/storage/state.md.
 
 | Request field (4 bytes) | Type | Meaning |
@@ -16,7 +16,7 @@ storage; changes nothing. `busy` while the device converges before a boot or a j
 | Reply field, after the status (22 to 2132 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | reply format: 1 |
-| `record` | u32 | 1: `config.txt` (or `config.old`) is saved; 0: none (no mods, the default stock entry boots) (0..1) |
+| `record` | u32 | 1: `config.json` (or `config.json.old`) is saved; 0: none (no mods, the default stock entry boots) (0..1) |
 | `count` | u32 | mods selected |
 | `flags` | u32 | bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode (the base boots with its official content, the selection kept); bit 2: an unknown base is allowed (0..7) |
 | `saving` | u32 | 0 = saved: the fields are what boots next; 1 = a set (or a Mods-page flip) waits for its quiet moment or is being written; 2 = the last write failed: the next set or flip writes it again. The write of the latest set |

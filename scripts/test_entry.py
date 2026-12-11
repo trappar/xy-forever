@@ -16,13 +16,13 @@ removed when the run passed, unless --keep; each first needs Settings > Ask befo
                    hold removed, os.ldr kept when its size and the old metadata's SHA-256 match, manifest.json
                    written last; B's catalog then lists <id> as "content not installed" (expected).
   --boot           set-default <id> (library.set_default: B's content switch makes /yaffs2/content/ match
-                   the entry and writes content-state.txt `state=installed entry=<id>`, then default=<id>),
+                   the entry and writes content-state.json installed, entry <id>, then default=<id>),
                    then boot <id> once (library.boot). USB goes. The saved inputs stay: the next
                    plain power-on converges back to the saved setup (#197, #26).
-  --cleanup        refused while <id> is the default or once, or content-state.txt names it (first:
+  --cleanup        refused while <id> is the default or once, or content-state.json names it (first:
                    `uv run xyf-host set-default <previous default> --yes-write`); removes firmware/<id>/ and
                    loaded/<id>/.
-This script writes only firmware/<id>/ and loaded/<id>/; never /yaffs2/content/, content-state.txt,
+This script writes only firmware/<id>/ and loaded/<id>/; never /yaffs2/content/, content-state.json,
 the saved configuration or the state slots (only the device's set-default does, in --boot).
 """
 
@@ -37,12 +37,12 @@ from pathlib import Path
 
 import device_pass as dp
 
-from xy_forever import modpatch, package_records, xyf_entry
+from xy_forever import modpatch, native_json, package_records, xyf_entry
 from xy_forever import xyf_host as host
 
 StepFail = dp.StepFail
 XYF = '/yaffs2/xy-forever'
-RECORD = XYF + '/content-state.txt'
+RECORD = XYF + '/content-state.json'
 T_SWITCH = 300.0  # set-default with the content switch (a job; xyf_host waits for it)
 
 
@@ -125,8 +125,8 @@ class TestEntry(dp.Pass):
         return fields['default'], fields.get('once', '')
 
     def record(self):
-        data = self.read(RECORD, 'content-state.txt', '--all')
-        return dict(l.split('=', 1) for l in (data or b'').decode('ascii', 'replace').splitlines() if '=' in l)
+        data = self.read(RECORD, 'content-state.json', '--all')
+        return native_json.content_state_head(data or b'') or {}
 
     def put_tree(self, base, files, local):
         """mkdir what is missing, then put each file (in the given order) under base."""
@@ -156,7 +156,7 @@ class TestEntry(dp.Pass):
             raise StepFail(
                 'firmware/%s or firmware/%s package metadata (generation, profile) missing' % (o.stock_entry, o.like)
             )
-        if 'sha256' not in stock and like.get('needs_os'):  # an official entry's info.txt may lack it
+        if 'sha256' not in stock and like.get('needs_os'):  # an official entry's manifest may lack it
             stock['sha256'] = like['needs_os']
             self.say(
                 'note: firmware/%s metadata has no SHA-256; needs_os taken from firmware/%s metadata'
@@ -189,7 +189,7 @@ class TestEntry(dp.Pass):
         if old is not None:
             old_info = self.read_metadata(self.entry(), 'old', '--all', names=old[0])
             keep_os = old[0].get('os.ldr') == len(image) and old_info.get('sha256') == hashlib.sha256(image).hexdigest()
-            records = (package_records.LEGACY, package_records.NATIVE)
+            records = (package_records.NATIVE,)
             for name in records:
                 if name in old[0]:
                     self.remove(self.entry(name))
@@ -243,7 +243,7 @@ class TestEntry(dp.Pass):
         record = self.record()
         if record.get('state') != 'installed' or record.get('entry') != o.id or self.default_once()[0] != o.id:
             raise StepFail('after set-default: record %s, default %s' % (record, self.default_once()[0]))
-        self.say('content switch done: content-state.txt installed entry=%s; default=%s' % (o.id, o.id))
+        self.say('content switch done: content-state.json installed, entry %s; default=%s' % (o.id, o.id))
         self.ok(['boot', o.id, '--yes-boot'])
         self.gone(dp.T_DRY, 'boot (library.boot)')
         self.say(

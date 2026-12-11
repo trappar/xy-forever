@@ -2,11 +2,11 @@
 
 The host only puts packages on the OP-XY; the device assembles mod firmware from them (native/mod_job).
 A package set is one generation folder as `modkit split` writes it (docs/STORAGE.md): base/, <machine>/,
-ext-<id>/, each with info.txt and files.sha256 listing every file of the package. On the device it goes to
+ext-<id>/, each with manifest.json and files.sha256 listing every file of the package. On the device it goes to
 /yaffs2/xy-forever/mods/<generation>/<package>/<stored name>, the flat store mod_job reads (xy_forever/modstore.py:
-store.txt names its version; a file with a folder in its path is stored under its SHA-256's first 12 hex digits
+store.json names its version; a file with a folder in its path is stored under its SHA-256's first 12 hex digits
 and extension, so every file sits 4 folders below /yaffs2: #124, the dev menu's MTP depth limit). An older tree
-(mods/<profile>/<generation>/, or a package tree without store.txt) shows in `mods list` and goes with
+(mods/<profile>/<generation>/, or a package tree without store.json) shows in `mods list` and goes with
 `mods remove <folder>` (deletes work at any depth).
 
 Only the existing file commands are used: file.list, stage + file.write_staged (the device creates missing
@@ -27,8 +27,8 @@ from . import usb_proto as P
 
 ROOT = '/yaffs2/xy-forever/mods'
 LIST = 'files.sha256'
-INFO = 'info.txt'
-TOKEN = re.compile(r'^[a-z0-9][a-z0-9._-]{0,30}$')  # info.txt generation, profile (docs/STORAGE.md)
+INFO = 'manifest.json'
+TOKEN = re.compile(r'^[a-z0-9][a-z0-9._-]{0,30}$')  # manifest.json generation, profile (docs/STORAGE.md)
 LINE = re.compile(r'^([0-9a-f]{64})  (\S.*)$')
 MAX_PATH = 239  # max_path 240 with the NUL
 NOT_FOUND = P.STATUS_NAMES.index('not_found')
@@ -38,7 +38,7 @@ class Refused(Exception):
     """The package set or the device's answer is not what a push or remove can use."""
 
 
-def info_values(data, name=INFO):
+def info_values(data, name=INFO):  # a package's manifest.json fields
     try:
         return package_records.values(data, name)
     except ValueError as error:
@@ -163,7 +163,7 @@ def push(dev, package_dir, only=(), verify=False, out=print, development=False):
     """Puts the package set on the device; returns the summary dict (sent: [(package, path)] too). Raises
     Refused (or the transport's error) on the first failure: what was written stays, and running it again
     completes it. A stored name already holds its content, so only changed files are sent. development (#204): into
-    the development set's own folder, dev-<generation> (summary 'folder'), its store.txt modstore.DEVELOPMENT_TEXT."""
+    the development set's own folder, dev-<generation> (summary 'folder'), its store.json modstore.DEVELOPMENT_TEXT."""
     profile, generation, packages = local_set(package_dir, only)
     folder = modstore.DEVELOPMENT_PREFIX + generation if development else generation
     if not TOKEN.match(folder):
@@ -220,7 +220,7 @@ DEVELOPMENT = 'development'  # holdings: a development set (#204), packages list
 
 def holdings(dev):
     """[(profile, generation, [(package, info dict, files, bytes, complete)], layout)] on the device; profile
-    from the base's info.txt. layout None for this store, OLDER for a folder without store.txt (an older
+    from the base's manifest.json. layout None for this store, OLDER for a folder without store.json (an older
     mods/<profile>/ folder, or a package tree from before the flat store), NEWER for a newer store version;
     neither lists packages; DEVELOPMENT for xyf dev's development set (#204)."""
     out = []
@@ -231,10 +231,10 @@ def holdings(dev):
     files, dirs = tree
     nonfiles = other | set(dirs)
     for gen in sorted(d for d in dirs if '/' not in d):
-        version, data = 0, b''
+        version, store = 0, b''
         if '%s/%s' % (gen, modstore.FILE) in files:
-            code, data = dev.read_all('%s/%s/%s' % (ROOT, gen, modstore.FILE), limit=1024)
-            version = modstore.version_of(data) if not code else 0
+            code, store = dev.read_all('%s/%s/%s' % (ROOT, gen, modstore.FILE), limit=1024)
+            version = modstore.version_of(store) if not code else 0
         if version != modstore.VERSION:
             out.append((None, gen, [], NEWER if version > modstore.VERSION else OLDER))
             continue
@@ -244,7 +244,7 @@ def holdings(dev):
             mine = {p[len(prefix) :]: s for p, s in files.items() if p.startswith(prefix)}
             info, complete = {}, False
             metadata = package_records.record_name(
-                key for key in (package_records.NATIVE, INFO) if key in mine or prefix + key in nonfiles
+                key for key in (package_records.NATIVE,) if key in mine or prefix + key in nonfiles
             )
             if metadata in mine:
                 code, data = dev.read_all('%s/%s%s' % (ROOT, prefix, metadata), limit=1 << 16)
@@ -258,7 +258,7 @@ def holdings(dev):
                     complete = False
             packages.append((name, info, len(mine), sum(mine.values()), complete))
         base = next((p[1] for p in packages if p[0] == 'base'), {})
-        out.append((base.get('profile', '?'), gen, packages, DEVELOPMENT if modstore.development(data) else None))
+        out.append((base.get('profile', '?'), gen, packages, DEVELOPMENT if modstore.development(store) else None))
     return out
 
 
@@ -365,7 +365,7 @@ MISSING = (
     "the base's content.sha256; library-add --content adds it",
     '/yaffs2/content/op1_factory.json',
     "the generation's base package metadata",
-    "the generation's store.txt (older layout: remove it, push again)",
+    "the generation's store.json (older layout: remove it, push again)",
 )
 DONE, FAILED, CANCELLED = 8, 9, 10
 TMP = '/yaffs2/xy-forever/tmp'

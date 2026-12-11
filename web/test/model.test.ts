@@ -50,18 +50,30 @@ describe('config parsing', () => {
     expect(configText(null)).toMatch(/No mods saved/);
   });
   it('finds a development build booted once (#204)', () => {
-    expect(bootedOnce('state=installed\nentry=mods-b\n', 'mods-a')).toBe('mods-b');
-    expect(bootedOnce('state=installed\nentry=mods-a\n', 'mods-a')).toBeNull();
-    expect(bootedOnce('state=official\n', 'opxy-121')).toBeNull();
+    expect(bootedOnce(record({ state: 'installed', entry: 'mods-b' }), 'mods-a')).toBe('mods-b');
+    expect(bootedOnce(record({ state: 'installed', entry: 'mods-a' }), 'mods-a')).toBeNull();
+    expect(bootedOnce(record({ state: 'official' }), 'opxy-121')).toBeNull();
+    expect(bootedOnce('state=installed\nentry=mods-b\n', 'mods-a')).toBeNull(); // not a record
     expect(bootedOnce(null, 'opxy-121')).toBeNull();
   });
   it('describes the content state', () => {
     expect(contentText(null, false)).toBe('Official content.');
     expect(contentText(null, true)).toMatch(/Needs repair/);
-    expect(contentText('state=installed\nentry=lib3\n', false)).toBe('Mod content installed for lib3.');
-    expect(contentText('state=switching\ntarget=lib4', false)).toMatch(/lib4 did not finish/);
+    expect(contentText(record({ state: 'installed', entry: 'lib3' }, [['a.svg', 'f'.repeat(64)]]), false)).toBe(
+      'Mod content installed for lib3.',
+    );
+    expect(contentText(record({ state: 'switching', target: 'lib4' }), false)).toMatch(/lib4 did not finish/);
+    expect(contentText(record({ state: 'official' }), false)).toBe('Official content.');
+    expect(contentText('state=official\n', false)).toMatch(/Unknown content state/);
   });
 });
+
+/** content-state.json as the device writes it: the head line, then one file per line. */
+function record(head: Record<string, string>, files: string[][] = []): string {
+  const first = JSON.stringify({ schema: 'xy-forever.content-state', schema_version: 1, ...head }).slice(0, -1);
+  const lines = files.map((f) => JSON.stringify(f));
+  return `${first},"files":[\n${lines.join(',\n')}${lines.length ? '\n' : ''}]}\n`;
+}
 
 describe('grouping', () => {
   const held = [

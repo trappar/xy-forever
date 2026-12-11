@@ -94,12 +94,22 @@ TEST_CASE("journal: publication and source identity") {
     char text[J::capacity];
     unsigned n = J::format(a, text);
     J::Record r;
-    REQUIRE(J::parse(text, n, r) == 1);
-    text[8] = '2';
-    REQUIRE(J::parse(text, n, r) == -2);
-    text[8] = '1';
-    text[n - 3] ^= 1;
-    REQUIRE(J::parse(text, n, r) == -1);
+    // The parse writes into its text: each on a copy.
+    auto parsed = [&](const std::string& t) {
+        std::string copy = t + '\0';
+        return J::parse(&copy[0], unsigned(t.size()), r);
+    };
+    const std::string record(text, n);
+    REQUIRE(parsed(record) == 1);
+    REQUIRE((!strcmp(r.target, "mods-a") && !strcmp(r.previous, "stock") && r.write_default && r.to.list[0] == 1));
+    const size_t version = record.find("\"schema_version\":1") + 17;
+    std::string newer = record;
+    newer[version] = '2';
+    REQUIRE(parsed(newer) == -2);
+    REQUIRE(parsed(record.substr(0, n - 3)) == -1);                            // torn
+    std::string bad = record;
+    bad[record.find("\"target_list\":\"") + 15] = 'x';                       // not hex
+    REQUIRE(parsed(bad) == -1);
     // Every IO boundary of initial publication and replacement (undo); old or new durable intent only.
     Io complete;
     REQUIRE(write(complete, a) == 1);
@@ -141,23 +151,7 @@ TEST_CASE("journal: publication and source identity") {
     int out = 0;
     while (!out) out = J::source_step(source, io);
     REQUIRE(out < 0); // missing is never official
-    io.files["/yaffs2/xy-forever/firmware/mods-a/info.txt"] = "name=Test\ngeneration=test\n";
-    J::source_begin(source, "mods-a");
-    out = 0;
-    while (!out) out = J::source_step(source, io);
-    REQUIRE(out < 0); // assembled list required
-    io.files["/yaffs2/xy-forever/firmware/mods-a/files.sha256"] = "bytes\n";
-    J::source_begin(source, "mods-a");
-    out = 0;
-    while (!out) out = J::source_step(source, io);
-    REQUIRE(out == 1);
-    J::Identity first = source.identity;
-    io.files["/yaffs2/xy-forever/firmware/mods-a/files.sha256"] = "changed\n";
-    J::source_begin(source, "mods-a");
-    out = 0;
-    while (!out) out = J::source_step(source, io);
-    REQUIRE((out == 1 && !J::equal(first, source.identity)));
-    // JSON takes precedence and its exact serialized bytes own source identity.
+    // The manifest's exact serialized bytes own source identity.
     const std::string native =
         "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\","
         "\"name\":\"Native\",\"bytes\":3,\"crc32\":\"00000000\","
@@ -168,7 +162,18 @@ TEST_CASE("journal: publication and source identity") {
     J::source_begin(source, "mods-a");
     out = 0;
     while (!out) out = J::source_step(source, io);
+    REQUIRE(out < 0); // assembled list required
+    io.files["/yaffs2/xy-forever/firmware/mods-a/files.sha256"] = "bytes\n";
+    J::source_begin(source, "mods-a");
+    out = 0;
+    while (!out) out = J::source_step(source, io);
     REQUIRE((out == 1 && source.mods));
+    J::Identity first = source.identity;
+    io.files["/yaffs2/xy-forever/firmware/mods-a/files.sha256"] = "changed\n";
+    J::source_begin(source, "mods-a");
+    out = 0;
+    while (!out) out = J::source_step(source, io);
+    REQUIRE((out == 1 && !J::equal(first, source.identity)));
     xyf_core::hash::Sha256 sha;
     xyf_core::hash::Digest digest;
     sha.reset();
@@ -187,11 +192,11 @@ TEST_CASE("journal: publication and source identity") {
         J::source_begin(source, "mods-a");
         out = 0;
         while (!out) out = J::source_step(source, io);
-        REQUIRE(out < 0); // valid legacy never masks JSON
+        REQUIRE(out < 0);
     }
     io.files.erase(path);
     J::source_begin(source, "mods-a");
     out = 0;
     while (!out) out = J::source_step(source, io);
-    REQUIRE(out == 1); // absence alone permits the old lenient reader
+    REQUIRE(out < 0); // no manifest.json: never official
 }

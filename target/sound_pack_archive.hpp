@@ -16,7 +16,7 @@ using xyf_core::U32;
 
 constexpr char prefix[] = "firmware/blackfin/content/dlc/";
 constexpr char marker[] = "firmware/blackfin/content/partial_upgrade";
-constexpr char record_name[] = "xyf-pack.txt";
+constexpr char record_name[] = "xyf-pack.json";
 constexpr U32 manifest_bytes = 4096, name_bytes = 127;
 
 struct Layout {

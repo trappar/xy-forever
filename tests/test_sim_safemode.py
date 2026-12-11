@@ -90,7 +90,7 @@ class SafeMode(ConfigBase, unittest.TestCase):
         self.safe_mode()
         self.cut(cuts)
         self.assertEqual((self.config()['safe'], self.config()['mods']), ('0', 'alpha'))  # the record: as it was
-        self.wait_log(lambda: not (self.root / 'xy-forever/job.txt').exists(), 'automatic content replay')
+        self.wait_log(lambda: not (self.root / 'xy-forever/job.json').exists(), 'automatic content replay')
         self.wait_log(lambda: 'pending=1' in self.home(), 'the record to apply')
         self.safe_mode()  # again: repaired
         self.assertEqual(self.booted(), self.base)

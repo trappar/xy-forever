@@ -1,19 +1,16 @@
-// Manifest selection and bounded in-memory views. Hash the original bytes before
-// semantic admission; a present JSON record must never fall back to legacy text.
+// A package's manifest.json and its bounded in-memory text view. Hash the original bytes before semantic admission.
 import { nativePackageText } from './native-json.ts';
-import { isXyfError } from './errors.ts';
 import type { CallOptions, Client } from './client.ts';
 
-export const NATIVE_MANIFEST = 'manifest.json',
-  LEGACY_MANIFEST = 'info.txt';
+export const NATIVE_MANIFEST = 'manifest.json';
 export function recordName(names: Iterable<string>): string | undefined {
-  const found = new Set(names);
-  return found.has(NATIVE_MANIFEST) ? NATIVE_MANIFEST : found.has(LEGACY_MANIFEST) ? LEGACY_MANIFEST : undefined;
+  return new Set(names).has(NATIVE_MANIFEST) ? NATIVE_MANIFEST : undefined;
 }
-export function packageText(data: Uint8Array, name = LEGACY_MANIFEST): Uint8Array {
-  return name === NATIVE_MANIFEST ? nativePackageText(data) : data;
+/** The text view of a package record (name: its file, manifest.json); no name: data is the text view already. */
+export function packageText(data: Uint8Array, name?: string): Uint8Array {
+  return name === undefined ? data : nativePackageText(data);
 }
-export function packageValues(data: Uint8Array, name = LEGACY_MANIFEST): Record<string, string> {
+export function packageValues(data: Uint8Array, name: string = NATIVE_MANIFEST): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of new TextDecoder().decode(packageText(data, name)).split(/\r\n|\r|\n/)) {
     const at = line.indexOf('=');
@@ -22,7 +19,7 @@ export function packageValues(data: Uint8Array, name = LEGACY_MANIFEST): Record<
   return out;
 }
 
-export function keyValues(text: string): Record<string, string> {
+function keyValues(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const raw of text.split('\n')) {
     const line = raw.trim();
@@ -37,14 +34,6 @@ export async function readLibraryEntry(
   id: string,
   options: CallOptions,
 ): Promise<Record<string, string>> {
-  const root = `/yaffs2/xy-forever/firmware/${id}`;
-  let data: Uint8Array;
-  try {
-    data = await client.readFile(`${root}/${NATIVE_MANIFEST}`, options);
-  } catch (error) {
-    if (!isXyfError(error, 'not_found')) throw error;
-    return keyValues(new TextDecoder().decode(await client.readFile(`${root}/${LEGACY_MANIFEST}`, options)));
-  }
-  // Keep parse errors outside the absence-only fallback.
+  const data = await client.readFile(`/yaffs2/xy-forever/firmware/${id}/${NATIVE_MANIFEST}`, options);
   return keyValues(new TextDecoder().decode(packageText(data, NATIVE_MANIFEST)));
 }

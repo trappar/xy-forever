@@ -77,7 +77,7 @@ struct Page {
     uint32_t saved_missing;
     bool unknown_ok;
     // Mod memory (the Settings page): expanded, the pending choice (the 4 MiB layout); expanded_saved, the
-    // saved configuration's (config.txt memory=). Both outlive reset(): the choice is made before the list is read.
+    // saved configuration's (config.json memory=). Both outlive reset(): the choice is made before the list is read.
     bool expanded, expanded_saved;
 };
 // The progress screen (#197): the converge sequence's (xyf_mods_io), shown by key_ui from the home menu in place of
@@ -143,14 +143,14 @@ void author_of(const char* source, char* out, uint32_t room);
 int compare_generation(const char* a, const char* b);
 // A generation folder name mods.apply takes (1-31 of a-z 0-9 _ - ., a letter or digit first).
 bool generation_token(const char* t);
-// Package texts. The base's info.txt (module_bytes, code/data/state, runtime_*) and services.txt
+// Package texts. The base's manifest.json (module_bytes, code/data/state, runtime_*) and services.txt
 // (`name users=… code= data= state=`): false when a needed field is missing.
 bool parse_base(Page& page, const char* text, uint32_t length);
 bool parse_services(Page& page, const char* text, uint32_t length);
 // A package folder of the generation (not base): adds it unread; the index, or -1 (not a package
 // name, or the page is full).
 int add_package(Page& page, const char* folder);
-// Its info.txt read (and its files.sha256 present): shown. False: malformed (stays hidden).
+// Its manifest.json read (and its files.sha256 present): shown. False: malformed (stays hidden).
 bool parse_package(Page& page, uint32_t index, const char* text, uint32_t length);
 // The memory estimate for the current toggles: the base, runtime, every service a chosen package
 // names and each chosen package's bytes. The linker's check (module_bytes) stays the authority.

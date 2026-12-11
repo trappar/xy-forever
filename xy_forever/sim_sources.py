@@ -22,7 +22,6 @@ TARGET_SOURCES = (
     'xyf_state',
     'xyf_state_write',
     'xyf_store',
-    'xyf_info',
     'xyf_crc32',
     'boot_services',
     'otp_keys',

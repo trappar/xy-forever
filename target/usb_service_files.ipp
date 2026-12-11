@@ -183,7 +183,7 @@ bool mtp_do(U32 n, MtpSelfTest& t, uint8_t* out) {
         if (!mtp_value(C::closedir(t.dir), t.closedir)) return false;   // op 0x30
         t.dir = 0;
     } else if (n == 7) {
-        if (!mtp_value(C::open("/yaffs2/xy-forever/state-a.txt", 0), t.fd)) return false;   // op 0x29, O_RDONLY
+        if (!mtp_value(C::open("/yaffs2/xy-forever/state-a.json", 0), t.fd)) return false;   // op 0x29, O_RDONLY
         if (int(t.fd) >= 0) {
             if (!mtp_value(C::read(int(t.fd), out, 0x100u), t.read)) return false;      // op 0x2a
             if (!mtp_value(C::close(int(t.fd)), t.closed)) return false;                // op 0x2d
@@ -384,7 +384,7 @@ volatile U32 writes_due __attribute__((section(".data"))) = 0;
 volatile U32 writes_ms __attribute__((section(".data"))) = 0;
 // 1 while an op 9 started by settle_begin is out (file commands answer busy: job_blocks).
 volatile U32 closing __attribute__((section(".data"))) = 0;
-// #21: the next close ends a settings.txt save: no catalog fetch (the library is unchanged and the menu keeps its
+// #21: the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
 // row). Taken by that close's settle_end.
 U32 settle_quiet __attribute__((section(".data"))) = 0;
 #if defined(XYF_CONTENT_SWITCH)

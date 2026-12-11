@@ -429,7 +429,7 @@ def run(argv):
         if not ID_RE.match(args.id):
             print('refused: id must be 1-31 of [a-z0-9_-]')
             return 2
-        print('Plan: processor a writes the next A/B state slot (/yaffs2/xy-forever/state-a.txt or -b.txt)')
+        print('Plan: processor a writes the next A/B state slot (/yaffs2/xy-forever/state-a.json or -b.json)')
         print('      with default=%s, reads it back, then remounts read-only. Nothing else is written;' % args.id)
         print('      the entry must exist and have an os.ldr. Verified here by reading both slots back.')
         print('      An entry whose content is not installed gets it first: B rewrites /yaffs2/content/')

@@ -23,7 +23,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
      before A polls again. That is safe only while A's loop is polling. Use queued requests for commands that must reach A while it is busy.
 4. **Image transfer** (proven). A freezes an admitted image (or a small blob) and serves it through stock
    partition/sector ops 0x18/0x11/0x12; B receives and verifies it. Product boot transfers carry no
-   SHA-256 (by product decision): the image is identified by size and CRC-32 (`info.txt`), and each copy
+   SHA-256 (by product decision): the image is identified by size and CRC-32 (`manifest.json`), and each copy
    is CRC-checked once: A's file read at CHECK, B's received bytes as they arrive, each boot copy
    at hand-off. Any failure means no boot (menu, or the halt screen).
 5. **Storage server** (proven). A runs B's file requests with the stock

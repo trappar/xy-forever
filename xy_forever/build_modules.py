@@ -19,7 +19,6 @@ GC_MODULES = (
         'inflate',
         'xyf_stage2',
         'xyf_store',
-        'xyf_info',
         'xyf_state',
         'xyf_state_write',
         'xyf_library',

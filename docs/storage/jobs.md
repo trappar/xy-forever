@@ -4,18 +4,18 @@ Part of [package storage](packages.md). The existing single-job exclusion covers
 assembly, configuration saves, package sessions, MTP operations and storage-window closing.
 `job.status` retains its protocol 1.10 layout. Reporting APIs are in [the protocol](../protocol/cmd-storage.md).
 
-## Durable intent (`job.txt`, version 1)
+## Durable intent (`job.json`)
 
-Before a content switch changes shared content, B publishes `/yaffs2/xy-forever/job.txt`:
-`version=1`, `target`, `previous`, `default=0|1`, `undo=0|1`, `target_info`, `target_list`,
-`previous_info`, `previous_list`, then `crc32`. The four identity values are lowercase SHA-256
+Before a content switch changes shared content, B publishes `/yaffs2/xy-forever/job.json` (schema
+`xy-forever.job`, [device records](native-json/device-records.md)): `target`, `previous`, `default` and `undo`
+(booleans), `target_info`, `target_list`, `previous_info`, `previous_list`. The four identity values are lowercase SHA-256
 of the exact selected metadata and `files.sha256` bytes. A missing list is all
 zeroes and allowed only for an entry without a generation. A missing or empty manifest is never an official target.
-Canonical key order, LF, valid entry ids and the trailing CRC are required; the file is below 512 bytes.
-A newer version or malformed record stays unchanged and the menu explains why it cannot replay it.
+Every field, valid entry ids and 64 hex digits per identity are required; the file is below 512 bytes.
+A newer schema version or malformed record stays unchanged and the menu explains why it cannot replay it.
 
-Publication writes `job.txt.part`, reads it back, then renames it in. Replacement moves the old
-record to `job.old` first; when `job.txt` is absent, `job.old` is authoritative. A `.part` alone
+Publication writes `job.json.part`, reads it back, then renames it in. Replacement moves the old
+record to `job.json.old` first; when `job.json` is absent, `job.json.old` is authoritative. A `.part` alone
 is disposable and never requests recovery. A cut before initial publication leaves the old content.
 The content engine keeps its existing switching record, verified copies and catalog-last order.
 
@@ -29,8 +29,8 @@ makes that previous entry the default (`content_undo`), as `library.set_default`
 content change. A cut during replay or undo replays that direction again. Unrelated defaults cannot
 replace unresolved intent. Neither `job.cancel` nor a new repair command is used for content jobs.
 
-The journal remains through default commit and is removed only after success (`job.old`, `.part`,
-then `job.txt`, so cleanup cannot resurrect older intent). The menu's converge sequence (Boot
+The journal remains through default commit and is removed only after success (`job.json.old`, `.part`,
+then `job.json`, so cleanup cannot resurrect older intent). The menu's converge sequence (Boot
 without mods, Restore, the first row's apply; [state.md](state.md#saved-configuration)) retains intent
 through its configuration/default commit: a switch is always followed by the record and the default. If
 power is lost before the configuration is saved, its existing old record remains; recovery installs the
@@ -76,7 +76,7 @@ from the live content, and the first start removes what Open-XY left in it: [the
 Protocol 1.21 adds `package.list` (one item/page, inbox/library/mod store), `state.get` (paged exact
 boot-slot, content and journal records), and `storage.space` (the existing 64-bit free-byte query).
 All replies are at most 1 KiB. Package identity is the SHA-256 of exact `files.sha256` bytes; a
-single file, including a legacy firmware entry without a list, uses the file's own SHA-256.
+single file, including a firmware entry without a list, uses the file's own SHA-256.
 The image SHA/dependencies remain separate fields. Inbox file recognition uses bytes, not extensions.
 Large files are hashed in bounded slices with bounded memory; callers allow the documented 600-second
-package-list timeout. Legacy library boot parsing remains lenient; reporting does not change admission.
+package-list timeout. Reporting does not change admission.

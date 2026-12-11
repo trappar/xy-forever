@@ -12,7 +12,7 @@ import hashlib
 import struct
 import time
 
-from . import transport
+from . import native_json, transport
 from . import usb_proto as P
 from .device_client import SLOTS, current_state
 
@@ -85,15 +85,15 @@ def describe(f):
     return lines
 
 
-CONTENT_STATE = '/yaffs2/xy-forever/content-state.txt'
+CONTENT_STATE = '/yaffs2/xy-forever/content-state.json'
 
 
 def booted_once(dev):
     """#204: the library entry whose mod content is installed while another entry is the default (`mods dev` booted it
     once; the next plain power-on converges back), or None."""
     code, head = dev.read_file(CONTENT_STATE, 0, 256)
-    fields = dict(line.split('=', 1) for line in head.decode('ascii', 'replace').splitlines() if '=' in line)
-    if code or fields.get('state') != 'installed' or not fields.get('entry'):
+    fields = (None if code else native_json.content_state_head(head)) or {}
+    if fields.get('state') != 'installed' or not fields.get('entry'):
         return None
     slots = {}
     for path in SLOTS:

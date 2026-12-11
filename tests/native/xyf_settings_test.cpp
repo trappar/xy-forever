@@ -1,49 +1,52 @@
-// target/xyf_settings.hpp: the settings record (settings.txt) and the confirm gate.
+// target/xyf_settings.hpp: the settings record (settings.json) and the confirm gate.
 #include "doctest.h"
 #include "xyf_settings.hpp"
 #include <cstring>
+#include <string>
 using namespace xyf::settings;
-static Record parsed(const char* t) {
+static Record parsed(const std::string& fields,
+                     const char* head = "{\"schema\":\"xy-forever.settings\",\"schema_version\":1") {
+    std::string t = std::string(head) + fields + "}\n";
+    if (fields == "-") t = "";
+    std::string copy = t + '\0';
     Record r;
-    parse(t, uint32_t(std::strlen(t)), r);
+    parse(&copy[0], uint32_t(t.size()), r);
     return r;
 }
 TEST_CASE("record, page and gate") {
-    Record r = parsed("");                                         // no record: the product defaults
+    Record r = parsed("-");                                        // no record: the product defaults
     CHECK((r.confirm == 1 && r.power_on == power_play && r.usb == usb_mtp_serial && !r.newer));
-    r = parsed("format=1\nconfirm=0\n");                           // #21: a record before power_on / usb: defaults
+    r = parsed(",\"confirm\":false");                              // a missing field: its default
     CHECK((r.confirm == 0 && r.power_on == power_play && r.usb == usb_mtp_serial && !r.newer));
-    r = parsed("format=1\npower_on=always\nusb=serial\n");
+    r = parsed(",\"power_on\":\"always\",\"usb\":\"serial\"");
     CHECK((r.confirm == 1 && r.power_on == power_always && r.usb == usb_serial));
-    r = parsed("power_on=wait\nusb=serial2\n");                    // only exact values count (no "wait": #21)
+    r = parsed(",\"power_on\":\"wait\",\"usb\":\"serial2\"");     // only exact values count (no "wait": #21)
     CHECK((r.power_on == power_play && r.usb == usb_mtp_serial));
-    CHECK((parsed("usb=mtp_only\n").usb == usb_mtp_only && parsed("usb=mtp_serial\n").usb == usb_mtp_serial));
-    CHECK(parsed("format=1\nusb=mtp\n").usb == usb_mtp_serial);     // written before MTP alone: the composite
-    CHECK((parsed("usb=MTP\n").usb == usb_mtp_serial && parsed("usb=mtp_only2\n").usb == usb_mtp_serial));
-    r = parsed("format=2\nconfirm=0\npower_on=always\n");          // a newer record: the defaults, newer set
-    CHECK((r.newer && r.confirm == 1 && r.power_on == power_play));
-    r = parsed("format=12\n");
-    CHECK(r.newer);
-    r = parsed("format=0\npower_on=always\n");                     // not a version this reads: the defaults
-    CHECK((!r.newer && r.power_on == power_play));
-    r = parsed("format=x\npower_on=always\n");
-    CHECK((!r.newer && r.power_on == power_play));
-    r = parsed("format=9999999999\n");
-    CHECK(!r.newer);             // too long for a version: broken
-    r = parsed("format=1\npower_on=always\n\xff\xfe=\x01garbage");
-    CHECK(r.power_on == power_always);
-    r = parsed("format=1\nconfirm=0\nknob=reversed\n");             // a record with the old knob= loads
+    CHECK((parsed(",\"usb\":\"mtp_only\"").usb == usb_mtp_only &&
+           parsed(",\"usb\":\"mtp_serial\"").usb == usb_mtp_serial));
+    CHECK(parsed(",\"usb\":\"MTP\"").usb == usb_mtp_serial);
+    r = parsed(",\"confirm\":false,\"power_on\":\"always\"",
+               "{\"schema\":\"xy-forever.settings\",\"schema_version\":2");
+    CHECK((r.newer && r.confirm == 1 && r.power_on == power_play)); // a newer record: the defaults, newer set
+    r = parsed(",\"power_on\":\"always\"", "{\"schema\":\"xy-forever.settings\",\"schema_version\":0");
+    CHECK((!r.newer && r.power_on == power_play));                  // not a version this reads: the defaults
+    r = parsed(",\"power_on\":\"always\"", "{\"schema\":\"xy-forever.config\",\"schema_version\":1");
+    CHECK((!r.newer && r.power_on == power_play));                  // another record
+    r = parsed(",\"power_on\":\"always");                        // broken JSON: the defaults
+    CHECK(r.power_on == power_play);
+    r = parsed(",\"confirm\":false,\"knob\":\"reversed\"");         // unknown fields: ignored
     CHECK(r.confirm == 0);
-    r = parsed("confirm=00\n");                                     // only exact values count
+    r = parsed(",\"confirm\":0");                                   // only a boolean counts
     CHECK(r.confirm == 1);
-    r = parsed("other=1\nconfirm=0");                              // unknown keys, no final LF
-    CHECK(r.confirm == 0);
-    char out[96];
+    char out[160];
     Record w;
     defaults(w);
     w.confirm = 0;
     uint32_t n = format(out, sizeof(out), w);
-    CHECK((n == 56 && std::memcmp(out, "format=1\nconfirm=0\npower_on=play\nusb=mtp_serial\nsaver=1\n", n) == 0));
+    const char want[] =
+        "{\"schema\":\"xy-forever.settings\",\"schema_version\":1,\"confirm\":false,\"power_on\":\"play\","
+        "\"usb\":\"mtp_serial\",\"saver\":\"1\"}\n";
+    CHECK((n == sizeof(want) - 1 && std::memcmp(out, want, n) == 0));
     Record back;
     parse(out, n, back);
     CHECK((back.confirm == 0 && back.power_on == power_play && back.usb == usb_mtp_serial));   // round trip

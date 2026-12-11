@@ -2,22 +2,21 @@
 #define XYF_MANIFEST_HPP
 #include <stdint.h>
 // The package model's manifests (docs/storage/packages.md;
-// docs/STORAGE.md): the strict info.txt reader, the streamed files.sha256 reader, the
+// docs/STORAGE.md): the strict manifest text-view reader, the streamed files.sha256 reader, the
 // recogniser for dropped files and folders, and the device's exact-match dependency rules.
 // Freestanding like xyf_store: no libc, no allocation, no struct copies, every loop bounded by
 // its input. Refuse, never guess: every input the readers cannot take within their bounds gets
 // a specific status. xyf_package_record adapts native JSON through this semantic reader.
-// Library fallback still reads legacy info.txt leniently with xyf_store::parse_info;
-// legacy_info() gives the same fields from a manifest this reader accepted.
+// legacy_info() fills xyf_store::Info, the library's view, from a manifest this reader accepted.
 namespace xyf { namespace store {
 struct Info;
 }}
 namespace xyf { namespace manifest {
-// info.txt bounds. Text values hold at most capacity - 1 bytes.
+// Manifest text-view bounds. Text values hold at most capacity - 1 bytes.
 static const uint32_t max_text = 4096, max_line = 255, max_keys = 32, max_key = 31, max_value = 127;
 
 enum Type : uint8_t {
-    type_none = 0,         // no type= key: a firmware entry (every info.txt written before type= existed)
+    type_none = 0,         // no type: a firmware entry
     type_firmware,
     type_mod_base,
     type_mod,
@@ -97,7 +96,7 @@ void begin(Manifest& out);
 Key find_key(const char* text, uint32_t length);
 Status field(Manifest& out, Key key, const char* value, uint32_t length, uint32_t line);
 Status finish(Manifest& out, const uint16_t* key_line, uint32_t lines);
-// The fields xyf_store::parse_info gives for the same text (only for a manifest that parsed ok).
+// xyf_store::Info, the library's view of a manifest that parsed ok.
 void legacy_info(const Manifest& m, store::Info& info);
 
 // files.sha256: "shasum -a 256" lines, "<64 lowercase hex><space><space or *><path>\n",
@@ -170,7 +169,7 @@ enum Reason : uint8_t {
     reason_missing_image,  // a firmware entry without os.ldr
     reason_reserved_9,     // retired: kept to preserve reason numbering
     reason_content_set,    // content.sha256 without firmware.version or the reverse
-    reason_ambiguous       // a vendor pack alongside os.ldr or info.txt
+    reason_ambiguous       // a vendor pack's manifest.json alongside os.ldr
 };
 struct Recognition {
     uint8_t kind, reason;
@@ -184,7 +183,7 @@ bool pack_name(const char* name);   // also excludes bootloader and companion im
 // size: the whole file's size; prefix: its first prefix_length bytes.
 void recognise_file(const char* name, uint32_t size, const uint8_t* prefix, uint32_t prefix_length, Recognition& out);
 // Names are one level deep. Pass the parsed manifest.json whenever that name exists, even
-// if reading or parsing failed. Otherwise pass the parsed info.txt. A caller may mark vendor_pack
+// if reading or parsing failed. A caller may mark vendor_pack
 // only after validating vendor metadata; a bare manifest.json name identifies neither schema.
 void recognise_folder(const char* name, const char* const* names, uint32_t count, const Manifest* info,
                       Recognition& out, bool vendor_pack);

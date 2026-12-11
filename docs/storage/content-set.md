@@ -36,7 +36,7 @@ Open-XY leaves its machines' presets, screens and aux presets in `/yaffs2/conten
 `op1_factory.json`. Cleanup runs when the live content is in the official state.
 
 - **First start and upgrade.** The light check (`adopt_tidy`) runs after adoption. An older install that lacks
-  `xy-forever/cleanup.txt` gets the same check at its next plain or PLAY power-on with official content installed.
+  `xy-forever/cleanup.json` gets the same check at its next plain or PLAY power-on with official content installed.
   It checks the root directory entry for a real `content/` folder before listing it. It skips `dlc/` and `user/`, and reads only the catalog. A missing official path leaves the
   content alone. If the catalog differs, it is rebuilt from the official file's structure (`xyf_official_content.hpp`:
   its seven lists and their official lengths), whatever list Open-XY appended to and wherever on the line: each list
@@ -52,7 +52,7 @@ In A's write window, the job restores a changed catalog through a temporary file
 over the live catalog. Then it removes non-official regular files. Links stay. A folder goes only when every
 entry it had was removed, deepest first. The content root and previously empty folders stay.
 
-First-start and upgrade checks publish `xy-forever/cleanup.txt` last by rename. It records `files=<n>` and
-`catalog=0|1` for the install page, including zero counts when there was nothing to remove. An interrupted
+First-start and upgrade checks publish `xy-forever/cleanup.json` last by rename. It records `files` (a count) and
+`catalog` (a boolean) for the install page, including zero counts when there was nothing to remove. An interrupted
 check retries at next start. After PLAY, the menu reports changes such as "Removed 82 files from Open-XY,
 put back OS 1.2.1's op1_factory.json." The job detail is `tidy <id>`, with phase 1 for listing and 7 for writing.

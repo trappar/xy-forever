@@ -323,7 +323,7 @@ struct ConfigSlot {
     ContentIo io;
     int fd;
     U32 id, step, at, length, error, code, had, started_ms, ended_ms, hash, cleaning;
-    const char *path, *old_path, *part_path; // config.json's, or settings.txt's (xyf_settings.hpp)
+    const char *path, *old_path, *part_path; // config.json's, or another record's (settings.json, ...)
     char text[xyf_core::json::document_bytes];
 };
 static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below the save-log workspace");
@@ -350,7 +350,7 @@ U32 config_begin(const char* text, U32 length, const char* id, const char* path 
     stop_idle_gc();
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (!a_serving()) return P::s_link;
-    if (!length || length > (path == xg::path ? xyf_core::json::document_bytes : xg::max_text)) return P::s_bad_request;
+    if (!length || length > xyf_core::json::document_bytes) return P::s_bad_request;
     U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok || (code = enter_writes()) != P::s_ok) return code;
     ConfigSlot& g = gslot();
@@ -428,9 +428,9 @@ void config_step(ConfigSlot& g) {
         g.code = g.io.lost() ? P::s_link : P::s_storage;
         g.step = cg_closing;
     }
-    if (g.step == cg_closing) { // op 9: A rescans, B fetches the catalog (config.txt)
+    if (g.step == cg_closing) { // op 9: A rescans, B fetches the catalog (config.json)
         if (save_active && g.path == xg::path) save_log_write(!g.error && !g.io.link); // the Save's line
-        if (writes_due && g.path != xg::path) settle_quiet = 1; // #21: settings.txt: no catalog fetch
+        if (writes_due && g.path != xg::path) settle_quiet = 1; // #21: settings.json: no catalog fetch
         settle_begin();
     }
 }

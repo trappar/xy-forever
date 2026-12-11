@@ -4,17 +4,16 @@ import hashlib
 import shutil
 import time
 import unittest
-import zlib
 
 import pytest
 import test_sim_content_switch as CS
 
 from xy_forever import modsend as MS
-from xy_forever import package_records
+from xy_forever import native_json, package_records
 
 Switch, UNAVAILABLE, content, LIB = CS.Switch, CS.UNAVAILABLE, CS.content, CS.LIB
 
-JOURNAL = 'xy-forever/job.txt'
+JOURNAL = 'xy-forever/job.json'
 
 
 def identity(root, entry):
@@ -29,11 +28,9 @@ def identity(root, entry):
 
 def intent(root, target, previous, undo=False):
     a, b = identity(root, target), identity(root, previous)
-    text = (
-        'version=1\ntarget=%s\nprevious=%s\ndefault=1\nundo=%d\ntarget_info=%s\ntarget_list=%s\n'
-        'previous_info=%s\nprevious_list=%s\n' % (target, previous, undo, *a, *b)
-    ).encode()
-    return text + ('crc32=%08x\n' % (zlib.crc32(text) & 0xFFFFFFFF)).encode()
+    fields = {'target': target, 'previous': previous, 'default': True, 'undo': bool(undo)}
+    fields.update(target_info=a[0], target_list=a[1], previous_info=b[0], previous_list=b[1])
+    return native_json.record(native_json.JOB_SCHEMA, fields)
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -58,7 +55,7 @@ class Recovery(Switch, unittest.TestCase):
 
     def repaired(self, target, official=False):
         self.wait(
-            lambda: not (self.root / JOURNAL).exists() and not (self.root / 'xy-forever/job.old').exists(),
+            lambda: not (self.root / JOURNAL).exists() and not (self.root / 'xy-forever/job.json.old').exists(),
             'repair cleanup',
         )
         self.assertEqual(MS.served(self.dev, out=lambda _: None), 0)

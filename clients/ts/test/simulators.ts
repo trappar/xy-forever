@@ -209,7 +209,7 @@ entry = root / 'xy-forever' / 'firmware' / base
 entry.mkdir(parents=True, exist_ok=True)
 data = stock()
 (entry / 'os.ldr').write_bytes(data)
-(entry / 'info.txt').write_bytes(sim.info_text(data, 'Mod base', '1.2.1'))
+(entry / 'manifest.json').write_bytes(sim.manifest_document(data, 'Mod base', '1.2.1'))
 # the official content as tests/test_sim_content_switch.py seeds it (each file's bytes are its path, the
 # catalog CATALOG), and its list: a content switch accepts /yaffs2/content/ as the official set
 body = {p: (CATALOG if p == 'op1_factory.json' else p.encode()) for p in OFFICIAL}
@@ -221,7 +221,7 @@ for path, blob in body.items():
 
 /**
  * What mods.apply needs beside the synthetic package set, as tests/test_sim_mod_job.py seeds it: a
- * library entry base (the synthetic stock os.ldr, info.txt, content.sha256) and the synthetic stock
+ * library entry base (the synthetic stock os.ldr, manifest.json, content.sha256) and the synthetic stock
  * catalog in content/op1_factory.json with the other official content files (so a content switch accepts it),
  * written into the simulator's /yaffs2 folder root. The base is
  * not a known one: apply it with unverified.

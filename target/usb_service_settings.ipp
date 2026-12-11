@@ -1,11 +1,11 @@
-// Part of usb_service.cpp: settings.txt and the Settings page's stored rows (xyf_settings.hpp; usb_service.hpp).
+// Part of usb_service.cpp: settings.json and the Settings page's stored rows (xyf_settings.hpp; usb_service.hpp).
 #if defined(XYF_CONTENT_SWITCH)
-// settings.txt (xyf_settings.hpp; usb_service.hpp).
+// settings.json (xyf_settings.hpp; usb_service.hpp).
 namespace xs = xyf::settings;
 #include "usb_service_pack_list.ipp"   // #292: the Content page
 xs::Record settings_record __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
 U32 settings_loaded __attribute__((section(".data"))) = 0;
-// #21: what settings.txt holds (as read or last saved): the page marks a row whose value differs from it.
+// #21: what settings.json holds (as read or last saved): the page marks a row whose value differs from it.
 U32 stored_power_on __attribute__((section(".data"))) = xs::power_play;
 U32 stored_usb __attribute__((section(".data"))) = xs::usb_mtp_serial;
 U32 stored_confirm __attribute__((section(".data"))) = 1;
@@ -14,14 +14,14 @@ bool settings_load() {
     if (settings_loaded) return true;
     if (!menu_link::usb_idle()) return false;                           // 191: not while A's catalog is on its way
     if (!a_serving() || job_running() || closing) return false;         // later: once A serves, the slot is free
-    char text[xs::max_text];
+    char text[xs::max_text + 1];
     uint32_t bytes = 0;
     U32 code = file_client::mount_ready(mounted);
     if (code == P::s_ok)
         code =
-            file_client::read_file(xs::path, 0, false, reinterpret_cast<uint8_t*>(text), sizeof(text), bytes, mounted);
+            file_client::read_file(xs::path, 0, false, reinterpret_cast<uint8_t*>(text), xs::max_text, bytes, mounted);
     if (code == P::s_not_found)
-        code = file_client::read_file(xs::old_path, 0, false, reinterpret_cast<uint8_t*>(text), sizeof(text), bytes,
+        code = file_client::read_file(xs::old_path, 0, false, reinterpret_cast<uint8_t*>(text), xs::max_text, bytes,
                                       mounted);
     if (code == P::s_ok) xs::parse(text, bytes, settings_record);
     else xs::defaults(settings_record);                                 // absent or unreadable: the defaults
@@ -50,7 +50,7 @@ U32 settings_since __attribute__((section(".data"))) = 0;
 U32 settings_job __attribute__((section(".data"))) = 0;
 U32 settings_left __attribute__((section(".data"))) = 0;
 xs::Record settings_written __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
-// #289: the setup's question: 1 open, 2 answered (settings.txt due even when unchanged), 3 its write runs, 4 written:
+// #289: the setup's question: 1 open, 2 answered (settings.json due even when unchanged), 3 its write runs, 4 written:
 // the setup's record "done" next, 5 that write runs.
 U32 setup_stage __attribute__((section(".data"))) = 0;
 U32 setup_job __attribute__((section(".data"))) = 0;

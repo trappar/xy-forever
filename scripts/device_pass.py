@@ -39,10 +39,10 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            ranged read-back of both (one read-write window); no write for ~10 s:
            STATUS shows B closed it (op 9: it was open; the menu log's own writes, #356,
            may open and close more) and fetched the
-           catalog; put-file firmware/xyf-pass-scratch/info.txt (a scratch entry with
+           catalog; put-file firmware/xyf-pass-scratch/manifest.json (a scratch entry with
            no os.ldr, its name new each pass) and, once the window closed, the menu's
            catalog (PEEK of B's copy) shows that name, no restart; set-default to another
-           entry and back to the starting default; rm the scratch entry (info.txt, then its
+           entry and back to the starting default; rm the scratch entry (manifest.json, then its
            folder: also the one build 163's pass left); file commands in a scratch
            folder /yaffs2/xy-forever/xyf-pass-files it creates and removes (a leftover's
            two files and the folder removed first, by name): mkdir, put a
@@ -62,7 +62,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            it "content not installed" (only then:) boot of it refused (no_content); the entry removed
            file by file.
   content  default: only when the device holds the package set, its default is a stock entry with
-           content.sha256 and content/ is official (no record or state=official, op1_factory.json's SHA-256 its
+           content.sha256 and content/ is official (no record or "state": "official", op1_factory.json's SHA-256 its
            content.sha256 line; else SKIP with the reason): mods apply fm2op --wait (entry mods-a or -b),
            set-default to it (B's content switch runs first), the record says installed for it,
            content/op1_factory.json equals the entry's catalog and its content/ files are there (hashed);
@@ -126,7 +126,7 @@ from pathlib import Path
 from PIL import Image
 
 from scripts.device_pass_keepalive import Keepalive
-from xy_forever import census, config_records, package_records, paths, xyf_build
+from xy_forever import census, config_records, native_json, package_records, paths, xyf_build
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
@@ -155,7 +155,7 @@ MARKER_BITS = ((0x100, 'held'), (0x400, 'menu'))
 PASS_FILE = '/yaffs2/xy-forever/log/device-pass.txt'
 PASS_FILE2 = '/yaffs2/xy-forever/log/device-pass-2.txt'
 SCRATCH_ID = 'xyf-pass-scratch'  # the library change (an entry without os.ldr)
-SCRATCH_INFO = '/yaffs2/xy-forever/firmware/%s/info.txt' % SCRATCH_ID
+SCRATCH_INFO = '/yaffs2/xy-forever/firmware/%s/manifest.json' % SCRATCH_ID
 FILES_DIR = '/yaffs2/xy-forever/xyf-pass-files'  # the file commands' scratch folder (removed again)
 FILES_LEAVES = ('big.bin', 'small.txt')  # the files it holds (an interrupted pass leaves them)
 LIBRARY = '/yaffs2/xy-forever/firmware'  # never empty: the default entry is in it
@@ -180,7 +180,7 @@ T_MODS = 180.0
 T_SWITCH = 300.0
 FULL_READ = 60.0
 CONTENT = '/yaffs2/content'
-CONTENT_RECORD = '/yaffs2/xy-forever/content-state.txt'
+CONTENT_RECORD = '/yaffs2/xy-forever/content-state.json'
 CONTENT_SAVED_LIST = '/yaffs2/xy-forever/content-official/content.sha256'
 SETTLE = 9.0  # B closes the write window 8 s after the last write (storage_server window_settle_ms) ...
 T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polled once a second
@@ -214,7 +214,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         'read',
         (
             ('status', T_ANSWER, 'STATUS: service version 4, role b'),
-            ('read-state', T_ANSWER, 'whole reads of state-a.txt/state-b.txt: the default entry'),
+            ('read-state', T_ANSWER, 'whole reads of state-a.json/state-b.json: the default entry'),
             ('read-info', T_ANSWER, 'read default package metadata'),
             (
                 'ls-library',
@@ -510,6 +510,11 @@ def mods_row_selected(rows, row):
     gives a row one pixel a line)?"""
     top = MODS_ROWS_TOP + MODS_ROW_HEIGHT * row
     return sum(r[i : i + 3] == DARK for r in rows[top + 1 : top + MODS_ROW_HEIGHT] for i in range(0, len(r), 3)) > 100
+
+
+def record_head(text):
+    """content-state.json's head fields (state, entry or target), {} when it is not one."""
+    return native_json.content_state_head(text.encode('utf-8', 'replace')) or {}
 
 
 class StepFail(Exception):
@@ -1502,7 +1507,7 @@ class Pass:
 
     def step_scratch_cleanup(self):
         folder = SCRATCH_INFO.rsplit('/', 1)[0]
-        done = ['info.txt %s' % self.remove(SCRATCH_INFO), 'folder %s' % self.remove('--dir', folder)]
+        done = ['manifest.json %s' % self.remove(SCRATCH_INFO), 'folder %s' % self.remove('--dir', folder)]
         names = self.names(LIBRARY)
         if SCRATCH_ID in names:
             raise StepFail('firmware/ still lists %s' % SCRATCH_ID)
@@ -1823,9 +1828,9 @@ class Pass:
             raise StepSkip('the default %s is not usable with its content installed (%s)' % (previous, item))
         if 'content.sha256' not in self.names('%s/%s' % (LIBRARY, previous)):
             raise StepSkip('the default %s has no content.sha256' % previous)
-        record0 = self.record_text('record0.txt')
-        if record0 is not None and not record0.startswith('state=official\n'):
-            raise StepSkip('content/ is not official: the record says %r' % record0.split('\n', 2)[:2])
+        record0 = self.record_text('record0.json')
+        if record0 is not None and record_head(record0).get('state') != 'official':
+            raise StepSkip('content/ is not official: the record says %r' % record_head(record0))
         meter = [0, 0.0]
         official = self.sha_lines(
             self.fetch('%s/%s/content.sha256' % (LIBRARY, previous), 'official.sha256').decode(errors='replace')
@@ -1879,9 +1884,9 @@ class Pass:
             stage = 'installed'
             if self.slots('switch-mods')[2]['default'] != expect:
                 raise StepFail('the default is not %s after set-default' % expect)
-            record = self.record_text('record1.txt') or ''
-            if not record.startswith('state=installed\nentry=%s\n' % expect):
-                raise StepFail('the record says %r, expected installed for %s' % (record[:60], expect))
+            record = record_head(self.record_text('record1.json') or '')
+            if record != {'state': 'installed', 'entry': expect}:
+                raise StepFail('the record says %r, expected installed for %s' % (record, expect))
             for path, sha in sorted(mine.items()):
                 data = self.fetch('%s/%s' % (CONTENT, path), 'mods-' + path.replace('/', '_'), meter)
                 if hashlib.sha256(data).hexdigest() != sha:
@@ -1897,9 +1902,9 @@ class Pass:
             stage = 'restored'
             if self.slots('switch-back')[2]['default'] != previous:
                 raise StepFail('the default is not %s after set-default back' % previous)
-            record = self.record_text('record2.txt') or ''
-            if not record.startswith('state=official\n'):
-                raise StepFail('the record says %r, expected official' % record[:60])
+            record = record_head(self.record_text('record2.json') or '')
+            if record.get('state') != 'official':
+                raise StepFail('the record says %r, expected official' % record)
             saved = self.sha_lines(self.fetch(CONTENT_SAVED_LIST, 'saved.sha256').decode(errors='replace'))
             if saved != official:
                 raise StepFail('content-official/content.sha256 differs from %s/content.sha256' % previous)
@@ -2017,9 +2022,9 @@ class Pass:
         names = self.names('%s/%s' % (LIBRARY, default))
         if 'content.sha256' not in names:
             raise StepSkip('the default %s has no content.sha256' % default)
-        state = self.record_text('config-content.txt')
-        if state is not None and not state.startswith('state=official\n'):
-            raise StepSkip('content/ is not official: the record says %r' % state.split('\n', 2)[:2])
+        state = self.record_text('config-content.json')
+        if state is not None and record_head(state).get('state') != 'official':
+            raise StepSkip('content/ is not official: the record says %r' % record_head(state))
         official = self.sha_lines(
             self.fetch('%s/%s/content.sha256' % (LIBRARY, default), 'config-official.sha256').decode(errors='replace')
         )

@@ -20,7 +20,7 @@ uint32_t read_selected(const char* path, uint8_t* buffer, uint32_t capacity, uin
     return code == P::s_not_found ? P::s_storage : code;
 }
 
-// A raw ENOENT permits a directory lookup. Only an absent basename selects legacy.
+// A raw ENOENT permits a directory lookup: an absent basename is not_found, a dangling one a storage failure.
 uint32_t read_named(const char* path, fc::NameScan& scan, uint8_t* buffer, uint32_t capacity, uint32_t& bytes) {
     namespace P = xyf::usbp;
     auto absent = [path, &scan]() {
@@ -42,8 +42,7 @@ MetadataWork* load_native_metadata(uint32_t& bytes) {
     return io.why == s_ok ? work : nullptr;
 }
 
-const char* metadata(bool native, xyf::manifest::Type expected, uint32_t& bytes) {
-    if (!native) return read_text(io.path, bytes) ? reinterpret_cast<const char*>(io.buffer) : nullptr;
+const char* metadata(xyf::manifest::Type expected, uint32_t& bytes) {
     MetadataWork* const work = load_native_metadata(bytes);
     if (!work) return nullptr;
     const json::Status status =

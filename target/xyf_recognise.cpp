@@ -115,11 +115,10 @@ void recognise_file(const char* name, uint32_t size, const uint8_t* p, uint32_t 
 void recognise_folder(const char* name, const char* const* names, uint32_t count, const Manifest* info,
                       Recognition& out, bool vendor_pack) {
     if (!valid_name(name) || (count && !names)) return set(out, kind_unknown, reason_bad_name);
-    bool has_info = false, has_ldr = false, has_json = false, has_list = false, has_version = false;
+    bool has_ldr = false, has_json = false, has_list = false, has_version = false;
     for (uint32_t i = 0; i != count; ++i) {
         if (!valid_name(names[i])) return set(out, kind_unknown, reason_bad_name);
         if (refused_name(names[i], out)) return;
-        has_info |= exact(names[i], "info.txt");
         has_ldr |= exact(names[i], "os.ldr");
         has_json |= exact(names[i], "manifest.json");
         has_list |= exact(names[i], "content.sha256");
@@ -127,10 +126,10 @@ void recognise_folder(const char* name, const char* const* names, uint32_t count
     }
     const bool content_set = has_list && has_version;
     if (has_json && vendor_pack) {
-        if (has_ldr || has_info) return set(out, kind_unknown, reason_ambiguous);
+        if (has_ldr) return set(out, kind_unknown, reason_ambiguous);
         return set(out, kind_content_pack, reason_ok);
     }
-    if (has_json || has_info) {
+    if (has_json) {
         if (!info) return set(out, kind_unknown, reason_need_manifest);
         if (info->status == refused_type) return set(out, kind_companion, reason_refused);
         if (info->status != ok) return set(out, kind_unknown, reason_manifest);

@@ -6,7 +6,7 @@
 #include "xyf_content.hpp"
 #include "xyf_package_record.hpp"
 // XY Forever firmware library (docs/STORAGE.md): scans
-// /yaffs2/xy-forever/{state.txt, firmware/<id>/{manifest.json,info.txt,os.ldr}}
+// /yaffs2/xy-forever/{state-a.json, state-b.json, firmware/<id>/{manifest.json,os.ldr}}
 // and decides what to boot. Read-only: never creates, writes, renames or
 // removes anything.
 //
@@ -34,7 +34,7 @@ struct Entry {
     store::Info info;
     bool has_info, image_present;
     bool invalid_record;        // selected JSON exists but cannot be used; no legacy fallback
-    uint32_t machines;         // optional native info.txt count; no inference from external layout history
+    uint32_t machines;         // optional native manifest.json count; no inference from external layout history
     bool content_missing;      // its content is not installed in /yaffs2/content/ (content_installed)
     bool usable;               // os.ldr present and content installed (size/CRC checked at load)
 };
@@ -59,7 +59,7 @@ int32_t find(const Library& library, const char* id);
 // content is not installed is listed, "content not installed", but never booted or made the default as it
 // is: a mod firmware halts at boot without its content files, and a catalog naming mods the firmware lacks
 // breaks the OS's menus). The content state record says what content/ matches: an assembled
-// mod set (info.txt with `generation`) when the record is installed for it, every other entry when it is
+// mod set (manifest.json with `generation`) when the record is installed for it, every other entry when it is
 // official (no record), nothing while a switch is unfinished (xyf_content.hpp).
 inline bool content_installed(const content::State& state, const Entry& e) {
     return content::matches(state, e.id, e.has_info && e.info.has_generation);
@@ -71,16 +71,15 @@ void reset(Library& out);
 bool path(char* out, const char* a, const char* b = "", const char* c = "", const char* d = "");
 void add_entry(Library& out, const char* name);
 void sort(Library& out);
-void apply_state(Library& out, state::Source source, const uint8_t* text, uint32_t length);
-void apply_info(Entry& e, const uint8_t* text, uint32_t length);
+void apply_state(Library& out, state::Source source, uint8_t* text, uint32_t length);
 void finish(Library& out, Entry& e);
 extern const char root[];
 
 template<class Fs>
 bool read_text(Fs& fs, const char* file, uint8_t* buffer, uint32_t capacity, uint32_t& length, bool* exists = 0) {
     const int fd = fs.direct_open(file);
-    // Only ENOENT authorizes legacy fallback. An unreadable native record must
-    // not be mistaken for an absent one (the stock error is negative).
+    // Only ENOENT is an absent record. An unreadable one must not be mistaken
+    // for an absent one (the stock error is negative).
     if (exists) *exists = fd >= 0 || fs.direct_error() != -2;
     if (fd < 0) return false;
     length = 0;
@@ -132,12 +131,10 @@ template<class Fs> Error scan_direct(Fs& fs, Library& out, uint8_t* scratch, uin
     if (!scratch || scratch_bytes < scratch_needed) return Error::capacity;
     char p[path_capacity];
     uint32_t length = 0;
-    // Power-safe A/B slots first; legacy state.txt only if neither is valid.
-    static const char* const names[3] = {"/state-a.txt", "/state-b.txt", "/state.txt"};
-    static const state::Source sources[3] = {state::source_a, state::source_b, state::source_legacy};
-    for (uint32_t k = 0; k != 3; ++k)
-        if (path(p, root, names[k]) && read_text(fs, p, scratch, store::max_text, length))
-            apply_state(out, sources[k], scratch, length);
+    // The power-safe A/B slots (xyf_state.hpp).
+    for (uint32_t k = 0; k != 2; ++k)
+        if (path(p, root, k ? "/state-b.json" : "/state-a.json") && read_text(fs, p, scratch, store::max_text, length))
+            apply_state(out, k ? state::source_b : state::source_a, scratch, length);
     content::read_state(fs, out.content);           // before the entries (content_installed)
     if (!path(p, root, "/firmware")) return Error::path;
     bool missing = false;
@@ -149,18 +146,16 @@ template<class Fs> Error scan_direct(Fs& fs, Library& out, uint8_t* scratch, uin
     sort(out);
     for (uint32_t i = 0; i != out.count; ++i) {
         Entry& e = out.entries[i];
-        bool native = false;
+        bool exists = false;
         const bool loaded = path(p, root, "/firmware/", e.id, "/manifest.json") &&
-                            read_text(fs, p, scratch, xyf_core::json::document_bytes, length, &native);
-        if (native) {
+                            read_text(fs, p, scratch, xyf_core::json::document_bytes, length, &exists);
+        if (exists) {   // no manifest.json: no record (the entry lists by its id)
             const uintptr_t align = alignof(package_record::Workspace);
             package_record::Workspace& work = *reinterpret_cast<package_record::Workspace*>(
                 (reinterpret_cast<uintptr_t>(scratch + xyf_core::json::document_bytes) + align - 1u) & ~(align - 1u));
             e.has_info = loaded && package_record::info(reinterpret_cast<const char*>(scratch), length, work, e.info);
             e.invalid_record = !e.has_info;
-            e.machines = e.has_info && e.info.has_machines ? e.info.machines : 0;
-        } else if (path(p, root, "/firmware/", e.id, "/info.txt") && read_text(fs, p, scratch, store::max_text, length))
-            apply_info(e, scratch, length);
+        }
         e.image_present = path(p, root, "/firmware/", e.id, "/os.ldr") && present(fs, p);
         e.content_missing = !content_installed(out.content, e);
         finish(out, e);

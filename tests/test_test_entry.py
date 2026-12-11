@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from xy_forever import modpatch as MP
-from xy_forever import sim
+from xy_forever import native_json, sim
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,8 +31,11 @@ class EntryFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             gen = Path(tmp)
             (gen / 'base').mkdir()
-            (gen / 'base/info.txt').write_text(
-                'type=mod-base\nprofile=%s\ngeneration=%s\nneeds_os=%s\n' % (PROFILE, GENERATION, needs)
+            (gen / 'base/manifest.json').write_bytes(
+                native_json.record(
+                    native_json.PACKAGE_SCHEMA,
+                    {'type': 'mod-base', 'profile': PROFILE, 'generation': GENERATION, 'needs_os': needs},
+                )
             )
             (gen / 'base/extensions.txt').write_text('')
             assembled = {'os.ldr': image, **{'content/' + p: b for p, b in CONTENT.items()}}

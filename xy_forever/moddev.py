@@ -5,7 +5,7 @@ the OP-XY, alone and once, without touching what is saved. Host only; it uses th
          (midi_menu.py: a stock 1.2.1 or Open-XY OS does), else it says once to power it off, then on holding PLAY
          (with Menu at power-on set to Always, turning it on is enough), and waits for the serial port
   push   the mod and its base as a development set, in a folder of its own (mods/dev-<generation>: it never mixes
-         with a saved set, even of the same generation): only changed files are sent; store.txt says development=1,
+         with a saved set, even of the same generation): only changed files are sent; store.json says development=1,
          so the Mods page and config.set never take it for the saved mods' set; older development sets are removed
   build  mods.apply of the mod alone on the saved base (Mod memory as saved), into mods-a or mods-b (job.status):
          every push of a new version builds again
@@ -105,7 +105,7 @@ def converge(dev, mode, entry=''):
 
 
 def development_sets(dev):
-    """The generation folders on the device whose store.txt marks a development set."""
+    """The generation folders on the device whose store.json marks a development set."""
     code, entries = dev.list_dir(MS.ROOT)
     if code == MS.NOT_FOUND:
         return []

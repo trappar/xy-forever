@@ -6,10 +6,9 @@ Adding, removing and keeping content by hash: [Package transactions](package-tra
 
 ## Package manifest
 
-New packages use `manifest.json` with schema `xy-forever.package` and an independent
-`schema_version`. Readers use legacy [key/value `info.txt`](state.md#text-format-state-txt-infotxt)
-only when `manifest.json` is absent. Legacy metadata without `type` describes
-a firmware entry. See [JSON encoding and typed fields](native-json/schemas.md).
+Packages use `manifest.json` with schema `xy-forever.package` and an independent
+`schema_version`; there is no other manifest to read. The strict reader checks its bounded
+[text view](state.md#records). See [JSON encoding and typed fields](native-json/schemas.md).
 
 | Key | Value (strict reader) |
 |---|---|

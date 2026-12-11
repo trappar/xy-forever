@@ -689,8 +689,8 @@ class Synthetic(unittest.TestCase):
 
     def test_refuses_mixed_generations(self):
         def change(folder):
-            info = (TK.legacy_record(folder / 'beta')).read_text().replace('generation=', 'generation=0.0.8-')
-            (TK.legacy_record(folder / 'beta')).write_text(info)
+            info = (TK.record_view(folder / 'beta')).read_text().replace('generation=', 'generation=0.0.8-')
+            (TK.record_view(folder / 'beta')).write_text(info)
             return ['beta']
 
         self.refusal(change, ['alpha', 'beta'], ('generation', 'beta'))
@@ -959,26 +959,21 @@ class Synthetic(unittest.TestCase):
     def test_refuses_nul_bytes_and_long_info_values(self):
         def append(package, name, data):
             def apply(folder):
-                path = TK.legacy_record(folder / package) if name == 'info.txt' else folder / package / name
+                path = folder / package / name
                 with path.open('ab') as f:
                     f.write(data)
                 return [package]
 
             return apply
 
-        for package, name in (
-            ('alpha', 'info.txt'),
-            ('alpha', 'objects.txt'),
-            ('base', 'info.txt'),
-            ('base', 'services.txt'),
-        ):
+        for package, name in (('alpha', 'objects.txt'), ('base', 'services.txt')):  # manifest.json: JSON refuses NUL
             with self.subTest(package + '/' + name):
                 r = self.hostile(append(package, name, b'# x\0y\n'))
                 self.assertEqual((r['status'], r['detail']), ('text_nul', name), r)
 
         def replace(old, new):
             def apply(folder):
-                p = TK.legacy_record(folder / 'alpha')
+                p = TK.record_view(folder / 'alpha')
                 self.assertIn(old, p.read_text())
                 p.write_text(p.read_text().replace(old, new))
                 return ['alpha']
@@ -1019,7 +1014,7 @@ class Synthetic(unittest.TestCase):
             )
             p = folder / 'alpha/objects.txt'
             p.write_text(''.join(line for line in p.read_text().splitlines(True) if line.startswith('#')))
-            p, old = TK.legacy_record(folder / 'base'), 'module_base=0x%08x' % BASE
+            p, old = TK.record_view(folder / 'base'), 'module_base=0x%08x' % BASE
             self.assertIn(old, p.read_text())
             p.write_text(p.read_text().replace(old, 'module_base=0x%08x' % (BASE + 1)))
             with open(folder / 'base/definitions.txt', 'a') as f:  # what the aliases need, without sdk/core.o

@@ -69,7 +69,7 @@ try:
     wait_startup_ready(hello, lambda remaining: dev.call(
         ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0], timeout=90)
     assert dev.call(ids.HOLD, struct.pack('<I', 0))[0] == 0
-    names = ('state-a.txt', 'state-b.txt', 'config.txt')
+    names = ('state-a.json', 'state-b.json', 'config.json')
     before = {n: dev.read_file('/yaffs2/xy-forever/' + n) for n in names}
     assert all(code in (ids.S_OK, ids.S_NOT_FOUND) for code, _ in before.values())
     for data, uninstall in ((product, False), (stock, True)):

@@ -11,6 +11,14 @@ static const uint32_t document_bytes = 8448, property_count = 128, field_count =
                       key_bytes = 31, value_bytes = 127;
 static const char package_schema[] = "xy-forever.package";
 static const char config_schema[] = "xy-forever.config";
+// The device's own small records (docs/storage/native-json/schemas.md "Device records"): one schema each, version 1.
+static const char settings_schema[] = "xy-forever.settings";
+static const char state_schema[] = "xy-forever.state";
+static const char job_schema[] = "xy-forever.job";
+static const char store_schema[] = "xy-forever.store";
+static const char pack_schema[] = "xy-forever.pack";
+// A small record's property pool (root and every value): parse_in_place with a caller array of this many.
+static const uint32_t small_count = 24;
 enum Status { ok = 0, size, syntax, depth, duplicate, schema, version, type, value, capacity, unicode };
 struct Workspace {
     char text[document_bytes + 1];
@@ -24,6 +32,26 @@ struct Document {
     Status status;
 };
 Document parse(const char* source, uint32_t bytes, Workspace& work, const char* expected_schema);
+// The same bounds and checks on text the caller owns: parsing writes into it, and text[bytes] must be writable (it
+// becomes the NUL). For the small device records, whose raw bytes nobody hashes afterwards; pool: count properties.
+Document parse_in_place(char* text, uint32_t bytes, json_t* pool, uint32_t count, const char* expected_schema);
+// A text field's value (printable ASCII, at most maximum bytes), or 0 when absent or another type.
+const char* text_field(const json_t* object, const char* name, uint32_t maximum = value_bytes);
+// A record's schema_version when the parse refused it as unsupported (status version): 0 when it is not a number.
+uint32_t schema_version(const Document& doc);
+// A small record's writer: begin() writes the schema identity, each field appends, end() closes the object and a LF.
+// Text values are written as given, with " and \ escaped (device values are printable ASCII).
+struct Writer {
+    char* data;
+    uint32_t bytes, capacity;
+    bool fits;
+    void begin(char* out, uint32_t room, const char* schema);
+    void raw(const char* s);
+    void text(const char* name, const char* value);
+    void number(const char* name, uint32_t value);
+    void boolean(const char* name, bool value);
+    uint32_t end();            // the record's bytes, 0 when it did not fit
+};
 const json_t* get(const json_t* object, const char* name);
 bool same(const char* a, const char* b);
 bool unsigned_value(const json_t* property, uint32_t& result);

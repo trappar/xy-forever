@@ -124,11 +124,21 @@ describe('web update', () => {
       .mockRejectedValueOnce(new Error('no port within 20 s'))
       .mockRejectedValueOnce(new Error('no port within 20 s'));
     const steps: UpdateStep[] = [];
-    vi.useFakeTimers();
+    // the page's clock is faked from the PLAY prompt on: the download's hash before it runs in real time
+    let notBack = () => {};
+    const waiting = new Promise<void>((resolve) => (notBack = resolve));
+    const report = (s: UpdateStep) => {
+      steps.push(s);
+      if (s.waiting === NOT_BACK) {
+        vi.useFakeTimers();
+        notBack();
+      }
+    };
     let done = false;
-    const run = updateXyf(client, release, release, (s) => steps.push(s), get).finally(() => (done = true));
+    const run = updateXyf(client, release, release, report, get).finally(() => (done = true));
+    await waiting;
     // the failed tries end at once here: each waits a moment (the page's clock) before the next
-    for (let n = 0; !done && n < 20; n++) await vi.advanceTimersByTimeAsync(1000);
+    while (!done) await vi.advanceTimersByTimeAsync(1000);
     await expect(run).resolves.toMatchObject({ image: release.image });
     vi.useRealTimers();
     expect(steps).toContainEqual({ step: 3, fraction: null, detail: '', waiting: NOT_BACK });

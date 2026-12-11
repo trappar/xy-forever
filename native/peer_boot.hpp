@@ -30,7 +30,7 @@ public:
     // As freeze(), but computes the identity itself (one SHA-256 pass) and returns it.
     Status freeze_hashing(const Byte* image, U32 size, hash::Digest& digest);
     // No SHA-256: the metadata carries a zero digest; the image is identified by size
-    // and CRC-32 (the library's info.txt check), which the caller already computed over
+    // and CRC-32 (the library's manifest.json check), which the caller already computed over
     // exactly these bytes. Each copy is CRC-checked once: no restore re-check (the
     // client checks what it received; both check their boot copy at hand-off).
     Status freeze_unhashed(const Byte* image, U32 size, U32 crc);

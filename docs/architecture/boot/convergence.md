@@ -4,9 +4,9 @@ Part of [boot architecture](../boot.md).
 
 ### Converge at power-on (#197)
 
-Every convergence ends by storing `/yaffs2/xy-forever/converged.txt` (`target/xyf_converge.hpp`): the
+Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/xyf_converge.hpp`): the
 SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration) and the default it
-converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same text and no doubt: the default boots
+converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
 at once, writing nothing. B opens the menu on the progress screen if the fingerprint differs or is missing, a
 journal or unfinished switch exists, the default or its content is missing, or official content needs its one-time
 cleanup. The menu replays the journal, runs any cleanup and the operations returned by `plan()`, stores the
@@ -19,8 +19,8 @@ that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). Th
 
 **Mods off** (#393, the launch build: `target/xyf_mods_switch.hpp`): the plan's inputs carry `off`, and the saved
 setup converges as safe mode would, without its `safe=`: the base with its official content, the default the base,
-never a build. The record is written with the values it holds (its mods, Mod memory, slot and stamp), `applied.txt`
-is left as it is, and the built slot stays in the library. The fingerprint ends `mods=off`, so the first plain
+never a build. The record is written with the values it holds (its mods, Mod memory, slot and stamp), `applied.json`
+is left as it is, and the built slot stays in the library. The fingerprint ends `"mods":"off"`, so the first plain
 power-on after an update that turns mods off or on converges once (a mods-on build goes back to the saved slot, with
 no rebuild while it still holds the build).
 

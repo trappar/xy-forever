@@ -50,7 +50,7 @@ def main(argv=None):
         help='the crash trigger test build (#102): diag.crash halts B (no fault, no screen)',
     )
     parser.add_argument(
-        '--ask', action='store_true', help='#65: Ask before USB control as settings.txt says (default: it reads Off)'
+        '--ask', action='store_true', help='#65: Ask before USB control as settings.json says (default: it reads Off)'
     )
     parser.add_argument(
         '--mods',

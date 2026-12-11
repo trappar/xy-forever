@@ -1,4 +1,4 @@
-"""The settings record (/yaffs2/xy-forever/settings.txt) and the confirm gate, target/xyf_settings.hpp, on the
+"""The settings record (/yaffs2/xy-forever/settings.json) and the confirm gate, target/xyf_settings.hpp, on the
 host (tests/native/xyf_settings_test.cpp): defaults when absent (confirm on, PLAY held, MTP + Serial), exact values (usb=mtp from before MTP alone: MTP + Serial), round trip, a record with the old
 knob= key, one before power_on / usb (#21), a newer format (the defaults, newer set), the page rows and their texts,
 and the gate (only
@@ -12,11 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SettingsTests(unittest.TestCase):
     def test_usb_mode_and_power_on_reach_the_product(self):
-        """#191: the product's one USB start of a menu waits (bounded) for settings.txt, then always starts the composite
+        """#191: the product's one USB start of a menu waits (bounded) for settings.json, then always starts the composite
         (MTP + serial), whatever USB mode says: never a driver change within a boot. The mode is enforced live in our
         own code: MTP refuses every serial request but hello (serial_off; hello serial=off, the MTP tunnel aside),
         Serial makes the MTP responder refuse every operation but GetDeviceInfo. A reads Menu at power-on
-        with the default's check (settings.txt, else settings.old) before it builds the check's status in the same
+        with the default's check (settings.json, else settings.old) before it builds the check's status in the same
         scratch, and B opens the menu only for always after a good check. (The simulator has no composite:
         the simulator checked the rest until #233.)"""
         composite = (ROOT / 'target/usb_service_composite.ipp').read_text()

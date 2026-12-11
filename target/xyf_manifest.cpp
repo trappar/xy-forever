@@ -1,6 +1,6 @@
 #include "xyf_manifest.hpp"
 #include "xyf_store.hpp"
-// The strict info.txt reader and the dependency rules (xyf_manifest.hpp). The files.sha256
+// The strict manifest text-view reader and the dependency rules (xyf_manifest.hpp). The files.sha256
 // reader and the recogniser are in their own objects so a build links only what it uses.
 namespace xyf { namespace manifest {
 namespace {

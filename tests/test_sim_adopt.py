@@ -1,12 +1,12 @@
 """In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY (#178), as the first start's
 setup (onboarding, #289). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
 there with USB up, each step in job.status (step i of 5, its label) and the menu log: its record
-(xy-forever/onboarding.txt) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
+(xy-forever/onboarding.json) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
 os.ldr) is hashed (the exact stock 1.2.1 image, else it writes nothing), copied into tmp/, read back, given manifest.json
 and files.sha256 (as `uv run xyf-host library-add` and a package publish), renamed in as library entry opxy-121 and made
 the default; its content set (content.sha256, firmware.version) is written from the live official content; the content
 packs are read; the base is saved in the record with the fingerprint. It ends by asking what power-on does, writes
-power_on in settings.txt and the record "done", and the menu stays. An OP-XY updated from an earlier XY Forever starts
+power_on in settings.json and the record "done", and the menu stays. An OP-XY updated from an earlier XY Forever starts
 as it did. A power cut mid-setup resumes at the next start. A missing or wrong file refuses with a plain reason. Needs
 clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
@@ -43,8 +43,10 @@ def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_ty
 
 
 ENTRY = 'xy-forever/firmware/opxy-121'
-STATE_FILE = '/yaffs2/xy-forever/state-a.txt'
-SETUP = 'xy-forever/onboarding.txt'  # the setup's record (target/xyf_converge.hpp setup_path)
+STATE_FILE = '/yaffs2/xy-forever/state-a.json'
+SETUP_RUNNING = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'running'})
+SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
+SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/xyf_converge.hpp setup_path)
 KNOB1_FORWARD, M4 = 57, 9  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1), the m4 button
 STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
     'setup: step | 1/5 | Checking the OS',
@@ -174,7 +176,7 @@ class AdoptBase(unittest.TestCase):
     def default(self):
         code, data = self.dev.read_file(STATE_FILE)
         self.assertEqual(code, 0)
-        return dict(line.split('=', 1) for line in data.decode().splitlines() if '=' in line)['default']
+        return native_json.parse_state_slot(data)['default']
 
     def settled(self):
         """The default once no job runs and storage answers (None before)."""
@@ -182,11 +184,7 @@ class AdoptBase(unittest.TestCase):
         if code == 0 and f['phase'] < 8:
             return None
         code, data = self.dev.read_file(STATE_FILE)
-        return (
-            dict(line.split('=', 1) for line in data.decode().splitlines() if '=' in line)['default']
-            if code == 0
-            else None
-        )
+        return native_json.parse_state_slot(data)['default'] if code == 0 else None
 
     def adopted(self, content=None):
         """The entry, byte-exact, nothing else; content: its content.sha256 (with firmware.version), or none."""
@@ -246,14 +244,14 @@ class AdoptBase(unittest.TestCase):
         self.assertEqual(self.plan(), (5, 5, 'Choosing what power-on does'))
 
     def answer(self, always):
-        """The question's answer (knob 1 forward: always; m4 answers), written: settings.txt, then the setup's record
+        """The question's answer (knob 1 forward: always; m4 answers), written: settings.json, then the setup's record
         "done"."""
         for key in (KNOB1_FORWARD, M4) if always else (M4,):
             for pressed in (1, 0):
                 self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', key, pressed))[0], 0)
-        self.wait(lambda: self.setup_record() == b'state=done\n' and self.plan() == (0, 0, ''), 'the setup done')
-        settings = (self.root / 'xy-forever/settings.txt').read_text()
-        self.assertIn('power_on=%s\n' % ('always' if always else 'play'), settings)
+        self.wait(lambda: self.setup_record() == SETUP_DONE and self.plan() == (0, 0, ''), 'the setup done')
+        settings = native_json.parse((self.root / 'xy-forever/settings.json').read_bytes(), native_json.SETTINGS_SCHEMA)
+        self.assertEqual(settings['power_on'], 'always' if always else 'play')
         self.assertIn('setup: done', self.menu_log())
 
     def refused(self, stock, error, line):
@@ -267,7 +265,7 @@ class AdoptBase(unittest.TestCase):
         )
         self.assertFalse((self.root / 'xy-forever/firmware').exists())
         self.assertFalse((self.root / 'xy-forever/tmp').exists())  # nothing written before the hash matched
-        self.assertFalse((self.root / 'xy-forever/state-a.txt').exists())
+        self.assertFalse((self.root / 'xy-forever/state-a.json').exists())
         self.assertFalse(self.in_os())
 
 
@@ -284,11 +282,13 @@ class Onboarding(AdoptBase):
         self.asked()
         self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
         self.adopted(official_list())
-        self.assertEqual(self.setup_record(), b'state=running\n')
+        self.assertEqual(self.setup_record(), SETUP_RUNNING)
         config = native_json.config_text((self.root / 'xy-forever/config.json').read_bytes()).decode()
         self.assertIn('base=opxy-121\n', config)  # the base, an input of the plan (#188)
-        self.assertIn('default=opxy-121\n', (self.root / 'xy-forever/state-a.txt').read_text())
-        self.assertIn('default=opxy-121\n', (self.root / 'xy-forever/converged.txt').read_text())
+        slot = native_json.parse_state_slot((self.root / 'xy-forever/state-a.json').read_bytes())
+        self.assertEqual(slot['default'], 'opxy-121')
+        mark = native_json.parse((self.root / 'xy-forever/converged.json').read_bytes(), native_json.CONVERGED_SCHEMA)
+        self.assertEqual(mark['default'], 'opxy-121')
         self.answer(always)
         self.assertFalse(self.in_os())
         self.assertEqual(self.lines('menu: save failed: '), [])
@@ -322,7 +322,7 @@ class Onboarding(AdoptBase):
         def updated(root):  # its entry as the earlier first start left it: no content set
             sim.seed(root, self.image)
             seeder({})(root)
-            (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121', mods=False))
+            (root / 'xy-forever/converged.json').write_text(mark_text(root, 'opxy-121', mods=False))
 
         self.start(play=False, seed=updated)
         self.wait(self.in_os, 'both in the OS')

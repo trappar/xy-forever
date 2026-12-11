@@ -203,7 +203,7 @@ void every() {
                                                             }
     CHECK(cases > 10000);
 }
-// The fingerprint (step B): its exact text; the stored text matches only byte for byte (another default, digest,
+// The fingerprint (step B, converged.json): its exact text; the stored text matches only byte for byte (another default, digest,
 // format, a longer or shorter file: no match); a text that does not fit is none.
 void mark() {
     uint8_t digest[32];
@@ -211,9 +211,9 @@ void mark() {
     char text[xc::mark_max];
     const uint32_t n = xc::mark_text(text, sizeof(text), digest, "mods-a", false);
     char want[xc::mark_max];
-    int w = snprintf(want, sizeof(want), "format=1\ninputs=");
+    int w = snprintf(want, sizeof(want), "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"inputs\":\"");
     for (uint32_t i = 0; i != 32; ++i) w += snprintf(want + w, sizeof(want) - uint32_t(w), "%02x", digest[i]);
-    w += snprintf(want + w, sizeof(want) - uint32_t(w), "\ndefault=mods-a\n");
+    w += snprintf(want + w, sizeof(want) - uint32_t(w), "\",\"default\":\"mods-a\"}\n");
     CHECK((n == uint32_t(w) && memcmp(text, want, n) == 0));
     const uint8_t* same = reinterpret_cast<const uint8_t*>(want);
     CHECK(xc::mark_same(text, n, same, n));
@@ -227,10 +227,10 @@ void mark() {
     changed[0] = 'F';
     CHECK(!xc::mark_same(text, n, reinterpret_cast<const uint8_t*>(changed), n));
     CHECK(xc::mark_text(other, 40, digest, "mods-a", false) == 0);
-    CHECK(xc::mark_text(other, sizeof(other), digest, "", false) == n - 6); // no default: "default=" alone
-    // #393: mods off adds its line: a mark stored with mods off is no match once they are on (and the other way)
+    CHECK(xc::mark_text(other, sizeof(other), digest, "", false) == n - 6); // no default: "default":"" alone
+    // #393: mods off adds its field: a mark stored with mods off is no match once they are on (and the other way)
     const uint32_t off = xc::mark_text(other, sizeof(other), digest, "mods-a", true);
-    CHECK((off == n + 9 && memcmp(other + n, "mods=off\n", 9) == 0));
+    CHECK((off == n + 13 && memcmp(other + n - 2, ",\"mods\":\"off\"}\n", 15) == 0));
     CHECK(!xc::mark_same(text, n, reinterpret_cast<const uint8_t*>(other), off));
     char longest[32];
     memset(longest, 'x', sizeof(longest) - 1);

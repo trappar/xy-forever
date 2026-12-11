@@ -53,7 +53,7 @@ NEAR = [
     '/yaffs2/.bootloader.dev',
     '/yaffs2/bootloader.dev..',
     '/yaffs2/xy-forever',
-    '/yaffs2/xy-forever/state-a.txt',
+    '/yaffs2/xy-forever/state-a.json',
     '/yaffs2/xy-forever/firmware/opxy-121/os.ldr',
     '/yaffs2/.hidden',
     '/yaffs2/...',

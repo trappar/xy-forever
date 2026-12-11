@@ -46,7 +46,7 @@ class DevEntry(Switch, unittest.TestCase):
         entry.mkdir(parents=True)
         for name, data in expected_entry(cls.stock).items():  # the stock entry as the adoption writes it
             (entry / name).write_bytes(data)
-        (cls.seeded / 'xy-forever/state-a.txt').write_bytes(sim.slot_text(cls.base, 2))  # the base is the default
+        (cls.seeded / 'xy-forever/state-a.json').write_bytes(sim.slot_text(cls.base, 2))  # the base is the default
         cls.seed_content()
         (entry / 'firmware.version').write_bytes(b'1.2.1+0\n')
         files = {p: b for p, b in cls.official[0].items() if not p.startswith('dlc/')}
@@ -82,14 +82,14 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.gate  # a simulator chain: a push, a content switch, a boot, a second push
     @pytest.mark.uses('sim/')
     def test_push_and_boot_once(self):
-        slots = {p: (self.root / 'xy-forever' / p).read_bytes() for p in ('state-a.txt',)}
+        slots = {p: (self.root / 'xy-forever' / p).read_bytes() for p in ('state-a.json',)}
         code, lines, details = self.xyf_dev(self.files, dev_entry.OPEN_XY)
         self.assertEqual(code, 0, lines + details)
         self.assertRegex(lines[0], PUSH + r'Open-XY build on 1\.2\.1, os\.ldr \d+ KB, 2 of 2 content files sent$')
         self.assertRegex(lines[1], r'^\[boot\] \d+\.\d\d s: xyf-dev started once; the next plain start goes back')
         self.assertRegex(lines[2], r'^total \d+\.\d\d s$')
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
-        self.assertIn('entry=xyf-dev', self.record())
+        self.assertIn('"entry":"xyf-dev"', self.record())
         self.assertEqual((self.root / LIB / 'xyf-dev' / 'os.ldr').read_bytes(), self.image)
         self.assertEqual({p: (self.root / 'xy-forever' / p).read_bytes() for p in slots}, slots)
 

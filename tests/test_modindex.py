@@ -114,7 +114,7 @@ class Index(unittest.TestCase):
         index = json.loads(mine['index.json'])
         self.assertEqual((index['format'], index['publish']), (I.FORMAT, False))
         gen = index['profiles'][0]['generations'][0]
-        info = MP.info_values(self.gen / 'base/info.txt')
+        info = MP.info_values(self.gen / 'base/manifest.json')
         self.assertEqual((index['profiles'][0]['profile'], gen['generation']), (info['profile'], info['generation']))
         self.assertEqual(sorted(p['id'] for p in gen['packages']), sorted(d.name for d in self.gen.iterdir()))
         tree = MP.tree(self.gen)

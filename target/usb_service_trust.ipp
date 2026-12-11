@@ -1,5 +1,5 @@
 // Part of usb_service.cpp: #65 Ask before USB control (xyf_settings.hpp Gate). With the setting on (stored_confirm:
-// what settings.txt holds, never B's unsaved pick on the page), the first serial request of a connection but hello
+// what settings.json holds, never B's unsaved pick on the page), the first serial request of a connection but hello
 // opens the question "Allow this computer to control your OP-XY?" (key_ui draws it; trust_prompt) and is refused with
 // waiting, as is every request while it asks: nothing is held, the host retries. A real m4 trusts the computer, a
 // real m1 refuses every request (declined; #187: the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
@@ -23,7 +23,7 @@ U32 usb_connection() {
     return 0;
 #endif
 }
-// The setting as settings.txt holds it; in the simulator Off unless it runs with --ask (tests answer no question).
+// The setting as settings.json holds it; in the simulator Off unless it runs with --ask (tests answer no question).
 uint32_t confirm_on() {
     settings_load();
 #if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
@@ -49,7 +49,7 @@ void trust_check() {
     trust_state = trust_none;
     xs::gate_clear(confirm_gate);
 }
-// A request but hello: the status that refuses it (waiting, declined), or 0 to answer it. Until settings.txt is read
+// A request but hello: the status that refuses it (waiting, declined), or 0 to answer it. Until settings.json is read
 // the setting is the default, on (on the device USB starts once it is read, or after usb_settings_ms without it).
 U32 trust_refuses(U32 type) {
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)

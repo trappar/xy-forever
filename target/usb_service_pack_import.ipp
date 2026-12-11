@@ -34,7 +34,6 @@ enum PackOp : U32 {
 // The record: version=1, sha256= the header's ciphertext digest, then (#290) source= the .tfw it was imported from
 // and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs), then
 // (#292) bytes= its unpacked size (every member's), which the Content page's disk figure counts.
-const char* const pack_record_head = "version=1\nsha256=";
 volatile U32 pack_import_phase __attribute__((section(".data"))) = pack_idle;
 U32 pack_import_done __attribute__((section(".data"))) = 0;
 U32 pack_import_total __attribute__((section(".data"))) = 0;
@@ -665,7 +664,7 @@ U32 pack_import_refs(PackImportJob& j) {
 
 // The records go to their own scratch folder, published beside (never in) the pack folder: the OS reads that one.
 U32 pack_import_record(PackImportJob& j) {
-    char path[file_engine::max_path], record[96 + file_client::max_name + 32];
+    char path[file_engine::max_path], record[192 + 2 * file_client::max_name];
     if (j.io.mkdir(j.records)) return j.io.lost() ? P::s_link : P::s_storage;
     j.recorded = true;
     if (!join(path, j.records, "/", xyf::blob::pack_refs)) return P::s_refused;
@@ -675,20 +674,21 @@ U32 pack_import_record(PackImportJob& j) {
                                              written, crc, mounted);
     if (refs) return refs;
     if (!join(path, j.records, "/", sp::record_name)) return P::s_refused;
-    const U32 head = text_bytes(pack_record_head);
-    for (U32 i = 0; i != head; ++i) record[i] = pack_record_head[i];
     const auto& digest = j.source.identity();
+    char hex[65];
     for (U32 i = 0; i != 32; ++i) {
-        record[head + 2 * i] = "0123456789abcdef"[digest.bytes[i] >> 4];
-        record[head + 2 * i + 1] = "0123456789abcdef"[digest.bytes[i] & 15];
+        hex[2 * i] = "0123456789abcdef"[digest.bytes[i] >> 4];
+        hex[2 * i + 1] = "0123456789abcdef"[digest.bytes[i] & 15];
     }
-    record[head + 64] = '\n';
-    U32 size = head + 65;
-    char bytes_text[12]; // #292: its unpacked size, for the Content page's disk figure
-    decimal_text(bytes_text, j.layout.bytes);
-    const char* const tail[5] = {"source=", j.source_name, "\nruns_on=official\nbytes=", bytes_text, "\n"};
-    for (const char* part : tail)
-        for (const char* c = part; *c; ++c) record[size++] = *c;
+    hex[64] = 0;
+    xyf_core::json::Writer w;
+    w.begin(record, sizeof(record), xyf_core::json::pack_schema);
+    w.text("sha256", hex);
+    w.text("source", j.source_name);
+    w.text("runs_on", "official");
+    w.number("bytes", j.layout.bytes); // #292: its unpacked size, for the Content page's disk figure
+    const U32 size = w.end();
+    if (!size) return P::s_refused;
     const auto bytes = reinterpret_cast<const uint8_t*>(record);
     return file_client::write_file(path, bytes, size, xyf::crc::update(0, bytes, size), written, crc, mounted);
 }
@@ -857,16 +857,20 @@ U32 pack_import_toggle(const char* name, bool enable) {
         pack_kind(io, records, sp::record_name) != 0)
         return P::s_not_found;
     if (!join(path, records, "/", sp::record_name) || !join(to, to_root, "/", name)) return P::s_refused;
-    uint8_t record[96 + file_client::max_name + 32];
-    uint32_t size = 0;
-    const U32 read = file_client::read_file(path, 0, false, record, sizeof(record), size, mounted);
-    if (read) return read;
-    const U32 head = text_bytes(pack_record_head);
-    if (size < head + 65 || record[head + 64] != '\n') return P::s_unsupported; // #290: source=, runs_on= after
-    for (U32 i = 0; i < head; ++i)
-        if (record[i] != uint8_t(pack_record_head[i])) return P::s_unsupported;
-    for (U32 i = head; i < head + 64; ++i)
-        if (!(record[i] >= '0' && record[i] <= '9') && !(record[i] >= 'a' && record[i] <= 'f')) return P::s_unsupported;
+    { // the record: a pack record with its SHA-256 (64 hex)
+        namespace json = xyf_core::json;
+        char record[192 + 2 * file_client::max_name];
+        uint32_t size = 0;
+        const U32 read = file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(record), sizeof(record) - 1,
+                                                size, mounted);
+        if (read) return read;
+        json_t pool[json::small_count];
+        const json::Document d = json::parse_in_place(record, size, pool, json::small_count, json::pack_schema);
+        const char* sha = d.status == json::ok ? json::text_field(d.root, "sha256", 64) : 0;
+        U32 n = 0;
+        while (sha && ((sha[n] >= '0' && sha[n] <= '9') || (sha[n] >= 'a' && sha[n] <= 'f'))) ++n;
+        if (n != 64 || sha[n]) return P::s_unsupported;
+    }
 
     // #195: an imported pack is enabled on any official base (untested there: the menu and packs list say so);
     // disabling it from the menu recovers.

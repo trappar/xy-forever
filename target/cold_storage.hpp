@@ -92,7 +92,7 @@ public:
     int mount_status() const { return mount_status_; }
     // XY Forever state slot write (the only write path; never on a normal boot).
     // Fresh session only, mounted read-only and ready(), no open handles.
-    // path must be exactly /yaffs2/xy-forever/state-a.txt or .../state-b.txt,
+    // path must be exactly /yaffs2/xy-forever/state-a.json or .../state-b.json,
     // 0 < count <= 4096, and /yaffs2/xy-forever must already exist (mkdir is
     // not identified). Sequence: unmount RO (gates on) -> restore the stock
     // media callbacks -> mount RW -> open O_WRONLY|O_CREAT|O_TRUNC (0x241, mode

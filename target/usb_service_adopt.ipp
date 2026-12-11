@@ -34,13 +34,13 @@
 // link stays), then each folder whose every entry went, deepest first (cs_folders: never content/ itself, nor a folder
 // that was empty). The light check (adopt_tidy, the first start's, after the adoption) does the same without reading
 // the content: in the official state, with every official path listed, it reads only op1_factory.json (cs_catalog),
-// and writes xy-forever/cleanup.txt last (cs_note): the one-time check is complete, with its counts for the install page.
+// and writes xy-forever/cleanup.json last (cs_note): the one-time check is complete, with its counts for the install page.
 // The uninstall checks again, before the stock write, with no note. Its detail is "tidy ID".
 namespace xa {
 const char source[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.ldr";
 const char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp", firmware[] = "/yaffs2/xy-forever/firmware";
 const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
-const char content[] = "/yaffs2/content", state_old[] = "/yaffs2/xy-forever/content-state.old";
+const char content[] = "/yaffs2/content", state_old[] = "/yaffs2/xy-forever/content-state.json.old";
 const char live_catalog[] = "/yaffs2/content/op1_factory.json";
 // The list's bounds (docs/storage/packages.md: files.sha256's 4096 entries of at most 160 path bytes).
 const U32 max_files = 4096, max_folders = 1024, max_rel = 160, pool_bytes = 0x40000u, text_bytes = 0x100000u;
@@ -942,11 +942,13 @@ void adopt_step(AdoptSlot& a) {
         a.step = cs_sweep;
         return;
     }
-    case cs_note: { // #334: what the first start's cleanup did, for the install page (xy-forever/cleanup.txt)
-        char text[48] = "files=";
-        U32 bytes = 6 + decimal_text(text + 6, a.removed);
-        const char* tail = a.restored ? "\ncatalog=1\n" : "\ncatalog=0\n";
-        for (U32 i = 0; tail[i]; ++i) text[bytes++] = tail[i];
+    case cs_note: { // #334: what the first start's cleanup did, for the install page (xy-forever/cleanup.json)
+        char text[96];
+        xyf_core::json::Writer w;
+        w.begin(text, sizeof(text), xyf::content::cleanup_schema);
+        w.number("files", a.removed);
+        w.boolean("catalog", a.restored != 0);
+        const U32 bytes = w.end();
         file_engine::upload_name(a.folder, bytes, 0x3420u);
         if (a.io.unlink(a.folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         const int fd = a.io.open(a.folder, true);

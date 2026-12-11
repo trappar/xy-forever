@@ -1,5 +1,6 @@
 // target/xyf_saver.hpp (#315): the screen saver's start, wake, hold, setting and frames, on a driven clock.
 #include "doctest.h"
+#include <cstdio>
 #include <cstring>
 #include "xyf_saver.hpp"
 #include "xyf_settings.hpp"
@@ -91,24 +92,31 @@ TEST_CASE("saver: the mark bounces inside the screen, changing colour at each bo
     CHECK((saver::mark.w == saver::mark_w && saver::max_x > 0 && saver::max_y > 0));
 }
 
-TEST_CASE("saver: the setting (settings.txt saver=)") {
+TEST_CASE("saver: the setting (settings.json saver)") {
     using namespace settings;
     Record r;
-    parse("", 0, r);
+    char none[1] = {0};
+    parse(none, 0, r);
     CHECK((r.saver == saver_1 && saver_ms(r.saver) == minute)); // default: 1 minute
-    const char* const words[] = {"saver=1\n", "saver=2\n", "saver=5\n", "saver=10\n", "saver=off\n"};
+    const char* const words[] = {"1", "2", "5", "10", "off"};
     const uint32_t ms[] = {minute, 2 * minute, 5 * minute, 10 * minute, 0};
+    auto with = [&](const char* word) {
+        char t[max_text];
+        const int n = std::snprintf(t, sizeof(t),
+                                    "{\"schema\":\"xy-forever.settings\",\"schema_version\":1,\"saver\":\"%s\"}", word);
+        parse(t, uint32_t(n), r);
+    };
     for (uint32_t i = 0; i != saver_modes; ++i) {
-        parse(words[i], uint32_t(std::strlen(words[i])), r);
+        with(words[i]);
         CHECK((r.saver == i && saver_ms(i) == ms[i]));
         char out[max_text];
         Record back;
         parse(out, format(out, sizeof(out), r), back);
         CHECK(back.saver == i); // round trip
     }
-    parse("saver=3\n", 8, r);
+    with("3");
     CHECK(r.saver == saver_1); // only exact values count
-    parse("saver=OFF\n", 10, r);
+    with("OFF");
     CHECK(r.saver == saver_1);
     CHECK((option_counts[row_saver] == 5 && !std::strcmp(option_text(row_saver, saver_off), "off") &&
            !std::strcmp(option_text(row_saver, saver_1), "1 min") &&

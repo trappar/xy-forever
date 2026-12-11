@@ -42,7 +42,7 @@ enum Part : uint32_t {
     p_in,             // commit: the new entry renamed in
     p_clean,          // commit: the old entry's tree removed (or a failed job's output)
     p_close,          // the commit's write window closing (A rescans)
-    p_stamp,          // the new entry's info.txt read back
+    p_stamp,          // the new entry's manifest.json read back
     p_switch,         // the content switch's job
     p_switch_close,   // its write window closing
     p_config,         // the configuration record (and this log)

@@ -3,6 +3,7 @@
 #include "doctest.h"
 #include "xyf_library.hpp"
 #include <string.h>
+#include <string>
 using namespace xyf;
 using xy_forever::services::Error;
 
@@ -92,20 +93,46 @@ struct FakeFs {
 
 static uint8_t scratch[library::scratch_needed];
 static library::Library lib;
+// A state slot (state-a.json) naming default and once.
+static const char* slot(char (&out)[512], const char* default_id, const char* once) {
+    store::State s = {};
+    strcpy(s.default_id, default_id);
+    strcpy(s.once, once);
+    REQUIRE(state::write_slot(s, 1, out, sizeof(out)));
+    return out;
+}
+// A firmware manifest.json: generation (an assembled mod set) when given.
+static const char* manifest_text(std::string& out, const char* name, const char* kind, unsigned bytes,
+                                 const char* crc32, const char* generation = 0) {
+    const std::string zeros(64, '0');
+    out = std::string("{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\",\"name\":\"") +
+          name + "\",\"kind\":\"" + kind + "\",\"bytes\":" + std::to_string(bytes) + ",\"crc32\":\"" + crc32 +
+          "\",\"sha256\":\"" + zeros + "\"" +
+          (generation ? std::string(",\"generation\":\"") + generation + "\",\"needs_os\":\"" + zeros + "\"" : "") +
+          "}";
+    return out.c_str();
+}
+// content-state.json: the head line, the file lines, "]}".
+static std::string content_record(const std::string& head, const char* file = 0) {
+    return "{\"schema\":\"xy-forever.content-state\",\"schema_version\":1,\"state\":\"" + head + "\",\"files\":[\n" +
+           (file ? std::string("[\"") + file + "\"]\n" : "") + "]}\n";
+}
 
 }  // namespace
 
 TEST_CASE("scan and boot choice") {
     static FakeFs fs;
     unsigned n = 0;
-    fs.files[n++] = {"/yaffs2/xy-forever/state.txt", "default=opxy-121\nonce=granular\n"};
-    fs.files[n++] = {"/yaffs2/xy-forever/firmware/opxy-121/info.txt",
-                     "name=OP-XY 1.2.1\nkind=official\nbytes=2373336\ncrc32=89d08ddd\n"};
+    static char state_text[512], mods_state[512];
+    static std::string official_manifest, broken_manifest, mods_manifest;
+    fs.files[n++] = {"/yaffs2/xy-forever/state-a.json", slot(state_text, "opxy-121", "granular")};
+    fs.files[n++] = {"/yaffs2/xy-forever/firmware/opxy-121/manifest.json",
+                     manifest_text(official_manifest, "OP-XY 1.2.1", "official", 2373336, "89d08ddd")};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/opxy-121/os.ldr", 0};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/granular/os.ldr", 0};
-    fs.files[n++] = {"/yaffs2/xy-forever/firmware/granular/info.txt", "machines=2\n"};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/granular/layout.json", "invalid external leftovers"};
-    fs.files[n++] = {"/yaffs2/xy-forever/firmware/broken/info.txt", "name=Broken\nbytes=10\n"};
+    fs.files[n++] = {"/yaffs2/xy-forever/firmware/broken/manifest.json",
+                     manifest_text(broken_manifest, "Broken", "custom", 10, "00000000")};
     fs.files[n++] = {"/yaffs2/xy-forever/firmware/broken/os.ldr", 0};
     fs.file_count = n;
     fs.dirs[0] = {"/yaffs2/xy-forever/firmware",
@@ -122,20 +149,12 @@ TEST_CASE("scan and boot choice") {
     REQUIRE((!strcmp(lib.entries[0].id, "broken") && !strcmp(lib.entries[1].id, "granular")));
     REQUIRE((!strcmp(lib.entries[2].id, "noimage") && !strcmp(lib.entries[3].id, "opxy-121")));
     REQUIRE((lib.entries[0].usable && lib.entries[0].info.has_bytes && lib.entries[0].info.bytes == 10));
-    REQUIRE((lib.entries[1].usable && lib.entries[1].machines == 2 && !fs.opened_layout));
-    REQUIRE(!strcmp(lib.entries[1].info.name, "granular"));   // no info.txt -> id as name
+    REQUIRE((lib.entries[1].usable && lib.entries[1].machines == 0 && !fs.opened_layout));
+    REQUIRE(!strcmp(lib.entries[1].info.name, "granular"));   // no manifest.json -> id as name
     REQUIRE((!lib.entries[2].usable && !lib.entries[2].image_present));
     REQUIRE((lib.entries[3].usable && lib.entries[3].info.kind == store::kind_official &&
              lib.entries[3].info.crc32 == 0x89d08dddu && !strcmp(lib.entries[3].info.name, "OP-XY 1.2.1")));
     REQUIRE(lib.skipped == 3);                                 // "Bad Name", duplicate "granular", noimage
-
-    // Count metadata is optional. Leftover layout.json never supplies a selection or affects boot.
-    fs.files[4].text = "machines=invalid\n";
-    REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
-    REQUIRE((lib.entries[1].usable && lib.entries[1].machines == 0 && !fs.opened_layout));
-    fs.files[4].text = "machines=0\n";
-    REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
-    REQUIRE((lib.entries[1].usable && lib.entries[1].info.has_machines && lib.entries[1].machines == 0));
 
     uint32_t index = 99;
     REQUIRE((library::boot_choice(lib, index) == library::Choice::once && index == 1));
@@ -144,27 +163,24 @@ TEST_CASE("scan and boot choice") {
     strcpy(lib.state.default_id, "missing");
     REQUIRE(library::boot_choice(lib, index) == library::Choice::menu);
 
-    // A text file exactly at capacity is accepted; one byte more is rejected.
-    static char exact[4097];
-    memset(exact, '#', 4096);
-    exact[4096] = 0;
-    fs.files[0].text = exact;
-    REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && lib.has_state));
-    static char over[4098];
-    memset(over, '#', 4097);
-    over[4097] = 0;
+    // A slot that is not one (an old key=value state, a text past its capacity): no state.
+    fs.files[0].text = "default=opxy-121\nonce=granular\n";
+    REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && !lib.has_state));
+    static char over[9000];
+    memset(over, '#', sizeof(over) - 1);
+    over[sizeof(over) - 1] = 0;
     fs.files[0].text = over;
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && !lib.has_state));
     REQUIRE(fs.open_fds == 0);
     fs.fail_closedir = true;
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::directory && lib.count == 0));
     fs.fail_closedir = false;
-    // An assembled mod set (info.txt with generation) is listed, its content not installed: not usable,
+    // An assembled mod set (manifest.json with generation) is listed, its content not installed: not usable,
     // never the boot choice even as default or once (content_installed).
-    fs.files[0].text = "default=mods-a\nonce=mods-a\n";
+    fs.files[0].text = slot(mods_state, "mods-a", "mods-a");
     fs.files[fs.file_count++] = {
-        "/yaffs2/xy-forever/firmware/mods-a/info.txt",
-        "type=firmware\nname=OP-XY mods\nkind=open-xy\nbytes=10\ngeneration=0.0.6-370a949e96aa\n"};
+        "/yaffs2/xy-forever/firmware/mods-a/manifest.json",
+        manifest_text(mods_manifest, "OP-XY mods", "open-xy", 10, "00000000", "0.0.6-370a949e96aa")};
     fs.files[fs.file_count++] = {"/yaffs2/xy-forever/firmware/mods-a/os.ldr", 0};
     fs.dirs[0].names[1] = "mods-a";
     fs.dirs[0].regular[1] = false;
@@ -179,15 +195,19 @@ TEST_CASE("scan and boot choice") {
     // stock entries not; switching (or a malformed record): nothing; official again: the stock entries.
     const int32_t stock = library::find(lib, "opxy-121");
     REQUIRE((stock >= 0 && lib.entries[stock].usable && lib.content.kind == content::official));
-    fs.files[fs.file_count++] = {"/yaffs2/xy-forever/content-state.txt",
-                                 "state=installed\nentry=mods-a\nfile=display/x.svg\n"};
+    static const std::string installed = content_record("installed\",\"entry\":\"mods-a", "display/x.svg"),
+                             switching = content_record("switching\",\"target\":\"mods-a", "display/x.svg"),
+                             cut = installed.substr(0, 90), upper = content_record("installed\",\"entry\":\"Mods-a"),
+                             other = content_record("installed\",\"entry\":\"mods-b"),
+                             official = content_record("official");
+    fs.files[fs.file_count++] = {"/yaffs2/xy-forever/content-state.json", installed.c_str()};
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok &&
              lib.content.kind == content::installed));
     REQUIRE((lib.entries[mods].usable && !lib.entries[mods].content_missing && !lib.entries[stock].usable &&
              lib.entries[stock].content_missing));
     REQUIRE((library::boot_choice(lib, index) == library::Choice::once && index == uint32_t(mods)));
-    const char* const unbootable[4] = {"state=switching\ntarget=mods-a\nfile=display/x.svg\n",
-                                       "state=installed\nentry=mods-a", "state=installed\nentry=Mods-a\n", "garbage"};
+    const char* const unbootable[5] = {switching.c_str(), cut.c_str(), upper.c_str(), "garbage",
+                                       "state=installed\nentry=mods-a\n"};
     for (const char* text : unbootable) {
         fs.files[fs.file_count - 1].text = text;
         REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok &&
@@ -195,21 +215,20 @@ TEST_CASE("scan and boot choice") {
         REQUIRE((!lib.entries[mods].usable && !lib.entries[stock].usable &&
                  library::boot_choice(lib, index) == library::Choice::menu));
     }
-    fs.files[fs.file_count - 1].text = "state=installed\nentry=mods-b\n";
+    fs.files[fs.file_count - 1].text = other.c_str();
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && !lib.entries[mods].usable &&
              !lib.entries[stock].usable));
-    fs.files[fs.file_count - 1].path = "/yaffs2/xy-forever/content-state.old";   // only the .old: a cut record write
+    fs.files[fs.file_count - 1].path = "/yaffs2/xy-forever/content-state.json.old"; // only the .old: a cut write
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok &&
              lib.content.kind == content::switching));
     REQUIRE((!lib.entries[mods].usable && !lib.entries[stock].usable));
-    fs.files[fs.file_count - 1].path = "/yaffs2/xy-forever/content-state.txt";
-    fs.files[fs.file_count - 1].text = "state=official\n";
+    fs.files[fs.file_count - 1].path = "/yaffs2/xy-forever/content-state.json";
+    fs.files[fs.file_count - 1].text = official.c_str();
     REQUIRE((library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok && !lib.entries[mods].usable &&
              lib.entries[stock].usable));
     REQUIRE(fs.open_fds == 0);
     --fs.file_count;
-    // Native metadata wins over legacy, and strict refusal cannot turn an invalid
-    // assembled entry into apparently official firmware. Reads never migrate files.
+    // Native metadata, and strict refusal cannot turn an invalid assembled entry into apparently official firmware.
     const unsigned native_at = fs.file_count++;
     fs.files[native_at] = {
         "/yaffs2/xy-forever/firmware/granular/manifest.json",

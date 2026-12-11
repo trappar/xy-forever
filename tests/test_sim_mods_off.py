@@ -15,9 +15,9 @@ import test_sim_content_switch as CS
 import test_sim_mod_job as J
 from test_sim_config import CONFIG, MARK, ConfigBase, mark_text
 
-from xy_forever import bounds
+from xy_forever import bounds, native_json
 
-APPLIED = 'xy-forever/applied.txt'
+APPLIED = 'xy-forever/applied.json'
 CONVERGE = 'menu: power-on converge: doubt '  # sim/devices.cpp, as key_ui.cpp
 
 
@@ -62,11 +62,20 @@ class ModsOff(ConfigBase, unittest.TestCase):
         self.assertNotIn('Building mods', {p['title'] for p in self.progress()[since:]})
         self.assertEqual(self.disk_default(), self.base)
         self.assertEqual(CS.content(self.root), self.expected(None))  # official content back
-        self.assertIn(self.record(), (None, 'state=official\n'))
+        self.assertIn(self.record(), (None, native_json.content_state('official').decode()))
         self.assertEqual((self.root / CONFIG).read_bytes(), config)  # the saved mods, slot and stamp as they were
         self.assertEqual((self.root / APPLIED).read_bytes(), applied)
         self.assertEqual(self.slot_files(slot), built)  # the slot kept, not rebuilt or removed
         self.assertEqual((self.root / MARK).read_text(), mark_text(self.root, self.base, mods=False))
+        self.plain_boots_without_writing(self.base)
+        # no default in the library (both state slots gone), the record as saved: the plan's one step is the default,
+        # written with the record by the config job (the record's bytes unchanged), then the base boots
+        for name in ('state-a.json', 'state-b.json'):
+            (self.root / 'xy-forever' / name).unlink(missing_ok=True)
+        self.plain()
+        self.assertEqual(self.lines('menu: boots the default ')[-1], self.base)
+        self.assertEqual(self.disk_default(), self.base)
+        self.assertEqual((self.root / CONFIG).read_bytes(), config)
         self.plain_boots_without_writing(self.base)
         # the menu: no Mods row, no mods section, no safe boot; its first row the base
         self.menu_again()

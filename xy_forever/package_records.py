@@ -1,7 +1,6 @@
-"""Package metadata selection; JSON wins whenever its file is present.
+"""Package metadata: manifest.json, the package's native JSON record.
 
-Legacy text remains lenient for library/display reads. Strict package admission
-uses xyf_entry.parse_manifest after the bounded JSON adapter. Keep the original
+Strict package admission uses xyf_entry.parse_manifest on the bounded JSON adapter's text view. Keep the original
 bytes for files.sha256 and journal source checks before requesting this view.
 """
 
@@ -10,57 +9,56 @@ from pathlib import Path
 from . import native_json
 
 NATIVE = 'manifest.json'
-LEGACY = 'info.txt'
 
 
 def record_name(names):
-    """The authoritative native/legacy file name, or None when both are absent."""
+    """manifest.json when the names hold it, else None."""
     names = set(names)
-    return NATIVE if NATIVE in names else LEGACY if LEGACY in names else None
+    return NATIVE if NATIVE in names else None
 
 
 def local_name(folder):
-    """Select by basename before checking whether the selected record is readable."""
-    folder = Path(folder)
-    for name in (NATIVE, LEGACY):
-        path = folder / name
-        try:
-            path.lstat()
-        except FileNotFoundError:
-            continue
-        if not path.is_file():
-            raise native_json.RecordError('%s: expected a regular package record' % path)
-        return name
-    return None
+    """manifest.json when the folder holds it, else None; a non-file there is refused."""
+    path = Path(folder) / NATIVE
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return None
+    if not path.is_file():
+        raise native_json.RecordError('%s: expected a regular package record' % path)
+    return NATIVE
 
 
-def text_view(data, name=LEGACY):
-    if name != NATIVE:
-        return data
+def text_view(data, name=NATIVE):
     try:
         return native_json.package_text(data)
     except native_json.RecordError as error:
         raise native_json.RecordError('%s: %s' % (name, error)) from error
 
 
-def values(data, name=LEGACY):
-    """All fields, including the link/patch extras; legacy last-key-wins retained."""
+def view_values(view):
+    """A text view's fields (key=value lines)."""
     return dict(
         line.split('=', 1)
-        for line in text_view(data, name).decode('utf-8', 'replace').splitlines()
+        for line in view.decode('utf-8', 'replace').splitlines()
         if '=' in line and not line.startswith('#')
     )
+
+
+def values(data, name=NATIVE):
+    """All fields, including the link/patch extras."""
+    return view_values(text_view(data, name))
 
 
 def read_values(folder):
     folder = Path(folder)
     name = local_name(folder)
     if name is None:
-        raise FileNotFoundError('%s: no manifest.json or info.txt' % folder)
+        raise FileNotFoundError('%s: no manifest.json' % folder)
     return values((folder / name).read_bytes(), name)
 
 
-def parse(data, name=LEGACY):
+def parse(data, name=NATIVE):
     from .xyf_entry import parse_manifest
 
     return parse_manifest(text_view(data, name))
@@ -70,4 +68,4 @@ def document(fields, extra=()):
     """Encode canonical typed metadata using the existing package field rules and ordering."""
     from .xyf_entry import manifest_text
 
-    return native_json.package_document(values(manifest_text(fields, extra).encode('ascii')))
+    return native_json.package_document(view_values(manifest_text(fields, extra).encode('ascii')))

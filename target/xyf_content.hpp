@@ -7,18 +7,24 @@
 // switch (xyf_content_job.hpp). Functions are static: an inline (weak) function is a register call on Blackfin,
 // which the builder's call audit rejects.
 //
-// The record, /yaffs2/xy-forever/content-state.txt, written as .part and renamed over:
-//   state=official                           the official content (also: no record at all)
-//   state=installed  entry=<id>              content/ matches library entry <id> (an assembled mod set)
-//   state=switching  target=<id>             a switch started and has not finished: nothing boots
-// then one `file=<path>` line per file XY Forever installed in /yaffs2/content/ (relative to it, any order).
+// The record, /yaffs2/xy-forever/content-state.json (schema xy-forever.content-state), written as .part and renamed
+// over. Its layout is the format (the switch writes it; A reads its head by the exact bytes, B its files line by line):
+//   {"schema":"xy-forever.content-state","schema_version":1,"state":"<state>"<id>,"files":[    the head, one line
+//   ["<path>","<64 hex>"],                         one line per file XY Forever installed in /yaffs2/content/
+//   ["<path>"]                                     (relative to it, any order; the SHA-256 written, or none)
+//   ]}
+// state "official" (also: no record at all); "installed" with ,"entry":"<id>": content/ matches library entry <id>
+// (an assembled mod set); "switching" with ,"target":"<id>": a switch started and has not finished: nothing boots.
 // A's engine never renames onto an existing file, so the record is replaced in steps: record -> .old,
 // .part -> record, .old removed. Only a .old (a cut between) reads as switching, never as official.
 namespace xyf { namespace content {
-static const char cleanup_note[] =
-    "/yaffs2/xy-forever/cleanup.txt"; // completed Open-XY cleanup, including a clean scan
-static const char record_path[] = "/yaffs2/xy-forever/content-state.txt";
-static const char record_old[] = "/yaffs2/xy-forever/content-state.old";     // the record while it is replaced
+// Completed Open-XY cleanup, including a clean scan: {"files":<removed>,"catalog":<put back>} (schema xy-forever.cleanup).
+static const char cleanup_note[] = "/yaffs2/xy-forever/cleanup.json";
+static const char cleanup_schema[] = "xy-forever.cleanup";
+static const char record_path[] = "/yaffs2/xy-forever/content-state.json";
+static const char record_old[] = "/yaffs2/xy-forever/content-state.json.old"; // the record while it is replaced
+static const char head_text[] = "{\"schema\":\"xy-forever.content-state\",\"schema_version\":1,\"state\":\"";
+static const char files_text[] = "\",\"files\":[\n";
 static const char saved_folder[] = "/yaffs2/xy-forever/content-official";
 static const char saved_list[] = "/yaffs2/xy-forever/content-official/content.sha256";
 static const char saved_catalog[] = "/yaffs2/xy-forever/content-official/op1_factory.json";
@@ -27,7 +33,7 @@ static const char catalog[] = "op1_factory.json";       // relative to root
 static const uint32_t root_bytes = sizeof(root) - 1;
 static const uint32_t max_path = 240;                   // bytes with the NUL (file_engine::max_path)
 static const uint32_t max_rel = 160;                    // a listed path (docs/storage/packages.md files.sha256)
-static const uint32_t head_bytes = 64;                  // A reads only this much of the record
+static const uint32_t head_bytes = 128;                 // A reads only this much of the record (the head)
 
 enum Kind : uint32_t { official = 0, installed = 1, switching = 2 };
 struct State {
@@ -43,20 +49,23 @@ static inline bool starts(const uint8_t* t, uint32_t n, const char* s, uint32_t&
         if (at >= n || t[at] != uint8_t(s[at])) return false;
     return true;
 }
-// The record's head. Anything but the two exact forms above is "switching" (needs repair: nothing boots).
+// The record's head. Anything but the official and installed heads is "switching" (needs repair: nothing boots).
 static inline void parse(const uint8_t* t, uint32_t n, State& s) {
     s.kind = switching;
     s.entry[0] = 0;
-    uint32_t at = 0;
-    if (starts(t, n, "state=official\n", at)) {
+    uint32_t at = 0, more = 0;
+    if (!starts(t, n, head_text, at)) return;
+    t += at;
+    n -= at;
+    if (starts(t, n, "official", at) && starts(t + at, n - at, files_text, more)) {
         s.kind = official;
         return;
     }
-    if (!starts(t, n, "state=installed\nentry=", at)) return;
+    if (!starts(t, n, "installed\",\"entry\":\"", at)) return;
     uint32_t k = 0;
     for (; at < n && k != 31 && id_char(t[at]); ++at, ++k) s.entry[k] = char(t[at]);
     s.entry[k] = 0;
-    if (!k || at >= n || t[at] != '\n') {
+    if (!k || !starts(t + at, n - at, files_text, more)) {
         s.entry[0] = 0;
         return;
     }
@@ -117,7 +126,8 @@ static inline bool with_part(const char* path, const char* name) {      // name,
     while (*name && *path == *name) ++path, ++name;
     return !*name && (!*path || same(path, ".part"));
 }
-// /yaffs2/..., below max_path, components neither empty nor . or .., printable ASCII without \ and :, no name
+// /yaffs2/..., below max_path, components neither empty nor . or .., printable ASCII without \ : and " (the record
+// holds paths as JSON text, unescaped), no name
 // holding "bootloader" (any case: /yaffs2/bootloader.dev is never touched).
 static inline bool well_formed(const char* path) {
     if (!prefix(path, "/yaffs2/")) return false;
@@ -132,7 +142,7 @@ static inline bool well_formed(const char* path) {
                 return false;
             if (!c) break;
             component = i + 1;
-        } else if (c < 0x20 || c > 0x7e || c == '\\' || c == ':') return false;
+        } else if (c < 0x20 || c > 0x7e || c == '\\' || c == ':' || c == '"') return false;
     }
     for (uint32_t k = 8; path[k]; ++k) {
         static const char word[] = "bootloader";

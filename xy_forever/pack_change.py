@@ -13,8 +13,8 @@ from . import usb_proto as P
 DLC = '/yaffs2/content/dlc'
 INBOX = store.ROOT + '/inbox'
 RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not active
-RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.txt), outside the folder the OS reads
-PACK_RECORD = b'xyf-pack.txt'
+RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.json), outside the folder the OS reads
+PACK_RECORD = b'xyf-pack.json'
 OP_STATUS, OP_IMPORT, OP_CANCEL, OP_ENABLE, OP_DISABLE, OP_TRACE, OP_TIMING, OP_DELETE = range(8)
 # #290 (protocol 1.35): enable, disable and delete save the choice; the next boot from the menu applies it
 # #279: the last import's time on B by bucket (target/usb_service_pack_import.ipp PackClock), in units of 1024 cycles
@@ -162,7 +162,7 @@ def manifest(session, source, pack_id):
     entries = {raw: kind for kind, _, raw in session.entries(source)}
     if PACK_RECORD in entries:
         raise store.StoreError('pack record is reserved')
-    if entries.get(b'manifest.json') != 0 or b'info.txt' in entries or b'os.ldr' in entries:
+    if entries.get(b'manifest.json') != 0 or b'os.ldr' in entries:
         raise store.StoreError('expected an unambiguous sound pack with a regular manifest.json')
     code, data = session.dev.read_all(source + '/manifest.json', limit=4097)
     store.check(code, 'read pack manifest')

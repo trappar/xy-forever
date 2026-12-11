@@ -3,7 +3,7 @@ import { isXyfError } from './errors.ts';
 import { DOCUMENT_BYTES, nativeConfigText } from './native-json.ts';
 
 const root = '/yaffs2/xy-forever';
-const names = ['config.json', 'config.json.old', 'config.txt', 'config.old'] as const;
+const names = ['config.json', 'config.json.old'] as const;
 
 /** The selected saved record as a bounded key/value view. A missing record returns null. */
 export async function readModsConfig(client: Client, options: CallOptions = {}): Promise<string | null> {
@@ -16,8 +16,7 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
   }
   const entry = names.find((name) => entries.some((item) => item.name === name));
   if (entry === undefined) return null;
-  const native = entry === 'config.json' || entry === 'config.json.old';
-  const limit = native ? DOCUMENT_BYTES : 2048;
+  const limit = DOCUMENT_BYTES;
   const buffer = new Uint8Array(limit + 1);
   let offset = 0;
   try {
@@ -30,13 +29,7 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
     }
     if (offset > limit) throw new Error(`exceeds ${limit} bytes`);
     const data = buffer.subarray(0, offset);
-    const text = new TextDecoder().decode(native ? nativeConfigText(data) : data);
-    if (
-      !native &&
-      text.split('\n').some((line) => line.startsWith('format=') && line.replace(/\r$/, '') !== 'format=1')
-    )
-      throw new Error('unsupported legacy configuration format');
-    return text;
+    return new TextDecoder().decode(nativeConfigText(data));
   } catch (error) {
     throw new Error(`${entry}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }

@@ -64,6 +64,14 @@ export type {
   DefaultResult,
 } from './mods.ts';
 export { STORE_FILE, STORE_VERSION, storedName, storeVersion } from './modstore.ts';
+export {
+  CLEANUP_SCHEMA,
+  ONBOARDING_SCHEMA,
+  SETTINGS_SCHEMA,
+  contentStateHead,
+  nativeRecord,
+  parseRecord,
+} from './native-json.ts';
 export { packInputs, packText, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
 export { withFileSession } from './package-store.ts';

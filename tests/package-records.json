@@ -1,18 +1,5 @@
 [
   {
-    "name": "legacy-only",
-    "files": {
-      "info.txt": "type=mod\nname=Old\nmachine=synth\ngeneration=v1\n"
-    },
-    "record": "info.txt",
-    "fields": {
-      "type": "mod",
-      "name": "Old",
-      "machine": "synth",
-      "generation": "v1"
-    }
-  },
-  {
     "name": "native-only",
     "files": {
       "manifest.json": "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"mod\",\"name\":\"New\",\"machine\":\"synth\",\"generation\":\"v1\"}\n"
@@ -26,7 +13,7 @@
     }
   },
   {
-    "name": "native-wins-dual",
+    "name": "info-txt-ignored",
     "files": {
       "info.txt": "type=mod\nname=Old\nmachine=synth\ngeneration=v1\n",
       "manifest.json": "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"mod\",\"name\":\"New\",\"machine\":\"synth\",\"generation\":\"v1\"}\n"
@@ -40,7 +27,7 @@
     }
   },
   {
-    "name": "native-wins-invalid-legacy",
+    "name": "invalid-info-txt-ignored",
     "files": {
       "info.txt": "invalid",
       "manifest.json": "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"mod\",\"name\":\"New\",\"machine\":\"synth\",\"generation\":\"v1\"}\n"

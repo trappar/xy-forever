@@ -283,7 +283,7 @@ bool content_view(const Inputs& in, Assembly& a) {
         for (auto& f : p.listing) {
             mod_content::File file{f.second.c_str(), {}};
             unhex(f.first, file.sha256);
-            if (f.second != record::legacy_name && f.second != record::native_name) a.files[i].push_back(file);
+            if (f.second != record::native_name) a.files[i].push_back(file);
         }
         mod_content::Package& pkg = a.packages[i];
         a.ids[i] = info.count("id") ? info.at("id") : "";
@@ -399,7 +399,7 @@ void assemble(const Job& job, Inputs& in, Assembly& a, mod_patch::Patcher& p, mo
         if (*request.path) {
             const Package* pk = package_named(in, request.package);
             const Bytes* file = !pk                                                 ? nullptr :
-                                std::strcmp(request.path, record::legacy_name) == 0 ? info_data(*pk) :
+                                std::strcmp(request.path, "info.txt") == 0 ? info_data(*pk) : // the metadata view
                                                                                       file_data(*pk, request.path);
             if (!file) {
                 a.input = "missing";
@@ -820,7 +820,7 @@ struct JobSetup {
         in.profiling = job.profiling;
         in.unverified = job.unverified;
         Bytes store;
-        in.flat = slurp(job.generation + "/store.txt", store);   // the device's store (a copy of it)
+        in.flat = slurp(job.generation + "/store.json", store);   // the device's store (a copy of it)
         files = {&fs,          MemFs::probe_metadata, MemFs::size,   MemFs::open,   MemFs::read,
                  MemFs::write, MemFs::close,          MemFs::rename, MemFs::remove, MemFs::mkdir};
         region.assign((8u << 20) / 4, 0);

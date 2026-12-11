@@ -352,7 +352,7 @@ uint32_t content_switch(const char* id);
 // #204: content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);
-// A content journal is open (job.txt: a switch to finish or undo) or not read yet: a boot once waits for the menu's own
+// A content journal is open (job.json: a switch to finish or undo) or not read yet: a boot once waits for the menu's own
 // replay (or its Continue) first.
 bool content_unfinished();
 // #178: library entry id from the stock updater's own os.ldr (usb_service_adopt.ipp; mode adopt_default: it is there,
@@ -366,7 +366,7 @@ bool content_unfinished();
 // #334, mode adopt_tidy: the first start's light check, after the adoption. In the official state, with every official
 // path there: lists /yaffs2/content/ (dlc/ and user/ aside), reads only op1_factory.json, and only when there is
 // something to clean, puts back the official catalog (cut-safe), removes the other files and the folders they leave
-// empty, and writes xy-forever/cleanup.txt (files=<n>, catalog=0|1). e_catalog (22): a catalog it cannot put back,
+// empty, and writes xy-forever/cleanup.json ("files": n, "catalog": true|false). e_catalog (22): a catalog it cannot put back,
 // nothing written. On install/upgrade a clean scan records zero counts, and a missing official path skips cleanup.
 // adopt_uninstall_tidy: always recheck, refuse incomplete/managed content before allowing uninstall; write no note.
 enum AdoptMode : uint32_t {
@@ -394,12 +394,12 @@ void save_log_selection(uint32_t mods, bool expanded, uint32_t added, uint32_t r
 void save_log_lap(uint32_t part);
 void save_log_drop();
 uint32_t config_store(const char* text, uint32_t length, const char* default_id);
-// #197: the fingerprint (xyf_converge.hpp mark_path) replaced as config.txt is, by the config job (no default change).
+// #197: the fingerprint (xyf_converge.hpp mark_path) replaced as config.json is, by the config job (no default change).
 uint32_t mark_store(const char* text, uint32_t length);
-// #293: the applied record (xyf_converge.hpp applied_path) replaced as config.txt is (the config job, no default change).
+// #293: the applied record (xyf_converge.hpp applied_path) replaced as config.json is (the config job, no default change).
 uint32_t applied_store(const char* text, uint32_t length);
 // #289: the first start's setup record (xyf_converge.hpp setup_path): "state=running", or with done "state=done",
-// replaced as config.txt is (the config job, no default change; status as config_store).
+// replaced as config.json is (the config job, no default change; status as config_store).
 uint32_t setup_store(bool done);
 // #290: the boot plan (xyf_mods_io's converge sequence). plan_progress: its step (1-based) of steps and the step's
 // label, which every job.status reply carries (0, 0, "": no plan runs). The pack steps (xyf_pack_plan.hpp;
@@ -430,8 +430,8 @@ const char* disk_refusal();
 // the last reading; its change and Home's pending state follow once read).
 void content_stale();
 const char* job_target();
-// settings.txt (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.txt, else
-// settings.old; absent or unreadable: the defaults); true when done (call each menu pass until then).
+// settings.json (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.json, else
+// settings.json.old; absent or unreadable: the defaults); true when done (call each menu pass until then).
 // settings: the record (the defaults until loaded). settings_store: the record replaced as config.json is (the
 // config job with settings' paths, no default change; status as config_store).
 #define XYF_SETTINGS 1
@@ -456,7 +456,7 @@ const char* uninstall_message();
 bool settings_view(xyf::menu::State& state, const char*& line);
 // #289: the setup's last step (xyf_mods_io setup_question): Menu at power-on's own page opened in state (0), or the
 // line why its value cannot change yet. setup_answer (m4 there, or a change of the value): the value is written to
-// settings.txt even when it is the one already there, then the setup's record "done" (setup_store); job.status'
+// settings.json even when it is the one already there, then the setup's record "done" (setup_store); job.status'
 // plan ends there. Until then the menu opens at every start and the setup asks again.
 const char* setup_ask(xyf::menu::State& state);
 void setup_answer();
@@ -467,7 +467,7 @@ bool mtp_off();
 // changes Ask before USB control (settings_set: xyf_settings.hpp note_on_device).
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 // #65 (usb_service_trust.ipp): the device asks "Allow this computer to control your OP-XY?" (key_ui draws it in
-// place of the page). confirm_on: Ask before USB control as settings.txt holds it (settings_load first; 1 until it
+// place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it
 // is read): HELLO confirm=. trust_word: HELLO trust= (none, asking, allowed, refused).
 bool trust_prompt();
 uint32_t confirm_on();
