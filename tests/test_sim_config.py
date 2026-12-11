@@ -212,6 +212,18 @@ class Config(ConfigBase, unittest.TestCase):
         self.menu_again()
         return a
 
+    @pytest.mark.sim
+    def test_every_package_listed_after_a_save(self):
+        """The seeded base entry has only a legacy info.txt: the page's look for its manifest.json (the base's stamp,
+        read once a selection is saved) must not leave its name scan open for the first package's read, or that package
+        is never listed and config.set refuses it ("Not in the mod packages")."""
+        self.first_save()
+        self.menu_again()
+        self.open_page()
+        every = 'Reading mod packages: {0} of {0}...'
+        p = self.wait(lambda p: p['text'] == every.format(p['count']) or not p['text'].startswith('Reading'), 'read')
+        self.assertEqual(p['shown_rows'], p['count'], p)
+
     @pytest.mark.gate  # a simulator sweep
     @pytest.mark.uses('sim/')
     def test_power_cut_in_the_record_write_then_save(self):

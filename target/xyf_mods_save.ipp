@@ -102,7 +102,11 @@ void entry_stamp(const char* id, char* out) {
     if ((io.why = usb_service::page_serving()) != s_ok || (io.why = fc::mount_ready(usb_service::page_mount())) != s_ok)
         return;
     if (!path_of(parts, 4)) return;
-    if (MetadataWork* work = load_native_metadata(bytes)) {
+    // A missing manifest.json starts a name scan of the entry's folder (read_named): finish it here, or the next read
+    // (the first mod package's) would continue it for its own name and miss (#393).
+    MetadataWork* work = load_native_metadata(bytes);
+    while (!work && io.why == xyf::usbp::s_busy && io.metadata_scan.folder) work = load_native_metadata(bytes);
+    if (work) {
         const auto status = record::parse(reinterpret_cast<const char*>(work->raw), bytes, work->parse);
         const auto& manifest = work->parse.manifest;
         if (status != json::ok || manifest.status != xyf::manifest::ok ||
