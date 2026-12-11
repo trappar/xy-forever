@@ -224,8 +224,10 @@ class NextKit(unittest.TestCase):
     def test_next_kit(self):
         """Open-XY's next kit (the beta site's 0.0.8, split by its own builder as the app loads it): the host's and the
         app's packages are the same bytes; the extension that needs build steps the OP-XY lacks (cpu) is skipped with
-        its reason; the native linker links its selections as core.mjs does (xy_forever/modlink.py prove)."""
+        its reason; the native linker links its selections as core.mjs does (xy_forever/modlink.py prove), and the
+        native assembly patches a sample as core.mjs does (xy_forever/modpatch.py prove)."""
         from xy_forever import modlink as L
+        from xy_forever import modpatch as P
 
         paths.SESSIONS.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='kit-browser-', dir=paths.SESSIONS) as tmp:
@@ -246,6 +248,14 @@ class NextKit(unittest.TestCase):
                     self.assertTrue(row['identical'], row)
             refused = {r['selection']: r['status'] for r in rows if r['status'] != 'ok'}
             self.assertEqual(refused, {'all': 'capacity', 'one+sample_studio': 'needs_samples'})
+            # The device's whole assembly (edits.bin v3: shared hooks, limits of any service or none, moves left
+            # inactive) against core.mjs patchFirmware; the base is not a known one until Open-XY releases it.
+            picked = [s for s in L.selections(ref) if s[0] in ('linked', 'one+drumline_page', 'one+all-extensions')]
+            rows = P.prove(ref, sdk, TK.CATALOG, TK.STOCK, scratch=work, selections=picked, unverified=True)
+            self.assertEqual([r['selection'] for r in rows], ['linked', 'one+drumline_page', 'one+all-extensions'])
+            for row in rows:
+                with self.subTest(patch=row['selection']):
+                    self.assertTrue(P.proven(row, unverified=True), row)
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@
                                  --catalog op1_factory.json [--stock os.ldr] [--scratch DIR]
     uv run -m xy_forever.modkit prove-patch GENERATION_DIR --sdk OPEN_XY [--sdk-commit C]
                                  --catalog op1_factory.json --stock os.ldr [--scratch DIR] [--keep DIR]
-                                 [--official content.sha256] [--memory standard|expanded]
+                                 [--official content.sha256] [--memory standard|expanded] [--unverified]
     uv run -m xy_forever.modkit known-base BASE_DIR... [--stock os.ldr] [--catalog JSON] [--write]
 
 split reads a published kit (opxy-browser-kit/1) and writes one mod-base package for the kit
@@ -1871,6 +1871,11 @@ def main(argv=None):
         default='standard',
         help="expanded: the website's experimental 4 MiB option (core.mjs memoryKit)",
     )
+    q.add_argument(
+        '--unverified',
+        action='store_true',
+        help='a base not in native/mod_known_bases.inc (a release not yet made): confirmed, as the device asks',
+    )
     k = sub.add_parser('known-base', help='native/mod_known_bases.inc from official base folders')
     k.add_argument('base', type=Path, nargs='+')
     k.add_argument('--stock', type=Path, help='check the stock os.ldr the base pins')
@@ -1911,10 +1916,11 @@ def main(argv=None):
                 keep=private_output(args.keep) if args.keep else None,
                 official=args.official,
                 memory=args.memory,
+                unverified=args.unverified,
             )
             for row in rows:
                 print(json.dumps(row))
-            if not all(modpatch.proven(r) for r in rows):
+            if not all(modpatch.proven(r, args.unverified) for r in rows):
                 print('NOT IDENTICAL', file=sys.stderr)
                 return 1
             print(
