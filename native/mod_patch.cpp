@@ -451,8 +451,8 @@ Status check_stock_layout(Patcher& p) {
 bool service_active(const Patcher& p, U32 name) {
     const char* text;
     U32 length;
-    for (U32 i = 0; i != 32 && mod_link::service_at(*p.link, i, text, length); ++i) {
-        if (!((p.linked->services >> i) & 1u) || name + length >= p.string_bytes) continue;
+    for (U32 i = 0; i != 64 && mod_link::service_at(*p.link, i, text, length); ++i) {
+        if (!((p.linked->services[i >> 5] >> (i & 31)) & 1u) || name + length >= p.string_bytes) continue;
         bool same = !p.edits[p.strings + name + length];
         for (U32 k = 0; k != length && same; ++k) same = p.edits[p.strings + name + k] == Byte(text[k]);
         if (same) return true;
@@ -568,7 +568,7 @@ Status set_module(Patcher& p, const mod_link::Workspace& link, const mod_link::R
     const char* name;
     U32 length;
     for (U32 i = 0; i != 32; ++i) {          // every active service is the profile's
-        if (!((linked.services >> i) & 1u)) continue;
+        if (!((linked.services[i >> 5] >> (i & 31)) & 1u)) continue;
         if (!mod_link::service_at(link, i, name, length)) return refuse(p, Status::service, "service", i);
         bool known = false;
         for (U32 j = 0; j != p.service_count && !known; ++j) {

@@ -49,7 +49,8 @@ struct Selection {
 };
 
 // Table bounds. Defaults hold the whole 0.0.6 kit (395 objects, 2,520 allocated sections, 3,065
-// global names, 426 absent callbacks) with room to spare; scratch_bytes() is their cost.
+// global names, 426 absent callbacks) with room to spare, and the 0.0.8 kit's 651 objects (its records object
+// included); scratch_bytes() is their cost.
 struct Limits {
     U32 objects;        // objects in the base plus the chosen packages
     U32 sections;       // allocated sections of the objects that can be linked
@@ -58,7 +59,7 @@ struct Limits {
     U32 text_bytes; // those names, object paths, prefixes, service and claim words
     U32 machines, absent, fallbacks, numbers;
     Limits()
-        : objects(640), sections(4096), names(4608), records(4096), text_bytes(128u * 1024u), machines(128),
+        : objects(768), sections(8192), names(8192), records(8192), text_bytes(256u * 1024u), machines(128),
           absent(1024), fallbacks(128), numbers(320) {}
 };
 U32 scratch_bytes(const Limits& limits); // 0 when a limit is out of range
@@ -146,7 +147,10 @@ enum class Status {
     // id: modkit split's report gives the reason)
     reserved_held,
     reserved_differs,
-    unsupported
+    unsupported,
+    // Open-XY v0.0.8 linkKit: Sample Studio without the samples service; two live input processors
+    needs_samples,
+    one_live_input
 };
 struct Sizes {
     U32 initialized, bss, allocated, available;
@@ -165,7 +169,7 @@ struct Result {
     U32 module_base, limit; // limit = moduleBytes(profile) (base info.txt module_bytes; expanded: + the
     // difference of module_base and expanded_module_base)
     Sizes sizes;
-    U32 services; // bit i: services.txt row i is active (linkKit services)
+    U32 services[2]; // bit i of word i / 32: services.txt row i is active (linkKit services)
     U32 extensions; // bit i: extensions.txt row i is linked (linkKit extensions)
     U32 release_floor; // selected release-floor magnitude, or zero for the profile default
     U32 objects, numbers, globals, aliases; // counts

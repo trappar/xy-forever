@@ -292,7 +292,7 @@ int main(int argc, char** argv) {
     const char* name;
     U32 length, value, kind;
     for (U32 i = 0; service_at(ws, i, name, length); ++i)
-        if (result.services & (1u << i)) std::printf("service %.*s\n", int(length), name);
+        if ((result.services[i >> 5] >> (i & 31)) & 1u) std::printf("service %.*s\n", int(length), name);
     std::printf("extensions %u\n", result.extensions);
     for (U32 i = 0; object_at(ws, i, name, length); ++i) std::printf("object %.*s\n", int(length), name);
     Number n;
