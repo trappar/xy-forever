@@ -181,9 +181,10 @@ bool present(const char* path) {              // one stat; io.why set when A did
     io.why = s_ok;
     return r.value == 0;
 }
-bool read_text(const char* path, uint32_t& bytes) {   // the whole small file into io.buffer
+// The whole small file into io.buffer (all of it: Open-XY 0.0.8's base services.txt is 3.3 KB, past read_bytes).
+bool read_text(const char* path, uint32_t& bytes) {
     bytes = 0;
-    io.why = fc::read_file(path, 0, false, io.buffer, read_bytes, bytes, usb_service::page_mount());
+    io.why = fc::read_file(path, 0, false, io.buffer, sizeof(io.buffer), bytes, usb_service::page_mount());
     return io.why == s_ok;
 }
 #include "xyf_mods_metadata.ipp"
