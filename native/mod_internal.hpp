@@ -21,6 +21,7 @@ struct Rules {
     U32 sample_pages[max_rule_list], sample_page_count;
     U32 effects[max_rule_list], effect_count;
     U32 players[max_rule_list], player_count;
+    U32 numbering; // identities.txt "numbering": 2 from Open-XY v0.0.8 (0, the line absent, = 1)
 };
 
 // Error text, truncated at the buffer's end (always NUL-terminated).
@@ -78,15 +79,25 @@ struct Machine {
     U32 kind;
     Identity requested;
 };
+// A site's reserved numbers (Open-XY v0.0.8 kit.reserved, base fixed.txt "reserved:<16 hex>" rows): held as fixed
+// numbers are, by the machine among the layout's and the selection's whose reservation() it is, else by a
+// placeholder left out of the layout after (core.mjs withReserved).
+static const U32 reservation_bytes = 8;
+struct Reserved {
+    Byte name[reservation_bytes];
+    Identity identity;
+};
+// core.mjs reservationName: the first 16 hex digits (8 bytes) of the SHA-256 of a machine id.
+void reservation(const char* id, Byte out[reservation_bytes]);
 enum Kind { synth = 0, drum = 1, sample = 2, effect = 3, player = 4, other = 5 };
 U32 work_bytes(U32 capacity);
 bool valid_rules(const Rules& rules);
 bool valid_request(const Rules& rules, U32 kind, const Identity& identity);
 bool fits(const Identity& requested, const Identity& numbers);
 U32 slot_of(U32 kind);
-Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Number* layout, U32 layout_count,
-              const Machine* machines, U32 machine_count, Byte* work, Number* out, U32 capacity, U32& count,
-              Text& message);
+Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Reserved* reserved, U32 reserved_count,
+              const Number* layout, U32 layout_count, const Machine* machines, U32 machine_count, Byte* work,
+              Number* out, U32 capacity, U32& count, Text& message);
 U32 fnv1a(const Byte* text, U32 length);
 }
 }}

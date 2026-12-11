@@ -739,7 +739,14 @@ function dash(value: unknown): string {
 }
 
 /** base identities.txt: profile.identities, one rule per line (a list comma-separated, - = empty). */
-function identitiesTable(identities: Record<string, unknown>): Uint8Array {
+/** identities.txt's numbering rule (modkit.py numbering_of): 2 from Open-XY v0.0.8 (numberLayout never gives an
+ * engine an effect number and moves one a layout gave), 1 before (the line is left out). */
+function numberingOf(version: string): number {
+  const [major, minor, patch] = version.split('.').map(Number) as [number, number, number];
+  return major > 0 || minor > 0 || patch >= 8 ? 2 : 1;
+}
+
+function identitiesTable(identities: Record<string, unknown>, numbering: number): Uint8Array {
   const unknown = keysOf(identities).filter((k) => ![...RULE_SCALARS, ...RULE_LISTS].includes(k));
   check(!unknown.length, `unknown numbering rules ${list(sorted(unknown))}`);
   const int = (v: unknown): number => {
@@ -754,6 +761,7 @@ function identitiesTable(identities: Record<string, unknown>): Uint8Array {
     const values = identities[k];
     rows.push([k, dash(truthy(values) ? (values as unknown[]).map((n) => String(int(n))) : [])]);
   }
+  if (numbering > 1) rows.push(['numbering', numbering]);
   return table('rule value (profile.identities: the numbering rules; lists comma-separated, - = none)', rows);
 }
 
@@ -923,7 +931,7 @@ function writeBase(
       keptExtensions(model).map((e, order) => [order, e.id, ...extensionRow(model, e)]),
     ),
   );
-  files.set('identities.txt', identitiesTable(profile.identities));
+  files.set('identities.txt', identitiesTable(profile.identities, numberingOf(kit.version)));
   const insert = profile.stock_catalog_inserts;
   const core = objects.filter((o) => role(o) === 'core'),
     runtime = objects.filter((o) => o.runtime);

@@ -1007,14 +1007,22 @@ def dash(value):
     return '-' if value is None or value == [] or value == '' else ','.join(value) if isinstance(value, list) else value
 
 
-def identities_table(identities):
-    """base identities.txt: profile.identities, one rule per line (a list comma-separated, - = empty)."""
+def numbering_of(version):
+    """identities.txt's numbering rule: 2 from Open-XY v0.0.8 (numberLayout never gives an engine an effect number
+    and moves one a layout gave), 1 before (the line is left out)."""
+    return 2 if tuple(map(int, version.split('.'))) >= (0, 0, 8) else 1
+
+
+def identities_table(identities, numbering=1):
+    """base identities.txt: profile.identities, one rule per line (a list comma-separated, - = empty), and the
+    numbering rule's version from Open-XY v0.0.8 on (numbering_of)."""
     check(
         set(identities) <= set(RULE_SCALARS + RULE_LISTS),
         'unknown numbering rules %s' % sorted(set(identities) - set(RULE_SCALARS + RULE_LISTS)),
     )
     rows = [(k, int(identities[k])) for k in RULE_SCALARS]
     rows += [(k, dash([str(int(n)) for n in identities.get(k) or []])) for k in RULE_LISTS]
+    rows += [('numbering', numbering)] if numbering > 1 else []
     return table('rule value (profile.identities: the numbering rules; lists comma-separated, - = none)', rows)
 
 
@@ -1225,7 +1233,7 @@ def write_base(folder, model, common, sdk_source):
     files['extensions.txt'] = table(
         'order id link services claims labels accessors processor state_id asset origin', ext_rows
     )
-    files['identities.txt'] = identities_table(profile['identities'])
+    files['identities.txt'] = identities_table(profile['identities'], numbering_of(kit['version']))
     insert = profile['stock_catalog_inserts']
     sizes = dict(code=0, data=0, state=0)
     for o in objects:
@@ -1515,7 +1523,7 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
     )
     check(sha256(catalog) == binfo['catalog_sha256'], 'stock op1_factory.json differs from the one the base names')
     check(
-        base.get('identities.txt') == identities_table(profile['identities'])
+        base.get('identities.txt') == identities_table(profile['identities'], numbering_of(bman['version']))
         and all(binfo.get(k) == str(profile[k]) for k in ('stock_records', 'reserved_bytes', 'heap_fill_bytes'))
         and binfo.get('heap_fill_base') == '0x%08x' % profile['heap_fill_base'],
         'base identities.txt or patch facts differ from its profile',

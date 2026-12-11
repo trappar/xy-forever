@@ -1,6 +1,8 @@
 // Machine numbering: a port of open-xy builder/core.mjs numberLayout, validIdentity,
-// validRequest and fits (MIT, commit 52c8de9). Keys ("engine 34", "page 82") are held in a table
+// validRequest and fits (MIT, commit 52c8de9; numberLayout's reserved numbers and moved engines from
+// commit eac6c53, Open-XY v0.0.8). Keys ("engine 34", "page 82") are held in a table
 // per slot for numbers below max_rule_number and in a short list for any other a layout names.
+#include "hash.hpp"
 #include "mod_internal.hpp"
 
 namespace xyf_core { namespace mod_link { namespace numbers {
@@ -140,6 +142,8 @@ struct Layout {
         index = count++;
         return Status::ok;
     }
+    // A site's reserved numbers held by no machine of this layout: '#' and the reservation's digits.
+    bool placeholder(U32 index) const { return out[index].id[0] == '#'; }
     // hold(name, identity): its keys are free or already its own.
     Status hold(U32 index, const Identity& identity) {
         U32 key_slot[3];
@@ -153,6 +157,12 @@ struct Layout {
                     return Status::limit;
                 }
                 holder = index + 1;
+            }
+            if (holder != index + 1 && (placeholder(index) || placeholder(holder - 1))) {
+                message.add(out[index].id);
+                message.add(" holds ");
+                key_text(message, key_slot[k], key_number[k]);
+                return Status::reserved_held;
             }
             if (holder != index + 1) {
                 message.add(out[index].id);
@@ -170,8 +180,25 @@ struct Layout {
         if (get(w, slot, number)) return true;
         return slot == slot_effect && get(w, slot_engine, number);
     }
+    // The last page is never given out, nor an effect number as an engine number (Open-XY v0.0.8).
     bool free(U32 slot, int number) const {
-        return !(slot == slot_page && number == int(rules.pages) - 1) && !held(slot, number);
+        return !(slot == slot_page && number == int(rules.pages) - 1) &&
+               !(rules.numbering >= 2 && slot == slot_engine && listed(rules.effects, rules.effect_count, number)) &&
+               !held(slot, number);
+    }
+    // The first engine number free from the machine's own place in the pool, or false.
+    bool preferred(U32 s, const char* id, U32& at) const {
+        U32 length = w.pool_length[s];
+        at = length;
+        if (!length) return false;
+        U32 id_length = 0;
+        while (id_length < id_bytes && id[id_length]) ++id_length;
+        U32 start = remainder(fnv1a(reinterpret_cast<const Byte*>(id), id_length), length);
+        for (U32 k = 0; k != length && at == length; ++k) {
+            U32 at_k = start + k >= length ? start + k - length : start + k;
+            if (free(s, int(w.pool[s][at_k]))) at = at_k;
+        }
+        return at != length;
     }
     bool take(U32 index, Identity& identity, U32 slot, int number) {
         if (slot == slot_page) {
@@ -195,10 +222,20 @@ U32 fnv1a(const Byte* text, U32 length) {
 }
 U32 slot_of(U32 kind) { return kind == player ? slot_player : kind == effect ? slot_effect : slot_engine; }
 
+void reservation(const char* id, Byte out[reservation_bytes]) {
+    U32 length = 0;
+    while (length < id_bytes && id[length]) ++length;
+    hash::Sha256 sha;
+    hash::Digest digest;
+    sha.update(reinterpret_cast<const Byte*>(id), length);
+    sha.finish(digest);
+    for (U32 i = 0; i != reservation_bytes; ++i) out[i] = digest.bytes[i];
+}
+
 bool valid_rules(const Rules& r) {
-    if (r.engines > table_size || r.pages > table_size || r.engine_none >= table_size || r.page_none >= table_size ||
-        r.effect_page >= table_size || r.stock_engine_count > max_rule_list || r.sample_page_count > max_rule_list ||
-        r.effect_count > max_rule_list || r.player_count > max_rule_list)
+    if (r.numbering > 2 || r.engines > table_size || r.pages > table_size || r.engine_none >= table_size ||
+        r.page_none >= table_size || r.effect_page >= table_size || r.stock_engine_count > max_rule_list ||
+        r.sample_page_count > max_rule_list || r.effect_count > max_rule_list || r.player_count > max_rule_list)
         return false;
     for (U32 i = 0; i != r.stock_engine_count; ++i)
         if (r.stock_engines[i] >= table_size) return false;
@@ -245,9 +282,9 @@ U32 work_bytes(U32 capacity) {
            ((capacity * 2 + 3) & ~3u) + 16;
 }
 
-Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Number* saved, U32 saved_count,
-              const Machine* machines, U32 machine_count, Byte* area, Number* out, U32 capacity, U32& count,
-              Text& message) {
+Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Reserved* reserved, U32 reserved_count,
+              const Number* saved, U32 saved_count, const Machine* machines, U32 machine_count, Byte* area, Number* out,
+              U32 capacity, U32& count, Text& message) {
     count = 0;
     if (!valid_rules(rules) || capacity > 4096 || machine_count > capacity) return Status::argument;
     Work w;
@@ -286,6 +323,39 @@ Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Nu
         else if ((status = l.insert(fixed[i].id, fixed[i].identity, index)) != Status::ok) return status;
         if ((status = l.hold(index, fixed[i].identity)) != Status::ok) return status;
     }
+    // withReserved: each reserved row is held by the layout's or the selection's machine it names (the last
+    // such name), else by a placeholder.
+    for (U32 r = 0; r != reserved_count; ++r) {
+        const char* owner = 0;
+        Byte name[reservation_bytes];
+        for (U32 i = 0; i != saved_count + machine_count; ++i) {
+            const char* id = i < saved_count ? saved[i].id : machines[i - saved_count].id;
+            reservation(id, name);
+            bool same = true;
+            for (U32 k = 0; k != reservation_bytes; ++k) same = same && name[k] == reserved[r].name[k];
+            if (same) owner = id;
+        }
+        const Identity& id = reserved[r].identity;
+        if (!id.has_number || !id.has_page) return Status::argument;
+        U32 index;
+        int found = owner ? l.find(owner) : -1;
+        if (found >= 0) index = U32(found);
+        else {
+            char holder[id_bytes];
+            const char* const hex = "0123456789abcdef";
+            holder[0] = '#';
+            for (U32 k = 0; k != 7; ++k) {   // 14 of the 16 digits: the placeholder is never looked up by name
+                holder[1 + 2 * k] = hex[reserved[r].name[k] >> 4];
+                holder[2 + 2 * k] = hex[reserved[r].name[k] & 15u];
+            }
+            holder[15] = 0;
+            if ((status = l.insert(owner ? owner : holder, id, index)) != Status::ok) return status;
+        }
+        if ((status = l.hold(index, id)) != Status::ok) return status;
+    }
+    // Engine numbers a fixed or reserved machine holds (core.mjs fixedEngines).
+    const U32 fixed_end = count;
+    U32 moved = 0;
     for (U32 i = 0; i != saved_count; ++i) {
         const Identity& id = saved[i].identity;
         if (!id.has_number || !id.has_page || id.slot > slot_player) return Status::argument;
@@ -299,8 +369,57 @@ Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Nu
         }
         // An effect number later found unusable on stock is let go and numbered again.
         if (id.slot == slot_effect && !listed(rules.effects, rules.effect_count, id.number)) continue;
+        // An engine number among the effect numbers (earlier SDKs gave them out) is let go too, unless a fixed
+        // machine's; the machine keeps its page and is given another below (Open-XY v0.0.8).
+        bool pooled = false;
+        for (U32 k = 0; id.slot == slot_engine && k != w.pool_length[slot_engine] && !pooled; ++k)
+            pooled = int(w.pool[slot_engine][k]) == id.number;
+        bool fixed_engine = false;
+        for (U32 k = 0; k != fixed_end && !fixed_engine; ++k)
+            fixed_engine = out[k].identity.slot == slot_engine && out[k].identity.number == id.number;
+        if (rules.numbering >= 2 && pooled && listed(rules.effects, rules.effect_count, id.number) && !fixed_engine) {
+            for (U32 k = 0; k != moved; ++k)
+                if (saved[w.order[k]].identity.number == id.number) {
+                    message.add(saved[i].id);
+                    message.add(" and ");
+                    message.add(saved[w.order[k]].id);
+                    message.add(" both hold ");
+                    key_text(message, slot_engine, id.number);
+                    return Status::both_hold;
+                }
+            if (moved == capacity) {
+                message.add("numbers");
+                return Status::limit;
+            }
+            w.order[moved++] = U16(i);
+            continue;
+        }
         U32 index;
         if ((status = l.insert(saved[i].id, id, index)) != Status::ok) return status;
+        if ((status = l.hold(index, id)) != Status::ok) return status;
+    }
+    // The moved machines, in id order, each from its own place in the engine pool.
+    for (U32 i = 1; i < moved; ++i) {
+        U16 v = w.order[i];
+        U32 j = i;
+        while (j && before(saved[v].id, saved[w.order[j - 1]].id)) {
+            w.order[j] = w.order[j - 1];
+            --j;
+        }
+        w.order[j] = v;
+    }
+    for (U32 i = 0; i != moved; ++i) {
+        const Number& m = saved[w.order[i]];
+        U32 at;
+        if (!l.preferred(slot_engine, m.id, at)) {
+            message.add("engine number for ");
+            message.add(m.id);
+            return Status::no_free;
+        }
+        Identity id = m.identity;
+        id.number = int(w.pool[slot_engine][at]);
+        U32 index;
+        if ((status = l.insert(m.id, id, index)) != Status::ok) return status;
         if ((status = l.hold(index, id)) != Status::ok) return status;
     }
     // Machines by id (insertion sort: at most `capacity`).
@@ -388,17 +507,8 @@ Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Nu
             U32 s = order[o];
             if (!(f.slots & (1u << s))) continue;
             if (s == slot_page ? f.identity.has_page : f.identity.has_number) continue;
-            U32 length = w.pool_length[s], found_at = length;
-            if (length) {
-                U32 id_length = 0;
-                while (id_length < id_bytes && id[id_length]) ++id_length;
-                U32 start = remainder(fnv1a(reinterpret_cast<const Byte*>(id), id_length), length);
-                for (U32 k = 0; k != length && found_at == length; ++k) {
-                    U32 at_k = start + k >= length ? start + k - length : start + k;
-                    if (l.free(s, int(w.pool[s][at_k]))) found_at = at_k;
-                }
-            }
-            if (found_at == length) {
+            U32 found_at;
+            if (!l.preferred(s, id, found_at)) {
                 message.add(slot_names[s]);
                 message.add(" number for ");
                 message.add(id);
@@ -415,6 +525,11 @@ Status layout(const Rules& rules, const Number* fixed, U32 fixed_count, const Nu
         }
         if ((status = l.hold(f.index, f.identity)) != Status::ok) return status;
     }
+    // The layout after leaves the placeholders out.
+    U32 kept = 0;
+    for (U32 i = 0; i != count; ++i)
+        if (!l.placeholder(i)) out[kept++] = out[i];
+    count = kept;
     return Status::ok;
 }
 }}}

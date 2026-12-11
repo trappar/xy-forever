@@ -53,7 +53,7 @@ xyf_module(tfw_package native/tfw.cpp native/aes.cpp native/package.cpp native/i
            native/hash.cpp native/package_policy.cpp native/companions.cpp native/ldr.cpp)
 xyf_module(crc32 target/xyf_crc32.cpp native/inflate.cpp)
 xyf_module(sound_pack_archive target/file_engine.cpp target/xyf_manifest.cpp native/zip.cpp native/inflate.cpp
-           native/mod_content.cpp native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/json.cpp)
+           native/mod_content.cpp native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp)
 xyf_module(storage_server target/storage_server.cpp target/file_engine.cpp)
 xyf_module(file_write target/storage_server.cpp target/file_engine.cpp)
 xyf_module(store target/xyf_store.cpp target/xyf_info.cpp)
@@ -250,14 +250,14 @@ xyf_program(crc32_small LIBRARY OPTIONS -O1 ${STRICT} ${FREESTANDING} -DXYF_SMAL
   SOURCES native/inflate.cpp target/xyf_crc32.cpp tests/xyf_crc32_bridge.cpp tests/zip_crc_bridge.cpp)
 
 # The host tools (xy_forever/modlink.py, modpatch.py, tfw_extract.py): each also sanitized (XYF_SANITIZE=1).
-set(LINK_SOURCES native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/json.cpp target/xyf_manifest.cpp
+set(LINK_SOURCES native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp target/xyf_manifest.cpp
                  target/xyf_package_record.cpp)
 xyf_program(mod_link_bridge OPTIONS -O2 ${STRICT} -DXYF_MOD_WORK_COUNT SOURCES tests/mod_link_bridge.cpp ${LINK_SOURCES})
 xyf_program(mod_link_bridge_sanitized OPTIONS ${ASAN_STRICT} ${STRICT} -DXYF_MOD_WORK_COUNT
   SOURCES tests/mod_link_bridge.cpp ${LINK_SOURCES})
 # The product's module + stack reservation (xyf-build --xyf-product), cold.cpp's ranges (gen/cold_policy.inc).
 set(POLICY ${CMAKE_BINARY_DIR}/sim-sources/gen/cold_policy.inc)
-set(ASSEMBLE_SOURCES host/mod_assemble.cpp native/mod_patch.cpp native/mod_content.cpp native/mod_job.cpp native/hash.cpp
+set(ASSEMBLE_SOURCES host/mod_assemble.cpp native/mod_patch.cpp native/mod_content.cpp native/mod_job.cpp
                      native/ldr.cpp native/inflate.cpp ${LINK_SOURCES} ${POLICY})
 set(EXTRACT_SOURCES host/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp native/ldr.cpp

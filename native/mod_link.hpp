@@ -140,7 +140,13 @@ enum class Status {
     foreign_import,
     claim_count,
     text_nul,
-    text_length
+    text_length,
+    // Open-XY v0.0.8: a machine holding a number the site reserves for another (detail: "<id> holds <key>"); a
+    // machine whose requested numbers differ from its reserved ones (its id); an unsupported extension chosen (its
+    // id: modkit split's report gives the reason)
+    reserved_held,
+    reserved_differs,
+    unsupported
 };
 struct Sizes {
     U32 initialized, bss, allocated, available;

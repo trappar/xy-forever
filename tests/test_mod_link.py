@@ -31,6 +31,7 @@ from xy_forever import xyf_entry as E
 
 OPEN_XY = paths.OPEN_XY_UPSTREAM  # a fresh upstream clone (never ../open-xy)
 REAL = Path(os.environ.get('XYF_MOD_PACKAGES', paths.PUBLISHED_MODS))
+NUMBERS_008 = 'eac6c5345cedcc143b86c9873f7dbcd6de1b0999'  # open-xy staging, Open-XY v0.0.8's builder (beta.open-xy.com, 2026-12-10)
 GLOBAL, WEAK, LOCAL = 1, 2, 0
 FUNC, OBJ, SECTION = 2, 1, 3
 CATALOG = b'{"engine_types": [], "fx_types": [], "seq_types": []}\n'
@@ -729,13 +730,18 @@ class Synthetic(unittest.TestCase):
         for change, line in (
             (sub('engines 64', 'engines x'), 2),
             (sub('pages 48', 'pages 48 1'), 4),
-            (lambda t: t + 'players 6\n', 11),
+            (lambda t: t + 'players 6\n', 12),  # after the numbering rule (the synthetic kit is 0.0.9)
+            (sub('numbering 2', 'numbering x'), 11),
             (sub('effect_page 21', 'effect_pages 21'), 6),
             (sub('effects 1,5', 'effects 1,,5'), 9),
         ):
             r = link(change)
             self.assertEqual((r['status'], r['detail']), ('table', 'identities.txt:%d' % line), r)
-        for change in (sub('players 6,7,8,9\n', ''), sub('page_none 20', 'page_none 4096')):
+        for change in (
+            sub('players 6,7,8,9\n', ''),
+            sub('page_none 20', 'page_none 4096'),
+            sub('numbering 2', 'numbering 3'),
+        ):
             r = link(change)
             self.assertEqual((r['status'], r['detail']), ('table', 'base/identities.txt'), r)
         with self.assertRaisesRegex(RuntimeError, 'missing base/identities.txt'):
@@ -1196,12 +1202,23 @@ class PublishedPackages(unittest.TestCase):
 )
 @pytest.mark.gate
 class NumbersFixture(unittest.TestCase):
-    """open-xy tests/fixtures/numbers.json against the native numberLayout (the 1.2.1 rules)."""
+    """open-xy tests/fixtures/numbers.json against the native numberLayout (the 1.2.1 rules): the 0.0.6 SDK's with the
+    first numbering rules, Open-XY v0.0.8's (reserved numbers, moved engines) with numbering 2 when the upstream
+    clone has that commit."""
 
     def test_cases(self):
+        self.run_fixture(L.SDK_COMMIT, 1)
+
+    def test_v008_cases(self):
+        probe = ['git', '-C', str(OPEN_XY), 'cat-file', '-e', NUMBERS_008 + '^{commit}']
+        if subprocess.run(probe, capture_output=True).returncode:
+            self.skipTest('the open-xy upstream clone lacks %s' % NUMBERS_008[:7])
+        self.run_fixture(NUMBERS_008, 2)
+
+    def run_fixture(self, commit, numbering):
         fixture = json.loads(
             subprocess.run(
-                ['git', '-C', str(OPEN_XY), 'show', L.SDK_COMMIT + ':tests/fixtures/numbers.json'],
+                ['git', '-C', str(OPEN_XY), 'show', commit + ':tests/fixtures/numbers.json'],
                 capture_output=True,
                 check=True,
             ).stdout
@@ -1209,11 +1226,13 @@ class NumbersFixture(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='mod-link-numbers-') as tmp:
             bridge = L.build()
             rules = Path(tmp) / 'rules.txt'
-            rules.write_text(L.rules_text(json.loads((REAL / 'base/profile.json').read_text())))
+            rules.write_text(L.rules_text(json.loads((REAL / 'base/profile.json').read_text()), numbering))
             fixed = [tuple(f) for f in fixture['fixed']]
             for case in fixture['cases']:
                 with self.subTest(case['name']):
-                    got = L.numbers_native(bridge, rules, fixed, case.get('layout') or {}, case['machines'], tmp)
+                    got = L.numbers_native(
+                        bridge, rules, fixed, case.get('layout') or {}, case['machines'], tmp, case.get('reserved', ())
+                    )
                     if 'error' in case:
                         self.assertIsInstance(got, tuple, got)
                         text, fragment = L.MESSAGES[got[0]].replace('{}', got[1]), case['error']

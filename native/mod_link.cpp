@@ -16,8 +16,8 @@ const char* const kind_names[] = {"synth", "drum", "sample", "effect", "player"}
 const char* const base_paths[base_files] = {"info.txt",    "services.txt",  "machines.txt",  "extensions.txt",
                                             "fixed.txt",   "absent.txt",    "fallbacks.txt", "definitions.txt",
                                             "objects.txt", "identities.txt"};
-const char* const rule_names[9] = {"engines",       "engine_none",  "pages",   "page_none", "effect_page",
-                                   "stock_engines", "sample_pages", "effects", "players"};
+const char* const rule_names[10] = {"engines",       "engine_none",  "pages",   "page_none", "effect_page",
+                                    "stock_engines", "sample_pages", "effects", "players",   "numbering"};
 const char* const accessor_names[4] = {"hooks", "processor", "panel", "filter"};
 
 struct Name {
@@ -106,6 +106,8 @@ struct State {
     U32 word_text[max_words], word_length[max_words], word_count;
     Number fixed[max_fixed];
     U32 fixed_count;
+    numbers::Reserved reserved[max_fixed];
+    U32 reserved_count;
     U32 module_base, module_bytes, packages;
     char generation[64];
     char package[max_package + 1], path[max_path + 1];
@@ -343,18 +345,20 @@ bool identity(State& st, U32 from, Identity& id) {
 // identities.txt: "<rule> <value>" per line, each of rule_names once (a list comma-separated, "-" = none).
 Status parse_rules(State& st, Cursor& c) {
     Rules& r = st.rules;
-    U32* scalars[5] = {&r.engines, &r.engine_none, &r.pages, &r.page_none, &r.effect_page};
+    U32* scalars[6] = {&r.engines, &r.engine_none, &r.pages, &r.page_none, &r.effect_page, &r.numbering};
     U32* lists[4] = {r.stock_engines, r.sample_pages, r.effects, r.players};
     U32* counts[4] = {&r.stock_engine_count, &r.sample_page_count, &r.effect_count, &r.player_count};
     U32 seen = 0, length;
     while (c.next(st, length)) {
         if (comment(st)) continue;
         U32 k = 0;
-        while (k != 9 && !equal(token(st, 0), st.token_length[0], rule_names[k])) ++k;
-        if (st.tokens != 2 || k == 9 || ((seen >> k) & 1u)) return malformed(st);
+        while (k != 10 && !equal(token(st, 0), st.token_length[0], rule_names[k])) ++k;
+        if (st.tokens != 2 || k == 10 || ((seen >> k) & 1u)) return malformed(st);
         seen |= 1u << k;
         const Byte* v = token(st, 1);
         U32 n = st.token_length[1];
+        if (k == 9 && !parse_unsigned(v, n, r.numbering)) return malformed(st);
+        if (k == 9) continue;
         if (k < 5) {
             if (!parse_unsigned(v, n, *scalars[k])) return malformed(st);
             continue;
@@ -369,7 +373,7 @@ Status parse_rules(State& st, Cursor& c) {
             start = i + 1;
         }
     }
-    if (seen != 0x1ffu || !numbers::valid_rules(r)) return refuse(st, Status::table, "base/identities.txt");
+    if ((seen & 0x1ffu) != 0x1ffu || !numbers::valid_rules(r)) return refuse(st, Status::table, "base/identities.txt");
     return Status::ok;
 }
 
@@ -580,12 +584,31 @@ Status parse_base(State& st, U32 index, Cursor& c) {
                 return status;
             e.chosen = e.objects = e.exports = 0;
             ++st.extension_count;
-        } else if (index == 4) { // fixed.txt: machine <slot>=N page=N
-            if (st.tokens != 3 || st.fixed_count == max_fixed ||
-                !valid_id(token(st, 0), st.token_length[0], id_bytes - 1))
-                return malformed(st);
+        } else if (index == 4) { // fixed.txt: machine <slot>=N page=N; a site's reserved numbers: reserved:<16 hex> ...
+            const Byte* t = token(st, 0);
+            const U32 tn = st.token_length[0];
+            if (st.tokens == 3 && tn == 9 + 2 * numbers::reservation_bytes &&
+                equal_bytes(t, 9, bytes("reserved:"), 9)) {
+                if (st.reserved_count == max_fixed) return malformed(st);
+                numbers::Reserved& r = st.reserved[st.reserved_count++];
+                for (U32 k = 0; k != numbers::reservation_bytes; ++k) {
+                    const Byte a = t[9 + 2 * k], z = t[10 + 2 * k]; // lowercase hex only (core.mjs)
+                    const U32 hi = a >= 'A' && a <= 'F' ? 16u : hex_digit(a),
+                              lo = z >= 'A' && z <= 'F' ? 16u : hex_digit(z);
+                    if (hi == 16 || lo == 16) return malformed(st);
+                    r.name[k] = Byte(hi << 4 | lo);
+                }
+                for (U32 k = 0; k + 1 < st.reserved_count; ++k)
+                    if (equal_bytes(st.reserved[k].name, numbers::reservation_bytes, r.name,
+                                    numbers::reservation_bytes))
+                        return malformed(st);
+                if (!identity(st, 1, r.identity) || !r.identity.has_number || !r.identity.has_page)
+                    return malformed(st);
+                continue;
+            }
+            if (st.tokens != 3 || st.fixed_count == max_fixed || !valid_id(t, tn, id_bytes - 1)) return malformed(st);
             Number& f = st.fixed[st.fixed_count++];
-            copy_text(f.id, id_bytes, token(st, 0), st.token_length[0]);
+            copy_text(f.id, id_bytes, t, tn);
             if (!identity(st, 1, f.identity) || !f.identity.has_number || !f.identity.has_page) return malformed(st);
         } else { // absent.txt, fallbacks.txt (owner symbol fallback); definitions.txt
             if (st.tokens != (index == 7 ? 2u : 3u) || !st.token_length[1] || (index != 7 && !st.token_length[2]))
@@ -702,10 +725,17 @@ Status prepare(State& st) {
         for (U32 f = 0; f != st.fixed_count; ++f)
             if (same_cstr(st.fixed[f].id, m.id, id_bytes) && !numbers::fits(m.requested, st.fixed[f].identity))
                 return refuse(st, Status::fixed_differs, m.id);
+        if (!st.reserved_count) continue;
+        Byte name[numbers::reservation_bytes];
+        numbers::reservation(m.id, name);
+        for (U32 r = 0; r != st.reserved_count; ++r)
+            if (equal_bytes(st.reserved[r].name, numbers::reservation_bytes, name, numbers::reservation_bytes) &&
+                !numbers::fits(m.requested, st.reserved[r].identity))
+                return refuse(st, Status::reserved_differs, m.id);
     }
     U32 count = 0;
-    Status status = numbers::layout(st.rules, st.fixed, st.fixed_count, 0, 0, 0, 0, st.numbers_work, st.numbers,
-                                    st.limits.numbers, count, st.detail);
+    Status status = numbers::layout(st.rules, st.fixed, st.fixed_count, st.reserved, st.reserved_count, 0, 0, 0, 0,
+                                    st.numbers_work, st.numbers, st.limits.numbers, count, st.detail);
     if (status != Status::ok) return status;
     U32 users = 0;
     bool extension = false, processor = false;
@@ -1115,9 +1145,10 @@ Status link_tables(State& st, Sizes& sizes) {
             m.requested = st.machines[i].requested;
         }
     const Selection& sel = *st.selection;
-    Status status = numbers::layout(st.rules, st.fixed, st.fixed_count, sel.has_layout ? sel.layout : 0,
-                                    sel.has_layout ? sel.layout_count : 0, st.numbering, machines, st.numbers_work,
-                                    st.numbers, st.limits.numbers, st.number_count, st.detail);
+    Status status =
+        numbers::layout(st.rules, st.fixed, st.fixed_count, st.reserved, st.reserved_count,
+                        sel.has_layout ? sel.layout : 0, sel.has_layout ? sel.layout_count : 0, st.numbering, machines,
+                        st.numbers_work, st.numbers, st.limits.numbers, st.number_count, st.detail);
     if (status != Status::ok || (status = number_symbols(st)) != Status::ok) return status;
     for (U32 i = 0; i != st.object_count; ++i)
         if (st.objects[i].weak && (st.objects[i].state == selected || st.objects[i].state == candidate))
