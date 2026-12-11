@@ -42,10 +42,12 @@ VENDORED = {
 }
 
 
-def node_split(kits, out, assets=(), sdk_source=SOURCE, refill=()):
-    """One line per kit from the script: {generation, root} or {error}. refill: (profile, catalog) files."""
+def node_split(kits, out, assets=(), sdk_source=SOURCE, refill=(), core=None):
+    """One line per kit from the script: {generation, root} or {error}. refill: (profile, catalog) files; core:
+    another release's builder/core.mjs (the vendored one by default)."""
     cmd = ['node', SCRIPT, '--out', str(out), '--sdk-source', sdk_source]
     cmd += ['--profile', str(refill[0]), '--catalog', str(refill[1])] if refill else []
+    cmd += ['--core', str(core)] if core else []
     cmd += [a for kit in kits for a in ('--kit', str(kit))] + [a for f in assets for a in ('--assets', str(f))]
     run = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     assert run.returncode == 0, run.stderr[-2000:]
@@ -195,6 +197,55 @@ class PublishedKit(unittest.TestCase):
             self.assertEqual(pinned.get('generation'), ref.name, pinned)
             self.assertEqual(tree(pinned['root']), tree(ref))
             self.assertEqual(len([p for p in Path(pinned['root']).iterdir() if p.is_dir()]), 102)
+
+
+KIT_008 = paths.FIXTURES / 'open-xy-kit-0.0.8-beta.json.gz'  # https://beta.open-xy.com/kit.json.gz on 2026-12-10
+KIT_008_SHA256 = '6a7c4d3174bab780e51a5ab918ed3a8e7ee401276d78c9a7ad278a3cfd985217'
+SDK_008 = 'eac6c5345cedcc143b86c9873f7dbcd6de1b0999'  # open-xy staging: the beta site's builder (core.mjs) and kit
+SOURCE_008 = 'https://github.com/etcetc000/open-xy@' + SDK_008
+
+
+def next_kit_ready():
+    if not (shutil.which('node') and KIT_008.is_file() and (paths.OPEN_XY_UPSTREAM / '.git').exists()):
+        return False
+    probe = ['git', '-C', str(paths.OPEN_XY_UPSTREAM), 'cat-file', '-e', SDK_008 + '^{commit}']
+    return subprocess.run(probe, capture_output=True).returncode == 0 and M.sha256(KIT_008.read_bytes()) == (
+        KIT_008_SHA256
+    )
+
+
+@pytest.mark.gate
+@pytest.mark.uses(*USES)
+@unittest.skipUnless(
+    next_kit_ready(),
+    'the Open-XY 0.0.8 beta kit (private fixtures), Node or the open-xy upstream clone at %s absent' % SDK_008[:7],
+)
+class NextKit(unittest.TestCase):
+    def test_next_kit(self):
+        """Open-XY's next kit (the beta site's 0.0.8, split by its own builder as the app loads it): the host's and the
+        app's packages are the same bytes; the extension that needs build steps the OP-XY lacks (cpu) is skipped with
+        its reason; the native linker links its selections as core.mjs does (xy_forever/modlink.py prove)."""
+        from xy_forever import modlink as L
+
+        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='kit-browser-', dir=paths.SESSIONS) as tmp:
+            work = Path(tmp)
+            kit = work / 'kit.json'
+            kit.write_bytes(gzip.decompress(KIT_008.read_bytes()))
+            report = M.split_kit(kit, work / 'py', paths.OPEN_XY_UPSTREAM, SOURCE_008, sdk_commit=SDK_008)
+            ref = Path(report['root'])
+            self.assertEqual(set(report['skipped']), {'cpu'})
+            sdk = M.sdk_tree(paths.OPEN_XY_UPSTREAM, SDK_008, work)
+            (result,) = node_split([KIT_008], work / 'ts', (), SOURCE_008, core=sdk / 'builder/core.mjs')
+            self.assertEqual(result.get('generation'), ref.name, result)
+            self.assertEqual(tree(result['root']), tree(ref))
+            self.assertNotIn('ext-cpu', {p.name for p in ref.iterdir()})
+            rows = L.prove_selections(ref, L.selections(ref), sdk, L.CATALOG.read_bytes(), work)
+            for row in rows:
+                with self.subTest(selection=row['selection']):
+                    self.assertTrue(row['identical'], row)
+            refused = {r['selection']: r['status'] for r in rows if r['status'] != 'ok'}
+            self.assertEqual(refused, {'all': 'capacity', 'one+sample_studio': 'needs_samples'})
 
 
 if __name__ == '__main__':
