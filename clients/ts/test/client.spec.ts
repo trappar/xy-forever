@@ -2,7 +2,7 @@
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Client, RESEND_MS, XyfError, decodeScreen, parseSlot, SCREEN } from '../src/index.ts';
+import { Client, RESEND_MS, XyfError, decodeScreen, parseSlot, sha256, SCREEN } from '../src/index.ts';
 import type { Transport, TransportSink } from '../src/index.ts';
 import * as v1 from '../src/v1.ts';
 
@@ -431,6 +431,25 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     await client.writeFile('/yaffs2/b', FILE);
     expect(fallback.written).toEqual(FILE);
     expect([fallback.count(v1.TYPE['file.write_data']), fallback.mostOutstanding]).toEqual([22, 1]);
+  });
+
+  test('#371: file.hash refusing a file over its limit (too_large) is no mismatch: read back and hashed here', async () => {
+    const hash = v1.TYPE['file.hash'];
+    class HashDevice extends FileDevice {
+      status: number = v1.STATUS.too_large;
+      override answer(f: v1.Frame): void {
+        if (f.type === hash) this.reply(f, this.status);
+        else super.answer(f);
+      }
+    }
+    const dev = new HashDevice();
+    const client = await connected(dev);
+    const expected = await sha256(FILE);
+    expect(await client.fileSha256('/yaffs2/big', FILE.length)).toEqual(expected);
+    expect(dev.count(hash)).toBe(1);
+    expect(dev.count(STREAM)).toBeGreaterThan(1);
+    dev.status = v1.STATUS.not_found; // any other refusal still fails
+    await expect(client.fileSha256('/yaffs2/big', FILE.length)).rejects.toMatchObject({ code: 'not_found' });
   });
 
   test('#306: a reply in flight loses its tail: sent once more as soon as a later one comes, the file whole', async () => {

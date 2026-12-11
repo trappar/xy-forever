@@ -474,12 +474,18 @@ export class Client {
 
   /**
    * The SHA-256 of the file stored at path: hashed on the OP-XY (file.hash, 1.32), so nothing comes back over USB;
-   * before 1.32, read back whole (readFile) and hashed here. size: the bytes expected (the device's time limit).
+   * before 1.32, read back whole (readFile) and hashed here. size: the bytes expected (the device's time limit). A
+   * file over file.hash's limit (`too_large`, 64 MiB) is no failure and no mismatch: it is read back and hashed here.
    */
   async fileSha256(path: string, size: number, options: TransferOptions = {}): Promise<Uint8Array> {
     if (!this.infoNow.hello.answers(v1.COMMANDS['file.hash'].type)) return sha256(await this.readFile(path, options));
     const call = { signal: options.signal, timeoutMs: options.timeoutMs ?? 60_000 + Math.ceil(size / 20) };
-    return (await this.fileCall('file.hash', { path }, path, call)).sha256;
+    try {
+      return (await this.fileCall('file.hash', { path }, path, call)).sha256;
+    } catch (error) {
+      if (!isXyfError(error) || error.code !== 'too_large' || error.command !== 'file.hash') throw error;
+      return sha256(await this.readFile(path, options));
+    }
   }
 
   /** The raw framebuffer (SCREEN.bytes); decodeScreen() turns it into pixels. */

@@ -754,9 +754,15 @@ def files_command(dev, hello, args):
         code, same = host_write.holds(
             dev, args.remote, data, lambda path: dev.read_all(path, limit=len(data) + READ_RANGE)
         )
+        if code:  # the check did not run: not a difference (#371)
+            print(
+                'put %s: written, CRC-32 read-back matched; SHA-256 not checked: %s'
+                % (args.remote, P.status_name(code))
+            )
+            return code
         if not same:
-            print('put %s: NOT verified: %s, SHA-256 differs' % (args.remote, P.status_name(code)))
-            return code or 1
+            print('put %s: NOT verified: SHA-256 differs' % args.remote)
+            return 1
     print(
         'put %s: %d B in %.2f s (%.1f KiB/s)%s'
         % (
