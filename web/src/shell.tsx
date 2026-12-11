@@ -18,6 +18,7 @@ import { downloadBlob } from '@/lib/download.ts';
 import { AskDialog } from './ask.tsx';
 import { bugReport } from './bug-report.ts';
 import { useConnection } from './connection.ts';
+import { modsOn } from './flags.ts';
 import { disconnect, useAction } from './device.ts';
 
 const SECTIONS = [
@@ -29,6 +30,8 @@ const MANAGE = [
   ['/manage/mods/', 'Mods'],
   ['/manage/files/', 'Files'],
 ] as const;
+/** Manage's pages now (#393: no Mods with mods off). */
+const managePages = () => MANAGE.filter(([to]) => modsOn() || to !== '/manage/mods/');
 const LINK = 'rounded-md px-2.5 py-1.5 text-muted-foreground no-underline hover:bg-secondary hover:text-foreground';
 const ACTIVE = 'bg-secondary text-foreground shadow-[inset_2px_0_0_var(--color-primary)]';
 /** The page's name for tests and the smoke run: install, manage, manage/mods, manage/files. */
@@ -77,7 +80,7 @@ function Nav() {
           </Link>
           {to === '/manage/' &&
             managing &&
-            MANAGE.map(([page, name]) => (
+            managePages().map(([page, name]) => (
               <Link
                 key={page}
                 to={page}
@@ -141,7 +144,7 @@ function InstalledNotice() {
       className="mb-4 flex items-center gap-3 rounded-lg border border-ok/40 bg-ok/10 px-4 py-3"
     >
       <span className="flex-1">
-        XY Forever is installed, with your OP-XY's OS 1.2.1 as the firmware it starts. Add mods here.
+        XY Forever is installed, with your OP-XY's OS 1.2.1 as the firmware it starts.{modsOn() && ' Add mods here.'}
         {cleaned && <span data-testid="cleaned"> {cleaned}</span>}
       </span>
       <Button size="sm" onClick={() => useConnection.setState({ installed: false })}>

@@ -71,8 +71,7 @@ test('connects to the simulator and shows the device and its files', async () =>
   await nav(page, 'Files').click();
   await expect(page.getByRole('navigation', { name: 'Folder' })).toContainText('yaffs2', { timeout: 10_000 });
   await expect(page.getByTestId('files-rules')).toContainText('never /yaffs2/bootloader.dev or /yaffs2/upgrade');
-  await nav(page, 'Mods').click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Mods' })).toHaveText('Mods', { timeout: 10_000 });
+  await expect(nav(page, 'Mods')).toHaveCount(0); // #393: mods off (open-xy.e2e.ts turns them on for the Mods page)
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible(); // and stays: no look
   await page.getByRole('button', { name: 'Bug report' }).click();

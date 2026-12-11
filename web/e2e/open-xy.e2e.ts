@@ -24,7 +24,7 @@ let browser: Browser | undefined;
 test.beforeAll(async ({ browser: projectBrowser }) => {
   browser = projectBrowser;
   if (found.why) return;
-  const started = await startAll(state, [['open-xy', []]]);
+  const started = await startAll(state, [['open-xy', ['--mods', 'on']]]); // #393: the Mods page needs mods on
   stopSim = started.stopAll;
   simPort = started.infos['open-xy']!.port;
 });
@@ -43,6 +43,7 @@ interface Pinned {
 
 async function modsPage(serve: () => Buffer | null, builder = true, pinned: Pinned | null = null): Promise<Page> {
   const page = await browser!.newPage();
+  await page.addInitScript(() => ((globalThis as { xyfMods?: boolean }).xyfMods = true)); // #393: mods on (web/src/flags.ts)
   await page.route('**/kit.json.gz', (route) => {
     const body = serve();
     return body ? route.fulfill({ body }) : route.abort('internetdisconnected');

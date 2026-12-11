@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
+import { modsOn } from '../src/flags.ts';
 import { staticPaths } from '../src/routing.ts';
 import type { Core } from '../src/kit/core.ts';
 import { PINNED_VERSION, pinnedKit } from '../src/kit/pinned.ts';
@@ -24,13 +25,14 @@ try {
   });
 
   // The site's two sections (#316): / opens Install; the earlier pages' links lead to their Manage pages, the earlier
-  // install stages' to the one Install page (#283).
+  // install stages' to the one Install page (#283). #393: with mods off, the Mods page's links lead to Device.
   const MOVED: Record<string, string> = {
     '': 'install/',
     install: 'install/',
     connect: 'manage/',
     device: 'manage/',
-    mods: 'manage/mods/',
+    mods: modsOn() ? 'manage/mods/' : 'manage/',
+    ...(modsOn() ? {} : { 'manage/mods': 'manage/' }),
     files: 'manage/files/',
   };
   for (const path of ['', ...staticPaths()]) {
@@ -55,7 +57,9 @@ try {
   const install = page.locator('a[data-page=install]');
   assert.equal(await manage.getAttribute('href'), '/manage/?source=smoke'); // the query is kept
   assert.equal(await install.getAttribute('href'), '/install/?source=smoke');
-  assert.equal(await page.locator('a[data-page="manage/mods"]').getAttribute('href'), '/manage/mods/?source=smoke');
+  if (modsOn())
+    assert.equal(await page.locator('a[data-page="manage/mods"]').getAttribute('href'), '/manage/mods/?source=smoke');
+  else assert.equal(await page.locator('a[data-page="manage/mods"]').count(), 0);
   await page.getByRole('link', { name: 'Install XY Forever', exact: true }).click();
   await page.waitForURL(site + 'install/?source=smoke');
   await page.goBack();

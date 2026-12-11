@@ -53,6 +53,11 @@ def main(argv=None):
         '--ask', action='store_true', help='#65: Ask before USB control as settings.txt says (default: it reads Off)'
     )
     parser.add_argument(
+        '--mods',
+        choices=('on', 'off'),
+        help="#393: mods on or off (default: the build's switch, target/xyf_mods_switch.hpp: off)",
+    )
+    parser.add_argument(
         '--fresh',
         choices=('stock', 'missing', 'wrong'),
         help='seed a missing yaffs2/ just after Track 5 (sim_fresh.py, #178)',
@@ -93,6 +98,7 @@ def main(argv=None):
         play=not args.plain,
         otp=otp,
         ask=args.ask,
+        mods=None if args.mods is None else args.mods == 'on',
         deadline_s=None,
         control_port=(0 if args.port == 0 else DEFAULT_CONTROL_PORT) if args.control is None else args.control,
     )

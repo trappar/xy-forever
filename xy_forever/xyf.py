@@ -1,4 +1,4 @@
-"""xyf: the mod developer's commands, published on PyPI as `xy-forever` (#284; its page: pypi/README.md).
+"""xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (#284; its page: pypi/README.md).
 
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
   xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, or any other): checked as

@@ -13,6 +13,7 @@ import {
   retainSearchParams,
 } from '@tanstack/react-router';
 import { useConnection } from './connection.ts';
+import { modsOn } from './flags.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
 export interface AppSearch {
@@ -52,9 +53,13 @@ const device = createRoute({
   path: '/',
   component: lazyRouteComponent(() => import('./pages/device.tsx')),
 });
+/** #393: with mods off (flags.ts) the page's links lead to the Device page. */
 const mods = createRoute({
   getParentRoute: () => manage,
   path: 'mods',
+  beforeLoad: () => {
+    if (!modsOn()) throw redirect({ to: '/manage/', replace: true });
+  },
   component: lazyRouteComponent(() => import('./pages/mods.tsx')),
 });
 const files = createRoute({

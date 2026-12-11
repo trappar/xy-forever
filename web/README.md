@@ -5,6 +5,11 @@ Open-XY mods and a file manager, talking to the OP-XY over Web Serial. Desktop C
 
 The host never assembles firmware: it sends mod packages and asks the OP-XY to build.
 
+**Launch without mods (#393):** the launch build switches mods off (`src/flags.ts`, the device's
+`target/xyf_mods_switch.hpp`): no Mods page or link, an install hands off to the Device page, and the Device page
+leaves the saved mods out. The Mods page's code and tests stay (its tests turn mods on with `globalThis.xyfMods`); loadable
+mods are planned as an Open-XY feature, with XY Forever as their manager.
+
 ## Run
 
 From the repository root (the tools pinned in `mise.toml`; `pnpm install` covers `web/` and `clients/ts`):
@@ -29,7 +34,7 @@ from a click.
 
 The site has two sections (#316), each page with its own path (TanStack Router, `src/routing.ts`): **Install**
 (`/install`, which `/` opens: one page, its earlier per-stage links such as `/install/transfer` lead to it) and
-**Manage** (`/manage` for the Device page, `/manage/mods/`,
+**Manage** (`/manage` for the Device page, `/manage/mods/` while mods are on,
 `/manage/files/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
@@ -41,15 +46,15 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
 - **Connect**: Web Serial, or the simulator with `?sim=PORT`; a clear message in browsers without Web Serial.
 - **Install** (#178, #283): installs XY Forever on a stock OP-XY as one live checklist that ticks itself (the dev
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
-  menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage's **Mods**. It installs Stable, or Canary when the site has one and the owner chooses it. The whole flow: [the Install page](docs/install.md).
-- **Device**: build, what is running, what boots next, the saved mods (`/yaffs2/xy-forever/config.json`), the content state.
+  menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (its **Mods** page while mods are on, else Device). It installs Stable, or Canary when the site has one and the owner chooses it. The whole flow: [the Install page](docs/install.md).
+- **Device**: build, what is running, what boots next, the saved mods while mods are on (`/yaffs2/xy-forever/config.json`), the content state.
   When a newer XY Forever release is available, the page shows its changes and an Update button. When the site has a
   canary, the page offers a choice of Stable or Canary (experimental; kept in this browser). Clicking Update
   shows five steps that tick themselves: it downloads and verifies the release, sends it, writes and reads it back
   (a bar from the device's own progress, sectors written then read back), restarts straight into the XY Forever menu
   and checks the running image. When the OP-XY stops answering for 2 s the bar says so; when it does not come back
   after the restart, the page asks for a power-on holding PLAY and reconnects by itself. USB control uses the usual device trust prompt.
-- **Mods**: **Open-XY mods**: Open-XY's published kit (`https://open-xy.com/kit.json.gz`, read fresh each time, so
+- **Mods** (while mods are on): **Open-XY mods**: Open-XY's published kit (`https://open-xy.com/kit.json.gz`, read fresh each time, so
   a newer kit's entries show without a new deployment) and its release's builder (`core.mjs` from
   `https://open-xy.com/sdk/<version>/builder/`, with its imports beside it in the repository's layout), both loaded at
   run time (`src/kit/source.ts`; in development the dev server proxies them, the builder falling back to the release
