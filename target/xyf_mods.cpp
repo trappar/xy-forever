@@ -480,7 +480,7 @@ int add_package(Page& p, const char* folder) {
     m.kind = extension ? kind_extension : kind_other;
     m.flags = 0;
     m.order = 0;
-    m.services = 0;
+    m.services[0] = m.services[1] = 0;
     m.bytes = 0;
     m.version = m.author = m.runs = 0;
     return int(p.count++);
@@ -503,7 +503,7 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     for (uint32_t i = 0; i != 6; ++i)
         if (same(f.b, kinds[i])) kind = i;
     if (kind == kind_other || (kind == kind_extension) != (m.kind == kind_extension)) return false;
-    uint32_t services = 0;
+    uint32_t services[2] = {0, 0};
     if (!same(f.list, "-")) {
         for (char* word = f.list;;) {
             char* at = word;
@@ -511,7 +511,7 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
             const bool more = *at == ',';
             *at = 0;
             for (uint32_t s = 0; s != p.service_count; ++s)
-                if (same(word, text_at(p, p.service_names[s]))) services |= 1u << s;
+                if (same(word, text_at(p, p.service_names[s]))) services[s >> 5] |= 1u << (s & 31);
             if (!more) break;
             word = at + 1;
         }
@@ -529,7 +529,8 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     m.name = name;
     m.kind = uint8_t(kind);
     m.order = uint16_t(f.values[0] > 0xffffu ? 0xffffu : f.values[0]);
-    m.services = services;
+    m.services[0] = services[0];
+    m.services[1] = services[1];
     m.bytes = f.values[2] + f.values[3] + f.values[4] + 8u * f.values[1];
     m.flags |= flag_read;
     uint32_t r = p.shown;                       // insert in build order
@@ -549,27 +550,25 @@ bool parse_package(Page& p, uint32_t index, const char* text, uint32_t length) {
     return true;
 }
 
-uint32_t used(const Page& p) {
-    uint32_t total = p.base_bytes, services = 0;
+uint32_t shared(const Page& p) {
+    uint32_t services[2] = {0, 0}, total = 0;
     for (uint32_t r = 0; r != p.shown; ++r) {
         const Package& m = p.packages[p.rows[r]];
         if (!(m.flags & flag_on)) continue;
-        total += m.bytes;
-        services |= m.services;
+        services[0] |= m.services[0];
+        services[1] |= m.services[1];
     }
     for (uint32_t s = 0; s != p.service_count; ++s)
-        if (services >> s & 1u) total += p.service_bytes[s];
+        if (services[s >> 5] >> (s & 31) & 1u) total += p.service_bytes[s];
     return total;
 }
 
-uint32_t shared(const Page& p) {
-    uint32_t services = 0, total = 0;
+uint32_t used(const Page& p) {
+    uint32_t total = p.base_bytes + shared(p);
     for (uint32_t r = 0; r != p.shown; ++r) {
         const Package& m = p.packages[p.rows[r]];
-        if (m.flags & flag_on) services |= m.services;
+        if (m.flags & flag_on) total += m.bytes;
     }
-    for (uint32_t s = 0; s != p.service_count; ++s)
-        if (services >> s & 1u) total += p.service_bytes[s];
     return total;
 }
 

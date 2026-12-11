@@ -553,18 +553,32 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertGreater(c(b'1.2.3-abd', b'1.2.3-abc'), 0)
         self.assertGreater(c(b'1.2.3.1-a', b'1.2.3-a'), 0)
 
-    def test_list_can_select_the_last_of_101_packages(self):
+    def test_list_holds_128_packages_and_64_services(self):
+        """Open-XY v0.0.8's site: 119 packages the OP-XY can link and 53 services. The page holds 128 packages (the
+        last selectable) and 64 services, the meter charging a service past the first 32 once."""
         lib = self.lib
         lib.mods_reset()
         self.assertTrue(lib.mods_base(metadata_view(self.gen / 'base')))
-        self.assertTrue(lib.mods_services((self.gen / 'base/services.txt').read_bytes()))
+        rows = ''.join('s%02d users=u%02d code=%d data=0 state=0\n' % (n, n, 1 << (n % 20)) for n in range(64))
+        self.assertTrue(lib.mods_services(rows.encode()))
+        self.assertFalse(lib.mods_services((rows + 's64 users=u64 code=1 data=0 state=0\n').encode()))
+        lib.mods_reset()
+        self.assertTrue(lib.mods_base(metadata_view(self.gen / 'base')))
+        self.assertTrue(lib.mods_services(rows.encode()))
         metadata = metadata_view(self.gen / 'alpha')
-        for n in range(101):
-            self.assertTrue(lib.mods_package(lib.mods_add(('mod%03d' % n).encode()), metadata))
+        named = re.sub(rb'services=[^\n]*', b'services=s40,s63', metadata)
+        self.assertNotEqual(named, metadata)
+        for n in range(128):
+            self.assertTrue(lib.mods_package(lib.mods_add(('mod%03d' % n).encode()), named if n == 127 else metadata))
+        self.assertEqual(lib.mods_add(b'mod128'), -1)
         lib.mods_ready(b'opxy-test', self.gen.name.encode())
-        self.assertEqual(lib.mods_shown(), 101)
-        toggle(lib, ['mod100'])
+        self.assertEqual(lib.mods_shown(), 128)
+        before = lib.mods_used()
+        toggle(lib, ['mod127'])
         self.assertEqual(lib.mods_list_on(lib.mods_position()), 1)
+        package = info(self.gen / 'alpha')
+        own = sum(int(package[k]) for k in ('code', 'data', 'state')) + 8 * int(package['objects'])
+        self.assertEqual(lib.mods_used() - before, own + (1 << 0) + (1 << 3))  # s40 and s63, each once
 
     def test_status_row_previews(self):
         """The status row: saved, a flip being saved (#197), a selection that cannot be built."""
