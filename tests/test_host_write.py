@@ -1,0 +1,84 @@
+"""#371: a put's SHA-256 check of a file over file.hash's limit (too_large) is no mismatch: the host reads it back and
+hashes it, or says plainly it could not check."""
+
+import argparse
+import contextlib
+import hashlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from xy_forever import host_write, xyf_host
+from xy_forever import usb_proto as P
+
+TOO_LARGE = P.ids.S_TOO_LARGE
+
+
+class Dev:
+    """A device in memory: file.hash answers hash_status (the file's SHA-256 when 0); read_all gives what is stored."""
+
+    def __init__(self, stored, hash_status=TOO_LARGE, read_status=0):
+        self.stored, self.hash_status, self.read_status = stored, hash_status, read_status
+        self.hello_info = mock.Mock(pre_v1=False)
+        self.hello_info.answers = lambda command: True
+        self.reads = 0
+
+    def call(self, command, payload=b'', timeout=None):
+        assert command == P.ids.HASH_FILE
+        if self.hash_status:
+            return self.hash_status, b''
+        return 0, len(self.stored).to_bytes(4, 'little') + hashlib.sha256(self.stored).digest()
+
+    def read_all(self, path, limit=0, progress=None):
+        self.reads += 1
+        return self.read_status, self.stored if not self.read_status else b''
+
+
+class HostWriteTests(unittest.TestCase):
+    def test_a_file_over_the_hash_limit_is_read_back_and_hashed(self):
+        data = b'a large file'
+        dev = Dev(data)
+        self.assertEqual(host_write.stored_sha256(dev, '/yaffs2/x', len(data)), (0, hashlib.sha256(data).digest()))
+        self.assertEqual(dev.reads, 1)
+        self.assertEqual(host_write.holds(dev, '/yaffs2/x', data, None), (0, True))
+        self.assertEqual(host_write.holds(dev, '/yaffs2/x', b'another one', None), (0, False))  # a real difference
+
+    def test_a_file_the_device_hashes_is_not_read_back(self):
+        data = b'small'
+        dev = Dev(data, hash_status=0)
+        self.assertEqual(host_write.holds(dev, '/yaffs2/x', data, None), (0, True))
+        self.assertEqual(dev.reads, 0)
+
+    def put(self, dev, data):
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / 'file'
+            local.write_bytes(data)
+            args = argparse.Namespace(command='put', local=local, remote='/yaffs2/xy-forever/x', no_verify=False)
+            out = io.StringIO()
+            with mock.patch.object(xyf_host, 'put', return_value=0), contextlib.redirect_stdout(out):
+                code = xyf_host.files_command(dev, None, args)
+        return code, out.getvalue()
+
+    def test_put_of_a_large_file_reports_identical(self):
+        data = b'x' * 100
+        code, out = self.put(Dev(data), data)
+        self.assertEqual(code, 0, out)
+        self.assertIn('stored SHA-256 identical', out)
+
+    def test_put_never_reports_a_mismatch_for_a_check_that_could_not_run(self):
+        data = b'x' * 100
+        code, out = self.put(Dev(data, read_status=TOO_LARGE), data)
+        self.assertEqual(code, TOO_LARGE, out)
+        self.assertNotIn('differs', out)
+        self.assertIn('SHA-256 not checked: too_large', out)
+
+    def test_put_reports_a_real_mismatch(self):
+        code, out = self.put(Dev(b'y' * 100), b'x' * 100)
+        self.assertEqual(code, 1, out)
+        self.assertIn('SHA-256 differs', out)
+
+
+if __name__ == '__main__':
+    unittest.main()
