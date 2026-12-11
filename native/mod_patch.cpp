@@ -2,11 +2,13 @@
 #include "mod_patch.hpp"
 namespace xyf_core { namespace mod_patch {
 namespace {
-enum Kind { heap = 1, table, text, hook, startup, limit };
-enum Flag { call = 1, profiling_off = 2, has_after = 4, has_choices = 8 }; // has_choices is internal
+enum Kind { heap = 1, table, text, hook, startup, limit, move };
+// has_symbols (v3): a hook's shared symbols follow its bytes; has_choices is internal
+enum Flag { call = 1, profiling_off = 2, has_after = 4, has_symbols = 8, has_choices = 16 };
 const U32 floor_choices = mod_link::release_floor_max - mod_link::release_floor_min + 1;
 enum Phase { check_stock, wait_module, resolve, apply, check_image, inspect_image, done, failed };
 const Byte no_service = 0xff;
+const U32 layout_step = 16u * 1024u; // core.mjs LAYOUT_STEP
 const unsigned short no_symbol = 0xffff;
 __attribute__((noinline)) U32 le16(const Byte* p) { return U32(p[0]) | U32(p[1]) << 8; }
 U32 le32(const Byte* p) { return le16(p) | le16(p + 2) << 16; }
@@ -95,6 +97,8 @@ Status refuse(Patcher& p, Status status, const char* what, U32 number = 0xffffff
     return status;
 }
 
+// edits.bin (docs/storage/edits-bin.md): v1 kinds 1-5; v2 adds limit edits (long_samples, release_floor); v3 adds
+// data moves, limit edits of any declared service or none, and hooks' shared symbols.
 Status parse_edits(Patcher& p) {
     const Byte* data = p.edits;
     const U32 size = p.edits_bytes;
@@ -102,7 +106,7 @@ Status parse_edits(Patcher& p) {
     if (size < 12 || size > max_edits_file || data[0] != 'X' || data[1] != 'Y' || data[2] != 'F' || data[3] != 'E')
         return refuse(p, Status::edits, "header");
     const U32 version = le16(data + 4);
-    if (version != 1 && version != 2) return refuse(p, Status::edits, "header");
+    if (version < 1 || version > 3) return refuse(p, Status::edits, "header");
     const U32 count = le16(data + 6), services = le16(data + 8), string_bytes = le16(data + 10);
     if (count > p.limit_edits || services > max_services || 12 + 2 * services > size ||
         string_bytes > size - 12 - 2 * services)
@@ -117,6 +121,8 @@ Status parse_edits(Patcher& p) {
         p.service_names[i] = (unsigned short)at;
     }
     p.service_count = services;
+    const U32 last_kind = version == 1 ? startup : version == 2 ? limit : move;
+    const U32 known_flags = version == 3 ? 15u : 7u;
     U32 at = p.strings + string_bytes;
     for (U32 i = 0; i != count; ++i) {
         if (size - at < 16) return refuse(p, Status::edits, "edit", i);
@@ -126,27 +132,31 @@ Status parse_edits(Patcher& p) {
         e.flags = r[1];
         e.service = r[2];
         e.active = 0;
+        e.shared = 0;
         e.address = le32(r + 4);
         e.offset = le32(r + 8);
         e.length = (unsigned short)le16(r + 12);
         e.symbol = (unsigned short)le16(r + 14);
         const U32 choices = r[3];
-        const bool fixed = e.kind == heap || e.kind == table || e.kind == text || e.kind == limit;
-        if (e.kind < heap || e.kind > (version == 1 ? startup : limit) || (e.flags & ~7u) || !e.length ||
-            e.length > max_edit_bytes || (e.service != no_service && e.service >= services) ||
-            (e.symbol != no_symbol && e.symbol >= string_bytes) || fixed != bool(e.flags & has_after) ||
-            ((e.flags & (call | profiling_off)) && e.kind != hook) ||
-            (e.service != no_service && e.kind != hook && e.kind != text && e.kind != limit))
+        const bool fixed = e.kind == heap || e.kind == table || e.kind == text || e.kind == limit || e.kind == move;
+        if (e.kind < heap || e.kind > last_kind || (e.flags & ~known_flags) || !e.length || e.length > max_edit_bytes ||
+            (e.service != no_service && e.service >= services) || (e.symbol != no_symbol && e.symbol >= string_bytes) ||
+            fixed != bool(e.flags & has_after) ||
+            ((e.flags & (call | profiling_off | has_symbols)) && e.kind != hook) ||
+            (e.service != no_service && e.kind != hook && e.kind != text && e.kind != limit && e.kind != move) ||
+            (e.kind == move && e.symbol != no_symbol))
             return refuse(p, Status::edits, "edit", i);
         if (e.kind == limit) {
-            if (e.service == no_service || e.symbol != no_symbol) return refuse(p, Status::edits, "limit", i);
-            const U32 name = p.service_names[e.service];
+            // v2: a long_samples or release_floor edit; v3: any declared service or none. Choices: the release floor's.
+            if (e.symbol != no_symbol || (version == 2 && e.service == no_service))
+                return refuse(p, Status::edits, "limit", i);
+            const U32 name = e.service == no_service ? string_bytes : p.service_names[e.service];
             const bool samples = string_bytes - name >= 13 &&
                                  same_bytes(strings + name, reinterpret_cast<const Byte*>("long_samples"), 13);
             const bool floor = string_bytes - name >= 14 &&
                                same_bytes(strings + name, reinterpret_cast<const Byte*>("release_floor"), 14);
-            if (!((samples && e.length == 8 && !choices) ||
-                  (floor && ((e.length == 8 && choices == floor_choices) || (e.length == 2 && !choices)))))
+            if (choices ? !(floor && e.length == 8 && choices == floor_choices) :
+                          version == 2 && !((samples && e.length == 8) || (floor && e.length == 2)))
                 return refuse(p, Status::edits, "limit", i);
             if (choices) e.flags |= has_choices;
         } else if (choices) {
@@ -158,6 +168,16 @@ Status parse_edits(Patcher& p) {
         e.before = at;
         e.after = (e.flags & has_after) ? at + e.length : 0;
         at += stored;
+        if (e.flags & has_symbols) { // u8 n (1..services), then n of (u8 service, u16 string)
+            const U32 n = at < size ? data[at] : 0;
+            if (!n || n > services || size - at - 1 < 3 * n) return refuse(p, Status::edits, "symbols", i);
+            for (U32 k = 0; k != n; ++k) {
+                const Byte* s = data + at + 1 + 3 * k;
+                if (s[0] >= services || le16(s + 1) >= string_bytes) return refuse(p, Status::edits, "symbols", i);
+            }
+            e.shared = (unsigned short)at;
+            at += 1 + 3 * n;
+        }
     }
     if (at != size) return refuse(p, Status::edits, "trailing");
     p.edit_count = count;
@@ -451,8 +471,8 @@ Status check_stock_layout(Patcher& p) {
 bool service_active(const Patcher& p, U32 name) {
     const char* text;
     U32 length;
-    for (U32 i = 0; i != 32 && mod_link::service_at(*p.link, i, text, length); ++i) {
-        if (!((p.linked->services >> i) & 1u) || name + length >= p.string_bytes) continue;
+    for (U32 i = 0; i != 64 && mod_link::service_at(*p.link, i, text, length); ++i) {
+        if (!((p.linked->services[i >> 5] >> (i & 31)) & 1u) || name + length >= p.string_bytes) continue;
         bool same = !p.edits[p.strings + name + length];
         for (U32 k = 0; k != length && same; ++k) same = p.edits[p.strings + name + k] == Byte(text[k]);
         if (same) return true;
@@ -470,6 +490,9 @@ Status resolve_edits(Patcher& p) {
         bool active = !((e.flags & profiling_off) && p.profiling);
         if (e.service != no_service) active = active && service_active(p, p.service_names[e.service]);
         e.active = active;
+        // A data move would need its zero fill and moved data symbols (core.mjs dataFills): modkit split refuses a kit
+        // where one can be active, so one active here is refused.
+        if (active && e.kind == move) return refuse(p, Status::service, "move", i);
         if (active && (e.flags & has_choices) && floor) {
             if (floor < mod_link::release_floor_min || floor > mod_link::release_floor_max)
                 return refuse(p, Status::edits, "release floor", i);
@@ -477,11 +500,20 @@ Status resolve_edits(Patcher& p) {
             floor_used = true;
         }
         if (active && (e.kind == hook || e.kind == startup)) {
+            // core.mjs hookSymbol: the first shared symbol whose service is active, else the edit's own
+            U32 symbol = e.symbol;
+            if (e.shared)
+                for (U32 k = 0, n = p.edits[e.shared]; k != n; ++k) {
+                    const Byte* s = p.edits + e.shared + 1 + 3 * k;
+                    if (service_active(p, p.service_names[s[0]])) {
+                        symbol = le16(s + 1);
+                        break;
+                    }
+                }
             // linked.globals.get(symbol): edits.bin's strings are NUL-terminated (parse_edits)
             U32 destination = 0;
-            const bool found =
-                e.symbol != no_symbol &&
-                mod_link::global(*p.link, reinterpret_cast<const char*>(strings + e.symbol), destination);
+            const bool found = symbol != no_symbol &&
+                               mod_link::global(*p.link, reinterpret_cast<const char*>(strings + symbol), destination);
             if (!found || destination < f.module_base || destination - f.module_base >= p.module_bytes)
                 return refuse(p, Status::destination, "edit", i);
             if (!redirect(e, destination)) return refuse(p, Status::branch, "edit", i);
@@ -567,8 +599,8 @@ Status set_module(Patcher& p, const mod_link::Workspace& link, const mod_link::R
     p.linked = &linked;
     const char* name;
     U32 length;
-    for (U32 i = 0; i != 32; ++i) {          // every active service is the profile's
-        if (!((linked.services >> i) & 1u)) continue;
+    for (U32 i = 0; i != 64; ++i) {          // every active service is the profile's
+        if (!((linked.services[i >> 5] >> (i & 31)) & 1u)) continue;
         if (!mod_link::service_at(link, i, name, length)) return refuse(p, Status::service, "service", i);
         bool known = false;
         for (U32 j = 0; j != p.service_count && !known; ++j) {
@@ -661,12 +693,13 @@ bool layout(const Profile& f, Profile& out) {
     out.expanded_base = f.expanded_base;
     out.expanded = f.expanded;
     if (!f.expanded) return true;
-    // core.mjs offersExpandedMemory's size rules: whole MiB, larger, the same end, above the heap's start
-    const U32 x = f.expanded_base, end = f.module_base + f.reserved_bytes, mib = (1u << 20) - 1;
+    // core.mjs offersExpandedMemory's size rules: whole 16 KiB steps (LAYOUT_STEP; whole MiB before Open-XY v0.0.8),
+    // larger, the same end, above the heap's start
+    const U32 x = f.expanded_base, end = f.module_base + f.reserved_bytes, step = layout_step - 1;
     // (profile_ok, true of every Profile read_profile gives, rules out overflow of module_base + reserved_bytes)
     if (!x || x >= f.module_base || x <= f.heap_fill_base || f.heap_fill_bytes != end - f.heap_fill_base ||
-        (f.reserved_bytes & mib) || ((end - x) & mib) || ((x - f.heap_fill_base) & mib) ||
-        ((f.module_base - f.heap_fill_base) & mib))
+        (f.reserved_bytes & step) || ((end - x) & step) || ((x - f.heap_fill_base) & step) ||
+        ((f.module_base - f.heap_fill_base) & step))
         return false;
     out.module_base = x;
     out.reserved_bytes = end - x;

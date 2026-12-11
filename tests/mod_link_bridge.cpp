@@ -90,6 +90,7 @@ static bool read_rules(const char* path, Rules& rules) {
         else if (!std::strcmp(key, "sample_pages")) list(value, rules.sample_pages, rules.sample_page_count);
         else if (!std::strcmp(key, "effects")) list(value, rules.effects, rules.effect_count);
         else if (!std::strcmp(key, "players")) list(value, rules.players, rules.player_count);
+        else if (!std::strcmp(key, "numbering")) rules.numbering = one;
     }
     std::fclose(f);
     return true;
@@ -106,6 +107,7 @@ static int numbers_only(const char* rules_path, const char* case_path) {
     FILE* f = std::fopen(case_path, "r");
     if (!f) return 2;
     std::vector<Number> fixed, layout;
+    std::vector<numbers::Reserved> reserved;   // "reserved <16 hex> ..." rows: a site's reserved numbers
     std::vector<std::string> ids;
     std::vector<numbers::Machine> machines;
     char role[16], id[64], n[32], page[32];
@@ -120,7 +122,15 @@ static int numbers_only(const char* rules_path, const char* case_path) {
         optional(page, e.identity.has_page, e.identity.page);
         if (!std::strcmp(role, "fixed")) fixed.push_back(e);
         else if (!std::strcmp(role, "layout")) layout.push_back(e);
-        else {
+        else if (!std::strcmp(role, "reserved")) {
+            numbers::Reserved r;
+            for (U32 k = 0; k != numbers::reservation_bytes; ++k) {
+                char hex[3] = {id[2 * k], id[2 * k + 1], 0};
+                r.name[k] = Byte(std::strtoul(hex, 0, 16));
+            }
+            r.identity = e.identity;
+            reserved.push_back(r);
+        } else {
             ids.push_back(id);
             numbers::Machine m;
             m.id = 0;
@@ -137,9 +147,9 @@ static int numbers_only(const char* rules_path, const char* case_path) {
     char detail[detail_bytes] = {0};
     Text text = {detail, detail_bytes, 0};
     U32 count = 0;
-    Status status =
-        numbers::layout(rules, fixed.data(), U32(fixed.size()), layout.data(), U32(layout.size()), machines.data(),
-                        U32(machines.size()), reinterpret_cast<Byte*>(work.data()), out.data(), capacity, count, text);
+    Status status = numbers::layout(rules, fixed.data(), U32(fixed.size()), reserved.data(), U32(reserved.size()),
+                                    layout.data(), U32(layout.size()), machines.data(), U32(machines.size()),
+                                    reinterpret_cast<Byte*>(work.data()), out.data(), capacity, count, text);
     std::printf("status %u %s\n", unsigned(status), detail);
     for (U32 i = 0; i != count && status == Status::ok; ++i)
         std::printf("number %s %u %d %d\n", out[i].id, out[i].identity.slot, out[i].identity.number,
@@ -282,7 +292,7 @@ int main(int argc, char** argv) {
     const char* name;
     U32 length, value, kind;
     for (U32 i = 0; service_at(ws, i, name, length); ++i)
-        if (result.services & (1u << i)) std::printf("service %.*s\n", int(length), name);
+        if ((result.services[i >> 5] >> (i & 31)) & 1u) std::printf("service %.*s\n", int(length), name);
     std::printf("extensions %u\n", result.extensions);
     for (U32 i = 0; object_at(ws, i, name, length); ++i) std::printf("object %.*s\n", int(length), name);
     Number n;

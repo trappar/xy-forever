@@ -62,14 +62,7 @@ separated by one space, `-` for none.
   activates these users. The capabilities list contains `long_samples`, `release_floor`, or both in that order.
   `link=-` marks an extension that links no object. One chosen extension can set `release_floor=` to a magnitude
   in dB (20–66).
-- **`edits.bin`** (little-endian): `XYFE`, u16 version (1 or 2), u16 edits, u16 services, u16 string
-  bytes; one u16 string offset per service; the NUL-terminated strings; per edit u8 kind (1 heap,
-  2 table, 3 text, 4 hook, 5 startup), u8 flags (1 call, 2 profiling-off hook, 4 has `after`), u8
-  service (`0xff` none), u8 choice count, u32 address, u32 file offset, u16 length, u16 symbol string offset
-  (`0xffff` none), `before`, then `after` when flagged. The choice count is zero in v1.
-  V2 adds kind 6 (`limit`), gated by `long_samples` or `release_floor`. The 8-byte release-floor edit has
-  47 choices following `after`, each 8 bytes, ordered from −20 to −66 dB. An active edit with no selected
-  setting writes `after`. An inactive edit preserves `before`. Edit names and `events` are not kept.
+- **`edits.bin`**: the profile's edits in binary form, versions 1–3: [edits.bin](edits-bin.md).
 - **The linker** asks for whole files in this order: the base's metadata view, `services.txt`,
   `machines.txt`, `extensions.txt`, `fixed.txt`, `absent.txt`, `fallbacks.txt`, `definitions.txt`,
   `objects.txt`, `identities.txt`; each chosen package's metadata view and `objects.txt`; every object (pass 1, kit

@@ -8,7 +8,7 @@ core.mjs on the native side.
 
     uv run -m xy_forever.modkit prove-patch GENERATION_DIR --sdk OPEN_XY [--sdk-commit C]
                                  --catalog op1_factory.json --stock os.ldr [--scratch DIR] [--keep DIR]
-                                 [--official content.sha256]
+                                 [--official content.sha256] [--memory standard|expanded] [--unverified]
     uv run -m xy_forever.modkit known-base BASE_DIR... [--stock os.ldr] [--catalog JSON] [--write]
 
 prove-patch assembles each selection of modkit's prove natively and with open-xy's core.mjs (linkKit,
@@ -266,9 +266,11 @@ def prove(
     binary=None,
     official=None,
     memory='standard',
+    unverified=False,
 ):
     """core.mjs (link, patch, assets) against the native end-to-end assembly, per selection; memory 'expanded':
-    both with the 4 MiB option (core.mjs memoryKit(kit, true), the website's checkbox; the job's memory line)."""
+    both with the 4 MiB option (core.mjs memoryKit(kit, true), the website's checkbox; the job's memory line);
+    unverified: a base not yet in the known-base table, confirmed as the device asks."""
     M.check(memory in MEMORY_MODES, 'unknown memory mode %r' % memory)
     root = Path(generation_dir)
     catalog = Path(catalog_path).read_bytes()
@@ -309,7 +311,9 @@ def prove(
             row = dict(selection=name, machines=len(machines), extensions=exts, error=r.get('error'))
             (work / 'native').mkdir()
             (work / 'job.txt').write_text(
-                job_text(root, machines, exts, stock, catalog_path, official=official, memory=memory)
+                job_text(
+                    root, machines, exts, stock, catalog_path, official=official, memory=memory, unverified=unverified
+                )
             )
             report = run(binary, work / 'job.txt', work / 'native')
             if row['error']:
@@ -329,7 +333,8 @@ def prove(
     return rows
 
 
-def proven(row):
+def proven(row, unverified=False):
+    """unverified: the base may be an unverified one (prove's unverified), else it must be known."""
     if row.get('error'):
         return bool(row.get('refused_alike')) and not row.get('left_files')
     return (
@@ -337,7 +342,7 @@ def proven(row):
         and row['content_identical']
         and row['list_matches']
         and row['numbers_identical']
-        and row['base'] == 'known'
+        and row['base'] in (('known', 'unverified') if unverified else ('known',))
         and (row['input'], row['link'], row['patch'], row['verify'], row['content'], row['copy'])
         == ('ok', 'ok', 'ok', 'ok', 'ok', 'ok')
     )

@@ -27,7 +27,7 @@ from pathlib import Path
 from . import modkit, paths
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = ('mod_link', 'mod_elf', 'mod_numbers')
+SOURCES = ('mod_link', 'mod_elf', 'mod_numbers', 'hash')
 DRIVER = ROOT / 'scripts/modlink_core.mjs'
 SDK_COMMIT = '52c8de911a415e043fd4d1afc396c3869fcd1029'  # open-xy 0.0.6, the kit's SDK
 CATALOG = paths.CATALOG_121
@@ -75,6 +75,10 @@ MESSAGES = dict(
     relocation_overlap='Overlapping relocations',
     claim='These extensions both use {}. Choose only one.',
     both_hold='{} in this layout',
+    reserved_held='{}, which this site reserves for another machine',
+    reserved_differs='Reserved machine numbers differ: {}',
+    needs_samples='Sample Studio needs a sample engine or Drumline page 2 in the build.',
+    one_live_input='Only one live input processor can be included',
     layout_fixed='{} has fixed numbers; the layout gives it others',
     forks='{} now forks another stock sampler; the layout holds its numbers for the old one',
     layout_invalid='{}: the layout gives it numbers it cannot use',
@@ -127,8 +131,9 @@ def build(sanitize=False):
     return xyf_hosttest.program('mod_link_bridge' + ('_sanitized' if sanitize else ''))
 
 
-def rules_text(profile):
-    """profile.identities for the bridge's --numbers mode (the linker reads the base's identities.txt)."""
+def rules_text(profile, numbering=1):
+    """profile.identities for the bridge's --numbers mode (the linker reads the base's identities.txt), with the
+    numbering rule's version (modkit numbering_of)."""
     r = profile['identities']
     lines = ['%s %d' % (k, r[k]) for k in ('engines', 'engine_none', 'pages', 'page_none', 'effect_page')]
     lines += [
@@ -136,6 +141,7 @@ def rules_text(profile):
         for k in ('stock_engines', 'sample_pages', 'effects', 'players')
         if r.get(k)
     ]
+    lines += ['numbering %d' % numbering] if numbering > 1 else []
     return '\n'.join(lines) + '\n'
 
 
@@ -229,9 +235,9 @@ def link_native(bridge, generation_dir, machines, extensions, scratch, layout=No
 KINDS = ('synth', 'drum', 'sample', 'effect', 'player')
 
 
-def numbers_native(bridge, rules_path, fixed, layout, machines, scratch):
-    """numberLayout alone: fixed and machines are [id, kind, identity], layout {id: identity}.
-    Returns the numbers {id: identity} or (status, detail)."""
+def numbers_native(bridge, rules_path, fixed, layout, machines, scratch, reserved=()):
+    """numberLayout alone: fixed and machines are [id, kind, identity], layout {id: identity}, reserved a site's
+    [{machine: <16 hex>, numbers: identity}]. Returns the numbers {id: identity} or (status, detail)."""
     slots = ('engine', 'effect', 'player')
 
     def row(role, mid, kind, ident):
@@ -249,6 +255,7 @@ def numbers_native(bridge, rules_path, fixed, layout, machines, scratch):
     case = Path(scratch) / 'numbers-case.txt'
     case.write_text(
         ''.join(row('fixed', *f) for f in fixed)
+        + ''.join(row('reserved', r['machine'], None, r['numbers']) for r in reserved)
         + ''.join(row('layout', k, None, v) for k, v in layout.items())
         + ''.join(row('machine', *m) for m in machines)
     )

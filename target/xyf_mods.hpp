@@ -10,7 +10,9 @@
 // the memory estimate, the job request and the result line. Reading the packages and running the job
 // is xyf_mods_io (processor B only); drawing is xyf_mods_view. No stock calls, no division, no BSS.
 namespace xyf { namespace mods {
-static const uint32_t max_packages = 104, pool_bytes = 4096, max_services = 16, name_chars = 22;
+// Open-XY v0.0.8's site: 111 machines and 8 extensions the OP-XY can link, 53 services (the base's services.txt rows).
+// rows, sorted and list hold package indexes in uint8_t: max_packages stays at most 256.
+static const uint32_t max_packages = 128, pool_bytes = 4096, max_services = 64, name_chars = 22;
 static const uint32_t max_machines = 64, max_extensions = 8;    // mods.apply's bounds (usb_service)
 // Page::selected: no row (nothing listed). #187: the page is kind . mod . on/off; the filter is the kind column.
 static const uint32_t no_row = 0xffffu;
@@ -26,7 +28,7 @@ struct Package {
     uint16_t id, name;              // pool offsets: folder name (an extension's id without "ext-"), info name=
     uint8_t kind, flags;
     uint16_t order;                 // info order= (collection order)
-    uint32_t services;              // bit i: the base's service i (info services=)
+    uint32_t services[2];           // bit i of word i / 32: the base's service i (info services=)
     uint32_t bytes;                 // code + data + state + 8 per object (alignment allowance)
     // #292, its page: version=, the author (by: source='s repository owner, as `<host>/<owner>/<repo>@<commit>`), and
     // the profile it runs on when it names one other than the base's (0: the base's, Page::profile). Pool offsets.

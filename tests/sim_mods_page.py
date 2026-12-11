@@ -192,6 +192,9 @@ def synthetic_setup(cls, extra=0):
             cls.work / 'kit.json', cls.work / 'packages', finish=finish, sdk_source='https://github.com/example/sdk@abc'
         )['root']
     )
+    # Open-XY 0.0.8's base has 53 services, its services.txt 3.3 KB: rows no selection uses take it past 2 KiB
+    rows = ''.join('unused_%02d users=nobody_%02d code=0 data=0 state=0\n' % (i, i) for i in range(50))
+    rewrite(gen / 'base', 'services.txt', (gen / 'base/services.txt').read_bytes() + rows.encode())
     for i in range(extra):
         folder = gen / ('m%02d' % i)
         shutil.copytree(gen / 'alpha', folder)

@@ -479,6 +479,7 @@ class Synthetic(unittest.TestCase):
                 'sample_pages -',
                 'effects 1,5',
                 'players 6',
+                'numbering 2',  # the synthetic kit is 0.0.9 (modkit numbering_of)
             ],
         )
         info = json.loads((base / R.NATIVE).read_bytes())

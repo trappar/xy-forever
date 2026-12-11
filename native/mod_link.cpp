@@ -5,7 +5,7 @@
 
 namespace xyf_core { namespace mod_link {
 namespace {
-const U32 none = 0xffffffffu, max_claims = 16, max_extensions = 16, max_services = 32, max_words = 32, max_fixed = 64,
+const U32 none = 0xffffffffu, max_claims = 16, max_extensions = 16, max_services = 64, max_words = 64, max_fixed = 64,
           max_tokens = 48, max_path = 200, max_package = 40, base_files = 10, max_chain = 64;
 const U16 no_place = 0xffff, abs_place = 0xfffe;
 enum Phase { ph_base = 0, ph_package = 1, ph_pass1 = 2, ph_zero = 3, ph_pass2 = 4, ph_done = 5 };
@@ -16,9 +16,30 @@ const char* const kind_names[] = {"synth", "drum", "sample", "effect", "player"}
 const char* const base_paths[base_files] = {"info.txt",    "services.txt",  "machines.txt",  "extensions.txt",
                                             "fixed.txt",   "absent.txt",    "fallbacks.txt", "definitions.txt",
                                             "objects.txt", "identities.txt"};
-const char* const rule_names[9] = {"engines",       "engine_none",  "pages",   "page_none", "effect_page",
-                                   "stock_engines", "sample_pages", "effects", "players"};
-const char* const accessor_names[4] = {"hooks", "processor", "panel", "filter"};
+const char* const rule_names[10] = {"engines",       "engine_none",  "pages",   "page_none", "effect_page",
+                                    "stock_engines", "sample_pages", "effects", "players",   "numbering"};
+const char* const accessor_names[5] = {"hooks", "processor", "panel", "filter", "motion"};
+// The selection's machine records object (core.mjs recordsObject, Open-XY v0.0.8): linked when an object imports one
+// of these; it lists the selected machines' records.
+const char* const record_names[4] = {"sdk_machine_record_count", "sdk_machine_record_space_bytes",
+                                     "sdk_machine_records", "sdk_machine_record_space"};
+const char records_path[] = "objects/sdk/machine_records.o";
+const U32 record_table_bytes = 208; // core.mjs RECORD_TABLE_BYTES
+
+// A set of service users or services (up to 64: Open-XY v0.0.8 has 56 services).
+struct Bits {
+    U32 lo, hi;
+    void set(U32 i) {
+        if (i < 32) lo |= 1u << i;
+        else hi |= 1u << (i - 32);
+    }
+    bool has(U32 i) const { return i < 32 ? (lo >> i) & 1u : (hi >> (i - 32)) & 1u; }
+    bool meets(const Bits& b) const { return (lo & b.lo) || (hi & b.hi); }
+    void add(const Bits& b) {
+        lo |= b.lo;
+        hi |= b.hi;
+    }
+};
 
 struct Name {
     U32 text, value, alias, hash;
@@ -30,6 +51,9 @@ struct Object {
     U32 path, order, bytes, hash, first, count, first_record;
     U16 path_length, owner, extension, records;   // owner: machine + 1 (0 = sdk); extension + 1
     Byte role, service, state, weak;
+    Byte
+        requires,
+    unless, synthetic, pad;   // objects.txt requires=/unless= (service index, 0xff none); records
 };
 struct Placed {
     U32 address, size, alignment;
@@ -43,19 +67,22 @@ struct Record {
 };   // place: placed index
 struct Machine {
     char id[id_bytes];
-    U32 prefix, users, kind;
+    U32 prefix, kind;
+    Bits users;
     U16 prefix_length;
-    Byte selected, pad;
+    Byte selected, control;   // control: features trackControl or hidePages (core.mjs checkpointControl)
     Identity requested;
 };
 struct Extension {
     char id[33];
     Byte processor, chosen, accessors, exports, objects, linked, release_floor, drumline;
+    Byte live_input, checkpoint, unsupported, pad;
     U32 claims, claims_length, labels, labels_length;
-    U32 users;
+    Bits users;
 };
 struct Service {
-    U32 name, users, length;
+    U32 name, length;
+    Bits users;
 };
 struct Alias {
     U32 owner, symbol, fallback;
@@ -98,7 +125,10 @@ struct State {
     Byte* numbers_work;
     numbers::Machine* numbering;
     Text detail;
-    U32 phase, index, steps, active, zeroed;
+    U32 phase, index, steps, zeroed;
+    Bits active;
+    Byte* records_elf;
+    U32 records_elf_bytes, records_elf_size;
     Extension extensions[max_extensions];
     U32 extension_count;
     Service services[max_services];
@@ -106,6 +136,8 @@ struct State {
     U32 word_text[max_words], word_length[max_words], word_count;
     Number fixed[max_fixed];
     U32 fixed_count;
+    numbers::Reserved reserved[max_fixed];
+    U32 reserved_count;
     U32 module_base, module_bytes, packages;
     char generation[64];
     char package[max_package + 1], path[max_path + 1];
@@ -301,27 +333,38 @@ Status malformed(State& st) {
     st.detail.add_unsigned(st.line_number);
     return Status::table;
 }
-U32 word_bit(const State& st, const Byte* s, U32 n) {
+Bits word_bit(const State& st, const Byte* s, U32 n) {
+    Bits bits = {0, 0};
     for (U32 i = 0; i != st.word_count; ++i)
-        if (equal_bytes(bytes(st.text + st.word_text[i]), st.word_length[i], s, n)) return 1u << i;
-    return 0;
+        if (equal_bytes(bytes(st.text + st.word_text[i]), st.word_length[i], s, n)) bits.set(i);
+    return bits;
+}
+Bits word_bit(const State& st, const char* s) { return word_bit(st, bytes(s), length_of(s, 32)); }
+// Whether a comma-separated list holds the word.
+bool list_has(const Byte* s, U32 n, const char* word) {
+    for (U32 i = 0, start = 0; s && i <= n; ++i) {
+        if (i != n && s[i] != ',') continue;
+        if (equal(s + start, i - start, word)) return true;
+        start = i + 1;
+    }
+    return false;
 }
 // Bits of a comma-separated list ("-" = none); unknown words are added when `add`.
-Status words(State& st, const Byte* s, U32 n, bool add, U32& bits) {
-    bits = 0;
+Status words(State& st, const Byte* s, U32 n, bool add, Bits& bits) {
+    bits.lo = bits.hi = 0;
     if (n == 1 && s[0] == '-') return Status::ok;
     U32 start = 0;
     for (U32 i = 0; i <= n; ++i) {
         if (i != n && s[i] != ',') continue;
-        U32 bit = word_bit(st, s + start, i - start);
-        if (!bit && add) {
+        Bits bit = word_bit(st, s + start, i - start);
+        if (!bit.lo && !bit.hi && add) {
             if (st.word_count == max_words) return refuse(st, Status::limit, "service users");
             Status status = store_text(st, s + start, i - start, st.word_text[st.word_count]);
             if (status != Status::ok) return status;
             st.word_length[st.word_count] = i - start;
-            bit = 1u << st.word_count++;
+            bit.set(st.word_count++);
         }
-        bits |= bit;
+        bits.add(bit);
         start = i + 1;
     }
     return Status::ok;
@@ -343,18 +386,20 @@ bool identity(State& st, U32 from, Identity& id) {
 // identities.txt: "<rule> <value>" per line, each of rule_names once (a list comma-separated, "-" = none).
 Status parse_rules(State& st, Cursor& c) {
     Rules& r = st.rules;
-    U32* scalars[5] = {&r.engines, &r.engine_none, &r.pages, &r.page_none, &r.effect_page};
+    U32* scalars[6] = {&r.engines, &r.engine_none, &r.pages, &r.page_none, &r.effect_page, &r.numbering};
     U32* lists[4] = {r.stock_engines, r.sample_pages, r.effects, r.players};
     U32* counts[4] = {&r.stock_engine_count, &r.sample_page_count, &r.effect_count, &r.player_count};
     U32 seen = 0, length;
     while (c.next(st, length)) {
         if (comment(st)) continue;
         U32 k = 0;
-        while (k != 9 && !equal(token(st, 0), st.token_length[0], rule_names[k])) ++k;
-        if (st.tokens != 2 || k == 9 || ((seen >> k) & 1u)) return malformed(st);
+        while (k != 10 && !equal(token(st, 0), st.token_length[0], rule_names[k])) ++k;
+        if (st.tokens != 2 || k == 10 || ((seen >> k) & 1u)) return malformed(st);
         seen |= 1u << k;
         const Byte* v = token(st, 1);
         U32 n = st.token_length[1];
+        if (k == 9 && !parse_unsigned(v, n, r.numbering)) return malformed(st);
+        if (k == 9) continue;
         if (k < 5) {
             if (!parse_unsigned(v, n, *scalars[k])) return malformed(st);
             continue;
@@ -369,7 +414,7 @@ Status parse_rules(State& st, Cursor& c) {
             start = i + 1;
         }
     }
-    if (seen != 0x1ffu || !numbers::valid_rules(r)) return refuse(st, Status::table, "base/identities.txt");
+    if ((seen & 0x1ffu) != 0x1ffu || !numbers::valid_rules(r)) return refuse(st, Status::table, "base/identities.txt");
     return Status::ok;
 }
 
@@ -431,14 +476,30 @@ Status parse_objects(State& st, Cursor& c, U32 package, U32 owner, U32 extension
     while (c.next(st, length)) {
         if (comment(st)) continue;
         U32 order;
-        if (st.tokens != 3 || !parse_unsigned(token(st, 0), st.token_length[0], order) ||
+        if ((st.tokens != 3 && st.tokens != 4) || !parse_unsigned(token(st, 0), st.token_length[0], order) ||
             !valid_path(token(st, 2), st.token_length[2]))
             return malformed(st);
         if (st.object_count == st.limits.objects) return refuse(st, Status::limit, "objects");
         Object& o = st.objects[st.object_count];
         const Byte* role = token(st, 1);
         U32 rn = st.token_length[1];
-        o.service = 0xff;
+        o.service = o.
+                        requires
+        = o.unless = 0xff;
+        o.synthetic = 0;
+        if (st.tokens == 4) { // requires=<service> | unless=<service> (Open-XY v0.0.8 object variants)
+            U32 vn;
+            const Byte* v = field(st, 3, "requires", vn);
+            Byte* into = &o.
+                              requires;
+            if (!v) {
+                v = field(st, 3, "unless", vn);
+                into = &o.unless;
+            }
+            for (U32 i = 0; v && i != st.service_count; ++i)
+                if (equal_bytes(v, vn, bytes(st.text + st.services[i].name), st.services[i].length)) *into = Byte(i);
+            if (*into == 0xff) return malformed(st);
+        }
         o.owner = U16(owner);
         o.extension = U16(extension);
         if (!package && equal(role, rn, "core")) o.role = role_core;
@@ -496,6 +557,7 @@ Status parse_base(State& st, U32 index, Cursor& c) {
             const Byte* users = field(st, 1, "users", n);
             if (!users || st.service_count == max_services) return malformed(st);
             Service& s = st.services[st.service_count];
+            s.users.lo = s.users.hi = 0;
             if ((status = store_text(st, token(st, 0), st.token_length[0], s.name)) != Status::ok ||
                 (status = words(st, users, n, true, s.users)) != Status::ok)
                 return status;
@@ -518,14 +580,15 @@ Status parse_base(State& st, U32 index, Cursor& c) {
                 if (equal(kind, kn, kind_names[k])) m.kind = k;
             if ((status = store_text(st, prefix, pn, m.prefix)) != Status::ok) return status;
             m.prefix_length = U16(pn);
-            U32 bits = 0;
+            Bits bits = {0, 0};
             if (features && (status = words(st, features, fn, false, bits)) != Status::ok) return status;
-            m.users =
-                bits | (m.kind < 5 ? word_bit(st, bytes(kind_names[m.kind]), length_of(kind_names[m.kind], 8)) : 0);
+            if (m.kind < 5) bits.add(word_bit(st, kind_names[m.kind]));
+            m.users = bits;
+            m.control = list_has(features, fn, "trackControl") || list_has(features, fn, "hidePages");
             m.selected = 0;
             ++st.machine_count;
         } else if (index == 3) { // extensions.txt: order id link= services= claims= labels= accessors= processor= ...
-            U32 order, cn, ln, an, pn, nlink, dn, capn, fn;
+            U32 order, cn, ln, an, pn, nlink, dn, capn, fn, un, xn;
             if (st.tokens < 2 || !parse_unsigned(token(st, 0), st.token_length[0], order) ||
                 order != st.extension_count || !valid_id(token(st, 1), st.token_length[1], 32))
                 return malformed(st);
@@ -540,30 +603,47 @@ Status parse_base(State& st, U32 index, Cursor& c) {
             const Byte* drumline = field(st, 2, "drumline_page", dn);
             const Byte* capabilities = field(st, 2, "capabilities", capn);
             const Byte* floor = field(st, 2, "release_floor", fn);
-            if (!claims || !labels || !accessors || !processor || !link) return malformed(st);
+            // users= (Open-XY v0.0.8): every service user the extension adds; unsupported=1: never built here
+            const Byte* users = field(st, 2, "users", un);
+            const Byte* unsupported = field(st, 2, "unsupported", xn);
+            if (!claims || !labels || !accessors || !processor || !link ||
+                (unsupported && !equal(unsupported, xn, "1")))
+                return malformed(st);
             e.processor = !(pn == 1 && processor[0] == '-');
             e.linked = !equal(link, nlink, "-");
             U32 ignored, magnitude = 0;
             if ((e.linked && !parse_unsigned(link, nlink, ignored)) || (drumline && !equal(drumline, dn, "1")))
                 return malformed(st);
             const bool long_samples = capabilities && (equal(capabilities, capn, "long_samples") ||
-                                                       equal(capabilities, capn, "long_samples,release_floor"));
+                                                       equal(capabilities, capn, "long_samples,release_floor") ||
+                                                       (users && list_has(capabilities, capn, "long_samples")));
             const bool release_floor = capabilities && (equal(capabilities, capn, "release_floor") ||
-                                                        equal(capabilities, capn, "long_samples,release_floor"));
-            if ((capabilities && !long_samples && !release_floor) ||
+                                                        equal(capabilities, capn, "long_samples,release_floor") ||
+                                                        (users && list_has(capabilities, capn, "release_floor")));
+            if ((capabilities && !long_samples && !release_floor && !users) ||
                 (floor && (!release_floor || !parse_unsigned(floor, fn, magnitude) || magnitude < release_floor_min ||
                            magnitude > release_floor_max)))
                 return malformed(st);
             e.release_floor = Byte(magnitude);
             e.drumline = drumline != 0;
-            const U32 samples_user = long_samples ? word_bit(st, bytes("long_samples"), 12) : 0u;
-            const U32 floor_user = release_floor ? word_bit(st, bytes("release_floor"), 13) : 0u;
-            if ((long_samples && !samples_user) || (release_floor && !floor_user)) return malformed(st);
-            e.users = samples_user | floor_user | (drumline ? word_bit(st, bytes("drumline_page"), 13) : 0u);
+            const Bits samples_user = word_bit(st, "long_samples"), floor_user = word_bit(st, "release_floor");
+            if ((long_samples && !samples_user.lo && !samples_user.hi) ||
+                (release_floor && !floor_user.lo && !floor_user.hi))
+                return malformed(st);
+            e.users.lo = e.users.hi = 0;
+            if (users && (status = words(st, users, un, false, e.users)) != Status::ok) return status;
+            if (!users) {
+                if (long_samples) e.users.add(samples_user);
+                if (release_floor) e.users.add(floor_user);
+                if (drumline) e.users.add(word_bit(st, "drumline_page"));
+            }
+            e.live_input = list_has(users, un, "live_input");
+            e.checkpoint = list_has(users, un, "checkpoint");
+            e.unsupported = unsupported != 0;
             e.accessors = 0;
             for (U32 i = 0, start = 0; i <= an; ++i) {
                 if (i != an && accessors[i] != ',') continue;
-                for (U32 k = 0; k != 4; ++k)
+                for (U32 k = 0; k != 5; ++k)
                     if (equal(accessors + start, i - start, accessor_names[k])) e.accessors |= Byte(1u << k);
                 start = i + 1;
             }
@@ -580,12 +660,31 @@ Status parse_base(State& st, U32 index, Cursor& c) {
                 return status;
             e.chosen = e.objects = e.exports = 0;
             ++st.extension_count;
-        } else if (index == 4) { // fixed.txt: machine <slot>=N page=N
-            if (st.tokens != 3 || st.fixed_count == max_fixed ||
-                !valid_id(token(st, 0), st.token_length[0], id_bytes - 1))
-                return malformed(st);
+        } else if (index == 4) { // fixed.txt: machine <slot>=N page=N; a site's reserved numbers: reserved:<16 hex> ...
+            const Byte* t = token(st, 0);
+            const U32 tn = st.token_length[0];
+            if (st.tokens == 3 && tn == 9 + 2 * numbers::reservation_bytes &&
+                equal_bytes(t, 9, bytes("reserved:"), 9)) {
+                if (st.reserved_count == max_fixed) return malformed(st);
+                numbers::Reserved& r = st.reserved[st.reserved_count++];
+                for (U32 k = 0; k != numbers::reservation_bytes; ++k) {
+                    const Byte a = t[9 + 2 * k], z = t[10 + 2 * k]; // lowercase hex only (core.mjs)
+                    const U32 hi = a >= 'A' && a <= 'F' ? 16u : hex_digit(a),
+                              lo = z >= 'A' && z <= 'F' ? 16u : hex_digit(z);
+                    if (hi == 16 || lo == 16) return malformed(st);
+                    r.name[k] = Byte(hi << 4 | lo);
+                }
+                for (U32 k = 0; k + 1 < st.reserved_count; ++k)
+                    if (equal_bytes(st.reserved[k].name, numbers::reservation_bytes, r.name,
+                                    numbers::reservation_bytes))
+                        return malformed(st);
+                if (!identity(st, 1, r.identity) || !r.identity.has_number || !r.identity.has_page)
+                    return malformed(st);
+                continue;
+            }
+            if (st.tokens != 3 || st.fixed_count == max_fixed || !valid_id(t, tn, id_bytes - 1)) return malformed(st);
             Number& f = st.fixed[st.fixed_count++];
-            copy_text(f.id, id_bytes, token(st, 0), st.token_length[0]);
+            copy_text(f.id, id_bytes, t, tn);
             if (!identity(st, 1, f.identity) || !f.identity.has_number || !f.identity.has_page) return malformed(st);
         } else { // absent.txt, fallbacks.txt (owner symbol fallback); definitions.txt
             if (st.tokens != (index == 7 ? 2u : 3u) || !st.token_length[1] || (index != 7 && !st.token_length[2]))
@@ -702,32 +801,59 @@ Status prepare(State& st) {
         for (U32 f = 0; f != st.fixed_count; ++f)
             if (same_cstr(st.fixed[f].id, m.id, id_bytes) && !numbers::fits(m.requested, st.fixed[f].identity))
                 return refuse(st, Status::fixed_differs, m.id);
+        if (!st.reserved_count) continue;
+        Byte name[numbers::reservation_bytes];
+        numbers::reservation(m.id, name);
+        for (U32 r = 0; r != st.reserved_count; ++r)
+            if (equal_bytes(st.reserved[r].name, numbers::reservation_bytes, name, numbers::reservation_bytes) &&
+                !numbers::fits(m.requested, st.reserved[r].identity))
+                return refuse(st, Status::reserved_differs, m.id);
     }
     U32 count = 0;
-    Status status = numbers::layout(st.rules, st.fixed, st.fixed_count, 0, 0, 0, 0, st.numbers_work, st.numbers,
-                                    st.limits.numbers, count, st.detail);
+    Status status = numbers::layout(st.rules, st.fixed, st.fixed_count, st.reserved, st.reserved_count, 0, 0, 0, 0,
+                                    st.numbers_work, st.numbers, st.limits.numbers, count, st.detail);
     if (status != Status::ok) return status;
-    U32 users = 0;
-    bool extension = false, processor = false;
+    Bits users = {0, 0};
+    bool extension = false, processor = false, checkpoint = false, control = false;
+    U32 live_inputs = 0;
     for (U32 i = 0; i != st.machine_count; ++i)
-        if (st.machines[i].selected) users |= st.machines[i].users;
+        if (st.machines[i].selected) {
+            users.add(st.machines[i].users);
+            control = control || st.machines[i].control;
+        }
     for (U32 i = 0; i != st.extension_count; ++i)
         if (st.extensions[i].chosen) {
             const Extension& e = st.extensions[i];
+            if (e.unsupported) return refuse(st, Status::unsupported, e.id);
             extension = extension || e.linked;
             processor = processor || e.processor;
-            users |= e.users;
+            checkpoint = checkpoint || e.checkpoint;
+            live_inputs += e.live_input;
+            users.add(e.users);
         }
-    if (extension) users |= word_bit(st, bytes("extension"), 9);
-    if (processor) users |= word_bit(st, bytes("master_filter"), 13);
+    if (live_inputs > 1) return Status::one_live_input; // extensionSelection
+    if (extension) users.add(word_bit(st, "extension"));
+    if (processor) users.add(word_bit(st, "master_filter"));
+    if (checkpoint && control) users.add(word_bit(st, "checkpointControl"));
     for (U32 i = 0; i != st.service_count; ++i)
-        if (st.services[i].users & users) st.active |= 1u << i;
+        if (st.services[i].users.meets(users)) st.active.set(i);
+    // Sample Studio reads keys through the samples service (core.mjs linkKit).
+    U32 studio = none, samples = none;
+    for (U32 i = 0; i != st.service_count; ++i) {
+        if (equal(bytes(st.text + st.services[i].name), st.services[i].length, "sample_studio")) studio = i;
+        if (equal(bytes(st.text + st.services[i].name), st.services[i].length, "samples")) samples = i;
+    }
+    if (studio != none && st.active.has(studio) && (samples == none || !st.active.has(samples)))
+        return Status::needs_samples;
     for (U32 i = 0; i != st.object_count; ++i) {
         Object& o = st.objects[i];
-        o.state = Byte(o.role == role_runtime                                    ? candidate :
-                       o.role != role_service || ((st.active >> o.service) & 1u) ? selected :
-                                                                                   unused);
-        if (o.role == role_extension) ++st.extensions[o.extension - 1].objects;
+        const bool variant =
+            (o.requires == 0xff || st.active.has(o.requires)) && (o.unless == 0xff || !st.active.has(o.unless));
+        o.state = Byte(o.role == role_runtime                             ? candidate :
+                       !variant                                           ? unused :
+                       o.role != role_service || st.active.has(o.service) ? selected :
+                                                                            unused);
+        if (o.role == role_extension && o.unless == 0xff) ++st.extensions[o.extension - 1].objects;
     }
     return Status::ok;
 }
@@ -808,7 +934,7 @@ Status pass1(State& st, U32 index, const Byte* d, U32 size) {
             U32 id = length_of(e.id, 33);
             if (length > 15 + id && equal_bytes(text, 14, bytes("sdk_extension_"), 14) &&
                 equal_bytes(text + 14, id, bytes(e.id), id) && text[14 + id] == '_')
-                for (U32 x = 0; x != 4; ++x)
+                for (U32 x = 0; x != 5; ++x)
                     if (equal(text + 15 + id, length - 15 - id, accessor_names[x])) e.exports |= Byte(1u << x);
         }
         if (!linkable) continue;
@@ -832,6 +958,202 @@ Status pass1(State& st, U32 index, const Byte* d, U32 size) {
         ++o.records;
     }
     return Status::ok;
+}
+
+// ------------------------------------------------------------------ the machine records object
+// core.mjs recordsObject (Open-XY v0.0.8): the selected machines' records object, byte for byte as the pinned GNU
+// assembler writes it, built in scratch and linked after the kit's objects (before the runtime members).
+struct RecordNames {
+    const State& st;
+    const U32* machine; // selected machines in record order (kind, then id)
+    U32 count;
+    U32 size() const { return 4 + count; }
+    // Name i: the count, the space's size, the table, each machine's record, the space.
+    U32 length(U32 i) const {
+        if (i < 3 || i == count + 3) return length_of(record_names[i < 3 ? i : 3], 40);
+        return st.machines[machine[i - 3]].prefix_length + 7u;
+    }
+    Byte at(U32 i, U32 k) const {
+        if (i < 3 || i == count + 3) return Byte(record_names[i < 3 ? i : 3][k]);
+        const Machine& m = st.machines[machine[i - 3]];
+        return k < m.prefix_length ? Byte(st.text[m.prefix + k]) : Byte("_record"[k - m.prefix_length]);
+    }
+    Byte from_end(U32 i, U32 k) const { return at(i, length(i) - 1 - k); }
+    // reversed(a) < reversed(b), as stringTable sorts
+    bool before(U32 a, U32 b) const {
+        const U32 la = length(a), lb = length(b);
+        for (U32 k = 0; k != la && k != lb; ++k)
+            if (from_end(a, k) != from_end(b, k)) return from_end(a, k) < from_end(b, k);
+        return la < lb;
+    }
+    bool ends_with(U32 a, U32 b) const { // name a ends with name b
+        if (length(b) > length(a)) return false;
+        for (U32 k = 0; k != length(b); ++k)
+            if (from_end(a, k) != from_end(b, k)) return false;
+        return true;
+    }
+};
+U32 records_elf_bytes(U32 machines) { return 1024u + 64u * machines; }
+void put16(Byte* p, U32 v) {
+    p[0] = Byte(v);
+    p[1] = Byte(v >> 8);
+}
+void put32(Byte* p, U32 v) {
+    put16(p, v & 0xffffu);
+    put16(p + 2, v >> 16);
+}
+void section_header(Byte* h, U32 name, U32 type, U32 flags, U32 offset, U32 size, U32 link, U32 info, U32 alignment,
+                    U32 entry) { // address 0
+    put32(h, name);
+    put32(h + 4, type);
+    put32(h + 8, flags);
+    put32(h + 16, offset);
+    put32(h + 20, size);
+    put32(h + 24, link);
+    put32(h + 28, info);
+    put32(h + 32, alignment);
+    put32(h + 36, entry);
+}
+bool id_before(const char* a, const char* b) { // a < b, bytewise
+    for (U32 i = 0; i != id_bytes; ++i) {
+        if (a[i] != b[i]) return Byte(a[i]) < Byte(b[i]);
+        if (!a[i]) return false;
+    }
+    return false;
+}
+bool valid_prefix(const State& st, const Machine& m) { // core.mjs MACHINE_ID
+    return valid_id(bytes(st.text + m.prefix), m.prefix_length, 15);
+}
+Status records_object(State& st) {
+    bool needed = false;
+    for (U32 k = 0; k != 4; ++k) {
+        U32 n = lookup(st, bytes(record_names[k]), length_of(record_names[k], 40));
+        needed = needed || (n != none && (st.names[n].flags & f_imported));
+    }
+    if (!needed) return Status::ok;
+    U32* machine = st.linked; // scratch until link_tables: the machines, then the names' sort, parents and offsets
+    U32 count = 0;
+    for (U32 i = 0; i != st.machine_count; ++i) {
+        if (!st.machines[i].selected) continue;
+        U32 j = count++;
+        while (j && (st.machines[machine[j - 1]].kind > st.machines[i].kind ||
+                     (st.machines[machine[j - 1]].kind == st.machines[i].kind &&
+                      id_before(st.machines[i].id, st.machines[machine[j - 1]].id)))) {
+            machine[j] = machine[j - 1];
+            --j;
+        }
+        machine[j] = i;
+    }
+    bool valid = count && count <= 256;
+    for (U32 i = 0; valid && i != count; ++i) {
+        const Machine& m = st.machines[machine[i]];
+        valid = m.kind < 5 && valid_prefix(st, m);
+        for (U32 k = 0; valid && k != i; ++k) {
+            const Machine& n = st.machines[machine[k]];
+            valid =
+                !equal_bytes(bytes(st.text + m.prefix), m.prefix_length, bytes(st.text + n.prefix), n.prefix_length);
+        }
+    }
+    if (!valid) return refuse(st, Status::table, "machine records");
+    const RecordNames names = {st, machine, count};
+    const U32 total = names.size();
+    U32* sorted = machine + count;
+    U32* parent = sorted + total;
+    U32* offset = parent + total;
+    for (U32 i = 0; i != total; ++i) { // stringTable: by reversed text (insertion sort)
+        U32 j = i;
+        while (j && names.before(i, sorted[j - 1])) {
+            sorted[j] = sorted[j - 1];
+            --j;
+        }
+        sorted[j] = i;
+        parent[i] = offset[i] = none;
+    }
+    U32 kept = sorted[total - 1];
+    for (U32 i = total - 1; i-- != 0;) {
+        if (names.ends_with(kept, sorted[i])) parent[sorted[i]] = kept;
+        else kept = sorted[i];
+    }
+    U32 strings = 1;
+    for (U32 i = 0; i != total; ++i)
+        if (parent[i] == none) {
+            offset[i] = strings;
+            strings += names.length(i) + 1;
+        }
+    for (U32 i = 0; i != total; ++i)
+        if (parent[i] != none) offset[i] = offset[parent[i]] + names.length(parent[i]) - names.length(i);
+    static const char section_names[] = "\0.symtab\0.strtab\0.shstrtab\0.text\0.data\0.bss\0.rela.rodata";
+    const U32 section_names_size = sizeof(section_names); // with the last NUL
+    const U32 space = (count + 1) * record_table_bytes, rodata = 8 + 4 * count, symbols = 5 + total;
+    const U32 symtab = align4(52 + rodata), strtab = symtab + 16 * symbols, rela = align4(strtab + strings);
+    const U32 shstrtab = rela + 12 * count, headers = align4(shstrtab + section_names_size), size = headers + 9 * 40;
+    if (size > st.records_elf_bytes) return refuse(st, Status::limit, "machine records");
+    Byte* b = st.records_elf;
+    for (U32 i = 0; i != size; ++i) b[i] = 0;
+    put32(b, 0x464c457fu); // \x7fELF, 32-bit, little-endian, version 1
+    b[4] = b[5] = b[6] = 1;
+    put16(b + 16, 1);
+    put16(b + 18, 106);
+    put32(b + 20, 1);
+    put32(b + 32, headers);
+    put16(b + 40, 52);
+    put16(b + 46, 40);
+    put16(b + 48, 9);
+    put16(b + 50, 8);
+    put32(b + 52, count);
+    put32(b + 56, space);
+    struct Sym {
+        Byte* b;
+        U32 symtab;
+        void operator()(U32 i, U32 name, U32 value, U32 info, U32 section) const {
+            put32(b + symtab + 16 * i, name);
+            put32(b + symtab + 16 * i + 4, value);
+            b[symtab + 16 * i + 12] = Byte(info);
+            put16(b + symtab + 16 * i + 14, section);
+        }
+    } symbol = {b, symtab};
+    for (U32 k = 1; k <= 4; ++k) symbol(k, 0, 0, 3, k); // the section symbols
+    symbol(5, offset[0], 0, 0x10, 4);
+    symbol(6, offset[1], 4, 0x10, 4);
+    symbol(7, offset[2], 8, 0x10, 4);
+    for (U32 i = 0; i != count; ++i) {
+        symbol(8 + i, offset[3 + i], 0, 0x10, 0);
+        put32(b + rela + 12 * i, 8 + 4 * i);
+        put32(b + rela + 12 * i + 4, (8 + i) << 8 | 18);
+    }
+    symbol(symbols - 1, offset[total - 1], 0, 0x10, 3);
+    for (U32 i = 0; i != total; ++i)
+        if (parent[i] == none)
+            for (U32 k = 0; k != names.length(i); ++k) b[strtab + offset[i] + k] = names.at(i, k);
+    for (U32 i = 0; i != section_names_size; ++i) b[shstrtab + i] = Byte(section_names[i]);
+    // Section headers 1-8 (0 stays zero): name, type, flags, offset, size, link, info, alignment, entry size.
+    section_header(b + headers + 40 * 1, 0x1b, 1, 6, 52, 0, 0, 0, 4, 0);
+    section_header(b + headers + 40 * 2, 0x21, 1, 3, 52, 0, 0, 0, 4, 0);
+    section_header(b + headers + 40 * 3, 0x27, 8, 3, 52, space, 0, 0, 4, 0);
+    section_header(b + headers + 40 * 4, 0x31, 1, 2, 52, rodata, 0, 0, 4, 0);
+    section_header(b + headers + 40 * 5, 0x2c, 4, 0x40, rela, 12 * count, 6, 4, 4, 12);
+    section_header(b + headers + 40 * 6, 0x01, 2, 0, symtab, 16 * symbols, 7, 5, 4, 16);
+    section_header(b + headers + 40 * 7, 0x09, 3, 0, strtab, strings, 0, 0, 1, 0);
+    section_header(b + headers + 40 * 8, 0x11, 3, 0, shstrtab, section_names_size, 0, 0, 1, 0);
+    st.records_elf_size = size;
+    // The object itself: core, after every kit object.
+    if (st.object_count == st.limits.objects) return refuse(st, Status::limit, "objects");
+    Object& o = st.objects[st.object_count];
+    Status status = store_text(st, bytes(records_path), sizeof(records_path) - 1, o.path);
+    if (status != Status::ok) return status;
+    o.path_length = U16(sizeof(records_path) - 1);
+    o.order = st.object_count ? st.objects[st.object_count - 1].order + 1 : 0;
+    o.owner = o.extension = 0;
+    o.role = role_core;
+    o.service = o.
+                    requires
+    = o.unless = 0xff;
+    o.synthetic = 1;
+    o.state = selected;
+    o.weak = 0;
+    o.bytes = o.hash = o.first = o.count = o.first_record = 0;
+    o.records = 0;
+    return pass1(st, st.object_count++, b, size);
 }
 
 // selectRuntime: runtime members in name order, while one defines a pending import.
@@ -1000,11 +1322,12 @@ Status aliases(State& st) {
     U32 kit_absent = lookup(st, bytes("kit_absent"), 10);
     for (U32 i = 0; i != st.extension_count; ++i) {
         const Extension& e = st.extensions[i];
-        for (U32 x = 0; x != 4 && !e.chosen; ++x) {
-            if (x && !(e.processor && (e.accessors & (1u << x)))) continue;
+        for (U32 x = 0; x != 5 && !e.chosen && e.linked; ++x) { // core.mjs: e.linked !== false
+            if (x && x < 4 && !(e.processor && (e.accessors & (1u << x)))) continue;
+            if (x == 4 && !(e.accessors & (1u << x))) continue; // motion (Open-XY v0.0.8)
             Byte buffer[64];
             U32 at = 0;
-            const char* parts[] = {"sdk_extension_", e.id, "_", accessor_names[x]};
+            const char* parts[] = {"sdk_extension_", e.id, "_", accessor_names[x]}; // <= 14 + 32 + 1 + 9 bytes
             for (U32 p = 0; p != 4; ++p)
                 for (U32 c = 0; parts[p][c]; ++c) buffer[at++] = Byte(parts[p][c]);
             U32 symbol;
@@ -1024,8 +1347,8 @@ Status aliases(State& st) {
         bool first = true, active = false;
         for (U32 k = 0; k != i && first; ++k) first = st.fallbacks[k].owner != service;
         for (U32 s = 0; s != st.service_count; ++s)
-            active = active ||
-                     ((st.active >> s) & 1u && equal_bytes(bytes(st.text + st.services[s].name), st.services[s].length,
+            active =
+                active || (st.active.has(s) && equal_bytes(bytes(st.text + st.services[s].name), st.services[s].length,
                                                            name_text(st, service), st.names[service].length));
         for (U32 k = i; k != st.fallback_count && first && !active; ++k)
             if (st.fallbacks[k].owner == service &&
@@ -1115,9 +1438,10 @@ Status link_tables(State& st, Sizes& sizes) {
             m.requested = st.machines[i].requested;
         }
     const Selection& sel = *st.selection;
-    Status status = numbers::layout(st.rules, st.fixed, st.fixed_count, sel.has_layout ? sel.layout : 0,
-                                    sel.has_layout ? sel.layout_count : 0, st.numbering, machines, st.numbers_work,
-                                    st.numbers, st.limits.numbers, st.number_count, st.detail);
+    Status status =
+        numbers::layout(st.rules, st.fixed, st.fixed_count, st.reserved, st.reserved_count,
+                        sel.has_layout ? sel.layout : 0, sel.has_layout ? sel.layout_count : 0, st.numbering, machines,
+                        st.numbers_work, st.numbers, st.limits.numbers, st.number_count, st.detail);
     if (status != Status::ok || (status = number_symbols(st)) != Status::ok) return status;
     for (U32 i = 0; i != st.object_count; ++i)
         if (st.objects[i].weak && (st.objects[i].state == selected || st.objects[i].state == candidate))
@@ -1238,7 +1562,7 @@ Status pass2(State& st, U32 index, const Byte* d, U32 size) {
 // Scratch layout: State, then each table, every part 4-byte aligned.
 struct Layout {
     U32 elf, names, heads, text, objects, placed, records, linked, map, machines, absent, fallbacks, numbers,
-        numbers_work, numbering, total, head_count;
+        numbers_work, numbering, records_elf, total, head_count;
 };
 bool plan(const Limits& l, Layout& p) {
     if (!l.objects || l.objects > 16384 || !l.sections || l.sections > 65000 || !l.names || l.names > 65000 ||
@@ -1280,6 +1604,8 @@ bool plan(const Limits& l, Layout& p) {
     at += align4(numbers::work_bytes(l.numbers));
     p.numbering = at;
     at += l.machines * sizeof(numbers::Machine);
+    p.records_elf = at;
+    at += align4(records_elf_bytes(l.machines));
     p.total = at;
     return true;
 }
@@ -1359,6 +1685,8 @@ Status begin(const Selection& sel, const Limits& limits, Workspace& workspace, B
     st->numbers = reinterpret_cast<Number*>(base + p.numbers);
     st->numbers_work = base + p.numbers_work;
     st->numbering = reinterpret_cast<numbers::Machine*>(base + p.numbering);
+    st->records_elf = base + p.records_elf;
+    st->records_elf_bytes = records_elf_bytes(limits.machines);
     st->detail.buffer = result.detail;
     st->detail.capacity = detail_bytes;
     st->detail.length = 0;
@@ -1394,6 +1722,7 @@ bool next(const Workspace& workspace, Request& request) {
         const Object& o = st->objects[st->phase == ph_pass1 ? st->index : st->linked[st->index]];
         set_package(*st, o.owner ? o.owner : o.extension ? st->machine_count + o.extension : 0);
         set_path(*st, st->text + o.path, o.path_length);
+        if (o.synthetic) st->package[0] = st->path[0] = 0; // the records object: no file (built in scratch)
     }
     request.package = st->package;
     request.path = st->path;
@@ -1443,10 +1772,14 @@ Status step(Workspace& workspace, const Byte* data, U32 size, Result& result) {
             if (end == result.sizes.initialized) st->phase = ph_pass2;
         }
     } else {
-        status = pass2(*st, st->linked[st->index], data, size);
+        const Object& o = st->objects[st->linked[st->index]];
+        if (o.synthetic && (data || size)) status = Status::sequence;
+        else if (o.synthetic) status = pass2(*st, st->linked[st->index], st->records_elf, st->records_elf_size);
+        else status = pass2(*st, st->linked[st->index], data, size);
         if (status == Status::ok && ++st->index >= st->linked_count) {
             st->phase = ph_done;
-            result.services = st->active;
+            result.services[0] = st->active.lo;
+            result.services[1] = st->active.hi;
             for (U32 i = 0; i != st->extension_count; ++i)
                 if (st->extensions[i].chosen) result.extensions |= 1u << i;
             result.objects = st->linked_count;
@@ -1458,7 +1791,9 @@ Status step(Workspace& workspace, const Byte* data, U32 size, Result& result) {
         }
     }
     if (status == Status::ok && st->phase == ph_pass1 && st->index >= st->object_count) { // also no objects at all
-        status = link_tables(*st, result.sizes); // linked_count 0: empty, so pass 2 has an object
+        status = records_object(*st);
+        if (status == Status::ok)
+            status = link_tables(*st, result.sizes); // linked_count 0: empty, so pass 2 has an object
         st->phase = ph_zero;
         st->index = 0;
     }

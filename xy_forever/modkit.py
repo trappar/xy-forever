@@ -8,7 +8,7 @@
                                  --catalog op1_factory.json [--stock os.ldr] [--scratch DIR]
     uv run -m xy_forever.modkit prove-patch GENERATION_DIR --sdk OPEN_XY [--sdk-commit C]
                                  --catalog op1_factory.json --stock os.ldr [--scratch DIR] [--keep DIR]
-                                 [--official content.sha256] [--memory standard|expanded]
+                                 [--official content.sha256] [--memory standard|expanded] [--unverified]
     uv run -m xy_forever.modkit known-base BASE_DIR... [--stock os.ldr] [--catalog JSON] [--write]
 
 split reads a published kit (opxy-browser-kit/1) and writes one mod-base package for the kit
@@ -61,9 +61,24 @@ KIT_KEYS = {
     'stockCatalog',
     'screenTemplate',
 }
-KIT_OPTIONAL = {'linked', 'notices', 'extensions', 'serviceFallbacks'}
-OBJECT_KEYS = {'name', 'owner', 'sha256', 'bytes', 'service', 'runtime', 'extension'}
-EDIT_KINDS = ('heap', 'table', 'text', 'hook', 'startup', 'limit')
+KIT_OPTIONAL = {'linked', 'notices', 'extensions', 'serviceFallbacks', 'reserved'}
+# Open-XY v0.0.8 fields for what the OP-XY's builder does not build: the cpu capabilities' link and image steps
+# (hotCode, l2, switches, switchUnits, tailClaims, unitSources), the experimental layout's heap-voice units
+# (layoutObjects) and the site's encrypted bundles (bundles). An extension that needs them is skipped
+# (unsupported_capabilities); the rest of the kit is split as usual.
+KIT_UNBUILT = {'bundles', 'hotCode', 'l2', 'switches', 'switchUnits', 'tailClaims', 'unitSources', 'layoutObjects'}
+OBJECT_KEYS = {
+    'name',
+    'owner',
+    'sha256',
+    'bytes',
+    'service',
+    'runtime',
+    'extension',
+    'requiresService',
+    'unlessService',
+}
+EDIT_KINDS = ('heap', 'table', 'text', 'hook', 'startup', 'limit', 'move')
 EDIT_KEYS = {
     'kind',
     'name',
@@ -77,7 +92,13 @@ EDIT_KEYS = {
     'service',
     'profiling',
     'events',
+    'symbols',  # v0.0.8: a shared hook's handler per service (edits.bin v3)
+    'build',  # v0.0.8: sdk.py build's own marker, not the builder's (not kept)
+    'move',  # v0.0.8: a data move's name (not kept)
 }
+RESERVED = 'reserved:'  # fixed.txt: a site's reserved numbers, reserved:<reservationName>
+# core.mjs: capabilities whose work is a step after the link (STEP_CAPABILITIES).
+STEP_CAPABILITIES = ('hot_code',)
 MACHINE_ID = re.compile(r'[a-z][a-z0-9_]{0,14}')
 EXTENSION_ID = re.compile(r'[a-z][a-z0-9_]{0,31}')
 RELOCATIONS = (6, 7, 10, 13, 18)  # LUIMM16, HUIMM16, PCREL24, PCREL24_JUMP_L, BYTE4_DATA
@@ -306,7 +327,7 @@ FLOOR_VALUES = tuple(range(-20, -67, -1))
 
 
 def limit_choices(edit, services):
-    """Validate the two capability edit forms in Open-XY v0.0.7."""
+    """Validate the two capability edit forms in Open-XY v0.0.7 (edits.bin v2)."""
     service = edit.get('service')
     check(isinstance(service, str) and service in LIMIT_SERVICES and service in services, 'unsupported limit service')
     check(not (edit.keys() & {'symbol', 'call', 'profiling'}), 'unsupported limit fields')
@@ -332,8 +353,63 @@ def limit_choices(edit, services):
     return b''
 
 
+def v2_limit(edit, services):
+    """Whether a limit edit has one of the v0.0.7 forms edits.bin v2 carries."""
+    try:
+        limit_choices(edit, services)
+        return True
+    except KitError:
+        return False
+
+
+def fixed_edit(edit, services):
+    """A limit or move edit of edits.bin v3 (Open-XY v0.0.8): fixed `after` bytes, any declared service or none
+    (core.mjs patchFirmware); choices only for the release floor (v2's form). Returns the choice bytes."""
+    service = edit.get('service')
+    check(service is None or service in services, 'undeclared %s service %r' % (edit['kind'], service))
+    check(edit['kind'] != 'move' or service is not None, 'a data move without its service')
+    check(not (edit.keys() & {'symbol', 'symbols', 'call', 'profiling'}), 'unsupported %s fields' % edit['kind'])
+    length = edit['length']
+    for key in ('before', 'after'):
+        value = edit.get(key)
+        check(isinstance(value, str) and re.fullmatch(r'[0-9a-f]{%d}' % (length * 2), value), 'invalid limit ' + key)
+    if edit.keys() & {'setting', 'choices'}:
+        check(edit['kind'] == 'limit', 'a data move with choices')
+        return limit_choices(edit, services)
+    return b''
+
+
+def shared_symbols(edit, services):
+    """core.mjs validSharedHook: a hook's `symbols` ({service: handler}, the first one a selection uses wins) is
+    absent or names declared services with a handler each; a service hook's holds its own symbol and is used by
+    exactly its service's users; a hook every build applies (no service) holds none of its own symbol."""
+    shared = edit.get('symbols')
+    if shared is None:
+        return []
+    check(
+        edit['kind'] == 'hook'
+        and isinstance(shared, dict)
+        and shared
+        and all(s in services and isinstance(v, str) and v for s, v in shared.items()),
+        'invalid shared hook',
+    )
+    if 'service' not in edit:
+        check('profiling' not in edit and edit['symbol'] not in shared.values(), 'invalid shared hook')
+    else:
+        users = {u for s in shared for u in services[s]}
+        check(
+            edit['symbol'] in shared.values()
+            and edit['service'] in services
+            and users == set(services[edit['service']]),
+            'invalid shared hook',
+        )
+    return list(shared.items())
+
+
 def encode_edits(profile):
-    """The profile's edits as the device reads them (docs/storage/mods.md, "Mod packages")."""
+    """The profile's edits as the device reads them (docs/storage/mods.md, "Mod packages"). Version 1 for kinds
+    1-5, 2 with v0.0.7's limit edits, 3 when a kit needs more (shared hooks, data moves, other limit edits):
+    an older kit's edits.bin stays byte for byte as it was."""
     services = list(profile.get('services', {}))
     strings, offsets = bytearray(), {}
 
@@ -344,18 +420,29 @@ def encode_edits(profile):
         return offsets[value]
 
     service_at = [text(s) for s in services]
+    v3 = any(
+        'symbols' in edit or edit['kind'] == 'move' or (edit['kind'] == 'limit' and not v2_limit(edit, services))
+        for edit in profile['patches']
+    )
     records = bytearray()
-    version = 1
+    version = 3 if v3 else 1
     for edit in profile['patches']:
         kind = EDIT_KINDS.index(edit['kind']) + 1
-        choices = b''
-        if edit['kind'] == 'limit':
-            version = 2
-            choices = limit_choices(edit, services)
+        choices, shared = b'', []
+        if edit['kind'] in ('limit', 'move'):
+            version = max(version, 2)
+            choices = fixed_edit(edit, profile.get('services', {})) if v3 else limit_choices(edit, services)
+        if edit['kind'] == 'hook':
+            shared = shared_symbols(edit, profile.get('services', {}))
         before = bytes.fromhex(edit['before'])
         after = bytes.fromhex(edit['after']) if 'after' in edit else b''
         check(len(before) == edit['length'] and (not after or len(after) == edit['length']), 'edit length mismatch')
-        flags = (1 if edit.get('call') else 0) | (2 if edit.get('profiling') is False else 0) | (4 if after else 0)
+        flags = (
+            (1 if edit.get('call') else 0)
+            | (2 if edit.get('profiling') is False else 0)
+            | (4 if after else 0)
+            | (8 if shared else 0)
+        )
         service = services.index(edit['service']) if 'service' in edit else 0xFF
         symbol = text(edit['symbol']) if 'symbol' in edit else 0xFFFF
         records += (
@@ -374,6 +461,10 @@ def encode_edits(profile):
             + after
             + choices
         )
+        if shared:
+            records += bytes([len(shared)]) + b''.join(
+                struct.pack('<BH', services.index(s), text(v)) for s, v in shared
+            )
     check(len(strings) < 0xFFFF and len(services) < 0xFF, 'edit tables too large')
     head = EDITS_MAGIC + struct.pack('<HHHH', version, len(profile['patches']), len(services), len(strings))
     return bytes(head + b''.join(struct.pack('<H', a) for a in service_at) + strings + records)
@@ -383,7 +474,7 @@ def decode_edits(data):
     """edits.bin -> [edit] with the fields patchFirmware uses (the inverse of encode_edits)."""
     check(data[:4] == EDITS_MAGIC, 'edits.bin: bad magic')
     version, count, nservices, nstrings = struct.unpack_from('<HHHH', data, 4)
-    check(version in (1, 2), 'edits.bin: unknown version %d' % version)
+    check(version in (1, 2, 3), 'edits.bin: unknown version %d' % version)
     at = 12 + 2 * nservices
     strings = data[at : at + nstrings]
     name = lambda off: strings[off : strings.index(b'\0', off)].decode()
@@ -392,7 +483,7 @@ def decode_edits(data):
     edits = []
     for _ in range(count):
         kind, flags, service, choices, address, offset, length, symbol = struct.unpack_from('<BBBBIIHH', data, at)
-        check(1 <= kind <= (5 if version == 1 else 6), 'edits.bin: unsupported kind')
+        check(1 <= kind <= (5, 6, 7)[version - 1], 'edits.bin: unsupported kind')
         at += 16
         edit = dict(
             kind=EDIT_KINDS[kind - 1],
@@ -414,13 +505,18 @@ def decode_edits(data):
         if flags & 2:
             edit['profiling'] = False
         if choices:
-            check(version == 2 and kind == 6 and choices == len(FLOOR_VALUES), 'edits.bin: unsupported choices')
+            check(version >= 2 and kind == 6 and choices == len(FLOOR_VALUES), 'edits.bin: unsupported choices')
             edit['setting'] = 'release_floor'
             edit['choices'] = {
                 str(v): data[at + i * length : at + (i + 1) * length].hex() for i, v in enumerate(FLOOR_VALUES)
             }
             at += choices * length
-        if kind == 6:
+        if flags & 8:
+            check(version == 3 and kind == 4, 'edits.bin: shared symbols outside a v3 hook')
+            pairs = [struct.unpack_from('<BH', data, at + 1 + 3 * i) for i in range(data[at])]
+            edit['symbols'] = {services[s]: name(v) for s, v in pairs}
+            at += 1 + 3 * len(pairs)
+        if kind == 6 and version == 2:
             limit_choices(edit, services)
         edits.append(edit)
     check(at == len(data), 'edits.bin: trailing bytes')
@@ -436,7 +532,7 @@ def edit_fields(edit):
         length=edit['length'],
         before=edit['before'],
     )
-    for key in ('after', 'service', 'symbol', 'call', 'profiling', 'setting', 'choices'):
+    for key in ('after', 'service', 'symbol', 'call', 'profiling', 'setting', 'choices', 'symbols'):
         if key in edit:
             out[key] = edit[key]
     return out
@@ -457,15 +553,18 @@ def load_kit(path):
 
 def generation_of(kit):
     """The kit export's identity: version + digest of everything a link depends on."""
+    variants = any(k in o for o in kit['objects'] for k in ('requiresService', 'unlessService'))
     canon = dict(
         version=kit['version'],
         profile=sha256(base64.b64decode(kit['profileSource'])),
         objects=[
             [o['name'], o['sha256'], o.get('owner'), o.get('service'), o.get('runtime'), o.get('extension')]
+            + ([o.get('requiresService'), o.get('unlessService')] if variants else [])
             for o in kit['objects']
         ],
         machines=[
-            [m['id'], m['kind'], m['prefix'], m['identity'], m['absent'], m.get('features')] for m in kit['machines']
+            [m['id'], m['kind'], m['prefix'], m['identity'], m.get('absent'), m.get('features')]
+            for m in kit['machines']
         ],
         extensions=[e['id'] for e in kit.get('extensions', [])],
         definitions=kit['definitions'],
@@ -474,7 +573,8 @@ def generation_of(kit):
     )
     # The v0.0.6 generation stays byte-for-byte stable. From v0.0.7 on, extension
     # metadata can change both service activation and patched firmware bytes.
-    if tuple(map(int, kit['version'].split('.'))) >= (0, 0, 7) or any(
+    version = tuple(map(int, kit['version'].split('.')))
+    if version >= (0, 0, 7) or any(
         {'linked', 'drumline_page', 'capabilities', 'settings'} & e.keys() for e in kit.get('extensions', [])
     ):
         canon['extensions'] = [
@@ -488,8 +588,16 @@ def generation_of(kit):
                 e.get('capabilities'),
                 e.get('settings'),
             ]
+            # From v0.0.8 on, an extension's motion, live input, Sample Studio and actions also choose services.
+            + (
+                [e.get('motion'), e.get('live_input'), (e.get('sample_studio') or {}).get('sha256'), e.get('actions')]
+                if version >= (0, 0, 8)
+                else []
+            )
             for e in kit.get('extensions', [])
         ]
+    if 'reserved' in kit:
+        canon['reserved'] = kit['reserved']
     return '%s-%s' % (kit['version'], sha256(json.dumps(canon, sort_keys=True).encode())[:12])
 
 
@@ -509,9 +617,6 @@ def own_number_symbols(m):
     return {p + '_engine_id', p + '_page_id'}
 
 
-MIB = 1 << 20
-
-
 def heap_load(text):
     """(opcode, value) of a Blackfin+ Dreg/Preg = imm32 load as core.mjs heapLoad reads it, or None."""
     if not isinstance(text, str) or not re.fullmatch(r'[0-9a-f]{16}', text):
@@ -524,7 +629,8 @@ def expanded_base(profile):
     """The module base of the profile's reviewed larger layout (core.mjs offersExpandedMemory, the 4 MiB option),
     or None when the profile offers none. The heap edits then load expanded_heap_after(...)."""
     x, heaps = profile.get('experimental_memory'), [p for p in profile.get('patches') or [] if p.get('kind') == 'heap']
-    whole = lambda *ns: all(isinstance(n, int) and not isinstance(n, bool) and n % MIB == 0 for n in ns)
+    # core.mjs LAYOUT_STEP (16 KiB; whole MiB before Open-XY v0.0.8, whose larger layout is 3.8 MiB)
+    whole = lambda *ns: all(isinstance(n, int) and not isinstance(n, bool) and n % (16 * 1024) == 0 for n in ns)
     if not (isinstance(x, dict) and sorted(x) == ['heap_after', 'module_base', 'reserved_bytes']):
         return None
     base, fill = x['module_base'], profile['heap_fill_base']
@@ -571,25 +677,63 @@ def services_for(profile, users):
     return [name for name, wanted in profile.get('services', {}).items() if any(u in wanted for u in users)]
 
 
+def legacy_users(e, linked):
+    """The service users an extension row implies without `users=` (Open-XY v0.0.6 and v0.0.7 bases)."""
+    return (
+        (['extension'] if linked else [])
+        + (['master_filter'] if processor_key(e) else [])
+        + (['drumline_page'] if e.get('drumline_page') else [])
+        + list(e.get('capabilities', []))
+    )
+
+
+def extension_users(e, linked):
+    """core.mjs linkKit: the service users a selected extension adds (checkpointControl, which also needs a
+    machine with trackControl or hidePages, is the device's to add)."""
+    users = legacy_users(e, linked)
+    users += ['motion'] if e.get('motion') else []
+    users += ['inputMonitor'] if 'monitor_input' in e.get('actions', []) else []
+    users += ['checkpoint'] if 'checkpoint' in e.get('actions', []) else []
+    users += ['live_input'] if e.get('live_input') else []
+    users += ['sampleStudio'] if e.get('sample_studio') is not None else []
+    return users
+
+
+def unsupported_capabilities(kit, e):
+    """The capabilities of an extension the OP-XY's builder does not build (core.mjs builds them with steps this
+    builder lacks: unit sources, switches, the hot-code step, tail claims, data moves), and settings other than
+    the release floor. An extension with any is skipped by split."""
+    profile = kit['profile']
+    moves = {m.get('service') for m in profile.get('data_moves') or []}
+    out = []
+    for c in e.get('capabilities', []):
+        if (
+            c in (kit.get('unitSources') or {})
+            or c in (kit.get('switches') or [])
+            or c in STEP_CAPABILITIES
+            or c in (kit.get('tailClaims') or {})
+            or c in moves
+            or any(p.get('service') == c and p['kind'] == 'move' for p in profile['patches'])
+        ):
+            out.append(c)
+    out += ['setting ' + k for k in e.get('settings', {}) if k != 'release_floor']
+    return out
+
+
 def validate_extension_capabilities(extension, profile):
+    """The extension forms this tool carries (core.mjs openKit checks the rest when split runs it)."""
     e = extension
     capabilities = e.get('capabilities', [])
     check(
         isinstance(capabilities, list)
-        and all(isinstance(c, str) and c in LIMIT_SERVICES for c in capabilities)
+        and all(isinstance(c, str) and EXTENSION_ID.fullmatch(c) for c in capabilities)
         and len(set(capabilities)) == len(capabilities)
-        and all(
-            profile.get('services', {}).get(c) == [c]
-            and any(
-                p.get('service') == c and p['kind'] == 'limit' and 'choices' not in p and p['before'] != p['after']
-                for p in profile['patches']
-            )
-            for c in capabilities
-        ),
+        and all(profile.get('services', {}).get(c) == [c] for c in capabilities),
         'unsupported extension capabilities',
     )
     check('capabilities' not in e or capabilities, 'empty extension capabilities')
     check('drumline_page' not in e or e['drumline_page'] is True, 'invalid Drumline page')
+    check(all(e.get(k) in (None, True) for k in ('motion', 'live_input')), 'invalid extension flags')
     check(
         'linked' not in e
         or (
@@ -602,8 +746,8 @@ def validate_extension_capabilities(extension, profile):
         'unsupported settings extension',
     )
     settings = e.get('settings', {})
-    check(isinstance(settings, dict) and settings.keys() <= {'release_floor'}, 'unsupported extension settings')
-    if not settings:
+    check(isinstance(settings, dict), 'unsupported extension settings')
+    if 'release_floor' not in settings:
         return
     key, setting = 'release_floor', settings['release_floor']
     check(
@@ -618,12 +762,18 @@ def validate_extension_capabilities(extension, profile):
     )
 
 
+def data_symbols(profile):
+    """core.mjs dataSymbols with no data move's service active: each stock data symbol at its stock address
+    (split checks that no data move can be active on the OP-XY)."""
+    return {name: int(address, 16) for name, address in (profile.get('data_symbols') or {}).items()}
+
+
 def analyse(kit):
     """Every check this tool makes before writing anything; returns the parsed kit model."""
     check(
         kit.get('format') == KIT_FORMAT, 'unknown kit format %r (this tool reads %s)' % (kit.get('format'), KIT_FORMAT)
     )
-    unknown = set(kit) - KIT_KEYS - KIT_OPTIONAL
+    unknown = set(kit) - KIT_KEYS - KIT_OPTIONAL - KIT_UNBUILT
     check(not unknown, 'unknown kit fields %s: this kit is newer than this tool' % sorted(unknown))
     missing = KIT_KEYS - set(kit)
     check(not missing, 'kit lacks %s' % sorted(missing))
@@ -636,15 +786,23 @@ def analyse(kit):
     check(json.loads(profile_bytes) == profile, 'kit profile differs from its profile source')
     check(profile.get('schema') == PROFILE_SCHEMA, 'unknown profile schema %r' % profile.get('schema'))
     check(re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,30}', str(profile.get('id'))), 'invalid profile id')
+    services = profile.get('services', {})
     for edit in profile['patches']:
         check(
             edit.get('kind') in EDIT_KINDS, 'unknown edit kind %r: this kit is newer than this tool' % edit.get('kind')
         )
         extra = set(edit) - EDIT_KEYS
-        if edit['kind'] == 'limit':
+        if edit['kind'] in ('limit', 'move'):
             extra -= {'setting', 'choices'}
-            limit_choices(edit, profile.get('services', {}))
+            fixed_edit(edit, services)
+        if edit['kind'] == 'hook':
+            shared_symbols(edit, services)
+        check(
+            'service' not in edit or edit['kind'] in ('hook', 'text', 'limit', 'move'),
+            'a %s edit with a service' % edit['kind'],
+        )
         check(not extra, 'unknown edit fields %s: this kit is newer than this tool' % sorted(extra))
+    encode_edits(profile)
     machines, extensions = kit['machines'], kit.get('extensions', [])
     ids = [m['id'] for m in machines]
     check(len(set(ids)) == len(ids), 'duplicate machine ids %s' % sorted({i for i in ids if ids.count(i) > 1}))
@@ -678,6 +836,17 @@ def analyse(kit):
             o.get('service') is None or o['service'] in profile.get('services', {}),
             'object %s names an unknown service' % o['name'],
         )
+        variant = o.get('requiresService', o.get('unlessService'))
+        check(
+            variant is None
+            or (
+                variant in services
+                and o.get('owner') is None
+                and not ('requiresService' in o and 'unlessService' in o)
+                and not o.get('runtime')
+            ),
+            'object %s has an invalid service variant' % o['name'],
+        )
         data = base64.b64decode(o['bytes'])
         check(sha256(data) == o['sha256'], 'object hash mismatch: ' + o['name'])
         objects.append(
@@ -688,12 +857,15 @@ def analyse(kit):
                 service=o.get('service'),
                 runtime=bool(o.get('runtime')),
                 extension=o.get('extension'),
+                requires=o.get('requiresService'),
+                unless=o.get('unlessService'),
                 blob=data,
                 **object_summary(data, o['name']),
             )
         )
     base = [o for o in objects if o['owner'] is None and o['extension'] is None]
-    sdk_exports = set().union(*(o['exports'] for o in base))
+    # Stock data symbols (Open-XY v0.0.8 profile.data_symbols, definitions every link has) count as SDK exports.
+    sdk_exports = set().union(*(o['exports'] for o in base)) | set(data_symbols(profile))
     for m in machines:
         own = [o for o in objects if o['owner'] == m['id']]
         check(own, 'machine %s has no objects' % m['id'])
@@ -706,22 +878,62 @@ def analyse(kit):
             )
             bad = sorted(o['imports'] - allowed)
             check(not bad, 'machine %s imports %s, which are not SDK or runtime exports' % (m['id'], bad))
+    skipped = {}
     for e in extensions:
         validate_extension_capabilities(e, profile)
         own = [o for o in objects if o['extension'] == e['id']]
+        unsupported = unsupported_capabilities(kit, e)
+        if unsupported:
+            skipped[e['id']] = 'unsupported capabilities: ' + ', '.join(unsupported)
         if e.get('linked') is False:
             check(not own, 'settings extension %s links no code' % e['id'])
             continue
-        check(len(own) == 1, 'extension %s needs exactly one object' % e['id'])
-        o = own[0]
+        primary = [o for o in own if o['unless'] is None]
         check(
-            not o['absolute'],
-            '%s defines absolute symbols %s: addresses belong only to the base' % (o['name'], o['absolute']),
+            len(primary) == 1 and len(own) == (2 if primary[0]['requires'] else 1),
+            'extension %s needs exactly one object (and its plain variant)' % e['id'],
         )
-        bad = sorted(o['imports'] - sdk_exports)
-        check(not bad, 'extension %s imports %s, which are not SDK or runtime exports' % (e['id'], bad))
-        check('sdk_extension_%s_hooks' % e['id'] in o['exports'], 'extension %s lacks its hooks accessor' % e['id'])
-    return dict(kit=kit, profile=profile, profile_bytes=profile_bytes, objects=objects, generation=generation_of(kit))
+        for o in own:
+            check(
+                not o['absolute'],
+                '%s defines absolute symbols %s: addresses belong only to the base' % (o['name'], o['absolute']),
+            )
+            bad = sorted(o['imports'] - sdk_exports)
+            check(not bad, 'extension %s imports %s, which are not SDK or runtime exports' % (e['id'], bad))
+            check('sdk_extension_%s_hooks' % e['id'] in o['exports'], 'extension %s lacks its hooks accessor' % e['id'])
+    # A data move's symbols are written at their stock addresses (data_symbols): none of its services may be
+    # active in a build this tool makes, so each user of one is a capability only a skipped extension declares.
+    reachable = {u for m in machines for u in [m['kind'], *(m.get('features') or [])]}
+    for e in extensions:
+        if e['id'] not in skipped:
+            reachable |= set(extension_users(e, e.get('linked') is not False)) | {'checkpointControl'}
+    for move in profile.get('data_moves') or []:
+        users = set(services.get(move.get('service'), ()))
+        check(users and not users & reachable, 'data move %s can be active: this kit is newer than this tool' % move)
+    for name in data_symbols(profile):
+        check(name not in kit['definitions'], 'data symbol %s is also a definition' % name)
+    reserved = kit.get('reserved', [])
+    check(
+        isinstance(reserved, list)
+        and all(
+            isinstance(r, dict)
+            and sorted(r) == ['machine', 'numbers']
+            and re.fullmatch(r'[0-9a-f]{16}', str(r['machine']))
+            and isinstance(r['numbers'], dict)
+            and r['numbers']
+            and all(k in ('engine', 'effect', 'player', 'page') and type(v) is int for k, v in r['numbers'].items())
+            for r in reserved
+        ),
+        'invalid reserved machine numbers',
+    )
+    return dict(
+        kit=kit,
+        profile=profile,
+        profile_bytes=profile_bytes,
+        objects=objects,
+        generation=generation_of(kit),
+        skipped=skipped,
+    )
 
 
 # ---------------------------------------------------------------- writing packages
@@ -795,14 +1007,22 @@ def dash(value):
     return '-' if value is None or value == [] or value == '' else ','.join(value) if isinstance(value, list) else value
 
 
-def identities_table(identities):
-    """base identities.txt: profile.identities, one rule per line (a list comma-separated, - = empty)."""
+def numbering_of(version):
+    """identities.txt's numbering rule: 2 from Open-XY v0.0.8 (numberLayout never gives an engine an effect number
+    and moves one a layout gave), 1 before (the line is left out)."""
+    return 2 if tuple(map(int, version.split('.'))) >= (0, 0, 8) else 1
+
+
+def identities_table(identities, numbering=1):
+    """base identities.txt: profile.identities, one rule per line (a list comma-separated, - = empty), and the
+    numbering rule's version from Open-XY v0.0.8 on (numbering_of)."""
     check(
         set(identities) <= set(RULE_SCALARS + RULE_LISTS),
         'unknown numbering rules %s' % sorted(set(identities) - set(RULE_SCALARS + RULE_LISTS)),
     )
     rows = [(k, int(identities[k])) for k in RULE_SCALARS]
     rows += [(k, dash([str(int(n)) for n in identities.get(k) or []])) for k in RULE_LISTS]
+    rows += [('numbering', numbering)] if numbering > 1 else []
     return table('rule value (profile.identities: the numbering rules; lists comma-separated, - = none)', rows)
 
 
@@ -892,12 +1112,16 @@ def split_kit(kit_path, out, sdk=None, sdk_source=None, extension_catalog=None, 
         for order, m in enumerate(kit['machines']):
             write_machine(stage / m['id'], model, m, order, common, assets[m['id']], notices.get(m['name']))
             sizes[m['id']] = package_sizes(stage / m['id'], [o for o in objects if o['owner'] == m['id']])
-        for order, e in enumerate(kit.get('extensions', [])):
+        for order, e in enumerate(kept_extensions(model)):
+            if e['id'] in model['skipped']:
+                continue
             folder = stage / ('ext-' + e['id'])
             write_extension(folder, model, e, order, common, pins.get(e['id']))
             sizes['ext-' + e['id']] = package_sizes(folder, [o for o in objects if o['extension'] == e['id']])
         stage.rename(root)
     report['total_bytes'] = sum(p['bytes'] for p in sizes.values())
+    if model['skipped']:
+        report['skipped'] = model['skipped']  # extensions the OP-XY cannot build, with the reason
     return report
 
 
@@ -920,6 +1144,20 @@ def role(o):
     return 'runtime' if o['runtime'] else 'service=' + o['service'] if o['service'] else 'core'
 
 
+def variant(o):
+    """objects.txt's optional fourth field: an object linked only with a service (requires=) or without it
+    (unless=), core.mjs's requiresService and unlessService (Open-XY v0.0.8)."""
+    return ('requires=' + o['requires'],) if o['requires'] else ('unless=' + o['unless'],) if o['unless'] else ()
+
+
+def kept_extensions(model):
+    """The kit's extensions as the base lists them: a skipped one that links no code is left out (nothing refers
+    to it); a skipped one that links code stays (its accessors fall back while it is not chosen), unsupported=1."""
+    return [
+        e for e in model['kit'].get('extensions', []) if e['id'] not in model['skipped'] or e.get('linked') is not False
+    ]
+
+
 def write_base(folder, model, common, sdk_source):
     kit, profile = model['kit'], model['profile']
     objects = base_objects(model['objects'])
@@ -934,11 +1172,17 @@ def write_base(folder, model, common, sdk_source):
         files['objects/' + o['name']] = o['blob']
     files['objects.txt'] = table(
         'order role path (link order: ascending order across all packages)',
-        [(o['order'], role(o), 'objects/' + o['name']) for o in objects],
+        [(o['order'], role(o), 'objects/' + o['name'], *variant(o)) for o in objects],
     )
-    files['definitions.txt'] = table('symbol address', [(k, '0x%08x' % v) for k, v in kit['definitions'].items()])
+    definitions = {**kit['definitions'], **data_symbols(profile)}
+    files['definitions.txt'] = table('symbol address', [(k, '0x%08x' % v) for k, v in definitions.items()])
+    numbers = lambda v: ' '.join('%s=%d' % kv for kv in v.items())
+    # A site's reserved numbers (Open-XY v0.0.8 kit.reserved) follow, named reserved:<reservationName>.
     files['fixed.txt'] = table(
-        'machine numbers', [(k, ' '.join('%s=%d' % kv for kv in v.items())) for k, v in kit['fixed'].items()]
+        'machine numbers'
+        + (' (reserved:<16 hex>: for the machine whose id hashes to it)' if 'reserved' in kit else ''),
+        [(k, numbers(v)) for k, v in kit['fixed'].items()]
+        + [(RESERVED + r['machine'], numbers(r['numbers'])) for r in kit.get('reserved', [])],
     )
     files['fallbacks.txt'] = table(
         'service symbol fallback (aliased while the service is unused)',
@@ -978,18 +1222,18 @@ def write_base(folder, model, common, sdk_source):
                 *('%s=%s' % (k, dash(src.get(k))) for k in ('repository', 'tag', 'commit', 'maintainer')),
             )
         )
-        absent += [(m['id'], sym, fb) for sym, fb in m['absent'].items()]
+        absent += [(m['id'], sym, fb) for sym, fb in m.get('absent', {}).items()]
     files['machines.txt'] = table(
         'order id kind prefix requested numbers (- = given by the layout) features origin source', rows
     )
     files['absent.txt'] = table('machine symbol fallback (aliased while the machine is not selected)', absent)
     ext_rows = []
-    for order, e in enumerate(kit.get('extensions', [])):
-        ext_rows.append((order, e['id']) + extension_row(model, e))
+    for e in kept_extensions(model):
+        ext_rows.append((len(ext_rows), e['id']) + extension_row(model, e))
     files['extensions.txt'] = table(
         'order id link services claims labels accessors processor state_id asset origin', ext_rows
     )
-    files['identities.txt'] = identities_table(profile['identities'])
+    files['identities.txt'] = identities_table(profile['identities'], numbering_of(kit['version']))
     insert = profile['stock_catalog_inserts']
     sizes = dict(code=0, data=0, state=0)
     for o in objects:
@@ -1019,7 +1263,7 @@ def write_base(folder, model, common, sdk_source):
         ('edits', len(profile['patches'])),
         ('objects', len(objects)),
         ('machines', len(kit['machines'])),
-        ('extensions', len(kit.get('extensions', []))),
+        ('extensions', len(ext_rows)),
         ('code', sizes['code']),
         ('data', sizes['data']),
         ('state', sizes['state']),
@@ -1034,24 +1278,29 @@ def write_base(folder, model, common, sdk_source):
     ]
     runtime = [o for o in objects if o['runtime']]
     extra += [('runtime_%s' % k, sum(o[k] for o in runtime)) for k in ('code', 'data', 'state')]
-    x = expanded_base(profile)
-    if x is not None:  # the 4 MiB option: older readers skip the unknown key
+    x = None if 'layoutObjects' in kit else expanded_base(profile)
+    if x is not None:  # the larger layout: older readers skip the unknown key (none when it swaps objects)
         extra.append(('expanded_module_base', '0x%08x' % x))
     files[package_records.NATIVE] = package_records.document(known, extra)
     write_package(folder, files)
 
 
+def extension_object(model, eid):
+    """An extension's primary object (its plain variant, unlessService, is the other one), or None."""
+    return next((x for x in model['objects'] if x['extension'] == eid and not x['unless']), None)
+
+
 def extension_row(model, e):
-    o = next((x for x in model['objects'] if x['extension'] == e['id']), None)
+    o = extension_object(model, e['id'])
     key = processor_key(e)
-    accessors = ['hooks'] if o else []
+    accessors = (['hooks'] if o else []) + (['motion'] if e.get('motion') else [])
     if key:
         accessors += [
             s for s in ('processor', 'panel', 'filter') if 'sdk_extension_%s_%s' % (e['id'], s) in o['exports']
         ]
-    users = (['extension'] if o else []) + (['master_filter'] if key else [])
-    users += (['drumline_page'] if e.get('drumline_page') else []) + e.get('capabilities', [])
+    users = extension_users(e, o is not None)
     proc = e[key] if key else {}
+    asset = proc.get('asset') or (e.get('sample_studio') or {}).get('asset')
     capability_fields = []
     if e.get('drumline_page'):
         capability_fields.append('drumline_page=1')
@@ -1059,6 +1308,11 @@ def extension_row(model, e):
         capability_fields.append('capabilities=' + ','.join(sorted(e['capabilities'])))
     if setting := e.get('settings', {}).get('release_floor'):
         capability_fields.append('release_floor=%d' % -setting['value'])
+    # users= (Open-XY v0.0.8): every service user the extension adds, when the fields above do not say it all.
+    if users != legacy_users(e, o is not None) or not set(e.get('capabilities', [])) <= LIMIT_SERVICES:
+        capability_fields.append('users=' + dash(users))
+    if e['id'] in model['skipped']:
+        capability_fields.append('unsupported=1')
     return (
         'link=' + (str(o['order']) if o else '-'),
         'services=' + dash(services_for(model['profile'], users)),
@@ -1067,7 +1321,7 @@ def extension_row(model, e):
         'accessors=' + dash(accessors),
         'processor=' + (key or '-'),
         'state_id=' + (proc.get('state_id') or '-'),
-        'asset=' + (proc.get('asset') or '-'),
+        'asset=' + (asset or '-'),
         *capability_fields,
         'origin=' + e['origin'],
     )
@@ -1158,24 +1412,27 @@ def write_machine(folder, model, m, order, common, assets, notice):
 
 
 def write_extension(folder, model, e, order, common, pin):
-    o = next((x for x in model['objects'] if x['extension'] == e['id']), None)
+    own = [x for x in model['objects'] if x['extension'] == e['id']]
+    o = extension_object(model, e['id'])
     rows, files = [], {}
-    if o:
-        path = 'objects/' + o['name']
-        rows.append((o['order'], 'extension', path))
-        files[path] = o['blob']
+    for x in own:
+        path = 'objects/' + x['name']
+        rows.append((x['order'], 'extension', path, *variant(x)))
+        files[path] = x['blob']
     files['objects.txt'] = table('order role path', rows)
-    key = processor_key(e)
     host = {k: v for k, v in e.items() if k != 'id'}
-    if key:
-        proc = e[key]
-        art = base64.b64decode(proc['artwork'])
+    # A master processor's artwork, or Sample Studio's page (Open-XY v0.0.8), is the package's display asset.
+    for key in (processor_key(e), 'sample_studio' if e.get('sample_studio') is not None else None):
+        if not key:
+            continue
+        art_of = e[key]
+        art = base64.b64decode(art_of['artwork'])
         check(
-            sha256(art) == proc['sha256'] and re.fullmatch(r'[a-z][a-z0-9_]*\.svg', proc['asset']),
-            '%s: processor artwork differs from its hash' % e['id'],
+            sha256(art) == art_of['sha256'] and re.fullmatch(r'[a-z][a-z0-9_]*\.svg', art_of['asset']),
+            '%s: %s artwork differs from its hash' % (e['id'], key),
         )
-        files['content/display/' + proc['asset']] = art
-        host[key] = {k: v for k, v in proc.items() if k != 'artwork'}
+        files['content/display/' + art_of['asset']] = art
+        host[key] = {k: v for k, v in art_of.items() if k != 'artwork'}
     files['extension.json'] = (json.dumps(host, indent=1, ensure_ascii=False) + '\n').encode()
     row = extension_row(model, e)
     known = dict(
@@ -1191,7 +1448,7 @@ def write_extension(folder, model, e, order, common, pin):
         ('id', e['id']),
         ('order', order),
         ('origin', e['origin']),
-        ('objects', int(o is not None)),
+        ('objects', len(own)),
         *((k, o[k] if o else 0) for k in ('code', 'data', 'state')),
     ] + [tuple(f.split('=', 1)) for f in row[:-1] if f != 'link=-' and not f.startswith('labels=')]
     if pin:
@@ -1229,10 +1486,17 @@ def object_entry(order, path, data, **tags):
     return order, entry
 
 
-def placeholder_object(eid, accessors):
-    """Stands in for an extension whose package is absent: exports its accessors, is never linked."""
-    syms = [('sdk_extension_%s_%s' % (eid, a), 1, 0, 1, 2) for a in accessors]
+def placeholder_object(eid, accessors, extra=()):
+    """Stands in for an extension whose package is absent: exports its accessors (and any `extra` names core.mjs
+    openKit asks of it: a live input processor's), is never linked."""
+    syms = [('sdk_extension_%s_%s' % (eid, a), 1, 0, 1, 2) for a in accessors] + [(n, 1, 0, 1, 2) for n in extra]
     return make_object([('.text', b'')], syms)
+
+
+def variant_tags(tags):
+    """core.mjs object fields from objects.txt's optional fourth field (variant())."""
+    check(len(tags) <= 1 and all(t.startswith(('requires=', 'unless=')) for t in tags), 'invalid object variant')
+    return {('requiresService' if t.startswith('requires=') else 'unlessService'): t.split('=', 1)[1] for t in tags}
 
 
 def rebuild_kit(generation_dir, machines, extensions, catalog):
@@ -1259,7 +1523,7 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
     )
     check(sha256(catalog) == binfo['catalog_sha256'], 'stock op1_factory.json differs from the one the base names')
     check(
-        base.get('identities.txt') == identities_table(profile['identities'])
+        base.get('identities.txt') == identities_table(profile['identities'], numbering_of(bman['version']))
         and all(binfo.get(k) == str(profile[k]) for k in ('stock_records', 'reserved_bytes', 'heap_fill_bytes'))
         and binfo.get('heap_fill_base') == '0x%08x' % profile['heap_fill_base'],
         'base identities.txt or patch facts differ from its profile',
@@ -1277,10 +1541,17 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
     unknown = sorted(set(machines) - set(rows)) + sorted(set(extensions) - set(ext_rows))
     check(not unknown, 'not in this generation: %s' % unknown)
     objects = []
-    for order, kind, path in read_table(base['objects.txt']):
+    for order, kind, path, *tags in read_table(base['objects.txt']):
         service = kind[len('service=') :] if kind.startswith('service=') else None
         objects.append(
-            object_entry(int(order), path, base[path], service=service, runtime=True if kind == 'runtime' else None)
+            object_entry(
+                int(order),
+                path,
+                base[path],
+                service=service,
+                runtime=True if kind == 'runtime' else None,
+                **variant_tags(tags),
+            )
         )
     kit_machines = []
     for mid, (_order, row) in sorted(rows.items(), key=lambda kv: kv[1][0]):
@@ -1291,9 +1562,10 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
             kind=f['kind'],
             prefix=f['prefix'],
             identity={slot: undash(f[slot], True), 'page': undash(f['page'], True)},
-            absent=absent.get(mid, {}),
             origin=f['origin'],
         )
+        if absent:  # Open-XY v0.0.8 machines have none (the selection's records object replaced them)
+            m['absent'] = absent.get(mid, {})
         if f['repository'] != '-':
             m['source'] = {k: f[k] for k in ('repository', 'tag', 'commit', 'maintainer')}
         if f['features'] != '-':
@@ -1320,8 +1592,8 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
                 )
                 check(m['artwork'] is not None, '%s: display svg does not hold its artwork' % mid)
             m['catalog'] = files.get('catalog.txt', b'').decode()
-            for order_, kind, path in read_table(files['objects.txt']):
-                check(kind == 'machine', '%s: unexpected object role %s' % (mid, kind))
+            for order_, kind, path, *tags in read_table(files['objects.txt']):
+                check(kind == 'machine' and not tags, '%s: unexpected object role %s' % (mid, kind))
                 objects.append(object_entry(int(order_), path, files[path], owner=mid))
         kit_machines.append(m)
     kit_extensions = []
@@ -1340,12 +1612,12 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
                 man['machine'] == 'extension' and info.get('id') == eid, 'ext-%s: package differs from the base' % eid
             )
             e = dict(id=eid, **json.loads(files['extension.json']))
-            if f['processor'] != '-':
-                proc = e[f['processor']]
-                proc['artwork'] = base64.b64encode(files['content/display/' + proc['asset']]).decode()
-            for order_, kind, opath in read_table(files['objects.txt']):
+            for key in (f['processor'], 'sample_studio'):
+                if key in e and key != '-':
+                    e[key]['artwork'] = base64.b64encode(files['content/display/' + e[key]['asset']]).decode()
+            for order_, kind, opath, *tags in read_table(files['objects.txt']):
                 check(kind == 'extension', 'ext-%s: unexpected object role %s' % (eid, kind))
-                objects.append(object_entry(int(order_), opath, files[opath], extension=eid))
+                objects.append(object_entry(int(order_), opath, files[opath], extension=eid, **variant_tags(tags)))
         else:
             labels = [unquote(x) for x in f['labels'].split(',')] if claims else []
             check(len(labels) == len(claims), 'ext-%s: labels differ from claims in extensions.txt' % eid)
@@ -1367,7 +1639,20 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
                 e[f['processor']] = proc
             if 'drumline_page' in f:
                 e['drumline_page'] = True
-            if 'capabilities' in f:
+            users = f['users'].split(',') if f.get('users', '-') != '-' else []
+            if 'motion' in users:
+                e['motion'] = True
+            if 'live_input' in users:
+                e['live_input'] = True
+            if 'sampleStudio' in users:
+                e['sample_studio'] = dict(
+                    asset=f['asset'], sha256=sha256(PLACEHOLDER_SVG), artwork=base64.b64encode(PLACEHOLDER_SVG).decode()
+                )
+            if 'inputMonitor' in users:
+                e['actions'].append('monitor_input')
+            if 'checkpoint' in users:
+                e['actions'].append('checkpoint')
+            if 'capabilities' in f and 'unsupported' not in f:  # one never chosen keeps none (core.mjs: no steps)
                 e['capabilities'] = f['capabilities'].split(',')
             if 'release_floor' in f:
                 value = -int(f['release_floor'])
@@ -1384,9 +1669,9 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
             if f['link'] == '-':
                 e['linked'] = False
             else:
-                objects.append(
-                    object_entry(int(f['link']), 'objects/' + path, placeholder_object(eid, accessors), extension=eid)
-                )
+                live = ['sdk_live_input_' + c for c in ('reset', 'process', 'controls', 'prepare')]
+                placeholder = placeholder_object(eid, accessors, live if e.get('live_input') else ())
+                objects.append(object_entry(int(f['link']), 'objects/' + path, placeholder, extension=eid))
         kit_extensions.append(e)
     orders = [o for o, _ in objects]
     check(len(set(orders)) == len(orders), 'two packages claim the same link-order key')
@@ -1395,8 +1680,14 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
         version=bman['version'],
         profile=profile,
         profileSource=base64.b64encode(profile_bytes).decode(),
-        definitions={r[0]: int(r[1], 16) for r in read_table(base['definitions.txt'])},
-        fixed={r[0]: {k: int(v) for k, v in fields_of(r[1:]).items()} for r in read_table(base['fixed.txt'])},
+        definitions={
+            r[0]: int(r[1], 16) for r in read_table(base['definitions.txt']) if r[0] not in data_symbols(profile)
+        },
+        fixed={
+            r[0]: {k: int(v) for k, v in fields_of(r[1:]).items()}
+            for r in read_table(base['fixed.txt'])
+            if not r[0].startswith(RESERVED)
+        },
         machines=kit_machines,
         objects=[e for _, e in sorted(objects, key=lambda x: x[0])],
         notices=base.get('notices.txt', b'').decode(),
@@ -1405,6 +1696,13 @@ def rebuild_kit(generation_dir, machines, extensions, catalog):
         screenTemplate=base['screen.svg'].decode(),
         serviceFallbacks={},
     )
+    reserved = [
+        dict(machine=r[0][len(RESERVED) :], numbers={k: int(v) for k, v in fields_of(r[1:]).items()})
+        for r in read_table(base['fixed.txt'])
+        if r[0].startswith(RESERVED)
+    ]
+    if reserved:
+        kit['reserved'] = reserved
     for service, sym, fb in read_table(base['fallbacks.txt']):
         kit['serviceFallbacks'].setdefault(service, {})[sym] = fb
     if 'linked.txt' in base:
@@ -1434,7 +1732,7 @@ def selections_for(kit, generation_dir, seed=5):
     fit = fitting(generation_dir, ids)
     out.append(('fits%d' % len(fit), fit, []))
     out.append(('all', ids, []))
-    exts = [e['id'] for e in kit.get('extensions', [])]
+    exts = [e['id'] for e in kit.get('extensions', []) if (Path(generation_dir) / ('ext-' + e['id'])).is_dir()]
     for e in exts:
         out.append(('one+' + e, [first], [e]))
     if len(exts) > 1:
@@ -1573,6 +1871,11 @@ def main(argv=None):
         default='standard',
         help="expanded: the website's experimental 4 MiB option (core.mjs memoryKit)",
     )
+    q.add_argument(
+        '--unverified',
+        action='store_true',
+        help='a base not in native/mod_known_bases.inc (a release not yet made): confirmed, as the device asks',
+    )
     k = sub.add_parser('known-base', help='native/mod_known_bases.inc from official base folders')
     k.add_argument('base', type=Path, nargs='+')
     k.add_argument('--stock', type=Path, help='check the stock os.ldr the base pins')
@@ -1613,10 +1916,11 @@ def main(argv=None):
                 keep=private_output(args.keep) if args.keep else None,
                 official=args.official,
                 memory=args.memory,
+                unverified=args.unverified,
             )
             for row in rows:
                 print(json.dumps(row))
-            if not all(modpatch.proven(r) for r in rows):
+            if not all(modpatch.proven(r, args.unverified) for r in rows):
                 print('NOT IDENTICAL', file=sys.stderr)
                 return 1
             print(
