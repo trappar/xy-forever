@@ -1,4 +1,5 @@
 #include "xyf_clock.hpp"
+#include "xyf_smmr.hpp"
 #if defined(XYF_SIM)
 #include <stdlib.h>                     // getenv: the simulator's official content digests (#183)
 #endif

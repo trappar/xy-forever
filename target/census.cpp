@@ -1,4 +1,5 @@
 #include "census.hpp"
+#include "xyf_smmr.hpp"
 #include "cold_heap.hpp"
 #include "key_ui.hpp"
 #if defined(XYF_MENU_LINK)
@@ -47,7 +48,10 @@ void put(uint8_t* p, uint32_t v) {
 }
 uint32_t copy_words(uint8_t* out, uint32_t address, uint32_t bytes) {
     const volatile uint32_t* in = reinterpret_cast<const volatile uint32_t*>(address);
-    for (uint32_t i = 0; i != bytes / 4; ++i) put(out + i * 4, in[i]);
+    if (xyf::smmr::is(address))   // the ports: system MMR reads (anomaly 19000058, xyf_smmr.hpp)
+        for (uint32_t i = 0; i != bytes / 4; ++i) put(out + i * 4, xyf::smmr::read32(address + i * 4));
+    else
+        for (uint32_t i = 0; i != bytes / 4; ++i) put(out + i * 4, in[i]);
     return bytes;
 }
 }

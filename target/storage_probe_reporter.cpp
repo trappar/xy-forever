@@ -1,11 +1,12 @@
 #include "storage_probe.hpp"
+#include "xyf_smmr.hpp"
 #ifndef XYF_REPORT_PATH
 #define XYF_REPORT_PATH "/yaffs2/xy-forever/log/report.bin"
 #endif
 extern "C" void xy_forever_storage_report() __asm__("xy_forever_storage_report");
 extern "C" void xy_forever_storage_report() {
     using namespace xy_forever::storage_probe;
-    if ((*reinterpret_cast<volatile U32*>(0x2004000cu) >> 2) & 1u) return;
+    if ((xyf::smmr::read32(0x2004000cu) >> 2) & 1u) return;
     // Exact OS121 filesystem_startup success flag, set after mount_all returns0.
     if (*reinterpret_cast<volatile Byte*>(0x8400e941u) != 1) return;
     const Report& report = *reinterpret_cast<const Report*>(carry_base);

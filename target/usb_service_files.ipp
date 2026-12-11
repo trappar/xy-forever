@@ -117,7 +117,8 @@ void peek(uint8_t seq, const uint8_t* payload, U32 length) {
     P::put32(files, P::s_ok);
     P::put32(files + 4, address);
     if (mmr)
-        for (U32 i = 0; i != bytes; i += 4) P::put32(files + 8 + i, word(address + i));
+        for (U32 i = 0; i != bytes; i += 4)   // system MMRs with the anomaly 19000058 workaround; core MMRs plainly
+            P::put32(files + 8 + i, xyf::smmr::is(address) ? xyf::smmr::read32(address + i) : word(address + i));
     else
         for (U32 i = 0; i != bytes; ++i) files[8 + i] = byte(address + i);
     send(P::t_peek, seq, files, 8 + bytes);

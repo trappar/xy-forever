@@ -1,6 +1,7 @@
 #include "cold_layout.hpp"
 #include "cold.hpp"
 #include "xyf_crc32.hpp"
+#include "xyf_smmr.hpp"
 #include "../native/ldr.hpp"
 #include "warm_snapshot.hpp"
 #if defined(XYF_FILE_BOOT)
@@ -156,7 +157,7 @@ void xy_forever_cold_run() {
         descriptor.payload_bytes > source_capacity)
         stop();
 #endif
-    if (*reinterpret_cast<volatile U32*>(0x20000020u) != 0x11a00000u) stop();
+    if (xyf::smmr::read32(0x20000020u) != 0x11a00000u) stop();
     if (crc32(reinterpret_cast<const volatile Byte*>(0x88a346a6u), 0x176) != descriptor.loader_crc32 ||
         crc32(reinterpret_cast<const volatile Byte*>(0x8803d000u), 0x2a) != descriptor.cache_crc32 ||
         crc32(reinterpret_cast<const volatile Byte*>(0x0803e0c0u), 0x82) != descriptor.l1_copy_crc32)
