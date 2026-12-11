@@ -19,7 +19,7 @@ export function packageValues(data: Uint8Array, name: string = NATIVE_MANIFEST):
   return out;
 }
 
-export function keyValues(text: string): Record<string, string> {
+function keyValues(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const raw of text.split('\n')) {
     const line = raw.trim();

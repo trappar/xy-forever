@@ -299,13 +299,13 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
   return data;
 }
 
-/** Device record schemas (docs/storage/native-json/schemas.md "Device records"). */
+/** Device record schemas (docs/storage/native-json/device-records.md). */
 export const SETTINGS_SCHEMA = 'xy-forever.settings',
   STATE_SCHEMA = 'xy-forever.state',
   STORE_SCHEMA = 'xy-forever.store',
   CLEANUP_SCHEMA = 'xy-forever.cleanup',
-  ONBOARDING_SCHEMA = 'xy-forever.onboarding',
-  CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
+  ONBOARDING_SCHEMA = 'xy-forever.onboarding';
+const CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
 type RecordValue = string | number | boolean;
 /** A device record as the firmware writes it (json::Writer): compact, the schema identity first, one LF. */
 export function nativeRecord(schema: string, fields: Record<string, RecordValue>): Uint8Array {
