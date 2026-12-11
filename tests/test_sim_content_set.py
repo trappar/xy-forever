@@ -25,7 +25,7 @@ from test_modpatch import CATALOG, INSERTS
 from test_sim_adopt import ENV, SETUP, expected_entry, official_env
 from test_sim_config import ConfigBase
 
-from xy_forever import modconfig, paths, sim
+from xy_forever import modconfig, native_json, paths, sim
 from xy_forever import modsend as MS
 
 HEADER = paths.REPO / 'target/usb_service.hpp'
@@ -68,7 +68,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         super().setUpClass()
         entry = cls.seeded / 'xy-forever/firmware' / cls.base
         stock = (entry / 'os.ldr').read_bytes()
-        for name in ('info.txt', 'content.sha256'):  # the adoption's entry: no content set
+        for name in ('manifest.json', 'content.sha256'):  # the adoption's entry: no content set
             (entry / name).unlink()
         for name, data in expected_entry(stock).items():
             (entry / name).write_bytes(data)
@@ -242,7 +242,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         library = root / 'xy-forever'
         stock = (library / 'firmware' / self.base / 'os.ldr').read_bytes()
         shutil.rmtree(library / 'firmware')
-        for name in ('state-a.txt', 'state-b.txt', 'state.txt', 'cleanup.txt', 'converged.txt'):
+        for name in ('state-a.json', 'state-b.json', 'state.txt', 'cleanup.json', 'converged.json'):
             (library / name).unlink(missing_ok=True)
         (root / sim.STOCK_UPGRADE).parent.mkdir(parents=True, exist_ok=True)
         (root / sim.STOCK_UPGRADE).write_bytes(stock)
@@ -259,7 +259,13 @@ class ContentSet(ConfigBase, unittest.TestCase):
         onboarded = self.root / 'xy-forever/firmware/opxy-121'
         self.assertEqual((onboarded / 'content.sha256').read_text(), self.official_text)
         self.press(M4)  # Menu at power-on: play held, the answer (back home)
-        self.wait_log(lambda: (self.root / SETUP).read_bytes() == b'state=done\n', 'the setup done', 30.0)
+        self.wait_log(
+            lambda: (
+                (self.root / SETUP).read_bytes() == native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
+            ),
+            'the setup done',
+            30.0,
+        )
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
         self.assertEqual(self.config()['base'], 'opxy-121')

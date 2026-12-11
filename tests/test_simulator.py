@@ -170,7 +170,7 @@ class SimulatorTest(unittest.TestCase):
         code, body = dev.call(P.STATUS)
         decoded = host.decode_status(body)
         self.assertEqual((code, decoded['usb_service']['version'], decoded['usb_service']['identity']), (0, 7, '0x0'))
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt'), (0, self.file(BASE + 'state-a.txt')))
+        self.assertEqual(dev.read_file(BASE + 'state-a.json'), (0, self.file(BASE + 'state-a.json')))
         os_ldr = BASE + 'firmware/opxy-121/os.ldr'
         data = b''.join(dev.read_file(os_ldr, offset)[1] for offset in range(0, 8192, 1024))
         self.assertEqual(data, self.file(os_ldr)[:8192])
@@ -339,7 +339,7 @@ class SimulatorTest(unittest.TestCase):
         dev = self.connect(startup_ready=True)
         # The read-only entry (file.read latched it): a change is refused for the closed window
         # (EROFS); a brick path and the raw layer are refused by the policy first (EACCES).
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/bootloader.dev'), (-1, EACCES))
         self.assertEqual(self.a_request(PATH_CLASS, 0x27, path='/yaffs2'), (-1, EACCES))
         self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-1'), (-1, EROFS))
@@ -413,7 +413,7 @@ class SimulatorTest(unittest.TestCase):
                 dev = self.connect()
                 status = self.sim.status()
                 if mode == 'read entry':
-                    self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+                    self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
                 elif mode == 'write entry':
                     self.write_entry()
                 tag = self.sim.inject(cls, op, argument, 0, body)
@@ -425,7 +425,7 @@ class SimulatorTest(unittest.TestCase):
                 self.assertEqual((after['rw_open'], after['unclean_mounts'], after['boot_writes']), (0, 0, 0))
                 self.assertEqual((after['b_boots'], after['b'], after['listening']), (status['b_boots'], 'running', 1))
                 self.assertEqual(
-                    dev.call(P.READ_FILE, (BASE + 'state-a.txt').encode() + b'\0', timeout=10.0)[0], ids.S_LINK
+                    dev.call(P.READ_FILE, (BASE + 'state-a.json').encode() + b'\0', timeout=10.0)[0], ids.S_LINK
                 )
                 self.sim.control('power')  # the way out: a power cycle
                 self.wait(
@@ -433,7 +433,7 @@ class SimulatorTest(unittest.TestCase):
                     what='menu with USB after the power cycle',
                 )
                 dev = self.connect()
-                self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+                self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.assertFalse(any(bootpart.read_bytes()) if bootpart.exists() else False)
         self.assertIsNone(before)
 
@@ -448,13 +448,13 @@ class SimulatorTest(unittest.TestCase):
         self.assertTrue(self.command(INSTALL_ITEM))
         self.assertEqual(self.a_request(PARTITION_CLASS, 0x18, 1), (0, 0))
         self.assertEqual(self.sim.status()['partition'], 1)
-        self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0, path=BASE + 'state-a.txt'), (-1, EACCES))
+        self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0, path=BASE + 'state-a.json'), (-1, EACCES))
         self.assertTrue(self.command(FILE_WRITE_ITEM))
         for request in (
             (PARTITION_CLASS, 8, 0, None),
             (PATH_CLASS, 0x29, 0x8301, '/yaffs2/new.bin'),
             (PATH_CLASS, 0x26, 0, '/yaffs2/newdir'),
-            (PATH_CLASS, 0x29, 0, BASE + 'state-a.txt'),
+            (PATH_CLASS, 0x29, 0, BASE + 'state-a.json'),
             (PARTITION_CLASS, 9, 0, None),
         ):
             cls, op, argument, path = request
@@ -484,7 +484,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.sim.status()['partition'], 1)
         for cls, op, argument, path, body in (
             (PARTITION_CLASS, 8, 0, None, b''),
-            (PATH_CLASS, 0x29, 0, BASE + 'state-a.txt', b''),
+            (PATH_CLASS, 0x29, 0, BASE + 'state-a.json', b''),
             (PARTITION_CLASS, 0x14, 0, None, b''),
             (WRITE_CLASS, 0x16, 1, None, bytes(512)),
         ):
@@ -492,7 +492,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.sim.status()['boot_writes'], 0)
         self.assertEqual(self.a_request(PARTITION_CLASS, 0x18, 0), (0, 0))  # back to the user area
         self.assertEqual(self.a_request(PARTITION_CLASS, 8), (0, 0))
-        fd, error = self.a_request(PATH_CLASS, 0x29, 0, path=BASE + 'state-a.txt')
+        fd, error = self.a_request(PATH_CLASS, 0x29, 0, path=BASE + 'state-a.json')
         self.assertGreaterEqual(fd, 0, error)
         self.assertEqual(self.a_request(PARTITION_CLASS, 0x2D, fd), (0, 0))
 
@@ -632,7 +632,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(status['unclean_mounts'], 1)
         dev = self.connect()
         self.assertEqual(dev.read_file(BASE + 'log/w/cut.txt'), (0, new))
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
 
     # -- fault hooks ----------------------------------------------------------------------------
     # B's own file requests end within their bound (file_client.cpp): a silent, slow or
@@ -671,12 +671,12 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual((st['a_mount']['result'], st['a_mount']['attempts']), ('mount', 1))
         self.assertEqual(st['a_mount']['repair'], {'state': 'not needed'})  # 192: only after write_attempt
         self.assertEqual(self.menu_catalog(dev)['items'], [])
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], ids.S_STORAGE)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], ids.S_STORAGE)
         self.assertEqual(dev.hello()[0], 0)
         st = self.storage_phase(dev, 'up', advance=1000)
         self.assertEqual((st['a_mount']['result'], st['a_mount']['attempts']), ('ok', 2))
         self.assertTrue(self.menu_catalog(dev)['items'])
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
 
     # 192: after an unclean shutdown yaffs has no checkpoint and its read-only mount wants to repair
     # (denied: write_attempt). A repairs once per boot (read-write mount, unmount, read-only mount); never
@@ -716,7 +716,7 @@ class SimulatorTest(unittest.TestCase):
         status = self.wait(lambda s: s['rw_mounts'] == rw + 2 and s['rw_open'] == 0, what="the menu log's write")
         self.assertEqual(status['needs_repair'], 0)
         self.assertTrue(self.menu_catalog(dev)['items'])
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         dev = self.reboot_home(dev)  # repaired: the next boot is clean
         st = self.storage_phase(dev, 'up')
         self.assertEqual((st['a_mount']['attempts'], st['a_mount']['repair']), (1, {'state': 'not needed'}))
@@ -793,7 +793,7 @@ class SimulatorTest(unittest.TestCase):
         menu stays on USB, crash restarts 0; a power cycle brings files back."""
         boots = self.sim.status()['b_boots']
         self.sim.advance(40300)
-        path = (BASE + 'state-a.txt').encode() + b'\0'
+        path = (BASE + 'state-a.json').encode() + b'\0'
         self.assertEqual(dev.call(P.READ_FILE, path, timeout=2.0)[0], ids.S_LINK)
         code, body = dev.call(P.STATUS, timeout=2.0)
         self.assertEqual(code, 0)
@@ -812,15 +812,15 @@ class SimulatorTest(unittest.TestCase):
             lambda s: s['listening'] and s['a'] == 'running' and s['b'] == 'running',
             what='menu with USB after the power cycle',
         )
-        self.assertEqual(self.connect().read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(self.connect().read_file(BASE + 'state-a.json')[0], 0)
 
     @pytest.mark.sim
     def test_a_silent_is_a_link_error_and_usb_stays(self):
         """Kept: Link fault: a silent A is a link error and B keeps USB. Before B's timed file client a silent A halted B after ~1 s (keepalives unanswered). Now the file command
         ends with link within its bound and B's menu keeps answering USB."""
         dev = self.connect()
-        path = (BASE + 'state-a.txt').encode() + b'\0'
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)  # read mode on, mounted
+        path = (BASE + 'state-a.json').encode() + b'\0'
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # read mode on, mounted
         self.settled(dev)
         self.sim.set('a_silent', 1)  # A answers nothing (stock ISR echoes too)
         self.assertEqual(self.call_while_advancing(dev, P.READ_FILE, path, 6000)[0], ids.S_LINK)
@@ -848,8 +848,8 @@ class SimulatorTest(unittest.TestCase):
         client's own buffer, frees the slot, and is never taken as the next answer: the next read
         (another file) gets its own bytes."""
         dev = self.connect()
-        first, other = BASE + 'firmware/opxy-121/os.ldr', BASE + 'firmware/opxy-121-stock/info.txt'
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        first, other = BASE + 'firmware/opxy-121/os.ldr', BASE + 'firmware/opxy-121-stock/manifest.json'
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.held_then_late(dev, self.ranged(first, 512), nth=3)  # open, seek pass; the read is late
         self.assertEqual(dev.read_file(other, 0, 64), (0, self.file(other)[:64]))
         self.assertNotEqual(self.file(first)[512:576], self.file(other)[:64])
@@ -862,12 +862,12 @@ class SimulatorTest(unittest.TestCase):
         asks before every file command whether A is still XY Forever: link, and no file request
         reaches the bootloader (before: read mode stayed latched and the open went to it)."""
         dev = self.connect()
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)  # read mode latched, mounted
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # read mode latched, mounted
         self.sim.set('a_boot_ms', 0)
         self.wait(lambda s: s['clock_ms'] - s['b_sent_ms'] < 60, what='a keepalive just answered')
         self.sim.control('reset a')
         self.wait(lambda s: s['a_bootloader'] == 1, what="A's stock bootloader on the link")
-        self.assertEqual(dev.call(P.READ_FILE, raw_path(BASE + 'state-a.txt'), timeout=5.0)[0], ids.S_LINK)
+        self.assertEqual(dev.call(P.READ_FILE, raw_path(BASE + 'state-a.json'), timeout=5.0)[0], ids.S_LINK)
         log = (self.dir / 'log.txt').read_text(errors='replace')
         self.assertNotIn("A's bootloader: class %08x" % PATH_CLASS, log)  # (B then takes the lost-link path)
 
@@ -877,8 +877,8 @@ class SimulatorTest(unittest.TestCase):
         file commands: link at once) until the lost limit; USB answers throughout."""
         for fault in ('drop_request', 'drop_body'):  # drop_body: the reply, body and all, is lost
             dev = self.connect()
-            path = (BASE + 'state-a.txt').encode() + b'\0'
-            self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+            path = (BASE + 'state-a.json').encode() + b'\0'
+            self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
             self.settled(dev)
             self.sim.set(fault, 1)
             payload = path if fault == 'drop_request' else path[:-1] + b'\0' + struct.pack('<II', 0, 64)
@@ -894,7 +894,7 @@ class SimulatorTest(unittest.TestCase):
         nothing of the partial body is sent to the host, USB answers until the lost limit."""
         dev = self.connect()
         path = BASE + 'firmware/opxy-121/os.ldr'
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.settled(dev)
         self.sim.set('cut_body', 100)  # 100 of the read's 1024 bytes
         code, body = self.call_while_advancing(dev, P.READ_FILE, self.ranged(path, 0, 1024), 6000)
@@ -989,7 +989,7 @@ class SimulatorTest(unittest.TestCase):
             code, written, _ = self.write(dev, data, BASE + 'log/full.bin')
             self.assertEqual((code, written), (ids.S_STORAGE, 4096))
             self.sim.set('space', -1)
-            self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)  # A back read-only, still serving
+            self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)  # A back read-only, still serving
         self.assertEqual(self.write(dev, data, BASE + 'log/full.bin')[0], 0)
 
     @pytest.mark.sim
@@ -1007,7 +1007,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(status['power_ons'], 2)
         self.assertEqual(self.file(path), data[:4096])  # what reached storage before the cut stays
         dev = self.connect()
-        self.assertEqual(dev.read_file(BASE + 'state-a.txt')[0], 0)
+        self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.assertEqual(self.write(dev, data, path)[0], 0)
         self.assertEqual(self.file(path), data)
 
@@ -1140,7 +1140,9 @@ class SimulatorTest(unittest.TestCase):
         ):
             self.assertTrue(self.sim.control('knob %d 2' % knob).get('ok'))  # one detent: one row or value
             self.sim.until(lambda: line in log(), line, 2000)
-        self.sim.until(lambda: 'saver=off' in self.file('/yaffs2/xy-forever/settings.txt').decode(), 'the save', 5000)
+        self.sim.until(
+            lambda: '"saver":"off"' in self.file('/yaffs2/xy-forever/settings.json').decode(), 'the save', 5000
+        )
         self.sim.advance(61000)
         self.assertEqual(log().count('saver: on at '), 4)
 

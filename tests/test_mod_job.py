@@ -162,7 +162,7 @@ class Synthetic(Harness, unittest.TestCase):
         fields = package_records.parse((out / package_records.NATIVE).read_bytes(), package_records.NATIVE)
         self.assertEqual(fields['name'], name)
 
-    def test_native_metadata_matches_legacy_inputs(self):
+    def test_native_metadata_owns_the_inputs(self):
         machines, exts = ['alpha', 'gamma'], ['cap', 'flt']
         native, new = self.job(machines, exts)
         self.assert_identical(native, new, machines, exts)
@@ -186,20 +186,9 @@ class Synthetic(Harness, unittest.TestCase):
             out.mkdir()
             return run(self.binary, 'job', spec, out)
 
-        for name in ('base', 'alpha', 'gamma', 'ext-cap', 'ext-flt'):
-            TK.legacy_record(gen / name)
-        old = work / 'legacy'
-        legacy = assemble(old)
-        self.assert_identical(legacy, old, machines, exts)
-        self.assertEqual(P.tree(new), P.tree(old))
-
-        shutil.rmtree(gen)
-        shutil.copytree(self.gen, gen)
         folder = gen / 'gamma'
         manifest = folder / package_records.NATIVE
-        (folder / package_records.LEGACY).write_bytes(b'not a legacy package record\n')
-        (folder / 'files.sha256').write_text(M.files_sha256_text(folder))
-        out = work / 'native-with-legacy'
+        out = work / 'native'
         self.assert_identical(assemble(out), out, machines, exts)
         self.assertEqual(P.tree(out), P.tree(new))
         listing = folder / 'files.sha256'

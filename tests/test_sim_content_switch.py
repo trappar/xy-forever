@@ -25,7 +25,7 @@ import pytest
 from test_modpatch import CATALOG, OFFICIAL, finish, kit_for, profile_for, stock
 from test_sim_mod_job import LIB, UNAVAILABLE, Base
 
-from xy_forever import bounds
+from xy_forever import bounds, native_json
 from xy_forever import modkit as M
 from xy_forever import modpatch as MP
 from xy_forever import modsend as MS
@@ -33,7 +33,7 @@ from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
 
-RECORD = 'xy-forever/content-state.txt'
+RECORD = 'xy-forever/content-state.json'
 SAVED = 'xy-forever/content-official'
 STRAY = {'dlc/pack.bin': b'a dlc pack', 'stray.txt': b'not ours'}
 PLAY, PLUS, SHIFT = 51, 54, 55
@@ -88,6 +88,11 @@ class Switch(Base):
         path = self.root / RECORD
         return path.read_text() if path.exists() else None
 
+    def state(self):
+        """content-state.json's state ("official", "installed", "switching"), None without one."""
+        path = self.root / RECORD
+        return (native_json.content_state_head(path.read_bytes()) or {}).get('state', '?') if path.exists() else None
+
     def default(self):
         found = self.catalog()
         return found['items'][found['default']]['id'] if found['default'] < len(found['items']) else None
@@ -108,7 +113,7 @@ class Switch(Base):
         self.assertEqual(self.default(), entry)
         self.assertEqual(self.sim.status()['rw_open'], 0)
         if official:
-            self.assertEqual(self.record(), 'state=official\n')
+            self.assertEqual(self.record().encode(), native_json.content_state('official'))
         return f
 
     def usable(self):
@@ -135,7 +140,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 sdk_source='https://github.com/example/sdk@abc',
             )['root']
         )
-        cls.seed_with(gen, MP.info_values(gen / 'base/info.txt')['profile'], data, CATALOG, official_list()[1])
+        cls.seed_with(gen, MP.info_values(gen / 'base/manifest.json')['profile'], data, CATALOG, official_list()[1])
         cls.seed_content()
 
     @pytest.mark.sim
@@ -156,9 +161,10 @@ class SyntheticSwitch(Switch, unittest.TestCase):
                 path,
             )
         self.assertEqual(
-            self.record(),
-            'state=installed\nentry=%s\n' % a  # each file's SHA-256 written
-            + ''.join('file=%s\t%s\n' % (p, hashlib.sha256(own[p]).hexdigest()) for p in sorted(own)),
+            self.record().encode(),
+            native_json.content_state(  # each file's SHA-256 written
+                'installed', a, [(p, hashlib.sha256(own[p]).hexdigest()) for p in sorted(own)]
+            ),
         )
         log = (self.root / 'xy-forever/log/save-times.txt').read_text().splitlines()[-1]  # the switch's line
         fields = dict(f.split('=', 1) for f in log.split())
@@ -197,7 +203,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         self.switched('opxy-121', official=True)  # the Undo
         self.assertEqual(content(self.root), self.official)  # byte for byte, folders too
         self.assertTrue(all(self.blob(data).read_bytes() == data for data in own.values()))  # kept: A's entry
-        self.assertEqual(self.record(), 'state=official\n')
+        self.assertEqual(self.record().encode(), native_json.content_state('official'))
         self.assertEqual(self.usable()['opxy-121'], (True, False))
         self.assertEqual(self.dev.set_default('opxy-121-stock')[0], 0)  # official: no switch
         self.assertEqual(self.dev.call(P.STATUS)[0], 0)
@@ -282,22 +288,20 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         if kind in (2, 3):
             # The menu replays durable intent itself. Wait for its window close before inspecting files.
             until = time.monotonic() + 30
-            while (self.root / 'xy-forever/job.txt').exists() or (self.root / 'xy-forever/job.old').exists():
+            while (self.root / 'xy-forever/job.json').exists() or (self.root / 'xy-forever/job.json.old').exists():
                 self.assertLess(time.monotonic(), until, 'automatic replay')
                 self.dev.hello()
                 self.sim.advance(10)
             self.assertEqual(MS.served(self.dev, out=lambda _: None), 0)
         self.assertEqual(self.sim.status()['rw_open'], 0)
-        record = self.record()
-        self.assertIn(
-            record if record is None else record.split('\n')[0], (None, 'state=switching', 'state=installed'), record
-        )
-        if record and record.startswith('state=switching'):  # nothing boots from a plain power-on
+        state = self.state()
+        self.assertIn(state, (None, 'switching', 'installed'), self.record())
+        if state == 'switching':  # nothing boots from a plain power-on
             self.assertFalse(any(u for u, _ in self.usable().values()), self.usable())
-        if kind == 1 or not (record or '').startswith('state=installed'):
+        if kind == 1 or state != 'installed':
             self.assertEqual(self.default(), before_default)  # the default only after a success
         self.sim.set('rename_fault', 0)
-        self.switched(entry, installed=(record or '').startswith('state=installed'))  # a repeat repairs
+        self.switched(entry, installed=state == 'installed')  # a repeat repairs
 
     def faults(self, kind):
         a = self.build(['alpha'])

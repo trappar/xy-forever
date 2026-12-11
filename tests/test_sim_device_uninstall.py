@@ -16,7 +16,7 @@ from test_sim_open_xy_cleanup import KEPT, OFFICIAL, SOURCE_BUILT, SOURCE_EXTRAS
 from test_sim_stock_writer import represented
 from test_xyf_stage2_service import stage2_file
 
-from xy_forever import sim
+from xy_forever import native_json, sim
 from xy_forever import usb_proto_ids as ids
 
 M1, M4, KNOB1, KNOB2 = 6, 9, 10, 11  # xyf_menu Key: m1, m4, knob 1's and knob 2's push
@@ -32,8 +32,14 @@ class DeviceUninstall(AdoptBase):
         self.start(seed=seeder({}, STOCK))
         self.wait(lambda: self.lines('setup: asks: '), 'first start')
         self.press(M4)  # #289: its question answered on the OP-XY
-        record = self.root / 'xy-forever/onboarding.txt'
-        self.wait(lambda: record.exists() and record.read_bytes() == b'state=done\n', 'the setup done')
+        record = self.root / 'xy-forever/onboarding.json'
+        self.wait(
+            lambda: (
+                record.exists()
+                and record.read_bytes() == native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
+            ),
+            'the setup done',
+        )
         self.quiet()
 
     def start_job(self):

@@ -28,7 +28,7 @@ import json
 import zlib
 from pathlib import Path
 
-from . import moddev, package_records, package_store
+from . import moddev, native_json, package_records, package_store
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
 from .xyf_entry import read_files_sha256
@@ -53,7 +53,7 @@ PROTECTED = (
     (0x8B000000, 0x8B800000),
 )
 OPEN_XY, CUSTOM = 'Open-XY build on 1.2.1', 'custom image'
-CONTENT_STATE = '/yaffs2/xy-forever/content-state.txt'
+CONTENT_STATE = '/yaffs2/xy-forever/content-state.json'
 
 
 class Refused(Exception):
@@ -200,7 +200,7 @@ def stock_entries(dev, needs_os=None):
         name = raw.decode('utf-8', 'replace')
         if kind != 1 or name == ENTRY:
             continue
-        for record in (package_records.NATIVE, package_records.LEGACY):
+        for record in (package_records.NATIVE,):
             code, data = dev.read_all('%s/%s/%s' % (package_store.LIBRARY, name, record), limit=4096)
             if code:
                 continue
@@ -227,7 +227,7 @@ def preflight(dev, needs_os=None):
     if state and state[2].get('default') == ENTRY:
         raise Refused('%s is the default on the OP-XY: choose another default first' % ENTRY)
     code, head = dev.read_file(CONTENT_STATE, 0, 256)
-    if code == 0 and b'state=official' not in head:
+    if code == 0 and (native_json.content_state_head(head) or {}).get('state') != 'official':
         return False
     return not any(
         dev.read_file('%s/%s/content.sha256' % (package_store.LIBRARY, b), 0, 16)[0] == 0

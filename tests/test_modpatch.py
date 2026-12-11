@@ -662,7 +662,7 @@ class Synthetic(unittest.TestCase):
 
     def test_refuses_catalog_offsets_that_do_not_land(self):
         def moved(root):
-            info = TK.legacy_record(root / 'base')
+            info = TK.record_view(root / 'base')
             info.write_text(
                 info.read_text().replace(
                     'catalog_engine_at=%d' % INSERTS['engine_types'],
@@ -674,7 +674,7 @@ class Synthetic(unittest.TestCase):
         self.refused(['alpha'], 'content', 'insert', gen=self.variant(moved), detail='engine_types')
 
         def number(root):  # catalog_number one byte off
-            info = TK.legacy_record(root / 'beta')
+            info = TK.record_view(root / 'beta')
             info.write_text(
                 re.sub(r'catalog_number=(\d+),', lambda m: 'catalog_number=%d,' % (int(m[1]) + 1), info.read_text())
             )
@@ -683,7 +683,7 @@ class Synthetic(unittest.TestCase):
         self.refused(['beta'], 'content', 'number', gen=self.variant(number), detail='beta')
 
     def test_reads_the_patch_facts_from_the_base_info(self):
-        """mod_patch::read_profile: the base's info.txt alone gives the patcher its facts (no job lines)."""
+        """mod_patch::read_profile: the base's manifest.json alone gives the patcher its facts (no job lines)."""
         job = P.job_text(
             self.gen,
             ['alpha'],
@@ -696,7 +696,7 @@ class Synthetic(unittest.TestCase):
 
         def info(change):
             def edit(root):
-                path = TK.legacy_record(root / 'base')
+                path = TK.record_view(root / 'base')
                 path.write_text(change(path.read_text()))
                 return ['base']
 
@@ -712,23 +712,30 @@ class Synthetic(unittest.TestCase):
             'needs_os',
             'catalog_sha256',
         ):
-            with self.subTest(missing=key):
-                self.refused(['alpha'], 'input', 'base', gen=info(drop(key)), detail=key)
-        for key, value in (
-            ('heap_fill_base', '0xzz'),
-            ('stock_records', '4294967296'),
-            ('reserved_bytes', ''),
-            ('heap_fill_bytes', '0x123456789'),
-            ('needs_os', 'AB' * 32),
+            with self.subTest(missing=key):  # needs_os: the package's manifest itself requires it
+                status = 'package' if key == 'needs_os' else 'base'
+                self.refused(['alpha'], 'input', status, gen=info(drop(key)), detail=key if status == 'base' else None)
+
+        def raw(key, value):  # manifest.json's field as given (what its typed writer would refuse)
+            def edit(root):
+                path = root / 'base/manifest.json'
+                path.write_text(re.sub(r'"%s":[^,}]*' % key, '"%s":%s' % (key, value), path.read_text()))
+                return ['base']
+
+            return self.variant(edit)
+
+        for key, value, status in (
+            ('heap_fill_base', '"0xzz"', 'package'),  # the JSON adapter: a number field
+            ('stock_records', '4294967296', 'package'),
+            ('reserved_bytes', '""', 'package'),
+            ('heap_fill_bytes', '4886718345', 'package'),
+            ('needs_os', '"%s"' % ('AB' * 32), 'package'),
         ):
             with self.subTest(malformed=key):
-                self.refused(['alpha'], 'input', 'base', gen=info(put(key, value)), detail=key)
-        twice = lambda t: t + 'heap_fill_bytes=4096\n'
-        self.refused(['alpha'], 'input', 'base', gen=info(twice), detail='heap_fill_bytes')
+                self.refused(['alpha'], 'input', status, gen=raw(key, value), detail=key if status == 'base' else None)
+        twice = raw('heap_fill_bytes', '4096,"heap_fill_bytes":4096')  # a duplicate field
+        self.refused(['alpha'], 'input', 'package', gen=twice)
         self.refused(['alpha'], 'input', 'base', gen=info(put('reserved_bytes', 4096)), detail='profile')
-        hexed = info(put('stock_records', '0x%x' % self.profile['stock_records']))  # the 0x form
-        report, _ = self.run_job(['alpha'], gen=hexed)
-        self.assertEqual((report['input'], report['patch'], report['verify']), ('ok', 'ok', 'ok'), report)
         fill = info(put('heap_fill_bytes', self.profile['heap_fill_bytes'] + 4))  # read, and checked by the patch
         report, _ = self.run_job(['alpha'], gen=fill)
         self.assertEqual(report['input'], 'ok', report)
@@ -898,7 +905,7 @@ class Synthetic(unittest.TestCase):
         def change(root):
             (root / 'gamma/catalog.txt').write_bytes(text)
             m = re.search(rb'"id":\s*\d+', text)
-            info = TK.legacy_record(root / 'gamma')
+            info = TK.record_view(root / 'gamma')
             info.write_text(
                 re.sub(r'catalog_number=\S+', 'catalog_number=%d,%d' % (m.start(), m.end()), info.read_text())
             )
@@ -1191,11 +1198,9 @@ class PublishedKitExpanded(unittest.TestCase):
                 gen,
                 ignore=lambda d, names: [n for n in names if Path(d) == PACKAGES and n not in ('base', 'fm2op')],
             )
-            lines = [
-                l for l in TK.legacy_record(gen / 'base').read_text().splitlines() if not l.startswith('expanded_')
-            ]
+            lines = [l for l in TK.record_view(gen / 'base').read_text().splitlines() if not l.startswith('expanded_')]
             lines += ['expanded_module_base=' + value] if value else []
-            TK.rewrite(gen / 'base', 'info.txt', ('\n'.join(lines) + '\n').encode())
+            TK.record_view(gen / 'base').write_text('\n'.join(lines) + '\n')
             with self.subTest(base=name):
                 standard = self.assemble(gen, 'standard', name + '-standard')
                 self.assertEqual((standard['input'], standard['patch'], standard['base']), ('ok', 'ok', 'known'))

@@ -32,7 +32,7 @@ class StateWriteTest(unittest.TestCase):
         allow = src[src.index('bool Stock121ReadOnlySession::state_slot_path(') :]  # the last function of the file
         self.assertEqual(
             sorted(re.findall(r'"(/yaffs2/[^"]+)"', allow)),
-            ['/yaffs2/xy-forever/state-a.txt', '/yaffs2/xy-forever/state-b.txt'],
+            ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'],
         )
         # Exactly two callers: the menu (file_boot.cpp, only in XYF_STATE_WRITE
         # builds: none today) and the USB service (usb_service.cpp); never cold.cpp

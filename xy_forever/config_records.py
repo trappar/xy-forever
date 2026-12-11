@@ -4,7 +4,7 @@ from . import native_json
 from . import usb_proto as P
 
 ROOT = '/yaffs2/xy-forever'
-NAMES = ('config.json', 'config.json.old', 'config.txt', 'config.old')
+NAMES = ('config.json', 'config.json.old')
 
 
 def record_name(names):
@@ -13,25 +13,18 @@ def record_name(names):
 
 
 def limit(name):
-    return native_json.DOCUMENT_BYTES if name in NAMES[:2] else 2048
+    return native_json.DOCUMENT_BYTES
 
 
 def fields(data, name):
-    """Decode the selected record, including legacy format and size checks."""
+    """Decode the selected record (its size, then its JSON) into its text view's fields."""
     cap = limit(name)
     if len(data) > cap:
         raise ValueError('%s exceeds %d bytes' % (name, cap))
-    native = name in NAMES[:2]
-    if native:
-        try:
-            data = native_json.config_text(data)
-        except ValueError as error:
-            raise ValueError('%s: %s' % (name, error)) from error
-    text = data.decode('utf-8', 'replace')
-    if not native and any(
-        line.startswith('format=') and line.removesuffix('\r') != 'format=1' for line in text.split('\n')
-    ):
-        raise ValueError('%s: unsupported legacy configuration format' % name)
+    try:
+        text = native_json.config_text(data).decode('utf-8', 'replace')
+    except ValueError as error:
+        raise ValueError('%s: %s' % (name, error)) from error
     return dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
 
 

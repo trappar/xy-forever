@@ -77,7 +77,7 @@ class Base:
         entry = cls.seeded / 'xy-forever/firmware' / cls.base
         entry.mkdir(parents=True, exist_ok=True)
         (entry / 'os.ldr').write_bytes(stock_bytes)
-        (entry / 'info.txt').write_bytes(sim.info_text(stock_bytes, 'Base', '1.2.1'))
+        (entry / 'manifest.json').write_bytes(sim.manifest_document(stock_bytes, 'Base', '1.2.1'))
         (entry / 'content.sha256').write_text(official_text_)
         (cls.seeded / 'content/op1_factory.json').write_bytes(catalog)
         cls.profile, cls.generation, cls.gen_dir = profile, gen_dir.name, gen_dir
@@ -89,8 +89,8 @@ class Base:
         self.dir = self.work / ('run-%d' % self.runs)
         self.root = self.dir / 'yaffs2'
         sim.copy_seed(self.seeded, self.root)
-        if getattr(self, 'settings_text', None):  # settings.txt for this test
-            (self.root / 'xy-forever/settings.txt').write_bytes(self.settings_text)
+        if getattr(self, 'settings_text', None):  # settings.json for this test
+            (self.root / 'xy-forever/settings.json').write_bytes(self.settings_text)
         if getattr(self, 'prepare', None):  # the device as this test finds it at power-on
             self.prepare(self.root)
         self.sim = sim.Simulator(
@@ -250,7 +250,9 @@ class SyntheticJob(Base, unittest.TestCase):
                 sdk_source='https://github.com/example/sdk@abc',
             )['root']
         )
-        cls.seed_with(gen, MP.info_values(gen / 'base/info.txt')['profile'], data, CATALOG, official_text(OFFICIAL))
+        cls.seed_with(
+            gen, MP.info_values(gen / 'base/manifest.json')['profile'], data, CATALOG, official_text(OFFICIAL)
+        )
 
     def reconnect(self):
         self.dev.t.close()
@@ -258,9 +260,9 @@ class SyntheticJob(Base, unittest.TestCase):
 
     # -- the commit into the library, "content not installed", the sweep ---------------------
     def slot(self, default='opxy-121', once=''):
-        """A newer state slot (state-b.txt, seq 2) naming the default and the boot-once entry."""
+        """A newer state slot (state-b.json, seq 2) naming the default and the boot-once entry."""
         body = ('default=%s\n%sseq=2\n' % (default, 'once=%s\n' % once if once else '')).encode()
-        (self.root / 'xy-forever/state-b.txt').write_bytes(body + b'crc32=%08x\n' % (zlib.crc32(body) & 0xFFFFFFFF))
+        (self.root / 'xy-forever/state-b.json').write_bytes(body + b'crc32=%08x\n' % (zlib.crc32(body) & 0xFFFFFFFF))
 
     def two_entries(self, machines):
         """mods-a built (written last), mods-b a marked copy of it: the next build replaces mods-b. Returns the
@@ -362,7 +364,7 @@ class SyntheticJob(Base, unittest.TestCase):
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(20)
         self.assertEqual((phase, error), (3, 0), packs.failure_site(site, detail))
-        self.assertTrue((self.root / 'xy-forever/pack-records/fixture/xyf-pack.txt').is_file())
+        self.assertTrue((self.root / 'xy-forever/pack-records/fixture/xyf-pack.json').is_file())
 
     @pytest.mark.gate  # a simulator sweep
     @pytest.mark.uses('sim/')
@@ -413,7 +415,7 @@ class SyntheticJob(Base, unittest.TestCase):
                 else:  # the target missing, not listed
                     self.assertFalse(self.entry(target).exists())
                     self.assertIsNone(self.listed(target))
-                self.assertEqual(self.dev.read_file('/yaffs2/xy-forever/state-a.txt')[0], 0)
+                self.assertEqual(self.dev.read_file('/yaffs2/xy-forever/state-a.json')[0], 0)
         self.assemble_and_compare(['alpha'])  # the next build works, sweeps first
         self.assertEqual(self.leftovers(), ['keep'])
 

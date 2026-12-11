@@ -39,22 +39,22 @@ class CaptureSessionTests(unittest.TestCase):
 
     def test_read_only_commands_and_missing_report_are_recorded(self):
         self.device.read_all.side_effect = [(0, b'default=stock\n'), (8, b'')]
-        paths = ['/yaffs2/xy-forever/state-a.txt', '/yaffs2/xy-forever/log/prod-069-a.bin']
+        paths = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/log/prod-069-a.bin']
         manifest = self.run_capture(paths)
         self.device.call.assert_called_once_with(capture.P.STATUS)
         self.assertEqual(self.device.read_all.call_count, 2)
         self.device.t.close.assert_called_once()
         self.assertTrue(manifest['complete'])
         self.assertEqual(manifest['reads'][1]['status'], 'not_found')
-        self.assertEqual((self.out / 'state-a.txt').read_bytes(), b'default=stock\n')
+        self.assertEqual((self.out / 'state-a.json').read_bytes(), b'default=stock\n')
 
     def test_transport_failure_stops_and_preserves_partial_evidence(self):
         self.device.read_all.side_effect = [(0, b'state'), (12, b'partial')]
         with self.assertRaisesRegex(RuntimeError, 'link'):
-            self.run_capture(['/yaffs2/xy-forever/state-a.txt', '/yaffs2/xy-forever/state-b.txt', 'unused'])
+            self.run_capture(['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json', 'unused'])
         self.assertEqual(self.device.read_all.call_count, 2)
         self.assertFalse(json.loads((self.out / 'capture.json').read_text())['complete'])
-        self.assertEqual((self.out / 'state-b.txt.partial').read_bytes(), b'partial')
+        self.assertEqual((self.out / 'state-b.json.partial').read_bytes(), b'partial')
         self.device.t.close.assert_called_once()
 
     def test_outside_or_existing_destination_refused_before_connect(self):

@@ -7,7 +7,7 @@ readable negative results are evidence and do not abort the remaining role check
 What it does on the device (never interactive; every command through xyf_host.py's own main()):
   check     HELLO + STATUS: the menu answers and its HELLO lists tfw.check. Otherwise one `NEED:`
             line, exit 3, nothing sent but HELLO and STATUS.
-  control   tfw.check on /yaffs2/firmware.version (A: xy-forever/state-a.txt): not_package, no key read (the command without OTP).
+  control   tfw.check on /yaffs2/firmware.version (A: xy-forever/state-a.json): not_package, no key read (the command without OTP).
   put-*     put-file of a cut of each official package (1.2.1 and 1.2.5 by default) to
             /yaffs2/xy-forever/probe/: the package's first 0x480 bytes (wrapper, crypto header,
             name block) and its last 256 KiB (ZIP directory, ~80 KB), 263 KB, behind a 16-byte cut
@@ -129,7 +129,7 @@ class Probe:
         return hello.describe()
 
     def step_control(self, role=None):
-        report = self.check_file('/yaffs2/xy-forever/state-a.txt' if role == 'a' else CONTROL, role)
+        report = self.check_file('/yaffs2/xy-forever/state-a.json' if role == 'a' else CONTROL, role)
         if (report['verdict'], report['reason'], report['public_key_sha256']) != ('fail', 'not_package', '00' * 32):
             raise dp.StepFail('expected fail/not_package with no key read: %s' % report)
         return 'not_package, no key read'

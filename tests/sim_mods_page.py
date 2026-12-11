@@ -202,6 +202,6 @@ def synthetic_setup(cls, extra=0):
         fields['id'] = folder.name
         fields['name'] = 'M%02d %s' % (i, fields['name'])
         rewrite(folder, package_records.NATIVE, (json.dumps(fields) + '\n').encode())
-    cls.seed_with(gen, MP.info_values(gen / 'base/info.txt')['profile'], data, CATALOG, official_text(OFFICIAL))
-    (cls.seeded / 'xy-forever/state-a.txt').write_bytes(sim.slot_text(cls.base, 2))
+    cls.seed_with(gen, MP.info_values(gen / 'base/manifest.json')['profile'], data, CATALOG, official_text(OFFICIAL))
+    (cls.seeded / 'xy-forever/state-a.json').write_bytes(sim.slot_text(cls.base, 2))
     cls.folders = sorted(p.name for p in gen.iterdir() if p.is_dir() and p.name != 'base')

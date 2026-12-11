@@ -20,7 +20,7 @@ def package(label, content):
     data = image([(4, 0x1000, 2, 0, label.encode())])
     files = {
         'os.ldr': data,
-        'info.txt': xyf_entry.info_text(label, '0', 'custom', data).encode(),
+        'manifest.json': xyf_entry.firmware_document(label, '0', 'custom', data),
         'content.sha256': S.list_text(content),
         'firmware.version': b'test-v1\n',
     }
@@ -193,7 +193,7 @@ class Packages(unittest.TestCase):
         old_sources = dict(shared, **{'display/old.svg': b'old'})
         new_sources = dict(shared, **{'display/new.svg': b'new'})
         old, new, other = package('old', old_sources), package('new', new_sources), package('kept', shared)
-        state = (self.root / 'xy-forever/state-a.txt').read_bytes()
+        state = (self.root / 'xy-forever/state-a.json').read_bytes()
 
         def prepare():
             with S.Session(self.dev) as session:
@@ -233,7 +233,7 @@ class Packages(unittest.TestCase):
                     self.assertEqual(
                         (self.root / 'xy-forever/blobs' / hashlib.sha256(b'shared').hexdigest()).read_bytes(), b'shared'
                     )
-                    self.assertEqual((self.root / 'xy-forever/state-a.txt').read_bytes(), state)
+                    self.assertEqual((self.root / 'xy-forever/state-a.json').read_bytes(), state)
                     with S.Session(self.dev) as session:
                         session.collect()
                     until = time.monotonic() + 10

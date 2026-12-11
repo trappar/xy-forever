@@ -92,7 +92,7 @@ class CaseFileTest(unittest.TestCase):
             )
         broken(
             lambda d: case(d, 'file.write_staged/sha')['steps'][1]['fields'].update(
-                sha256={'sha256': 'tiny'}, path='/yaffs2/xy-forever/state-a.txt'
+                sha256={'sha256': 'tiny'}, path='/yaffs2/xy-forever/state-a.json'
             ),
             'device guard refuses',
         )
@@ -164,7 +164,7 @@ class DeviceGuardTest(unittest.TestCase):
             (0x60, b''),  # retired types: empty, every build refuses
             ('file.write_staged', (AREA + 'a/b.txt\0').encode() + bytes(32)),
             ('file.write_staged', b'/yaffs2/x\0' + UNSAFE_TOKEN),
-            ('file.write_staged', b'/yaffs2/xy-forever/state-a.txt\0' + bytes(31)),
+            ('file.write_staged', b'/yaffs2/xy-forever/state-a.json\0' + bytes(31)),
         ):
             self.assertIsNone(self.guard(name, payload), (name, payload))
 
@@ -186,7 +186,7 @@ class DeviceGuardTest(unittest.TestCase):
             (0x60, b'HANG'),
             (0x81, b''),
             ('stage.data', bytes(4 + 1025)),
-            ('file.write_staged', b'/yaffs2/xy-forever/state-a.txt\0' + bytes(32)),
+            ('file.write_staged', b'/yaffs2/xy-forever/state-a.json\0' + bytes(32)),
             ('file.write_staged', (AREA + '../x.txt\0').encode() + bytes(32)),
             ('file.write_staged', (AREA + '\0').encode() + bytes(32)),
         ):

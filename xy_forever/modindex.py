@@ -10,7 +10,7 @@ package always gives the same bytes and SHA-256 on any machine.
 
 Nothing is published: the tool only writes local files. The licence and redistribution decision for a
 hosted index is not made, so every package's `licence` and `source` are explicit placeholders
-(PLACEHOLDER); the package's own info.txt (inside the archive) still says what its kit said.
+(PLACEHOLDER); the package's own manifest.json (inside the archive) still says what its kit said.
 
 `mods fetch INDEX_URL_OR_DIR [--only ID...] --to DIR` reads index.json (file://, http://, https:// or a
 folder), downloads the base and the chosen packages, checks every size and SHA-256 and writes the
@@ -23,7 +23,7 @@ index.json (format xyf-mod-index/1):
   {"format": "xyf-mod-index/1", "publish": false, "notice": ..., "profiles": [{"profile": P,
    "generations": [{"generation": G, "base": "base", "packages": [PACKAGE...]}]}]}
   PACKAGE: {"id", "name", "kind" (base | machine | extension), "machine", "version",
-   "memory": {"code", "data", "state", "total"} (bytes, from info.txt; 0 when not given),
+   "memory": {"code", "data", "state", "total"} (bytes, from manifest.json; 0 when not given),
    "content_bytes" (sum of file sizes), "files": [{"path", "size", "sha256"}] (byte order of path),
    "archive": {"name" (relative to index.json), "size", "sha256"},
    "licence": PLACEHOLDER, "source": PLACEHOLDER}

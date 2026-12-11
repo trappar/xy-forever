@@ -14,7 +14,7 @@ KINDS = ('official', 'open-xy', 'custom')
 
 
 def info_text(name, version, kind, data):
-    """Write legacy firmware metadata for compatibility fixtures."""
+    """A firmware manifest's text view (the key=value form parse_manifest checks)."""
     return manifest_text(firmware_fields(name, version, kind, data))
 
 
@@ -169,7 +169,8 @@ def _value(key, v):
 
 
 def parse_manifest(data):
-    """info.txt bytes -> {key: value} of the known keys present (bytes as int, hex as text)."""
+    """A manifest's text view (native_json.package_text) -> {key: value} of the known keys present (bytes as int, hex
+    as text)."""
     limits = MANIFEST_LIMITS
     if len(data) > limits['text']:
         raise ManifestError('too_large')
@@ -243,7 +244,7 @@ def parse_manifest(data):
 
 
 def manifest_text(fields, extra=()):
-    """Canonical info.txt for the given keys (MANIFEST_KEYS order, LF); refused unless parse_manifest accepts it."""
+    """The canonical manifest text view for the given keys (MANIFEST_KEYS order, LF); refused unless parse_manifest accepts it."""
     fields, unknown = dict(fields), []
     for key, value in extra:
         if not re.fullmatch(r'[a-z0-9_]{1,31}', key) or not str(value) or any(c in str(value) for c in '\r\n'):

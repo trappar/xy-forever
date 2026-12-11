@@ -1,14 +1,14 @@
-"""Library metadata read and legacy scratch-entry check for the device pass."""
+"""Library metadata read and the scratch-entry check for the device pass."""
 
 from xy_forever import config_records, package_records
-from xy_forever.xyf_entry import manifest_text
+from xy_forever.xyf_entry import firmware_document
 
 
 def change(self, scratch_info, scratch_id, fail):
     before = self.state['window1']
     label = 'Pass %s' % (self.folder.name[-24:] if self.folder else 'plan')
-    local = self.artifact('scratch-info.txt')
-    local.write_text(manifest_text(dict(name=label, version='0')))
+    local = self.artifact('scratch-manifest.json')
+    local.write_bytes(firmware_document(label, '0', 'custom', b'scratch'))
     self.ok(['put-file', local, scratch_info, '--yes-write'])
     usb, server = self.settled(before, 'library-change')
     if server['b_window'] != 3:
@@ -27,9 +27,7 @@ def change(self, scratch_info, scratch_id, fail):
 
 
 def read_metadata(self, folder, artifact, extra, names, parse_info, fail):
-    candidates = (
-        (package_records.NATIVE, package_records.LEGACY) if names is None else (package_records.record_name(names),)
-    )
+    candidates = (package_records.NATIVE,) if names is None else (package_records.record_name(names),)
     for name in candidates:
         if name is None:
             break

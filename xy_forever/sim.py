@@ -25,7 +25,6 @@ import struct
 import subprocess
 import sys
 import tempfile
-import zlib
 from pathlib import Path
 
 from xy_forever import bounds, paths, procgroup
@@ -287,14 +286,28 @@ def write_sources(out, write):
 
 
 def slot_text(default, seq):
-    body = ('default=%s\nseq=%d\n' % (default, seq)).encode()
-    return body + b'crc32=%08x\n' % (zlib.crc32(body) & 0xFFFFFFFF)
+    from .native_json import state_slot
+
+    return state_slot({'default': default}, seq)
 
 
-def info_text(data, name, version):
-    from .xyf_entry import info_text as canonical
+def manifest_document(data, name, version):
+    from .xyf_entry import firmware_document
 
-    return canonical(name, version, 'official', data).encode('ascii')
+    return firmware_document(name, version, 'official', data)
+
+
+def cleanup_text(files, catalog):
+    from .native_json import CLEANUP_SCHEMA, record
+
+    return record(CLEANUP_SCHEMA, {'files': files, 'catalog': catalog})
+
+
+def settings_text(**fields):
+    """settings.json with these fields (confirm=False: tests run unattended)."""
+    from .native_json import SETTINGS_SCHEMA, record
+
+    return record(SETTINGS_SCHEMA, fields)
 
 
 from .sim_fresh import STOCK_UPGRADE, seed_fresh  # noqa: E402,F401 (#178)
@@ -317,7 +330,7 @@ def copy_seed(seeded, root):
 
 def seed(root, image=None):
     """A typical library: opxy-121 (the default) and opxy-121-stock, both the stock 1.2.1
-    os.ldr (a plain official image), and state-a.txt naming the default; content/ with a stand-in
+    os.ldr (a plain official image), and state-a.json naming the default; content/ with a stand-in
     op1_factory.json. Returns root."""
     root = Path(root)
     image = image if image is not None else STOCK_OS.read_bytes()
@@ -326,11 +339,11 @@ def seed(root, image=None):
         folder = base / 'firmware' / entry
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'os.ldr').write_bytes(image)
-        (folder / 'info.txt').write_bytes(info_text(image, name, '1.2.1'))
+        (folder / 'manifest.json').write_bytes(manifest_document(image, name, '1.2.1'))
     (base / 'log').mkdir(exist_ok=True)
-    (base / 'cleanup.txt').write_bytes(b'files=0\ncatalog=0\n')  # a library whose first-start cleanup ran
-    (base / 'state-a.txt').write_bytes(slot_text('opxy-121', 1))
-    (base / 'settings.txt').write_bytes(b'format=1\nconfirm=0\n')  # the Settings file: tests run unattended
+    (base / 'cleanup.json').write_bytes(cleanup_text(0, False))  # a library whose first-start cleanup ran
+    (base / 'state-a.json').write_bytes(slot_text('opxy-121', 1))
+    (base / 'settings.json').write_bytes(settings_text(confirm=False))  # the Settings file: tests run unattended
     (root / 'firmware.version').write_text('1.2.1\n')
     content = root / 'content'  # the OS's content folder (writable), a stand-in catalog
     content.mkdir(exist_ok=True)
@@ -393,7 +406,7 @@ class Simulator:
         """otp: B's OTP fields for the ROM stand-in (otp_fields()); None: an OTP that answers nothing.
         Device time moves only under the simulator's control (sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
         guard already set, as after the stock bootloader's encrypted-image read. ask: #65's question as on the device
-        (Ask before USB control as settings.txt says); False (tests that are not about it): the setting reads Off,
+        (Ask before USB control as settings.json says); False (tests that are not about it): the setting reads Off,
         so no serial request waits for an answer nobody gives. mods: #393's switch on (True) or off (False); None:
         the build's (target/xyf_mods_switch.hpp: off; the tests of the mod code turn it on). deadline_s: the board stops on its own that
         long after it started (#230; None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""

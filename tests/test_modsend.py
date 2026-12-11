@@ -84,7 +84,7 @@ class Harness:
         ).start()
         self.links = []
         self.addCleanup(self.stop)
-        info = MP.info_values(self.gen / 'base/info.txt')
+        info = MP.info_values(self.gen / 'base/manifest.json')
         self.stored = self.dir / 'yaffs2/xy-forever/mods' / info['generation']
 
     def stop(self):
@@ -211,7 +211,7 @@ class StoredNames(unittest.TestCase):
     def test_names(self):
         sha = 'ab' * 32
         for rel, want in (
-            ('info.txt', 'info.txt'),
+            ('manifest.json', 'manifest.json'),
             ('content/presets/acidline/x.json', 'abababababab.json'),
             ('objects/sdk/runtime/_muldi3.o', 'abababababab.o'),
             ('a/.hidden', 'abababababab'),
@@ -231,18 +231,19 @@ class StoredNames(unittest.TestCase):
                 modstore.stored_files('p', [('a/x.o', b'1'), ('b/y.o', b'2')])
 
     def test_version(self):
+        store = b'{"schema":"xy-forever.store","schema_version":%d}\n'
         self.assertEqual(
             [
                 modstore.version_of(b)
                 for b in (
                     modstore.TEXT,
-                    b'version=1',
-                    b'version=2\r\n',
-                    b'version=',
-                    b'version=1x',
+                    store % 1,
+                    store % 2,
+                    b'{"schema":"xy-forever.config","schema_version":1}',
+                    b'{"schema":"xy-forever.store"}',
+                    b'version=1\n',
                     b'',
                     None,
-                    b'Version=1',
                 )
             ],
             [1, 1, 2, 0, 0, 0, 0, 0],

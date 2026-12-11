@@ -18,7 +18,7 @@ from PIL import Image
 
 from scripts import device_pass_keepalive
 from scripts.device_pass_keepalive import keepalive_dir
-from xy_forever import device_lock
+from xy_forever import device_lock, native_json, package_records, xyf_entry
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('device_pass', ROOT / 'scripts/device_pass.py')
@@ -33,16 +33,18 @@ V1_HELLO = P.hello_text('0.1.0', IMAGE, 'product', dp.xyf_build.usb_switches('xy
 PROTOCOL_STEPS = [name for name, _, _ in dict(dp.STAGES)['protocol']]
 
 
+def manifest(name, kind='official', data=b'x', **extra):
+    """A firmware entry's manifest.json."""
+    return package_records.document(dict(xyf_entry.firmware_fields(name, '', kind, data), **extra))
+
+
 def catalog_blob(files):
-    """The menu's catalog (target/xyf_catalog.cpp encode) of the firmware/<id>/info.txt files."""
+    """The menu's catalog (target/xyf_catalog.cpp encode) of the firmware/<id>/manifest.json files."""
     ids = sorted({p[len(BASE + 'firmware/') :].split('/')[0] for p in files if p.startswith(BASE + 'firmware/')})
     out = struct.pack('<4I', 0x31435958, len(ids), 0xFFFFFFFF, 0)
     for i in ids:
-        info = dict(
-            line.split('=', 1)
-            for line in files.get(BASE + 'firmware/%s/info.txt' % i, b'').decode().splitlines()
-            if '=' in line
-        )
+        record = files.get(BASE + 'firmware/%s/manifest.json' % i)
+        info = package_records.values(record) if record else {}
         image = BASE + 'firmware/%s/os.ldr' % i in files
         content = 'generation' in info  # content not installed
         flags = (8 if content else 1) if image else 0
@@ -58,14 +60,13 @@ def catalog_blob(files):
 def with_121(dev):
     """An opxy-121 entry beside opxy-121-stock: usable, content installed (official): set-default-alt's choice."""
     dev.files.update(
-        {BASE + 'firmware/opxy-121/info.txt': b'name=OP-XY 1.2.1\n', BASE + 'firmware/opxy-121/os.ldr': b'x'}
+        {BASE + 'firmware/opxy-121/manifest.json': manifest('OP-XY 1.2.1'), BASE + 'firmware/opxy-121/os.ldr': b'x'}
     )
     return dev
 
 
 def slot(default, seq):
-    body = ('default=%s\nseq=%d\n' % (default, seq)).encode()
-    return body + b'crc32=%08x\n' % (zlib.crc32(body) & 0xFFFFFFFF)
+    return native_json.state_slot({'default': default}, seq)
 
 
 def screen_png(screen, row):
@@ -101,9 +102,8 @@ class FakeDevice:
         self.version = 4  # the USB1 result block's version STATUS reports
         image = bytes(range(256)) * 40  # 10,240 B
         self.files = {
-            BASE + 'state-a.txt': slot(self.default, self.seq),
-            BASE + 'firmware/opxy-121-stock/info.txt': b'name=OP-XY 1.2.1\nbytes=%d\ncrc32=%08x\n'
-            % (len(image), zlib.crc32(image)),
+            BASE + 'state-a.json': slot(self.default, self.seq),
+            BASE + 'firmware/opxy-121-stock/manifest.json': manifest('OP-XY 1.2.1', data=image),
             BASE + 'firmware/opxy-121-stock/os.ldr': image,
         }
 
@@ -264,7 +264,7 @@ class FakeDevice:
             self.files.update(
                 {
                     out + '/os.ldr': image,
-                    out + '/info.txt': b'type=firmware\ngeneration=0.0.6\n',
+                    out + '/manifest.json': manifest('Mods', 'open-xy', image, generation='0.0.6', needs_os='0' * 64),
                     out + '/content/display/fm2op.svg': b'<svg/>',
                 }
             )
@@ -351,7 +351,7 @@ class FakeDevice:
             return 0, 'cp: ok\n', ''
         if name == 'set-default':
             self.default, self.seq = argv[1], self.seq + 1
-            self.files[BASE + ('state-b.txt' if self.seq % 2 else 'state-a.txt')] = slot(self.default, self.seq)
+            self.files[BASE + ('state-b.json' if self.seq % 2 else 'state-a.json')] = slot(self.default, self.seq)
             return 0, 'verified: default=%s\n' % argv[1], ''
         if name == 'install':
             return 0, 'install: ok, written 79312, active partition 1, verified sectors 155\n', ''
@@ -405,7 +405,7 @@ class ModsRowTest(unittest.TestCase):
     """The Mods page row of a package: kind, then name (A-Z folded), then folder (packages only)."""
 
     def test_sorted_order(self):
-        sizes = 'order=0\nobjects=1\ncode=1\ndata=1\nstate=1\n'
+        sizes = dict(order='0', objects='1', code='1', data='1', state='1')
         with tempfile.TemporaryDirectory() as tmp:
             for folder, kind, name in (
                 ('base', 'synth', 'Base'),
@@ -418,7 +418,9 @@ class ModsRowTest(unittest.TestCase):
                 ('ext-x', 'synth', 'X'),
             ):
                 (Path(tmp) / folder).mkdir()
-                (Path(tmp) / folder / 'info.txt').write_text('name=%s\nmachine=%s\n%s' % (name, kind, sizes))
+                (Path(tmp) / folder / 'manifest.json').write_bytes(
+                    native_json.package_document(dict(type='mod', name=name, machine=kind, **sizes))
+                )
                 if folder != 'kick':
                     (Path(tmp) / folder / 'files.sha256').write_text('')
             # synths: FM2OP (beta), fm2op (fm2op), Zed (acid); extensions: A tool (kick: no files.sha256)
@@ -475,16 +477,16 @@ class DevicePassTest(unittest.TestCase):
             selected = read_config(rig, dp.StepSkip)
             self.assertEqual((selected['mods'], selected['safe']), ('alpha', '1'))
             self.assertTrue(read.call_args.args[0].endswith('/config.json'))
-            names.append('config.txt')
+            names.append('config.json.old')
             read.reset_mock(return_value=True)
             read.return_value = native.replace(b'"schema_version":1', b'"schema_version":2')
             with self.assertRaisesRegex(dp.StepSkip, 'config.json: unsupported JSON schema version'):
                 read_config(rig, dp.StepSkip)
             read.assert_called_once_with(dp.config_records.ROOT + '/config.json', 'config-before-config.json', '--all')
 
-    def test_saved_state_compares_all_four_records_as_bytes(self):
+    def test_saved_state_compares_both_records_as_bytes(self):
         rig = dp.Pass(FakeDevice(), None, None)
-        raw = {'config.json': b'{}\n', 'config.txt': b'format=1\n', 'config.old': b'# backup\n'}
+        raw = {'config.json': b'{}\n'}
 
         def read(path, *_):
             return raw.get(path.rsplit('/', 1)[1])
@@ -705,7 +707,7 @@ class DevicePassTest(unittest.TestCase):
 
         def holding(base_list=True, faults=()):
             dev = FakeDevice(faults=faults)
-            dev.files.update({gen + 'base/info.txt': b'x', gen + 'fm2op/info.txt': b'y'})
+            dev.files.update({gen + 'base/manifest.json': b'x', gen + 'fm2op/manifest.json': b'y'})
             if base_list:
                 dev.files[BASE + 'firmware/opxy-121-stock/content.sha256'] = b'z'
             return dev
@@ -713,11 +715,11 @@ class DevicePassTest(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(dp, 'MODS_PACKAGES', Path(tmp)),
-            patch.object(dp, 'MODS_CATALOG', Path(tmp) / 'base/info.txt'),
+            patch.object(dp, 'MODS_CATALOG', Path(tmp) / 'base/manifest.json'),
             patch.object(dp, 'mods_reference', lambda *a: hashlib.sha256(b'assembled').hexdigest()),
         ):
             (Path(tmp) / 'base').mkdir()
-            (Path(tmp) / 'base/info.txt').write_text('x')
+            (Path(tmp) / 'base/manifest.json').write_text('x')
             gen = BASE + 'mods/%s/' % Path(tmp).name
             self.run_pass(['--stage', 'mods'], dev=holding(base_list=False))
             self.assertEqual(self.rows()[('mods', 'apply')]['result'], 'SKIP')
@@ -807,7 +809,10 @@ class DevicePassTest(unittest.TestCase):
         listed: no set-default at all (it would fail, or start a content switch on mods-a); both steps SKIP."""
         dev = FakeDevice()
         dev.files.update(
-            {BASE + 'firmware/mods-a/info.txt': b'name=Mods\ngeneration=1\n', BASE + 'firmware/mods-a/os.ldr': b'a'}
+            {
+                BASE + 'firmware/mods-a/manifest.json': manifest('Mods', 'open-xy', generation='1', needs_os='0' * 64),
+                BASE + 'firmware/mods-a/os.ldr': b'a',
+            }
         )
         self.assertEqual(self.run_pass(['--stage', 'writes'], dev=dev), dp.EXIT_PASS)
         rows = self.rows()

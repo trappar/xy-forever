@@ -76,7 +76,7 @@ class StateWriteHostTest(unittest.TestCase):
         sw = (ROOT / 'target/xyf_state_write.hpp').read_text()
         self.assertIn('static const uint32_t item_set_default = 0x40;', sw)
         self.assertIn('static const uint32_t item_id_nibble = 0x68;', sw)  # nibbles, low bits 0
-        self.assertEqual(H.SLOTS, ('/yaffs2/xy-forever/state-a.txt', '/yaffs2/xy-forever/state-b.txt'))
+        self.assertEqual(H.SLOTS, ('/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'))
 
 
 if __name__ == '__main__':

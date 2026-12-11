@@ -1,7 +1,7 @@
 """In the simulator: the first start after Track 5 on an OP-XY that had Open-XY (#334). After the adoption (test_sim_adopt)
 a light check lists /yaffs2/content/ and reads only op1_factory.json: Open-XY's files (its machines' presets, screens
 and aux presets) are removed with the folders they leave empty, and its catalog entries are taken out, accepted only
-at the official SHA-256 (#331's rule). user/, dlc/ and a folder that was already empty stay. xy-forever/cleanup.txt
+at the official SHA-256 (#331's rule). user/, dlc/ and a folder that was already empty stay. xy-forever/cleanup.json
 says what was done, for the install page, and the menu says it after PLAY. Official content is left as it is, and a
 catalog that cannot be put back writes nothing and stops with the device's words. The official set is the simulator's
 synthetic content, given by XYF_SIM_OFFICIAL_CONTENT (test_sim_content_set). Needs clang++ and the private stock 1.2.1
@@ -72,7 +72,7 @@ class FirstStartCleanup(AdoptBase):
         return files, {p.rsplit('/', k)[0] for p in files for k in (1, 2) if p.count('/') >= k} | {EMPTY, 'projects'}
 
     def note(self):
-        path = self.root / 'xy-forever/cleanup.txt'
+        path = self.root / 'xy-forever/cleanup.json'
         return path.read_bytes() if path.exists() else None
 
     @pytest.mark.sim
@@ -85,7 +85,7 @@ class FirstStartCleanup(AdoptBase):
         )
         self.adopted(official_list())  # #289: the set written after the cleanup
         self.assertEqual(CS.content(self.root), self.official())
-        self.assertEqual(self.note(), b'files=5\ncatalog=1\n')
+        self.assertEqual(self.note(), sim.cleanup_text(5, True))
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('put-*')), [])
 
     @pytest.mark.gate  # the official content: the simulator core keeps the adoption
@@ -95,13 +95,13 @@ class FirstStartCleanup(AdoptBase):
         self.wait(lambda: self.lines('menu: line: '), 'the first start')
         self.assertEqual(self.lines('menu: line: '), ['OS 1.2.1 is in the library and is the default.'])
         self.assertEqual(CS.content(self.root), self.official())
-        self.assertEqual(self.note(), b'files=0\ncatalog=0\n')
+        self.assertEqual(self.note(), sim.cleanup_text(0, False))
 
     def old_install(self, root, extras=OPEN_XY, catalog=None):
         sim.seed(root, self.image)
-        (root / 'xy-forever/cleanup.txt').unlink()
+        (root / 'xy-forever/cleanup.json').unlink()
         (root / SETUP).unlink(missing_ok=True)  # an earlier XY Forever had no setup (#289)
-        (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121', mods=False))
+        (root / 'xy-forever/converged.json').write_text(mark_text(root, 'opxy-121', mods=False))
         seeder(extras, open_xy() if catalog is None else catalog)(root)
 
     @pytest.mark.sim
@@ -113,7 +113,7 @@ class FirstStartCleanup(AdoptBase):
         self.wait(self.in_os, 'first boot after upgrading')
         files, dirs = self.official()
         self.assertEqual(CS.content(self.root), ({**files, 'op1_factory.json': STOCK}, dirs))
-        self.assertEqual(self.note(), b'files=7\ncatalog=1\n')
+        self.assertEqual(self.note(), sim.cleanup_text(7, True))
         # #289: the entry, without a content set from the earlier first start, gets it on the way (no upload)
         listed = official_list({**OFFICIAL, 'op1_factory.json': STOCK})
         self.assertEqual((self.root / 'xy-forever/firmware/opxy-121/content.sha256').read_bytes(), listed)
@@ -155,7 +155,7 @@ class FirstStartCleanup(AdoptBase):
         self.wait(lambda: self.sim.status()['cuts'] == 1, 'cut after restoring the catalog')
         self.wait(lambda: self.note() is not None, 'resumed cleanup')
         self.assertEqual(CS.content(self.root), self.official())
-        self.assertEqual(self.note(), b'files=5\ncatalog=0\n')
+        self.assertEqual(self.note(), sim.cleanup_text(5, False))
         self.wait(lambda: self.lines('menu: line: Removed 5 files'), 'back in the menu')
         self.connect()
 

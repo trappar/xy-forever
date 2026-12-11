@@ -62,7 +62,7 @@ def known_base_entry(base, stock=None, catalog=None):
     """One mod_known_bases.inc entry from an official base package folder; stock/catalog, when given,
     must be the files the base pins."""
     base = Path(base)
-    info = info_values(base / 'info.txt')
+    info = info_values(base / 'manifest.json')
     edits = (base / 'edits.bin').read_bytes()
     listed = dict(reversed(l.split('  ', 1)) for l in (base / 'files.sha256').read_text().splitlines())
     M.check(listed.get('edits.bin') == hashlib.sha256(edits).hexdigest(), 'edits.bin differs from files.sha256')
@@ -148,7 +148,7 @@ def entry_files(generation_dir, assembled, machines, name=ENTRY_NAME):
     the content and os.ldr unchanged, manifest.json (an assembled mod set,
     docs/STORAGE.md) and files.sha256 over every other file."""
     root = Path(generation_dir)
-    base = info_values(root / 'base/info.txt')
+    base = info_values(root / 'base/manifest.json')
     files = {p: b for p, b in assembled.items() if p != 'files.sha256'}
     ldr = files['os.ldr']
     files[package_records.NATIVE] = package_records.document(
@@ -173,7 +173,7 @@ def default_official(generation_dir):
     """The private content-manifests/<version>/content.sha256 for the base's profile (opxy-<version>)."""
     from . import paths
 
-    profile = info_values(Path(generation_dir) / 'base/info.txt').get('profile', '')
+    profile = info_values(Path(generation_dir) / 'base/manifest.json').get('profile', '')
     return paths.XYF / 'content-manifests' / profile.split('-', 1)[-1] / 'content.sha256'
 
 

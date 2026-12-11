@@ -26,7 +26,7 @@ def exercise(dev, base):
     unique = {'display/package-pass-%s-old.svg' % tag: ('<svg>old reference v1 %s</svg>\n' % tag).encode()}
     shared_hash = hashlib.sha256(next(iter(content.values()))).hexdigest()
     unique_hash = hashlib.sha256(next(iter(unique.values()))).hexdigest()
-    states = ('state-a.txt', 'state-b.txt', 'state.txt')
+    states = ('state-a.json', 'state-b.json')
     with store.Session(dev) as session:
         before = {name: session.read(store.ROOT + '/' + name, optional=True) for name in states}
         image = session.read(store.LIBRARY + '/' + base + '/os.ldr')
@@ -36,7 +36,7 @@ def exercise(dev, base):
             sources = dict(content, **unique) if index == 0 else content
             files = {
                 'os.ldr': image,
-                'info.txt': xyf_entry.info_text('Package pass v1', '0', 'custom', image).encode(),
+                'manifest.json': xyf_entry.firmware_document('Package pass v1', '0', 'custom', image),
                 'content.sha256': store.list_text(sources),
                 'firmware.version': b'package-pass-v1\n',
             }

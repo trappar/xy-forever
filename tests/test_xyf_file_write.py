@@ -68,7 +68,7 @@ class FileWritePathTest(unittest.TestCase):
         for path in (
             GOOD,
             b'/yaffs2/xy-forever/test.txt',
-            b'/yaffs2/xy-forever/state-a.txt',
+            b'/yaffs2/xy-forever/state-a.json',
             b'/yaffs2/xy-forever/' + b'a' * (239 - 19),
             b'/yaffs2/xy-forever/\xc3\xa9t\xc3\xa9.txt',
         ):

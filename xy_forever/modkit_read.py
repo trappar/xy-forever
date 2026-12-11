@@ -27,10 +27,10 @@ def read_package(folder, kind):
         check(sha256(data) == digest, '%s: %s differs from files.sha256' % (folder.name, rel))
         files[rel] = data
     try:
-        check(metadata is not None, '%s: no manifest.json or info.txt' % folder.name)
+        check(metadata is not None, '%s: no manifest.json' % folder.name)
         manifest = package_records.parse(files[metadata], metadata)
     except ValueError as e:
-        raise KitError('%s/%s: %s' % (folder.name, metadata or 'manifest.json or info.txt', e))
+        raise KitError('%s/%s: %s' % (folder.name, metadata or 'manifest.json', e))
     check(manifest.get('type') == kind, '%s: expected type=%s' % (folder.name, kind))
     extra = package_records.values(files[metadata], metadata)
     if kind == 'mod':

@@ -7,13 +7,14 @@ import unittest
 from sim_mods_page import PageBase, synthetic_setup
 from test_sim_config import MARK, mark_text
 
+from xy_forever import native_json
 from xy_forever import xyf_host as host
 
 MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # xyf_menu Screen (#187)
 KNOB_TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n back, the next key forward
 SAVED = 'menu: line: Settings saved.'
 ACCESS_DENIED = 0x200F
-NEWER = 'note=settings.txt is from a newer XY Forever'
+NEWER = 'note=settings.json is from a newer XY Forever'
 
 
 class Rows(PageBase):
@@ -47,8 +48,8 @@ class Rows(PageBase):
         return len(self.lines(marker))
 
     def record(self):
-        path = self.root / 'xy-forever/settings.txt'
-        return dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)
+        path = self.root / 'xy-forever/settings.json'
+        return native_json.parse(path.read_bytes(), native_json.SETTINGS_SCHEMA)
 
     def stored(self, key):
         """record()[key] while a save may be replacing the file (None in between)."""

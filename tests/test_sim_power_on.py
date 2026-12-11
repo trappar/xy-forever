@@ -1,4 +1,4 @@
-"""In the simulator: converging at power-on (#197, step B). Every convergence stores /yaffs2/xy-forever/converged.txt:
+"""In the simulator: converging at power-on (#197, step B). Every convergence stores /yaffs2/xy-forever/converged.json:
 the SHA-256 of the selected configuration record and the default it converged to. A plain power-on whose fingerprint
 matches, with nothing in doubt, boots the default with no menu, no progress screen, no USB and no write, as fast as a
 plain boot ever did. Saved inputs changed and then the power lost (a flip saved, never applied), a fingerprint missing
@@ -62,7 +62,7 @@ class PowerOn(ConfigBase, unittest.TestCase):
         before, _ = self.plain()
         self.assertEqual(self.converged(before, 2), a)
         self.assertFalse((self.root / JOURNAL).exists())
-        self.assertFalse((self.root / 'xy-forever/job.old').exists())
+        self.assertFalse((self.root / 'xy-forever/job.json.old').exists())
         self.saved_as(a, ['alpha'])
         self.plain_boots_without_writing(a)
 

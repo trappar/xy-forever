@@ -13,7 +13,6 @@ selection that cannot be built. Synthetic packages (test_sim_mod_job's kit). Nee
 import hashlib
 import time
 import unittest
-import zlib
 
 import pytest
 import test_sim_content_switch as CS
@@ -25,17 +24,15 @@ from xy_forever import bounds, native_json
 CONFIG = 'xy-forever/config.json'
 CONFIG_OLD = CONFIG + '.old'
 CONFIG_PART = CONFIG + '.part'
-LEGACY_CONFIG = 'xy-forever/config.txt'
-LEGACY_OLD = 'xy-forever/config.old'
-MARK = 'xy-forever/converged.txt'
+MARK = 'xy-forever/converged.json'
 
 
 def mark_text(root, default, mods=True):
     """Fingerprint the first present configuration record and the default it converged to (mods: #393's switch)."""
-    paths = (root / name for name in (CONFIG, CONFIG_OLD, LEGACY_CONFIG, LEGACY_OLD))
+    paths = (root / name for name in (CONFIG, CONFIG_OLD))
     record = next((p.read_bytes() for p in paths if p.exists()), b'')
-    text = 'format=1\ninputs=%s\ndefault=%s\n' % (hashlib.sha256(record).hexdigest(), default)
-    return text if mods else text + 'mods=off\n'
+    fields = {'inputs': hashlib.sha256(record).hexdigest(), 'default': default}
+    return native_json.record(native_json.CONVERGED_SCHEMA, fields if mods else dict(fields, mods='off')).decode()
 
 
 class ConfigBase(PageBase, CS.Switch):
@@ -51,12 +48,10 @@ class ConfigBase(PageBase, CS.Switch):
 
     # -- reading the device's files ----------------------------------------------------------------
     def config(self):
-        for name in (CONFIG, CONFIG_OLD, LEGACY_CONFIG, LEGACY_OLD):
+        for name in (CONFIG, CONFIG_OLD):
             path = self.root / name
             if path.exists():
-                data = path.read_bytes()
-                if name in (CONFIG, CONFIG_OLD):
-                    data = native_json.config_text(data)
+                data = native_json.config_text(path.read_bytes())
                 fields = {'built': '', 'slot': '', 'stamp': '', 'safe': '0'}
                 fields.update(line.split('=', 1) for line in data.decode().splitlines() if '=' in line)
                 return fields
@@ -65,16 +60,13 @@ class ConfigBase(PageBase, CS.Switch):
     def disk_default(self):
         """The default the state slots on disk name (the newer valid slot), as A's scan picks it."""
         best = (-1, None)
-        for name in ('state-a.txt', 'state-b.txt'):
+        for name in ('state-a.json', 'state-b.json'):
             path = self.root / 'xy-forever' / name
             if not path.exists():
                 continue
-            text = path.read_bytes()
-            body, _, crc = text.rpartition(b'crc32=')
-            if crc.strip() != b'%08x' % (zlib.crc32(body) & 0xFFFFFFFF):
-                continue
-            f = dict(line.split('=', 1) for line in body.decode().splitlines() if '=' in line)
-            best = max(best, (int(f['seq']), f['default']))
+            f = native_json.parse_state_slot(path.read_bytes())
+            if f is not None:
+                best = max(best, (f['seq'], f.get('default')))
         return best[1]
 
     def snapshot(self):
@@ -170,9 +162,9 @@ class ConfigBase(PageBase, CS.Switch):
         self.assertEqual(CS.content(self.root), self.expected(None if entry == self.base else entry))
         record = self.record()
         if entry == self.base:
-            self.assertIn(record, (None, 'state=official\n'))
+            self.assertIn(record, (None, native_json.content_state('official').decode()))
         else:
-            self.assertTrue(record.startswith('state=installed\nentry=%s\n' % entry), record)
+            self.assertEqual(native_json.content_state_head(record.encode()), {'state': 'installed', 'entry': entry})
         self.assertFalse((self.root / CONFIG_OLD).exists())
         self.assertFalse((self.root / CONFIG_PART).exists())
         self.assertEqual((self.root / CONFIG).read_bytes(), native_json.config_document(c))
@@ -214,8 +206,8 @@ class Config(ConfigBase, unittest.TestCase):
 
     @pytest.mark.sim
     def test_every_package_listed_after_a_save(self):
-        """The seeded base entry has only a legacy info.txt: the page's look for its manifest.json (the base's stamp,
-        read once a selection is saved) must not leave its name scan open for the first package's read, or that package
+        """The page's look for the base entry's manifest.json (the base's stamp, read once a selection is saved) must
+        not leave its name scan open for the first package's read, or that package
         is never listed and config.set refuses it ("Not in the mod packages")."""
         self.first_save()
         self.menu_again()
@@ -240,7 +232,7 @@ class Config(ConfigBase, unittest.TestCase):
         self.sim.set('a_slow_ms', 0)
         self.cut(cuts)
         self.assertEqual(self.config()['mods'], 'alpha')  # the new record, the old default
-        self.wait_log(lambda: not (self.root / 'xy-forever/job.txt').exists(), 'journal/default completion')
+        self.wait_log(lambda: not (self.root / 'xy-forever/job.json').exists(), 'journal/default completion')
         self.assertEqual(self.disk_default(), a)
         self.wait_log(
             lambda: (
@@ -255,7 +247,7 @@ class Config(ConfigBase, unittest.TestCase):
         self.assertFalse(self.built_any(since))
         self.assertEqual(self.config()['mods'], 'alpha')
         self.assertEqual(CS.content(self.root), self.expected(a))
-        self.assertTrue(self.record().startswith('state=installed\nentry=%s\n' % a))
+        self.assertEqual(native_json.content_state_head(self.record().encode()), {'state': 'installed', 'entry': a})
         self.assertTrue((self.root / CONFIG_OLD).exists())
 
 

@@ -18,7 +18,7 @@ from test_native_package import package
 from test_tfw import KEY, container
 from test_tfw_os import PUBLIC_KEY, signed
 
-from xy_forever import bounds, package_store, sim
+from xy_forever import bounds, native_json, package_store, sim
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 
@@ -131,11 +131,14 @@ class PackImport(unittest.TestCase):
         with package_store.Session(self.dev, sweep=False) as session:
             self.assertIn(digest, session.references())
             self.assertEqual(session.collect(), 0)
-        record = (self.records / 'xyf-pack.txt').read_text()
+        record = (self.records / 'xyf-pack.json').read_bytes()
         sha = hashlib.sha256(self.data[0x380:]).hexdigest()
         unpacked = sum(len(data) for name, data in ROWS if '/dlc/' in name)  # #292: its size
         self.assertEqual(
-            record, 'version=1\nsha256=%s\nsource=test.tfw\nruns_on=official\nbytes=%d\n' % (sha, unpacked)
+            record,
+            native_json.record(
+                native_json.PACK_SCHEMA, {'sha256': sha, 'source': 'test.tfw', 'runs_on': 'official', 'bytes': unpacked}
+            ),
         )
         self.assertEqual(self.start()[0], ids.S_OK)
         self.assertEqual(self.finish()[-1], ids.S_STATE)

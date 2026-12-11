@@ -18,8 +18,8 @@ Stages:
              the evidence folder (without it the machines play but are not listed).
              --image FILE uses an image assembled earlier (the LDR checks only).
   upload     ls firmware/: <id> absent (--replace: overwritten), not the default; mkdir; put
-             os.ldr; put info.txt (strict manifest: type=firmware name version kind bytes crc32
-             sha256); ls sizes; get os.ldr whole: SHA-256 equal; after the write window closed the
+             os.ldr; put manifest.json (strict manifest: type=firmware name version kind bytes
+             crc32 sha256); ls sizes; get os.ldr whole: SHA-256 equal; after the write window closed the
              menu catalog lists <id> usable, firmware/ lists it, the slots' default is unchanged.
   content    --content [DIR] only: get content/op1_factory.json into the evidence folder
              (SHA-256 recorded; if that fails nothing is written), and every delta file that exists
@@ -35,7 +35,7 @@ Stages:
              --expect-default), no once; content (when the newest run wrote it, or with
              --official-catalog PATH): put the saved op1_factory.json (or PATH) back and get it:
              SHA-256 equal; files the delta replaced put back, files and folders it added removed;
-             rm os.ldr, info.txt, rmdir (unless --keep); ls: gone.
+             rm os.ldr, manifest.json, rmdir (unless --keep); ls: gone.
 Evidence: ../private/xy-forever/sessions/<date>-mod-boot-<n>/ (sim: -sim-mod-boot-, removed when
 everything passed unless --keep-evidence). Exit 0 nothing failed, 1 FAIL, 2 usage, 3 NEED.
 """
@@ -45,7 +45,6 @@ import hashlib
 import json
 import sys
 import time
-import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -86,7 +85,7 @@ STAGES = (
         (
             ('entry-free', 'ls firmware/: <id> absent (or --replace), not the default'),
             ('put-os', 'mkdir firmware/<id>; put os.ldr (~%g KiB/s)' % PUT_KIB_S),
-            ('put-info', 'put info.txt (strict manifest, type=firmware)'),
+            ('put-info', 'put manifest.json (strict manifest, type=firmware)'),
             ('ls-entry', 'ls firmware/<id>: both files, right sizes'),
             ('read-back', 'get os.ldr (whole file, ~%g KiB/s): SHA-256 equal' % GET_KIB_S),
             ('library', 'window closed: menu catalog lists <id> usable; firmware/ lists it; default unchanged'),
@@ -124,7 +123,7 @@ STAGES = (
                 'catalog put back (saved or --official-catalog), SHA-256 read back; '
                 'replaced files put back, added files and folders removed',
             ),
-            ('cleanup-remove', 'rm os.ldr, info.txt, rmdir (unless --keep); ls firmware/: gone'),
+            ('cleanup-remove', 'rm os.ldr, manifest.json, rmdir (unless --keep); ls firmware/: gone'),
         ),
     ),
     ('end', (('keepalive', 'real device, not booted: scripts/keepalive.sh on the folder'),)),
@@ -175,17 +174,7 @@ def image_problems(data, report=None, known=True):
 
 
 def info_for(data, name, version):
-    return xyf_entry.manifest_text(
-        dict(
-            type='firmware',
-            name=name,
-            version=version,
-            kind='open-xy',
-            bytes=len(data),
-            crc32='%08x' % (zlib.crc32(data) & 0xFFFFFFFF),
-            sha256=hashlib.sha256(data).hexdigest(),
-        )
-    ).encode('ascii')
+    return xyf_entry.firmware_document(name, version, 'open-xy', data)
 
 
 class ModBoot(dp.Pass):
@@ -237,9 +226,9 @@ class ModBoot(dp.Pass):
         if self.state['exists']:
             if not self.opts.replace:
                 raise StepFail('firmware/%s exists: rerun with --replace, or --cleanup first' % self.opts.id)
-            return 'firmware/%s exists: --replace, its info.txt %s' % (
+            return 'firmware/%s exists: --replace, its manifest.json %s' % (
                 self.opts.id,
-                self.remove(self.entry_path('info.txt')),
+                self.remove(self.entry_path('manifest.json')),
             )
         return 'firmware/%s absent; default %s' % (self.opts.id, default)
 
@@ -264,17 +253,17 @@ class ModBoot(dp.Pass):
 
     def step_put_info(self):
         info = info_for(self.state['image'], self.opts.label, self.opts.version)
-        self.put('info.txt', info)
+        self.put('manifest.json', info)
         self.state['info'] = info
         self.state['window'] = self.window_status()[2]  # right after the last write: still open
-        return info.decode().strip().replace('\n', ' ')
+        return info.decode().strip()
 
     def step_ls_entry(self):
         listing = {e['name']: (e['type'], e['size']) for e in self.ls(self.entry_path())}
-        want = {'os.ldr': ('file', len(self.state['image'])), 'info.txt': ('file', len(self.state['info']))}
+        want = {'os.ldr': ('file', len(self.state['image'])), 'manifest.json': ('file', len(self.state['info']))}
         if listing != want:
             raise StepFail('ls firmware/%s: %s, expected %s' % (self.opts.id, listing, want))
-        return 'os.ldr %d B, info.txt %d B' % (want['os.ldr'][1], want['info.txt'][1])
+        return 'os.ldr %d B, manifest.json %d B' % (want['os.ldr'][1], want['manifest.json'][1])
 
     def step_read_back(self):
         local = self.artifact('os.ldr')
@@ -456,7 +445,7 @@ class ModBoot(dp.Pass):
     def step_cleanup_remove(self):
         if self.opts.keep:
             raise StepSkip('--keep: firmware/%s kept' % self.opts.id)
-        done = ['%s %s' % (leaf, self.remove(self.entry_path(leaf))) for leaf in ('os.ldr', 'info.txt')]
+        done = ['%s %s' % (leaf, self.remove(self.entry_path(leaf))) for leaf in ('os.ldr', 'manifest.json')]
         done.append('folder %s' % self.remove('--dir', self.entry_path()))
         names = self.names(LIBRARY)
         if self.opts.id in names or self.state['default'] not in names:
