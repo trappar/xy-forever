@@ -18,7 +18,7 @@
 //   int mkdir(const char* path)                   0 made or already a folder, < 0 failed
 //   int rename(const char* from, const char* to)  0 ok, < 0 failed (A's engine never replaces a file at `to`)
 //   bool lost()                                   processor A stopped answering: nothing more is sent
-// Steps: the target (info.txt: an assembled mod set has `generation`; else the official content), the record;
+// Steps: the target (manifest.json: an assembled mod set has `generation`; else the official content), the record;
 // from the official state: the live catalog's SHA-256 must be the op1_factory.json line of a stock entry's
 // content.sha256 (candidates); else the saved official list is loaded. The target's content/ lines of
 // files.sha256 (each path through `allowed`; one the official list names is refused). Every refusal comes

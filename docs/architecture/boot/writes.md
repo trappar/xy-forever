@@ -2,7 +2,7 @@
 
 Part of [boot architecture](../boot.md).
 
-Boot state uses power-safe A/B slots (`state-a.txt` / `state-b.txt`).
+Boot state uses power-safe A/B slots (`state-a.json` / `state-b.json`).
 Sequence on A: read-only unmount → stock callbacks → read-write mount → write ≤ 4 KiB → read back →
 read-write unmount → gates back → read-only remount. Writes are exact-path checked and happen only on an
 explicit user/host action or a power-on convergence; a power-on whose fingerprint matches writes nothing. The boot partition is written only by the stock

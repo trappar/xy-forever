@@ -496,7 +496,7 @@ extern "C" void xy_forever_key_ui() {
             else if (mods_io::converging()) log_bar();
             else if (sim_mods && redraw == 1) log_page();
         }
-        static bool sim_saving = false; // #197: the page's own write of config.txt
+        static bool sim_saving = false; // #197: the page's own write of config.json
         if (mods_io::saving() != sim_saving) {
             sim_saving = !sim_saving;
             xyf_sim::log(sim_saving ? "mods: saving the selection" : "mods: selection written");

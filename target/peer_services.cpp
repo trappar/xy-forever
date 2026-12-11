@@ -246,7 +246,7 @@ Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc, x
         (begin < scratch + 65536 && scratch < begin + size))
         return fail(Result::bounds);
 #endif
-    // Boot transfers are identified by size and CRC-32 (info.txt); no SHA-256 (~0.7 s per pass).
+    // Boot transfers are identified by size and CRC-32 (manifest.json); no SHA-256 (~0.7 s per pass).
     digest = xyf_core::hash::Digest();
     if (server_.freeze_unhashed(image, size, crc) != xyf_core::peer::Status::ok) return fail(Result::identity);
     frozen_size_ = size;

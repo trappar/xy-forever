@@ -35,7 +35,7 @@ inline uint32_t turn_knob(uint32_t k) { return ((k & knob_bits) >> knob_shift) +
 static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // #187: Settings is section . setting . value (Screen::settings), with a section's own page (Screen::section) and a
 // setting's own page (Screen::setting); xyf_settings.hpp. The offline stage-2 modes build without them
-// (XYF_SETTING_OPTIONS): their narrow stage 1 (XYF_SMALL_CRC, xyf_build.py) has no settings.txt and no room; their
+// (XYF_SETTING_OPTIONS): their narrow stage 1 (XYF_SMALL_CRC, xyf_build.py) has no settings.json and no room; their
 // Settings page keeps its rows (PLAY answers nothing there).
 #if !defined(XYF_SMALL_CRC)
 #define XYF_SETTING_OPTIONS 1
@@ -149,7 +149,7 @@ struct State {
     uint32_t settings_selected;
 #else
     // #187: the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
-    // goes back to. setting_value: the settings.txt settings' values (xyf_settings.hpp Row; Mod memory's is memory),
+    // goes back to. setting_value: the settings.json settings' values (xyf_settings.hpp Row; Mod memory's is memory),
     // set by the caller every pass (usb_service settings_view). setting_pick: set_setting's value. setup: the first
     // start's question is open (setup_ask: Menu at power-on's page, m4 answers).
     uint32_t settings_section, setting_pick;

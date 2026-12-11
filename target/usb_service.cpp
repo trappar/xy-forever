@@ -109,7 +109,7 @@ uint32_t writer_sectors(const char* line) {
 #include "xyf_config_io.hpp"           // the saved configuration (the config job)
 #include "xyf_converge.hpp"         // #197: its fingerprint (mark_store, the config job)
 #include "xyf_mods_io.hpp"           // #26: config.get, config.set (the Mods page's)
-#include "xyf_settings.hpp"         // #21: settings.txt (through the config job), the confirm gate
+#include "xyf_settings.hpp"         // #21: settings.json (through the config job), the confirm gate
 #endif
 #if defined(XYF_TFW_CHECK)
 #if defined(XYF_USB_FILE_WRITE)
@@ -157,7 +157,7 @@ bool rehearsal_active();
 }
 namespace xy_forever { namespace usb_service { // the Mods page's hooks (usb_service.hpp)
 #include "usb_service_mods_page.ipp" // the Mods page's hooks
-#include "usb_service_settings.ipp" // settings.txt, the Settings page's rows (#21)
+#include "usb_service_settings.ipp" // settings.json, the Settings page's rows (#21)
 }}
 namespace {
 #if defined(XYF_CONTENT_SWITCH)

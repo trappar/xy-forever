@@ -34,15 +34,14 @@ in `rest`). Tool timeout: 600 s. Build switch `XYF_USB_FILE_WRITE`, not optional
 ### 0x4a `state.get`
 
 Read boot slots, content record and durable job intent. Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to
-job.old when job.txt is absent; content falls back to content-state.old. A missing part is not_found. The valid highest-sequence boot slot wins, with the
-existing legacy fallback. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal
-stays on disk and the menu explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through library.set_default;
-no separate repair command.
+job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins.
+Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu
+explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through library.set_default; no separate repair command.
 
 | Request field (12 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 1; newer is unsupported |
-| `part` | u32 | 0 state-a, 1 state-b, 2 legacy state, 3 content-state, 4 journal (0..4) |
+| `part` | u32 | 0 state-a.json, 1 state-b.json, 2 retired (`not_found`), 3 content-state.json, 4 job.json (0..4) |
 | `offset` | u32 | byte offset |
 
 | Reply field, after the status (16 to 1020 bytes) | Type | Meaning |

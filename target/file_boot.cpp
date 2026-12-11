@@ -160,7 +160,7 @@ static_assert(xyf::catalog::max_bytes <= xyf_boot::catalog_capacity, "catalog bu
 
 #include "file_boot_b_link.ipp" // B: link state, poll, settle, ask, send
 
-// a: path and info.txt promises for library entry index.
+// a: path and manifest.json promises for library entry index.
 bool entry_selection(const xyf::library::Library& lib, U32 index, xyf::cold_library::Selection& out) {
     for (U32 i = 0; i != sizeof(out); ++i) reinterpret_cast<char*>(&out)[i] = 0;
     if (index >= lib.count || !lib.entries[index].usable) return false;
@@ -327,7 +327,7 @@ U32 a_power_on(cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
 
 #if defined(XYF_POWER_ON_CONVERGE)
 // #197: why a plain power-on converges before it boots (xyf_converge.hpp Doubt; 0: it boots at once): the journal
-// (job.txt or job.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
+// (job.json or job.json.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
 // entry booted once with its own content), or a stored fingerprint that is not the one
 // the selected configuration record and the default make. Reads go into the scan scratch,
 // as a_power_on; never the image again. Not mounted: 0 (the check failed; the menu says why).
@@ -426,7 +426,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
 U32 a_converge(cold_storage::Stock121ReadOnlySession&, bool, const xyf::library::Library&) { return 0; }
 #endif
 
-// Read, match against info.txt and admit entry index into staging; storage stays
+// Read, match against manifest.json and admit entry index into staging; storage stays
 // mounted (admission only inspects memory). Records the library fields.
 U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib, U32 index,
               U32& bytes, U32& crc) {

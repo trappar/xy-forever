@@ -30,7 +30,7 @@ words of that processor (the reboot marker after the OS started).
   boot partition too), `fail_mount`, `vanish_marker`, `cut_after`, `fail_select` (switches, then fails),
   `fail_unmount` (while set), `fail_open` (A's), `full_path` (240 B, no NUL).
 - **Delays**, in device time: `mount_ms`, `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
-- **Ask before USB control:** `set ask 1` (or `--ask`: #65's setting as settings.txt says; else it reads Off, and
+- **Ask before USB control:** `set ask 1` (or `--ask`: #65's setting as settings.json says; else it reads Off, and
   hosts here wait on it at most `XYF_ASK_LIMIT_S`).
 - **Mod builds:** `set hold_mod_verify 1` holds a USB mod build at verification after it writes its output parts.
   The menu loop continues to answer CDC requests, including status and cancel, and cancellation still removes

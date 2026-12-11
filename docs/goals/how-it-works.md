@@ -61,9 +61,9 @@ Part of [XY Forever goals](../GOALS.md).
 - **Mods.** XY Forever launches without mods (#393): loadable mods are planned as an Open-XY
   feature, with XY Forever as their manager. Today's mod code stays, switched off
   (`target/xyf_mods_switch.hpp`): it assembles the selected native packages into a library entry,
-  with its own `info.txt` and content lists, and `config.json` owns the editable selection and
+  with its own `manifest.json` and content lists, and `config.json` owns the editable selection and
   memory choice. With mods off, the boot plan boots the saved base with its official content and
-  leaves `config.json` and the built slot as they are; its fingerprint says `mods=off`, so a build
+  leaves `config.json` and the built slot as they are; its fingerprint says mods are off, so a build
   with mods on converges back to the saved setup at its next power-on.
   - **Saved projects stay safe.** open-xy already writes a small "companion"
     file next to each project, recording which machine each number meant, so

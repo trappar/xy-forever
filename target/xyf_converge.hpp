@@ -24,7 +24,7 @@ struct Inputs {
 };
 struct Actual {
     const config::Record* record;       // the saved record (state present; else no setup is saved)
-    const char* stamp; // the record's slot's info.txt sha256= now ("": not in the library, unreadable)
+    const char* stamp; // the record's slot's manifest.json sha256= now ("": not in the library, unreadable)
     const char* default_id; // the library's default entry ("": none)
     uint32_t base_installed, slot_installed; // the base's / the record's slot's content is installed
     uint32_t default_installed;              // the default's content is installed

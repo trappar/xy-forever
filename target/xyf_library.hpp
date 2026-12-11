@@ -6,7 +6,7 @@
 #include "xyf_content.hpp"
 #include "xyf_package_record.hpp"
 // XY Forever firmware library (docs/STORAGE.md): scans
-// /yaffs2/xy-forever/{state.txt, firmware/<id>/{manifest.json,info.txt,os.ldr}}
+// /yaffs2/xy-forever/{state-a.json, state-b.json, firmware/<id>/{manifest.json,os.ldr}}
 // and decides what to boot. Read-only: never creates, writes, renames or
 // removes anything.
 //
@@ -34,7 +34,7 @@ struct Entry {
     store::Info info;
     bool has_info, image_present;
     bool invalid_record;        // selected JSON exists but cannot be used; no legacy fallback
-    uint32_t machines;         // optional native info.txt count; no inference from external layout history
+    uint32_t machines;         // optional native manifest.json count; no inference from external layout history
     bool content_missing;      // its content is not installed in /yaffs2/content/ (content_installed)
     bool usable;               // os.ldr present and content installed (size/CRC checked at load)
 };
@@ -59,7 +59,7 @@ int32_t find(const Library& library, const char* id);
 // content is not installed is listed, "content not installed", but never booted or made the default as it
 // is: a mod firmware halts at boot without its content files, and a catalog naming mods the firmware lacks
 // breaks the OS's menus). The content state record says what content/ matches: an assembled
-// mod set (info.txt with `generation`) when the record is installed for it, every other entry when it is
+// mod set (manifest.json with `generation`) when the record is installed for it, every other entry when it is
 // official (no record), nothing while a switch is unfinished (xyf_content.hpp).
 inline bool content_installed(const content::State& state, const Entry& e) {
     return content::matches(state, e.id, e.has_info && e.info.has_generation);

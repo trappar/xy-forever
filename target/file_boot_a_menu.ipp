@@ -301,7 +301,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         xyf_core::hash::Digest digest;
         bool serve = false;
         if (reason == reason_ok) {
-            // crc: a_prepare's CRC of exactly these staged bytes (checked against info.txt).
+            // crc: a_prepare's CRC of exactly these staged bytes (checked against manifest.json).
             const U32 freeze_start = now();
             serve =
                 session.freeze_image(reinterpret_cast<const Byte*>(staging), bytes, crc, digest) == SessionResult::ok;
@@ -319,7 +319,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         if (item != xyf_boot::item_boot_default &&
             (item < xyf_boot::item_boot_entry || item >= xyf_boot::item_boot_entry + xyf::library::max_entries))
             continue;
-        // Boot: pick, read, check against info.txt, unmount, admit, hash, freeze.
+        // Boot: pick, read, check against manifest.json, unmount, admit, hash, freeze.
         U32 index = item - xyf_boot::item_boot_entry;
         if (item == xyf_boot::item_boot_default) {
             lib.state.once[0] = 0;                      // no "once" while read-only

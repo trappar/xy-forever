@@ -8,8 +8,8 @@ menu stays. What is done stays done.
 
 ## The plan's record
 
-A plan with a step that STOP can stop at once (a pack step or a build) first replaces `converged.txt` with
-`format=1`, `plan=running` (`xyf_converge.hpp` `plan_running_text`). Its end writes the fingerprint, as before. A
+A plan with a step that STOP can stop at once (a pack step or a build) first replaces `converged.json` with
+`"plan":"running"` (`xyf_converge.hpp` `plan_running_text`). Its end writes the fingerprint, as before. A
 STOP or a power cut leaves the record:
 
 - a plain power-on finds no fingerprint, so A doubts and the plan runs before the OS boots
@@ -18,7 +18,7 @@ STOP or a power cut leaves the record:
   (`why_resume`, "Finishing stopped changes") and stays.
 
 Each step skips what is done (the plan is computed again from what is on disk). A failure that is not a STOP
-replaces the record with `plan=failed`, so a failing plan does not run again by itself. The menu says why, and
+replaces the record with `"plan":"failed"`, so a failing plan does not run again by itself. The menu says why, and
 PLAY on the first row tries again.
 
 ## What each step does on STOP

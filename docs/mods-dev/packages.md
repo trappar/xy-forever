@@ -40,8 +40,8 @@ recognises). Run `uv run -m xy_forever.modkit --help` for their options.
 - `<profile>` is the OS the set targets, today `opxy-1.2.1`.
 - `<generation>` is the kit version plus 12 hex digits of a hash over the whole set.
   Packages from different generations never mix.
-- A new package holds `manifest.json` and `files.sha256`. The device checks
-  listed file hashes and also accepts legacy `info.txt` metadata.
+- A package holds `manifest.json` and `files.sha256`. The device checks
+  listed file hashes.
 - A machine package holds its objects, `objects.txt`, `catalog.txt`, and its content
   (`content/display/…`, `content/presets/<id>/…`).
 

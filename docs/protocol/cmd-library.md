@@ -10,8 +10,9 @@ content switch as a job and answers `started` (`job.status`: phase `inputs`, `co
 default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not
 the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until this
 request runs again). A build without the switch answers `no_content` (nothing sent to A). Processor A finds the one entry whose id has this hash and an
-`os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.txt`, `state-b.txt`). ok means A finished and the menu shows the new default;
-`storage` means the menu's default did not change. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`.
+`os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`). ok means A finished and the menu shows the new
+default; `storage` means the menu's default did not change. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds
+`default=ID`.
 
 | Request field (2 to 32 bytes) | Type | Meaning |
 |---|---|---|

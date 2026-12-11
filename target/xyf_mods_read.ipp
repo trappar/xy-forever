@@ -118,7 +118,7 @@ void step() {
             if (base) entry_stamp(base, stamp);
             m::set_base_other(p, base ? stamp : "");
         }
-        generation_path("", "", "");                 // base/info.txt's profile; its generation names the folder
+        generation_path("", "", "");                 // base/manifest.json's profile; its generation names the folder
         io.step = s_packages;
         io.dirty = 1;
         return;

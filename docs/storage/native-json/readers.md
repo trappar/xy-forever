@@ -3,20 +3,18 @@
 Part of [native JSON records](../native-json.md). Schemas and bounds:
 [schema reference](schemas.md).
 
-The native library selects `manifest.json` first and keeps legacy scanning
-lenient when JSON is absent. An invalid selected JSON record makes the entry
-unavailable, including as the default; scanning writes no migration files.
-Only the stock raw YAFFS not-found error (-2) permits legacy fallback after an
-open failure. Other open/read/close errors leave the native record unavailable.
-Content switches refuse invalid native metadata before any content write.
+The native library reads `manifest.json` only. A missing or invalid record makes
+the entry unavailable, including as the default; scanning writes nothing.
+Open/read/close errors leave the record unavailable. Content switches refuse
+invalid metadata before any content write.
 
-The Mods page selects base, mod and firmware stamp metadata by the same name
-precedence. Its separate directory scan checks for a dangling native name when
+The Mods page reads base, mod and firmware stamp metadata from `manifest.json`
+the same way. Its separate directory scan checks for a dangling name when
 stat returns not found. An invalid selected native record is unavailable and the
 page reports when records need a newer build. Package discovery reads metadata
 for display. The mod assembly job independently checks the selected record
-against its original `files.sha256` line before decoding it. Neither metadata
-name enters the content file list. Strict host admission still checks every file.
+against its original `files.sha256` line before decoding it. The manifest never
+enters the content file list. Strict host admission still checks every file.
 
 The internal A-to-B catalog is XYC2 (same record sizes), with flag 16 for invalid
 native metadata and a menu detail `invalid manifest.json`. XYC1 remains readable
@@ -31,7 +29,6 @@ all JSON payload fields, including ignored extras, before assigning semantics;
 the 4096-byte internal-view bound still applies without rendering that view.
 Reports accept every supported package type. Library, content and journal source
 readers require firmware metadata, even when a mod folder also contains `os.ldr`.
-Legacy boot metadata remains lenient; scanning writes no migration files.
 
 The package workspace is 11,468 bytes on Blackfin, 4096 below the earlier text
 adapter. The cold scan needs 19,919 bytes including raw input/alignment, within
@@ -45,7 +42,7 @@ No caller borrows MTP/GC storage or allocates a JSON workspace on a stack.
 Authenticated Blackfin frame measurements: direct extraction 32 bytes, JSON
 schema parsing 28 and the pinned parser 20. Their deepest nested frame sum is
 80 bytes, before the cold scan's unchanged 312-byte frame and outer callers.
-The strict legacy manifest parser's frame is 152 bytes; native JSON no longer
+The strict text-view manifest parser's frame is 152 bytes; native JSON no longer
 calls it. Journal/content caller frames remain 132/260 bytes, the outer boot
 caller 452 and the home pump 284. These are compiler frame sums, not an observed
 peak stack watermark.
@@ -74,7 +71,7 @@ Blackfin frames are 332 bytes for the assembly step, 84 for the Mods native
 read, 24 for the stamp reader and 284 for the directory-name scan. The
 compatibility view adds an 8-byte frame before the existing JSON parser. An
 equivalent synthetic build peaked at 2,972,880 bytes with native input and
-2,972,848 bytes with legacy input in the stepped host harness. The native
+2,972,848 bytes with key=value input (before #223) in the stepped host harness. The native
 writer still reserves 1024 bytes for the manifest and 65,536 for the file list.
 The manifest needs at most 490 bytes with worst-case JSON escaping and field
 lengths. The entry writer's Blackfin frame remains 168 bytes.

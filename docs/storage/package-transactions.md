@@ -58,13 +58,13 @@ and links during switching ([content state](content-state.md)).
 and space, and extracts into a private folder. B writes each file into a new
 read-only file A creates (`managed_blob_link` create, put), hashing what it sends: no copy, no read-back.
 One rename makes it the blob (an existing blob is read back, then linked), and the tree links to it.
-The records live in `xy-forever/pack-records/ID/`: `xyf-pack.txt` with the header's (unchecked) ciphertext digest and
+The records live in `xy-forever/pack-records/ID/`: `xyf-pack.json` with the header's (unchecked) ciphertext digest, its source `.tfw` and unpacked size, and
 `xyf-pack-v1.sha256` with each file’s SHA-256 and relative path, published by one rename before the tree's.
 The tree is retained under `xy-forever/packs/` and moves to or from `content/dlc/` when toggled; the records stay
 and give its blobs' reachability.
 
 Host changes collect in-session. Native publication schedules idle collection. An unresolved
-`job.txt` or `job.old` suspends all blob deletion until [replay or undo](jobs.md) completes. It holds the job
+`job.json` or `job.json.old` suspends all blob deletion until [replay or undo](jobs.md) completes. It holds the job
 exclusion while collecting all kept references, then deletes only unreferenced hash names. The native
 collector streams each list once, reuses 4 MiB of completed-job workspace for at most 131,072 hashes
 (16 entries × two 4,096-line lists), sorts in bounded heap steps and binary-searches blob names.
@@ -79,9 +79,8 @@ then removal of its scratch entries. It never boots, resets or writes live conte
 
 ## Reader and writer decisions
 
-The library scan and boot check retain `xyf_store::parse_info`, including legacy manifests and lenient
-handling of unknown keys, malformed lines and long display text. Adopting the manifest model in that
-scan must preserve those boot semantics; admission is where strictness belongs. New host/browser
+The library scan and boot check read `manifest.json` through its native adapter and the strict manifest
+reader (`xyf_package_record`), then take the library's fields from it (`legacy_info`). New host/browser
 packages use the strict manifest/list rules, with the existing native readers as the reference.
 
 The restrictions in [Package files](packages.md) are retained individually:

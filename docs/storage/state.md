@@ -2,33 +2,21 @@
 
 Part of the [XY Forever storage layout](../STORAGE.md).
 
-## Text format (`state-*.txt`, `info.txt`)
+## Records
 
-Line-based `key=value`, LF or CRLF line endings. A `#` at the start of a line
-(after spaces) begins a comment. Keys are lowercase letters, digits and `_`, at
-most 31 characters. Values are trimmed of surrounding spaces and tabs and are at
-most 127 bytes. Files are at most 4 KiB. Two readers:
-
-- **Lenient** (`xyf_store`: state slots, and `info.txt` in the library scan and
-  the boot check): bytes are not checked, malformed lines are skipped, unknown keys
-  ignored, the last of duplicate keys wins, longer names are cut to fit (47 / 31
-  bytes).
-- **Strict** (`xyf_manifest`: package admission and the inbox; not yet
-  used by the library scan; [admission decision](package-transactions.md#reader-and-writer-decisions)): the first problem refuses the whole file, with a
-  status and its line. Refused: an empty file (no key line); no LF after the last
-  line (a cut copy); a line over 255 bytes; any byte outside printable ASCII
-  `0x20..0x7e` (a tab only around key, `=` and value; a CR only before LF); a line
-  that is not blank, a comment or `key=value`; a bad key; any key given twice; more
-  than 32 key lines; a known key with an empty or invalid value. Unknown keys are
-  ignored (older builds read newer files) but count and are bounded as above.
+Every state file is JSON ([device records](native-json/device-records.md)). A package's `manifest.json` passes
+through its native adapter into a bounded key=value text view, and the strict reader (`xyf_manifest`: package
+admission, the inbox, the library scan and the boot check;
+[admission decision](package-transactions.md#reader-and-writer-decisions)) checks that view: the first problem
+refuses the whole record, with a status. Unknown fields are ignored (older builds read newer records) but count
+and are bounded.
 
 ### State slots
 
 yaffs rename is not reachable at cold time, so writes alternate between
-`state-a.txt` and `state-b.txt` and are read back. Each slot ends with `seq=<n>`
-and a `crc32=<8 hex>` line covering every byte before it. The valid slot with the
-higher `seq` wins; the legacy `state.txt` (no CRC) is used only when neither slot
-is valid (`target/xyf_state.hpp`).
+`state-a.json` and `state-b.json` and are read back. Each slot ends with `seq` and
+`crc32`, the CRC-32 of every byte before `,"crc32":"`. The valid slot with the
+higher `seq` wins (`target/xyf_state.hpp`).
 
 | Key | Meaning |
 |---|---|
@@ -47,20 +35,18 @@ content switch first and write the default only when it succeeded (`started`, th
 
 ### Content state
 
-What `/yaffs2/content/` holds (`content-state.txt`) and how a content switch changes it:
+What `/yaffs2/content/` holds (`content-state.json`) and how a content switch changes it:
 [content state](content-state.md).
 
 ### Saved configuration
 
 [`config.json`](native-json/schemas.md#configuration-configjson) stores the desired
-selection and the built slot's identity. Readers take the first present name
-among `config.json`, `config.json.old`, `config.txt`, and `config.old`. An unreadable or unsupported
-selected record stops convergence and saving. Legacy records can omit `format` or use `format=1`.
+selection and the built slot's identity. Readers take `config.json`, else `config.json.old`. An
+unreadable or unsupported selected record stops convergence and saving.
 
 A Mods page or Mod memory flip saves at a quiet moment. The USB `config.set` command saves the same
 inputs. The writer stages `config.json.part`, moves any current record to `config.json.old`, then publishes
-the part. A cut between renames leaves the backup authoritative. Legacy files remain readable. Reading
-a legacy record and booting an already converged setup never migrate it.
+the part. A cut between renames leaves the backup authoritative.
 
 Boot without mods, Restore Open-XY and Continue converge to the saved inputs
 (`target/xyf_converge.hpp`, run by `xyf_mods_save.ipp`). The device builds into the spare slot when needed
@@ -71,15 +57,15 @@ Before the build (#290) it runs the content pack steps the saved `desired.packs`
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.
 
-Before the fingerprint, convergence writes `applied.txt` (#293, `target/xyf_converge.hpp` `applied_path`) when it
-differs: the record's text view as this plan applied it. Safe mode changes only its `safe=1`: the mods and Mod
+Before the fingerprint, convergence writes `applied.json` (#293, `target/xyf_converge.hpp` `applied_path`) when it
+differs: the record as this plan applied it (its `desired.packs` left out). Safe mode changes only its `safe=1`: the mods and Mod
 memory applied before stay, and mod changes made in safe mode wait for Restore Open-XY. The menu's changes list
 (`target/xyf_changes.hpp`) compares the saved inputs with it, and the saved pack inputs with the packs on the device
 (the boot plan's own pack steps). A stopped or failed plan leaves the one before it. An install without the file
 takes the record it reads first as applied when nothing is pending, and writes it once; otherwise the list has one
 "saved setup: apply" row. Safe mode is kept with every mod off while a slot is recorded (`safe` needs a slot only).
 
-Convergence writes `converged.txt` when its fingerprint differs. A plain power-on that finds the same
+Convergence writes `converged.json` when its fingerprint differs. A plain power-on that finds the same
 configuration bytes and default can boot immediately ([boot convergence](../architecture/boot/convergence.md)).
 
 `log/save-times.txt` (#27, `target/xyf_save_log.hpp`; read with `uv run xyf-host save-times`): one line per

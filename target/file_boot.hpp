@@ -51,7 +51,7 @@ enum Reason : uint32_t {
     reason_unmount = 10,
     reason_not_run = 11,
     reason_no_library = 12,
-    reason_mismatch = 13,     // library boot: nothing bootable / info.txt size or CRC
+    reason_mismatch = 13,     // library boot: nothing bootable / manifest.json size or CRC
     reason_content = 14,
     reason_content_repair = 15   // its content is not installed / a switch is unfinished
 };

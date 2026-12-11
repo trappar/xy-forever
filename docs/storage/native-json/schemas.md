@@ -2,8 +2,8 @@
 
 The native adapters (`native/json.hpp`, `xy_forever/native_json.py`,
 `clients/ts/src/native-json.ts`) define these independently versioned schemas.
-New package producers and Mods configuration saves write JSON. Legacy text
-remains readable under the selection rules below.
+Every package, configuration and [device record](device-records.md) is JSON;
+no older text format is read.
 
 Every native record has a string `schema` and integer `schema_version` (currently
 1). The package's `version` remains display/equality metadata; it is unrelated to
@@ -23,9 +23,9 @@ from [mod packages](../mods.md) are typed as follows:
 | JSON type | Fields |
 |---|---|
 | unsigned 32-bit integer | `module_base`, `module_bytes`, `stock_bytes`, `edits`, `objects`, `extensions`, `code`, `data`, `state`, `runtime_code`, `runtime_data`, `runtime_state`, `catalog_engine_at`, `catalog_fx_at`, `catalog_seq_at`, `stock_records`, `reserved_bytes`, `heap_fill_base`, `heap_fill_bytes`, `expanded_module_base`, `order`, `link`, `presets` |
-| unsigned integer or `null` | `engine`, `effect`, `player`, `page` (legacy `-` becomes `null`) |
-| array of strings | `services`, `features`, `claims`, `accessors` (legacy `-` becomes `[]`) |
-| pair of unsigned integers or `null` | `catalog_number` (legacy `start,end` or `-`) |
+| unsigned integer or `null` | `engine`, `effect`, `player`, `page` (the text view's `-`) |
+| array of strings | `services`, `features`, `claims`, `accessors` (the text view's `-`: `[]`) |
+| pair of unsigned integers or `null` | `catalog_number` (the text view's `start,end` or `-`) |
 | number | `cpu_peak_percent` (display metadata) |
 
 Other extras remain bounded strings. Address fields are JSON integers; the
@@ -42,7 +42,7 @@ Identity: `"schema":"xy-forever.config","schema_version":1`.
 `false`), and a `mods` array of package folder names (including `ext-` for
 extensions). The list has no duplicates. Readers and format conversion retain
 missing names. An explicit Save records the selection shown in the menu and
-drops missing names. Legacy `safe=1` is retained when saving native JSON.
+drops missing names.
 
 Content packs (#290), both optional: `desired.packs` is an object of base id to
 an array of the pack names turned on for that base (a pack folder, or an inbox
@@ -80,7 +80,7 @@ source identity. There is no extra strict JSON syntax validator.
 | configuration identifier | 31 bytes, or `ext-` plus up to 32 bytes for a selected extension |
 
 The 8448-byte input bound allows JSON escaping overhead while preserving the
-legacy semantic capacities: a 4096-byte text fixture with quoted values becomes
+text view's semantic capacities: a 4096-byte text fixture with quoted values becomes
 8202 JSON bytes. Field-specific capacities and type/range checks still apply.
 All duplicate object keys are refused, including unknown keys. Scalar numbers
 used by native operations must be unsigned integers through `2^32-1`; booleans
@@ -103,18 +103,16 @@ Live caller ownership and integrated resource measurements: [native readers](rea
 
 ## Host package record selection
 
-Python `package_records` and TypeScript `package-records` select `manifest.json`
-when present and use `info.txt` only when JSON is absent. A malformed native
-record, wrong schema or unsupported schema version refuses; a second legacy file
-does not authorize fallback. Metadata-only library/display reads retain the old
-lenient interpretation of legacy text. Native JSON always passes through its
+Python `package_records` and TypeScript `package-records` read `manifest.json` only. A malformed
+record, wrong schema or unsupported schema version refuses. Native JSON always passes through its
 bounded schema adapter.
 
-Strict package admission requires the selected manifest's original bytes to be
-covered by `files.sha256`. Hash checks use the original document, before creating
-any internal text view. A directory containing both records whose list covers
-only `info.txt` is refused. Package archives retain their exact bytes, including
-metadata; index fetch does not normalize or migrate them. Shared host integration
-cases are in `tests/package-records.json`; adapter cases shared with C++ remain in
-`tests/native-json.json`. Stock content-pack readers keep their own schema and
-text/size rules; the native adapter is used only in native package contexts.
+Strict package admission requires the manifest's original bytes to be covered by `files.sha256`.
+Hash checks use the original document, before creating any internal text view. Package archives
+retain their exact bytes, including metadata; index fetch does not normalize them. Shared host
+integration cases are in `tests/package-records.json`; adapter cases shared with C++ remain in
+`tests/native-json.json`. Stock content-pack readers keep their own schema and text/size rules; the
+native adapter is used only in native package contexts.
+
+Device records (settings, state slots, journal, content state and the rest):
+[device records](device-records.md).

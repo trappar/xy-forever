@@ -13,7 +13,7 @@ class Stock121PeerSession;
 //      BOOT_DEFAULT  -> load the default entry; BOOT(i) -> load entry i
 //    Each command is a request that a's loop answers (Stock121PeerSession::ask),
 //    so b may send its first one while a is still mounting.
-//    A loaded entry is checked (info.txt size/CRC), the storage is unmounted,
+//    A loaded entry is checked (manifest.json size/CRC), the storage is unmounted,
 //    the image admitted (LDR policy/entry/slots), hashed, frozen and served;
 //    any failure refuses (both boot embedded).
 //  - b (role 1): without PLAY -> BOOT_DEFAULT at once. With PLAY -> CATALOG,

@@ -521,7 +521,7 @@
         {"name": "id_hash", "type": "u32", "doc": "CRC-32 of the id bytes, as sent to processor A (0 for `bad_request`)"}
       ]},
       "errors": ["bad_request", "link", "storage", "no_content", "started"],
-      "doc": "An entry whose content is not installed (listed as content not installed) first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until this request runs again). A build without the switch answers `no_content` (nothing sent to A). Processor A finds the one entry whose id has this hash and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.txt`, `state-b.txt`). ok means A finished and the menu shows the new default; `storage` means the menu's default did not change. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`."
+      "doc": "An entry whose content is not installed (listed as content not installed) first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until this request runs again). A build without the switch answers `no_content` (nothing sent to A). Processor A finds the one entry whose id has this hash and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`). ok means A finished and the menu shows the new default; `storage` means the menu's default did not change. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`."
     },
     {
       "type": "0x43", "name": "library.boot", "symbol": "library_boot", "class": "product", "since": "1.7", "switch": null,
@@ -678,16 +678,16 @@
       "request": {"size": [47, 1460], "fields": [
         {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "library entry id whose `os.ldr` is the stock image; its `content.sha256` is the firmware's content list"},
         {"name": "profile", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "the package set's profile (1-31 of `a-z 0-9 . _ -`, a letter or digit first); until 1.15 the folder `mods/<profile>/`"},
-        {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "`mods/<generation>/`, the package set (as `profile`; 1.16: a flat store, `store.txt` `version=1` and each package's files under content names, docs/storage/mods.md; until 1.15 `mods/<profile>/<generation>/`, files 8 folders deep: #124)"},
+        {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "`mods/<generation>/`, the package set (as `profile`; 1.16: a flat store, `store.json` (schema `xy-forever.store` version 1) and each package's files under content names, docs/storage/mods.md; until 1.15 `mods/<profile>/<generation>/`, files 8 folders deep: #124)"},
         {"name": "machines", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 1024, "doc": "1 to 64 machine ids (library id form), comma-separated, in layout order"},
         {"name": "extensions", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 256, "doc": "0 to 8 extension ids, comma-separated (empty: none)"},
-        {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 48, "doc": "the entry's `info.txt` name: 1-47 printable bytes, no space at either end"},
+        {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 48, "doc": "the entry's `manifest.json` name: 1-47 printable bytes, no space at either end"},
         {"name": "flags", "type": "u32", "range": [0, 3], "values": {"0": "a known base only, standard memory", "1": "the user confirmed a base that is not a known one", "2": "the 4 MiB mod memory layout (since 1.12; the base's `expanded_module_base`)", "3": "both"}, "doc": "bit 0: base trust; bit 1 (1.12): the 4 MiB layout, refused (`bad_request`) by a 1.11 device"},
         {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
       ]},
       "reply": {"size": [8, 8], "extensible": true, "on_error": "full", "fields": [
         {"name": "job", "type": "u32", "doc": "the job's id (0 when refused); its output folder is `/yaffs2/xy-forever/tmp/job-<id>/`"},
-        {"name": "missing", "type": "u32", "range": [0, 5], "values": {"0": "none", "1": "the base's `os.ldr`", "2": "the base's `content.sha256`", "3": "`/yaffs2/content/op1_factory.json`", "4": "the generation's base package metadata (`manifest.json` or legacy `info.txt`)", "5": "the generation's `store.txt` (1.16; absent: an older layout, push the set again)"}, "doc": "with `not_found`: the input the device lacks; with `unsupported` (1.16), 5: the generation's `store.txt` names a newer store version"}
+        {"name": "missing", "type": "u32", "range": [0, 5], "values": {"0": "none", "1": "the base's `os.ldr`", "2": "the base's `content.sha256`", "3": "`/yaffs2/content/op1_factory.json`", "4": "the generation's base package metadata (`manifest.json`)", "5": "the generation's `store.json` (1.16; absent: an older layout, push the set again)"}, "doc": "with `not_found`: the input the device lacks; with `unsupported` (1.16), 5: the generation's `store.json` names a newer store version"}
       ]},
       "errors": ["bad_request", "sha", "link", "not_found", "state", "storage", "unsupported"],
       "doc": "Checks the request and that every input exists (`not_found`, `missing` says which), makes the output folder and answers at once; processor B then runs the job in small steps from its menu loop, which stays live (`job.status`, `job.cancel`). Reads only the generation's packages, the base entry, the stock catalog and the output; writes only the output folder: an entry's files as `<name>.part`, read back, renamed, `os.ldr` last. A failed or cancelled job leaves no `os.ldr`; it removes its files and folders (`debris` 1 in `job.status` when it could not). Before the job's first step B removes leftover `tmp/job-*` folders (bounded); since 1.17 also when its USB service starts. A finished entry becomes library entry `mods-a` or `mods-b` (phase `finish`, detail `commit`): never the default or the boot-once entry; the absent one, else the one not written last; the old entry is renamed into `tmp/` first, then the new one into `firmware/`, then the old one removed. It is listed with its content not installed (`no_content`). A staged upload in progress is `busy`; no free job id, or both mods ids are the default and the boot-once entry, `state`."
@@ -911,7 +911,7 @@
           {
             "name": "part",
             "type": "u32",
-            "doc": "0 state-a, 1 state-b, 2 legacy state, 3 content-state, 4 journal",
+            "doc": "0 state-a.json, 1 state-b.json, 2 retired (`not_found`), 3 content-state.json, 4 job.json",
             "range": [
               0,
               4
@@ -973,7 +973,7 @@
         "not_found",
         "range"
       ],
-      "doc": "Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to job.old when job.txt is absent; content falls back to content-state.old. A missing part is not_found. The valid highest-sequence boot slot wins, with the existing legacy fallback. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through library.set_default; no separate repair command."
+      "doc": "Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through library.set_default; no separate repair command."
     },
     {
       "type": "0x4b",
@@ -1157,7 +1157,7 @@
         "size": [22, 2132],
         "fields": [
           {"name": "version", "type": "u32", "doc": "reply format: 1"},
-          {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: `config.txt` (or `config.old`) is saved; 0: none (no mods, the default stock entry boots)"},
+          {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: `config.json` (or `config.json.old`) is saved; 0: none (no mods, the default stock entry boots)"},
           {"name": "count", "type": "u32", "doc": "mods selected"},
           {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode (the base boots with its official content, the selection kept); bit 2: an unknown base is allowed"},
           {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a set (or a Mods-page flip) waits for its quiet moment or is being written", "2": "the last write failed: the next set or flip writes it again"}, "doc": "the write of the latest set"},
@@ -1189,7 +1189,7 @@
         }
       ],
       "errors": ["bad_request", "unsupported", "busy", "link", "storage"],
-      "doc": "Reads the saved record (`config.txt`, else `config.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (builds, installs content, sets the default) before it boots: docs/storage/state.md."
+      "doc": "Reads the saved record (`config.json`, else `config.json.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (builds, installs content, sets the default) before it boots: docs/storage/state.md."
     },
     {
       "type": "0x4e",
@@ -1340,7 +1340,7 @@
       {"name": "stage", "since": "1.1", "constant": "max_stage", "doc": "`max_stage`"},
       {"name": "cmds", "since": "1.1", "source": "cmds", "doc": "the request types this build answers: 32 lowercase hex digits, a 128-bit number written most significant digit first, in which bit t (value 2^t) is set when type t is answered (Python: `int(cmds, 16) >> t & 1`). Derived from each command's build switch when the build is compiled; the stage-2 command's bit is set at run time while stage 2 is loaded"},
       {"name": "dev", "since": "1.1", "source": "dev", "doc": "`1` when the build answers developer commands; absent otherwise"},
-      {"name": "confirm", "since": "1.23", "source": "confirm", "doc": "Ask before USB control (Settings): `1` when the first command but `hello` of a connection makes the device ask \"Allow this computer to control your OP-XY?\" (`trust`), `0` when every command runs at once. No USB command changes it, only the device's Settings row with its own keys; file transfers (MTP, the serial file commands) stay open and can replace or delete `settings.txt` like any file; `1` until the device has read its settings (the default when it has none)"},
+      {"name": "confirm", "since": "1.23", "source": "confirm", "doc": "Ask before USB control (Settings): `1` when the first command but `hello` of a connection makes the device ask \"Allow this computer to control your OP-XY?\" (`trust`), `0` when every command runs at once. No USB command changes it, only the device's Settings row with its own keys; file transfers (MTP, the serial file commands) stay open and can replace or delete `settings.json` like any file; `1` until the device has read its settings (the default when it has none)"},
       {"name": "trust", "since": "1.23", "source": "trust", "doc": "the question's state on this connection: `none` (not asked: the setting is off, or no command but `hello` came yet), `asking` (every command but `hello` answers `waiting`), `allowed` (the user allowed: commands run), `refused` (the user did not: every command but `hello` answers `declined`). An answer lasts until the USB cable is unplugged (seen as a USB bus reset; closing and reopening the port keeps it) or the device restarts; on the stock serial fallback (no composite) the device sees no unplug, so until it restarts"},
       {"name": "serial", "since": "1.25", "source": "serial", "doc": "USB mode (Settings) for serial: `on`, or `off` when it is MTP: then every command but `hello` answers `serial_off` and tools show \"Serial is off on your OP-XY: Settings > USB mode\". The USB device always carries both MTP and serial; the mode switches each in place (with Serial, MTP sessions are refused), the moment it is picked, never re-enumerating"},
       {"name": "pipe", "since": "1.33", "source": "pipe", "doc": "how many `file.read_stream`, `file.write_data` and `stage.data` requests a tool may keep in flight (the rules): `max_pipe` (4) when the device's serial runs on its own composite USB, where those requests also take `max_data` bytes; `1` on the stock serial fallback (pieces of `max_read` and `put_chunk`, one at a time). Absent before 1.33: one at a time"},
