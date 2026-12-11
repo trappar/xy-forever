@@ -106,6 +106,9 @@ void drop_out(OutEp& o) {              // 88a095a8: queued and active OUT urbs f
     o.has_parked = false;
 }
 uint32_t stack_urbs; // the stack's own one-packet OUT urb per OUT endpoint, armed at every configure
+// #348: the stack's endpoints exist from a configuration (6 / 7: 88a08b16) until a deconfigure, suspend,
+// disconnect or stop (88a08ab4 clears each endpoint's address word); without them 88a092ee allocates nothing.
+bool endpoints;
 void flush() { // 88a08ab4 -> 88a095a8 per endpoint: OUT queued+active
     drop_out(mtp_out);
     drop_out(ser_out); // freed without a callback; IN queued+active completed (status 2)
@@ -115,11 +118,13 @@ void flush() { // 88a08ab4 -> 88a095a8 per endpoint: OUT queued+active
         if (slot->ops->urb_sent(u)) release(u);
     }
 }
-void isr_event(uint32_t code) {
-    REQUIRE(!masked);
+void raise(uint32_t code) { // 88a094fa: the stack's own handling, then the driver's event
     if (code == 0xa || code == 7) flush(); // deconfigure / suspend / disconnect; SET_INTERFACE
+    if (code == 0xa) endpoints = false;
+    if (code == 7) endpoints = true;
     if (code == 6) { // 88a08b16 -> 88a09612: flush, then arm one 512-byte stack urb
         flush();
+        endpoints = true;
         for (OutEp* o : {&mtp_out, &ser_out}) {
             Urb* u = new Urb();
             u->buf = new uint8_t[kMaxPacket]();
@@ -133,7 +138,12 @@ void isr_event(uint32_t code) {
         }
     }
     // code 4 (bus reset, 88a08cbe): no flush; queued urbs stay with the stack until the next configure.
+    // code 0xc (resume, 88a08cfc): one controller call that does nothing; the endpoints stay as they are.
     slot->ops->event(kDev, code);
+}
+void isr_event(uint32_t code) {
+    REQUIRE(!masked);
+    raise(code);
 }
 void complete_out(OutEp& o) {
     Urb* u = active(o);
@@ -182,6 +192,7 @@ void stop(uint32_t arg) { // 88a34fec
     if (started) { // teardown only while the init flag is set
         started = false;
         flush(); // event 0xf -> 88a08ab4
+        endpoints = false;
         for (uint32_t c : {4u, 0xdu, 0xeu, 0xfu}) slot->ops->event(kDev, c);
     }
     if (arg) timer_open = false; // 88a087b4 -> 88a0890e: GP timer 7 closed
@@ -200,6 +211,8 @@ void start(uint32_t flags) { // 88a35044: its own stop(0) finds nothing (never c
 Urb* alloc(uintptr_t dev, uint32_t ep, uint32_t len) {
     step(op_alloc);
     REQUIRE(dev == kDev && started);
+    REQUIRE(ep == kBulkOut || ep == kSerialOut || ep == kSerialIn || ep == kBulkIn);
+    if (!endpoints) return 0; // 88a092ee: no endpoint has this address
     heap_call();
     Urb* u = new Urb();
     u->buf = new uint8_t[len]();
@@ -209,7 +222,6 @@ Urb* alloc(uintptr_t dev, uint32_t ep, uint32_t len) {
             ep == kSerialOut ? uintptr_t(&ser_out.ep) :
             ep == kSerialIn  ? uintptr_t(&ep_ser_in) :
                                uintptr_t(&ep_in);
-    REQUIRE(ep == kBulkOut || ep == kSerialOut || ep == kSerialIn || ep == kBulkIn);
     live.insert(u);
     return u;
 }
@@ -237,6 +249,10 @@ void free_urb(Urb* u) {
     heap_call();
     release(u);
 }
+void reconfigure(uintptr_t dev) { // 88a094fa(dev, 6) from the main loop: masked, as the stack runs it in its interrupt
+    REQUIRE(masked && dev == kDev && started);
+    raise(6);
+}
 void kick(Endpoint* e) {
     OutEp* o = out_of(uintptr_t(e));
     REQUIRE(XYF_MTP_USB_KICK && masked && o);
@@ -262,8 +278,8 @@ void unmask(uint32_t old) {
     --masked;
     REQUIRE(uint32_t(masked) == old);
 }
-const Port port = {reg,      unreg, start,   stop,      alloc, submit_in, recycle,
-                   free_urb, kick,  kick_rx, rx_parked, mask,  unmask};
+const Port port = {reg,      unreg,       start, stop,    alloc,     submit_in, recycle,
+                   free_urb, reconfigure, kick,  kick_rx, rx_parked, mask,      unmask};
 void service_in() { // the controller finishes one IN urb (interrupt)
     if (in_pending.empty()) return;
     Urb* u = in_pending.front();
@@ -447,13 +463,13 @@ static void cdc_requests(Urb& ep0, uint8_t* buf) {
     memcpy(ep0.setup, set, 8);
     memcpy(buf, coding, 7);
     const uint32_t codings = stats().line_codings;
-    ep0.done = 7;                                  // #314: the stack counted the data stage's bytes
+    ep0.done = 7; // #314: the stack counted the data stage's bytes
     ep0.zlp = 0;
     REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 0 && stats().line_codings == codings + 1);
-    REQUIRE(ep0.done == 0 && ep0.zlp == 1);         // ended as the stock class ends it: nothing left to send
+    REQUIRE(ep0.done == 0 && ep0.zlp == 1); // ended as the stock class ends it: nothing left to send
     const uint8_t get_short[8] = {0xa1, 0x21, 0, 0, kIfaceComm, 0, 3, 0};
     memcpy(ep0.setup, get_short, 8);
-    REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 3 && ep0.done == 0);   // at most wLength
+    REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 3 && ep0.done == 0); // at most wLength
     memset(buf, 0, 7);
     memcpy(ep0.setup, get, 8);
     REQUIRE(stack::slot->ops->recv_setup(&ep0) == 0 && ep0.wanted == 7 && !memcmp(buf, coding, 7));
@@ -732,20 +748,43 @@ static void session() {
     stack::isr_event(7);
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == kAllOut - 2);
-    // Suspend (0xa flushes), then resume (0xc, no SET_CONFIGURATION): bulk OUT re-armed; a lone 0xc changes nothing.
+    // #348: suspend (0xa flushes and takes the stack's endpoints away), then resume (0xc, no SET_CONFIGURATION): the
+    // driver has the stack set the configuration up again, and the serial and bulk OUT answer as before.
+    stack::isr_event(6);
+    pass();
+    const uint32_t resumes = stats().resumes;
     stack::isr_event(0xa);
     pass();
-    REQUIRE(state() == State::started && stack::live.empty());
+    REQUIRE(state() == State::started && stack::live.empty() && !stack::endpoints);
+    REQUIRE(serial_write(reinterpret_cast<const uint8_t*>("x"), 1) == -1);
     stack::isr_event(0xc);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut - 2);
+    REQUIRE(stack::endpoints && stats().resumes == resumes + 1);
+    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    serial();
+    // A lone 0xc (no suspend before it) changes nothing; a bus reset or a new suspend after the 0xc cancels the request.
     const uint32_t deconf = stats().deconfigures;
     stack::isr_event(0xc);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut - 2 && stats().deconfigures == deconf);
+    REQUIRE(state() == State::configured && stack::live.size() == kAllOut && stats().deconfigures == deconf);
+    REQUIRE(stats().resumes == resumes + 1);
+    stack::isr_event(0xa);
+    stack::isr_event(0xc);
+    stack::isr_event(4);
+    pass();
+    REQUIRE(state() == State::started && !stack::endpoints && stats().resumes == resumes + 1);
+    stack::isr_event(5);
     stack::isr_event(6);
-    pass(); // a stack urb active again (no kick: 002)
+    pass();
     REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    stack::isr_event(0xa);
+    stack::isr_event(0xc);
+    stack::isr_event(0xa);
+    pass();
+    REQUIRE(state() == State::started && !stack::endpoints && stats().resumes == resumes + 1);
+    stack::isr_event(0xc);
+    pass();
+    REQUIRE(state() == State::configured && stack::live.size() == kAllOut && stats().resumes == resumes + 2);
     serial();
     // Leave (before a restart) with a received urb held: nothing leaks, the slot is free.
     stack::deliver(container(1, 0x1003, 9, {}).data(), 12);
@@ -863,7 +902,7 @@ static void marks() {
 }
 
 static void unmasked_free() { // argv "unmasked-free": the model must abort (Python checks)
-    stack::started = true;
+    stack::started = stack::endpoints = true;
     const uint32_t m = stack::mask();
     Urb* u = stack::alloc(stack::kDev, kBulkIn, 4);
     stack::unmask(m);

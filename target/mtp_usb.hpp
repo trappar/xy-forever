@@ -128,6 +128,7 @@ struct Port {
     int (*submit_in)(Urb*); // 88a08f24 (IN only)
     void (*recycle)(Urb*); // 88a08f08 (OUT urb back to its queue)
     void (*free_urb)(Urb*); // 88a09418
+    void (*reconfigure)(uintptr_t dev); // 88a094fa(dev, 6): the stack's SET_CONFIGURATION event again (after a resume)
     void (*kick)(Endpoint*); // 88a094aa (only with XYF_MTP_USB_KICK; else 0)
     void (*kick_rx)(uint32_t ep_number); // 88a0ba08 (only when rx_parked; same option)
     bool (*rx_parked)(uint32_t ep_number); // MUSB RxCSR bit 0 (W[0x200d0106 + 0x10n])
@@ -194,6 +195,7 @@ struct Stats {
     uint32_t line_codings, control_lines; // SET_LINE_CODING count; last SET_CONTROL_LINE_STATE wValue
     uint32_t handler_in, handler_out, handler_held,
         handler_urbs_in; // bytes to / from the handler, passes it said not now, IN urbs
+    uint32_t resumes; // #348: resumes after which the stack set the endpoints up again (not in op 1's words)
 };
 // Called from pump() (main loop) for the test sink: first = true when a sink starts (no data), then
 // once per received piece of its data, in order. The probe hashes them (SHA-256 reported afterwards).

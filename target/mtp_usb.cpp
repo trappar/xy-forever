@@ -68,11 +68,15 @@ Urb* volatile ring[kRing] = {};
 volatile uint32_t ring_head = 0, ring_tail = 0;         // head: interrupt, tail: main
 volatile uint32_t sent_count = 0;                   // urb_sent completions (interrupt)
 volatile uint32_t config_gen = 0;                   // event 6 bumps config_gen; 0xa / reset bump too
-volatile bool want_config = false, cancel_flag = false, reset_flag = false;
+volatile bool want_config = false, want_resume = false, cancel_flag = false, reset_flag = false;
 volatile uintptr_t g_dev = 0;
-// 186-005: suspended: a 0xa came after a configuration (no bus reset since), so a resume (0xc) re-arms bulk
-// OUT (no SET_CONFIGURATION follows a resume). setup_seen: SET_ADDRESS (5), a
-// configuration or a class request reached the driver (standard requests stay in the stack).
+// suspended: a 0xa came after a configuration (no bus reset since). A resume (0xc) then finds the stack without
+// endpoints (#348): the 0xa took them down as a deconfigure does (88a08ab4 clears each endpoint's address, 88a0c398
+// its slot), the host sends no SET_CONFIGURATION after a resume, and the stack would ignore one for the
+// configuration it still holds (88a09c30). Every urb alloc then fails (88a092ee finds no endpoint): USB stays
+// enumerated and nothing answers. So pump() asks the stack for the configuration again (want_resume,
+// Port::reconfigure). setup_seen: SET_ADDRESS (5), a configuration or a class request reached the driver
+// (standard requests stay in the stack).
 volatile bool configured_bus = false, suspended = false, setup_seen = false;
 // The serial. OUT: the interrupt copies each received urb into the ring (head: interrupt, or main under mask)
 // and lets the stack re-queue it (return 1, as the stock CDC); with no room, or while any urb is held, it
@@ -153,25 +157,25 @@ int on_event(uintptr_t dev, uint32_t code) {
     // Bus reset (4) does not flush: our queued urbs stay with the stack until the next configure frees
     // them. Either way the queued ones are never ours to free; only urbs taken from the ring are.
     // SET_INTERFACE (7) flushes as 6 does: the same reconfigure.
-    // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: re-arm bulk OUT as one.
+    // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: pump() has the stack raise one (#348).
     if (code == 6 || code == 7) {
         g_dev = dev;
         ++config_gen;
         want_config = true;
+        want_resume = false;
         configured_bus = true;
         suspended = false;
         setup_seen = true;
     } else if (code == 0xa) {
         ++config_gen;
-        want_config = false;
+        want_config = want_resume = false;
         suspended = configured_bus;
     } else if (code == 0xc && suspended && g_dev) {
-        ++config_gen;
-        want_config = true;
+        want_resume = true;
         suspended = false;
     } else if (code == 4) {
         ++config_gen;
-        want_config = false;
+        want_config = want_resume = false;
         configured_bus = suspended = false;
         ++g_stats.resets_bus;
     } else if (code == 5) setup_seen = true;
@@ -639,7 +643,7 @@ bool begin(const Port& port) {
     g_stats.marks_failed = failed;
     ring_head = ring_tail = 0;
     sent_count = 0;
-    want_config = cancel_flag = reset_flag = false;
+    want_config = want_resume = cancel_flag = reset_flag = false;
     sring_head = sring_tail = 0;
     held_head = held_tail = 0;
     serial_in_urb = serial_stale = 0;
@@ -738,6 +742,15 @@ uint32_t pump() {
     if (setup_seen && !marked_setup) {
         marked_setup = true;
         mark(mark_first_setup);
+    }
+    if (want_resume) { // masked: the stack's event code runs as in its interrupt, and calls on_event(6)
+        const uint32_t m = g_port->mask();
+        if (want_resume) {
+            want_resume = false;
+            ++g_stats.resumes;
+            g_port->reconfigure(g_dev);
+        }
+        g_port->unmask(m);
     }
     if (config_gen != main_gen || want_config) {
         // Deconfigured or reconfigured: the stack forgot our queued urbs; free the held ones.

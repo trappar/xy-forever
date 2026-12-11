@@ -57,13 +57,19 @@ USB timing and host enumeration still require device qualification.
 - SET_CONFIGURATION, SET_INTERFACE, deconfigure/suspend and stop flush endpoints: queued/active OUT
   urbs are freed without callbacks; IN completes through `urb_sent` with status 2. Bus reset alone
   does not flush. Free only ring-held urbs; an urb from an old configuration must be freed, never
-  recycled. Suspend/resume needs OUT rearming even without another SET_CONFIGURATION.
+  recycled.
+- Suspend and disconnect both raise event `0xa`, whose flush (`88a08ab4`) also takes the endpoints away (each
+  endpoint's address word and controller slot cleared). Resume (`0xc`) restores nothing, the host sends no
+  SET_CONFIGURATION after it, and the stack ignores one for the configuration it holds (`88a09c30`); only a bus
+  reset clears that. Until then `88a092ee` allocates nothing: USB stays enumerated and nothing answers (#348).
+  After a resume the driver therefore raises the configuration event itself (`88a094fa(dev, 6)`, masked, from
+  the main loop): the stack sets the endpoints up again (`88a08b16`; data toggles untouched) and calls event 6.
 - A host resets the bus (event 4, `Stats::resets_bus`) before it addresses a newly attached device, and never
   for opening or closing the serial port: #65's trust ends on it (`usb_service_trust.ipp`). The stock serial
   service (the composite's fallback) reports no such event to us. Not yet seen on the device.
 - Stock heap allocation/free is not reentrant with the USB ISR: mask interrupts around every main-loop
   heap call and ring ownership change. Submit IN `88a08f24`, recycle OUT `88a08f08`, allocate `88a092ee`,
-  free `88a09418`; the builder scopes these calls and checks their CRC spans.
+  free `88a09418`, configuration event `88a094fa`; the builder scopes these calls and checks their CRC spans.
 - OUT buffers must be multiples of 512: a packet exceeding the remaining space is truncated.
   Recycling only appends to the queue; a parked packet needs kick `88a094aa` and RX service `88a0ba08`.
   These interrupt-path calls need separate explicit approval; never service endpoint 0, and service
