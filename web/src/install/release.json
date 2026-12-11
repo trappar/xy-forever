@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "0.1.0",
-  "image": "efb07ddc",
-  "sha256": "efb07ddc0a6dfa34893fb2700a0914decb29cfb1ffedcfba50f3e64ceaa936b8",
-  "bytes": 396024,
-  "notes": "First preview: hold PLAY at power-on to choose which firmware boots and turn mods on and off, and manage mods and files from this site over USB."
+  "version": "0.2.0",
+  "image": "8caaa0af",
+  "sha256": "8caaa0af8282e433f7d038344a2a4ee5f4462e22e331f102b0c37b3f37cb0b22",
+  "bytes": 522344,
+  "notes": "The first public release: install XY Forever on an OP-XY from this site, update it over USB, and uninstall back to stock OS 1.2.1 at any time. Hold PLAY at power-on for the XY Forever menu: boot your OS, and import, turn on and off, or delete sound packs. Mods are off for now; they come later with Open-XY."
 }
