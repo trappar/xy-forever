@@ -1,11 +1,20 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 uint32_t page_serving() { return a_serving() ? uint32_t(P::s_ok) : uint32_t(P::s_link); }
 volatile uint32_t& page_mount() { return mounted; }
+// #379: page_busy only asks; the idle blob collector is not "busy" (it yields to whoever needs storage). page_claim
+// is the ask of work about to use storage: it stops the collector first, then asks.
 bool page_busy() {
-    stop_idle_gc();
-    return boot_probe_active() || rehearsal_active() || recovery_pending || job_running() || closing XYF_OR_MTP_BUSY;
+    return boot_probe_active() || rehearsal_active() || recovery_pending || job_running_not_gc() ||
+           closing XYF_OR_MTP_BUSY;
 }
-void* mods_metadata_work() { return reinterpret_cast<void*>(job_work_end - mods_metadata_bytes); }
+bool page_claim() {
+    stop_idle_gc();
+    return page_busy();
+}
+void* mods_metadata_work() {
+    stop_idle_gc(); // its scratch is the collector's index
+    return reinterpret_cast<void*>(job_work_end - mods_metadata_bytes);
+}
 void save_log_begin() {
     xl::begin(save_times, xl::k_save, now(), xl::p_list);
     save_active = 1;

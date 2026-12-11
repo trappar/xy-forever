@@ -89,6 +89,23 @@ class Packages(unittest.TestCase):
         self.assertEqual(self.dev.hello()[0], 0)
 
     @pytest.mark.sim
+    def test_idle_menu_frees_unreferenced_blobs(self):
+        # #379: while the menu sits idle (no host request, no job) the idle collector frees blobs nothing refers to:
+        # the menu's own page_busy polls must not stop it, only work that needs storage does.
+        orphans = [hashlib.sha256(b'orphan %d' % i).hexdigest() for i in range(3)]
+        blobs = self.root / 'xy-forever/blobs'
+        blobs.mkdir(exist_ok=True)
+        for i, sha in enumerate(orphans):
+            (blobs / sha).write_bytes(b'orphan %d' % i)
+        self.sim.control('cut')  # the device boots again with them in place, then idles at the menu
+        self.reconnect()
+        self.dev.t.close()  # no host session: the menu is idle
+        until = time.monotonic() + 10
+        while any((blobs / sha).exists() for sha in orphans):
+            self.assertLess(time.monotonic(), until, [sha for sha in orphans if (blobs / sha).exists()])
+            self.sim.advance(1000)
+
+    @pytest.mark.sim
     def test_factory_retention_reuses_live_files_without_reading_blobs(self):
         sources = {'factory.bin': b'factory bytes', 'also-mod.bin': b'shared bytes', 'absent.bin': b'cached'}
         references = xyf_entry.read_files_sha256(S.list_text(sources))

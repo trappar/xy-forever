@@ -42,7 +42,7 @@ uint32_t package_named(const char* name, uint32_t n) {
 uint32_t remote_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason) {
     m::Page& p = the_page;
     reason = "";
-    if (sv.stage != sv_idle || pick.flipped == 1 || pick.stage == 1 || usb_service::page_busy())
+    if (sv.stage != sv_idle || pick.flipped == 1 || pick.stage == 1 || usb_service::page_claim())
         return xyf::usbp::s_busy;
     if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
     if (remote.stage == 1 && !reading()) {
@@ -108,7 +108,7 @@ uint32_t remote_set(uint32_t flags, const char* mods, uint32_t crc, const char*&
     return s_ok;
 }
 uint32_t remote_view(ConfigView& v) {
-    if (sv.stage != sv_idle || usb_service::page_busy()) return xyf::usbp::s_busy;
+    if (sv.stage != sv_idle || usb_service::page_claim()) return xyf::usbp::s_busy;
     if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
     uint32_t bytes = 0, n = 0;
     const uint32_t code = read_record(false, bytes);

@@ -117,10 +117,10 @@ constexpr U32 pack_import_active = 0;
 #endif
 // #290: a boot plan's pack step that writes or collects (usb_service_pack_plan.ipp): no other job starts meanwhile.
 volatile U32 pack_holding __attribute__((section(".data"))) = 0;
-bool job_running() {
-    return pack_import_active || job_state == job_busy || package_active || blob_collecting || reporting ||
-           pack_holding;
+bool job_running_not_gc() {
+    return pack_import_active || job_state == job_busy || package_active || reporting || pack_holding;
 }
+bool job_running() { return job_running_not_gc() || blob_collecting; }
 // The file client held by a transfer: an MTP operation in flight, or a serial read stream's open file
 // (usb_service_read_stream.ipp). job_blocks takes only MTP's: a stream request continues its own stream, and every other
 // request ends it before it runs (home_receive).
