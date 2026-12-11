@@ -28,7 +28,7 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    stock file (hashed, copied into library entry `opxy-121`, made the default; `docs/storage/jobs.md`), reads the
    add-ons, saves the base, then asks what power-on does. The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, the copy's bytes), shows the question as the owner's turn, and once the setup ended and
-   the entry and the default are there, hands the connection to the app: Manage's **Mods**, with a dismissible "XY
+   the entry and the default are there, hands the connection to the app: Manage's **Device** page (**Mods** while mods are on, #393), with a dismissible "XY
    Forever is installed" notice, while the OP-XY stays in its menu (no second power cycle). On an OP-XY that had
    Open-XY, the device also removes Open-XY's files from the OS content (#334, `docs/storage/content-set.md`), and
    the notice adds what was removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY

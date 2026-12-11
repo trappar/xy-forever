@@ -1,4 +1,4 @@
-# The mod developer's package, `xy-forever` on PyPI (#284): the `xyf` command and only what it runs. Its inputs are
+# The Open-XY developer's package, `xy-forever` on PyPI (#284): the `xyf` command and only what it runs. Its inputs are
 # this folder, ../LICENSE and the modules listed below; scripts/xyf_dist.py stages them into one folder and runs
 # `uv build` there, and .github/workflows/pypi.yml publishes the result (docs/operating/pypi.md). The repository's own
 # project is ../pyproject.toml.
@@ -13,7 +13,7 @@ requires-python = ">=3.11"   # Open-XY's sdk.py's
 dependencies = [
     "pyserial>=3.5",   # the OP-XY's serial port: finding it, and on Windows opening it (transport.py)
 ]
-keywords = ["op-xy", "open-xy", "xy-forever", "teenage engineering", "mods"]
+keywords = ["op-xy", "open-xy", "xy-forever", "teenage engineering"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

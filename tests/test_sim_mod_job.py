@@ -68,6 +68,7 @@ class Base:
 
     base = profile = generation = gen_dir = None
     unverified = False
+    mods = True  # #393: the mod code's tests run with mods on (the launch build has them off)
 
     @classmethod
     def seed_with(cls, gen_dir, profile, stock_bytes, catalog, official_text_):
@@ -92,7 +93,9 @@ class Base:
             (self.root / 'xy-forever/settings.txt').write_bytes(self.settings_text)
         if getattr(self, 'prepare', None):  # the device as this test finds it at power-on
             self.prepare(self.root)
-        self.sim = sim.Simulator(self.root, self.dir / 'bootpart.bin', otp=SP.OTP, log=self.dir / 'log.txt').start()
+        self.sim = sim.Simulator(
+            self.root, self.dir / 'bootpart.bin', otp=SP.OTP, log=self.dir / 'log.txt', mods=self.mods
+        ).start()
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)
         # These fixtures begin with an admitted job; boot/recovery observations use later reconnects.

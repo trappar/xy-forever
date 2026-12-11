@@ -121,12 +121,23 @@ describe('Install', () => {
     await vi.advanceTimersByTimeAsync(500);
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
   });
-  it('after an install, Manage opens on Mods with the installed notice', async () => {
+  it('after an install, Manage opens on its Device page with the installed notice (#393: mods off)', async () => {
     kept.set('xyf.install', JSON.stringify({ copied: true })); // the copy done, before a reload
     app.answering = installed();
     install();
-    await vi.waitFor(() => expect(app.paths).toEqual(['/manage/mods']));
+    await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
     expect(useConnection.getState().installed).toBe(true);
+  });
+  it('after an install with mods on, Manage opens on Mods', async () => {
+    (globalThis as { xyfMods?: boolean }).xyfMods = true;
+    try {
+      kept.set('xyf.install', JSON.stringify({ copied: true }));
+      app.answering = installed();
+      install();
+      await vi.waitFor(() => expect(app.paths).toEqual(['/manage/mods']));
+    } finally {
+      delete (globalThis as { xyfMods?: boolean }).xyfMods;
+    }
   });
 });
 

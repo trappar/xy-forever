@@ -26,7 +26,7 @@ KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187:
 
 
 def row(n):
-    """#187: home's row n from the top (firmware, content, mods, changes while there are some), knob 1's push."""
+    """#187: home's row n from the top, knob 1's push (the rows: home_row)."""
     return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
 
 
@@ -240,6 +240,18 @@ class PacksAtBoot(I.PackImport):
         def log():
             return self.sim.log.read_text(errors='replace').splitlines()
 
+        def home_row(name):
+            """Home's row name, from the rows the menu shows now (the simulator's 'menu: rows' line: firmware, content,
+            mods with mods on, changes while there are some, settings; #393), as row's keys."""
+            deadline = time.monotonic() + bounds.WAIT_S
+            while True:
+                shown = [line.split('] menu: rows ', 1)[1] for line in log() if '] menu: rows ' in line]
+                names = shown[-1].split(' | ', 1)[0].split() if shown else []
+                if name in names:
+                    return row(names.index(name))
+                self.assertLess(time.monotonic(), deadline, (name, names))
+                self.sim.advance(100)
+
         def key(k, pressed):
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
 
@@ -288,7 +300,7 @@ class PacksAtBoot(I.PackImport):
             self.sim.advance(100)
         self.sim.advance(100)
         self.assertEqual(home_content()[-1], '0 on')
-        for k in row(1):  # home -> Content
+        for k in home_row('content'):
             press(k)
         page(
             [
@@ -347,7 +359,7 @@ class PacksAtBoot(I.PackImport):
         # #293: the Changes row (after Content) counts the pack turned on; holding m4 on its row undoes it
         press(M1)
         changes('Changes: 1: Fixture Pack=on')
-        for k in row(3):  # Changes
+        for k in home_row('changes'):
             press(k)
         hold_m4()  # its first row undone
         changes('No changes:')
@@ -355,7 +367,7 @@ class PacksAtBoot(I.PackImport):
         self.assertIn('] menu: undo change 0: Fixture Pack stays off.', '\n'.join(log()))
         # B7: too little disk to unpack it: m4 says why, nothing starts
         self.sim.set('statfs_free_blocks', 1)
-        for k in [M1] + row(1) + [CLICK2]:  # home, Content (read again), on again
+        for k in [M1] + home_row('content') + [CLICK2]:  # home, Content (read again), on again
             press(k)
         saved(('test.tfw', None))
         changes('Changes: 1: Fixture Pack=on')
@@ -370,7 +382,7 @@ class PacksAtBoot(I.PackImport):
         self.sim.settle()
         self.assertEqual(sum('] progress: ' in line for line in log()), started)  # nothing started
         self.sim.set('statfs_free_blocks', 1000000)
-        for k in row(1):  # Content, read again
+        for k in home_row('content'):  # read again
             press(k)
         page(
             [
@@ -392,7 +404,7 @@ class PacksAtBoot(I.PackImport):
         # #293: the delete's row; its undo keeps the pack (off, as it is now)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
-        for k in row(3):  # Changes
+        for k in home_row('changes'):
             press(k)
         hold_m4()  # its first row undone
         changes('No changes:')

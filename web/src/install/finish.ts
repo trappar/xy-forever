@@ -94,7 +94,7 @@ function tidyVerdict(error: string): Verdict {
       kind: 'refuse',
       title: "op1_factory.json can't be repaired",
       detail:
-        "Your OP-XY says: \"Failed: op1_factory.json can't be repaired. Copy in OS 1.2.1's own.\" Its op1_factory.json was changed beyond the entries Open-XY adds, so nothing in the OS content was changed. XY Forever is installed. Copy OS 1.2.1's own op1_factory.json into content/ (the Files page) before you build mods: the first build then removes what Open-XY left.",
+        "Your OP-XY says: \"Failed: op1_factory.json can't be repaired. Copy in OS 1.2.1's own.\" Its op1_factory.json was changed beyond the entries Open-XY adds, so nothing in the OS content was changed. XY Forever is installed. Copy OS 1.2.1's own op1_factory.json into content/ (the Files page).",
     };
   }
   return {

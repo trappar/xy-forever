@@ -25,6 +25,7 @@ uint32_t device(uintptr_t pointer);           // inverse of host()
 void cycles(uint32_t& low, uint32_t& high);    // CYCLES/CYCLES2 at 400 MHz from the host clock
 uint32_t stack_pointer();                     // a fixed address in the emulated module stack
 bool hold_mod_verify();                     // test hook: skip assembly steps at verify, leaving CDC live
+uint32_t mods(uint32_t build);                // #393: --mods on|off, else build (target/xyf_mods_switch.hpp)
 uint64_t stock_call(uint32_t address, const uint64_t* args, unsigned count);
 
 template<class To, class From> inline To cast(From from) {

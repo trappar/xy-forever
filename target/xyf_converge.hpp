@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "xyf_config.hpp"
 // Converge before boot (#197). The device boots once its actual state is the state its inputs ask for. The inputs:
-// the base, the mod selection (its built= text and count), Mod memory and safe mode. The actual state: the saved
+// the base, the mod selection (its built= text and count), Mod memory, safe mode and mods off (#393). The actual state: the saved
 // record (config.json), the stamp the record's slot holds now, the library's default and which content is installed.
 // plan() compares the two and returns only the operations still needed, always in this order: build (the selection
 // into the spare slot), switch (the target's content), record (config.json), default (the target); the boot follows.
@@ -18,6 +18,8 @@ struct Inputs {
     const char* base;                   // the stock library entry the setup is built on
     const char* built;                  // built= of the selection (config::built_text); "": unknown, it rebuilds
     uint32_t count, expanded, safe;     // mods selected; Mod memory's 4 MiB layout; safe mode
+    uint32_t off; // #393: mods switched off (xyf_mods_switch.hpp): the base with its official content, as safe mode
+                  // boots it, the record (its mods, Mod memory, safe=, slot) kept as it is for mods on again
 };
 struct Actual {
     const config::Record* record;       // the saved record (state present; else no setup is saved)
@@ -36,7 +38,7 @@ static inline uint32_t safe_kept(const Inputs& in, const config::Record& r) { re
 static inline bool recorded(const Inputs& in, const config::Record& r) {
     if (r.state != config::present) return !in.count && !in.expanded;
     return config::same(r.base, in.base) && r.count == in.count && r.expanded == in.expanded &&
-           r.safe == safe_kept(in, r) && (!in.count || in.safe || config::same(r.built, in.built));
+           r.safe == safe_kept(in, r) && (!in.count || in.safe || in.off || config::same(r.built, in.built));
 }
 // The record's slot still holds the selection's build: built= the same and its stamp unchanged.
 static inline bool built(const Inputs& in, const Actual& a) {
@@ -51,7 +53,7 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
         if (a.default_id[0] && !a.default_installed) p.ops = op_switch;   // its content back first (#204)
         return p;
     }
-    const bool mods = in.count && !in.safe; // safe mode: the base with its official content
+    const bool mods = in.count && !in.safe && !in.off; // safe mode, mods off: the base with its official content
     if (mods && !built(in, a)) {
         p.ops = op_build | op_switch | op_record | op_default;
         p.target = 0;
@@ -105,8 +107,10 @@ static inline bool setup_running(const uint8_t* text, uint32_t length) {
         if (text[i] != uint8_t(want[i])) return false;
     return true;
 }
-// "format=1\ninputs=<64 hex>\ndefault=<id>\n" into out: bytes, 0 when it does not fit.
-static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target) {
+// "format=1\ninputs=<64 hex>\ndefault=<id>\n" into out, then "mods=off\n" while mods are off (#393: a setup converged
+// without its mods is not converged once they are on again): bytes, 0 when it does not fit.
+static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target,
+                                 bool mods_off) {
     static const char hex[] = "0123456789abcdef";
     config::Out o = {out, out + capacity, true};
     config::put(o, "format=1\ninputs=");
@@ -120,6 +124,7 @@ static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* di
     config::put(o, "\ndefault=");
     config::put(o, target);
     config::put(o, "\n");
+    if (mods_off) config::put(o, "mods=off\n");
     return o.ok ? uint32_t(o.at - out) : 0u;
 }
 static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored, uint32_t length) {

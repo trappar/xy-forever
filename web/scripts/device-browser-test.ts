@@ -1,6 +1,6 @@
 // The web app driven in the system Chrome by Playwright, with no human step: the site finds the OP-XY by itself (#316:
-// Install switches to Manage when a granted port or the simulator answers), the Device page, list /yaffs2/xy-forever, upload a scratch file, download and compare it, delete it, list mod packages,
-// disconnect. PASS/FAIL per step, result.json and a screenshot per step in --out; exit status 1 on any
+// Install switches to Manage when a granted port or the simulator answers), the Device page, list /yaffs2/xy-forever, upload a scratch file, download and compare it, delete it, list mod packages
+// (while mods are on: #393), disconnect. PASS/FAIL per step, result.json and a screenshot per step in --out; exit status 1 on any
 // failure. The scratch file is deleted even after a failure (a second connection if the first is gone).
 //
 //   node scripts/device-browser-test.ts --out DIR --sim PORT     the simulator through the web dev server's relay
@@ -36,6 +36,7 @@ import { chromium } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { createServer as createViteServer } from 'vite';
 import type { ViteDevServer } from 'vite';
+import { modsOn } from '../src/flags.ts';
 
 const web = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -373,11 +374,13 @@ try {
           });
         }
       }
-      await step('list mod packages', async () => {
-        await nav('Mods');
-        await settled(async () => (await page!.locator('#inputs').count()) > 0);
-        return (await page!.locator('main h2').allTextContents()).join('; ');
-      });
+      if (modsOn())
+        // #393: no Mods page with mods off
+        await step('list mod packages', async () => {
+          await nav('Mods');
+          await settled(async () => (await page!.locator('#inputs').count()) > 0);
+          return (await page!.locator('main h2').allTextContents()).join('; ');
+        });
     }
   }
 } finally {

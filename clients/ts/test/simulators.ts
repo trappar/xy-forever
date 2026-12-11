@@ -348,7 +348,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
       ['serial', []],
       ['chooser', []],
       ['buffer', []],
-      ['mods', []],
+      ['mods', ['--mods', 'on']], // #393: the mod commands' tests run with mods on
     ]);
     Object.assign(sims, started.infos);
     stopAll = started.stopAll;

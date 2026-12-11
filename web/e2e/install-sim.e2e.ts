@@ -2,7 +2,7 @@
 // runs XY Forever's own code and command rules: after the write, XY Forever's first start opens its menu and sets
 // itself up there (#289: it adopts the stock os.ldr as library entry opxy-121, makes it the default, then asks what
 // power-on does); the page follows each step over job.status, shows the question as the owner's turn, and hands over to
-// Manage's Mods page once it is answered, the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
+// Manage's Device page once it is answered (#393: mods off), the OP-XY still in its menu. te-boot and the dev menu's MTP are the fakes of
 // test/fake-devices.ts; Web Serial is the fake navigator.serial of the client's Web Serial tests
 // (clients/ts/test/fake-serial.ts: Chrome's 255-byte default receive buffer, the chooser, granted ports, a device that
 // goes away and comes back), reaching the simulator through the relay. Each test starts a fresh simulator: a stock
@@ -180,20 +180,20 @@ const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads)
 const question = (page: Page): Locator =>
   step(page, 3).getByTestId('setup-note').filter({ hasText: 'choose what power-on does' });
 
-/** The page handed the owner to the app: Manage's Mods page, connected, the installed notice once. */
+/** The page handed the owner to the app: Manage's Device page (#393: mods off), connected, the installed notice once. */
 async function handedOff(page: Page): Promise<void> {
-  await page.waitForURL((url) => url.pathname === '/manage/mods/');
+  await page.waitForURL((url) => url.pathname === '/manage/');
   expect(await page.getByTestId('installed').isVisible()).toBe(true);
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
-  await page.getByRole('heading', { level: 1, name: 'Mods' }).waitFor({ state: 'visible' });
+  await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Dismiss' }).click();
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
 }
 /** The setup answered on the device; the page's next poll hands over. */
 async function answeredThenHandedOff(page: Page, sim: SimInfo, seen = 0): Promise<void> {
   await answer(sim, seen);
-  await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/mods/');
+  await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/');
   await handedOff(page);
 }
 
@@ -446,7 +446,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/mods/', LOOK_MS);
+    await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/', LOOK_MS);
     await handedOff(page);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');

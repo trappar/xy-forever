@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/page-header.tsx';
 import { ChannelChoice, ReleaseIdentity, useCanary } from '@/components/channel-choice.tsx';
 import { confirmAction } from '../ask.tsx';
 import { bugReport } from '../bug-report.ts';
+import { modsOn } from '../flags.ts';
 import { useConnection } from '../connection.ts';
 import { device, queryClient, readText, savedConfig, useAction } from '../device.ts';
 import { channelOf, pinned, releaseName, validPin } from '../install/release.ts';
@@ -32,13 +33,17 @@ async function loadDevice() {
     const entry = await c.libraryEntry(state.default).catch(() => ({}) as Record<string, string>);
     boots = `${entry['name'] ?? state.default}${entry['version'] ? ` ${entry['version']}` : ''} (library entry ${state.default})`;
   }
-  const { config, error } = await savedConfig(c);
+  let saved: string | null = null; // #393: the saved mods only while mods are on
+  if (modsOn()) {
+    const { config, error } = await savedConfig(c);
+    saved = config === undefined ? `Could not read the saved configuration (${error}).` : configText(config);
+  }
   const content = await readText(c, CONTENT_STATE);
   const old = content === null && (await readText(c, CONTENT_STATE_OLD)) !== null;
   return {
     info,
     boots,
-    saved: config === undefined ? `Could not read the saved configuration (${error}).` : configText(config),
+    saved,
     content: contentText(content, old),
   };
 }
@@ -66,7 +71,7 @@ export default function DevicePage() {
               <Fact name="Boots next" fact="boots">
                 {data.boots}
               </Fact>
-              <Fact name="Saved mods">{data.saved}</Fact>
+              {data.saved !== null && <Fact name="Saved mods">{data.saved}</Fact>}
               <Fact name="Content">{data.content}</Fact>
               <Fact name="Protocol">
                 <span className="text-muted-foreground">

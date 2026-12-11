@@ -179,6 +179,9 @@ struct State {
     uint32_t storage;
     const char* note;
     bool no_firmware; // start(): nothing to boot (Screen::home_empty is home)
+    // #393: mods switched off (start(): xyf_mods_switch.hpp): home has no Mods row, Settings no mods section, SHIFT +
+    // m4 no safe boot (the caller leaves the rest of the mods out: safe_label, refusal_build, the changes list's rows).
+    bool mods_off;
 #if defined(XYF_SETTING_OPTIONS)
     // #187: while storage starts, is checked or repaired, home's striped bar moves a step each time this does (the
     // caller's, every ~200 ms).
@@ -247,6 +250,8 @@ const char* boot_label(const State& state);
 // settings), and the index of the selected one among them (a row that went: the next one).
 uint32_t home_rows(const State& state, uint32_t* rows);
 uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
+// The Settings page's sections now, settings::Section values in order (#393: mods off, no mods section), how many.
+uint32_t settings_sections(const State& state, uint32_t* sections);
 // The Firmware page's rows: the catalog's official firmwares (the bases), their catalog indices into rows (at most
 // max_bases), how many.
 uint32_t bases(const State& state, uint32_t* rows);

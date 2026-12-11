@@ -397,7 +397,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
         <Step n={3} state={stateOf(v, 3)} title="XY Forever sets itself up">
           <p>
             On your OP–XY, in its menu: it adds OS 1.2.1 to its library, saves it as the base, then asks what power-on
-            does. It stays in its menu, and this page goes on to your mods.
+            does. It stays in its menu, and this page goes on to Manage.
           </p>
           {v.setup && (
             <>

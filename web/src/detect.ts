@@ -8,6 +8,7 @@ import type { Client, SerialConnectOptions } from 'xy-forever-client';
 import { bugReport } from './bug-report.ts';
 import { useConnection } from './connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from './device.ts';
+import { modsOn } from './flags.ts';
 import { navigatePath } from './routing.ts';
 
 /** After a port appears, the looks: it may answer only after a moment. */
@@ -38,11 +39,11 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 }
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
- * (installed), its Mods page with the "installed" notice. */
+ * (installed), with the "installed" notice, on its Mods page (#393: while mods are on). */
 export function toManage(found: Client, installed: boolean, cleaned: string | null = null): void {
   if (useConnection.getState().client !== found) take(found);
   if (installed) useConnection.setState({ installed: true, cleaned });
-  navigatePath(installed ? '/manage/mods' : '/manage');
+  navigatePath(installed && modsOn() ? '/manage/mods' : '/manage');
 }
 
 /** Manage without a connection: looks now and whenever a port appears, and takes XY Forever when it answers. Returns

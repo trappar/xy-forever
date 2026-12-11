@@ -101,7 +101,7 @@ class FirstStartCleanup(AdoptBase):
         sim.seed(root, self.image)
         (root / 'xy-forever/cleanup.txt').unlink()
         (root / SETUP).unlink(missing_ok=True)  # an earlier XY Forever had no setup (#289)
-        (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121'))
+        (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121', mods=False))
         seeder(extras, open_xy() if catalog is None else catalog)(root)
 
     @pytest.mark.sim
