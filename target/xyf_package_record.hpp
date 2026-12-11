@@ -7,7 +7,6 @@
 // workspace on a firmware stack. Raw bytes remain intact for integrity/identity checks.
 namespace xyf { namespace package_record {
 static const char native_name[] = "manifest.json";
-static const char legacy_name[] = "info.txt";
 struct Workspace {
     xyf_core::json::Workspace json;
     manifest::Manifest manifest;

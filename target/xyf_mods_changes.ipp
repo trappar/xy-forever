@@ -1,6 +1,7 @@
 // Part of xyf_mods_save.ipp (in xyf_mods_io.cpp's anonymous namespace): #293's changes list (xyf_changes.hpp) and the
-// record it compares against. The applied record (xyf_converge.hpp applied_path) is the saved record's text view as
-// the last finished boot plan applied it: written before the fingerprint, when it differs (mark_step); safe mode
+// record it compares against. The applied record (xyf_converge.hpp applied_path) is the saved record as the last
+// finished boot plan applied it (config.json's schema, its packs left out; kept here as its text view): written before
+// the fingerprint, when it differs (mark_step); safe mode
 // applies only its safe=1 (the mods and Mod memory as they were wait for Restore Open-XY). With none on
 // the device (an install from before #293) the record read first this boot stands in for it (provisional), kept and
 // written once the plan of the saved inputs is empty; else what differs is not known (unknown: one "apply" row).
@@ -27,17 +28,52 @@ void applied_take(const char* text, uint32_t n, uint32_t state) {
     if (n) xg::parse(applied_text, n, applied_rec);
     else xg::clear(applied_rec, xg::none);
 }
-// After the record's read (bytes of its text view in io.buffer): the applied record, once per boot.
+// After the record's read (bytes of its text view in io.buffer): the applied record, once per boot. Unreadable as a
+// configuration record: none (the record read stands in for it).
 void applied_read(uint32_t bytes) {
     if (ap.state != ap_unread) return;
     uint32_t got = 0;
-    uint8_t* const to = reinterpret_cast<uint8_t*>(applied_text);
-    uint32_t code = fc::read_file(xc::applied_path, 0, false, to, sizeof(applied_text), got, usb_service::page_mount());
+    auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
+    uint32_t code =
+        fc::read_file(xc::applied_path, 0, false, work.raw, sizeof(work.raw), got, usb_service::page_mount());
     if (code == xyf::usbp::s_not_found)
-        code = fc::read_file(xc::applied_old, 0, false, to, sizeof(applied_text), got, usb_service::page_mount());
+        code = fc::read_file(xc::applied_old, 0, false, work.raw, sizeof(work.raw), got, usb_service::page_mount());
     if (code == xyf::usbp::s_busy || code == xyf::usbp::s_link) return; // the next read
-    if (code == s_ok) applied_take(applied_text, got, ap_present);
+    const json::Document doc =
+        json::parse(reinterpret_cast<const char*>(work.raw), got, work.parse.json, json::config_schema);
+    uint32_t n = 0;
+    if (code == s_ok && json::config_text(doc, applied_text, sizeof(applied_text), n) == json::ok)
+        applied_take(applied_text, n, ap_present);
     else applied_take(reinterpret_cast<const char*>(io.buffer), bytes, ap_provisional);
+}
+// The applied record's text view as a configuration record (json::config_document; its packs left out) into the Mods
+// metadata work, then its write (usb_service::applied_store). Not a record: refused.
+uint32_t applied_store(const char* view, uint32_t n) {
+    xg::Record r;
+    xg::parse(view, n, r);
+    auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
+    uint32_t len = 0;
+    const char* list = xg::value(view, n, "mods", len);
+    if (len >= sizeof(work.text)) len = 0;
+    for (uint32_t i = 0; i != len; ++i) work.text[i] = list[i];
+    work.text[len] = 0;
+    json::ConfigBuild build;
+    const bool built = config_build(r, build);
+    const json::Config fields = {r.base,
+                                 r.profile,
+                                 r.generation,
+                                 r.expanded != 0,
+                                 r.unverified != 0,
+                                 r.safe != 0,
+                                 work.text,
+                                 built ? &build : nullptr,
+                                 nullptr,
+                                 nullptr};
+    char* const raw = reinterpret_cast<char*>(work.raw);
+    uint32_t bytes = 0;
+    if (r.state != xg::present || json::config_document(fields, raw, sizeof(work.raw), bytes) != json::ok)
+        return xyf::usbp::s_refused;
+    return usb_service::applied_store(raw, bytes);
 }
 // mark_step: the record as applied, before the fingerprint. 0: the same (or unreadable: nothing written); 1: its write
 // started (sv.job); 2: busy (again).
@@ -65,7 +101,7 @@ uint32_t applied_note() {
         for (const char* t = "safe=1\n"; *t && n < sizeof(applied_text); ++t) applied_text[n++] = *t;
         applied_take(applied_text, n, ap_present);
         ap.write = 0;
-        if (usb_service::applied_store(applied_text, n) != s_ok) return 0;
+        if (applied_store(applied_text, n) != s_ok) return 0;
         usb_service::JobView v;
         usb_service::job_view(v);
         sv.job = v.id;
@@ -76,7 +112,7 @@ uint32_t applied_note() {
     if (same) return 0;
     applied_take(view, bytes, ap_present);
     ap.write = 0;
-    if (!bytes || usb_service::applied_store(applied_text, bytes) != s_ok) return 0;
+    if (!bytes || applied_store(applied_text, bytes) != s_ok) return 0;
     usb_service::JobView v;
     usb_service::job_view(v);
     sv.job = v.id;
@@ -93,7 +129,7 @@ void applied_pump() {
     if (ap.write != 1 || sv.stage != sv_idle || pick.stage || pick.flipped || usb_service::page_claim() ||
         usb_service::page_serving() != s_ok)
         return;
-    if (usb_service::applied_store(applied_text, ap.bytes) != s_ok) return;
+    if (applied_store(applied_text, ap.bytes) != s_ok) return;
     usb_service::JobView v;
     usb_service::job_view(v);
     ap.job = v.id;

@@ -653,7 +653,7 @@ Result Stock121ReadOnlySession::repair_fresh(U32& step) {
 #endif
 #endif
 bool Stock121ReadOnlySession::state_slot_path(const char* path) {
-    static const char a[] = "/yaffs2/xy-forever/state-a.txt", b[] = "/yaffs2/xy-forever/state-b.txt";
+    static const char a[] = "/yaffs2/xy-forever/state-a.json", b[] = "/yaffs2/xy-forever/state-b.json";
     if (!path) return false;
     const char* const allowed[2] = {a, b};
     for (U32 k = 0; k != 2; ++k) {

@@ -53,7 +53,7 @@ static uint32_t find(Scan& scan, uint8_t* raw, volatile uint32_t& mount) {
 }
 
 // Select by name, so a broken link or unreadable selected record never authorizes fallback.
-static uint32_t read(Scan& scan, uint8_t* raw, uint32_t& bytes, bool& native, volatile uint32_t& mount) {
+static uint32_t read(Scan& scan, uint8_t* raw, uint32_t& bytes, volatile uint32_t& mount) {
     bytes = 0;
     const uint32_t ready = fc::mount_ready(mount);
     if (ready != P::s_ok) return ready;
@@ -61,7 +61,6 @@ static uint32_t read(Scan& scan, uint8_t* raw, uint32_t& bytes, bool& native, vo
     uint8_t stat[fc::record_bytes];
     fc::Reply r = fc::stat(path, stat);
     if (r.outcome) return transport(r, mount);
-    native = true;
     if (r.value) {
         if (r.error != fc::enoent) return fc::change_status(r.error);
         const uint32_t code = find(scan, raw, mount);
@@ -69,15 +68,13 @@ static uint32_t read(Scan& scan, uint8_t* raw, uint32_t& bytes, bool& native, vo
         const uint32_t chosen = scan.choice;
         scan.skip = scan.choice = 0;
         if (code != P::s_ok) return code;
-        native = xg::native_record(chosen - 1u);
         path = xg::paths[chosen - 1u];
         r = fc::stat(path, stat);
         if (r.outcome) return transport(r, mount);
     }
     scan.skip = scan.choice = 0;
     if (r.value || (P::get32(stat + 8) & 0xf000u) != 0x8000u) return P::s_storage;
-    const uint32_t capacity = native ? json::document_bytes : xg::max_text;
-    const uint32_t status = fc::read_file(path, 0, false, raw, capacity, bytes, mount);
+    const uint32_t status = fc::read_file(path, 0, false, raw, json::document_bytes, bytes, mount);
     return status == P::s_not_found ? P::s_storage : status;
 }
 

@@ -183,7 +183,7 @@ bool mtp_do(U32 n, MtpSelfTest& t, uint8_t* out) {
         if (!mtp_value(C::closedir(t.dir), t.closedir)) return false;   // op 0x30
         t.dir = 0;
     } else if (n == 7) {
-        if (!mtp_value(C::open("/yaffs2/xy-forever/state-a.txt", 0), t.fd)) return false;   // op 0x29, O_RDONLY
+        if (!mtp_value(C::open("/yaffs2/xy-forever/state-a.json", 0), t.fd)) return false;   // op 0x29, O_RDONLY
         if (int(t.fd) >= 0) {
             if (!mtp_value(C::read(int(t.fd), out, 0x100u), t.read)) return false;      // op 0x2a
             if (!mtp_value(C::close(int(t.fd)), t.closed)) return false;                // op 0x2d

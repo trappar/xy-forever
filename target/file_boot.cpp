@@ -309,7 +309,7 @@ U32 a_content_reason(const xyf::library::Library& lib, U32& index) {
     return lib.content.kind == xyf::content::switching ? reason_content_repair : reason_content;
 }
 
-// #21: Menu at power-on for B's check of the default: settings.txt, else settings.old (absent: the menu's reader
+// #21: Menu at power-on for B's check of the default: settings.json, else its .old (absent: the menu's reader
 // takes .old too), parsed as the menu does (xyf_settings.hpp). Absent, unreadable, too long or a newer record:
 // power_play (the stock-speed boot). The library's bounded read-only text read into the scan scratch, free here
 // (the check's status is built there afterwards: xyf_boot status_buffer).
@@ -321,7 +321,7 @@ U32 a_power_on(cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
     const char* file = xyf::library::detail::present(storage, xs::path) ? xs::path : xs::old_path;
     if (!xyf::library::detail::read_text(storage, file, text, xs::max_text, length)) return xs::power_play;
     xs::Record record;
-    xs::parse(reinterpret_cast<const char*>(text), length, record);
+    xs::parse(reinterpret_cast<char*>(text), length, record);
     return record.newer ? U32(xs::power_play) : record.power_on;
 }
 
@@ -367,8 +367,7 @@ bool a_config(cold_storage::Stock121ReadOnlySession& storage, Byte* text, uint32
     }
     if (storage.direct_closedir(dir) || !done) return false;
     if (index == xg::path_count) return true;
-    const uint32_t capacity = xg::native_record(index) ? xyf_core::json::document_bytes : xg::max_text;
-    return a_read(storage, xg::paths[index], text, capacity, length);
+    return a_read(storage, xg::paths[index], text, xyf_core::json::document_bytes, length);
 }
 // #289: the first start's setup is due (xyf_converge.hpp doubt_onboard): no official firmware in the library, or the
 // setup's record (setup_path, else its .old) says it is running. text: the scan scratch.

@@ -2,6 +2,7 @@
 #define XYF_CONVERGE_HPP
 #include <stdint.h>
 #include "xyf_config.hpp"
+#include "../native/json.hpp"
 // Converge before boot (#197). The device boots once its actual state is the state its inputs ask for. The inputs:
 // the base, the mod selection (its built= text and count), Mod memory, safe mode and mods off (#393). The actual state: the saved
 // record (config.json), the stamp the record's slot holds now, the library's default and which content is installed.
@@ -76,10 +77,11 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // doubt_content_set (#289): the default is an official entry whose content is installed, in the official content state,
 // without firmware/ID/content.sha256 (as the earlier web install left it, with no firmware.version either): B converges
 // first, and the sequence writes both from the live content (no upload).
-static const char mark_path[] = "/yaffs2/xy-forever/converged.txt";
-static const char mark_old[] = "/yaffs2/xy-forever/converged.old";
-static const char mark_part[] = "/yaffs2/xy-forever/converged.txt.part";
-static const uint32_t mark_max = 160;
+static const char mark_path[] = "/yaffs2/xy-forever/converged.json";
+static const char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
+static const char mark_part[] = "/yaffs2/xy-forever/converged.json.part";
+static const char mark_schema[] = "xy-forever.converged";
+static const uint32_t mark_max = 224;
 enum Doubt : uint32_t {
     doubt_mark = 1,
     doubt_job = 2,
@@ -90,63 +92,65 @@ enum Doubt : uint32_t {
     doubt_onboard = 64,
     doubt_content_set = 128
 };
-// #289: the first start's setup (onboarding). Its first write is setup_path with "state=running"; its last, after
-// power_on is in settings.txt, "state=done". Written by the config job as config.json is (.part, .old: a cut leaves the
-// old text or the new one, and a reader takes .old when the file is absent). Absent: the setup never started (an OP-XY
-// updated from an earlier XY Forever has none, and starts as it did).
-static const char setup_path[] = "/yaffs2/xy-forever/onboarding.txt";
-static const char setup_old[] = "/yaffs2/xy-forever/onboarding.old";
-static const char setup_part[] = "/yaffs2/xy-forever/onboarding.txt.part";
-static const char setup_running_text[] = "state=running\n", setup_done_text[] = "state=done\n";
-static const uint32_t setup_max = 32;
-// The text says the setup is running (starts with "state=running").
-static inline bool setup_running(const uint8_t* text, uint32_t length) {
-    static const char want[] = "state=running";
-    if (length < sizeof(want) - 1) return false;
-    for (uint32_t i = 0; i != sizeof(want) - 1; ++i)
-        if (text[i] != uint8_t(want[i])) return false;
-    return true;
-}
-// "format=1\ninputs=<64 hex>\ndefault=<id>\n" into out, then "mods=off\n" while mods are off (#393: a setup converged
-// without its mods is not converged once they are on again): bytes, 0 when it does not fit.
-static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target,
-                                 bool mods_off) {
-    static const char hex[] = "0123456789abcdef";
-    config::Out o = {out, out + capacity, true};
-    config::put(o, "format=1\ninputs=");
-    char d[3];
-    d[2] = 0;
-    for (uint32_t i = 0; i != 32; ++i) {
-        d[0] = hex[digest[i] >> 4];
-        d[1] = hex[digest[i] & 15u];
-        config::put(o, d);
-    }
-    config::put(o, "\ndefault=");
-    config::put(o, target);
-    config::put(o, "\n");
-    if (mods_off) config::put(o, "mods=off\n");
-    return o.ok ? uint32_t(o.at - out) : 0u;
-}
+// #289: the first start's setup (onboarding). Its first write is setup_path with state "running"; its last, after
+// power_on is in settings.json, state "done". Written by the config job as config.json is (.part, .old: a cut leaves the
+// old text or the new one, and a reader takes .old when the file is absent). Absent: the setup never started.
+// Only XY Forever writes it: its readers compare the exact bytes.
+static const char setup_path[] = "/yaffs2/xy-forever/onboarding.json";
+static const char setup_old[] = "/yaffs2/xy-forever/onboarding.json.old";
+static const char setup_part[] = "/yaffs2/xy-forever/onboarding.json.part";
+static const char setup_running_text[] =
+    "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"running\"}\n",
+                  setup_done_text[] =
+                      "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"done\"}\n";
+static const uint32_t setup_max = sizeof(setup_running_text) + 8;
 static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored, uint32_t length) {
     if (!n || n != length) return false;
     for (uint32_t i = 0; i != n; ++i)
         if (uint8_t(want[i]) != stored[i]) return false;
     return true;
 }
+// The text says the setup is running (exactly setup_running_text).
+static inline bool setup_running(const uint8_t* text, uint32_t length) {
+    return mark_same(setup_running_text, sizeof(setup_running_text) - 1, text, length);
+}
+// The fingerprint record (schema xy-forever.converged): inputs (64 hex), default (the id), then "mods":"off" while mods
+// are off (#393: a setup converged without its mods is not converged once they are on again): bytes, 0 when it does
+// not fit. Only XY Forever writes it; its readers compare the exact bytes.
+static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* digest, const char* target,
+                                 bool mods_off) {
+    static const char hex[] = "0123456789abcdef";
+    char d[65];
+    for (uint32_t i = 0; i != 32; ++i) {
+        d[2 * i] = hex[digest[i] >> 4];
+        d[2 * i + 1] = hex[digest[i] & 15u];
+    }
+    d[64] = 0;
+    xyf_core::json::Writer w;
+    w.begin(out, capacity, mark_schema);
+    w.text("inputs", d);
+    w.text("default", target);
+    if (mods_off) w.text("mods", "off");
+    return w.end();
+}
 // #291: the boot plan unfinished. A plan with a step that STOP can stop at once (a pack step, a build) first replaces
 // the fingerprint with plan_running_text (no fingerprint matches it: a plain power-on converges). A STOP or a power cut
 // leaves it, so the next start resumes the plan before the menu opens, PLAY held or not (xyf_mods_io pump, why_resume)
 // and its resumable work in tmp/ outlives the startup sweep (usb_service sweep_step). Its end writes the fingerprint
 // (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
-static const char plan_running_text[] = "format=1\nplan=running\n", plan_failed_text[] = "format=1\nplan=failed\n";
+static const char plan_running_text[] =
+    "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"running\"}\n",
+                  plan_failed_text[] =
+                      "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n";
 static inline bool plan_running(const uint8_t* text, uint32_t length) {
     return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
 }
-// #293: the applied record, the saved record's text view (config::parse reads it) as the last finished boot plan applied
-// it. The changes list compares the saved inputs with it (xyf_changes.hpp). Written by B before the fingerprint, when
-// it differs, as config.txt is (.part, .old). A plan stopped or failed leaves the one before it.
-static const char applied_path[] = "/yaffs2/xy-forever/applied.txt";
-static const char applied_old[] = "/yaffs2/xy-forever/applied.old";
-static const char applied_part[] = "/yaffs2/xy-forever/applied.txt.part";
+// #293: the applied record, a configuration record (config.json's schema) as the last finished boot plan applied it;
+// its text view (config::parse reads it) is what the changes list compares the saved inputs with (xyf_changes.hpp).
+// Written by B before the fingerprint, when it differs, as config.json is (.part, .old). A plan stopped or failed
+// leaves the one before it.
+static const char applied_path[] = "/yaffs2/xy-forever/applied.json";
+static const char applied_old[] = "/yaffs2/xy-forever/applied.json.old";
+static const char applied_part[] = "/yaffs2/xy-forever/applied.json.part";
 }}
 #endif

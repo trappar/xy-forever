@@ -607,7 +607,7 @@ Error start(Job& j, const Input& input, const Files& files, Byte* region, U32 re
         p.list_bytes = 0;
         p.files = 0;
         p.file_count = 0;
-        p.info_sha256 = p.native_sha256 = 0;
+        p.native_sha256 = 0;
         p.metadata = 0;
         p.info = 0;
         p.info_bytes = 0;

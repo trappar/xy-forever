@@ -1484,7 +1484,7 @@ def build(out, stock, boot, mode):
         cpp('xyf_stage2', SOURCE / 'target/xyf_stage2.cpp', ('-DXYF_STAGE2_SERVICE=1',))
         assembly('xyf_stage2_enter', SOURCE / 'target/xyf_stage2_enter.s')
     if file_boot:
-        for name in ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_info', 'xyf_manifest', 'xyf_package_record'):
+        for name in ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_manifest', 'xyf_package_record'):
             cpp(name, SOURCE / ('target/' + name + '.cpp'))
         for name in JSON_MODULES:
             cpp(name, SOURCE / ('native/' + name + '.cpp'))
@@ -1605,8 +1605,7 @@ def build(out, stock, boot, mode):
         + (('usb_service', 'file_client', 'xyf_crc32') + USB_STORAGE_MODULES if usb else ())
         + (('xyf_stage2', 'xyf_stage2_enter') if stage2 or stage2_service else ())
         + (
-            ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_info', 'xyf_manifest', 'xyf_package_record')
-            + JSON_MODULES
+            ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_manifest', 'xyf_package_record') + JSON_MODULES
             if file_boot
             else ()
         )

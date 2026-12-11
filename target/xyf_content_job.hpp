@@ -204,29 +204,30 @@ static inline bool index_official(Job& j) {
     }
     return !bad;
 }
-// The record's file= lines (any order; `file=<path>` or `file=<path>\t<64 hex>`, the SHA-256 written); a path
-// longer than max_rel is never one XY Forever wrote: skipped. hash 0: none. sorted: strictly increasing.
+// The record's file lines after its head (any order; ["<path>"] or ["<path>","<64 hex>"], the SHA-256 written, then a
+// comma but on the last); a path longer than max_rel is never one XY Forever wrote: skipped. hash 0: none.
 static inline bool index_record(Job& j) {
     j.record_count = 0;
     const uint8_t* t = j.record.data;
-    for (uint32_t at = 0; at < j.record.length;) {
+    uint32_t at = 0;
+    while (at < j.record.length && t[at] != '\n') ++at;           // the head
+    for (++at; at < j.record.length;) {
         uint32_t e = at;
         while (e < j.record.length && t[e] != '\n') ++e;
-        uint32_t k = 0, n = e - at - 5, hash = 0;
-        if (starts(t + at, e - at, "file=", k)) {
-            if (n > 65 && t[e - 65] == '\t') {
-                bool hex = true;
-                for (uint32_t i = e - 64; hex && i != e; ++i) hex = hex_digit(t[i]);
-                if (hex) {
-                    hash = e - 64;
-                    n -= 65;
-                }
-            }
-        }
-        if (k == 5 && n && n <= max_rel) {
+        uint32_t end = e > at && t[e - 1] == ',' ? e - 1 : e, k = 0, q = at + 2, hash = 0;
+        bool ok = starts(t + at, end - at, "[\"", k) && end - at >= 5 && t[end - 1] == ']';
+        while (ok && q < end && t[q] != '"') ++q;
+        const uint32_t n = q - at - 2;
+        if (ok && q + 2 == end) {
+        }                                 // ["<path>"]
+        else if (ok && q + 69 == end && t[q + 1] == ',' && t[q + 2] == '"' && t[q + 67] == '"') {
+            for (uint32_t i = q + 3; ok && i != q + 67; ++i) ok = hex_digit(t[i]);
+            hash = q + 3;
+        } else ok = false;
+        if (ok && n && n <= max_rel) {
             if (j.record_count == max_files) return false;
             Ref& r = j.record_refs[j.record_count++];
-            r.path = at + 5;
+            r.path = at + 2;
             r.bytes = n;
             r.hash = hash;
         }
@@ -301,23 +302,30 @@ static inline bool put(Text& t, const uint8_t* s, uint32_t n) {
     return true;
 }
 static inline bool put(Text& t, const char* s) { return put(t, bytes(s), length(s)); }
-static inline bool put_file(Text& t, const uint8_t* rel, uint32_t n) {
-    return put(t, "file=") && put(t, rel, n) && put(t, "\n");
+// One file line of the record: ["<path>"] or ["<path>","<64 hex>"] (hash: 0, none), a comma and LF before all but the
+// first.
+static inline bool put_file(Text& t, const uint8_t* rel, uint32_t n, const uint8_t* hash, bool first) {
+    return put(t, first ? "[\"" : ",\n[\"") && put(t, rel, n) && (!hash || (put(t, "\",\"") && put(t, hash, 64))) &&
+           put(t, "\"]");
 }
 // The record to write: switching (the target's files and the ones still to remove) or the target's.
 static inline bool plan(Job& j, bool switching_) {
     Text& t = j.plan;
     t.length = 0;
-    bool ok = switching_ ? put(t, "state=switching\ntarget=") && put(t, j.target) && put(t, "\n") :
-              j.mods     ? put(t, "state=installed\nentry=") && put(t, j.target) && put(t, "\n") :
-                           put(t, "state=official\n");
-    for (uint32_t i = 0; ok && i != j.list_count; ++i) {
+    bool ok = put(t, head_text) &&
+              (switching_ ? put(t, "switching\",\"target\":\"") && put(t, j.target) :
+               j.mods     ? put(t, "installed\",\"entry\":\"") && put(t, j.target) :
+                            put(t, "official")) &&
+              put(t, files_text);
+    uint32_t lines = 0;
+    for (uint32_t i = 0; ok && i != j.list_count; ++i, ++lines) {
         const Ref& f = j.list_refs[i];
-        ok = put(t, "file=") && put(t, j.list.data + f.path, f.bytes) &&
-             (switching_ || (put(t, "\t") && put(t, j.list.data + f.hash, 64))) && put(t, "\n");
+        ok = put_file(t, j.list.data + f.path, f.bytes, switching_ ? 0 : j.list.data + f.hash, !lines);
     }
     for (uint32_t i = 0; ok && switching_ && i != j.record_count; ++i)
-        if (removable(j, i)) ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes);
+        if (removable(j, i))
+            ok = put_file(t, j.record.data + j.record_refs[i].path, j.record_refs[i].bytes, 0, !lines++);
+    ok = ok && put(t, lines ? "\n]}\n" : "]}\n");
     if (!ok) fail(j, e_size, 0, "record");
     return ok;
 }
@@ -356,38 +364,29 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
     uint32_t r = x_more;
     switch (j.stage) {
     case st_info: {                                      // the target: an assembled mod set?
-        if (!join(p, firmware, bytes(j.target), length(j.target), j.leg ? "/info.txt" : "/manifest.json")) {
+        if (!join(p, firmware, bytes(j.target), length(j.target), "/manifest.json")) {
             fail(j, e_path, 0, j.target);
             break;
         }
-        r = load(j, io, p, j.plan, j.leg ? store::max_text : xyf_core::json::document_bytes);
+        r = load(j, io, p, j.plan, xyf_core::json::document_bytes);
         if (r == x_more || r == x_failed) break;
-        if (r == x_missing && !j.leg) {
-            j.leg = 1;
-            break;
-        }
         if (r == x_missing) {
             fail(j, e_open, 0, p);
             break;
         }
         store::Info info;
-        for (uint32_t i = 0; i != sizeof(info); ++i) reinterpret_cast<uint8_t*>(&info)[i] = 0;
-        if (j.leg) store::parse_info(reinterpret_cast<const char*>(j.plan.data), j.plan.length, info);
-        else {
-            // list is not populated until st_target. This job owns it; no GC/report
-            // workspace is borrowed, and the raw source/digest stay untouched.
-            package_record::Workspace& work = *reinterpret_cast<package_record::Workspace*>(j.list.data);
-            const xyf_core::json::Status status =
-                package_record::parse(reinterpret_cast<const char*>(j.plan.data), j.plan.length, work);
-            if (status != xyf_core::json::ok || work.manifest.status != manifest::ok ||
-                work.manifest.type != manifest::type_firmware) {
-                fail(j, e_info, status ? 0x100u + status : work.manifest.status, p);
-                break;
-            }
-            manifest::legacy_info(work.manifest, info);
+        // list is not populated until st_target. This job owns it; no GC/report
+        // workspace is borrowed, and the raw source/digest stay untouched.
+        package_record::Workspace& work = *reinterpret_cast<package_record::Workspace*>(j.list.data);
+        const xyf_core::json::Status status =
+            package_record::parse(reinterpret_cast<const char*>(j.plan.data), j.plan.length, work);
+        if (status != xyf_core::json::ok || work.manifest.status != manifest::ok ||
+            work.manifest.type != manifest::type_firmware) {
+            fail(j, e_info, status ? 0x100u + status : work.manifest.status, p);
+            break;
         }
+        manifest::legacy_info(work.manifest, info);
         j.mods = info.has_generation;
-        j.leg = 0;
         j.stage = st_record;
         note(j, "record");
         break;

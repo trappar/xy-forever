@@ -44,9 +44,7 @@ static bool load_metadata(const std::string& directory, const char* package, std
     namespace record = xyf::package_record;
     const std::string native = directory + record::native_name;
     struct stat st;
-    if (lstat(native.c_str(), &st) != 0) {
-        return errno == ENOENT && load((directory + record::legacy_name).c_str(), out);
-    }
+    if (lstat(native.c_str(), &st) != 0) { return false; }
     if (stat(native.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > json::document_bytes) return false;
     FILE* f = std::fopen(native.c_str(), "rb");
     if (!f) return false;
@@ -250,10 +248,10 @@ int main(int argc, char** argv) {
             file.clear();
             ++zero_steps;
         }      // a zero step: no file
-        else if (!std::strcmp(request.path, xyf::package_record::legacy_name) && path != swap_file) {
+        else if (!std::strcmp(request.path, "info.txt") && path != swap_file) { // the linker's metadata view
             const std::string directory = std::string(argv[1]) + "/" + request.package + "/";
             if (!load_metadata(directory, request.package, file)) {
-                std::printf("status %u %s/manifest.json or info.txt\n", unsigned(Status::table), request.package);
+                std::printf("status %u %s/manifest.json\n", unsigned(Status::table), request.package);
                 return 1;
             }
         } else if (!load(path.c_str(), file)) {

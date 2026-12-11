@@ -67,7 +67,7 @@ struct JobSlot {
     U32 cache_index, cache_active;
     Tree tree; // the old entry's tree in tmp/
     Sweep leftovers;
-    char state_text[xyf::store::max_text];
+    char state_text[xyf::store::max_text + 1];
 };
 static_assert(sizeof(JobSlot) <= job_slot_bytes, "the job's state fits before its work region");
 volatile U32 job_state __attribute__((section(".data"))) = job_none;
@@ -103,7 +103,7 @@ volatile U32 reporting __attribute__((section(".data"))) = 0;
 bool journal_kept() {
     if (journal_present || recovery_pending) return true;
     uint8_t record[file_client::record_bytes];
-    const char* paths[2] = {"/yaffs2/xy-forever/job.txt", "/yaffs2/xy-forever/job.old"};
+    const char* paths[2] = {xyf::journal::path, xyf::journal::old};
     for (U32 i = 0; i != 2; ++i) {
         const file_client::Reply r = file_client::stat(paths[i], record);
         if (r.outcome || r.value == 0 || r.error != file_client::enoent) return true;
@@ -525,14 +525,12 @@ const char* const job_ids_mods[2] = {"mods-a", "mods-b"};
 U32 job_choice(JobSlot& s, xyf::state::Choice& choice) { // the state slots, as A's scan
     namespace st = xyf::state;
     for (U32 i = 0; i != sizeof(choice); ++i) reinterpret_cast<char*>(&choice)[i] = 0;
-    static const char* const files[3] = {"/yaffs2/xy-forever/state-a.txt", "/yaffs2/xy-forever/state-b.txt",
-                                         "/yaffs2/xy-forever/state.txt"};
-    static const st::Source sources[3] = {st::source_a, st::source_b, st::source_legacy};
-    for (U32 k = 0; k != 3; ++k) {
+    for (U32 k = 0; k != 2; ++k) {
         uint32_t bytes = 0;
-        const U32 code = file_client::read_file(files[k], 0, false, reinterpret_cast<uint8_t*>(s.state_text),
-                                                xyf::store::max_text, bytes, mounted);
-        if (code == P::s_ok) st::consider(choice, sources[k], s.state_text, bytes);
+        const U32 code =
+            file_client::read_file(k ? xyf::state_write::slot_b_path : xyf::state_write::slot_a_path, 0, false,
+                                   reinterpret_cast<uint8_t*>(s.state_text), xyf::store::max_text, bytes, mounted);
+        if (code == P::s_ok) st::consider(choice, k ? st::source_b : st::source_a, s.state_text, bytes);
         else if (code != P::s_not_found && code != P::s_too_large) return code;
     }
     return P::s_ok;
@@ -550,18 +548,13 @@ U32 saved_mod_slot(char (&saved)[8]) {
     auto& work = *reinterpret_cast<Work*>(job_work_end - mods_metadata_bytes);
     config_io::Scan scan = {};
     uint32_t bytes = 0;
-    bool native = false;
     U32 code = P::s_busy;
-    for (U32 i = 0; i != 8 && code == P::s_busy; ++i) code = config_io::read(scan, work.raw, bytes, native, mounted);
+    for (U32 i = 0; i != 8 && code == P::s_busy; ++i) code = config_io::read(scan, work.raw, bytes, mounted);
     if (code != P::s_ok) return code == P::s_not_found ? U32(P::s_ok) : code;
-    const char* text = reinterpret_cast<const char*>(work.raw);
-    if (native) {
-        const auto doc = json::parse(text, bytes, work.parser, json::config_schema);
-        const auto result = json::config_text(doc, work.view, sizeof(work.view), bytes);
-        if (result != json::ok) return result == json::version ? U32(P::s_unsupported) : U32(P::s_refused);
-        text = work.view;
-    } else if (!xg::supported_format(text, bytes)) return P::s_unsupported;
-    xg::field(text, bytes, "slot", saved, sizeof(saved));
+    const auto doc = json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.parser, json::config_schema);
+    const auto result = json::config_text(doc, work.view, sizeof(work.view), bytes);
+    if (result != json::ok) return result == json::version ? U32(P::s_unsupported) : U32(P::s_refused);
+    xg::field(work.view, bytes, "slot", saved, sizeof(saved));
     return P::s_ok;
 }
 #endif

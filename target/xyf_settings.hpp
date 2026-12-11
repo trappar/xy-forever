@@ -1,38 +1,37 @@
 #ifndef XYF_SETTINGS_HPP
 #define XYF_SETTINGS_HPP
 #include <stdint.h>
+#include "../native/json.hpp"
 // Device settings (the Settings page) and the "Ask before USB control" question (#65: usb_service_trust.ipp asks it).
 // Freestanding, header only, pure.
-// A sibling of config.txt (xyf_config.hpp), not part of it: config.txt is the pending/saved mod selection
-// written only by Save (its mods= line last), while a setting changes on its own page.
+// A sibling of config.json (xyf_config.hpp), not part of it: config.json is the pending/saved mod selection
+// written only by Save, while a setting changes on its own page.
 //
-// The record, /yaffs2/xy-forever/settings.txt (key=value lines, LF; unknown keys ignored, a missing key its default):
-//   format=1
-//   confirm=0|1            Ask before USB control (#65; the key keeps its first name): the first serial command of a
-//                          connection makes the device ask whether to trust the computer (usb_service_trust.ipp)
-//   power_on=play|always   Menu at power-on (#21): with PLAY held (default) or always
-//   usb=mtp_serial|mtp_only|serial   USB mode in the menu (#21, #191): the menu always starts MTP + serial as one
-//                          composite device and never changes it within a boot; the mode turns each on or off in our own
-//                          code, live: both (default), MTP (every serial request but hello answers serial_off: no host
-//                          tool, no web app) or Serial (MTP operations answer Access_Denied): usb_service_settings.ipp.
-//                          usb=mtp (written before MTP alone existed) reads as mtp_serial; anything else: the default.
-//   saver=1|2|5|10|off     Screen saver (#315): minutes without a key, knob or USB activity before the menu gives way
-//                          to the bouncing mark (xyf_saver.hpp), or off; default 1. Anything else: the default.
-// (The demo "knob=normal|reversed" left; a record that still has it reads as before, the key ignored.)
-// format: 1 (or none: a record before the key) reads; a higher number is a newer XY Forever's record: it reads as
-// the defaults with newer set (the page says so and changes nothing); anything else: the defaults.
-// Replaced as config.txt is: settings.txt.part, settings.txt -> settings.old, .part -> settings.txt, old removed.
-// No record (absent or unreadable): the defaults, confirm=1 (#56: on); the simulator and tests seed confirm=0.
+// The record, /yaffs2/xy-forever/settings.json (schema xy-forever.settings, version 1; unknown fields ignored, a missing
+// or invalid field its default):
+//   "confirm": true|false  Ask before USB control (#65): the first serial command of a connection makes the device ask
+//                          whether to trust the computer (usb_service_trust.ipp)
+//   "power_on": "play"|"always"   Menu at power-on (#21): with PLAY held (default) or always
+//   "usb": "mtp_serial"|"mtp_only"|"serial"   USB mode in the menu (#21, #191): the menu always starts MTP + serial as
+//                          one composite device and never changes it within a boot; the mode turns each on or off in our
+//                          own code, live: both (default), MTP (every serial request but hello answers serial_off: no
+//                          host tool, no web app) or Serial (MTP operations answer Access_Denied): usb_service_settings.ipp.
+//   "saver": "1"|"2"|"5"|"10"|"off"   Screen saver (#315): minutes without a key, knob or USB activity before the menu
+//                          gives way to the bouncing mark (xyf_saver.hpp), or off; default 1.
+// A higher schema_version is a newer XY Forever's record: it reads as the defaults with newer set (the page says so and
+// changes nothing); anything else unreadable: the defaults.
+// Replaced as config.json is: settings.json.part, settings.json -> settings.json.old, .part -> settings.json, old removed.
+// No record (absent or unreadable): the defaults, confirm on (#56); the simulator and tests seed confirm off.
 // Readers: B's menu (usb_service settings_load, through A) and A at each check of the default (file_boot a_power_on:
-// settings.txt, else settings.old; bounded, read-only), whose answer tells B to open the menu without PLAY.
+// settings.json, else settings.json.old; bounded, read-only), whose answer tells B to open the menu without PLAY.
 // No USB command changes the confirm setting, only the Settings row with the OP-XY's own keys (injected keys may not:
 // usb_service settings_set). File transfers (MTP, the serial file commands) stay open: they may replace or delete
-// settings.txt like any file (the question covers serial commands, not files).
+// settings.json like any file (the question covers serial commands, not files).
 namespace xyf { namespace settings {
-static const char path[] = "/yaffs2/xy-forever/settings.txt";
-static const char old_path[] = "/yaffs2/xy-forever/settings.old";
-static const char part_path[] = "/yaffs2/xy-forever/settings.txt.part";
-static const uint32_t max_text = 256, version = 1;
+static const char path[] = "/yaffs2/xy-forever/settings.json";
+static const char old_path[] = "/yaffs2/xy-forever/settings.json.old";
+static const char part_path[] = "/yaffs2/xy-forever/settings.json.part";
+static const uint32_t max_text = 256;
 enum PowerOn : uint32_t { power_play = 0, power_always = 1 };
 enum Usb : uint32_t { usb_mtp_serial = 0, usb_mtp_only = 1, usb_serial = 2, usb_modes };
 // #315: the screen saver's start, an option index (saver_options; saver_values the record's words, saver_ms the time).
@@ -48,94 +47,55 @@ static inline void defaults(Record& r) {
     r.saver = saver_1;
 }
 static const char* const saver_values[saver_modes] = {"1", "2", "5", "10", "off"};
+static const char* const usb_values[usb_modes] = {"mtp_serial", "mtp_only", "serial"};
 // The idle time before the screen saver starts, 0: never (off).
 static inline uint32_t saver_ms(uint32_t s) {
     return s == saver_2 ? 120000u : s == saver_5 ? 300000u : s == saver_10 ? 600000u : s == saver_off ? 0u : 60000u;
 }
-static inline bool equal(const char* v, uint32_t n, const char* s) {
-    uint32_t i = 0;
-    for (; i != n && s[i] && v[i] == s[i]; ++i) {}
-    return i == n && !s[i];
+// The index of value among count words, or fallback.
+static inline uint32_t word(const char* value, const char* const* words, uint32_t count, uint32_t fallback) {
+    for (uint32_t i = 0; value && i != count; ++i)
+        if (xyf_core::json::same(value, words[i])) return i;
+    return fallback;
 }
-// The value of key on its own line (key=value), or 0; length in n.
-static inline const char* value(const char* t, uint32_t length, const char* key, uint32_t& n) {
-    for (uint32_t at = 0; at < length;) {
-        uint32_t k = 0;
-        while (key[k] && at + k < length && t[at + k] == key[k]) ++k;
-        uint32_t end = at;
-        while (end < length && t[end] != '\n') ++end;
-        if (!key[k] && at + k < length && t[at + k] == '=') {
-            n = end - at - k - 1;
-            return t + at + k + 1;
-        }
-        at = end + 1;
-    }
-    n = 0;
-    return 0;
-}
-// A format value above version (decimal digits, at most 9: no overflow).
-static inline bool newer_format(const char* v, uint32_t n) {
-    if (!n || n > 9) return false;
-    uint32_t number = 0;
-    for (uint32_t i = 0; i != n; ++i) {
-        if (v[i] < '0' || v[i] > '9') return false;
-        number = number * 10 + uint32_t(v[i] - '0');
-    }
-    return number > version;
-}
-// A record's text over the defaults: only exact values count (confirm=0 turns it off; anything else keeps it on;
-// an unknown power_on or usb value keeps its default).
-static inline void parse(const char* t, uint32_t length, Record& r) {
+// A record over the defaults: only exact values count (an unknown value keeps its default). text: length bytes and one
+// more writable byte; the parse writes into it.
+static inline void parse(char* text, uint32_t length, Record& r) {
+    namespace json = xyf_core::json;
     defaults(r);
-    uint32_t n = 0;
-    const char* v = value(t, length, "format", n);
-    if (v && !equal(v, n, "1")) {
-        r.newer = newer_format(v, n) ? 1u : 0u;
+    json_t pool[json::small_count];
+    const json::Document d = json::parse_in_place(text, length, pool, json::small_count, json::settings_schema);
+    if (d.status != json::ok) {
+        r.newer = json::schema_version(d) > 1 ? 1u : 0u;
         return;
     }
-    v = value(t, length, "confirm", n);
-    if (v && equal(v, n, "0")) r.confirm = 0;
-    v = value(t, length, "power_on", n);
-    if (v && equal(v, n, "always")) r.power_on = power_always;
-    v = value(t, length, "usb", n);
-    if (v && equal(v, n, "serial")) r.usb = usb_serial;
-    else if (v && equal(v, n, "mtp_only")) r.usb = usb_mtp_only;
-    v = value(t, length, "saver", n);
-    for (uint32_t s = 0; v && s != saver_modes; ++s)
-        if (equal(v, n, saver_values[s])) r.saver = s;
-}
-static inline const char* usb_value(uint32_t u) {
-    return u == usb_serial ? "serial" : u == usb_mtp_only ? "mtp_only" : "mtp_serial";
+    bool confirm = true;
+    if (json::bool_value(json::get(d.root, "confirm"), confirm)) r.confirm = confirm ? 1u : 0u;
+    static const char* const power_values[] = {"play", "always"};
+    r.power_on = word(json::text_field(d.root, "power_on"), power_values, 2, power_play);
+    r.usb = word(json::text_field(d.root, "usb"), usb_values, usb_modes, usb_mtp_serial);
+    r.saver = word(json::text_field(d.root, "saver"), saver_values, saver_modes, saver_1);
 }
 // The whole record; bytes, 0 when it does not fit.
 static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
-    const char* parts[] = {"format=1\nconfirm=",
-                           r.confirm ? "1" : "0",
-                           "\npower_on=",
-                           r.power_on == power_always ? "always" : "play",
-                           "\nusb=",
-                           usb_value(r.usb),
-                           "\nsaver=",
-                           saver_values[r.saver < saver_modes ? r.saver : saver_1],
-                           "\n"};
-    uint32_t n = 0;
-    for (uint32_t p = 0; p != sizeof(parts) / sizeof(parts[0]); ++p)
-        for (const char* s = parts[p]; *s; ++s) {
-            if (n == capacity) return 0;
-            out[n++] = *s;
-        }
-    return n;
+    xyf_core::json::Writer w;
+    w.begin(out, capacity, xyf_core::json::settings_schema);
+    w.boolean("confirm", r.confirm != 0);
+    w.text("power_on", r.power_on == power_always ? "always" : "play");
+    w.text("usb", usb_values[r.usb < usb_modes ? r.usb : usb_mtp_serial]);
+    w.text("saver", saver_values[r.saver < saver_modes ? r.saver : saver_1]);
+    return w.end();
 }
 
 // The Settings pages (#187): section . setting . value (xyf_menu Screen::settings; knob n turns column n), a
 // section's own page (setting . value) and a setting's own page (every value, and one line on what the selected one
 // does). A value's knob sets it at once: #191, B's copy, saved on its own at a quiet moment, quiet_ms after the last
 // change (quick changes: one write), or at once when the pages are left (usb_service settings_view: the config job, so
-// settings.txt or settings.old always holds a whole record). A power cut before that loses only that change.
-// Mod memory is part of the saved configuration (config.txt memory=, xyf_config.hpp), not of this record: saved as the
+// settings.json or its .old always holds a whole record). A power cut before that loses only that change.
+// Mod memory is part of the saved configuration (config.json memory, xyf_config.hpp), not of this record: saved as the
 // Mods page's toggles (#197, xyf_mods_io memory_flip) and built at the next boot, so it carries the orange dot until
 // then. #65: Ask before USB control changes only with the OP-XY's own keys (usb_service settings_set).
-// The offline stage-2 modes (XYF_SMALL_CRC: no settings.txt, no USB service) keep the old page: Mod memory and the
+// The offline stage-2 modes (XYF_SMALL_CRC: no settings.json, no USB service) keep the old page: Mod memory and the
 // rest as rows, then About (xyf_menu.cpp).
 enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
 #if !defined(XYF_SMALL_CRC)
@@ -206,7 +166,7 @@ static inline const char* memory_text(uint32_t memory, bool pending) {
 }
 // The pages' notes, and the lines about a save (#191: quiet_ms after the last change, as xyf_mods_io.hpp quiet_ms).
 static const uint32_t quiet_ms = 1000;
-static const char note_newer[] = "settings.txt is from a newer XY Forever: kept unchanged.";
+static const char note_newer[] = "settings.json is from a newer XY Forever: kept unchanged.";
 static const char note_loading[] = "Settings are still being read.";
 static const char note_saved[] = "Settings saved.";
 static const char note_failed[] = "Settings not saved: change the value again, or leave Settings, to try again.";

@@ -12,7 +12,6 @@ from conftest import blackfin
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     'xyf_store',
-    'xyf_info',
     'xyf_manifest',
     'xyf_filelist',
     'xyf_recognise',

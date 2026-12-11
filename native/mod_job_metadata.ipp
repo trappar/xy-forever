@@ -1,6 +1,6 @@
 namespace record = xyf::package_record;
-// The original list remains the source of digests. The two metadata entries
-// live at the end of the table, outside the content step's file count.
+// The original list remains the source of digests. The metadata entry
+// lives at the end of the table, outside the content step's file count.
 Error parse_list(Job& j, Job::Package& p) {
     Byte* t = p.list;
     U32 lines = 0;
@@ -17,9 +17,7 @@ Error parse_list(Job& j, Job::Package& p) {
         if (e - s < 67 || t[s + 64] != ' ' || t[s + 65] != ' ') return Error::list;
         t[e] = 0;
         const char* path = reinterpret_cast<const char*>(t + s + 66);
-        const hash::Digest** metadata = same(path, record::native_name) ? &p.native_sha256 :
-                                        same(path, record::legacy_name) ? &p.info_sha256 :
-                                                                          0;
+        const hash::Digest** metadata = same(path, record::native_name) ? &p.native_sha256 : 0;
         if (metadata && *metadata) return Error::list;
         mod_content::File& file = p.files[metadata ? --metadata_at : p.file_count++];
         file.path = path;
@@ -51,28 +49,20 @@ Phase begin_metadata(Job& j, Job::Package& p) {
         if (!compose(j, j.input->generation, p.name, record::native_name, 0)) return fail(j, Error::path);
         const int probe = j.files->probe_metadata(j.files->context, j.path);
         if (probe == probe_again) return j.phase;
-        if (probe == missing_file && !p.native_sha256) p.metadata = record::legacy_name;
-        else if (probe == 0) p.metadata = record::native_name;
-        else return fail(j, Error::open);
+        if (probe != 0) return fail(j, Error::open);
+        p.metadata = record::native_name;
         return j.phase;
     }
-    const bool native = p.metadata == record::native_name;
-    const hash::Digest* want = native ? p.native_sha256 : p.info_sha256;
     set_detail(j, p.name, p.metadata);
-    if (!want) return fail(j, Error::unlisted);
+    if (!p.native_sha256) return fail(j, Error::unlisted);
     if (!compose(j, j.input->generation, p.name, p.metadata, 0)) return fail(j, Error::path);
-    auto* scratch = native ? reinterpret_cast<MetadataScratch*>(take(j, sizeof(MetadataScratch), false)) : 0;
-    if (native && !scratch) return fail(j, Error::region);
-    const Error e = begin_load(j, want, scratch ? scratch->raw : 0, json::document_bytes, true);
+    auto* scratch = reinterpret_cast<MetadataScratch*>(take(j, sizeof(MetadataScratch), false));
+    if (!scratch) return fail(j, Error::region);
+    const Error e = begin_load(j, p.native_sha256, scratch->raw, json::document_bytes, true);
     return e == Error::none ? j.phase : fail(j, e);
 }
 
 Error finish_metadata(Job& j, Job::Package& p, xyf::manifest::Type expected) {
-    if (p.metadata == record::legacy_name) {
-        p.info = j.load.data;
-        p.info_bytes = j.load.size;
-        return Error::none;
-    }
     auto* scratch = reinterpret_cast<MetadataScratch*>(j.load.data);
     uint32_t bytes = 0;
     const json::Status status = record::view(reinterpret_cast<const char*>(scratch->raw), j.load.size, scratch->parse,

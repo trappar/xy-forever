@@ -39,10 +39,10 @@ void step() {
         io.step = s_store;
         return;
     }
-    case s_store: {                              // store.txt's version (#124); none: an older layout, skipped
+    case s_store: {                              // store.json's version (#124); none: an older layout, skipped
         uint32_t bytes = 0;
         generation_path("", "", xyf::mods_store::file);
-        if (!read_text(io.path, bytes)) {
+        if (!read_text(io.path, bytes) || bytes == sizeof(io.buffer)) {
             if (io.why == xyf::usbp::s_link) {
                 lost();
                 return;
@@ -50,9 +50,9 @@ void step() {
             next_candidate();
             return;
         }
-        const uint32_t v = xyf::mods_store::version_of(io.buffer, bytes);
+        bool development = false;
+        const uint32_t v = xyf::mods_store::version_of(io.buffer, bytes, development);
         io.newer |= v > xyf::mods_store::version ? 1u : 0u;
-        const bool development = v == xyf::mods_store::version && xyf::mods_store::development(io.buffer, bytes);
         io.development += development ? 1u : 0u;
         if (v == xyf::mods_store::version && !development) io.step = s_base_list;
         else next_candidate();
@@ -73,23 +73,17 @@ void step() {
         }
         next_candidate();
         return;
-    case s_base_native:
-    case s_base_info: {
-        const bool native = io.step == s_base_native;
+    case s_base_native: {
         uint32_t bytes = 0;
-        generation_path("", "base", native ? record::native_name : record::legacy_name);
-        const char* text = metadata(native, xyf::manifest::type_mod_base, bytes);
+        generation_path("", "base", record::native_name);
+        const char* text = metadata(xyf::manifest::type_mod_base, bytes);
         if (io.why == xyf::usbp::s_busy) return;
-        if (native && io.why == xyf::usbp::s_not_found) {
-            io.step = s_base_info;
-            return;
-        }
         if (io.why == xyf::usbp::s_link) {
             lost();
             return;
         }
         if (!text || !m::parse_base(p, text, bytes)) {
-            io.broken |= native;
+            io.broken |= io.why != xyf::usbp::s_not_found;
             next_candidate();
             return;
         }
@@ -160,22 +154,16 @@ void step() {
         }
         ++io.package_at;                         // incomplete: not shown
         return;
-    case s_package_native:
-    case s_package_info: {
-        const bool native = io.step == s_package_native;
+    case s_package_native: {
         uint32_t bytes = 0;
-        package_path(io.package_at, native ? record::native_name : record::legacy_name);
-        const char* text = metadata(native, xyf::manifest::type_mod, bytes);
+        package_path(io.package_at, record::native_name);
+        const char* text = metadata(xyf::manifest::type_mod, bytes);
         if (io.why == xyf::usbp::s_busy) return;
-        if (native && io.why == xyf::usbp::s_not_found) {
-            io.step = s_package_info;
-            return;
-        }
         if (io.why == xyf::usbp::s_link) {
             lost();
             return;
         }
-        if (!text || !m::parse_package(p, io.package_at, text, bytes)) io.broken |= native;
+        if (!text || !m::parse_package(p, io.package_at, text, bytes)) io.broken |= io.why != xyf::usbp::s_not_found;
         ++io.package_at;
         io.step = s_package_list;
         m::reading_line(p, io.package_at);

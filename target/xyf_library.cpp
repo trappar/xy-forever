@@ -60,14 +60,14 @@ void sort(Library& out) {                          // insertion sort by id (coun
         for (uint32_t j = i; j && compare(out.entries[j].id, out.entries[j - 1].id) < 0; --j)
             swap(&out.entries[j], &out.entries[j - 1], sizeof(Entry));
 }
-void apply_state(Library& out, state::Source source, const uint8_t* text, uint32_t length) {
+void apply_state(Library& out, state::Source source, uint8_t* text, uint32_t length) {
     state::Choice choice;                               // fold into the running choice
     const char* from = reinterpret_cast<const char*>(&out.state);
     char* to = reinterpret_cast<char*>(&choice.state);
     for (uint32_t i = 0; i != sizeof(out.state); ++i) to[i] = from[i];
     choice.source = state::Source(out.state_source);
     choice.seq = out.state_seq;
-    state::consider(choice, source, reinterpret_cast<const char*>(text), length);
+    state::consider(choice, source, reinterpret_cast<char*>(text), length);
     if (choice.source == state::Source(out.state_source) && choice.seq == out.state_seq && out.has_state) return;
     if (choice.source == state::source_none) return;
     from = reinterpret_cast<const char*>(&choice.state);
@@ -76,9 +76,6 @@ void apply_state(Library& out, state::Source source, const uint8_t* text, uint32
     out.state_source = choice.source;
     out.state_seq = choice.seq;
     out.has_state = true;
-}
-void apply_info(Entry& e, const uint8_t* text, uint32_t length) {
-    e.has_info = store::parse_info(reinterpret_cast<const char*>(text), length, e.info);
 }
 void finish(Library& out, Entry& e) {
     e.machines = e.has_info && e.info.has_machines ? e.info.machines : 0;

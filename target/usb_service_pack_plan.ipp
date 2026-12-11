@@ -36,30 +36,26 @@ void pack_job_end(U32 error, U32 code) {
 int pack_entry(ContentIo& io, const char* folder, U32 index, char* name, uint32_t& kind) {
     return io.list_one(folder, index, name, kind);
 }
-// The record of pack id: runs_on=official, and its source= into source; (#292) its bytes= into bytes (0 unknown).
+// The record of pack id (xyf-pack.json, schema xy-forever.pack): its "runs_on" is "official", and its "source" into
+// source; (#292) its "bytes" into bytes (0 unknown).
 bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0) {
+    namespace json = xyf_core::json;
     char path[file_engine::max_path];
-    uint8_t record[96 + file_client::max_name + 32];
+    uint8_t record[192 + file_client::max_name];
     uint32_t size = 0;
     source[0] = 0;
     runs = 0;
     if (!join(path, xyf::blob::pack_records, "/", id) || !join(path, path, "/", sp::record_name)) return false;
     if (file_client::read_file(path, 0, false, record, sizeof(record) - 1, size, mounted) != P::s_ok) return false;
-    const char* text = reinterpret_cast<const char*>(record);
-    uint32_t n = 0;
-    if (const char* v = xyf::config::value(text, size, "source", n)) {
-        if (n >= xpk::name_bytes) n = 0;
-        for (uint32_t i = 0; i != n; ++i) source[i] = v[i];
-        source[n] = 0;
-    }
-    const char* r = xyf::config::value(text, size, "runs_on", n);
-    runs = r && n == 8 && xyf::config::same_n(r, "official", 8) ? 1 : 0;
-    if (bytes) {
-        *bytes = 0;
-        const char* b = xyf::config::value(text, size, "bytes", n);
-        for (uint32_t i = 0; b && i != n && n <= 10 && b[i] >= '0' && b[i] <= '9'; ++i)
-            *bytes = *bytes * 10u + U32(b[i] - '0');
-    }
+    json_t pool[json::small_count];
+    const json::Document d =
+        json::parse_in_place(reinterpret_cast<char*>(record), size, pool, json::small_count, json::pack_schema);
+    if (d.status != json::ok) return true;
+    if (const char* v = json::text_field(d.root, "source", xpk::name_bytes - 1))
+        for (uint32_t i = 0; (source[i] = v[i]); ++i) {}
+    runs = json::same(json::text_field(d.root, "runs_on"), "official") ? 1 : 0;
+    uint32_t size_ = 0;
+    if (bytes) *bytes = json::unsigned_value(json::get(d.root, "bytes"), size_) ? U32(size_) : 0u;
     return true;
 }
 void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, uint8_t runs) {

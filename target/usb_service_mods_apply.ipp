@@ -73,10 +73,6 @@ U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& t
     for (U32 k = 0; k != 4 && code == P::s_ok; ++k) {
         uint8_t record[file_client::record_bytes];
         file_client::Reply r = file_client::stat(inputs[k], record);
-        if (k == 3 && !r.outcome && r.value != 0 && r.error == file_client::enoent) {
-            join(probe, s.generation, "/base/", xyf::package_record::legacy_name);
-            r = file_client::stat(probe, record);
-        }
         if (r.outcome) {
             if (r.outcome == file_client::link) mounted = file_client::mounted_stale;
             code = file_client::status(r.outcome);
@@ -86,11 +82,12 @@ U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& t
         }
     }
     if (code == P::s_ok) {                                               // the store's version (#124, missing 5)
-        uint8_t text[16];
+        uint8_t text[128];
         uint32_t bytes = 0, version = 0;
+        bool development = false;
         join(probe, s.generation, "/", xyf::mods_store::file);
-        code = file_client::read_file(probe, 0, true, text, sizeof(text), bytes, mounted);
-        if (code == P::s_ok) version = xyf::mods_store::version_of(text, bytes);
+        code = file_client::read_file(probe, 0, true, text, sizeof(text) - 1, bytes, mounted);
+        if (code == P::s_ok) version = xyf::mods_store::version_of(text, bytes, development);
         if (code == P::s_not_found || (code == P::s_ok && version != xyf::mods_store::version)) {
             code = version > xyf::mods_store::version ? P::s_unsupported : P::s_not_found; // newer; older or unreadable
             missing = 5;

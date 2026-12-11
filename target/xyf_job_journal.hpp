@@ -1,16 +1,15 @@
 #ifndef XYF_JOB_JOURNAL_HPP
 #define XYF_JOB_JOURNAL_HPP
 #include "xyf_store.hpp"
-#include "xyf_crc32.hpp"
 #include "xyf_package_record.hpp"
 #include "../native/hash.hpp"
-// Durable intent for a content job. Canonical text + CRC; published by rename only after read-back.
-// A .old is authoritative when job.txt is absent. .part is never authoritative.
+// Durable intent for a content job: a JSON record (schema xy-forever.job), published by rename only after read-back.
+// A .old is authoritative when job.json is absent. .part is never authoritative.
 namespace xyf { namespace journal {
-static const char path[] = "/yaffs2/xy-forever/job.txt";
-static const char old[] = "/yaffs2/xy-forever/job.old";
-static const char part[] = "/yaffs2/xy-forever/job.txt.part";
-static const uint32_t capacity = 512;
+static const char path[] = "/yaffs2/xy-forever/job.json";
+static const char old[] = "/yaffs2/xy-forever/job.json.old";
+static const char part[] = "/yaffs2/xy-forever/job.json.part";
+static const uint32_t capacity = 640;
 struct Identity {
     uint8_t info[32], list[32];
 };
@@ -51,89 +50,61 @@ static inline bool equal(const Identity& a, const Identity& b) {
     for (uint32_t i = 0; i != 32; ++i) d |= (a.info[i] ^ b.info[i]) | (a.list[i] ^ b.list[i]);
     return !d;
 }
-static inline uint32_t append(char* t, uint32_t n, const char* s) {
-    while (*s && n + 1 < capacity) t[n++] = *s++;
+// The record (schema xy-forever.job): target, previous, default, undo, then the four identities (64 hex each).
+// t: capacity bytes; NUL-terminated. Bytes, 0 when it does not fit.
+static inline uint32_t format(const Record& r, char* t) {
+    xyf_core::json::Writer w;
+    w.begin(t, capacity - 1, xyf_core::json::job_schema);
+    w.text("target", r.target);
+    w.text("previous", r.previous);
+    w.boolean("default", r.write_default != 0);
+    w.boolean("undo", r.undo != 0);
+    const uint8_t* values[4] = {r.to.info, r.to.list, r.from.info, r.from.list};
+    static const char* const keys[4] = {"target_info", "target_list", "previous_info", "previous_list"};
+    char h[65];
+    for (uint32_t i = 0; i != 4; ++i) {
+        hex(h, values[i], 32);
+        w.text(keys[i], h);
+    }
+    const uint32_t n = w.end();
     t[n] = 0;
     return n;
 }
-static inline uint32_t format(const Record& r, char* t) {
-    uint32_t n = append(t, 0, "version=1\ntarget=");
-    n = append(t, n, r.target);
-    n = append(t, n, "\nprevious=");
-    n = append(t, n, r.previous);
-    n = append(t, n, r.write_default ? "\ndefault=1" : "\ndefault=0");
-    n = append(t, n, r.undo ? "\nundo=1\n" : "\nundo=0\n");
-    const uint8_t* values[4] = {r.to.info, r.to.list, r.from.info, r.from.list};
-    const char* keys[4] = {"target_info=", "target_list=", "previous_info=", "previous_list="};
-    char h[65];
-    for (uint32_t i = 0; i != 4; ++i) {
-        n = append(t, n, keys[i]);
-        hex(h, values[i], 32);
-        n = append(t, n, h);
-        n = append(t, n, "\n");
-    }
-    const uint32_t crc = crc::update(0, reinterpret_cast<const uint8_t*>(t), n);
-    uint8_t b[4];
-    for (uint32_t i = 0; i != 4; ++i) b[i] = uint8_t(crc >> ((3 - i) * 8));
-    hex(h, b, 4);
-    n = append(t, n, "crc32=");
-    n = append(t, n, h);
-    return append(t, n, "\n");
-}
-// 1 valid, -2 newer version, -1 malformed. Exact canonical form bounds all fields and rejects duplicates.
-static inline int parse(const char* t, uint32_t n, Record& r) {
-    if (n < 10 || n >= capacity) return -1;
-    const char prefix[] = "version=";
-    for (uint32_t i = 0; i != 8; ++i)
-        if (t[i] != prefix[i]) return -1;
-    uint32_t version = 0, v = 8;
-    while (v < n && t[v] >= '0' && t[v] <= '9') {
-        if (version > 100000u) return -2;
-        version = version * 10 + uint32_t(t[v++] - '0');
-    }
-    if (v < n && t[v] == '\n' && version > 1) return -2;
+// 1 valid, -2 newer version, -1 malformed. t: n bytes and one more writable byte; the parse writes into it.
+static inline int parse(char* t, uint32_t n, Record& r) {
+    namespace json = xyf_core::json;
     for (uint32_t i = 0; i != sizeof(r); ++i) reinterpret_cast<uint8_t*>(&r)[i] = 0;
-    const char* keys[10] = {"version=",     "target=",      "previous=",      "default=",       "undo=",
-                            "target_info=", "target_list=", "previous_info=", "previous_list=", "crc32="};
-    uint32_t at = 0;
-    for (uint32_t k = 0; k != 10; ++k) {
-        for (const char* p = keys[k]; *p; ++p)
-            if (at == n || t[at++] != *p) return -1;
-        const uint32_t start = at;
-        while (at < n && t[at] != '\n') ++at;
-        if (at == n) return -1;
-        const uint32_t bytes = at - start;
-        if (k == 0 && (bytes != 1 || t[start] != '1')) return -1;
-        if (k == 1 || k == 2) {
-            if (!bytes || bytes > 31) return -1;
-            char* p = k == 1 ? r.target : r.previous;
-            for (uint32_t i = 0; i != bytes; ++i) p[i] = t[start + i];
-            p[bytes] = 0;
-            if (!store::valid_id(p)) return -1;
-        }
-        if (k == 3 || k == 4) {
-            if (bytes != 1 || (t[start] != '0' && t[start] != '1')) return -1;
-            (k == 3 ? r.write_default : r.undo) = uint32_t(t[start] - '0');
-        }
-        if (k >= 5 && k <= 8) {
-            uint8_t* v = k == 5 ? r.to.info : k == 6 ? r.to.list : k == 7 ? r.from.info : r.from.list;
-            if (bytes != 64 || !unhex(t + start, v, 32)) return -1;
-        }
-        ++at;
+    if (n >= capacity) return -1;
+    json_t pool[json::small_count];
+    const json::Document d = json::parse_in_place(t, n, pool, json::small_count, json::job_schema);
+    if (d.status != json::ok) return json::schema_version(d) > 1 ? -2 : -1;
+    const char* ids[2] = {json::text_field(d.root, "target", 31), json::text_field(d.root, "previous", 31)};
+    for (uint32_t k = 0; k != 2; ++k) {
+        if (!ids[k] || !store::valid_id(ids[k])) return -1;
+        copy(k ? r.previous : r.target, ids[k]);
     }
-    char expected[capacity];
-    const uint32_t want = format(r, expected);
-    if (want != n) return -1;
-    for (uint32_t i = 0; i != n; ++i)
-        if (t[i] != expected[i]) return -1;
+    bool flags[2];
+    if (!json::bool_value(json::get(d.root, "default"), flags[0]) ||
+        !json::bool_value(json::get(d.root, "undo"), flags[1]))
+        return -1;
+    r.write_default = flags[0];
+    r.undo = flags[1];
+    static const char* const keys[4] = {"target_info", "target_list", "previous_info", "previous_list"};
+    uint8_t* values[4] = {r.to.info, r.to.list, r.from.info, r.from.list};
+    for (uint32_t k = 0; k != 4; ++k) {
+        const char* h = json::text_field(d.root, keys[k], 64);
+        uint32_t len = 0;
+        while (h && h[len]) ++len;
+        if (len != 64 || !unhex(h, values[k], 32)) return -1;
+    }
     return 1;
 }
-// One source identity: info bytes and exact files.sha256 bytes (absent only for legacy/official entries).
+// One source identity: manifest.json bytes and exact files.sha256 bytes (absent only for official entries).
 // Never trusts a missing/empty manifest as an official target. One bounded IO per step.
 struct Source {
     Identity identity;
     xyf_core::hash::Sha256 sha;
-    uint32_t stage, which, bytes, mods, legacy;
+    uint32_t stage, which, bytes, mods;
     int fd;
     char folder[240], name[240];
     uint8_t buffer[xyf_core::json::document_bytes];
@@ -154,12 +125,8 @@ template<class Io> int source_step(Source& s, Io& io) {
         copy(s.name, s.folder);
         uint32_t n = 0;
         while (s.name[n]) ++n;
-        copy(s.name + n, s.which ? "/files.sha256" : s.legacy ? "/info.txt" : "/manifest.json");
+        copy(s.name + n, s.which ? "/files.sha256" : "/manifest.json");
         s.fd = io.open(s.name, false);
-        if (s.fd == -2 && !s.which && !s.legacy) {
-            s.legacy = 1;
-            return 0;
-        }
         if (s.fd == -2 && s.which && !s.mods) return 1;
         if (s.fd < 0) return -1;
         s.sha.reset();
@@ -168,7 +135,7 @@ template<class Io> int source_step(Source& s, Io& io) {
         return 0;
     }
     if (s.stage == 1) {
-        const uint32_t limit = s.which ? 0x100000u : s.legacy ? store::max_text : xyf_core::json::document_bytes;
+        const uint32_t limit = s.which ? 0x100000u : xyf_core::json::document_bytes;
         const uint32_t room = limit - s.bytes, want = room < 1024 ? room : 1024;
         uint8_t extra;
         uint8_t* out = s.which ? s.buffer : s.buffer + s.bytes;
@@ -196,9 +163,7 @@ template<class Io> int source_step(Source& s, Io& io) {
     // The stored document is hashed to completion before its semantic view is made.
     if (!s.which) {
         store::Info info = {};
-        const bool valid = s.legacy ?
-                               store::parse_info(reinterpret_cast<const char*>(s.buffer), s.bytes, info) :
-                               package_record::info(reinterpret_cast<const char*>(s.buffer), s.bytes, s.record, info);
+        const bool valid = package_record::info(reinterpret_cast<const char*>(s.buffer), s.bytes, s.record, info);
         if (!s.bytes || !valid) return -1;
         s.mods = info.has_generation;
         s.which = 1;

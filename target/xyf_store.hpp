@@ -1,8 +1,8 @@
 #ifndef XYF_STORE_HPP
 #define XYF_STORE_HPP
 #include <stdint.h>
-// XY Forever storage formats (docs/STORAGE.md): key=value text for
-// state.txt / info.txt; external Open-XY formats never enter the firmware.
+// Entry ids and the key=value text views the native JSON adapters render for the existing semantic readers
+// (docs/storage/native-json.md); no file on the device is key=value. External Open-XY formats never enter the firmware.
 // Freestanding: no libc, no allocation, every loop bounded by its input.
 namespace xyf { namespace store {
 static const uint32_t max_text = 4096, max_key = 31, max_value = 127;
@@ -22,11 +22,6 @@ struct State {
     char stage2[64], stage2_previous[64];
     uint32_t stage2_tries;
 };
-// Unknown keys ignored; ids that fail valid_id() are dropped (left empty).
-bool parse_state(const char* text, uint32_t length, State& state);
-// Canonical form (fixed key order, LF, only non-empty fields). Returns bytes
-// written (without NUL), or 0 if capacity is too small.
-uint32_t write_state(const State& state, char* out, uint32_t capacity);
 
 enum Kind : uint32_t { kind_unknown = 0, kind_official = 1, kind_open_xy = 2, kind_custom = 3 };
 struct Info {
@@ -36,7 +31,6 @@ struct Info {
     bool has_bytes, has_crc32, has_machines;
     bool has_generation;       // a generation key (an assembled mod set: xyf_library content_installed)
 };
-bool parse_info(const char* text, uint32_t length, Info& info);
 
 }}
 #endif

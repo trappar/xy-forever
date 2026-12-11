@@ -46,8 +46,7 @@ xyf_module(package native/package.cpp native/images.cpp native/zip.cpp native/in
 xyf_module(package_record native/json.cpp target/xyf_manifest.cpp target/xyf_package_record.cpp)
 xyf_module(tfw_work native/tfw_os.cpp native/tfw.cpp native/tfw_signature.cpp native/p224.cpp native/aes.cpp
            native/hash.cpp native/inflate.cpp native/ldr.cpp native/zip.cpp native/package_policy.cpp)
-xyf_module(manifest target/xyf_manifest.cpp target/xyf_filelist.cpp target/xyf_recognise.cpp target/xyf_store.cpp
-           target/xyf_info.cpp)
+xyf_module(manifest target/xyf_manifest.cpp target/xyf_filelist.cpp target/xyf_recognise.cpp target/xyf_store.cpp)
 xyf_module(tfw native/tfw.cpp native/aes.cpp native/hash.cpp)
 xyf_module(tfw_package native/tfw.cpp native/aes.cpp native/package.cpp native/images.cpp native/zip.cpp native/inflate.cpp
            native/hash.cpp native/package_policy.cpp native/companions.cpp native/ldr.cpp)
@@ -56,8 +55,8 @@ xyf_module(sound_pack_archive target/file_engine.cpp target/xyf_manifest.cpp nat
            native/mod_content.cpp native/mod_link.cpp native/mod_elf.cpp native/mod_numbers.cpp native/hash.cpp native/json.cpp)
 xyf_module(storage_server target/storage_server.cpp target/file_engine.cpp)
 xyf_module(file_write target/storage_server.cpp target/file_engine.cpp)
-xyf_module(store target/xyf_store.cpp target/xyf_info.cpp)
-xyf_module(state target/xyf_store.cpp target/xyf_crc32.cpp target/xyf_state.cpp)
+xyf_module(store target/xyf_store.cpp)
+xyf_module(state target/xyf_store.cpp target/xyf_crc32.cpp target/xyf_state.cpp native/json.cpp)
 xyf_module(file_client target/file_client.cpp)
 xyf_module(peer_services target/peer_services.cpp native/peer_boot.cpp native/hash.cpp native/inflate.cpp
            target/xyf_crc32.cpp)
@@ -66,7 +65,7 @@ xyf_module(stage2 target/xyf_stage2.cpp target/xyf_crc32.cpp native/hash.cpp)
 xyf_module(usb_service target/usb_proto.cpp target/xyf_crc32.cpp target/usb_service.cpp target/storage_server.cpp)
 set_source_files_properties(${ROOT}/target/usb_service.cpp PROPERTIES COMPILE_DEFINITIONS XYF_USB_SERVICE=1)
 xyf_module(trace_slot native/trace_slot.cpp native/ldr.cpp)
-xyf_module(ui target/ui_gfx.cpp target/ui_screens.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp target/xyf_info.cpp
+xyf_module(ui target/ui_gfx.cpp target/ui_screens.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp native/json.cpp
            target/xyf_library.cpp target/xyf_state.cpp target/xyf_crc32.cpp target/xyf_catalog.cpp target/xyf_menu.cpp
            target/xyf_menu_view.cpp target/xyf_mods.cpp target/xyf_mods_view.cpp)
 # storage_server.cpp: these defines only add host functions (the write scope, the install allowlist), so one
@@ -111,7 +110,7 @@ endfunction()
 xyf_doctest_sources(native/hash.cpp)
 xyf_doctest_sources(native/json.cpp)
 xyf_doctest_sources(native/trace_slot_zero.cpp native/trace_slot.cpp native/ldr.cpp)
-xyf_doctest_sources(target/xyf_store.cpp target/xyf_info.cpp native/json.cpp target/xyf_manifest.cpp
+xyf_doctest_sources(target/xyf_store.cpp native/json.cpp target/xyf_manifest.cpp
                     target/xyf_package_record.cpp)
 xyf_doctest_sources(target/boot_services.cpp target/cold_heap.cpp target/cold_storage.cpp target/retained_lookup.cpp
                     target/xyf_filelist.cpp target/xyf_crc32.cpp target/xyf_library.cpp target/xyf_state.cpp

@@ -176,7 +176,31 @@ static const Files official_files = {{"display/a.svg", "<svg a/>"},
                                      {"op1_factory.json", "{\"official\": 1}"},
                                      {"presets/p/x.preset", "preset x"},
                                      {"samples/s.wav", std::string(3000, 's')}};
-// An assembled mod set: content files (op1_factory.json among them), info.txt with generation.
+// A firmware entry's manifest.json: an assembled mod set's has a generation.
+static std::string manifest(const std::string& name, bool mods) {
+    const std::string zeros(64, '0');
+    return "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\",\"name\":\"" + name +
+           "\",\"kind\":\"" + (mods ? "open-xy" : "official") + "\",\"bytes\":3,\"crc32\":\"00000000\",\"sha256\":\"" +
+           zeros + "\"" + (mods ? ",\"generation\":\"0.0.6-test\",\"needs_os\":\"" + zeros + "\"" : "") + "}";
+}
+// content-state.json: its head line, then one line per file (["path"] or ["path","<sha256>"]), then "]}".
+static std::string state_record(const std::string& head, const std::vector<std::string>& files) {
+    std::string r =
+        "{\"schema\":\"xy-forever.content-state\",\"schema_version\":1,\"state\":\"" + head + "\",\"files\":[\n";
+    for (size_t i = 0; i != files.size(); ++i) r += files[i] + (i + 1 == files.size() ? "\n" : ",\n");
+    return r + "]}\n";
+}
+// A record's file lines (without their commas).
+static std::vector<std::string> file_lines(const std::string& record) {
+    std::vector<std::string> out;
+    for (size_t at = record.find('\n') + 1, e; (e = record.find('\n', at)) != std::string::npos; at = e + 1) {
+        std::string line = record.substr(at, e - at);
+        if (line.size() && line.back() == ',') line.pop_back();
+        if (line.compare(0, 2, "[\"") == 0) out.push_back(line);
+    }
+    return out;
+}
+// An assembled mod set: content files (op1_factory.json among them), manifest.json with generation.
 static void add_mods(Tree& t, const std::string& id, const Files& content) {
     const std::string e = F + id;
     t.dirs.insert(e);
@@ -193,9 +217,9 @@ static void add_mods(Tree& t, const std::string& id, const Files& content) {
         t.objects[p] = t.objects[blob] = t.object(blob) | Tree::sealed;
         listed["content/" + f.first] = f.second;
     }
-    listed["info.txt"] = "type=firmware\nname=" + id + "\nkind=open-xy\ngeneration=0.0.6-test\n";
+    listed["manifest.json"] = manifest(id, true);
     listed["os.ldr"] = "LDR";
-    t.files[e + "/info.txt"] = listed["info.txt"];
+    t.files[e + "/manifest.json"] = listed["manifest.json"];
     t.files[e + "/os.ldr"] = "LDR";
     t.files[e + "/files.sha256"] = list_text(listed);
 }
@@ -211,7 +235,7 @@ static Tree seed() {
     t.files[C + "stray.txt"] = "unknown";
     t.files["/yaffs2/user/project.xy"] = "user";
     t.files[F + "opxy-121/os.ldr"] = "LDR";
-    t.files[F + "opxy-121/info.txt"] = "name=OP-XY 1.2.1\nkind=official\n";
+    t.files[F + "opxy-121/manifest.json"] = manifest("OP-XY 1.2.1", false);
     t.files[F + "opxy-121-stock/os.ldr"] = "LDR";
     t.files[F + "opxy-121-stock/content.sha256"] = list_text(official_files);
     add_mods(t, "mods-a",
@@ -264,20 +288,21 @@ static Tree expected(const Tree& base, const char* target) {
     for (const char* d : {"/yaffs2/content/presets/alpha", "/yaffs2/content/presets/beta",
                           "/yaffs2/content/aux_presets", "/yaffs2/content/aux_presets/alpha"})
         t.dirs.erase(d);
-    std::string rec = "state=official\n";
+    std::string head = "official";
+    std::vector<std::string> lines;
     if (base.files.count(F + target + "/files.sha256")) {
-        rec = std::string("state=installed\nentry=") + target + "\n";
+        head = std::string("installed\",\"entry\":\"") + target;
         const std::string e = F + target + "/content/";
         for (const auto& f : base.files)
             if (f.first.compare(0, e.size(), e) == 0) {
                 const std::string rel = f.first.substr(e.size());
                 t.files[C + rel] = f.second;
-                if (rel != "op1_factory.json") rec += "file=" + rel + "\t" + hex(f.second) + "\n";
+                if (rel != "op1_factory.json") lines.push_back("[\"" + rel + "\",\"" + hex(f.second) + "\"]");
                 for (size_t k = 0; (k = rel.find('/', k + 1)) != std::string::npos;)
                     t.dirs.insert(C + rel.substr(0, k));
             }
     }
-    t.files[record_path] = rec;
+    t.files[record_path] = state_record(head, lines);
     t.dirs.insert(saved_folder);
     t.files[saved_list] = list_text(official_files);
     t.files[saved_catalog] = official_files.at("op1_factory.json");
@@ -322,11 +347,11 @@ static bool only_allowed_writes(const FakeIo& io) {
 
 static void path_rule() {
     REQUIRE((allowed(Use::record, record_path, false) &&
-             allowed(Use::record, "/yaffs2/xy-forever/content-state.txt.part", false)));
-    REQUIRE((!allowed(Use::record, "/yaffs2/xy-forever/state-a.txt", false) &&
-             !allowed(Use::record, "/yaffs2/xy-forever/content-state.txt.x", false)));
+             allowed(Use::record, "/yaffs2/xy-forever/content-state.json.part", false)));
+    REQUIRE((!allowed(Use::record, "/yaffs2/xy-forever/state-a.json", false) &&
+             !allowed(Use::record, "/yaffs2/xy-forever/content-state.json.x", false)));
     REQUIRE((allowed(Use::record, record_old, false) &&
-             !allowed(Use::record, "/yaffs2/xy-forever/content-state.old.part", false)));
+             !allowed(Use::record, "/yaffs2/xy-forever/content-state.json.old.part", false)));
     REQUIRE((allowed(Use::saved, saved_folder, false) && allowed(Use::saved, saved_list, false) &&
              allowed(Use::saved, "/yaffs2/xy-forever/content-official/op1_factory.json.part", false)));
     REQUIRE((!allowed(Use::saved, "/yaffs2/xy-forever/content-official/other", false) &&
@@ -353,7 +378,7 @@ static void path_rule() {
          {"/yaffs2/user/a", "/yaffs2/bootloader.dev", "/yaffs2/content/bootloader.dev", "/yaffs2/content/x/BootLoader",
           "/yaffs2/content/../user/a", "/yaffs2/content/./a", "/yaffs2/content//a", "/yaffs2/content/",
           "/yaffs2/content", "/yaffs2/content/a:b", "/yaffs2/content/a\\b", "/yaffs2/content/a\tb", "/content/a",
-          "yaffs2/content/a", "/yaffs2/xy-forever/state-a.txt", "/yaffs2/os.ldr", "/yaffs2/content/a/"})
+          "yaffs2/content/a", "/yaffs2/xy-forever/state-a.json", "/yaffs2/os.ldr", "/yaffs2/content/a/"})
         for (Use u : {Use::record, Use::saved, Use::catalog, Use::install, Use::make_folder, Use::remove_file,
                       Use::remove_folder})
             REQUIRE(!allowed(u, p, false));
@@ -363,17 +388,19 @@ static void path_rule() {
 }
 static void head() {
     State s;
-    const char* texts[] = {"state=official\n",
-                           "state=installed\nentry=mods-a\nfile=x\n",
-                           "state=switching\ntarget=mods-a\n",
-                           "state=installed\nentry=mods-a",
-                           "state=installed\nentry=\n",
-                           "state=official",
-                           "",
-                           "state=installed\nentry=a b\n"};
-    const uint32_t kinds[] = {official, installed, switching, switching, switching, switching, switching, switching};
-    for (int i = 0; i != 8; ++i) {
-        parse(reinterpret_cast<const uint8_t*>(texts[i]), uint32_t(strlen(texts[i])), s);
+    const std::string texts[] = {state_record("official", {}),
+                                 state_record("installed\",\"entry\":\"mods-a", {"[\"x\"]"}),
+                                 state_record("switching\",\"target\":\"mods-a", {}),
+                                 state_record("installed\",\"entry\":\"mods-a", {}).substr(0, 90),
+                                 state_record("installed\",\"entry\":\"", {}),
+                                 state_record("official", {}).substr(0, 70),
+                                 "",
+                                 state_record("installed\",\"entry\":\"a b", {}),
+                                 "state=official\n"};
+    const uint32_t kinds[] = {official,  installed, switching, switching, switching,
+                              switching, switching, switching, switching};
+    for (int i = 0; i != 9; ++i) {
+        parse(reinterpret_cast<const uint8_t*>(texts[i].data()), uint32_t(texts[i].size()), s);
         REQUIRE((s.kind == kinds[i] && (s.kind != installed || !strcmp(s.entry, "mods-a"))));
     }
     s.kind = installed;
@@ -566,8 +593,7 @@ static void by_difference() {
     // A cut leaves the switching record. Replaying it checks identities and repairs replacements.
     io.t.files[C + "display/common.svg"] = "<svg changed/>";
     io.t.objects.erase(C + "display/common.svg");
-    io.t.files[record_path] =
-        "state=switching\ntarget=mods-a\n" + io.t.files[record_path].substr(io.t.files[record_path].find("file="));
+    io.t.files[record_path] = state_record("switching\",\"target\":\"mods-a", file_lines(io.t.files[record_path]));
     io.written.clear();
     io.reads.clear();
     REQUIRE((run(io, "mods-a") == st_done &&
@@ -576,10 +602,9 @@ static void by_difference() {
     Tree want = expected(io.t, "mods-a");
     REQUIRE(record(io) == want.files.at(record_path));
     // File order in the record does not affect the identity checks.
-    std::string rec = record(io);
-    const size_t first = rec.find("file="), second = rec.find("file=", first + 1);
-    rec = rec.substr(0, first) + rec.substr(second) + rec.substr(first, second - first);
-    io.t.files[record_path] = rec;
+    std::vector<std::string> lines = file_lines(record(io));
+    std::swap(lines[0], lines[1]);
+    io.t.files[record_path] = state_record("installed\",\"entry\":\"mods-a", lines);
     io.reads.clear();
     REQUIRE((run(io, "mods-c") == st_done && job.read == 0 && job.written == 1));
 }
@@ -594,7 +619,6 @@ static void native_records() {
         "\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\","
         "\"generation\":\"test\",\"needs_os\":\"0000000000000000000000000000000000000000000000000000000000000000\"}";
     io.t.files[path] = native;
-    io.t.files.erase(F + "mods-a/info.txt");
     Files listed;
     const std::string prefix = F + "mods-a/";
     for (const auto& f : io.t.files)

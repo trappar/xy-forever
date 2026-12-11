@@ -8,6 +8,12 @@ using namespace xyf;
 namespace {
 static library::Library lib;
 static state_write::Plan plan;
+// parse_slot parses in place: a copy, so the plan's text stays whole.
+bool parsed(const char* text, uint32_t n, state::Slot& slot) {
+    static char copy[state_write::max_bytes + 1];
+    memcpy(copy, text, n);
+    return state::parse_slot(copy, n, slot);
+}
 }  // namespace
 
 TEST_CASE("set-default planning and command decoding") {
@@ -22,8 +28,7 @@ TEST_CASE("set-default planning and command decoding") {
     REQUIRE(state_write::plan_default(lib, 0, plan));
     REQUIRE((!strcmp(plan.path, state_write::slot_a_path) && plan.seq == 1 && plan.length == strlen(plan.text)));
     state::Slot slot;
-    REQUIRE((state::parse_slot(plan.text, plan.length, slot) && slot.seq == 1 &&
-             !strcmp(slot.state.default_id, "granular")));
+    REQUIRE((parsed(plan.text, plan.length, slot) && slot.seq == 1 && !strcmp(slot.state.default_id, "granular")));
     // Current state from slot a (seq 1, with once and stage2 fields): next is slot b, seq 2, keeps stage2, clears once.
     lib.has_state = true;
     lib.state_source = state::source_a;
@@ -33,7 +38,7 @@ TEST_CASE("set-default planning and command decoding") {
     strcpy(lib.state.stage2, "xyf-1.ldr");
     REQUIRE(state_write::plan_default(lib, 2, plan));
     REQUIRE((!strcmp(plan.path, state_write::slot_b_path) && plan.seq == 2));
-    REQUIRE((state::parse_slot(plan.text, plan.length, slot) && !strcmp(slot.state.default_id, "opxy-121") &&
+    REQUIRE((parsed(plan.text, plan.length, slot) && !strcmp(slot.state.default_id, "opxy-121") &&
              !slot.state.once[0] && !strcmp(slot.state.stage2, "xyf-1.ldr")));
     // Both slots compete correctly afterwards (b seq 2 beats a seq 1).
     state::Choice c = {};
@@ -44,10 +49,6 @@ TEST_CASE("set-default planning and command decoding") {
     state::consider(c, state::source_a, a_text, na);
     state::consider(c, state::source_b, plan.text, plan.length);
     REQUIRE((c.source == state::source_b && !strcmp(c.state.default_id, "opxy-121")));
-    // Legacy state.txt: next write is slot a, seq 1, keeps legacy fields.
-    lib.state_source = state::source_legacy;
-    lib.state_seq = 0;
-    REQUIRE((state_write::plan_default(lib, 0, plan) && !strcmp(plan.path, state_write::slot_a_path) && plan.seq == 1));
     // Refusals: unusable entry, out of range, invalid id.
     REQUIRE((!state_write::plan_default(lib, 1, plan) && !plan.path));
     REQUIRE(!state_write::plan_default(lib, 3, plan));

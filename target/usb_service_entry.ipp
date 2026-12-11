@@ -55,14 +55,13 @@ void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::li
         else {
             state::Choice choice;
             for (U32 i = 0; i != sizeof(choice); ++i) reinterpret_cast<char*>(&choice)[i] = 0;
-            static const char* const files[3] = {"/yaffs2/xy-forever/state-a.txt", "/yaffs2/xy-forever/state-b.txt",
-                                                 "/yaffs2/xy-forever/state.txt"};
-            static const state::Source sources[3] = {state::source_a, state::source_b, state::source_legacy};
             uint8_t* text = reinterpret_cast<uint8_t*>(state_write::a_scan);
-            for (U32 k = 0; k != 3; ++k) {
+            for (U32 k = 0; k != 2; ++k) {
                 services::U32 length = 0;
-                if (library::detail::read_text(storage, files[k], text, store::max_text, length))
-                    state::consider(choice, sources[k], reinterpret_cast<const char*>(text), length);
+                if (library::detail::read_text(storage, k ? state_write::slot_b_path : state_write::slot_a_path, text,
+                                               store::max_text, length))
+                    state::consider(choice, k ? state::source_b : state::source_a, reinterpret_cast<char*>(text),
+                                    length);
             }
             state_write::Plan& plan = *reinterpret_cast<state_write::Plan*>(state_write::a_plan);
             if (!state_write::plan_default_id(choice, entry->id, plan)) status = state_write::status_plan;
