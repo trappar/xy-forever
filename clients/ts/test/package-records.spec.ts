@@ -97,7 +97,7 @@ test('package input hashes selected raw JSON and refuses unchecked overrides', a
   await expect(localSet(source)).rejects.toThrow();
 });
 
-test('library JSON fallback happens only when the native file is absent', async () => {
+test('a library entry is read from its manifest.json only (an absent one is not_found)', async () => {
   const paths: string[] = [];
   let native: Uint8Array | Error = new XyfError('not_found', 'absent');
   const client = {
@@ -110,8 +110,8 @@ test('library JSON fallback happens only when the native file is absent', async 
       return encode(' name = Old \nkind=custom\n');
     },
   } as Client;
-  expect(await readLibraryEntry(client, 'entry', {})).toEqual({ name: 'Old', kind: 'custom' });
-  expect(paths).toHaveLength(2);
+  await expect(readLibraryEntry(client, 'entry', {})).rejects.toThrow('absent');
+  expect(paths).toHaveLength(1);
   paths.length = 0;
   native = nativePackageDocument({ type: 'firmware', name: 'New' });
   expect((await readLibraryEntry(client, 'entry', {}))['name']).toBe('New');

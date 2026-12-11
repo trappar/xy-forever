@@ -103,7 +103,7 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
     await expect(pushPackages(client, source())).rejects.toThrow('cut');
     await control(sim!.control, 'advance 11000');
   };
-  /** What a push leaves (the flat store, #124): store.txt, each package's files under their stored names. */
+  /** What a push leaves (the flat store, #124): store.json, each package's files under their stored names. */
   const host = (): Map<string, Buffer> => {
     const out = new Map<string, Buffer>([[STORE_FILE, Buffer.from(STORE_TEXT)]]);
     for (const name of readdirSync(gen)) {
@@ -114,7 +114,7 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
     }
     return out;
   };
-  /** The package files of host() (store.txt is no package's). */
+  /** The package files of host() (store.json is no package's). */
   const packageFiles = (): Map<string, Buffer> => {
     const m = host();
     m.delete(STORE_FILE);
@@ -191,7 +191,7 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
     });
     const again = await pushPackages(client, source()).finally(() => client.close());
     // #306: each package held whole is known by its files.sha256 alone
-    expect(reads.filter((name) => name !== 'store.txt').every((name) => name === 'files.sha256')).toBe(true);
+    expect(reads.filter((name) => name !== 'store.json').every((name) => name === 'files.sha256')).toBe(true);
     expect(reads.filter((name) => name === 'files.sha256').length).toBeLessThanOrEqual(names.length * 2);
     expect(again).toMatchObject({ sent: 0, skipped: names.length, files: 0, bytes: 0 });
     expect(again.packages.every((r) => r.state === 'skipped' && r.files === 0)).toBe(true);
@@ -206,7 +206,7 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
   });
 
   test('a cut push never looks complete, and the next push sends exactly the rest', async () => {
-    const files = host().size; // store.txt first, then the packages
+    const files = host().size; // store.json first, then the packages
     for (const after of [0, 1, 5, Math.floor(files / 2), files - 1]) {
       rmSync(stored, { recursive: true, force: true });
       await cutPush(after);
@@ -279,7 +279,7 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
     await client.close();
   });
 
-  test('a mirrored tree (no store.txt) lists as older and a push refuses it; a newer store as newer', async () => {
+  test('a mirrored tree (no store.json) lists as older and a push refuses it; a newer store as newer', async () => {
     rmSync(stored, { recursive: true, force: true });
     cpSync(gen, stored, { recursive: true });
     const client = await connect();
@@ -290,7 +290,7 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
     await removePackage(client, generation);
     await pushPackages(client, source());
     assertStored();
-    writeFileSync(join(stored, STORE_FILE), 'version=2\n');
+    writeFileSync(join(stored, STORE_FILE), '{"schema":"xy-forever.store","schema_version":2}\n');
     expect((await listPackages(client)).map((g) => [g.older, g.newer])).toEqual([[false, true]]);
     await expect(pushPackages(client, source())).rejects.toThrow(/store version 2, newer/);
     writeFileSync(join(stored, STORE_FILE), STORE_TEXT);

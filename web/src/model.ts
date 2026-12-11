@@ -1,13 +1,15 @@
 // The pure parts of the app (no DOM, no device): the saved configuration, mod grouping, path rules,
 // and the plain-words summaries. Unit tested in test/model.test.ts.
-import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, foldersOf, inWriteArea } from 'xy-forever-client';
+import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf, inWriteArea } from 'xy-forever-client';
 import type { HeldPackage } from 'xy-forever-client';
 
-export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.txt';
-export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.old';
+export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
+export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
 
 /** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names. */
 export const WRITE_RULE = `under ${WRITE_ROOTS.join(' and ')}, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;
+
+const head = (text: string): Record<string, string> | null => contentStateHead(new TextEncoder().encode(text));
 
 /** key=value lines (LF or CRLF; # comments; the last of a duplicate key wins). */
 export function parseKeyValues(text: string): Record<string, string> {
@@ -63,10 +65,11 @@ export function configText(config: SavedConfig | null): string {
   return `${on}, ${built}.`;
 }
 
-/** content-state.txt in plain words: no file or official, installed, switching (a cut switch). */
+/** content-state.json in plain words: no file or official, installed, switching (a cut switch). */
 export function contentText(text: string | null, oldExists: boolean): string {
   if (text === null) return oldExists ? 'Needs repair: a content switch did not finish.' : 'Official content.';
-  const s = parseKeyValues(text);
+  const s = head(text);
+  if (s === null) return 'Unknown content state (not a content-state record).';
   if (s['state'] === 'installed') return `Mod content installed for ${s['entry'] ?? 'an unknown entry'}.`;
   if (s['state'] === 'switching')
     return `Needs repair: the switch to ${s['target'] ?? 'another entry'} did not finish.`;
@@ -77,7 +80,7 @@ export function contentText(text: string | null, oldExists: boolean): string {
 /** #204: the library entry whose mod content is installed while another entry is the default (xyf dev booted it once;
  * the next plain start goes back to the saved mods), or null. */
 export function bootedOnce(content: string | null, defaultId: string | null): string | null {
-  const s = parseKeyValues(content ?? '');
+  const s = (content !== null && head(content)) || {};
   return s['state'] === 'installed' && s['entry'] && s['entry'] !== defaultId ? s['entry'] : null;
 }
 

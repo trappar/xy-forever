@@ -1,16 +1,17 @@
 // The device's mod package store (#124; xy_forever/modstore.py, docs/storage/mods.md): MODS_ROOT/<generation>/
-// store.txt names its version ("version=1"); each package folder holds its files flat, a top-level file under its
+// store.json (schema xy-forever.store) names its layout by its schema_version; each package folder holds its files flat, a top-level file under its
 // own name, any other under its stored name (its SHA-256's first 12 hex digits plus its extension), so every file
 // sits 4 folders below /yaffs2 whatever the package's folders are. files.sha256 maps a path to its stored name;
-// the device job reads it that way (native/mod_job.hpp stored_name). No store.txt: an older layout. A development set
-// (#204: xyf dev's, in mods/dev-<generation>/) says so on a later line, "development=1": the device's Mods page and
+// the device job reads it that way (native/mod_job.hpp stored_name). No store.json: an older layout. A development set
+// (#204: xyf dev's, in mods/dev-<generation>/) says so, "development": true: the device's Mods page and
 // config.set never take it for the saved mods' set.
 import type { CallOptions, Client } from './client.ts';
 import { isXyfError } from './errors.ts';
+import { STORE_SCHEMA, nativeRecord, parseRecord, recordVersion } from './native-json.ts';
 
 export const STORE_VERSION = 1;
-export const STORE_FILE = 'store.txt';
-export const STORE_TEXT = new TextEncoder().encode(`version=${STORE_VERSION}\n`);
+export const STORE_FILE = 'store.json';
+export const STORE_TEXT = nativeRecord(STORE_SCHEMA, {});
 
 /** A package file's name in the store: path as it is without a folder, else sha's first 12 hex digits plus the
  * extension of its last part (from its last '.', not the part's first character, then 1-7 of A-Z a-z 0-9). */
@@ -23,18 +24,14 @@ export function storedName(path: string, sha: string): string {
   return sha.slice(0, 12).toLowerCase() + ext;
 }
 
-/** store.txt's version (0 when its first line names none). */
+/** store.json's schema_version (0 when it is not a store record). */
 export function storeVersion(data: Uint8Array | null): number {
-  const m = /^version=([0-9]{1,9})(?:[\r\n]|$)/.exec(new TextDecoder().decode(data ?? new Uint8Array()));
-  return m ? Number(m[1]) : 0;
+  return data ? recordVersion(data, STORE_SCHEMA) : 0;
 }
 
-/** store.txt marks a development set (a line "development=1", as the device reads it). */
+/** store.json marks a development set ("development": true, as the device reads it). */
 export function storeDevelopment(data: Uint8Array | null): boolean {
-  return new TextDecoder()
-    .decode(data ?? new Uint8Array())
-    .split('\n')
-    .some((line) => line.replace(/\r$/, '') === 'development=1');
+  return (data && parseRecord(data, STORE_SCHEMA)?.['development']) === true;
 }
 
 export interface RemoteTree {
@@ -69,12 +66,12 @@ export async function remoteTree(client: Client, folder: string, options: CallOp
   return { files, dirs, other };
 }
 
-/** The store version of the generation folder genPath (has: it holds store.txt); 0 without one. */
+/** The store version of the generation folder genPath (has: it holds store.json); 0 without one. */
 async function generationVersion(client: Client, genPath: string, has: boolean, options: CallOptions): Promise<number> {
   return has ? storeVersion(await client.readFile(`${genPath}/${STORE_FILE}`, options)) : 0;
 }
 
-/** Why a push into genPath (tree: its remoteTree) is refused (another layout), or null; writes store.txt into a new folder. */
+/** Why a push into genPath (tree: its remoteTree) is refused (another layout), or null; writes store.json into a new folder. */
 export async function storeRefusal(
   client: Client,
   genPath: string,

@@ -7,7 +7,8 @@ import { XyfError, isXyfError, statusError } from './errors.ts';
 import { Link } from './link.ts';
 import type { Trace } from './link.ts';
 import type { Opener, Transport } from './transport.ts';
-import { keyValues, readLibraryEntry } from './package-records.ts';
+import { readLibraryEntry } from './package-records.ts';
+import { STATE_SCHEMA, parseRecord } from './native-json.ts';
 import { SCREEN } from './screen.ts';
 import { sendPieces, writeStream } from './stream.ts';
 import { inWriteArea } from './write-area.ts';
@@ -85,7 +86,7 @@ export interface Staged {
   readonly sha256: Uint8Array;
 }
 
-export const STATE_FILES = ['/yaffs2/xy-forever/state-a.txt', '/yaffs2/xy-forever/state-b.txt'] as const;
+export const STATE_FILES = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'] as const;
 
 /** tfw.check reasons (protocol/v1.json). */
 export const TFW_REASONS = [
@@ -860,14 +861,19 @@ function plainFileError(error: unknown, path: string): unknown {
   });
 }
 
-/** A state file (xyf::state::parse_slot): key=value lines, then `crc32=xxxxxxxx` over the lines before it. */
+/** A state slot (xyf::state::parse_slot): a JSON record whose last field, crc32, is the CRC-32 of every byte before
+ * its comma. */
 export function parseSlot(data: Uint8Array): { seq: number; fields: Record<string, string> } | null {
-  if (data.length < 16 || data.length > 4096 || data[data.length - 1] !== 0x0a) return null;
-  const line = data.length - 15;
-  const tail = new TextDecoder().decode(data.subarray(line, data.length - 1));
-  if (!/^crc32=[0-9a-f]{8}$/.test(tail) || (line > 0 && data[line - 1] !== 0x0a)) return null;
-  if (parseInt(tail.slice(6), 16) !== v1.crc32(data.subarray(0, line))) return null;
-  const fields = keyValues(new TextDecoder().decode(data.subarray(0, line)));
-  const seq = fields['seq'];
-  return seq !== undefined && /^[0-9]+$/.test(seq) ? { seq: parseInt(seq, 10), fields } : null;
+  if (data.length > 4096) return null;
+  const source = new TextDecoder().decode(data),
+    at = source.lastIndexOf(',"crc32":"');
+  if (at < 0) return null;
+  const root = parseRecord(data, STATE_SCHEMA);
+  if (!root || root['crc32'] !== v1.crc32(data.subarray(0, at)).toString(16).padStart(8, '0')) return null;
+  const seq = root['seq'];
+  if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) return null;
+  const fields: Record<string, string> = {};
+  for (const [key, value] of Object.entries(root))
+    if (!['schema', 'schema_version', 'crc32'].includes(key)) fields[key] = String(value);
+  return { seq, fields };
 }

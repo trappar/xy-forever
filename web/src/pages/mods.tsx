@@ -302,7 +302,7 @@ function GenerationCard({
   remove: (r: Removal) => void;
 }) {
   if (g.older || g.newer) {
-    // no store.txt, or a newer store version (#124)
+    // no store.json, or a newer store version (#124)
     const kind = g.older ? 'older' : 'newer';
     return (
       <Card>

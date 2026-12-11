@@ -5,10 +5,10 @@
 // library entry opxy-121, saves it as the base and the default, then asks what power-on does; the menu stays
 // (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/usb_service_adopt.ipp;
 // docs/storage/jobs.md). Right after the adoption, a light check removes what Open-XY left in the OS content and puts back
-// the official op1_factory.json (#334; docs/storage/content-set.md), and notes what it did in xy-forever/cleanup.txt.
+// the official op1_factory.json (#334; docs/storage/content-set.md), and notes what it did in xy-forever/cleanup.json.
 // The page sends and reads no stock bytes: it only reads where that setup stands, over Web Serial, then hands the owner
 // to the app.
-import { LIBRARY_ROOT, STATUS, isXyfError, jobStatus } from 'xy-forever-client';
+import { CLEANUP_SCHEMA, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import { STOCK_121 } from './checks.ts';
 import type { Verdict } from './checks.ts';
@@ -20,8 +20,8 @@ export const ENTRY = 'opxy-121';
 export const ADOPT_DETAIL = `adopt ${ENTRY}`;
 /** job.status detail of the light check after it (#334) while it runs or after it failed. */
 export const TIDY_DETAIL = `tidy ${ENTRY}`;
-/** What that check removed (files=<n>, catalog=0|1), written only when it removed something. */
-export const CLEANUP_FILE = '/yaffs2/xy-forever/cleanup.txt';
+/** What that check removed ("files": n, "catalog": true|false), written only when it removed something. */
+export const CLEANUP_FILE = '/yaffs2/xy-forever/cleanup.json';
 
 /** Where XY Forever's own setup stands. cleaned: what the first start removed of Open-XY's content, in words. */
 export type Setup =
@@ -104,16 +104,12 @@ function tidyVerdict(error: string): Verdict {
   };
 }
 
-/** cleanup.txt in words ("Removed 82 files from Open-XY, put back OS 1.2.1's op1_factory.json."), or null. */
-export function cleanupWords(text: string): string | null {
-  const fields = Object.fromEntries(
-    text
-      .split('\n')
-      .filter((line) => line.includes('='))
-      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
-  );
+/** cleanup.json in words ("Removed 82 files from Open-XY, put back OS 1.2.1's op1_factory.json."), or null. */
+export function cleanupWords(data: Uint8Array): string | null {
+  const fields = parseRecord(data, CLEANUP_SCHEMA);
+  if (!fields) return null;
   const files = Number(fields['files'] ?? 0),
-    catalog = fields['catalog'] === '1';
+    catalog = fields['catalog'] === true;
   if (!Number.isSafeInteger(files) || files < 0 || (!files && !catalog)) return null;
   const removed = files ? `Removed ${files} ${files === 1 ? 'file' : 'files'} from Open-XY` : '';
   if (!catalog) return `${removed}.`;
@@ -123,7 +119,7 @@ export function cleanupWords(text: string): string | null {
 /** What the first start removed (CLEANUP_FILE in words), or null when it found nothing to remove. */
 async function cleaned(client: Client): Promise<string | null> {
   try {
-    return cleanupWords(new TextDecoder().decode(await client.readFile(CLEANUP_FILE)));
+    return cleanupWords(await client.readFile(CLEANUP_FILE));
   } catch (error) {
     if (isXyfError(error, 'not_found')) return null;
     throw error;

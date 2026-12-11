@@ -1,7 +1,7 @@
 // Mod packages on the device, as `xyf-host mods push | list | remove` (xy_forever/modsend.py): the
 // host only puts packages on the OP-XY; the device assembles mod firmware from them itself.
 // A package set is one generation folder as `modkit split` writes it: base/, <machine>/, ext-<id>/,
-// each with info.txt and files.sha256 listing every file of the package. On the device it goes to
+// each with manifest.json and files.sha256 listing every file of the package. On the device it goes to
 // MODS_ROOT/<generation>/<package>/<stored name>, the flat store (modstore.ts; #124: the dev menu's MTP depth
 // limit; an older tree lists as older). Only the file methods are used. A push skips a package the device holds
 // whole: every stored file with its size and the same files.sha256 (`verify` checks every file's SHA-256). Within a package files.sha256 is
@@ -32,8 +32,7 @@ import { encodeModsApplyRequest } from './v1.ts';
 
 export const MODS_ROOT = '/yaffs2/xy-forever/mods';
 const LIST = 'files.sha256';
-const INFO = 'info.txt';
-const TOKEN = /^[a-z0-9][a-z0-9._-]{0,30}$/; // info.txt generation, profile
+const TOKEN = /^[a-z0-9][a-z0-9._-]{0,30}$/; // manifest.json generation, profile
 const MAX_PATH = 239; // max_path 240 with the NUL
 
 /** The package set or the device's answer is not what a push or remove can use (modsend.py Refused). */
@@ -70,8 +69,8 @@ export function fileListSource(files: Iterable<File>): PackageSource {
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Metadata -> the semantic field view (legacy text or the named native record). */
-export function infoValues(data: Uint8Array, name = INFO): Record<string, string> {
+/** manifest.json -> the semantic field view. */
+export function infoValues(data: Uint8Array, name = NATIVE_MANIFEST): Record<string, string> {
   return packageValues(data, name);
 }
 
@@ -93,7 +92,7 @@ export interface LocalFile {
 export interface LocalSet {
   readonly profile: string;
   readonly generation: string;
-  /** Each package's files in the order they are sent: listed files, then info.txt, then files.sha256, one per stored
+  /** Each package's files in the order they are sent: listed files, then manifest.json, then files.sha256, one per stored
    * name (files with the same content share it). Base first. */
   readonly packages: ReadonlyMap<string, readonly LocalFile[]>;
 }
@@ -128,7 +127,7 @@ export async function localSet(source: PackageSource, only: readonly string[] = 
       [...paths].filter((path) => path.startsWith(`${name}/`)).map((path) => path.slice(name.length + 1)),
     );
     if (metadata === undefined || !entries.some(([, path]) => path === metadata))
-      throw new PackageError(`${name}/${LIST} does not list ${metadata ?? 'manifest.json or info.txt'}`);
+      throw new PackageError(`${name}/${LIST} does not list ${metadata ?? NATIVE_MANIFEST}`);
     const files: LocalFile[] = [],
       shas = new Map<string, string>();
     for (const [sha, path] of entries) {
@@ -282,14 +281,14 @@ export async function pushPackages(
 
 export interface HeldPackage {
   readonly name: string;
-  /** Its info.txt (empty when absent). */
+  /** Its manifest.json fields (empty when absent). */
   readonly info: Readonly<Record<string, string>>;
   readonly files: number;
   readonly bytes: number;
   /** files.sha256 is there and every file it lists is too; false: an interrupted push (push again). */
   readonly complete: boolean;
 }
-/** older: a folder without store.txt (mods/<profile>/ from before protocol 1.16, or a package tree from before the flat
+/** older: a folder without store.json (mods/<profile>/ from before protocol 1.16, or a package tree from before the flat
  * store), newer: a newer store version; either has profile '' and no packages; removePackage(generation) deletes it.
  * development: xyf dev's development set (#204), never the saved mods' set. */
 export interface HeldGeneration {
@@ -345,7 +344,7 @@ export async function listPackages(client: Client, options: CallOptions = {}): P
       );
       let info: Record<string, string> = {},
         complete = false;
-      const metadata = recordName([NATIVE_MANIFEST, INFO].filter((key) => mine.has(key) || nonfiles.has(prefix + key)));
+      const metadata = recordName([NATIVE_MANIFEST].filter((key) => mine.has(key) || nonfiles.has(prefix + key)));
       if (metadata !== undefined && mine.has(metadata))
         info = infoValues(await client.readFile(`${MODS_ROOT}/${prefix}${metadata}`, options), metadata);
       if (metadata !== undefined && mine.has(LIST)) {
@@ -472,7 +471,7 @@ const ERROR_WORDS: Readonly<Record<string, string>> = {
   list: "a package's files.sha256 could not be read",
   unlisted: "a file is not in its package's files.sha256",
   sha256: "a file differs from its package's files.sha256 (send the package again)",
-  info: "a package's info.txt is not usable",
+  info: "a package's manifest.json is not usable",
   base: 'the base is not a known stock firmware (confirm an unknown base to build anyway)',
   linker: 'the machines could not be linked into the firmware',
   patch: 'the firmware could not be patched',
@@ -767,8 +766,8 @@ export interface BaseEntry {
 }
 
 /**
- * Firmware library entries that hold an os.ldr and are not assembled mod sets (no `generation` in info.txt: a
- * build's mods-a and mods-b are left out), the candidates for ApplyRequest.base, by id; name from info.txt (else the id).
+ * Firmware library entries that hold an os.ldr and are not assembled mod sets (no `generation` in manifest.json: a
+ * build's mods-a and mods-b are left out), the candidates for ApplyRequest.base, by id; name from manifest.json (else the id).
  */
 export async function libraryBases(client: Client, options: CallOptions = {}): Promise<BaseEntry[]> {
   let entries;

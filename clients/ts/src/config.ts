@@ -15,7 +15,7 @@ import { encodeConfigSetRequest, encodeConfigSetV2Request } from './v1.ts';
 export const CONFIG_FLAGS = { expanded: 1, safe: 2, unverified: 4 } as const;
 
 export interface SavedInputs {
-  /** A record is saved (config.txt); false: no mods, the default stock entry boots. */
+  /** A record is saved (config.json); false: no mods, the default stock entry boots. */
   readonly saved: boolean;
   /** The selection as saved: machine folders, then ext-<id>. */
   readonly mods: readonly string[];

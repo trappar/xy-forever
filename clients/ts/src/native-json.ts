@@ -298,3 +298,51 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
   nativeConfigText(data);
   return data;
 }
+
+/** Device record schemas (docs/storage/native-json/schemas.md "Device records"). */
+export const SETTINGS_SCHEMA = 'xy-forever.settings',
+  STATE_SCHEMA = 'xy-forever.state',
+  STORE_SCHEMA = 'xy-forever.store',
+  CLEANUP_SCHEMA = 'xy-forever.cleanup',
+  ONBOARDING_SCHEMA = 'xy-forever.onboarding',
+  CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
+type RecordValue = string | number | boolean;
+/** A device record as the firmware writes it (json::Writer): compact, the schema identity first, one LF. */
+export function nativeRecord(schema: string, fields: Record<string, RecordValue>): Uint8Array {
+  for (const value of Object.values(fields))
+    if (typeof value === 'string') text(value);
+    else if (typeof value === 'number') uint(value);
+  return new TextEncoder().encode(`${JSON.stringify({ schema, schema_version: 1, ...fields })}\n`);
+}
+/** A device record's fields (schema and version checked, bounded), or null when it is not one. */
+export function parseRecord(data: Uint8Array, schema: string): Record<string, unknown> | null {
+  try {
+    return parseNative(data, schema);
+  } catch {
+    return null;
+  }
+}
+/** The schema_version of a record of schema (higher: a newer XY Forever's), 0 when it is none. */
+export function recordVersion(data: Uint8Array, schema: string): number {
+  try {
+    const root = object(JSON.parse(new TextDecoder().decode(data)));
+    const version = root['schema_version'];
+    return root['schema'] === schema && typeof version === 'number' && Number.isInteger(version) && version > 0
+      ? version
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+/** content-state.json's head (its first line: state, entry or target), or null when it is not one. */
+export function contentStateHead(data: Uint8Array): Record<string, string> | null {
+  const end = data.indexOf(0x0a),
+    first = new TextDecoder().decode(end < 0 ? data : data.subarray(0, end));
+  if (!first.endsWith(',"files":[')) return null;
+  const root = parseRecord(new TextEncoder().encode(`${first}]}`), CONTENT_STATE_SCHEMA);
+  if (!root) return null;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(root))
+    if (!['schema', 'schema_version', 'files'].includes(key) && typeof value === 'string') out[key] = value;
+  return out;
+}
