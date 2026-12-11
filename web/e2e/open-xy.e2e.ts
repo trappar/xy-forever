@@ -5,7 +5,8 @@
 // unavailable, the site's pinned kit (stripped by scripts/web_open_xy.py, refilled from Open-XY's repository: both
 // served by the test) gives the catalog and says so (#183).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { dirname, extname, join } from 'node:path';
@@ -27,6 +28,12 @@ test.beforeAll(async ({ browser: projectBrowser }) => {
   const started = await startAll(state, [['open-xy', ['--mods', 'on']]]); // #393: the Mods page needs mods on
   stopSim = started.stopAll;
   simPort = started.infos['open-xy']!.port;
+  // The base's content set (#183), as an OP-XY that recorded its official content has it: a save with mods checks for it
+  const root = started.infos['open-xy']!.root;
+  const catalog = createHash('sha256')
+    .update(readFileSync(join(root, 'content', 'op1_factory.json')))
+    .digest('hex');
+  writeFileSync(join(root, 'xy-forever', 'firmware', 'opxy-121', 'content.sha256'), `${catalog}  op1_factory.json\n`);
 });
 
 test.afterAll(async () => {
