@@ -19,6 +19,9 @@ Urb* alloc(uintptr_t dev, U32 ep, U32 len) { return stock<0x88a092eeu, Urb*>(dev
 int submit_in(Urb* u) { return stock<0x88a08f24u, int>(u); } // queue + start TX (IN only)
 void recycle(Urb* u) { stock<0x88a08f08u, void>(u); } // OUT urb back to its queue
 void free_urb(Urb* u) { stock<0x88a09418u, void>(u); } // urb + buffer
+// #348: the event a SET_CONFIGURATION raises (88a09c56), for the configuration the device already has: the stack
+// sets its endpoints up again (88a08b16) and tells the driver (event 6).
+void reconfigure(uintptr_t dev) { stock<0x88a094fau, int>(dev, 6u); }
 #if XYF_MTP_USB_KICK // off: needs the developer's yes
 void kick(Endpoint* e) { stock<0x88a094aau, void>(e); } // idle endpoint takes its queue head
 void kick_rx(U32 n) { // service a parked RX packet
@@ -39,8 +42,8 @@ U32 mask() {
     return old;
 }
 void unmask(U32 old) { __asm__ volatile("STI %0;" : : "d"(old) : "memory"); }
-const Port kPort = {reg,      unreg, start,   stop,      alloc, submit_in, recycle,
-                    free_urb, kick,  kick_rx, rx_parked, mask,  unmask};
+const Port kPort = {reg,      unreg,       start, stop,    alloc,     submit_in, recycle,
+                    free_urb, reconfigure, kick,  kick_rx, rx_parked, mask,      unmask};
 }
 const Port& stock_port() { return kPort; }
 }}

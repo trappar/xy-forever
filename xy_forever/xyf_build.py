@@ -271,13 +271,13 @@ USB_L1_CALLS = {'11a03518'}  # the stock RCU reset
 # the normal build; changing this needs the developer's explicit yes (docs/SAFETY.md).
 # So: first in MTP_USB_MODE (the test build; 188: the product too), compiled with XYF_MTP_USB_KICK=1; 88a0ba08 never for
 # endpoint 0 (mtp_usb_stock.cpp refuses every endpoint but our bulk OUT before the call).
-MTP_USB_CALLS = {'88a09d5c', '88a09d44', '88a092ee', '88a08f24', '88a08f08', '88a09418'}
+MTP_USB_CALLS = {'88a09d5c', '88a09d44', '88a092ee', '88a08f24', '88a08f08', '88a09418', '88a094fa'}
 MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
-# 188: the composite is the product. MTP_USB_CALLS and MTP_USB_KICK_CALLS (eight) plus start(0x200) (88a35044,
+# 188: the composite is the product. MTP_USB_CALLS and MTP_USB_KICK_CALLS (nine) plus start(0x200) (88a35044,
 # already in USB_CALLS) are in the product's allowed set: USB stack functions only, any stock USB function for
 # MTP, the kicks included; changing this list needs the developer's explicit yes (docs/SAFETY.md). Admitted
 # only with the MTP spans verified plus the driver's own span set (target/mtp_usb_spans.hpp: TX start
-# 88a0c0b0, reached via 88a08f24), both checked here against the stock image and on B at every boot before
+# 88a0c0b0, reached via 88a08f24; endpoint setup 88a0c12e, reached via 88a094fa), both checked here against the stock image and on B at every boot before
 # the start (usb_service probe_spans: a failed check starts the stock serial instead).
 # The MTP USB mode is in MODES as the device test build (product_kind: the product's feature sets).
 MTP_USB_MODE = 'xyf-mtp-usb'
@@ -502,7 +502,7 @@ def mtp_spans():
 
 def mtp_usb_spans():
     """The MTP USB mode's own spans (target/mtp_usb_spans.hpp): never read by a product build."""
-    return parse_spans(target_source('mtp_usb_spans.hpp'), 1, 'MTP USB')
+    return parse_spans(target_source('mtp_usb_spans.hpp'), 2, 'MTP USB')
 
 
 def client_spans():
