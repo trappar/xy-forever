@@ -36,18 +36,19 @@ Part of [XY Forever goals](../GOALS.md).
 - **Destructive host commands:** on-device confirmation policy remains undecided in
   [issue #56](https://github.com/trappar/xy-forever/issues/56); the setting is tracked in #21.
   The web app targets Chrome.
-- **Mods:** on the device you choose which mods are active and XY Forever sets up the
-  firmware for that choice; inactive mods are not loaded and use no memory, so no
-  enable table inside one big build. We support the mods open-xy can
-  load, loading them our own way with our own tooling (no collaboration needed to
-  start). Packages are split from open-xy's kit by a host tool; the whole published
-  catalog is offered; builds use the website's mode (per-voice measuring off) by default,
-  the measuring build is a developer option. Extensions need at least one mod on; capture
-  and the community DJ filter are both offered. Extensions and companion-chip updates are
-  supported goals.
-- **Mod trust:** known official base packages assemble normally; an unrecognised base
-  only after an on-device confirmation. A mod set is built only on an OS image XY
-  Forever verified itself from an official `.tfw`.
+- **Launch without mods (#393):** building mod firmware on the OP-XY was never the goal. The goal is
+  loadable mods as an Open-XY feature, designed with Open-XY, with XY Forever as their manager (turning
+  mods on and off, onboarding, updates; #317 and #94 follow that design, after launch). Which parts of
+  today's mod code that design reuses is not known yet, so the code stays in `main` with its tests running,
+  and one switch on each side turns it off for launch: `XYF_MODS` in `target/xyf_mods_switch.hpp` (the
+  device) and `MODS` in `web/src/flags.ts` (the web app). It is pruned once the loader design is known.
+  With mods off the menu shows no mods, the web app has no Mods page, and a device with mods saved boots
+  its base with official content: its saved mod settings and built slot stay, so turning mods on again
+  restores them ([convergence](../architecture/boot/convergence.md)).
+- **Today's mod code (off at launch):** on the device you choose which mods are active and XY Forever
+  builds the firmware for that choice from packages split from open-xy's kit; inactive mods are not
+  loaded. Known official base packages assemble normally, an unrecognised base only after an on-device
+  confirmation, and only on an OS image XY Forever verified itself from an official `.tfw`.
 - **open-xy facts** come from a fresh copy of upstream, with its commit cited; a fork or
   working checkout shows only what that fork does.
 - **One image, not two stages:** one larger image now; stage 2 only if needed later

@@ -9,6 +9,10 @@ before the OP-XY software starts. It keeps a library of firmware files on the de
 lets you pick which one starts, and lets you turn open-xy mods on and off, building
 the mod firmware on the device itself.
 
+**This release has mods off** (#393; loadable mods are planned as an Open-XY feature): no
+Mods row, mods setting or safe boot. An OP-XY with mods saved starts its stock firmware with
+official content and keeps them. The mod sections below are for builds with mods on.
+
 What it keeps intact:
 
 - **The real bootloader.** It stays at version 1.2.1 and is never written. Holding COM

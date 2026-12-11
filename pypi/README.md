@@ -73,7 +73,7 @@ What each line means:
 | `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: not 1.2.1 or Open-XY, or it hangs), ask for the power cycle. |
 | `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
 | `[push] 41.20 s: xyf-dev: Open-XY build on 1.2.1, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (or `custom image`; `the official content` when it has none). |
-| `[content] 43.10 s: recorded the official 1.2.1 content (once)` | Only the first time on an OP-XY whose base has no content record yet: it read its official content (the OP-XY shows "Reading OS 1.2.1 content"). |
+| `[content] 43.10 s: recorded the official 1.2.1 content (once)` | Only once on an OP-XY: it read its official content (the OP-XY shows "Reading OS 1.2.1 content"). |
 | `[boot] 3.00 s: xyf-dev started once; ...` | Its content is installed and it is starting: try it now. |
 | `total 44.20 s` | The run ended. Exit code 0 only when the build booted. |
 

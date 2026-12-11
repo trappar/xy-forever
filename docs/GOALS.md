@@ -4,6 +4,9 @@ XY Forever is a firmware and mod manager that runs before the OP-XY
 software. Once it is installed, the user never needs the stock bootloader or
 the dev menu again. Trying out firmware and mods should be easy.
 
+It launches without mods (#393). The goal is loadable mods as an Open-XY feature, designed with Open-XY, with XY
+Forever as their manager (decisions below).
+
 It supports OP-XYs on 1.2.1 only: it is installed from the 1.2.1 bootloader's dev menu,
 and a device updated to 1.2.5 cannot be downgraded with the built-in firmware updater.
 

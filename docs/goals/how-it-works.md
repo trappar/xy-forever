@@ -58,12 +58,13 @@ Part of [XY Forever goals](../GOALS.md).
     - **The main XY Forever** as a file. It updates like any other library
       entry and keeps the previous version. If a new version fails, the
       starter falls back to the previous one.
-- **Mods.** XY Forever assembles the selected native packages into a library entry,
-  with its own `info.txt` and content lists. `config.txt` owns the editable selection
-  and memory choice. The browser will offer onboarding from an Open-XY `layout.json`:
-  review its selected mods against native packages, then rebuild through XY Forever.
-  The firmware never reads or writes that external file. Importing a compiled Open-XY
-  image as the user's migration path is outside this flow.
+- **Mods.** XY Forever launches without mods (#393): loadable mods are planned as an Open-XY
+  feature, with XY Forever as their manager. Today's mod code stays, switched off
+  (`target/xyf_mods_switch.hpp`): it assembles the selected native packages into a library entry,
+  with its own `info.txt` and content lists, and `config.json` owns the editable selection and
+  memory choice. With mods off, the boot plan boots the saved base with its official content and
+  leaves `config.json` and the built slot as they are; its fingerprint says `mods=off`, so a build
+  with mods on converges back to the saved setup at its next power-on.
   - **Saved projects stay safe.** open-xy already writes a small "companion"
     file next to each project, recording which machine each number meant, so
     projects open correctly after the machine set changes.

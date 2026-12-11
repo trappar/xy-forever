@@ -9,8 +9,7 @@ Part of [XY Forever goals](../GOALS.md).
 2. **A pleasant UI.** It has the XY Forever logo and a clean full-screen menu.
    Hold PLAY at power-on to open it.
 3. **Firmware library.** Several firmware versions and builds are stored on
-   the device. The host tool and web app boot one once or set the default; the
-   menu's safe mode boots stock without mods and restores them.
+   the device. The host tool and web app boot one once or set the default.
 4. **File access over USB.** One file engine on the device (list, read, write,
    delete, make folder) with two doors:
    - **our own MTP responder**: add, update or remove firmware, mods and other
@@ -25,9 +24,10 @@ Part of [XY Forever goals](../GOALS.md).
    content. XY Forever and the dev menu stay available.
 6. **Everything the stock bootloader does,** including installing content
    packs (new in 1.2.5; a later goal).
-7. **Mods.** Manage native mod packages and turn individual mods on or off from the
-   menu. Browser onboarding imports an Open-XY mod selection for XY Forever to rebuild;
-   the device uses its own configuration and metadata.
+7. **Mods (after launch).** Loadable mods as an Open-XY feature, designed with Open-XY, with XY
+   Forever as their manager: turn individual mods on or off from the menu, onboard an Open-XY
+   selection from the browser, update them. XY Forever launches without mods (#393): the menu and
+   the web app show none, and a device with mods saved boots its base with official content.
 8. **Update manager.** One place to update everything:
    - XY Forever itself;
    - firmware (official and open-xy builds);

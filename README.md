@@ -4,9 +4,9 @@
 The public firmware release and hosted installer are pending.
 
 A firmware and mod manager for the OP-XY. It runs at power-on, before the OS: pick
-which firmware boots from a library on the device, turn mods on and off, and keep
-everything updated, all without touching the bootloader. With no key held, the default
-firmware boots at close to stock speed; hold PLAY at power-on to open the menu.
+which firmware boots from a library on the device and keep everything updated, all without touching the
+bootloader. With no key held, the default firmware boots at close to stock speed; hold PLAY at power-on to open the
+menu. Mods are planned as an Open-XY feature, with XY Forever as their manager; this release has them off (#393).
 
 XY Forever is a chain-loaded second-stage `os.ldr`, not a bootloader: the real 1.2.1
 bootloader stays untouched and loads it from the NAND boot partition, and the dev menu
