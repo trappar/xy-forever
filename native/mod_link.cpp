@@ -1322,7 +1322,7 @@ Status aliases(State& st) {
     U32 kit_absent = lookup(st, bytes("kit_absent"), 10);
     for (U32 i = 0; i != st.extension_count; ++i) {
         const Extension& e = st.extensions[i];
-        for (U32 x = 0; x != 5 && !e.chosen; ++x) {
+        for (U32 x = 0; x != 5 && !e.chosen && e.linked; ++x) { // core.mjs: e.linked !== false
             if (x && x < 4 && !(e.processor && (e.accessors & (1u << x)))) continue;
             if (x == 4 && !(e.accessors & (1u << x))) continue; // motion (Open-XY v0.0.8)
             Byte buffer[64];
