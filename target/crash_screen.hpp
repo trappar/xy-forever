@@ -1,6 +1,7 @@
 #ifndef XYF_CRASH_SCREEN_HPP
 #define XYF_CRASH_SCREEN_HPP
 #include <stdint.h>
+#include "ui_frame.hpp"
 #include "ui_screens.hpp"
 #include "where.hpp"
 // B's crash screen (key_ui_crash.ipp): what B's exception vector recorded, as the lines the screen shows.
@@ -12,8 +13,9 @@ struct Record {
     uint32_t taken, seqstat, retx, rets;
 };
 static const uint32_t line_bytes = 64;      // 63 characters at most: the 1x font fits 74 across
+// cause and at are the screen's two big lines (#387: "Cause 0x26", "At 0x8ab03d14").
 struct Text {
-    char cause[line_bytes], at[line_bytes], seqstat[line_bytes], where[line_bytes];
+    char cause[line_bytes], name[line_bytes], at[line_bytes], from[line_bytes], seqstat[line_bytes], where[line_bytes];
 };
 
 struct Cause {
@@ -59,24 +61,33 @@ inline __attribute__((always_inline)) uint32_t put_hex(char* line, uint32_t at, 
 // where: B's where word at the fault (where.hpp): the wait it was in, else the last one it left (#114).
 inline void describe(const Record& r, uint32_t where, Text& t) {
     const uint32_t cause = r.seqstat & 0x3fu;
-    uint32_t n = put_hex(t.cause, put(t.cause, 0, "Cause "), cause, 2);
-    put(t.cause, put(t.cause, n, ": "), cause_name(cause));
-    n = put_hex(t.at, put(t.at, 0, "At "), r.retx, 8);
-    put_hex(t.at, put(t.at, n, ", called from "), r.rets, 8);
+    put_hex(t.cause, put(t.cause, 0, "Cause "), cause, 2);
+    put(t.name, 0, cause_name(cause));
+    put_hex(t.at, put(t.at, 0, "At "), r.retx, 8);
+    put_hex(t.from, put(t.from, 0, "Called from "), r.rets, 8);
     put_hex(t.seqstat, put(t.seqstat, 0, "SEQSTAT "), r.seqstat, 8);
     const uint32_t in = xyf::where::current(where), code = in ? in : xyf::where::last(where);
-    n = put(t.where, 0, in ? "Waiting in " : code ? "Not waiting; last wait " : "No wait yet");
+    const uint32_t n = put(t.where, 0, in ? "Waiting in " : code ? "Not waiting; last wait " : "No wait yet");
     if (code) xyf::where::label(t.where, n, line_bytes - n, code);
 }
+// The old 5x7 screen (the offline stage-2 modes): one line a field.
 inline ui::Message message(const Text& t, const ui::Chrome* chrome) {
     const char* image = chrome && chrome->image ? chrome->image : "";   // whose build the addresses belong to
-    const ui::Message m = {"Crashed",
-                           {"XY Forever stopped on an exception (processor B).", t.cause, t.at, t.seqstat, t.where,
-                            image, "", "Turn the OP-XY off and on again."},
-                           8,
-                           "The addresses map to this image's build (module.asm).",
-                           chrome};
+    const ui::Message m = {
+        "Crashed",
+        {t.cause, t.name, t.at, t.from, t.seqstat, t.where, image, "Turn the OP-XY off and on again."},
+        8,
+        "The addresses map to this image's build (module.asm).",
+        chrome};
     return m;
+}
+// The product's screen (#387): the cause and the fault address in the largest type, the rest below.
+inline void draw(uint16_t* fb, const Text& t, const ui::Chrome* chrome) {
+    char image[line_bytes];
+    const uint32_t n = put(image, 0, chrome && chrome->image ? chrome->image : "");   // "image <id>"
+    put(image, n, " (addresses: its module.asm)");
+    const char* const lines[4] = {t.from, t.seqstat, t.where, image};
+    ui::draw_crash(fb, "Crashed", t.cause, t.name, t.at, lines, 4, "Turn the OP-XY off and on again.", chrome);
 }
 }}
 #endif

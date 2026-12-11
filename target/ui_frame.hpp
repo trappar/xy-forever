@@ -71,6 +71,10 @@ void draw_ask(uint16_t* fb, const char* title, const char* sub, const char* sub2
 // lowercased), up to 7 lines one a row, empty ones skipped (a long one in the small face, cut to fit), the foot in grey at the bottom.
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
                 const Chrome* chrome);
+// #387: B's crash screen: the title, then the cause and the fault address in the largest type (`cause`, `at`; `name`
+// under the cause in the body face), `count` (at most 4) lines in the body face, the foot in grey at the bottom.
+void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* name, const char* at,
+                const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome);
 // #187: the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
 void draw_starting(uint16_t* fb, const char* what, const char* why);
 // #187: what keeps moving while the menu waits (phase: one step a frame). The prototype's bar: w x h, filled px from

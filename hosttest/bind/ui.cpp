@@ -103,9 +103,8 @@ void bind_screens(nb::module_ m) {
               const crash::Record record = {1, seqstat, retx, rets};
               crash::describe(record, where, text);
               const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
-              const ui::Message msg = crash::message(text, &still);
-              if (old) ui::draw_message(Frame(fb), msg);
-              else ui::draw_lines(Frame(fb), msg.heading, msg.lines, msg.count, msg.hint, &still);
+              if (old) ui::draw_message(Frame(fb), crash::message(text, &still));
+              else crash::draw(Frame(fb), text, &still);
           });
     // #187: the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",
