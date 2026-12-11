@@ -96,6 +96,11 @@ bool mmr_allowed(U32 address, U32 bytes) {
            (within(address, bytes, 0x20004000u, 0x20004008u) || within(address, bytes, 0x20004010u, 0x20004018u) ||
             within(address, bytes, 0x20004400u, 0x20004408u) || within(address, bytes, 0x20004800u, 0x20004a80u) ||
             within(address, bytes, 0x1fc02104u, 0x1fc02110u) ||
+            // #378: the CPLB tables, data (L1DM_DCTL, DCPLB_ADDR0..15, DCPLB_DATA0..15) and instruction (L1IM_ICTL,
+            // ICPLB_ADDR0..15, ICPLB_DATA0..15): the SPI2 window's entries as cold start left them
+            within(address, bytes, 0x1fc00004u, 0x1fc00008u) || within(address, bytes, 0x1fc00100u, 0x1fc00140u) ||
+            within(address, bytes, 0x1fc00200u, 0x1fc00240u) || within(address, bytes, 0x1fc01004u, 0x1fc01008u) ||
+            within(address, bytes, 0x1fc01100u, 0x1fc01140u) || within(address, bytes, 0x1fc01200u, 0x1fc01240u) ||
             // 101: RCU0 registers the stock reset 11a03518 writes: CTL/STAT, 0x1c, 0x68
             within(address, bytes, 0x20000000u, 0x20000008u) || within(address, bytes, 0x2000001cu, 0x20000020u) ||
             within(address, bytes, 0x20000068u, 0x2000006cu) ||
