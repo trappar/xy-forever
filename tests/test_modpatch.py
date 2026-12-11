@@ -216,6 +216,42 @@ def capability_kit(data):
     return kit
 
 
+def v3_kit(data):
+    """Open-XY v0.0.8's edits (edits.bin v3): a hook every build applies whose handler a selected service replaces
+    (the first one listed wins), limit edits with no service and with any declared one, a data move no selection can
+    activate."""
+    profile = profile_for(data)
+    profile['services'].update(fast_memory=['fast_memory'])
+
+    def edit(kind, offset, length, **fields):
+        before = data[TEXT_AT + offset : TEXT_AT + offset + length]
+        return dict(
+            kind=kind,
+            name=kind,
+            address=hex(TEXT + offset),
+            file_offset=hex(TEXT_AT + offset),
+            length=length,
+            before=before.hex(),
+            **fields,
+        )
+
+    flip = lambda offset, length: bytes(b ^ 0xFF for b in data[TEXT_AT + offset : TEXT_AT + offset + length]).hex()
+    profile['patches'] += [
+        edit(
+            'hook',
+            0x80,
+            8,
+            symbol='sdk_start',
+            call=False,
+            symbols={'master_filter': 'sdk_extension_flt_hooks', 'extensions': 'sdk_extension_cap_hooks'},
+        ),
+        edit('limit', 0x88, 1, after=flip(0x88, 1)),  # the GUI log sink's byte: every build
+        edit('limit', 0x8A, 2, after=flip(0x8A, 2), service='master_filter'),
+        edit('move', 0x90, 8, after=flip(0x90, 8), service='fast_memory'),
+    ]
+    return kit_for(profile)
+
+
 def finish(kit):
     """Stands in for core.mjs buildAssets: finished svgs, instrument presets, aux presets (both aux machines
     carry the cv role's init, each its own bytes: the later machine in collection order wins)."""
@@ -255,8 +291,9 @@ def model_patch(profile, link, module, data, profiling):
         off, before = int(e['file_offset'], 16), bytes.fromhex(e['before'])
         if ('service' in e and e['service'] not in link['services']) or (e.get('profiling') is False and profiling):
             after = before
-        elif e['kind'] in ('hook', 'startup'):
-            after = redirect(e, link['globals'][e['symbol']])
+        elif e['kind'] in ('hook', 'startup'):  # core.mjs hookSymbol: the first shared symbol whose service is active
+            symbol = next((v for s, v in e.get('symbols', {}).items() if s in link['services']), e['symbol'])
+            after = redirect(e, link['globals'][symbol])
         else:
             after = bytes.fromhex(e['after'])
         out[off : off + len(after)] = after
@@ -552,6 +589,69 @@ class Synthetic(unittest.TestCase):
         shutil.copytree(gen, malformed)
         TK.rewrite(malformed / 'base', 'edits.bin', encoded[:4] + b'\x01\x00' + encoded[6:])
         self.refused(['alpha'], 'patch', 'edits', gen=malformed, detail='edit 8')
+
+    def test_v3_edits_shared_hooks_limits_and_moves(self):
+        kit = v3_kit(self.stock)
+        gen = self.split(kit, 'v3')
+        encoded = (gen / 'base/edits.bin').read_bytes()
+        self.assertEqual(encoded[4:6], b'\x03\x00')
+        self.assertEqual(M.decode_edits(encoded)[1], [M.edit_fields(e) for e in kit['profile']['patches']])
+        hook = TEXT_AT + 0x80
+        for exts, handler in (
+            ([], 'sdk_start'),
+            (['cap'], 'sdk_extension_cap_hooks'),
+            (['flt'], 'sdk_extension_flt_hooks'),
+            (['cap', 'flt'], 'sdk_extension_flt_hooks'),  # the profile's order, not the selection's
+        ):
+            with self.subTest(extensions=exts):
+                report, out = self.run_job(['alpha'], exts, gen=gen)
+                self.assertEqual((report['patch'], report['verify'], report['copy']), ('ok', 'ok', 'ok'), report)
+                link, module = self.bridge_link(['alpha'], exts, gen=gen)
+                image = (out / 'os.ldr').read_bytes()
+                self.assertEqual(image, model_patch(kit['profile'], link, module, self.stock, False))
+                self.assertEqual(
+                    image[hook : hook + 8], redirect(kit['profile']['patches'][-4], link['globals'][handler])
+                )
+                self.assertNotEqual(image[TEXT_AT + 0x88], self.stock[TEXT_AT + 0x88])  # applied with no service
+                at = TEXT_AT + 0x8A
+                self.assertEqual(image[at : at + 2] != self.stock[at : at + 2], 'flt' in exts)
+                self.assertEqual(image[TEXT_AT + 0x90 : TEXT_AT + 0x98], self.stock[TEXT_AT + 0x90 : TEXT_AT + 0x98])
+
+        # modkit split refuses a move a selection can activate: edits.bin written by hand
+        prof = copy.deepcopy(kit['profile'])
+        prof['patches'][-1]['service'] = 'master_filter'
+        moved = self.folder() / 'v3-move'
+        shutil.copytree(gen, moved)
+        TK.rewrite(moved / 'base', 'edits.bin', M.encode_edits(prof))
+        self.refused(
+            ['alpha'],
+            'patch',
+            'service',
+            gen=moved,
+            exts=['flt'],
+            detail='move %d' % (len(kit['profile']['patches']) - 1),
+        )
+        report, _ = self.run_job(['alpha'], ['cap'], gen=moved)
+        self.assertEqual(report['patch'], 'ok', report)  # inactive: stock bytes
+
+        def damaged(change):
+            folder = self.folder() / 'v3-damaged'
+            shutil.copytree(gen, folder)
+            TK.rewrite(folder / 'base', 'edits.bin', change(bytearray(encoded)))
+            return folder
+
+        self.refused(['alpha'], 'patch', 'edits', gen=damaged(lambda b: b[:4] + b'\x02\x00' + b[6:]))  # v2 lacks them
+        self.refused(['alpha'], 'patch', 'edits', gen=damaged(lambda b: b[:-1]), detail='')
+        # the hook's list (count 2, then 3 bytes each) is followed by the last three edits (18 + 20 + 32 bytes)
+        listed = len(encoded) - 70 - 7
+        self.assertEqual(encoded[listed], 2)
+        self.refused(
+            ['alpha'],
+            'patch',
+            'edits',
+            gen=damaged(lambda b: b[:listed] + b'\x00' + b[listed + 1 :]),
+            detail='symbols %d' % (len(kit['profile']['patches']) - 4),
+        )
 
     def test_refuses_an_unpinned_catalog(self):
         def other(lines, folder):
@@ -866,13 +966,13 @@ class Synthetic(unittest.TestCase):
             with self.subTest(path):
                 self.refused(['alpha'], 'content', 'package', gen=add(path), detail='file alpha')
 
-    def fuzz(self, rounds):
+    def fuzz(self, rounds, gen=None):
         """`rounds` damaged jobs through the sanitized assembler (seed 5); returns its outcome counts."""
         binary = P.build(sanitize=True)
         folder = self.folder()
         (folder / 'job.txt').write_text(
             P.job_text(
-                self.gen,
+                gen or self.gen,
                 ['alpha', 'beta', 'gamma', 'delta', 'omega'],
                 ['cap', 'flt'],
                 self.work / 'os.ldr',
@@ -893,6 +993,7 @@ class Synthetic(unittest.TestCase):
         counts = self.fuzz(50)
         self.assertIn('content=ok', ' '.join(counts))  # some damaged jobs still assemble
         self.assertGreater(len({k.split(' link=')[1].split(' ')[0] for k in counts if ' link=' in k}), 3)
+        self.fuzz(50, self.split(v3_kit(self.stock), 'v3-fuzz'))  # edits.bin v3: hooks' shared symbols, limits, moves
 
     @pytest.mark.gate
     def test_long_fuzz_reaches_every_stage(self):
@@ -985,7 +1086,7 @@ class PublishedKit(unittest.TestCase):
 
     def working_memory_and_steps(self):
         row = self.rows['linked']
-        self.assertEqual(row['memory']['patch_scratch'], 52224)
+        self.assertEqual(row['memory']['patch_scratch'], 75776)  # 1,024 edits of 40 B, 2,048 records, the order
         self.assertLess(row['bytes'], 2373336 + 16 + 2080768 + 1)
         for name, r in self.rows.items():
             if name != 'all':  # one zero step per 128 KiB of module

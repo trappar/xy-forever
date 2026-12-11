@@ -58,11 +58,12 @@ struct
 bool layout(const Profile& profile, Profile& out);
 struct Limits {
     U32 edits, records, slice_bytes; // edits.bin edits, stock loader records, bytes hashed per step
-    Limits() : edits(512), records(2048), slice_bytes(131072) {}
+    Limits() : edits(1024), records(2048), slice_bytes(131072) {} // Open-XY v0.0.8's base: 477 edits
 };
 struct Edit {
     U32 address, offset, before, after; // before/after: offsets into edits.bin (after 0: none)
     unsigned short length, symbol; // symbol: string offset, 0xffff none
+    unsigned short shared; // a hook's shared symbols (edits.bin v3): their list's offset in edits.bin, 0 none
     Byte kind, flags, service, active;
     Byte redirect[12]; // a hook's or the startup label's computed bytes
 };
@@ -71,7 +72,7 @@ struct Record {
 };
 // Workspace for the tables: 4-byte aligned, scratch_bytes(limits) bytes (0: limits out of range).
 U32 scratch_bytes(const Limits& limits);
-static const U32 max_edits = 4096, max_records = 16384, max_services = 32, max_edit_bytes = 128, max_edits_file = 65536,
+static const U32 max_edits = 4096, max_records = 16384, max_services = 64, max_edit_bytes = 128, max_edits_file = 65536,
                  detail_bytes = 32;
 // Caller-owned state of one patch (or verify) run; not shared between concurrent runs. The profile,
 // policy, edits.bin and the linker's workspace and result must stay alive until the run ends.
