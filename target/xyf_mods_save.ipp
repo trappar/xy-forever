@@ -351,6 +351,7 @@ uint32_t check() {
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
     if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input
+    if (sv.ops & xc::op_default) sv.ops |= xc::op_record; // the config job writes the default with the record
     copy(sv.target, plan.target ? plan.target : "", sizeof(sv.target));
     copy(sv.stamp, have ? rec.stamp : "",
          sizeof(sv.stamp)); // the record's slot and stamp, unless a build replaces them
