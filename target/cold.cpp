@@ -29,6 +29,94 @@ const xyf_core::Policy* volatile xy_forever_cold_policy __attribute__((section("
 }
 #endif
 
+// #378: the stock CPLB tables (docs/hardware/boot.md) describe the SPI2 memory-mapped window
+// (0x40000000..0x48000000) as ordinary memory, for data and for instructions, and nothing answers an access there
+// while XY Forever runs. The core also starts the accesses of a mispredicted path: a load through a value that
+// lies in the window (the link's command items are 0x434dxxxx; so is much text), or a return or jump to one, is
+// never executed, but its bus access stays pending, and from then on no SSYNC completes. A then stopped in the
+// stock SD driver's next SSYNC, B's storage close got no answer and the menu showed "Internal link lost".
+// Here, on both processors, once, before file boot's link starts: the window's data CPLBs become I/O device space
+// (CPROPS, DCPLB_DATA bits 14..12, = 4: the core sends no speculative read there; a real access still works) and
+// its instruction CPLBs become invalid (nothing runs from there). The image booted afterwards installs its own
+// tables at its start. Each table as the Programming Reference asks: interrupts off, ENCPLB (bit 1 of
+// L1DM_DCTL / L1IM_ICTL) off, CSYNC, the writes, CSYNC, the control word back, SSYNC. Registers only (the data
+// cache holds dirty lines), and only the scratch ones.
+extern "C" void xy_forever_guard_spi2_window() __asm__("xy_forever_guard_spi2_window");
+__asm__(".text\n"
+        ".align 2\n"
+        ".global xy_forever_guard_spi2_window\n"
+        ".type xy_forever_guard_spi2_window, STT_FUNC\n"
+        "xy_forever_guard_spi2_window:\n"
+        "    CLI R3;\n"
+        "    P0.H = 0x1fc0;\n"                   // L1DM_DCTL
+        "    P0.L = 0x0004;\n"
+        "    P1.H = 0x1fc0;\n"                   // L1DM_DCPLB_ADDR0..15
+        "    P1.L = 0x0100;\n"
+        "    P2.H = 0x1fc0;\n"                   // L1DM_DCPLB_DATA0..15
+        "    P2.L = 0x0200;\n"
+        "    R2 = [P0];\n"
+        "    R1 = R2;\n"
+        "    BITCLR(R1, 1);\n"
+        "    CSYNC;\n"
+        "    [P0] = R1;\n"
+        "    CSYNC;\n"
+        "    P0 = 16;\n"
+        "1:\n"
+        "    R0 = [P1++];\n"
+        "    R1 = [P2];\n"
+        "    R0 >>= 27;\n"                       // 0x40000000..0x47ffffff: 8
+        "    R0 += -8;\n"
+        "    CC = R0 == 0;\n"
+        "    IF !CC JUMP 2f;\n"
+        "    CC = BITTST(R1, 0);\n"              // a valid entry only
+        "    IF !CC JUMP 2f;\n"
+        "    BITCLR(R1, 12);\n"
+        "    BITCLR(R1, 13);\n"
+        "    BITSET(R1, 14);\n"
+        "    [P2] = R1;\n"
+        "2:\n"
+        "    P2 += 4;\n"
+        "    P0 += -1;\n"
+        "    CC = P0 == 0;\n"
+        "    IF !CC JUMP 1b;\n"
+        "    P0.H = 0x1fc0;\n"
+        "    P0.L = 0x0004;\n"
+        "    CSYNC;\n"
+        "    [P0] = R2;\n"
+        "    SSYNC;\n"
+        "    P0.L = 0x1004;\n"                   // L1IM_ICTL, ICPLB_ADDR0..15, ICPLB_DATA0..15
+        "    P1.L = 0x1100;\n"
+        "    P2.L = 0x1200;\n"
+        "    R2 = [P0];\n"
+        "    R1 = R2;\n"
+        "    BITCLR(R1, 1);\n"
+        "    CSYNC;\n"
+        "    [P0] = R1;\n"
+        "    CSYNC;\n"
+        "    P0 = 16;\n"
+        "3:\n"
+        "    R0 = [P1++];\n"
+        "    R1 = [P2];\n"
+        "    R0 >>= 27;\n"
+        "    R0 += -8;\n"
+        "    CC = R0 == 0;\n"
+        "    IF !CC JUMP 4f;\n"
+        "    BITCLR(R1, 0);\n"
+        "    [P2] = R1;\n"
+        "4:\n"
+        "    P2 += 4;\n"
+        "    P0 += -1;\n"
+        "    CC = P0 == 0;\n"
+        "    IF !CC JUMP 3b;\n"
+        "    P0.H = 0x1fc0;\n"
+        "    P0.L = 0x1004;\n"
+        "    CSYNC;\n"
+        "    [P0] = R2;\n"
+        "    SSYNC;\n"
+        "    STI R3;\n"
+        "    RTS;\n"
+        ".size xy_forever_guard_spi2_window, .-xy_forever_guard_spi2_window\n");
+
 namespace {
 using xyf_core::Byte;
 using xyf_core::Range;
@@ -86,6 +174,7 @@ void xy_forever_cold_run() {
 #if defined(XYF_FILE_BOOT)
     xy_forever_cold_policy = &policy;
 #endif
+    xy_forever_guard_spi2_window();   // #378, before any link traffic
 #if defined(XYF_FILE_BOOT)
     // Test025 (XY Forever): both processors, every boot; a reads the firmware
     // file and serves it to b; each boots it only after a commit, else both
