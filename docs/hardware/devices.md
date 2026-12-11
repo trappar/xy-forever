@@ -91,6 +91,9 @@ When USB stops answering (#314), the screen tells what stopped. Replies that can
 "USB: replies are not getting out. Reconnect the cable." on the activity line until one gets out (STATUS: USB1
 `replies_lost`). A screen that does not change and shows no `W<code>` means B's menu loop itself has stopped, not
 only USB: when B froze (#314) it stayed enumerated on USB, so a device still on the bus does not show B is running.
+Those freezes were the SPI2 window hazard ([boot](boot.md)); the crash screens of that time (`0x26`, `0x2e`: a
+bad EP0 buffer pointer) were the class-request ending ([usb](usb.md)). B runs the stock `SYSCFG` (`0x306`), as A
+does (#338).
 
 ## Storage (A, yaffs)
 
