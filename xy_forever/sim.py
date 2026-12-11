@@ -385,6 +385,7 @@ class Simulator:
         otp_a=None,
         a_otp_initialized=False,
         ask=False,
+        mods=None,
         deadline_s=bounds.SIM_DEADLINE_S,
         faults=None,
         control_port=0,
@@ -393,7 +394,8 @@ class Simulator:
         Device time moves only under the simulator's control (sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
         guard already set, as after the stock bootloader's encrypted-image read. ask: #65's question as on the device
         (Ask before USB control as settings.txt says); False (tests that are not about it): the setting reads Off,
-        so no serial request waits for an answer nobody gives. deadline_s: the board stops on its own that
+        so no serial request waits for an answer nobody gives. mods: #393's switch on (True) or off (False); None:
+        the build's (target/xyf_mods_switch.hpp: off; the tests of the mod code turn it on). deadline_s: the board stops on its own that
         long after it started (#230; None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""
         self.root, self.bootpart = Path(root), Path(bootpart)
         # B records retain their original framing; bit7 marks independent A selectors.
@@ -412,7 +414,7 @@ class Simulator:
         self.port = port
         self.control_port = control_port
         self.binary = Path(binary) if binary else build()
-        self.play, self.log, self.capacity, self.ask = play, log, capacity, ask
+        self.play, self.log, self.capacity, self.ask, self.mods = play, log, capacity, ask, mods
         self.deadline_s = deadline_s
         self.process = None
         self.faults = dict(faults or {})
@@ -443,6 +445,7 @@ class Simulator:
             + (['--otp-initialized'] if self.otp_initialized else [])
             + (['--a-otp-initialized'] if self.a_otp_initialized else [])
             + (['--ask'] if self.ask else [])
+            + ([] if self.mods is None else ['--mods', 'on' if self.mods else 'off'])
             + (['--deadline-s', '%g' % self.deadline_s] if self.deadline_s else [])
             + [w for name, value in self.faults.items() for w in ('--set', '%s=%d' % (name, value))]
         )

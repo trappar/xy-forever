@@ -10,6 +10,7 @@
 #include "../native/hash.hpp"
 #include "xyf_config_io.hpp"
 #include "xyf_converge.hpp"
+#include "xyf_mods_switch.hpp"
 #include "xyf_changes.hpp"
 #include "xyf_content.hpp"
 #include "xyf_crc32.hpp"
@@ -435,8 +436,8 @@ bool menu_state(xyf::menu::State& a) {
     want[0] = 0;
     if (have && base) xg::built_text(want, sizeof(want), base, rec.generation, rec_set, rec.count, rec.expanded != 0);
     const uint32_t def = c ? c->default_index : ~0u, slot = have ? index_of(rec.slot) : ~0u;
-    const xc::Inputs in = {base ? base : "", want, have ? rec.count : 0u, have ? rec.expanded : 0u,
-                           have ? rec.safe : 0u};
+    const xc::Inputs in = {base ? base : "",     want,           have ? rec.count : 0u, have ? rec.expanded : 0u,
+                           have ? rec.safe : 0u, !xyf::mods_on()};
     const xc::Actual act = {&rec,
                             slot != ~0u ? rec.stamp : "",
                             c && def < c->count ? c->items[def].id : "",
@@ -449,7 +450,7 @@ bool menu_state(xyf::menu::State& a) {
     // #293: the changes list (xyf_changes.hpp), its rows for the menu; a provisional applied record kept once the plan
     // of the saved inputs is empty (written at a quiet moment), else what differs is not known
     if (ap.state == ap_provisional && read && c && sv.stage == sv_idle && !pick.stage) {
-        if (!ops && !unsaved) {
+        if (!ops && !unsaved && !in.off) { // #393: mods off applies none of the record's mods: not written
             ap.state = ap_present;
             ap.write = ap.bytes ? 1u : 0u;
         } else ap.state = ap_unknown;
@@ -479,7 +480,7 @@ bool menu_state(xyf::menu::State& a) {
     a.pending = unsaved || ops || io.config_error || xch::total(l);
     // #293 (B7): why a boot is refused, known before any step: the saved mods cannot be built (refusal_build: Continue
     // out of safe mode, Restore Open-XY), or the packs to unpack do not fit on the disk (the Content page's figure).
-    const char* refusal = listed && have && in.count ? m::save_refusal(p) : 0;
+    const char* refusal = listed && have && in.count && !in.off ? m::save_refusal(p) : 0;
     a.refusal_build = refusal;
     a.refusal_disk = usb_service::disk_refusal();
     a.continue_note = io.config_error ? io.config_error : safe_saved() ? 0 : refusal;
@@ -490,7 +491,8 @@ bool menu_state(xyf::menu::State& a) {
         const uint32_t n = listed ? m::chosen(p, false) + m::chosen(p, true) : rec.count;
         const uint32_t b = index_of(in.base);
         xg::Out o = {next, next + sizeof(next) - 1, true};
-        if (have && rec.safe) {
+        if (in.off) xg::put(o, c && b < c->count ? c->items[b].name : "OP-XY"); // #393: the base, as it boots
+        else if (have && rec.safe) {
             xg::put(o, c && b < c->count ? c->items[b].name : "OP-XY");
             xg::put(o, " (safe mode)");
         } else if (n) {
@@ -517,7 +519,7 @@ bool menu_state(xyf::menu::State& a) {
     // The safe-mode row while the saved setup has mods: "Boot without mods", or in safe mode the way back.
     char row[sizeof(safe_text)];
     row[0] = 0;
-    if (have && (rec.count || rec.safe) && rec.slot[0]) { // #293: safe mode with every mod off still restores
+    if (!in.off && have && (rec.count || rec.safe) && rec.slot[0]) { // #293: safe mode, every mod off, restores
         xg::Out o = {row, row + sizeof(row) - 1, true};
         if (rec.safe) {
             xg::put(o, "Restore Open-XY (");
@@ -527,7 +529,7 @@ bool menu_state(xyf::menu::State& a) {
         *o.at = 0;
     }
     a.safe_label = row[0] ? safe_text : 0;
-    a.safe_restore = have && rec.safe;
+    a.safe_restore = have && rec.safe && !in.off;
     the_page.safe = a.safe_restore; // #187: the Mods page's header
     bool same_row = true;
     for (uint32_t i = 0; i != sizeof(safe_text) && same_row; ++i) {

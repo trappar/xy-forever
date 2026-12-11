@@ -322,7 +322,7 @@ class Onboarding(AdoptBase):
         def updated(root):  # its entry as the earlier first start left it: no content set
             sim.seed(root, self.image)
             seeder({})(root)
-            (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121'))
+            (root / 'xy-forever/converged.txt').write_text(mark_text(root, 'opxy-121', mods=False))
 
         self.start(play=False, seed=updated)
         self.wait(self.in_os, 'both in the OS')

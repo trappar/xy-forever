@@ -165,7 +165,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"knob_per_pass", &shared->knob_per_pass},
                       {"knob_wrap", &shared->knob_wrap},
                       {"knob_identity_fail", &shared->knob_identity_fail},
-                      {"ask", &shared->ask}};
+                      {"ask", &shared->ask},
+                      {"mods", &shared->mods}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {
                 *f.field = int32_t(value);

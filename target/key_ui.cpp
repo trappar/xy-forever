@@ -9,6 +9,7 @@
 #include "ui_screens.hpp"  // XY Forever screens (own font/logo; no stock console)
 #include "ui_frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
 #include "xyf_mods_io.hpp"     // the Mods page (product build: XYF_MODS_PAGE)
+#include "xyf_mods_switch.hpp" // #393: mods off
 #include "xyf_mods_view.hpp"
 #include "key_repeat.hpp"        // - / + repeat while held
 #include "knob_input.hpp"        // knob turns move the selection
@@ -445,7 +446,7 @@ extern "C" void xy_forever_key_ui() {
                                                         || app.screen == xyf::menu::Screen::changes
 #endif
                                                        );
-                if (settings_shown || home_shown) xy_forever::mods_io::prepare();
+                if ((settings_shown || home_shown) && xyf::mods_on()) xy_forever::mods_io::prepare(); // #393
                 if (xy_forever::mods_io::pump(mods_shown || settings_shown || home_shown) &&
                     (mods_shown || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen

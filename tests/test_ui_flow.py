@@ -111,6 +111,25 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
         self.lib.flow_home(b'', 0xFFFFFFFF, 0, 0)
 
+    def test_mods_off_home_and_settings(self):
+        """#393: mods off: home is firmware, content, settings (knob 1 never stops on a Mods row), Settings has no mods
+        section, SHIFT + m4 does nothing; every page still draws."""
+        self.lib.flow_start(1)
+        self.lib.flow_mods_off()
+        self.drawn()
+        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
+        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
+        self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
+        self.lib.flow_hold(SHIFT, 1)
+        self.assertEqual(self.lib.flow_key(M4), NONE)
+        self.lib.flow_hold(SHIFT, 0)
+        self.lib.flow_turn(1, 1)
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SETTINGS))
+        self.drawn()
+        self.assertEqual(self.lib.flow_turn(1, 3), REDRAW)  # start-up, usb, screen, about: four sections
+        self.assertEqual(self.lib.flow_turn(1, 1), NONE)
+        self.drawn()
+
     def test_settings_pages(self):
         """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
         line on what the selected one does); the keys as tests/native/xyf_menu_test.cpp has them. Here: every page

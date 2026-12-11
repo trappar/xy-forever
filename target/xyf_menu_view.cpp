@@ -194,14 +194,17 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         f.foot = settings::effect(row, now);
     } else {
         if (s.screen == Screen::settings) {
-            for (uint32_t i = 0; i != settings::sections; ++i) {
-                sections[i].text = settings::section_names[i];
-                sections[i].flags = i == settings::section_mods && memory_dot ? ui::cell_dot : 0u;
+            uint32_t list[settings::sections];
+            const uint32_t shown = settings_sections(s, list); // #393: mods off, no mods section
+            columns[0].selected = 0;
+            for (uint32_t i = 0; i != shown; ++i) {
+                sections[i].text = settings::section_names[list[i]];
+                sections[i].flags = list[i] == settings::section_mods && memory_dot ? ui::cell_dot : 0u;
                 sections[i].count = 0;
+                if (list[i] == section) columns[0].selected = i;
             }
             columns[0].cells = sections;
-            columns[0].count = settings::sections;
-            columns[0].selected = section;
+            columns[0].count = shown;
             columns[0].list = true;
             c = 1;
         }

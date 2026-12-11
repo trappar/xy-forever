@@ -42,6 +42,7 @@ void applied_read(uint32_t bytes) {
 // mark_step: the record as applied, before the fingerprint. 0: the same (or unreadable: nothing written); 1: its write
 // started (sv.job); 2: busy (again).
 uint32_t applied_note() {
+    if (!xyf::mods_on()) return 0; // #393: mods off applies none of the record's mods: the applied record stays
     uint32_t bytes = 0;
     const uint32_t code = read_record(false, bytes);
     if (code == xyf::usbp::s_busy) return 2;
@@ -145,7 +146,8 @@ void changes_compute(const char* base, uint32_t ops, bool unsaved) {
     if (known && applied_rec.state == xg::present && applied_rec.base[0] && base && !xg::same(applied_rec.base, base))
         xch::add(l, xch::k_base, true, 0, c && b < c->count ? c->items[b].name : base);
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
-    for (uint32_t i = 0; known && listed && i != p.shown; ++i) {
+    const bool mods = xyf::mods_on(); // #393: off, no mod, Mod memory or safe mode rows
+    for (uint32_t i = 0; mods && known && listed && i != p.shown; ++i) {
         const m::Package& k = p.packages[p.sorted[i]];
         const bool on = (k.flags & m::flag_on) != 0;
         const bool was =
@@ -154,7 +156,7 @@ void changes_compute(const char* base, uint32_t ops, bool unsaved) {
         if (on != was) xch::add(l, xch::k_mod, on, p.sorted[i], m::text_at(p, k.name));
     }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, false);
-    if (!known) return;
+    if (!known || !mods) return;
     const bool was_expanded = applied_rec.state == xg::present && applied_rec.expanded;
     if (p.expanded != was_expanded) xch::add(l, xch::k_memory, p.expanded, 0, "");
     const bool was_safe = applied_rec.state == xg::present && applied_rec.safe;

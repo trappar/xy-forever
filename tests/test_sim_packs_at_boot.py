@@ -26,7 +26,8 @@ KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187:
 
 
 def row(n):
-    """#187: home's row n from the top (firmware, content, mods, changes while there are some), knob 1's push."""
+    """#187: home's row n from the top (firmware, content, changes while there are some; #393: no mods row with mods
+    off, as here), knob 1's push."""
     return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
 
 
@@ -347,7 +348,7 @@ class PacksAtBoot(I.PackImport):
         # #293: the Changes row (after Content) counts the pack turned on; holding m4 on its row undoes it
         press(M1)
         changes('Changes: 1: Fixture Pack=on')
-        for k in row(3):  # Changes
+        for k in row(2):  # Changes
             press(k)
         hold_m4()  # its first row undone
         changes('No changes:')
@@ -392,7 +393,7 @@ class PacksAtBoot(I.PackImport):
         # #293: the delete's row; its undo keeps the pack (off, as it is now)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
-        for k in row(3):  # Changes
+        for k in row(2):  # Changes
             press(k)
         hold_m4()  # its first row undone
         changes('No changes:')

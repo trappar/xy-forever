@@ -1,5 +1,6 @@
 #include "xyf_menu.hpp"
 #include "xyf_settings.hpp"
+#include "xyf_mods_switch.hpp"
 namespace xyf { namespace menu {
 namespace {
 #if !defined(XYF_SETTING_OPTIONS)
@@ -25,6 +26,7 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
     for (uint32_t i = 0; !any && catalog && i != catalog->count; ++i) any = usable(s, i);
     s.screen = any ? Screen::main : Screen::home_empty;
     s.no_firmware = !any;
+    s.mods_off = !xyf::mods_on(); // #393
 }
 
 void rescan(State& s, const catalog::Catalog* catalog) {
@@ -96,7 +98,7 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     rows[n++] = item_firmware;
     if (!s.no_firmware) {
         rows[n++] = item_content;
-        rows[n++] = item_mods;
+        if (!s.mods_off) rows[n++] = item_mods;
         if (s.changes_count) rows[n++] = item_changes;   // only while the next boot changes something
     }
     rows[n++] = item_settings;
@@ -108,6 +110,13 @@ uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] <= s.main_selected) at = i;
     return at;
+}
+
+uint32_t settings_sections(const State& s, uint32_t* sections) {
+    uint32_t n = 0;
+    for (uint32_t i = 0; i != settings::sections; ++i)
+        if (i != settings::section_mods || !s.mods_off) sections[n++] = i;
+    return n;
 }
 
 uint32_t bases(const State& s, uint32_t* rows) {
@@ -198,11 +207,15 @@ Action settings_key(State& s, uint32_t k) {
     const uint32_t row = settings::section_row(section, at);
     if (column == 0 || column == 1) {
         if (turn) {
-            const uint32_t from = column ? at : section, last = column ? n - 1 : settings::sections - 1;
+            uint32_t list[settings::sections], from = at; // column 0: the section's place among those shown (#393)
+            const uint32_t shown = settings_sections(s, list);
+            if (!column)
+                for (from = 0; from + 1 < shown && list[from] != section;) ++from;
+            const uint32_t last = column ? n - 1 : shown - 1;
             const uint32_t to = forward ? (from < last ? from + 1 : last) : (from ? from - 1 : 0);
             if (to == from) return Action::none;
             if (column) at = uint8_t(to);
-            else s.settings_section = to;
+            else s.settings_section = list[to];
             s.settings_note = 0;
             return Action::redraw;
         }
@@ -341,6 +354,7 @@ Action boot(State& s) {
 }
 // The safe-mode row's PLAY before #187, SHIFT + m4 since: Boot without mods, or Restore, at once.
 Action safe_boot(State& s) {
+    if (s.mods_off) return Action::none; // #393: no safe boot (SHIFT + m4 shows no label)
     if (!s.safe_label) {
         s.note = no_setup;
         return Action::redraw;

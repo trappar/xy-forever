@@ -341,7 +341,7 @@ uint32_t check() {
         if (io.why == xyf::usbp::s_busy) return moved(false);
         if (io.why == xyf::usbp::s_link) return fail(prefix(), "no answer from storage.");
     }
-    const xc::Inputs in = {sv.base, sv.built, sv.count, sv.expanded, sv.safe};
+    const xc::Inputs in = {sv.base, sv.built, sv.count, sv.expanded, sv.safe, !xyf::mods_on()};
     const xc::Actual a = {&rec,
                           sv.stamp,
                           c && c->default_index < c->count ? c->items[c->default_index].id : "",
@@ -879,7 +879,7 @@ uint32_t mark() {
     char want[xc::mark_max];
     uint8_t stored[xc::mark_max + 1];
     if (code == s_ok && h.update(work.raw, bytes) && h.finish(d))
-        n = xc::mark_text(want, sizeof(want), d.bytes, sv.target);
+        n = xc::mark_text(want, sizeof(want), d.bytes, sv.target, !xyf::mods_on());
     sv.stage = sv_boot;
     if (!n) return 1;
     code = fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_service::page_mount());

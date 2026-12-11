@@ -19,6 +19,7 @@
 #include "cold_layout.hpp"
 #include "xyf_menu.hpp"
 #include "xyf_mods_io.hpp"
+#include "xyf_mods_switch.hpp"
 #include "key_repeat.hpp"
 #include "knob_input.hpp"
 #include "xyf_crc32.hpp"
@@ -489,7 +490,7 @@ extern "C" void xy_forever_key_ui() {
                                               || sim_app.screen == xyf::menu::Screen::changes
 #endif
                                              );
-        if (settings_shown || home_shown) mods_io::prepare();
+        if ((settings_shown || home_shown) && xyf::mods_on()) mods_io::prepare(); // #393
         if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown || home_shown)) { // as key_ui.cpp
             if (mods_io::converging() && redraw == 1) log_progress();
             else if (mods_io::converging()) log_bar();
@@ -523,6 +524,22 @@ extern "C" void xy_forever_key_ui() {
             if (strcmp(now, sim_changes) != 0) {
                 snprintf(sim_changes, sizeof(sim_changes), "%s", now);
                 xyf_sim::log("menu: changes %s", now);
+            }
+        }
+        { // #393: home's rows and Settings' sections, on a change ("menu: rows firmware content mods settings | ...")
+            static char sim_rows[160] = "-";
+            char now[160];
+            uint32_t rows[xyf::menu::main_items], sections[xyf::settings::sections];
+            const uint32_t n = xyf::menu::home_rows(sim_app, rows), m = xyf::menu::settings_sections(sim_app, sections);
+            int at = snprintf(now, sizeof(now), "rows");
+            for (uint32_t i = 0; i != n && at > 0 && at < int(sizeof(now)); ++i)
+                at += snprintf(now + at, sizeof(now) - size_t(at), " %s", xyf::menu::main_label(sim_app, rows[i]));
+            for (uint32_t i = 0; i != m && at > 0 && at < int(sizeof(now)); ++i)
+                at += snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? " " : " | ",
+                               xyf::settings::section_names[sections[i]]);
+            if (strcmp(now, sim_rows) != 0) {
+                snprintf(sim_rows, sizeof(sim_rows), "%s", now);
+                xyf_sim::log("menu: %s", now);
             }
         }
 #endif

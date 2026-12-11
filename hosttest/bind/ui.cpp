@@ -194,7 +194,9 @@ void bind_flow(nb::module_ m) {
         }
         cat.items[0].machines = 6;
         menu::start(flow_state, mode == 1 ? &cat : 0, mode != 2);
+        flow_state.mods_off = false; // the mod rows' tests (#393: flow_mods_off, the launch build's)
     });
+    m.def("flow_mods_off", [] { flow_state.mods_off = true; });
     m.def("flow_key", [](unsigned key) {
         const unsigned a = unsigned(menu::key(flow_state, key, true));
         menu::key(flow_state, key, false);

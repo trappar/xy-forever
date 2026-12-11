@@ -372,6 +372,10 @@ void a_boot_request(uint32_t request) {
 
 uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_service_trust.ipp usb_connection)
 uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_service_trust.ipp confirm_on)
+uint32_t mods(uint32_t build) { // #393: --mods on|off, else the build's switch (target/xyf_mods_switch.hpp)
+    const int32_t m = shared->mods.load();
+    return m ? uint32_t(m == 2) : build;
+}
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();

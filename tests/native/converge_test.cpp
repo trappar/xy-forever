@@ -89,7 +89,7 @@ World world(uint32_t state, uint32_t count, uint32_t slot, const char* built, ui
 uint32_t ops(const World& w, const xc::Inputs& in) { return xc::plan(in, actual_for(w, in)).ops; }
 const uint32_t B = xc::op_build, S = xc::op_switch, R = xc::op_record, D = xc::op_default;
 void table() {
-    const xc::Inputs none = {base, "", 0, 0, 0}, two = {base, "A", 2, 0, 0}, safe = {base, "A", 2, 0, 1};
+    const xc::Inputs none = {base, "", 0, 0, 0, 0}, two = {base, "A", 2, 0, 0, 0}, safe = {base, "A", 2, 0, 1, 0};
     // No setup saved, nothing selected: the default boots as it is (whatever it is), once its own content is back
     // (#204: another entry was booted once with its content): the switch alone, to the default.
     CHECK(ops(world(0, 0, 2, "", 0, 0, 0, base, "mods-a", "mods-a"), none) == 0);
@@ -104,7 +104,7 @@ void table() {
     // Saved and applied: nothing; again with Mod memory changed alone (no mods): the record only.
     const World applied = world(1, 2, 0, "A", 1, 0, 0, base, "mods-a", "mods-a");
     CHECK(ops(applied, two) == 0);
-    CHECK(ops(world(1, 0, 0, "A", 1, 0, 0, base, base, base), xc::Inputs{base, "", 0, 1, 0}) == R);
+    CHECK(ops(world(1, 0, 0, "A", 1, 0, 0, base, base, base), xc::Inputs{base, "", 0, 1, 0, 0}) == R);
     // Boot without mods: the base's content, the record (safe=1), the default. Then in safe mode: nothing.
     CHECK(ops(applied, safe) == (S | R | D));
     const World in_safe = world(1, 2, 0, "A", 1, 1, 0, base, base, base);
@@ -112,7 +112,7 @@ void table() {
     // #293: every mod turned off in safe mode keeps it (nothing to do); its restore writes the record (safe=0).
     const World safe_off = world(1, 0, 0, "A", 1, 1, 0, base, base, base);
     CHECK(safe_off.rec.safe == 1);
-    CHECK(ops(safe_off, xc::Inputs{base, "", 0, 0, 1}) == 0);
+    CHECK(ops(safe_off, xc::Inputs{base, "", 0, 0, 1, 0}) == 0);
     CHECK(ops(safe_off, none) == R);
     // Restore: the slot's content back, the record (safe=0), the default; a stale slot builds first.
     CHECK(ops(in_safe, two) == (S | R | D));
@@ -121,8 +121,8 @@ void table() {
     World gone = applied;
     gone.stamp[0][0] = 0;
     CHECK(xc::plan(two, xc::Actual{&gone.rec, "", "mods-a", 0, 0, 1}).ops == (B | S | R | D));
-    CHECK(ops(applied, xc::Inputs{base, "C", 2, 0, 0}) == (B | S | R | D));
-    CHECK(ops(applied, xc::Inputs{other_base, "", 2, 0, 0}) == (B | S | R | D));
+    CHECK(ops(applied, xc::Inputs{base, "C", 2, 0, 0, 0}) == (B | S | R | D));
+    CHECK(ops(applied, xc::Inputs{other_base, "", 2, 0, 0, 0}) == (B | S | R | D));
     // Only the default differs (set over USB): the default; its content gone too: the switch, record, default.
     CHECK(ops(world(1, 2, 0, "A", 1, 0, 0, base, "", "mods-a"), two) == D);
     CHECK(ops(world(1, 2, 0, "A", 1, 0, 0, base, "mods-a", base), two) == (S | R | D));
@@ -132,6 +132,23 @@ void table() {
     CHECK(ops(off, two) == (S | R | D));
     // Safe mode asked with no slot (never built): the base as it is.
     CHECK(ops(world(1, 2, 2, "", 0, 0, 0, base, base, base), safe) == 0);
+    // #393: mods off, a setup with mods saved and applied: the base's content back, the default (the record written
+    // as it is: its mods, slot and stamp kept), never a build; then nothing. Mods on again: the slot back, no build.
+    const xc::Inputs two_off = {base, "A", 2, 0, 0, 1};
+    CHECK(ops(applied, two_off) == (S | R | D));
+    CHECK(xc::plan(two_off, actual_for(applied, two_off)).target == std::string(base));
+    World off_run = applied;
+    run(xc::plan(two_off, actual_for(off_run, two_off)), two_off, off_run);
+    CHECK((off_run.rec.count == 2 && off_run.rec.safe == 0 && std::string(off_run.rec.slot) == "mods-a" &&
+           std::string(off_run.rec.built) == "A" && std::string(off_run.def) == base));
+    CHECK(ops(off_run, two_off) == 0);
+    CHECK(ops(off_run, two) == (S | R | D));
+    // A stale slot, or no slot at all: still no build while mods are off; safe mode saved: as it was.
+    CHECK(ops(world(1, 2, 0, "A", 0, 0, 0, base, "mods-a", "mods-a"), two_off) == (S | R | D));
+    CHECK(ops(world(1, 2, 2, "", 0, 0, 0, base, base, base), two_off) == 0);
+    CHECK(ops(in_safe, xc::Inputs{base, "A", 2, 0, 1, 1}) == 0);
+    // No setup saved: as with mods on.
+    CHECK(ops(world(0, 0, 2, "", 0, 0, 0, base, "mods-a", "mods-b"), xc::Inputs{base, "", 0, 0, 0, 1}) == S);
 }
 // Every combination: the plan's rules hold, and after running it nothing is left to do.
 void every() {
@@ -152,7 +169,7 @@ void every() {
                                                 for (uint32_t ib = 0; ib != 3; ++ib)
                                                     for (uint32_t ie = 0; ie != 2; ++ie)
                                                         for (uint32_t is = 0; is != 2; ++is)
-                                                            for (uint32_t ibase = 0; ibase != 2; ++ibase) {
+                                                            for (uint32_t ibase = 0; ibase != 4; ++ibase) {
                                                                 if (!state && (rc || slot != 2 || rb != 1 || ok || rs ||
                                                                                re || rbase))
                                                                     continue;   // no record: one row
@@ -161,9 +178,12 @@ void every() {
                                                                 World w = world(state, rc * 2, slot, builts[rb], ok, rs,
                                                                                 re, rbase ? other_base : base,
                                                                                 entries[d], entries[i]);
-                                                                const xc::Inputs in = {ibase ? other_base : base,
-                                                                                       ic ? builts[ib] : "", ic * 2u,
-                                                                                       ie, is};
+                                                                const xc::Inputs in = {(ibase & 1) ? other_base : base,
+                                                                                       ic ? builts[ib] : "",
+                                                                                       ic * 2u,
+                                                                                       ie,
+                                                                                       is,
+                                                                                       ibase >> 1};
                                                                 const xc::Plan p = xc::plan(in, actual_for(w, in));
                                                                 CHECK((!(p.ops & B) ||
                                                                        (p.ops & S))); // a build is switched to
@@ -173,6 +193,7 @@ void every() {
                                                                        (p.ops == S && !state && !ic && !ie &&
                                                                         strcmp(p.target, w.def) == 0)));
                                                                 CHECK((p.target == 0) == ((p.ops & B) != 0));
+                                                                CHECK((!in.off || !(p.ops & B))); // #393: no build
                                                                 run(p, in, w);
                                                                 const xc::Plan again = xc::plan(in, actual_for(w, in));
                                                                 CHECK_MESSAGE(again.ops == 0,
@@ -188,7 +209,7 @@ void mark() {
     uint8_t digest[32];
     for (uint32_t i = 0; i != 32; ++i) digest[i] = uint8_t(i * 9 + 1);
     char text[xc::mark_max];
-    const uint32_t n = xc::mark_text(text, sizeof(text), digest, "mods-a");
+    const uint32_t n = xc::mark_text(text, sizeof(text), digest, "mods-a", false);
     char want[xc::mark_max];
     int w = snprintf(want, sizeof(want), "format=1\ninputs=");
     for (uint32_t i = 0; i != 32; ++i) w += snprintf(want + w, sizeof(want) - uint32_t(w), "%02x", digest[i]);
@@ -198,15 +219,23 @@ void mark() {
     CHECK(xc::mark_same(text, n, same, n));
     CHECK((!xc::mark_same(text, n, same, n - 1) && !xc::mark_same(text, 0, same, 0)));
     char other[xc::mark_max];
-    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "mods-b"), same, n));
+    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "mods-b", false), same, n));
     digest[31] ^= 1;
-    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "mods-a"), same, n));
+    CHECK(!xc::mark_same(other, xc::mark_text(other, sizeof(other), digest, "mods-a", false), same, n));
     char changed[sizeof(want)];
     memcpy(changed, want, n);
     changed[0] = 'F';
     CHECK(!xc::mark_same(text, n, reinterpret_cast<const uint8_t*>(changed), n));
-    CHECK(xc::mark_text(other, 40, digest, "mods-a") == 0);
-    CHECK(xc::mark_text(other, sizeof(other), digest, "") == n - 6); // no default: "default=" alone
+    CHECK(xc::mark_text(other, 40, digest, "mods-a", false) == 0);
+    CHECK(xc::mark_text(other, sizeof(other), digest, "", false) == n - 6); // no default: "default=" alone
+    // #393: mods off adds its line: a mark stored with mods off is no match once they are on (and the other way)
+    const uint32_t off = xc::mark_text(other, sizeof(other), digest, "mods-a", true);
+    CHECK((off == n + 9 && memcmp(other + n, "mods=off\n", 9) == 0));
+    CHECK(!xc::mark_same(text, n, reinterpret_cast<const uint8_t*>(other), off));
+    char longest[32];
+    memset(longest, 'x', sizeof(longest) - 1);
+    longest[sizeof(longest) - 1] = 0;
+    CHECK(xc::mark_text(other, sizeof(other), digest, longest, true) != 0); // the longest id still fits
 }
 } // namespace
 

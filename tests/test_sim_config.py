@@ -30,11 +30,12 @@ LEGACY_OLD = 'xy-forever/config.old'
 MARK = 'xy-forever/converged.txt'
 
 
-def mark_text(root, default):
-    """Fingerprint the first present configuration record and the default it converged to."""
+def mark_text(root, default, mods=True):
+    """Fingerprint the first present configuration record and the default it converged to (mods: #393's switch)."""
     paths = (root / name for name in (CONFIG, CONFIG_OLD, LEGACY_CONFIG, LEGACY_OLD))
     record = next((p.read_bytes() for p in paths if p.exists()), b'')
-    return 'format=1\ninputs=%s\ndefault=%s\n' % (hashlib.sha256(record).hexdigest(), default)
+    text = 'format=1\ninputs=%s\ndefault=%s\n' % (hashlib.sha256(record).hexdigest(), default)
+    return text if mods else text + 'mods=off\n'
 
 
 class ConfigBase(PageBase, CS.Switch):
