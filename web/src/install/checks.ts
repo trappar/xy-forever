@@ -15,6 +15,26 @@ const BOOTLOADER_125 = 23;
 /** teenage engineering's own 1.2.1 update: named exactly, never "the latest" (1.2.5 cannot be undone). */
 export const OFFICIAL_121_TFW = 'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw';
 export const OFFICIAL_UPDATE_GUIDE = 'https://teenage.engineering/guides/op-xy/te-boot';
+/**
+ * #407: the OS at the top level (os.ldr) before ours, kept: moved here before our os.ldr replaces it, then added to the
+ * library at the first start (the previous OS, the default). Stock 1.2.1, an XY Forever or a missing file is not kept.
+ */
+export const PREVIOUS_PATH = 'previous-os.ldr';
+/** The largest os.ldr the page reads to keep it (the device's own bound). */
+export const OS_MAX_BYTES = 16 * 1024 * 1024;
+/** A text every XY Forever image holds (its library's path): such an image is not kept. */
+const XYF_MARK = new TextEncoder().encode('/yaffs2/xy-forever/');
+
+/** Whether the top-level os.ldr found (its bytes) is kept as the previous OS: neither stock 1.2.1 nor an XY Forever. */
+export async function keepsPrevious(os: Uint8Array): Promise<boolean> {
+  if (!os.length || (await sha256Hex(os)) === STOCK_121.sha256) return false;
+  for (let i = 0; i + XYF_MARK.length <= os.length; i++) {
+    let j = 0;
+    while (j < XYF_MARK.length && os[i + j] === XYF_MARK[j]) j++;
+    if (j === XYF_MARK.length) return false;
+  }
+  return true;
+}
 /** Room kept free beyond our os.ldr and the stock entry's copy: reports, the boot state, the menu's files. */
 export const HEADROOM = 1024 * 1024;
 
@@ -93,7 +113,7 @@ export function bootVerdict(identity: Readonly<Record<string, string>>): Verdict
   return ok('Bootloader 1.2.1 and OS 1.2.1: XY Forever can be installed.');
 }
 
-/** The device's own stock os.ldr is missing (the Mac copy looks for it before writing anything). */
+/** The device's own stock os.ldr is missing, and no other OS is kept (the Mac copy looks before writing anything). */
 export const STOCK_MISSING: Verdict = {
   kind: 'reinstall',
   title: 'The official OS file is missing',
@@ -115,9 +135,12 @@ export const STOCK_WRONG: Verdict = {
     `with its own updater, then start again here. ${NOT_125} ${NOTHING}`,
 };
 
-/** Free bytes needed: our os.ldr at the top level, the stock entry's copy (made on the device), and HEADROOM. */
-export function needBytes(imageBytes: number): number {
-  return imageBytes + STOCK_121.bytes + HEADROOM;
+/**
+ * Free bytes needed: our os.ldr at the top level, the stock entry's copy (made on the device), the previous OS kept
+ * (#407: previous-os.ldr and its entry's copy), and HEADROOM.
+ */
+export function needBytes(imageBytes: number, previousBytes = 0): number {
+  return imageBytes + STOCK_121.bytes + 2 * previousBytes + HEADROOM;
 }
 
 export function spaceVerdict(free: number, need: number): Verdict {

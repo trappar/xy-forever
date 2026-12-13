@@ -10,12 +10,13 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
 `mtp.mjs` (`src/vendor/open-xy/`, MIT, notices kept; the Ferret copy has no disable command).
 
 1. **Open file transfer, then send (or copy).** The dev menu is assumed on: hold COM at power-on, then 3 (dev menu)
-   and 2 (Mac) or 3 (Windows); the computer comes from the browser. On a Mac, **Send XY Forever** checks over WebUSB
-   that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock 1.2.1 size) and the free storage,
-   copies our `os.ldr` to the top folder and reads it back: "Copied and read back" ticks. Field Kit, OpenMTP or
+   and 2 (Mac) or 3 (Windows); the computer comes from the browser. On a Mac, **Send XY Forever** reads the top folder's
+   `os.ldr` over WebUSB and keeps another OS (not stock 1.2.1, not an XY Forever) as `previous-os.ldr`, read back
+   (#407); with no OS kept it checks that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock
+   1.2.1 size). Then the free storage; it copies our `os.ldr` to the top folder and reads it back: "Copied and read back" ticks. Field Kit, OpenMTP or
    Android File Transfer holding USB shows as an error there, nothing copied. On Windows the owner checks that stock
-   file in Explorer (about 2,318 KB; "missing or another size" stops with the official 1.2.1 download), downloads
-   `os.ldr`, drags it in and says so. Web MIDI is used only behind **I don't see "3. dev menu"**: te-boot's identity
+   file in Explorer (about 2,318 KB; "missing or another size" stops with the official 1.2.1 download), renames
+   another OS's `os.ldr` to `previous-os.ldr`, downloads `os.ldr`, drags it in and says so. Web MIDI is used only behind **I don't see "3. dev menu"**: te-boot's identity
    is read (a 1.2.5 bootloader or unknown firmware is refused; older than 1.2.1: the official 1.2.1 update, named
    exactly), the dev menu switched on (never off), and the 8·8 redraw explained.
 2. **Write, then restart.** 2 leaves file transfer (a Mac ticks it from WebUSB's disconnect event), 5 writes, then
@@ -25,13 +26,14 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    has no serial port): the step's help says how to tell, and a Connect that finds no XY Forever after the copy says
    so.
 3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there (#289): it adopts that
-   stock file (hashed, copied into library entry `opxy-121`, made the default; `docs/storage/jobs.md`), reads the
-   add-ons, saves the base, then asks what power-on does. The page follows it over `job.status` (`plan_step` of
+   stock file (hashed, copied into library entry `opxy-121`; `docs/storage/jobs.md`) and the previous OS (entry
+   `previous` with the content as found, the default; #407), reads the add-ons, saves the base, then asks what
+   power-on does. The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, the copy's bytes), shows the question as the owner's turn, and once the setup ended and
-   the entry and the default are there, hands the connection to the app: Manage's **Device** page (**Mods** while mods are on, #393), with a dismissible "XY
-   Forever is installed" notice, while the OP-XY stays in its menu (no second power cycle). On an OP-XY that had
-   Open-XY, the device also removes Open-XY's files from the OS content (#334, `docs/storage/content-set.md`), and
-   the notice adds what was removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
+   the default is a library entry, hands the connection to the app: Manage's **Device** page (**Mods** while mods are on, #393), with a dismissible "XY
+   Forever is installed" notice, while the OP-XY stays in its menu (no second power cycle). The notice says
+   which OS starts by default and how many of OS 1.2.1's content files differ from official (`found.json`,
+   `docs/storage/content-set.md`); nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
    Forever that never starts the setup is named.
 
 The page never reads or moves the stock OS, and never touches the content itself. It looks for XY Forever on ports

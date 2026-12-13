@@ -303,7 +303,7 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
 export const SETTINGS_SCHEMA = 'xy-forever.settings',
   STATE_SCHEMA = 'xy-forever.state',
   STORE_SCHEMA = 'xy-forever.store',
-  CLEANUP_SCHEMA = 'xy-forever.cleanup',
+  FOUND_SCHEMA = 'xy-forever.found',
   ONBOARDING_SCHEMA = 'xy-forever.onboarding';
 const CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
 type RecordValue = string | number | boolean;

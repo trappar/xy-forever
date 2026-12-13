@@ -40,9 +40,9 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
  * (installed), with the "installed" notice, on its Mods page (#393: while mods are on). */
-export function toManage(found: Client, installed: boolean, cleaned: string | null = null): void {
+export function toManage(found: Client, installed: boolean, firstStart: string | null = null): void {
   if (useConnection.getState().client !== found) take(found);
-  if (installed) useConnection.setState({ installed: true, cleaned });
+  if (installed) useConnection.setState({ installed: true, firstStart });
   navigatePath(installed && modsOn() ? '/manage/mods' : '/manage');
 }
 

@@ -52,9 +52,9 @@ export interface InstallDeps {
    * chooser (or the simulator). */
   readonly connect: () => Promise<Lease>;
   /** XY Forever is installed: the app takes the connection (kept open) and switches to Manage. installed: the owner
-   * was installing (false: XY Forever was already there). cleaned: what its first start removed of Open-XY's
-   * content, in words (#334), or null. */
-  readonly handoff: (lease: Lease, installed: boolean, cleaned: string | null) => void;
+   * was installing (false: XY Forever was already there). firstStart: what its first start kept and found, in
+   * words (#407), or null. */
+  readonly handoff: (lease: Lease, installed: boolean, firstStart: string | null) => void;
   /** XY Forever on a port already granted (never the chooser), or null when none answers. */
   readonly find?: () => Promise<Lease | null>;
   /** Whether this computer has a serial grant for the OP-XY (the simulator: always). */
@@ -272,16 +272,11 @@ export function installFlow(deps: InstallDeps) {
         fraction: state.total > 0 ? state.done / state.total : null,
         yourTurn,
         note: yourTurn
-          ? 'On your OP–XY, choose what power-on does: the XY Forever menu every time (Always), or OS 1.2.1 with PLAY held for the menu. Turn knob 1 to your choice, then press m4 (done).'
+          ? 'On your OP–XY, choose what power-on does: the XY Forever menu every time (Always), or the default firmware with PLAY held for the menu. Turn knob 1 to your choice, then press m4 (done).'
           : '',
       };
     }
-    const label =
-      state.kind === 'adopting'
-        ? 'Adding OS 1.2.1 to the library'
-        : state.kind === 'checking'
-          ? 'Checking its OS content for what Open-XY left'
-          : 'About to add OS 1.2.1 to the library';
+    const label = state.kind === 'adopting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
     const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
     return { step: 0, steps: 0, label, fraction, yourTurn: false, note: '' };
   }
@@ -310,7 +305,7 @@ export function installFlow(deps: InstallDeps) {
         if (!shown) return;
         if (state.kind === 'installed') {
           kept = handed = true;
-          deps.handoff(lease, copied || found || setup !== null, state.cleaned);
+          deps.handoff(lease, copied || found || setup !== null, state.firstStart);
           return;
         }
         if (state.kind === 'refused') {

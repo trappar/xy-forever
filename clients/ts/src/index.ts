@@ -65,7 +65,7 @@ export type {
 } from './mods.ts';
 export { STORE_FILE, STORE_VERSION, storedName, storeVersion } from './modstore.ts';
 export {
-  CLEANUP_SCHEMA,
+  FOUND_SCHEMA,
   ONBOARDING_SCHEMA,
   SETTINGS_SCHEMA,
   contentStateHead,

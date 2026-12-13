@@ -75,7 +75,7 @@ function appDeps(): InstallDeps {
         return RELEASE_FILTERS.some((f) => f.usbVendorId === info.usbVendorId && f.usbProductId === info.usbProductId);
       });
     },
-    handoff: (found, installed, cleaned) => toManage(found.client, installed, cleaned),
+    handoff: (found, installed, firstStart) => toManage(found.client, installed, firstStart),
     onPort: (listener) => nav.serial?.addEventListener?.('connect', listener),
   };
 }
@@ -259,15 +259,18 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           </p>
           {v.sendsDirectly ? (
             <p className="text-[13px] text-muted-foreground">
-              Your OP–XY shows “mtp mode active”. The page checks the official OS file and the free storage, copies XY
-              Forever to the top folder and reads it back. Your other files stay.
+              Your OP–XY shows “mtp mode active”. The page keeps the OS in the top folder (another OS than OS 1.2.1
+              becomes previous-os.ldr, and XY Forever keeps it as your default), checks the official OS file and the
+              free storage, copies XY Forever to the top folder and reads it back. Your other files stay.
             </p>
           ) : (
             <p className="text-[13px] text-muted-foreground">
               In File Explorer, open your OP–XY and check that {STOCK_PATH.split('/').join(' › ')} is there, about{' '}
-              {STOCK_KB}; change nothing there. Then drag the downloaded os.ldr to the top folder (not into upgrade),
-              replace the old one, and check that it shows about{' '}
-              {v.release ? Math.ceil(v.release.bytes / 1024).toLocaleString('en-US') : '?'} KB, not 0 KB.{' '}
+              {STOCK_KB}; change nothing there. Running another OS than OS 1.2.1 (Open-XY, for example)? Rename the
+              os.ldr in the top folder to previous-os.ldr first: XY Forever keeps it and starts it by default. Then drag
+              the downloaded os.ldr to the top folder (not into upgrade), replace the old one if there is one, and check
+              that it shows about {v.release ? Math.ceil(v.release.bytes / 1024).toLocaleString('en-US') : '?'} KB, not
+              0 KB.{' '}
               {v.current === 1 && (
                 <button type="button" className="text-primary underline" onClick={f.stockMissing}>
                   The official file is missing or another size

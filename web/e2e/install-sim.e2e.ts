@@ -299,7 +299,7 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
   const previous = process.env['XYF_SIM_OFFICIAL_CONTENT'];
   process.env['XYF_SIM_OFFICIAL_CONTENT'] =
-    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
+    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}${catalogHash.slice(0, 2)}`; // #407: path and file hash
   let sim: SimInfo;
   try {
     sim = await powerOn('stock');
@@ -509,7 +509,7 @@ test('Mac: sent, then (never granted here) Connect to your OP–XY; the page fol
   );
   const bar = step(page, 3).getByRole('status');
   await untilPage(page, 'step 2 on the page', async () =>
-    /Adding OS 1\.2\.1 to the library.*step 2 of 5/.test((await bar.textContent()) ?? ''),
+    /Adding firmware to the library.*step 2 of 5/.test((await bar.textContent()) ?? ''),
   );
   await stepIs(page, 3, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed

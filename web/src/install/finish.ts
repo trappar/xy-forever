@@ -4,11 +4,12 @@
 // /yaffs2/upgrade/firmware/blackfin/bin/os.ldr (hashed on the device, against the stock 1.2.1 SHA-256), copies it into
 // library entry opxy-121, saves it as the base and the default, then asks what power-on does; the menu stays
 // (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/usb_service_adopt.ipp;
-// docs/storage/jobs.md). Right after the adoption, a light check removes what Open-XY left in the OS content and puts back
-// the official op1_factory.json (#334; docs/storage/content-set.md), and notes what it did in xy-forever/cleanup.json.
-// The page sends and reads no stock bytes: it only reads where that setup stands, over Web Serial, then hands the owner
-// to the app.
-import { CLEANUP_SCHEMA, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever-client';
+// docs/storage/jobs.md). #407: it also adds the OS the install page kept (/yaffs2/previous-os.ldr) as library entry
+// `previous`, with the content as found, and makes it the default; a stock os.ldr that is missing or not 1.2.1 means no
+// OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json counts OS 1.2.1's content files
+// that differ from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
+// Serial, then hands the owner to the app.
+import { FOUND_SCHEMA, JOB_ERRORS, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import { STOCK_121 } from './checks.ts';
 import type { Verdict } from './checks.ts';
@@ -18,16 +19,16 @@ import type { ReleasePin } from './release.ts';
 export const ENTRY = 'opxy-121';
 /** job.status detail of the adoption while it runs or after it failed ('opxy-121' once done). */
 export const ADOPT_DETAIL = `adopt ${ENTRY}`;
-/** job.status detail of the light check after it (#334) while it runs or after it failed. */
-export const TIDY_DETAIL = `tidy ${ENTRY}`;
-/** What that check removed ("files": n, "catalog": true|false), written only when it removed something. */
-export const CLEANUP_FILE = '/yaffs2/xy-forever/cleanup.json';
+/** #407: the previous OS's library entry, and its adoption's job.status detail. */
+export const PREVIOUS = 'previous';
+export const PREVIOUS_DETAIL = `adopt ${PREVIOUS}`;
+/** What the first start found ("differ": OS 1.2.1's content files that differ from official). */
+export const FOUND_FILE = '/yaffs2/xy-forever/found.json';
 
-/** Where XY Forever's own setup stands. cleaned: what the first start removed of Open-XY's content, in words. */
+/** Where XY Forever's own setup stands. firstStart: what the first start kept and found, in words. */
 export type Setup =
-  | { readonly kind: 'installed'; readonly cleaned: string | null }
+  | { readonly kind: 'installed'; readonly firstStart: string | null }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
-  | { readonly kind: 'checking' }
   /** The first start's setup in the menu (#289): its step of steps (job.status plan_step, plan_steps, plan_label), and
    * the adoption's bytes while it copies (done of total; 0 of 0 otherwise). Its last step waits for the owner. */
   | {
@@ -42,29 +43,21 @@ export type Setup =
   /** other: the image running is not this page's release (an older one never sets itself up). */
   | { readonly kind: 'waiting'; readonly other: boolean };
 
-const REINSTALL =
-  'Reinstall teenage engineering\'s OS 1.2.1 with its own updater (te-boot\'s "1. upload firmware"), then start again here. ' +
-  "Use exactly this 1.2.1 file, not the newest update on teenage engineering's site: 1.2.5 cannot be undone. Nothing was changed.";
+/**
+ * #407: an adoption that ends this way is no stop: no stock os.ldr, or not OS 1.2.1 (no OS 1.2.1 entry); no OS kept,
+ * or stock 1.2.1 or an XY Forever kept (the device's e_info, 9: no previous entry). The setup goes on.
+ */
+function expected(detail: string, error: string): boolean {
+  if (detail === ADOPT_DETAIL) return error === 'open' || error === 'sha256';
+  return detail === PREVIOUS_DETAIL && (error === 'open' || error === JOB_ERRORS[9]);
+}
 
 /**
  * The device's refusal (job.status error and code) as the page shows it, with the words its menu shows. Removing the
  * entry is advised only when the device says it is incomplete (rename with code state: an entry its library lists).
  */
-function adoptVerdict(error: string, code: number): Verdict {
-  if (error === 'open') {
-    return {
-      kind: 'reinstall',
-      title: 'No official OS 1.2.1 found',
-      detail: `Your OP-XY says: "No official OS 1.2.1 found. Reinstall official OS 1.2.1, then start again." It has no upgrade/firmware/blackfin/bin/os.ldr (a factory reset can remove it). ${REINSTALL}`,
-    };
-  }
-  if (error === 'sha256') {
-    return {
-      kind: 'reinstall',
-      title: 'OS file is not official 1.2.1',
-      detail: `Your OP-XY says: "OS file is not official 1.2.1. Reinstall official OS 1.2.1, then start again." Its upgrade/firmware/blackfin/bin/os.ldr is not teenage engineering's OS 1.2.1. ${REINSTALL}`,
-    };
-  }
+function adoptVerdict(error: string, code: number, entry: string): Verdict {
+  const what = entry === ENTRY ? 'OS 1.2.1' : 'Your previous OS';
   if (error === 'list') {
     return {
       kind: 'refuse',
@@ -76,76 +69,65 @@ function adoptVerdict(error: string, code: number): Verdict {
   if (error === 'rename' && code === STATUS.state) {
     return {
       kind: 'refuse',
-      title: `Library entry ${ENTRY} is incomplete`,
-      detail: `Your OP-XY says: "Failed: library entry ${ENTRY} is incomplete: remove it." Remove ${LIBRARY_ROOT}/${ENTRY} (the Files page), then switch your OP-XY off and on.`,
+      title: `Library entry ${entry} is incomplete`,
+      detail: `Your OP-XY says: "Failed: library entry ${entry} is incomplete: remove it." Remove ${LIBRARY_ROOT}/${entry} (the Files page), then switch your OP-XY off and on.`,
     };
   }
   return {
     kind: 'refuse',
-    title: 'OS 1.2.1 could not be added to the library',
-    detail: `Your OP-XY could not add OS 1.2.1 to its library (${error}). Switch it off and on to try again; if it fails again, make a bug report.`,
+    title: `${what} could not be added to the library`,
+    detail: `Your OP-XY could not add ${entry === ENTRY ? what : 'your previous OS'} to its library (${error}). Switch it off and on to try again; if it fails again, make a bug report.`,
   };
 }
 
-/** The light check's refusal: the device's own words (#331's), and what is left as it was. */
-function tidyVerdict(error: string): Verdict {
-  if (error === 'catalog') {
-    return {
-      kind: 'refuse',
-      title: "op1_factory.json can't be repaired",
-      detail:
-        "Your OP-XY says: \"Failed: op1_factory.json can't be repaired. Copy in OS 1.2.1's own.\" Its op1_factory.json was changed beyond the entries Open-XY adds, so nothing in the OS content was changed. XY Forever is installed. Copy OS 1.2.1's own op1_factory.json into content/ (the Files page).",
-    };
-  }
-  return {
-    kind: 'refuse',
-    title: 'The OS content could not be checked',
-    detail: `Your OP-XY could not check its OS 1.2.1 content (${error}). XY Forever is installed. Switch your OP-XY off and on; if this shows again, make a bug report.`,
-  };
+/** found.json in words ("2 files of OS 1.2.1's content differ from official."), or null when none differ. */
+export function foundWords(data: Uint8Array): string | null {
+  const differ = Number(parseRecord(data, FOUND_SCHEMA)?.['differ'] ?? 0);
+  if (!Number.isSafeInteger(differ) || differ <= 0) return null;
+  return `${differ} ${differ === 1 ? "file of OS 1.2.1's content differs" : "files of OS 1.2.1's content differ"} from official: OS 1.2.1 keeps ${differ === 1 ? 'it' : 'them'} as found.`;
 }
 
-/** cleanup.json in words ("Removed 82 files from Open-XY, put back OS 1.2.1's op1_factory.json."), or null. */
-export function cleanupWords(data: Uint8Array): string | null {
-  const fields = parseRecord(data, CLEANUP_SCHEMA);
-  if (!fields) return null;
-  const files = Number(fields['files'] ?? 0),
-    catalog = fields['catalog'] === true;
-  if (!Number.isSafeInteger(files) || files < 0 || (!files && !catalog)) return null;
-  const removed = files ? `Removed ${files} ${files === 1 ? 'file' : 'files'} from Open-XY` : '';
-  if (!catalog) return `${removed}.`;
-  return removed ? `${removed}, put back OS 1.2.1's op1_factory.json.` : "Put back OS 1.2.1's op1_factory.json.";
-}
-
-/** What the first start removed (CLEANUP_FILE in words), or null when it found nothing to remove. */
-async function cleaned(client: Client): Promise<string | null> {
+/** A library entry's manifest fields, or null when it is not there. */
+async function entryInfo(client: Client, id: string): Promise<Record<string, string> | null> {
   try {
-    return cleanupWords(await client.readFile(CLEANUP_FILE));
+    return await client.libraryEntry(id);
   } catch (error) {
     if (isXyfError(error, 'not_found')) return null;
     throw error;
   }
 }
 
-/** Whether entry opxy-121 is there; InstallStop when it holds other firmware. `busy` (the setup runs) is thrown. */
-async function entryPresent(client: Client): Promise<boolean> {
-  let info: Record<string, string>;
+/** What the first start kept (the previous OS, the default) and found (FOUND_FILE), in words. */
+async function firstStart(client: Client): Promise<string> {
+  const previous = (await entryInfo(client, PREVIOUS))?.['name'];
+  const stock = (await entryInfo(client, ENTRY)) !== null;
+  let found: string | null = null;
   try {
-    info = await client.libraryEntry(ENTRY);
+    found = foundWords(await client.readFile(FOUND_FILE));
   } catch (error) {
-    if (isXyfError(error, 'not_found')) return false;
-    throw error;
+    if (!isXyfError(error, 'not_found')) throw error;
   }
-  if (info['sha256'] !== STOCK_121.sha256) {
+  const boots = !previous
+    ? "Your OP-XY's OS 1.2.1 is the firmware it starts."
+    : stock
+      ? `Your previous OS, ${previous}, is kept and starts by default; OS 1.2.1 is one pick away on the Firmware page.`
+      : `Your previous OS, ${previous}, is kept and starts by default (no OS 1.2.1 in upgrade/).`;
+  return found ? `${boots} ${found}` : boots;
+}
+
+/** InstallStop when entry opxy-121 holds other firmware. `busy` (the setup runs) is thrown. */
+async function checkEntry(client: Client): Promise<void> {
+  const info = await entryInfo(client, ENTRY);
+  if (info && info['sha256'] !== STOCK_121.sha256) {
     throw new InstallStop({
       kind: 'refuse',
       title: `Library entry ${ENTRY} is not the stock OS 1.2.1`,
       detail: `Your OP-XY already has a library entry named ${ENTRY} holding other firmware. Nothing was changed.`,
     });
   }
-  return true;
 }
 
-/** Whether the default names a library entry (the stock one, or one with mods: mods-a, mods-b). */
+/** Whether the default names a library entry (the stock one, the previous OS, or one with mods: mods-a, mods-b). */
 async function defaultListed(client: Client): Promise<boolean> {
   const id = (await client.readState())?.default;
   if (!id) return false;
@@ -160,23 +142,25 @@ async function defaultListed(client: Client): Promise<boolean> {
 }
 
 /**
- * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the stock entry is there, the
- * default names a library entry (it, or one with mods; any XY Forever) and no setup step runs. onboarding: the first
- * start's setup runs in the menu (#289), its last step waiting for the owner's answer. adopting: the device's setup job runs (file
+ * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the default names a library entry (OS
+ * 1.2.1, the previous OS, or one with mods; any XY Forever) and no setup step runs. onboarding: the first start's setup
+ * runs in the menu (#289), its last step waiting for the owner's answer. adopting: the device's setup job runs (file
  * reads answer busy meanwhile). refused: it stopped, with the device's reason. waiting: the setup has not started
- * (yet). InstallStop: an entry of that name holding other firmware.
+ * (yet). InstallStop: an opxy-121 entry holding other firmware.
  */
 export async function installState(client: Client, release: ReleasePin): Promise<Setup> {
   const job = await jobStatus(client).catch((error: unknown) => {
     if (isXyfError(error, 'not_found')) return null;
     throw error;
   });
-  if (job?.detail === ADOPT_DETAIL && job.phase === 'failed')
-    return { kind: 'refused', verdict: adoptVerdict(job.error, job.code) };
-  if (job?.detail === TIDY_DETAIL && job.phase === 'failed')
-    return { kind: 'refused', verdict: tidyVerdict(job.error) };
+  if (
+    (job?.detail === ADOPT_DETAIL || job?.detail === PREVIOUS_DETAIL) &&
+    job.phase === 'failed' &&
+    !expected(job.detail, job.error)
+  )
+    return { kind: 'refused', verdict: adoptVerdict(job.error, job.code, job.detail.slice('adopt '.length)) };
   if (job && job.planSteps > 0) {
-    const copying = job.detail === ADOPT_DETAIL && !job.final;
+    const copying = (job.detail === ADOPT_DETAIL || job.detail === PREVIOUS_DETAIL) && !job.final;
     return {
       kind: 'onboarding',
       step: job.planStep,
@@ -186,12 +170,11 @@ export async function installState(client: Client, release: ReleasePin): Promise
       total: copying ? job.total : 0,
     };
   }
-  // an XY Forever before the setup in the menu (#289): the adoption, then the light check, then it boots the OS
+  // an XY Forever before the setup in the menu (#289): the adoption, then it boots the OS
   if (job?.detail === ADOPT_DETAIL && !job.final) return { kind: 'adopting', done: job.done, total: job.total };
-  if (job?.detail === TIDY_DETAIL && !job.final) return { kind: 'checking' };
   try {
-    if ((await entryPresent(client)) && (await defaultListed(client)))
-      return { kind: 'installed', cleaned: await cleaned(client) };
+    await checkEntry(client);
+    if (await defaultListed(client)) return { kind: 'installed', firstStart: await firstStart(client) };
   } catch (error) {
     if (isXyfError(error, 'busy')) return { kind: 'adopting', done: 0, total: 0 };
     throw error;
@@ -204,6 +187,6 @@ export function otherImage(image: string | null, release: ReleasePin): Verdict {
   return {
     kind: 'refuse',
     title: 'Another XY Forever is running',
-    detail: `Your OP-XY runs XY Forever image ${image ?? 'unknown'}, not ${release.image} from this page, and its library has no OS 1.2.1 entry or no default. Go back to the dev menu step, copy and write this page's XY Forever (Track 5), then switch your OP-XY off and on.`,
+    detail: `Your OP-XY runs XY Forever image ${image ?? 'unknown'}, not ${release.image} from this page, and its library has no default. Go back to the dev menu step, copy and write this page's XY Forever (Track 5), then switch your OP-XY off and on.`,
   };
 }

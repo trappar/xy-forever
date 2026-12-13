@@ -8,10 +8,13 @@ import { XyfError } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import { STOCK_121, STOCK_PATH, sha256Hex } from '../src/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY } from '../src/install/finish.ts';
+
 import { POLL_MS, WAIT_START_MS, computerOf, installFlow } from '../src/install/checklist.ts';
 import type { InstallDeps, Lease } from '../src/install/checklist.ts';
 import type { ReleasePin } from '../src/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
+
+const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts."; // the installed note (#407)
 
 const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
 const SHA = await sha256Hex(IMAGE);
@@ -87,7 +90,7 @@ function setup(more: Partial<InstallDeps> = {}) {
     },
     find: async () => (answering ? lease() : null),
     granted: async () => true,
-    handoff: (_lease, installed, cleaned) => handed.push([installed, cleaned]),
+    handoff: (_lease, installed, firstStart) => handed.push([installed, firstStart]),
     release: PIN,
     canary: async () => null,
     ...more,
@@ -122,7 +125,7 @@ describe('the live checklist', () => {
     usb.leave(); // 2: exit file transfer
     expect(v().leftTransfer).toBe(true);
 
-    device.plan = [2, 5, 'Adding OS 1.2.1 to the library']; // written, power cycled: the first start's setup
+    device.plan = [2, 5, 'Adding firmware to the library']; // written, power cycled: the first start's setup
     answer();
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
     expect(v()).toMatchObject({ found: true, current: 3 });
@@ -138,7 +141,7 @@ describe('the live checklist', () => {
     expect(handed).toEqual([]); // not before the owner answered
     device.plan = null;
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(handed).toEqual([[true, null]]); // Mods, while the OP-XY stays in its menu
+    expect(handed).toEqual([[true, BOOTS_121]]); // Mods, while the OP-XY stays in its menu
   });
 
   it('restarts the stall clock with each new step', async () => {
@@ -216,6 +219,6 @@ describe('the live checklist', () => {
     again.answer();
     events.dispatchEvent(new Event('connect'));
     await vi.advanceTimersByTimeAsync(500);
-    expect(again.handed).toEqual([[false, null]]);
+    expect(again.handed).toEqual([[false, BOOTS_121]]);
   });
 });

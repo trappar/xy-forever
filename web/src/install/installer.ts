@@ -1,6 +1,6 @@
 // Install from the web app (#178), the device steps before XY Forever runs: te-boot over Web MIDI (identity, then
-// switching the dev menu on) and the dev menu's Mac MTP over WebUSB (checks, then copying our os.ldr; the stock os.ldr is
-// never read here: XY Forever checks and adopts it on the device). Both through
+// switching the dev menu on) and the dev menu's Mac MTP over WebUSB (checks, then keeping the OS at the top level
+// (#407) and copying our os.ldr; the stock os.ldr is never read here: XY Forever checks and adopts it on the device). Both through
 // Open-XY's modules (vendor/open-xy, MIT). The dev menu is only ever switched on, never off: nothing here can remove
 // /yaffs2/bootloader.dev (the vendored Ferret copy has no disable command).
 import { Session } from '../vendor/open-xy/ferret.mjs';
@@ -8,11 +8,14 @@ import type { Identity } from '../vendor/open-xy/ferret.mjs';
 import { BUSY, Device } from '../vendor/open-xy/mtp.mjs';
 export { BUSY };
 import {
+  OS_MAX_BYTES,
+  PREVIOUS_PATH,
   STOCK_121,
   STOCK_MISSING,
   STOCK_PATH,
   STOCK_WRONG,
   bootVerdict,
+  keepsPrevious,
   needBytes,
   sha256Hex,
   spaceVerdict,
@@ -85,8 +88,10 @@ export interface CopyProgress {
 }
 
 /**
- * The Mac path, in the dev menu's "mtp file transfer (mac)" mode: checks that the device's own stock os.ldr is there
- * with the stock 1.2.1 size (its size only: XY Forever reads and checks it on the device at its first start) and the free storage, then writes
+ * The Mac path, in the dev menu's "mtp file transfer (mac)" mode. #407: reads the top-level os.ldr; another OS (not
+ * stock 1.2.1, not an XY Forever) is kept: written to previous-os.ldr and read back before ours replaces it. Without an
+ * OS kept (now or by an earlier install), checks that the device's own stock os.ldr is there with the stock 1.2.1 size
+ * (its size only: XY Forever reads and checks it on the device at its first start). Then the free storage; then writes
  * our os.ldr to the top level and reads it back. Throws InstallStop when a check refuses (nothing copied). Asks the
  * browser for the device (the chooser) first.
  */
@@ -95,12 +100,30 @@ export async function copyOverMtp(usb: unknown, image: Uint8Array, progress: Cop
   try {
     await device.open();
     progress('Checking your OP-XY...');
-    const stock = await device.size(STOCK_PATH);
-    if (stock === null) throw new InstallStop(STOCK_MISSING);
-    if (stock !== STOCK_121.bytes) throw new InstallStop(STOCK_WRONG);
+    const root = await device.size('os.ldr');
+    const found =
+      root !== null && root <= OS_MAX_BYTES ? await device.read('os.ldr', { maxBytes: OS_MAX_BYTES }) : null;
+    const previous = found && (await keepsPrevious(found)) ? found : null;
+    const kept = await device.size(PREVIOUS_PATH);
+    if (!previous && kept === null) {
+      const stock = await device.size(STOCK_PATH);
+      if (stock === null) throw new InstallStop(STOCK_MISSING);
+      if (stock !== STOCK_121.bytes) throw new InstallStop(STOCK_WRONG);
+    }
     const { free } = await device.space();
-    const space = spaceVerdict(free + ((await device.size('os.ldr')) ?? 0), needBytes(image.length)); // an older /os.ldr is replaced
+    const replaced = (root ?? 0) + (previous ? (kept ?? 0) : 0); // the older files replaced
+    const space = spaceVerdict(free + replaced, needBytes(image.length, previous?.length ?? 0));
     if (space.kind !== 'ok') throw new InstallStop(space);
+    if (previous) {
+      progress('Keeping your current OS...', 0);
+      await device.send(PREVIOUS_PATH, previous, {
+        replace: async () => true,
+        onProgress: (f) => progress('Keeping your current OS...', f),
+      });
+      const back = await device.read(PREVIOUS_PATH, { maxBytes: previous.length });
+      if ((await sha256Hex(back)) !== (await sha256Hex(previous)))
+        throw new Error('The copy of your current OS differs from it. Try again.');
+    }
     progress('Copying XY Forever to your OP-XY...', 0);
     await device.send('os.ldr', image, {
       replace: async () => true,

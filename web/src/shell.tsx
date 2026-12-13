@@ -135,7 +135,7 @@ function StockRestoredNotice() {
 
 function InstalledNotice() {
   const installed = useConnection((s) => s.installed);
-  const cleaned = useConnection((s) => s.cleaned);
+  const firstStart = useConnection((s) => s.firstStart);
   if (!installed) return null;
   return (
     <div
@@ -144,8 +144,8 @@ function InstalledNotice() {
       className="mb-4 flex items-center gap-3 rounded-lg border border-ok/40 bg-ok/10 px-4 py-3"
     >
       <span className="flex-1">
-        XY Forever is installed, with your OP-XY's OS 1.2.1 as the firmware it starts.{modsOn() && ' Add mods here.'}
-        {cleaned && <span data-testid="cleaned"> {cleaned}</span>}
+        XY Forever is installed.{firstStart && <span data-testid="first-start"> {firstStart}</span>}
+        {modsOn() && ' Add mods here.'}
       </span>
       <Button size="sm" onClick={() => useConnection.setState({ installed: false })}>
         Dismiss

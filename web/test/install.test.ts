@@ -3,17 +3,19 @@
 // reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CLEANUP_SCHEMA, RELEASE_FILTERS, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever-client';
+import { FOUND_SCHEMA, RELEASE_FILTERS, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
 import {
   HEADROOM,
   OFFICIAL_121_TFW,
+  PREVIOUS_PATH,
   STOCK_121,
   STOCK_KB,
   STOCK_MISSING,
   STOCK_PATH,
   STOCK_WRONG,
   bootVerdict,
+  keepsPrevious,
   needBytes,
   sha256Hex,
   spaceVerdict,
@@ -21,10 +23,11 @@ import {
 import type { Verdict } from '../src/install/checks.ts';
 import {
   ADOPT_DETAIL,
-  CLEANUP_FILE,
   ENTRY,
-  TIDY_DETAIL,
-  cleanupWords,
+  FOUND_FILE,
+  PREVIOUS,
+  PREVIOUS_DETAIL,
+  foundWords,
   installState,
   otherImage,
 } from '../src/install/finish.ts';
@@ -197,17 +200,39 @@ describe('te-boot over Web MIDI', () => {
 const STOCK = new Uint8Array(STOCK_121.bytes).fill(9); // the stock size, not its bytes
 const ROOMY = 64 * 1024 * 1024;
 
+const OLDER_XYF = new TextEncoder().encode('older XY Forever: /yaffs2/xy-forever/firmware'); // its library's path
+const OTHER_OS = new TextEncoder().encode('OPEN 0.0.6-1.2.1'); // Open-XY, say
+
 describe('the Mac copy over WebUSB MTP', () => {
   it('checks that the stock file is there, copies os.ldr to the top level and reads it back; never reads the stock file', async () => {
-    const usb = new FakeUsb({ [STOCK_PATH]: STOCK, 'os.ldr': new Uint8Array(10) }, ROOMY);
+    const usb = new FakeUsb({ [STOCK_PATH]: STOCK, 'os.ldr': OLDER_XYF }, ROOMY);
     const steps: string[] = [];
     await copyOverMtp(usb, IMAGE, (text) => steps.push(text));
     expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
     expect(usb.find(STOCK_PATH)!.data).toEqual(STOCK);
-    expect(usb.reads).toEqual(['os.ldr']); // our copy, read back; the stock os.ldr never
+    expect(usb.find(PREVIOUS_PATH)).toBeUndefined(); // an older XY Forever is not kept
+    expect(usb.reads).toEqual(['os.ldr', 'os.ldr']); // the one there, then our copy read back; the stock os.ldr never
     expect(steps).toContain('Checking the copy...');
   });
-  it('stops on a missing stock file before anything is copied', async () => {
+  it('#407: keeps another OS as previous-os.ldr (read back) before copying, even with no stock file', async () => {
+    const usb = new FakeUsb({ 'os.ldr': OTHER_OS }, ROOMY);
+    const steps: string[] = [];
+    await copyOverMtp(usb, OLDER_XYF, (text) => steps.push(text)); // an XY Forever image (it holds the mark)
+    expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
+    expect(usb.find('os.ldr')!.data).toEqual(OLDER_XYF);
+    expect(usb.reads).toEqual(['os.ldr', PREVIOUS_PATH, 'os.ldr']);
+    expect(steps).toContain('Keeping your current OS...');
+    // installing again over our own os.ldr: the OS kept earlier stays, and still stands in for the stock file
+    await copyOverMtp(usb, OLDER_XYF);
+    expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
+  });
+  it('#407: keeps neither stock 1.2.1 nor an XY Forever', async () => {
+    expect(await keepsPrevious(OTHER_OS)).toBe(true);
+    expect(await keepsPrevious(OLDER_XYF)).toBe(false);
+    expect(await keepsPrevious(new Uint8Array())).toBe(false);
+    expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 20 + HEADROOM); // previous-os.ldr and its entry's copy
+  });
+  it('stops on a missing stock file, with no other OS to keep, before anything is copied', async () => {
     const usb = new FakeUsb({ 'content/op1_factory.json': new Uint8Array(3) }, ROOMY);
     const stop = await copyOverMtp(usb, IMAGE).catch((e: unknown) => e);
     expect((stop as InstallStop).verdict.kind).toBe('reinstall');
@@ -248,8 +273,8 @@ class FakeClient {
   /** Other library entries (id -> manifest fields), as mods-a after a build. */
   others: Record<string, string> = {};
   defaultEntry: string | null = null;
-  /** xy-forever/cleanup.json (#334), or null: none. */
-  cleanup: Uint8Array | null = null;
+  /** xy-forever/found.json (#407), or null: none. */
+  found: Uint8Array | null = null;
   info = { image: 'abcd1234' };
   connected = true;
   log: string[] = [];
@@ -300,13 +325,14 @@ class FakeClient {
   async readFile(path: string): Promise<Uint8Array> {
     this.log.push(`read ${path}`);
     this.busy();
-    if (path !== CLEANUP_FILE || this.cleanup === null)
+    if (path !== FOUND_FILE || this.found === null)
       throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 });
-    return this.cleanup;
+    return this.found;
   }
 }
 
-const cleanup = (files: number, catalog: boolean): Uint8Array => nativeRecord(CLEANUP_SCHEMA, { files, catalog });
+const found = (differ: number): Uint8Array => nativeRecord(FOUND_SCHEMA, { differ });
+const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts.";
 
 const INFO = `type=firmware\nname=OP-XY\nversion=1.2.1\nkind=official\nbytes=${STOCK_121.bytes}\ncrc32=${STOCK_121.crc32}\nsha256=${STOCK_121.sha256}\n`;
 
@@ -319,10 +345,10 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' };
-    expect(await state(c)).toEqual({ kind: 'installed', cleaned: null });
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     c.info = { image: 'ffffffff' };
     c.job = null;
-    expect(await state(c)).toEqual({ kind: 'installed', cleaned: null });
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     expect(c.log.every((l) => l === 'job.status' || l.startsWith('entry') || l.startsWith('read'))).toBe(true); // reads only
   });
   it('installed when the owner runs mods: the stock entry there, the default another library entry (never a reflash)', async () => {
@@ -330,7 +356,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.info_txt = INFO;
     c.defaultEntry = 'mods-a';
     c.others = { 'mods-a': 'type=firmware\nname=Open-XY\n' };
-    expect(await state(c)).toEqual({ kind: 'installed', cleaned: null });
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     c.defaultEntry = 'mods-b'; // a default naming no entry: not set up
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
   });
@@ -349,13 +375,13 @@ describe("XY Forever's own setup, read over Web Serial", () => {
       done: 1_000_000,
       total: STOCK_121.bytes,
       detail: ADOPT_DETAIL,
-      plan: [2, 5, 'Adding OS 1.2.1 to the library'],
+      plan: [2, 5, 'Adding firmware to the library'],
     };
     expect(await state(c)).toEqual({
       kind: 'onboarding',
       step: 2,
       steps: 5,
-      label: 'Adding OS 1.2.1 to the library',
+      label: 'Adding firmware to the library',
       done: 1_000_000,
       total: STOCK_121.bytes,
     });
@@ -364,62 +390,52 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config', plan: [5, 5, 'Choosing what power-on does'] };
     expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 5, steps: 5, done: 0, total: 0 }); // the owner's turn
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' }; // answered: the plan ended, the menu stays
-    expect(await state(c)).toEqual({ kind: 'installed', cleaned: null });
+    expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     c.job = {
       phase: 9,
-      error: 4,
+      error: 16,
       done: 0,
       total: 0,
       detail: ADOPT_DETAIL,
-      plan: [2, 5, 'Adding OS 1.2.1 to the library'],
+      plan: [2, 5, 'Adding firmware to the library'],
     };
-    expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'reinstall' } }); // a refusal first
+    expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'refuse' } }); // a refusal first
+    c.job = { ...c.job, error: 4 }; // #407: no stock os.ldr: no OS 1.2.1 entry, and the setup goes on
+    expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 2 });
+    c.job = { ...c.job, error: 9, detail: PREVIOUS_DETAIL }; // stock 1.2.1 or an XY Forever kept: no previous entry
+    expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 2 });
   });
-  it("#334: what the first start removed of Open-XY's content, in words, once installed", async () => {
+  it('#407: what the first start kept and found, in words, once installed', async () => {
     const c = new FakeClient();
     c.info_txt = INFO;
-    c.defaultEntry = ENTRY;
-    c.cleanup = cleanup(82, true);
+    c.others = { [PREVIOUS]: 'type=firmware\nname=Open-XY 0.0.6\n' };
+    c.defaultEntry = PREVIOUS;
+    c.found = found(2);
     expect(await state(c)).toEqual({
       kind: 'installed',
-      cleaned: "Removed 82 files from Open-XY, put back OS 1.2.1's op1_factory.json.",
+      firstStart:
+        "Your previous OS, Open-XY 0.0.6, is kept and starts by default; OS 1.2.1 is one pick away on the Firmware page. 2 files of OS 1.2.1's content differ from official: OS 1.2.1 keeps them as found.",
     });
-    expect(cleanupWords(cleanup(1, false))).toBe('Removed 1 file from Open-XY.');
-    expect(cleanupWords(cleanup(0, true))).toBe("Put back OS 1.2.1's op1_factory.json.");
-    expect(cleanupWords(cleanup(0, false))).toBeNull();
-    expect(cleanupWords(new TextEncoder().encode('files=1\ncatalog=0\n'))).toBeNull(); // not a record
+    c.info_txt = null; // no OS 1.2.1 in upgrade/
+    c.found = null;
+    expect(await state(c)).toEqual({
+      kind: 'installed',
+      firstStart: 'Your previous OS, Open-XY 0.0.6, is kept and starts by default (no OS 1.2.1 in upgrade/).',
+    });
+    expect(foundWords(found(1))).toBe(
+      "1 file of OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.",
+    );
+    expect(foundWords(found(0))).toBeNull();
+    expect(foundWords(new TextEncoder().encode('differ=1\n'))).toBeNull(); // not a record
   });
-  it("#334: checking while the light check runs; its refusal in the device's own words", async () => {
-    const c = new FakeClient();
-    c.info_txt = INFO;
-    c.defaultEntry = ENTRY;
-    c.job = { phase: 1, error: 0, done: 0, total: 0, detail: TIDY_DETAIL };
-    expect(await state(c)).toEqual({ kind: 'checking' });
-    c.job = { phase: 9, error: 22, code: STATUS.refused, done: 0, total: 0, detail: TIDY_DETAIL };
-    const s = (await state(c)) as { kind: string; verdict: Verdict };
-    expect(s.kind).toBe('refused');
-    expect(s.verdict.detail).toContain('"Failed: op1_factory.json can\'t be repaired. Copy in OS 1.2.1\'s own."');
-    c.job = { phase: 9, error: 16, done: 0, total: 0, detail: TIDY_DETAIL };
-    expect(((await state(c)) as { verdict: Verdict }).verdict.title).toBe('The OS content could not be checked');
-  });
-  it("refused with the device's own words: missing, not 1.2.1, an incomplete entry, any other failure", async () => {
-    const refused = async (error: number, code = 0): Promise<Verdict> => {
+  it("refused with the device's own words: an incomplete entry, any other failure (#407: never a missing stock file)", async () => {
+    const refused = async (error: number, code = 0, detail = ADOPT_DETAIL): Promise<Verdict> => {
       const c = new FakeClient();
-      c.job = { phase: 9, error, code, done: 0, total: 0, detail: ADOPT_DETAIL };
+      c.job = { phase: 9, error, code, done: 0, total: 0, detail };
       const s = (await state(c)) as { kind: string; verdict: Verdict };
       expect(s.kind).toBe('refused');
       return s.verdict;
     };
-    expect(await refused(4)).toMatchObject({
-      kind: 'reinstall',
-      detail: expect.stringContaining('"No official OS 1.2.1 found. Reinstall official OS 1.2.1, then start again."'),
-    });
-    expect(await refused(10)).toMatchObject({
-      kind: 'reinstall',
-      detail: expect.stringContaining(
-        '"OS file is not official 1.2.1. Reinstall official OS 1.2.1, then start again."',
-      ),
-    });
     expect(await refused(17, STATUS.state)).toMatchObject({
       kind: 'refuse',
       detail: expect.stringContaining('library entry opxy-121 is incomplete: remove it.'),
@@ -433,7 +449,10 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     });
     expect(unread.detail).not.toMatch(/remove/i);
     expect(await refused(16)).toMatchObject({ kind: 'refuse', title: 'OS 1.2.1 could not be added to the library' });
-    expect((await refused(4)).detail).toContain('Use exactly this 1.2.1 file');
+    expect(await refused(16, 0, PREVIOUS_DETAIL)).toMatchObject({
+      title: 'Your previous OS could not be added to the library',
+    });
+    expect((await refused(17, STATUS.state, PREVIOUS_DETAIL)).detail).toContain('library entry previous is incomplete');
   });
   it('waiting while the setup has not started, saying whether another image runs (an older one never starts it)', async () => {
     const c = new FakeClient();
