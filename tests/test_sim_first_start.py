@@ -97,8 +97,8 @@ class FirstStart(A.AdoptBase):
                 out[rel] = ('link', os.readlink(path)) if os.path.islink(path) else open(path, 'rb').read()
         return out
 
-    def first_start(self, seed):
-        """The setup run and answered: the content as seeded (found)."""
+    def first_start(self, seed, stops=None):
+        """The setup run and answered, or stopped with the line stops: the content as seeded (found)."""
         found = {}
 
         def seeded(root):
@@ -106,6 +106,9 @@ class FirstStart(A.AdoptBase):
             found.update(self.content())
 
         self.start(seed=seeded)
+        if stops:
+            self.wait(lambda: stops in self.lines('menu: save failed: '), stops)
+            return found
         self.asked()
         self.answer(always=False)
         return found
@@ -234,11 +237,12 @@ class FirstStart(A.AdoptBase):
                 bound = KEPT if name.startswith('many') else 4096 - 3
                 os.environ['XYF_SIM_KEPT_MAX'] = str(bound)
                 try:
-                    found = self.first_start(seed)
+                    found = self.first_start(seed, note if note.startswith('No OS') else None)
                 finally:
                     del os.environ['XYF_SIM_KEPT_MAX']
-                self.assertEqual(self.lines('menu: save failed: '), [])
-                self.assertIn(note, self.lines('menu: line: '))  # the setup's last line, before its question
+                stopped = note.startswith('No OS')  # nothing to boot: the setup stops there, the menu says why
+                self.assertEqual(self.lines('menu: save failed: '), [note] if stopped else [])
+                self.assertIn(note, self.lines('menu: save failed: ' if stopped else 'menu: line: '))  # its last line
                 log = (self.dir / 'log.txt').read_text(errors='replace').lower()
                 self.assertNotIn('not official', log)
                 self.assertNotIn('not the official', log)

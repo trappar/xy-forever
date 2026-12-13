@@ -52,6 +52,17 @@ function expected(detail: string, error: string): boolean {
   return detail === PREVIOUS_DETAIL && (error === 'open' || error === JOB_ERRORS[9]);
 }
 
+/** No OS 1.2.1 in upgrade/ and no other OS kept: the setup stops (the device's words). */
+const NO_OS: Verdict = {
+  kind: 'reinstall',
+  title: 'No OS found',
+  detail:
+    'Your OP-XY says: "No OS found: put OS 1.2.1 in upgrade/, then start again." Its upgrade/firmware/blackfin/bin/os.ldr ' +
+    "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with its own updater " +
+    '(te-boot\'s "1. upload firmware"), then start again here. Use exactly this 1.2.1 file, not the newest update on ' +
+    "teenage engineering's site: 1.2.5 cannot be undone.",
+};
+
 /**
  * The device's refusal (job.status error and code) as the page shows it, with the words its menu shows. Removing the
  * entry is advised only when the device says it is incomplete (rename with code state: an entry its library lists).
@@ -115,6 +126,16 @@ async function firstStart(client: Client): Promise<string> {
   return found ? `${boots} ${found}` : boots;
 }
 
+/** Whether the library has no opxy-121 entry (false while a job holds the storage). */
+async function stockMissing(client: Client): Promise<boolean> {
+  try {
+    return (await entryInfo(client, ENTRY)) === null;
+  } catch (error) {
+    if (isXyfError(error, 'busy')) return false;
+    throw error;
+  }
+}
+
 /** InstallStop when entry opxy-121 holds other firmware. `busy` (the setup runs) is thrown. */
 async function checkEntry(client: Client): Promise<void> {
   const info = await entryInfo(client, ENTRY);
@@ -159,6 +180,9 @@ export async function installState(client: Client, release: ReleasePin): Promise
     !expected(job.detail, job.error)
   )
     return { kind: 'refused', verdict: adoptVerdict(job.error, job.code, job.detail.slice('adopt '.length)) };
+  // no previous OS, and no OS 1.2.1 entry either: the setup stopped there
+  if (job?.detail === PREVIOUS_DETAIL && job.phase === 'failed' && (await stockMissing(client)))
+    return { kind: 'refused', verdict: NO_OS };
   if (job && job.planSteps > 0) {
     const copying = (job.detail === ADOPT_DETAIL || job.detail === PREVIOUS_DETAIL) && !job.final;
     return {

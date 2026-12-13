@@ -616,7 +616,8 @@ uint32_t previous_adding() {
         sv.stage = sv_check;
         return 1;
     }
-    if (v.error == 4 || v.error == 9) { // none, or not another OS
+    if (v.error == 4 || v.error == 9) { // none, or not another OS: with no OS 1.2.1 either, nothing boots
+        if (sv.no_stock) return fail("No OS found: put OS 1.2.1 in upgrade/, then start again.");
         sv.previous = 3;
         sv.stage = sv_check;
         return 1;

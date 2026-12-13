@@ -616,7 +616,7 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   await page.close();
 });
 
-test('the device refuses a missing stock os.ldr: the page shows its words and the official 1.2.1 download', async () => {
+test('the device refuses a missing stock os.ldr with no other OS kept: the page shows its words and the official 1.2.1 download', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
   const sim = await powerOn('missing'); // the menu stays, with USB
   await until('the menu', () => listening(sim));
@@ -624,9 +624,7 @@ test('the device refuses a missing stock os.ldr: the page shows its words and th
   const refusal = page.locator('[data-problem=reinstall]');
   await untilPage(page, 'the refusal on the page', async () => (await refusal.count()) > 0);
   await stepIs(page, 3, 'bad');
-  expect(await refusal.textContent()).toContain(
-    'No official OS 1.2.1 found. Reinstall official OS 1.2.1, then start again.',
-  );
+  expect(await refusal.textContent()).toContain('No OS found: put OS 1.2.1 in upgrade/, then start again.');
   expect(await refusal.getByRole('link', { name: /Download official OS 1\.2\.1/ }).isVisible()).toBe(true);
   expect(new URL(page.url()).pathname).toBe('/install/');
   await page.close();

@@ -403,7 +403,10 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.job = { ...c.job, error: 4 }; // #407: no stock os.ldr: no OS 1.2.1 entry, and the setup goes on
     expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 2 });
     c.job = { ...c.job, error: 9, detail: PREVIOUS_DETAIL }; // stock 1.2.1 or an XY Forever kept: no previous entry
+    c.info_txt = INFO; // ... beside OS 1.2.1: the setup goes on
     expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 2 });
+    c.info_txt = null; // ... and no OS 1.2.1 either: the setup stopped, nothing boots
+    expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'reinstall', title: 'No OS found' } });
   });
   it('#407: what the first start kept and found, in words, once installed', async () => {
     const c = new FakeClient();
