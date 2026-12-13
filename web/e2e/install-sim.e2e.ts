@@ -314,7 +314,16 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const mod = Buffer.from('only this recorded mod file should go away');
   const modEntry = file('xy-forever/firmware/mods-a');
   mkdirSync(modEntry, { recursive: true });
-  const manifest = { type: 'firmware', name: 'Uninstall test mod', version: '1.2.1', generation: 'test' };
+  const manifest = {
+    type: 'firmware',
+    name: 'Uninstall test mod',
+    version: '1.2.1',
+    bytes: candidate.length,
+    crc32: wire.crc32(candidate).toString(16).padStart(8, '0'),
+    sha256: digestOf(candidate),
+    generation: 'test',
+    needs_os: digestOf(stock),
+  };
   writeFileSync(
     join(modEntry, 'manifest.json'),
     `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...manifest })}\n`,
@@ -332,8 +341,9 @@ async function installedWithMods(build: string, interrupted: boolean) {
   writeFileSync(file(CATALOG), '{"modded":true}');
   writeFileSync(file(MOD_FILE), mod);
   writeFileSync(
-    file('xy-forever/content-state.txt'),
-    `state=installed\nentry=mods-a\nfile=uninstall-probe.txt\t${digestOf(mod)}\n`,
+    file('xy-forever/content-state.json'),
+    '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"mods-a","files":[\n' +
+      `["uninstall-probe.txt","${digestOf(mod)}"]\n]}\n`,
   );
   await control(sim.control, 'power play');
   await until('the menu after preparing content', () => listening(sim));
