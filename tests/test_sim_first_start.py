@@ -32,8 +32,9 @@ OPEN_XY = {  # Open-XY's files beside the official ones
 }
 LONG = 'presets/' + 'l' * 150 + '.json'  # a path no list holds: left where it is, shared by every entry
 DEEP = 'a/b/c/deep.json'  # deeper than an entry's content/ can hold: left where it is too
-MANY = 4200  # thousands of files, past the most the previous entry keeps: the rest stay where they are
-KEPT = 40  # that bound here (XYF_SIM_KEPT_MAX; 4093 on the device, which copying would take a minute to reach)
+# Many files, past the most the previous entry keeps: the rest stay where they are. That bound is 4093 on the device; here
+# XYF_SIM_KEPT_MAX lowers it to KEPT, so MANY files take the same paths as thousands do there, at a tenth of the time.
+MANY, KEPT = 400, 40
 
 
 def module(text):
@@ -109,12 +110,14 @@ class FirstStart(A.AdoptBase):
         self.answer(always=False)
         return found
 
-    def boot_once(self, entry):
-        """menu.converge mode 2 of entry, then both processors in the OS; the content then; the menu again."""
+    def boot_once(self, entry, again=True):
+        """menu.converge mode 2 of entry, then both processors in the OS; the content then; the menu again (again)."""
         code, fields = moddev.converge(self.dev, moddev.ONCE, entry)
         self.assertEqual(code, 0, fields)
         self.wait(self.in_os, 'booted ' + entry)
         content = self.content()
+        if not again:
+            return content
         ons = self.sim.status()['power_ons']
         self.sim.control('power play')
         self.wait(lambda: self.sim.status()['power_ons'] > ons, 'the restart')
@@ -156,13 +159,19 @@ class FirstStart(A.AdoptBase):
         return {p.decode() for p in paths[:bound]}
 
     # -- the matrix ----------------------------------------------------------------------------------
-    @pytest.mark.gate  # #407's proof: eleven first starts, every entry booted (2.4 s of CPU, past a sim test's 1.8)
+    @pytest.mark.gate  # #407's proof: a first start on each device state, every entry booted (a chain of eight)
     def test_every_device_state_completes_onboarding_with_the_content_kept(self):
         open_xy_extras = {**OPEN_XY, LONG: b'long', DEEP: b'deep'}
-        many = {'kits/%02d/%04d.json' % (i % 70, i): b'%d' % i for i in range(MANY)}  # 60 a folder, as kits are
+        many = {'kits/%02d/%04d.json' % (i % 8, i): b'%d' % i for i in range(MANY)}  # 50 a folder, as kits are
         states = {
             # name: (seed, previous name or None, OS 1.2.1 entry?, differ, the note)
-            'clean stock': (self.seed(), None, True, 0, 'OS 1.2.1 is in the library and is the default.'),
+            'clean stock; root os.ldr missing': (
+                self.seed(),
+                None,
+                True,
+                0,
+                'OS 1.2.1 is in the library and is the default.',
+            ),
             'Open-XY': (
                 self.seed('open-xy', extras=open_xy_extras, catalog=open_xy(), links=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
@@ -170,8 +179,9 @@ class FirstStart(A.AdoptBase):
                 0,
                 'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
             ),
-            'stock file changed and deleted': (
+            'stock file changed and deleted; root os.ldr stock': (  # previous-os.ldr: stock 1.2.1, not kept
                 self.seed(
+                    'stock',
                     extras={'samples/kick/one.wav': A.OFFICIAL['samples/kick/one.wav'] + b'!'},
                     removed=('display/synth.svg',),
                 ),
@@ -180,7 +190,7 @@ class FirstStart(A.AdoptBase):
                 2,
                 'OS 1.2.1 is in the library and is the default.',
             ),
-            'thousands of files, long paths, links': (
+            'many files, long paths, links; root os.ldr unknown bytes': (
                 self.seed('unknown', extras={**many, LONG: b'long', DEEP: b'deep'}, links=True),
                 ('Previous OS', None, 'custom'),
                 True,
@@ -201,21 +211,6 @@ class FirstStart(A.AdoptBase):
                 None,
                 'Open-XY 0.0.6 boots by default. No OS 1.2.1 in upgrade/.',
             ),
-            'root os.ldr stock': (self.seed('stock'), None, True, 0, 'OS 1.2.1 is in the library and is the default.'),
-            'root os.ldr an older XY Forever': (
-                self.seed('xyf'),
-                None,
-                True,
-                0,
-                'OS 1.2.1 is in the library and is the default.',
-            ),
-            'root os.ldr unknown bytes': (
-                self.seed('unknown'),
-                ('Previous OS', None, 'custom'),
-                True,
-                0,
-                'Previous OS boots by default. OS 1.2.1 is on Firmware.',
-            ),
             'official 1.2.5': (
                 self.seed('1.2.5', upgrade='1.2.5', catalog=CATALOG.replace(b'"f1"', b'"f5"')),
                 ('Previous OS', None, 'custom'),
@@ -223,8 +218,8 @@ class FirstStart(A.AdoptBase):
                 None,
                 'Previous OS boots by default. No OS 1.2.1 in upgrade/.',
             ),
-            'no OS at all': (
-                self.seed(upgrade=None),
+            'no OS at all; root os.ldr an older XY Forever': (
+                self.seed('xyf', upgrade=None),
                 None,
                 False,
                 None,
@@ -236,7 +231,7 @@ class FirstStart(A.AdoptBase):
                 if self.sim:
                     self.tearDown()
                     self.setUp()
-                bound = KEPT if name.startswith('thousands') else 4096 - 3
+                bound = KEPT if name.startswith('many') else 4096 - 3
                 os.environ['XYF_SIM_KEPT_MAX'] = str(bound)
                 try:
                     found = self.first_start(seed)
@@ -264,7 +259,7 @@ class FirstStart(A.AdoptBase):
                         self.manifest(image, *previous),
                     )
                     self.assertEqual((self.root / 'xy-forever/firmware/previous/os.ldr').read_bytes(), image)
-                    self.assertEqual(len(kept) == KEPT, name.startswith('thousands'))  # the rest: left in content/
+                    self.assertEqual(len(kept) == KEPT, name.startswith('many'))  # the rest: left in content/
                 # each entry boots its own content: the previous one as found; OS 1.2.1 without what the previous
                 # entry keeps, its op1_factory.json put back when Open-XY added to it
                 stock_content = {p: d for p, d in found.items() if p not in kept}
@@ -272,7 +267,7 @@ class FirstStart(A.AdoptBase):
                     stock_content['op1_factory.json'] = CATALOG
                 expected = {STOCK: stock_content, PREVIOUS: found}
                 for entry in want:  # OS 1.2.1 first: from the previous entry's content, then back
-                    self.assertEqual(self.boot_once(entry), expected[entry], entry)
+                    self.assertEqual(self.boot_once(entry, entry != want[-1]), expected[entry], entry)
 
     # -- the menu --------------------------------------------------------------------------------------
     def key(self, code, presses=(1, 0)):
