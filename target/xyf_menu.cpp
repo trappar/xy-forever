@@ -119,10 +119,10 @@ uint32_t settings_sections(const State& s, uint32_t* sections) {
     return n;
 }
 
-uint32_t bases(const State& s, uint32_t* rows) {
+uint32_t bases(const State& s, uint32_t* rows) { // #407: every firmware that boots alone (not a mod set)
     uint32_t n = 0;
     for (uint32_t i = 0; s.catalog && i != s.catalog->count && n != max_bases; ++i)
-        if (s.catalog->items[i].kind == store::kind_official) rows[n++] = i;
+        if (!(s.catalog->items[i].flags & (catalog::flag_mod_set | catalog::flag_invalid_record))) rows[n++] = i;
     return n;
 }
 
@@ -267,8 +267,9 @@ Action changes_key(State& s, uint32_t k) {
     return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
 }
 // #187: Firmware (base . running / boots next) and a base's own page (its facts): knob 1 turns the list (clamped), its
-// push opens the base's page; m1 back. Picking the base that boots next (knob 2) comes with base switching (#188).
-// -, +, PLAY, STOP and the other knobs do nothing.
+// push opens the base's page; m1 back. #407: knob 2 (turned or pushed) on a row that can boot picks it as the base
+// the next boot starts (pick_base; m4 then boots it, its content put back). -, +, PLAY, STOP and the other knobs do
+// nothing.
 Action firmware_key(State& s, uint32_t k) {
     const bool list = s.screen == Screen::firmware;
     if (k == key_track1) {
@@ -281,6 +282,11 @@ Action firmware_key(State& s, uint32_t k) {
         s.screen = Screen::base;
         s.base_fact = 0;
         return Action::redraw;
+    }
+    if (list && s.base_selected < n && (k == key_knob1 + 1 || ((k & key_turn) && turn_knob(k) == 2)) &&
+        (s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing))) {
+        s.entry = rows[s.base_selected];
+        return Action::pick_base;
     }
     if (!knob1_turn(k)) return Action::none;
     if (!list) return clamp_turn(s.base_fact, base_facts - 1, k);

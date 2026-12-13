@@ -71,8 +71,9 @@ enum class Action : uint32_t {
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
     undo_change, // #293, #187: m4 held on a Changes row (entry; a row that can't be undone here: m4's press): the
                  // caller puts that input back as applied, or says why not (changes_note)
-    uninstall // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
-              // settings_note)
+    uninstall, // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
+               // settings_note)
+    pick_base  // #407: knob 2 on a Firmware row: catalog entry `entry` is saved as the base the next boot starts
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
 // row (Settings' About). #197: no Uninstall row on home (#318: it is About's last row, and the web app's).
@@ -113,7 +114,7 @@ struct State {
     uint32_t main_selected; // (the "no firmware" home has one row: no selection)
     bool shift_held;
     const catalog::Catalog* catalog; // may be null (library not loaded)
-    uint32_t entry; // the setting for set_setting
+    uint32_t entry; // the setting for set_setting (#407: the catalog entry for pick_base)
     // Set by the caller (xyf_mods_io) every pass. pending: the plan of the saved inputs is not empty (#197; or a
     // toggle flipped is not written yet, or the changes list has a row): PLAY on the first row converges, then boots.
     // continue_label: the first row's text (0: the default's name). continue_note: why the saved selection cannot be
@@ -201,6 +202,7 @@ struct State {
     // and base_fact.
     const catalog::Item* running;
     uint32_t base_off, base_selected, base_fact;
+    uint32_t differ; // #407: how many OS 1.2.1 content files the first start found changed (~0u: not known)
 #endif
 };
 // Holding + or - moves through lists.
@@ -214,8 +216,8 @@ enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_
 static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; xyf_pack_plan.hpp's
 // #187: holding m4 deletes or undoes (the guide's hold band): hold_ms in all, its fill in hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;
-// #187: a base's facts (boots next, version, status) and the most bases listed (a page of rows).
-static const uint32_t base_facts = 3, max_bases = 8;
+// #187: a base's facts (boots next, version, status, #407 content) and the most bases listed (a page of rows).
+static const uint32_t base_facts = 4, max_bases = 8;
 inline bool pack_deletable(const State& s) {
     return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
 }
@@ -252,8 +254,8 @@ uint32_t home_rows(const State& state, uint32_t* rows);
 uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
 // The Settings page's sections now, settings::Section values in order (#393: mods off, no mods section), how many.
 uint32_t settings_sections(const State& state, uint32_t* sections);
-// The Firmware page's rows: the catalog's official firmwares (the bases), their catalog indices into rows (at most
-// max_bases), how many.
+// The Firmware page's rows: the catalog's firmwares that boot alone (the bases; #407: not only official ones), their
+// catalog indices into rows (at most max_bases), how many.
 uint32_t bases(const State& state, uint32_t* rows);
 #endif
 // The main menu's line: a refused key's (State::note), else why the saved setup cannot boot (continue_note, the disk

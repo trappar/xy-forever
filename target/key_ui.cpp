@@ -541,6 +541,10 @@ extern "C" void xy_forever_key_ui() {
                     }
 #endif
 #if defined(XYF_MODS_PAGE) && defined(XYF_SETTING_OPTIONS)
+                    if (action == uint32_t(Action::pick_base)) { // #407: the Firmware page's knob 2
+                        xy_forever::mods_io::base_pick(app.entry);
+                        continue;
+                    }
                     if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back, its line
                         app.changes_note = xy_forever::mods_io::undo_change(app.entry);
 #if defined(XYF_MENU_LOG)

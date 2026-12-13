@@ -184,7 +184,7 @@ void bind_flow(nb::module_ m) {
         cat.default_index = 1;
         const char* ids[] = {"granular", "opxy-121", "opxy-125", "noimage"};
         const char* names[] = {"open-xy: granular", "OP-XY 1.2.1", "OP-XY 1.2.5", "My test build"};
-        const uint8_t kinds[] = {2, 1, 1, 3}, flags[] = {7, 1, 1, 0};
+        const uint8_t kinds[] = {2, 1, 1, 3}, flags[] = {7 | 32, 1, 1, 0}; // granular: a mod set (#407)
         for (unsigned i = 0; i != 4; ++i) {
             std::strcpy(cat.items[i].id, ids[i]);
             std::strcpy(cat.items[i].name, names[i]);

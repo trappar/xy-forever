@@ -92,6 +92,11 @@ void dispatch(uint32_t key, uint32_t pressed) {
             undo_change();
             return;
         }
+        if (action == xyf::menu::Action::pick_base) { // as key_ui (#407: the Firmware page's knob 2)
+            xy_forever::mods_io::base_pick(sim_app.entry);
+            xyf_sim::log("menu: base picked: %s", sim_app.catalog->items[sim_app.entry].id);
+            return;
+        }
 #endif
         if (action == xyf::menu::Action::redraw) info_drawn();
         if (action == xyf::menu::Action::redraw && sim_app.note) // 193: a row refused while storage starts

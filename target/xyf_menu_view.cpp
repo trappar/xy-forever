@@ -363,9 +363,9 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (s.hold) band(fb, s, "UNINSTALL ", "xy forever", "restores os 1.2.1 and restarts.", 0, 0, "uninstall");
 }
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    static const char* const facts[base_facts] = {"boots next", "version", "status"};
+    static const char* const facts[base_facts] = {"boots next", "version", "status", "content"};
     ui::Cell names[max_bases], values[max_bases];
-    char texts[max_bases][40], line[40];
+    char texts[max_bases][40], line[40], differ[24];
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
     const catalog::Item* next = next_base(s);
@@ -385,6 +385,11 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                            "-") :
                          i == 0 ? (boots ? "yes" : "no") :
                          i == 1 ? (b.version[0] ? b.version : "-") :
+                         i == 3 ? (b.kind != store::kind_official ?
+                                       "as found" : // #407: what the first start found
+                                       s.differ + 1u > 1u ?
+                                       count_text(differ, s.differ, s.differ == 1 ? " file differs" : " files differ") :
+                                       "official") :
                          ready  ? "ready" :
                                   "can't boot";
         values[i].flags = own ? (i == 2 && !ready ? ui::cell_accent : 0u) : here || boots ? 0u : ui::cell_dim;
