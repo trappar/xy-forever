@@ -265,6 +265,7 @@ void legacy_info(const Manifest& m, store::Info& info) {
     info.has_crc32 = has(m, key_crc32);
     info.crc32 = info.has_crc32 ? m.crc32 : 0;
     info.has_generation = has(m, key_generation);
+    info.has_content = has(m, key_content);
     info.has_machines = has(m, key_machines);
     info.machines = info.has_machines ? m.machines : 0;
 }

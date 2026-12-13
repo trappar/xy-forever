@@ -10,9 +10,11 @@ namespace xyf { namespace catalog {
 static const uint32_t legacy_magic = 0x31435958u, magic = 0x32435958u; // "XYC1" / "XYC2"
 static const uint32_t max_entries = library::max_entries;
 static const uint8_t flag_usable = 1, flag_content_missing = 8, flag_invalid_record = 16;
+static const uint8_t flag_mod_set = 32; // #407: an assembled mod set (a generation): never a base
 struct Item {
     char id[32], name[48], version[32];
-    uint8_t kind, flags;                             // flags: 1 usable, 8 content not installed, 16 bad metadata;
+    uint8_t kind, flags;                             // flags: 1 usable, 8 content not installed, 16 bad metadata,
+                                                     // 32 an assembled mod set;
                                                      // legacy layout bits 2/4 accepted but never emitted
     uint16_t machines;
 };

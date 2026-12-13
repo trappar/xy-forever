@@ -59,10 +59,11 @@ int32_t find(const Library& library, const char* id);
 // content is not installed is listed, "content not installed", but never booted or made the default as it
 // is: a mod firmware halts at boot without its content files, and a catalog naming mods the firmware lacks
 // breaks the OS's menus). The content state record says what content/ matches: an assembled
-// mod set (manifest.json with `generation`) when the record is installed for it, every other entry when it is
+// mod set (manifest.json with `generation`) or an entry with its own content (`content`, #407) when the record is
+// installed for it, every other entry when it is
 // official (no record), nothing while a switch is unfinished (xyf_content.hpp).
 inline bool content_installed(const content::State& state, const Entry& e) {
-    return content::matches(state, e.id, e.has_info && e.info.has_generation);
+    return content::matches(state, e.id, e.has_info && (e.info.has_generation || e.info.has_content));
 }
 
 namespace detail {

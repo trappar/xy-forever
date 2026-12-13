@@ -52,7 +52,8 @@ uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity
         r[112] = uint8_t(e.info.kind);
         r[113] = uint8_t((e.usable ? 1 : 0) |
                          (e.image_present && e.content_missing && !e.invalid_record ? flag_content_missing : 0) |
-                         (e.invalid_record ? flag_invalid_record : 0));
+                         (e.invalid_record ? flag_invalid_record : 0) |
+                         (e.has_info && e.info.has_generation ? flag_mod_set : 0));
         const uint32_t machines = e.machines > 0xffffu ? 0xffffu : e.machines;
         r[114] = uint8_t(machines);
         r[115] = uint8_t(machines >> 8);
@@ -65,7 +66,7 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
     for (uint32_t i = 0; i != sizeof(out); ++i) reinterpret_cast<char*>(&out)[i] = 0;
     out.default_index = 0xffffffffu;
     if (!data || length < header_bytes + 4 || (get32(data) != magic && get32(data) != legacy_magic)) return false;
-    const uint32_t allowed_flags = get32(data) == legacy_magic ? 15u : 31u;
+    const uint32_t allowed_flags = get32(data) == legacy_magic ? 15u : 63u;
     const uint32_t count = get32(data + 4), default_index = get32(data + 8);
     if (count > max_entries || length != header_bytes + count * sizeof(Item) + 4) return false;
     if (default_index != 0xffffffffu && default_index >= count) return false;

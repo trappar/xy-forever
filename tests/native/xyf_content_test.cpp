@@ -483,16 +483,16 @@ static void faults(const char* from, const char* to) {
                               n));
         }
 }
-// Refusals before any change: content not official; an entry replacing an official file; dlc; no catalog.
+// Refusals before any change: no stock content set; an entry replacing an official file; dlc; no catalog. #407: an
+// edited catalog is not one (the stock set as found: the first stock entry's list, its catalog line the live one).
 static void refusals() {
     FakeIo io;
     io.t = seed();
     io.t.files[C + "op1_factory.json"] = "{\"edited\": 1}";
-    Tree before = io.t;
-    REQUIRE((run(io, "mods-a") == st_failed && job.error == e_content && job.code == r_not_official && io.t == before));
+    REQUIRE(run(io, "mods-a") == st_done);
     io.t = seed();
     io.t.files.erase(F + "opxy-121-stock/content.sha256");
-    before = io.t;
+    Tree before = io.t;
     REQUIRE((run(io, "mods-a") == st_failed && job.code == r_not_official && io.t == before));
     for (const char* bad : {"samples/s.wav", "dlc/x.bin", "../user/x"}) {
         io.t = seed();

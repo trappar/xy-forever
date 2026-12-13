@@ -165,7 +165,7 @@ template<class Io> int source_step(Source& s, Io& io) {
         store::Info info = {};
         const bool valid = package_record::info(reinterpret_cast<const char*>(s.buffer), s.bytes, s.record, info);
         if (!s.bytes || !valid) return -1;
-        s.mods = info.has_generation;
+        s.mods = info.has_generation || info.has_content;
         s.which = 1;
         s.stage = 0;
         return 0;

@@ -19,8 +19,9 @@
 //   int rename(const char* from, const char* to)  0 ok, < 0 failed (A's engine never replaces a file at `to`)
 //   bool lost()                                   processor A stopped answering: nothing more is sent
 // Steps: the target (manifest.json: an assembled mod set has `generation`; else the official content), the record;
-// from the official state: the live catalog's SHA-256 must be the op1_factory.json line of a stock entry's
-// content.sha256 (candidates); else the saved official list is loaded. The target's content/ lines of
+// from the official state: the stock entry's content.sha256 whose op1_factory.json line is the live catalog's SHA-256
+// (candidates; #407: else the first one with that line, which then names the live catalog: the content as found is
+// what the stock entry gets back); else the saved official list is loaded. The target's content/ lines of
 // files.sha256 (each path through `allowed`; one the official list names is refused). Every refusal comes
 // before the first write. Then: from the official state, that list and the catalog saved under
 // content-official/ (unless the same copies are there); the record "switching" (its files: the target's and
@@ -49,7 +50,7 @@ enum Error : uint32_t {                                  // job.status `error` v
     e_catalog = 22   // #331, a base's content set: op1_factory.json changed past putting back the official one
 };
 enum Refusal : uint32_t {                                // job.status `code` with e_content
-    r_not_official = 1,   // the live catalog is not a stock entry's official one
+    r_not_official = 1,   // no stock entry has a content set (content.sha256) to save
     r_official_file = 2,  // the target would replace an official file
     r_no_saved = 3,       // not the official state, and no saved official list
     r_no_catalog = 4      // the target lists no content/op1_factory.json
@@ -84,6 +85,7 @@ struct Job {
     char target[32];
     char candidates[max_candidates][32];
     uint32_t candidate_count, candidate;
+    uint32_t fallback; // #407: 1 + the first candidate with a catalog line (0: none); its line takes the live catalog
     bool mods;                                           // the target is an assembled mod set
     bool record_on_disk;                                 // the record file exists (store renames it to .old)
     uint32_t stage, leg, sub, error, code, done, total, steps, peak;
@@ -386,7 +388,7 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
             break;
         }
         manifest::legacy_info(work.manifest, info);
-        j.mods = info.has_generation;
+        j.mods = info.has_generation || info.has_content; // its own content (#407: what a first start found)
         j.stage = st_record;
         note(j, "record");
         break;
@@ -429,8 +431,12 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
         j.stage = st_candidate;
         break;
     case st_candidate:                                   // ... is the catalog line of a stock entry's list
+        if (j.candidate == j.candidate_count && j.fallback && j.fallback <= j.candidate_count) {
+            j.candidate = j.fallback - 1; // #407: none: the first, its line the live catalog's
+            j.fallback = j.candidate_count + 1;
+        }
         if (j.candidate == j.candidate_count) {
-            fail(j, e_content, r_not_official, "content not official");
+            fail(j, e_content, r_not_official, "no stock content set");
             break;
         }
         if (!join(p, firmware, bytes(j.candidates[j.candidate]), length(j.candidates[j.candidate]),
@@ -440,11 +446,21 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
         }
         r = load(j, io, p, j.official, j.official.capacity);
         if (r == x_more || r == x_failed) break;
+        if (r == x_done && index_official(j) && j.official_catalog != ~0u && j.fallback > j.candidate_count) {
+            static const char hex[] = "0123456789abcdef";
+            for (uint32_t i = 0; i != 32; ++i) {
+                j.official.data[j.official_catalog + 2 * i] = uint8_t(hex[j.live[i] >> 4]);
+                j.official.data[j.official_catalog + 2 * i + 1] = uint8_t(hex[j.live[i] & 15u]);
+            }
+        }
         if (r == x_done && index_official(j) && j.official_catalog != ~0u &&
             hash_equal(j.official.data + j.official_catalog, j.live)) {
             j.stage = st_target;
             note(j, "files.sha256");
-        } else ++j.candidate;
+        } else {
+            if (r == x_done && j.official_catalog != ~0u && !j.fallback) j.fallback = j.candidate + 1;
+            ++j.candidate;
+        }
         break;
     case st_saved_list:                                  // the same copies saved already? (then nothing to write)
         r = load(j, io, saved_list, j.plan, j.plan.capacity);
