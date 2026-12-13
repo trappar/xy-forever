@@ -626,20 +626,18 @@ uint32_t previous_adding() {
     m::decimal(d, v.error);
     return fail("Failed: the previous OS could not be added (", d, ").");
 }
-// #407: found.json's count of changed OS 1.2.1 content files into found_differ (its exact layout: native json Writer).
+// #407: found.json's differs into found_differ, 1 or 0 (its exact layout: native json Writer).
 void read_found() {
     uint32_t bytes = 0;
     found_differ = ~0u;
     if (!read_text(xyf::content::found_note, bytes)) return;
-    static const char key[] = "\"differ\":";
+    static const char key[] = "\"differs\":";
     const char* t = reinterpret_cast<const char*>(io.buffer);
     for (uint32_t at = 0; at + sizeof(key) <= bytes; ++at) {
         uint32_t k = 0;
         while (key[k] && t[at + k] == key[k]) ++k;
         if (key[k]) continue;
-        uint32_t n = 0;
-        for (at += k; at < bytes && t[at] >= '0' && t[at] <= '9'; ++at) n = n * 10 + uint32_t(t[at] - '0');
-        found_differ = n;
+        found_differ = t[at + k] == 't';
         return;
     }
 }

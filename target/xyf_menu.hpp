@@ -202,7 +202,8 @@ struct State {
     // and base_fact.
     const catalog::Item* running;
     uint32_t base_off, base_selected, base_fact;
-    uint32_t differ; // #407: how many OS 1.2.1 content files the first start found changed (~0u: not known)
+    uint32_t
+        differ; // #407: 1 when the OS 1.2.1 content the first start found differs from official, 0 not (~0u: not known)
 #endif
 };
 // Holding + or - moves through lists.

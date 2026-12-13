@@ -35,12 +35,9 @@ ENV = 'XYF_SIM_OFFICIAL_CONTENT'
 
 def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_types=1'):
     """XYF_SIM_OFFICIAL_CONTENT for the official content files ({path: bytes}, dlc/ aside) with catalog: the list's
-    and the catalog's SHA-256, its lists' official counts, each path's hash and its bytes' first byte
-    (target/xyf_official_content.hpp path_hashes, file_hashes)."""
+    and the catalog's SHA-256, its lists' official counts, each path's hash (target/xyf_official_content.hpp)."""
     listed = ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files)).encode()
-    hashes = sorted(
-        hashlib.sha256(p.encode()).hexdigest()[:8] + hashlib.sha256(files[p]).hexdigest()[:2] for p in files
-    )
+    hashes = sorted(hashlib.sha256(p.encode()).hexdigest()[:8] for p in files)
     digests = hashlib.sha256(listed).hexdigest(), hashlib.sha256(catalog).hexdigest()
     return '%s %s %s %s' % (*digests, lists, ' '.join(hashes))
 

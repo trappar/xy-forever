@@ -368,7 +368,7 @@ bool content_unfinished();
 // such file, 9: the stock 1.2.1 image or an XY Forever image (no entry), else as the adoption's.
 // #407, mode adopt_found: the first start's content: adopt_content's set for the OS 1.2.1 entry (when there is one), and
 // when the previous entry is there, its content as installed: content-official/ (the set, the official op1_factory.json
-// put back or as found), content-state.json installed for it; xy-forever/found.json (how many files differ).
+// put back or as found), content-state.json installed for it; xy-forever/found.json (whether the set differs from official).
 // adopt_uninstall_tidy: Open-XY's leftovers removed before an uninstall (#334): always recheck, refuse incomplete or
 // managed content; writes no note.
 enum AdoptMode : uint32_t {

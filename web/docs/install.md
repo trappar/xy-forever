@@ -32,7 +32,7 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    `plan_steps`, its label, the copy's bytes), shows the question as the owner's turn, and once the setup ended and
    the default is a library entry, hands the connection to the app: Manage's **Device** page (**Mods** while mods are on, #393), with a dismissible "XY
    Forever is installed" notice, while the OP-XY stays in its menu (no second power cycle). The notice says
-   which OS starts by default and how many of OS 1.2.1's content files differ from official (`found.json`,
+   which OS starts by default and whether OS 1.2.1's content differs from official (`found.json`,
    `docs/storage/content-set.md`); nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
    Forever that never starts the setup is named.
 

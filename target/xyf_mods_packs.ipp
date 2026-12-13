@@ -14,7 +14,7 @@ struct PackPick {
 };
 PackPick ppick XYF_DATA = {};
 char base_next[32] XYF_DATA = {}; // #407: the base picked on the Firmware page, written with the next pack write
-uint32_t found_differ XYF_DATA = ~0u; // #407: found.json's count (~0u: not read, or none)
+uint32_t found_differ XYF_DATA = ~0u; // #407: found.json's differs, 1 or 0 (~0u: not read, or none)
 uint32_t text_length(const char* s) {
     uint32_t n = 0;
     while (s[n]) ++n;

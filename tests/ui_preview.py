@@ -113,9 +113,11 @@ def main():
         # Changes with its hold band (m4 held undoes a row).
         lib.flow_start(1)
         lib.flow_bases(2, 1, 3)
+        lib.flow_differ(1)  # #407: the first start found OS 1.2.1's content changed
         lib.flow_key(10)
         lib.flow_draw(fb, b'')
         png(out / 'flow-2e-firmware.png', pixels(fb))
+        lib.flow_turn(1, -1)  # OS 1.2.1's own page: its content as the first start found it
         lib.flow_key(10)
         lib.flow_draw(fb, b'')
         png(out / 'flow-2f-firmware-base.png', pixels(fb))

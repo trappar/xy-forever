@@ -299,7 +299,7 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
   const previous = process.env['XYF_SIM_OFFICIAL_CONTENT'];
   process.env['XYF_SIM_OFFICIAL_CONTENT'] =
-    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}${catalogHash.slice(0, 2)}`; // #407: path and file hash
+    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
   let sim: SimInfo;
   try {
     sim = await powerOn('stock');

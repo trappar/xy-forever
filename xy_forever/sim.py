@@ -297,11 +297,11 @@ def manifest_document(data, name, version):
     return firmware_document(name, version, 'official', data)
 
 
-def found_text(differ):
-    """xy-forever/found.json as the first start writes it (#407: OS 1.2.1's content files that differ)."""
+def found_text(differs):
+    """xy-forever/found.json as the first start writes it (#407: whether OS 1.2.1's content differs from official)."""
     from .native_json import FOUND_SCHEMA, record
 
-    return record(FOUND_SCHEMA, {'differ': differ})
+    return record(FOUND_SCHEMA, {'differs': differs})
 
 
 def settings_text(**fields):

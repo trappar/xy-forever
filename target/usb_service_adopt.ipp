@@ -118,8 +118,8 @@ struct AdoptSlot {
     // #407: the image the hash pass found (its copy is read back against it); its marks (the XY Forever path matched so
     // far, Open-XY's label: "OPEN " matched so far, then its text); the previous entry's next kept file; the content
     // set's OS 1.2.1 entry due (stock), the previous entry's: its record due (previous: adopt_previous) or the saved
-    // official copies (adopt_found); the live catalog may be put back (live: the official state); the files that
-    // differ; the plan of outputs (CsOutput), the next one.
+    // official copies (adopt_found); the live catalog may be put back (live: the official state); whether the set
+    // differs from official; the plan of outputs (CsOutput), the next one.
     U32 image_bytes, mark_xyf, mark_open, label_n, label_on, kept_at, stock, record, live, differ, plan_n, plan_at;
     U32 leg; // #407: what ad_copy copies: 0 os.ldr, 1 the previous entry's kept file kept_at
     U32 plan[10];
@@ -215,9 +215,8 @@ const uint8_t* official_digest(bool catalog) {
     return catalog ? usb_service::official_catalog_sha256 : usb_service::official_list_sha256;
 }
 // #331: is rel (relative to content/) an official path? In the simulator, XYF_SIM_OFFICIAL_CONTENT's further fields
-// " <list>=<count>,... <path hash><file hash>..." (the catalog's lists with their official counts, at most 8; then for
-// each path the first four bytes of its SHA-256 and one of its bytes', 10 hex digits, sorted) replace the lists and
-// tables.
+// " <list>=<count>,... <path hash>..." (the catalog's lists with their official counts, at most 8; then the first four
+// bytes of each path's SHA-256, sorted) replace the lists and the table.
 namespace xo = xyf::official;
 #if defined(XYF_SIM)
 const char* sim_official() {
@@ -225,28 +224,20 @@ const char* sim_official() {
     return e && text_bytes(e) > 130 && e[129] == ' ' ? e + 130 : 0;
 }
 #endif
-// The official paths' table (n: its length); files: #407, their bytes' (xo::file_hashes).
-const uint32_t* official_paths(U32& n, const uint8_t** files = 0) {
+const uint32_t* official_paths(U32& n) {
 #if defined(XYF_SIM)
     static uint32_t table[256];
-    static uint8_t bytes[256];
     if (const char* p = sim_official()) {
         while (*p && *p != ' ') ++p;
         n = 0;
-        for (; *p == ' ' && n != 256; p += 11, ++n) {
-            table[n] = bytes[n] = 0;
-            for (U32 i = 1; i != 11; ++i) {
-                const U32 v = U32(p[i] <= '9' ? p[i] - '0' : p[i] - 'a' + 10);
-                if (i < 9) table[n] = table[n] << 4 | v;
-                else bytes[n] = uint8_t(bytes[n] << 4 | v);
-            }
+        for (; *p == ' ' && n != 256; p += 9, ++n) {
+            table[n] = 0;
+            for (U32 i = 1; i != 9; ++i) table[n] = table[n] << 4 | U32(p[i] <= '9' ? p[i] - '0' : p[i] - 'a' + 10);
         }
-        if (files) *files = bytes;
         return table;
     }
 #endif
     n = xo::path_count;
-    if (files) *files = xo::file_hashes;
     return xo::path_hashes;
 }
 bool official_path(const char* rel) {
@@ -1086,21 +1077,17 @@ void adopt_step(AdoptSlot& a) {
         if (!a.sha.finish(d)) return adopt_fail(a, xc::e_size, P::s_refused);
         if (catalog && !sha_equal(d.bytes, official_digest(true)) && catalog_put_back(w)) // #331: put back
             for (U32 i = 0; i != 32; ++i) d.bytes[i] = official_digest(true)[i];
-        U32 count = 0;
-        const uint8_t* files = 0;
-        const uint32_t* paths = official_paths(count, &files);
-        const U32 at = xo::index_of(rel, paths, count); // #407: its bytes the official ones?
-        if (at == count || files[at] != d.bytes[0]) ++a.differ;
         if (!content_line(w.text, w.text_n, "", rel, d.bytes)) return adopt_fail(a, xc::e_size, P::s_refused);
         ++w.file_at;
         a.step = cs_open;
         return;
     }
-    case cs_compare: { // #407: what differs (changed, or missing), then the plan of writes
+    case cs_compare: { // #407: whether it differs from official (a file changed or missing), then the plan of writes
         ContentSetWork& w = cwork();
-        U32 count = 0;
-        official_paths(count);
-        a.differ += count > w.files ? count - w.files : 0u;
+        xyf_core::hash::Sha256 h; // exact: the list made is the official one, or something differs
+        xyf_core::hash::Digest d;
+        a.differ = !h.update(reinterpret_cast<const uint8_t*>(w.text), w.text_n) || !h.finish(d) ||
+                   !sha_equal(d.bytes, official_digest(false));
         a.plan_n = a.plan_at = 0;
         const bool lines = w.text_n != 0;
         if (a.stock && lines) a.plan[a.plan_n++] = out_version;
@@ -1112,7 +1099,7 @@ void adopt_step(AdoptSlot& a) {
         if (a.stock && a.copy == us::adopt_found) { // what it found, for the menu and the install page
             xyf_core::json::Writer j;
             j.begin(a.text, sizeof(a.text), xyf::content::found_schema);
-            j.number("differ", a.differ);
+            j.boolean("differs", a.differ);
             a.text_n = j.end();
             a.plan[a.plan_n++] = out_note;
         }

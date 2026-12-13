@@ -18,8 +18,8 @@
 // A's engine never renames onto an existing file, so the record is replaced in steps: record -> .old,
 // .part -> record, .old removed. Only a .old (a cut between) reads as switching, never as official.
 namespace xyf { namespace content {
-// #407: what the first start found: {"differ":<n>}, how many of OS 1.2.1's content files differ from official (changed
-// or missing; schema xy-forever.found).
+// #407: what the first start found: {"differs":true|false}, whether OS 1.2.1's content as found differs from official
+// (a file changed or missing: its list is not the official one; schema xy-forever.found).
 static const char found_note[] = "/yaffs2/xy-forever/found.json";
 static const char found_schema[] = "xy-forever.found";
 static const char record_path[] = "/yaffs2/xy-forever/content-state.json";

@@ -6,8 +6,8 @@
 // (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/usb_service_adopt.ipp;
 // docs/storage/jobs.md). #407: it also adds the OS the install page kept (/yaffs2/previous-os.ldr) as library entry
 // `previous`, with the content as found, and makes it the default; a stock os.ldr that is missing or not 1.2.1 means no
-// OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json counts OS 1.2.1's content files
-// that differ from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
+// OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's
+// content as found differs from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
 // Serial, then hands the owner to the app.
 import { FOUND_SCHEMA, JOB_ERRORS, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever-client';
 import type { Client } from 'xy-forever-client';
@@ -22,7 +22,7 @@ export const ADOPT_DETAIL = `adopt ${ENTRY}`;
 /** #407: the previous OS's library entry, and its adoption's job.status detail. */
 export const PREVIOUS = 'previous';
 export const PREVIOUS_DETAIL = `adopt ${PREVIOUS}`;
-/** What the first start found ("differ": OS 1.2.1's content files that differ from official). */
+/** What the first start found ("differs": whether OS 1.2.1's content differs from official). */
 export const FOUND_FILE = '/yaffs2/xy-forever/found.json';
 
 /** Where XY Forever's own setup stands. firstStart: what the first start kept and found, in words. */
@@ -91,11 +91,10 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
   };
 }
 
-/** found.json in words ("2 files of OS 1.2.1's content differ from official."), or null when none differ. */
+/** found.json in words, or null when OS 1.2.1's content is official (or nothing was found). */
 export function foundWords(data: Uint8Array): string | null {
-  const differ = Number(parseRecord(data, FOUND_SCHEMA)?.['differ'] ?? 0);
-  if (!Number.isSafeInteger(differ) || differ <= 0) return null;
-  return `${differ} ${differ === 1 ? "file of OS 1.2.1's content differs" : "files of OS 1.2.1's content differ"} from official: OS 1.2.1 keeps ${differ === 1 ? 'it' : 'them'} as found.`;
+  if (parseRecord(data, FOUND_SCHEMA)?.['differs'] !== true) return null;
+  return "OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.";
 }
 
 /** A library entry's manifest fields, or null when it is not there. */

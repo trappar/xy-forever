@@ -335,6 +335,7 @@ void bind_flow(nb::module_ m) {
         flow_state.base_off = off;
     });
     m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
+    m.def("flow_differ", [](unsigned differ) { flow_state.differ = differ; }); // #407: found.json's differs (~0u: none)
     m.def("flow_base_state",
           [] { return nb::make_tuple(unsigned(flow_state.base_selected), unsigned(flow_state.base_fact)); });
 }
@@ -475,7 +476,7 @@ void bind_mods(nb::module_ m) {
         return page.base_other;
     });
     m.def("mods_needs_os", [] { return bytes_or_none(page.needs_os); });
-    m.def("mods_facts", [] {   // the selected package's
+    m.def("mods_facts", [] { // the selected package's
         const mods::Package& p = page.packages[page.selected < page.count ? page.selected : 0];
         return nb::make_tuple(nb::bytes(mods::text_at(page, p.version)), nb::bytes(mods::text_at(page, p.author)),
                               nb::bytes(mods::runs_on(page, p)), mods::available(page, p));
@@ -511,7 +512,7 @@ void bind_mods(nb::module_ m) {
     });
     m.def("mods_job", [](unsigned job, unsigned phase, unsigned done, unsigned total, CStr name, unsigned cancelling,
                          unsigned commit) {
-        if (!progress_shown) run.note[0] = 0;               // as xyf_mods_io start
+        if (!progress_shown) run.note[0] = 0; // as xyf_mods_io start
         if (!progress_shown || run.job != job) run.bar = run.bar_step = run.bar_since = 0;
         progress_shown = true;
         run.job = job;
@@ -542,7 +543,7 @@ void bind_mods(nb::module_ m) {
     m.def("mods_stage_ms", [](unsigned i) { return unsigned(mods::stage_ms(i)); });
 }
 
-}  // namespace
+} // namespace
 
 void bind_ui(nb::module_ m) {
     bind_screens(m);

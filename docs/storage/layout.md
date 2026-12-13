@@ -33,7 +33,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   config.json               the saved configuration: base, mods on, what Open-XY was built from (below)
   converged.json            the last convergence's fingerprint: inputs (SHA-256 of the saved configuration), default (#197; state.md); plan running|failed: a plan not finished (#291)
   applied.json              the saved configuration as the last finished plan applied it (#293: the menu's changes list; state.md)
-  found.json                differ: OS 1.2.1's content files that differ from official, at the first start (#407; content-set.md)
+  found.json                differs: whether OS 1.2.1's content differs from official, at the first start (#407; content-set.md)
   onboarding.json           state running|done: the first start's setup (#289; onboarding.md); absent: never ran (an update)
   settings.json             device settings (#21, the Settings page; target/xyf_settings.hpp): power_on, usb (#191), confirm (Ask before USB control, #65: no USB command changes it; a file transfer can), saver (#315); absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
 ```

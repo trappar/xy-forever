@@ -331,7 +331,7 @@ class FakeClient {
   }
 }
 
-const found = (differ: number): Uint8Array => nativeRecord(FOUND_SCHEMA, { differ });
+const found = (differs: boolean): Uint8Array => nativeRecord(FOUND_SCHEMA, { differs });
 const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts.";
 
 const INFO = `type=firmware\nname=OP-XY\nversion=1.2.1\nkind=official\nbytes=${STOCK_121.bytes}\ncrc32=${STOCK_121.crc32}\nsha256=${STOCK_121.sha256}\n`;
@@ -413,11 +413,11 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     c.info_txt = INFO;
     c.others = { [PREVIOUS]: 'type=firmware\nname=Open-XY 0.0.6\n' };
     c.defaultEntry = PREVIOUS;
-    c.found = found(2);
+    c.found = found(true);
     expect(await state(c)).toEqual({
       kind: 'installed',
       firstStart:
-        "Your previous OS, Open-XY 0.0.6, is kept and starts by default; OS 1.2.1 is one pick away on the Firmware page. 2 files of OS 1.2.1's content differ from official: OS 1.2.1 keeps them as found.",
+        "Your previous OS, Open-XY 0.0.6, is kept and starts by default; OS 1.2.1 is one pick away on the Firmware page. OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.",
     });
     c.info_txt = null; // no OS 1.2.1 in upgrade/
     c.found = null;
@@ -425,11 +425,9 @@ describe("XY Forever's own setup, read over Web Serial", () => {
       kind: 'installed',
       firstStart: 'Your previous OS, Open-XY 0.0.6, is kept and starts by default (no OS 1.2.1 in upgrade/).',
     });
-    expect(foundWords(found(1))).toBe(
-      "1 file of OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.",
-    );
-    expect(foundWords(found(0))).toBeNull();
-    expect(foundWords(new TextEncoder().encode('differ=1\n'))).toBeNull(); // not a record
+    expect(foundWords(found(true))).toBe("OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.");
+    expect(foundWords(found(false))).toBeNull();
+    expect(foundWords(new TextEncoder().encode('differs=true\n'))).toBeNull(); // not a record
   });
   it("refused with the device's own words: an incomplete entry, any other failure (#407: never a missing stock file)", async () => {
     const refused = async (error: number, code = 0, detail = ADOPT_DETAIL): Promise<Verdict> => {
