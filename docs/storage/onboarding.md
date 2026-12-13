@@ -3,7 +3,7 @@
 Part of [content jobs](jobs.md). The adoption it runs is described there; the content set in
 [content-set.md](content-set.md).
 
-A first start is a fresh install: no official firmware in the library. A's check of the default then reports
+A first start is a fresh install: no OS in the library. A's check of the default then reports
 `doubt_onboard` (`xyf_converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
 anyway. Once the menu has read the library and the record, it runs the setup as the converge sequence (`why_adopt`,
 `xyf_mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
@@ -11,10 +11,12 @@ log names (`setup: step | i/5 | label`):
 
 1. "Checking the OS": first `xy-forever/onboarding.json` (`state` `running`, written as `config.json` is), then the
    adoption below hashes the stock image.
-2. "Adding OS 1.2.1 to the library": the adoption's copy, the light check and the base's content set
-   ([content-set.md](content-set.md)).
+2. "Adding firmware to the library": the stock adoption (OS 1.2.1 from `upgrade/`), the previous OS's adoption
+   and the content found ([content-set.md](content-set.md#what-the-first-start-keeps-407)). No stock `os.ldr`, or
+   not OS 1.2.1: no OS 1.2.1 entry, and the setup goes on. The previous OS, when there is one, is the default and the
+   base; else OS 1.2.1. Neither: the menu says "No OS found: put OS 1.2.1 in upgrade/, then start again." and stops.
 3. "Reading add-ons": the content packs on the device (the boot plan's pack scan, #290).
-4. "Saving the base": `config.json` with the entry as its base (read back from the record, never a constant: #188),
+4. "Saving the base": `config.json` with the default as its base (read back from the record, never a constant: #188),
    the default and the fingerprint.
 5. "Choosing what power-on does": the Settings page's Menu at power-on list opens. The pick is written to
    `settings.json` (even when it is the value already there), then `onboarding.json` says `done`, and the plan
@@ -22,5 +24,7 @@ log names (`setup: step | i/5 | label`):
 
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each
 step skips what is done (a power cut after the copy goes on at its content set), so a cut setup resumes and an
-unanswered question is asked again. An OP-XY updated from an earlier XY Forever has official firmware and no
+unanswered question is asked again. An OP-XY updated from an earlier XY Forever has an OS in the library and no
 `onboarding.json`: it starts as it did, and the menu log says `setup: not due: | <base> | is in the library`.
+The line the setup leaves: "<name> <version> boots by default. OS 1.2.1 is on Firmware." (or "No OS 1.2.1 in
+upgrade/."), or "OS 1.2.1 is in the library and is the default." with no previous OS.

@@ -8,13 +8,13 @@ Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/x
 SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration) and the default it
 converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
 at once, writing nothing. B opens the menu on the progress screen if the fingerprint differs or is missing, a
-journal or unfinished switch exists, the default or its content is missing, or official content needs its one-time
-cleanup. The menu replays the journal, runs any cleanup and the operations returned by `plan()`, stores the
+journal or unfinished switch exists, or the default or its content is missing. The menu replays the journal, runs
+the operations returned by `plan()`, stores the
 fingerprint and boots. With no setup saved, that plan is the switch back
 to the default's own content alone (nothing saved is written; the switch ends its journal). Menu at power-on set to
 Always opens the menu instead when only the default's content is missing; its first row converges. No stock entry, or no record and no
 default: it adopts the stock entry first ([jobs.md](../../storage/jobs.md#the-stock-entrys-adoption-178)). PLAY at power-on only opens the menu,
-except to adopt or run the [one-time cleanup](../../storage/content-set.md) for an older install, or to finish a plan
+except to adopt, or to finish a plan
 that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). The menu stays open.
 
 **Mods off** (#393, the launch build: `target/xyf_mods_switch.hpp`): the plan's inputs carry `off`, and the saved

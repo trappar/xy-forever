@@ -20,7 +20,7 @@ Packages use `manifest.json` with schema `xy-forever.package` and an independent
 | `machines` | optional integer count, 0..65535: selected machines for firmware, catalog machines for a mod-base; absent means unknown |
 | `crc32` | CRC-32 of `os.ldr`, 8 lowercase hex digits (checked before boot) |
 | `sha256`, `needs_os` | 64 lowercase hex digits: the `os.ldr` SHA-256; the one this package needs |
-| `content` | the content set's version (`content.sha256` holds the set), at most 31 bytes |
+| `content` | `found`: the entry's content is its own, listed in `files.sha256` (#407: the previous OS's, as the first start found it) |
 | `generation`, `profile` | kit export and OS profile (`opxy-1.2.1`): `[a-z0-9][a-z0-9._-]*`, at most 31 bytes |
 | `machine` | `synth`, `drum`, `sample`, `effect`, `player` or `extension` |
 | `source`, `licence` | `<repository>@<commit>` (127 bytes) and licence (63 bytes) |

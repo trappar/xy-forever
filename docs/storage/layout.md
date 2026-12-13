@@ -3,7 +3,8 @@
 Part of the [XY Forever storage layout](../STORAGE.md).
 
 Everything XY Forever owns lives under `/yaffs2/xy-forever/` (processor A's yaffs volume). Nothing outside
-it is changed, except the boot partition (`os.ldr`) and the components an official update names.
+it is changed, except the boot partition (`os.ldr`) and the components an official update names. The install page
+leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first start adds as entry `previous`.
 
 ```
 /yaffs2/xy-forever/
@@ -11,6 +12,7 @@ it is changed, except the boot partition (`os.ldr`) and the components an offici
   firmware/<id>/os.ldr      one library entry's firmware image
   firmware/<id>/manifest.json   its description
   firmware/<id>/files.sha256, content.sha256 + firmware.version   optional lists
+  firmware/<id>/content/<path>   an entry's own content (a mod set's; #407: the previous OS's, as found)
   mods/<generation>/store.json, {base,<machine>,ext-<extension>}/<file>   mod packages, flat (below)  [host-made]
   log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
@@ -31,7 +33,7 @@ it is changed, except the boot partition (`os.ldr`) and the components an offici
   config.json               the saved configuration: base, mods on, what Open-XY was built from (below)
   converged.json            the last convergence's fingerprint: inputs (SHA-256 of the saved configuration), default (#197; state.md); plan running|failed: a plan not finished (#291)
   applied.json              the saved configuration as the last finished plan applied it (#293: the menu's changes list; state.md)
-  cleanup.json              files, catalog: completed Open-XY cleanup at first start or upgrade (#342; content-set.md)
+  found.json                differ: OS 1.2.1's content files that differ from official, at the first start (#407; content-set.md)
   onboarding.json           state running|done: the first start's setup (#289; onboarding.md); absent: never ran (an update)
   settings.json             device settings (#21, the Settings page; target/xyf_settings.hpp): power_on, usb (#191), confirm (Ask before USB control, #65: no USB command changes it; a file transfer can), saver (#315); absent, unreadable or a missing field: the defaults; a newer schema version: the defaults, never rewritten
 ```

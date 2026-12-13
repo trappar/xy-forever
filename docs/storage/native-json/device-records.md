@@ -19,7 +19,7 @@ newer `schema_version` is treated as the table says; nothing is migrated.
 | `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`, optional `mods`: `off`; or `plan`: `running`/`failed` | no match: converge |
 | `applied.json` | `xy-forever.config` | the [configuration](schemas.md#configuration-configjson) as the last plan applied it, `desired.packs` left out | as absent |
 | `onboarding.json` | `xy-forever.onboarding` | `state`: `running`/`done` | not running |
-| `cleanup.json` | `xy-forever.cleanup` | `files` (integer), `catalog` (bool) | nothing shown |
+| `found.json` | `xy-forever.found` | `differ` (integer) | nothing shown |
 | `mods/<generation>/store.json` | `xy-forever.store` | optional `development`: `true` | an older layout |
 | `pack-records/<id>/xyf-pack.json` | `xy-forever.pack` | `sha256` (64 hex), `source` (the `.tfw`), `runs_on`: `official`, `bytes` (integer) | the pack is not usable |
 

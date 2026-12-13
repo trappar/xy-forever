@@ -1,4 +1,4 @@
-# The base's content set and Open-XY's leftovers
+# The base's content set and what the first start keeps
 
 Part of [content jobs](jobs.md). The adoption's job (`usb_service_adopt.ipp`, job kind 3) in its two other modes.
 
@@ -6,53 +6,55 @@ Part of [content jobs](jobs.md). The adoption's job (`usb_service_adopt.ipp`, jo
 
 The adoption writes no content set, and a mod build needs its base's `content.sha256`. So the first start's setup,
 and every converge sequence but a boot once (its check: `xyf_mods_save.ipp` `cset_due`, #289), run the same job in its
-content mode when the base is an official OS 1.2.1 entry without `content.sha256` whose live content looks official
-(`content_set_check`: the official state, a catalog that is or can be put back). A refusal there is skipped and
-logged (`content set: skipped, error | <n> | <id>`); the build asks again and says why. At a plain power-on A's
-`doubt_content_set` (that entry the default, the official state, no `content.sha256`) makes B converge first, so an
-entry the earlier web install left without a set gets it at the next start, with no upload. Before each build the
-sequence runs the job again, which ends at once when the base has one. Otherwise, reading only, it checks that the base is an official OS 1.2.1 entry and that the content
-is in the official state. It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the paths bytewise and hashes
-every file (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu). The list it makes must hash to
-the official 1.2.1 set's digest (`official_list_sha256`, `target/usb_service.hpp`: facts, never the files). Then, in
-A's write window, it writes `firmware.version` and reads it back, writes the list to `tmp/cset-<id>` and reads it back,
-and renames it in as `content.sha256`, last (phase 7). Errors (status `refused`): 9 not an official OS 1.2.1 entry,
-15 not the official state, 10 not the official set, 22 a catalog not put back (below), 7 more than the
-list holds. `detail` is `content <id>`. Before that, `config.set` refuses a selection whose base has no
-content set when the job could not make one: not OS 1.2.1, mods' content installed, or a catalog that is neither the
-official one nor one it puts back.
+content mode when the base is an OS 1.2.1 entry without `content.sha256` (`content_set_check`). A refusal there is
+skipped and logged (`content set: skipped, error | <n> | <id>`); the build asks again and says why. At a plain
+power-on A's `doubt_content_set` (that entry the default, the official state, no `content.sha256`) makes B converge
+first, so an entry the earlier web install left without a set gets it at the next start, with no upload. Before each
+build the sequence runs the job again, which ends at once when the base has one.
 
-After Open-XY (#331, `usb_service_adopt.ipp`): only the official paths are read (`xyf_official_content.hpp`);
-another catalog is put back by keeping each official list's official entries and dropping every other member, only at
-the official SHA-256 (else 22). The
-other files are removed (#334, below), after the catalog and before the list.
+It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the official paths (`xyf_official_content.hpp`) bytewise
+and hashes those files (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu): #407, the set is
+the content as found, a changed file at its own hash, a missing one left out. A catalog Open-XY added to (#331) is put
+back by keeping each official list's official entries and dropping every other member, only at the official SHA-256;
+anything else stays as found. Then, in A's write window, it writes `firmware.version`, the list (`content.sha256`) and
+the put-back catalog, each to an upload name, read back and renamed in, the list last (phase 7). Errors (status
+`refused`): 9 not an OS 1.2.1 entry, 7 more than the list holds. `detail` is `content <id>`. `config.set` refuses a
+selection only when its base is not OS 1.2.1 and has no content set.
+
 A boot once (`menu.converge` mode 2, `xyf dev`, #284) runs the job first too, on the base `mods.apply` would take, since
-its content switch needs a stock entry's set; its error 15 there (mods' content installed) goes on to the switch, which
-uses the saved official list.
+its content switch needs a stock entry's set; with mods' content installed the switch uses the saved official list.
 
-## Open-XY's leftovers (#334)
+## What the first start keeps (#407)
 
-Open-XY leaves its machines' presets, screens and aux presets in `/yaffs2/content/` and appends entries to
-`op1_factory.json`. Cleanup runs when the live content is in the official state.
+Nothing in `/yaffs2/content/` is removed or refused for not being official. The install page moves the root
+`os.ldr` to `/yaffs2/previous-os.ldr` before writing ours, unless it is missing, stock 1.2.1 or an XY Forever
+(its `/yaffs2/xy-forever/` text); Windows owners rename it by hand.
 
-- **First start and upgrade.** The light check (`adopt_tidy`) runs after adoption. An older install that lacks
-  `xy-forever/cleanup.json` gets the same check at its next plain or PLAY power-on with official content installed.
-  It checks the root directory entry for a real `content/` folder before listing it. It skips `dlc/` and `user/`, and reads only the catalog. A missing official path leaves the
-  content alone. If the catalog differs, it is rebuilt from the official file's structure (`xyf_official_content.hpp`:
-  its seven lists and their official lengths), whatever list Open-XY appended to and wherever on the line: each list
-  keeps its official entries and its `]` line, other members go. The result must have the official SHA-256: no copy of
-  the official file is on the OP-XY to restore from (the updater leaves `upgrade/`'s content folders empty, the library
-  entry holds `os.ldr` only, `content-official/` comes from XY Forever's first content change). Otherwise the job stops
-  before writing and reports error 22, "Failed: op1_factory.json can't be repaired. Copy in OS 1.2.1's own."
-- **Uninstall.** After the switch back to official content, `adopt_uninstall_tidy` checks again even if a completion
-  record exists. It refuses an unfinished switch, installed mod content, or a missing official path.
-- **First mod build.** The content-set job applies the same file rules before saving the verified official list.
+- **Previous OS** (`adopt_previous`, detail `adopt previous`): hashes `previous-os.ldr` (at most 16 MiB; error 4
+  missing, 9 stock or XY Forever: no entry), then makes entry `previous`: `os.ldr`, a `manifest.json` named "Open-XY
+  <version>" (kind `open-xy`, from its `OPEN <version>-` boot label) or "Previous OS" (kind `custom`), with
+  `"content":"found"`, and its own content: every regular non-official file in `content/` (`dlc/`, `user/` aside), at
+  most two folders deep with a path a list holds, the first 4093 bytewise, copied to `content/<path>` and listed in
+  `files.sha256`, plus `op1_factory.json` as found. Links, deeper or longer paths and files past the bound stay in
+  `content/`, shared by every entry. It writes `content-state.json` installed for `previous` (the content is
+  already there) and makes the entry the default.
+- **Content found** (`adopt_found`, detail `content opxy-121`): the stock entry's set as above, from the files found
+  (a missing official file is left out; a put-back catalog is listed with its official hash); its catalog is put back
+  only when content is official or installed for the stock entry. When the previous entry holds the content, the
+  official list and catalog are saved to `content-official/` for the switch back. It writes `xy-forever/found.json`
+  (`differ`: official files changed or missing, by the first byte of their hash, `xyf_official_content.hpp`
+  `file_hashes`), which the base's page ("content: 2 files differ") and the install page show.
 
-In A's write window, the job restores a changed catalog through a temporary file, reads it back and renames it
-over the live catalog. Then it removes non-official regular files. Links stay. A folder goes only when every
-entry it had was removed, deepest first. The content root and previously empty folders stay.
+An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
+installed for it (as a mod set), and the content switch installs its `files.sha256` like one. From the official state,
+a live catalog no stock list matches takes the first stock list with its catalog line replaced (stock boots as found).
+On the device's Firmware page knob 2 picks the selected base; it is saved as `config.json`'s base and the next
+converge boots it with its content. The mod build alone still needs OS 1.2.1's own catalog ("Build failed: mods need
+OS 1.2.1's own op1_factory.json.").
 
-First-start and upgrade checks publish `xy-forever/cleanup.json` last by rename. It records `files` (a count) and
-`catalog` (a boolean) for the install page, including zero counts when there was nothing to remove. An interrupted
-check retries at next start. After PLAY, the menu reports changes such as "Removed 82 files from Open-XY,
-put back OS 1.2.1's op1_factory.json." The job detail is `tidy <id>`, with phase 1 for listing and 7 for writing.
+## Uninstall
+
+After the switch back to official content, `adopt_uninstall_tidy` removes non-official regular files and puts back
+a changed catalog (each official list's official entries, the official SHA-256, else error 22). It refuses an
+unfinished switch, installed mod content, or a missing official path. Links stay; a folder goes only when every entry
+it had was removed, deepest first. Its detail is `tidy <id>`.

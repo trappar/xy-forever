@@ -14,7 +14,7 @@ the firmware lacks breaks the OS's menus, so it must match the booted entry.
 |---|---|
 | no file | the official content, nothing installed |
 | `"state":"official"` | the same, after a switch back |
-| `"state":"installed"`, `"entry":"<id>"` | content/ matches assembled mod set `<id>` (only it is usable) |
+| `"state":"installed"`, `"entry":"<id>"` | content/ matches assembled mod set `<id>`, or an entry with its own content (#407: `"content"` in its manifest); only it is usable |
 | `"state":"switching"`, `"target":"<id>"` | a switch did not finish: nothing is usable, the menu says "content needs repair" |
 
 Then `files`, one line per file XY Forever installed (relative to `/yaffs2/content/`, any order): `["<path>"]`; in an
@@ -27,9 +27,9 @@ state; an assembled mod set only when the record is installed for it. A plain po
 ("Default <id>: content not installed" or "content needs repair"), except that a default whose content is missing
 converges (#204: `menu.converge` mode 2 installed another entry's content for a boot once; [convergence](../architecture/boot/convergence.md)).
 
-The switch (B's job, `target/xyf_content_job.hpp`; one file request per step, USB live): the target's manifest (`generation`: a mod set), the record (or its
-`.old`); in the official state the live catalog's SHA-256 must equal the `op1_factory.json` line of a library entry's `content.sha256` (else refused: not the
-official set), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
+The switch (B's job, `target/xyf_content_job.hpp`; one file request per step, USB live): the target's manifest (`generation` or `content`: its own content), the record (or its
+`.old`); in the official state the live catalog's SHA-256 matches the `op1_factory.json` line of a library entry's `content.sha256` (#407: none does, the
+first such list with that line set to the live catalog's hash; no stock list at all: refused), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
 rule refuses). Every refusal comes before the first write. Then: the official list and catalog saved under `content-official/` (official state, unless the same
 copies are there); the record `switching` (the target's files and the previous ones still to remove);
 remove the files the target lacks (and the empty directories they leave); link changed assets from sealed

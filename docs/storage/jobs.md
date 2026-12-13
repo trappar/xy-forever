@@ -52,12 +52,12 @@ A doubts for a missing default, or PLAY at power-on with no record and no defaul
 (`usb_service_adopt.ipp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact
 stock 1.2.1 image (the size and SHA-256 `boot.uninstall` admits) goes on; a missing or other file ends it with
-nothing written, and the menu says why ("No official OS 1.2.1 found." or "OS file is not official 1.2.1.", then
-"Reinstall official OS 1.2.1, then start again."). In A's write window it sweeps `tmp/adopt-opxy-121/`, copies
+nothing written (#407: no OS 1.2.1 entry; the setup goes on to the previous OS, [content-set.md](content-set.md#what-the-first-start-keeps-407),
+and the menu says "No OS 1.2.1 in upgrade/." or "upgrade/'s OS is not OS 1.2.1: no OS 1.2.1 entry."). In A's write window it sweeps `tmp/adopt-opxy-121/`, copies
 `os.ldr` there and reads it back (SHA-256), writes `manifest.json` and `files.sha256` (as `uv run xyf-host library-add`
 and a package publish) and reads them back, then renames the folder to `firmware/opxy-121`: a cut leaves only
 `tmp/`, and the next start adopts again. After A's rescan it makes the entry the default; the sequence checks
-again and goes on (the setup's next steps; the menu stays: "OS 1.2.1 is in the library and is the default."). In
+again and goes on (the setup's next steps; the previous OS's adoption then makes itself the default). In
 the simulator `XYF_SIM_STOCK_OS` (`<sha256> <bytes>`) names a test's synthetic stock image instead. A stock entry there with no record and no default is only made the default ("OS 1.2.1 is the
 default."). A library A could not read (no catalog, or an `opxy-121` folder its catalog does not list, as after a
 failed scan) adopts nothing: "Failed: the library could not be read.". `job.status`:
@@ -66,10 +66,10 @@ phase 1 hashing, 5 copying, 6 reading back (`done`/`total` in bytes), 7 the text
 stock image, 8 (status `storage`) the library could not be read, 17 with status `state` an `opxy-121` entry A
 lists is there already, unusable (incomplete), else 16, 18, 21 as other jobs.
 
-## The base's content set (#183) and Open-XY's leftovers (#331, #334)
+## The base's content set (#183) and what the first start keeps (#407)
 
 The first start's setup, a start whose base has no `content.sha256`, and a mod build make the base's content set
-from the live content, and the first start removes what Open-XY left in it: [the content set](content-set.md).
+from the live content as found; the first start also keeps the previous OS and its content: [the content set](content-set.md).
 
 ## Inspection
 
