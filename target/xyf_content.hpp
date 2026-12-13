@@ -21,6 +21,9 @@ namespace xyf { namespace content {
 // #407: what the first start found: {"differs":true|false}, whether OS 1.2.1's content as found differs from official
 // (a file changed or missing: its list is not the official one; schema xy-forever.found).
 static const char found_note[] = "/yaffs2/xy-forever/found.json";
+// #407: the previous OS's entry. Its own files stay only in content/ (the first start copies none of them); a switch
+// away moves each into firmware/previous/content/ first (xyf_content_job.hpp st_keep).
+static const char previous_entry[] = "previous";
 static const char found_schema[] = "xy-forever.found";
 static const char record_path[] = "/yaffs2/xy-forever/content-state.json";
 static const char record_old[] = "/yaffs2/xy-forever/content-state.json.old"; // the record while it is replaced

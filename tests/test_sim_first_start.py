@@ -2,9 +2,11 @@
 over the root os.ldr it moves that file to /yaffs2/previous-os.ldr (missing, stock 1.2.1 or an older XY Forever: left
 alone). The first start's setup then adds OS 1.2.1 from upgrade/ (when it is OS 1.2.1) and the previous OS as library
 entry `previous` ("Open-XY <version>" when its boot label says so, else "Previous OS"), whose content is the content as
-found, and makes it the default; xy-forever/found.json counts the OS 1.2.1 content files that differ. Nothing is
-removed and no step says "not official". One test runs the first start on each device state and boots every entry
-(menu.converge mode 2), checking its content byte for byte; another picks OS 1.2.1 on the Firmware page and boots it.
+found (kept once: its files stay in content/, and a switch away moves them into the entry), and makes it the default;
+xy-forever/found.json says whether OS 1.2.1's content differs from official. Nothing is removed, no step says "not
+official", and a nearly full device sets up all the same. One test runs the first start on each device state and boots
+every entry (menu.converge mode 2), checking its content byte for byte; another picks OS 1.2.1 on the Firmware page and
+boots it.
 Synthetic images (test_modpatch's stock, test_xyf's assembly) and content. Needs clang++ and the private stock 1.2.1
 images (skipped without them). No device access."""
 
@@ -35,6 +37,10 @@ DEEP = 'a/b/c/deep.json'  # deeper than an entry's content/ can hold: left where
 # Many files, past the most the previous entry keeps: the rest stay where they are. That bound is 4093 on the device; here
 # XYF_SIM_KEPT_MAX lowers it to KEPT, so MANY files take the same paths as thousands do there, at a tenth of the time.
 MANY, KEPT = 400, 40
+# A nearly full device: ROOM bytes free (the sim's space fault), the setup's own files fit (about 15 KiB here), a copy of
+# BIG, the previous OS's own 1 MiB, does not.
+BIG = {'samples/open-xy/big%d.wav' % i: bytes([i]) * 0x40000 for i in range(4)}
+ROOM = 0x40000
 
 
 def module(text):
@@ -97,7 +103,7 @@ class FirstStart(A.AdoptBase):
                 out[rel] = ('link', os.readlink(path)) if os.path.islink(path) else open(path, 'rb').read()
         return out
 
-    def first_start(self, seed, stops=None):
+    def first_start(self, seed, stops=None, faults=None):
         """The setup run and answered, or stopped with the line stops: the content as seeded (found)."""
         found = {}
 
@@ -105,7 +111,7 @@ class FirstStart(A.AdoptBase):
             seed(root)
             found.update(self.content())
 
-        self.start(seed=seeded)
+        self.start(seed=seeded, faults=faults)
         if stops:
             self.wait(lambda: stops in self.lines('menu: save failed: '), stops)
             return found
@@ -172,14 +178,14 @@ class FirstStart(A.AdoptBase):
                 self.seed(),
                 None,
                 True,
-                0,
+                False,
                 'OS 1.2.1 is in the library and is the default.',
             ),
             'Open-XY': (
                 self.seed('open-xy', extras=open_xy_extras, catalog=open_xy(), links=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
-                0,
+                False,
                 'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
             ),
             'stock file changed and deleted; root os.ldr stock': (  # previous-os.ldr: stock 1.2.1, not kept
@@ -190,15 +196,22 @@ class FirstStart(A.AdoptBase):
                 ),
                 None,
                 True,
-                2,
+                True,
                 'OS 1.2.1 is in the library and is the default.',
             ),
             'many files, long paths, links; root os.ldr unknown bytes': (
                 self.seed('unknown', extras={**many, LONG: b'long', DEEP: b'deep'}, links=True),
                 ('Previous OS', None, 'custom'),
                 True,
-                0,
+                False,
                 'Previous OS boots by default. OS 1.2.1 is on Firmware.',
+            ),
+            "nearly full: no room for a copy of the previous OS's files": (
+                self.seed('open-xy', extras={**OPEN_XY, **BIG}, catalog=open_xy()),
+                ('Open-XY', '0.0.6', 'open-xy'),
+                True,
+                False,
+                'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
             ),
             'upgrade os.ldr changed': (
                 self.seed('open-xy', upgrade=self.image[:-1] + bytes([self.image[-1] ^ 1]), extras=OPEN_XY),
@@ -229,15 +242,18 @@ class FirstStart(A.AdoptBase):
                 'No OS found: put OS 1.2.1 in upgrade/, then start again.',
             ),
         }
-        for name, (seed, previous, stock_entry, differ, note) in states.items():
+        for name, (seed, previous, stock_entry, differs, note) in states.items():
             with self.subTest(state=name):
                 if self.sim:
                     self.tearDown()
                     self.setUp()
                 bound = KEPT if name.startswith('many') else 4096 - 3
+                full = name.startswith('nearly full')  # room for the setup's own files, not for BIG again
                 os.environ['XYF_SIM_KEPT_MAX'] = str(bound)
                 try:
-                    found = self.first_start(seed, note if note.startswith('No OS') else None)
+                    found = self.first_start(
+                        seed, note if note.startswith('No OS') else None, {'space': ROOM} if full else None
+                    )
                 finally:
                     del os.environ['XYF_SIM_KEPT_MAX']
                 stopped = note.startswith('No OS')  # nothing to boot: the setup stops there, the menu says why
@@ -253,8 +269,9 @@ class FirstStart(A.AdoptBase):
                 note_file = self.root / 'xy-forever/found.json'
                 self.assertEqual(
                     note_file.read_bytes() if note_file.exists() else None,
-                    None if differ is None else sim.found_text(differ),
+                    None if differs is None else sim.found_text(differs),
                 )
+                self.assertEqual(self.content(), found)  # nothing removed, nothing moved
                 kept = self.kept(found, bound) if previous else set()
                 if previous:
                     image = (self.root / 'previous-os.ldr').read_bytes()
@@ -264,13 +281,19 @@ class FirstStart(A.AdoptBase):
                     )
                     self.assertEqual((self.root / 'xy-forever/firmware/previous/os.ldr').read_bytes(), image)
                     self.assertEqual(len(kept) == KEPT, name.startswith('many'))  # the rest: left in content/
+                    own = self.root / 'xy-forever/firmware/previous/content'  # kept once: only the catalog copied
+                    self.assertEqual(sorted(p.name for p in own.rglob('*') if p.is_file()), ['op1_factory.json'])
                 # each entry boots its own content: the previous one as found; OS 1.2.1 without what the previous
                 # entry keeps, its op1_factory.json put back when Open-XY added to it
                 stock_content = {p: d for p, d in found.items() if p not in kept}
                 if stock_content.get('op1_factory.json') == open_xy():
                     stock_content['op1_factory.json'] = CATALOG
                 expected = {STOCK: stock_content, PREVIOUS: found}
-                for entry in want:  # OS 1.2.1 first: from the previous entry's content, then back
+                for (
+                    entry
+                ) in want:  # OS 1.2.1 first: from the previous entry's content (moved, no room needed), then back
+                    if full and entry == PREVIOUS:
+                        self.sim.set('space', -1)  # its files into the blob store: a copy each, as every switch
                     self.assertEqual(self.boot_once(entry, entry != want[-1]), expected[entry], entry)
 
     # -- the menu --------------------------------------------------------------------------------------

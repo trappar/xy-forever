@@ -12,7 +12,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   firmware/<id>/os.ldr      one library entry's firmware image
   firmware/<id>/manifest.json   its description
   firmware/<id>/files.sha256, content.sha256 + firmware.version   optional lists
-  firmware/<id>/content/<path>   an entry's own content (a mod set's; #407: the previous OS's, as found)
+  firmware/<id>/content/<path>   an entry's own content (a mod set's; #407: the previous OS's, moved here by its first switch away)
   mods/<generation>/store.json, {base,<machine>,ext-<extension>}/<file>   mod packages, flat (below)  [host-made]
   log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below

@@ -65,6 +65,7 @@ enum Stage : uint32_t {
     st_saved_list,
     st_saved_catalog,
     st_save,
+    st_keep,
     st_mark,
     st_remove,
     st_copy,
@@ -540,10 +541,37 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
         j.total = j.list_count + 1;
         for (uint32_t i = 0; i != j.record_count; ++i)
             if (removable(j, i)) ++j.total;
-        j.leg = 0;
-        j.stage = j.state.kind == official ? st_saved_list : st_mark;    // the official copies saved first
+        j.leg = j.index = 0;
+        j.stage = j.state.kind == official ? st_saved_list :            // the official copies saved first
+                      j.state.kind == installed && !order(bytes(j.state.entry), length(j.state.entry),
+                                                          bytes(previous_entry), length(previous_entry)) ?
+                                             st_keep :
+                                             st_mark;
         note(j, "switching");
         break;
+    case st_keep: { // #407: the previous entry's files, in content/ only, moved into its folder before any change
+        if (j.index == j.record_count) {
+            j.stage = st_mark;
+            j.index = 0;
+            break;
+        }
+        const Ref& f = j.record_refs[j.index];
+        const uint8_t* rel = j.record.data + f.path;
+        managed_asset::File file;
+        if (!join(p, root, rel, f.bytes) || !allowed(Use::remove_file, p, false) ||
+            !join(j.folder, firmware, bytes(previous_entry), length(previous_entry), "/content/") ||
+            !join(j.folder + length(j.folder), "", rel, f.bytes)) {
+            fail(j, e_path, 0, p);
+            break;
+        }
+        const int kept = io.stat_asset(j.folder, file); // there already (a switch back linked it), else moved there
+        if (kept < 0 || (kept && io.rename(p, j.folder) < 0 && io.stat_asset(p, file) != 1)) {
+            fail(j, io.lost() ? e_link : e_rename, 0, p); // still in content/ only: nothing changed
+            break;
+        }
+        ++j.index;
+        break;
+    }
     case st_mark:                                        // the record says "switching" from here on
         if (j.leg == 0) {
             if (!plan(j, true)) break;

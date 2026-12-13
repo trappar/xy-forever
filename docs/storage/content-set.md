@@ -34,16 +34,20 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
   missing, 9 stock or XY Forever: no entry), then makes entry `previous`: `os.ldr`, a `manifest.json` named "Open-XY
   <version>" (kind `open-xy`, from its `OPEN <version>-` boot label) or "Previous OS" (kind `custom`), with
   `"content":"found"`, and its own content: every regular non-official file in `content/` (`dlc/`, `user/` aside), at
-  most two folders deep with a path a list holds, the first 4093 bytewise, copied to `content/<path>` and listed in
-  `files.sha256`, plus `op1_factory.json` as found. Links, deeper or longer paths and files past the bound stay in
-  `content/`, shared by every entry. It writes `content-state.json` installed for `previous` (the content is
+  most two folders deep with a path a list holds, the first 4093 bytewise, hashed where it is and listed in
+  `files.sha256`, plus `op1_factory.json` as found (copied: every switch writes over it). Kept once: the files stay
+  only in `content/`, so a nearly full device sets up all the same; a switch away first moves each into
+  `firmware/previous/content/` (`st_keep`, before the record changes; a file it cannot move refuses the switch), and a
+  switch back links them from the blob store, as a mod set's. Links, deeper or longer paths and files past the bound
+  stay in `content/`, shared by every entry. It writes `content-state.json` installed for `previous` (the content is
   already there) and makes the entry the default.
 - **Content found** (`adopt_found`, detail `content opxy-121`): the stock entry's set as above, from the files found
   (a missing official file is left out; a put-back catalog is listed with its official hash); its catalog is put back
   only when content is official or installed for the stock entry. When the previous entry holds the content, the
   official list and catalog are saved to `content-official/` for the switch back. It writes `xy-forever/found.json`
-  (`differ`: official files changed or missing, by the first byte of their hash, `xyf_official_content.hpp`
-  `file_hashes`), which the base's page ("content: 2 files differ") and the install page show.
+  (`differs`: the list made is not the official one, its SHA-256 compared: a file changed or missing), which the base's
+  page ("content: differs from official", else "official") and the install page show. An exact count would need every
+  official file's SHA-256 in the firmware (8 KiB), which its module window has no room for.
 
 An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
 installed for it (as a mod set), and the content switch installs its `files.sha256` like one. From the official state,

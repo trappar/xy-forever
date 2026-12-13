@@ -637,6 +637,83 @@ static void native_records() {
     }
 }
 
+// #407: the previous OS's entry keeps its files in content/ only (the first start copies none: no room needed). Its
+// record is installed; a switch away moves each file into firmware/previous/content/ before any change, and a switch
+// back links it from the blob store. A fault, a cut or silence at any request loses none of them; a file that cannot be
+// moved refuses the switch with content/ as it was.
+static const Files previous_files = {{"display/fm.svg", "<svg fm/>"}, {"presets/fm/init.json", "{}"}};
+static Tree previous_seed() {
+    Tree t = seed();
+    Files own = previous_files;
+    own["op1_factory.json"] = "{\"open-xy\": 1}";
+    add_mods(t, "previous", own);
+    std::vector<std::string> lines;
+    for (const auto& f : previous_files) {
+        t.files.erase(F + "previous/content/" + f.first); // not copied: only in content/
+        t.objects.erase(F + "previous/content/" + f.first);
+        t.files[C + f.first] = f.second;
+        lines.push_back("[\"" + f.first + "\",\"" + hex(f.second) + "\"]");
+    }
+    t.dirs.insert(C + "presets/fm");
+    t.files[C + "op1_factory.json"] = own["op1_factory.json"];
+    t.files[record_path] = state_record("installed\",\"entry\":\"previous", lines);
+    t.dirs.insert(saved_folder);
+    t.files[saved_list] = list_text(official_files);
+    t.files[saved_catalog] = official_files.at("op1_factory.json");
+    return t;
+}
+static bool each_kept_once(const FakeIo& io) { // in content/ or in the entry, never lost
+    for (const auto& f : previous_files) {
+        const std::string live = C + f.first, kept = F + "previous/content/" + f.first;
+        if (!(io.t.files.count(live) && io.t.files.at(live) == f.second) &&
+            !(io.t.files.count(kept) && io.t.files.at(kept) == f.second))
+            return false;
+    }
+    return true;
+}
+static void previous_kept() {
+    FakeIo io;
+    io.t = previous_seed();
+    REQUIRE(run(io, "opxy-121") == st_done);
+    for (const auto& f : previous_files)
+        REQUIRE((!io.t.files.count(C + f.first) && io.t.files.at(F + "previous/content/" + f.first) == f.second));
+    REQUIRE(io.t.files.at(C + "op1_factory.json") == official_files.at("op1_factory.json"));
+    REQUIRE(run(io, "previous") == st_done);
+    for (const auto& f : previous_files) REQUIRE(io.t.files.at(C + f.first) == f.second);
+    REQUIRE(run(io, "opxy-121") == st_done); // linked in both places now: nothing to move
+    REQUIRE(each_kept_once(io));
+    // A file that cannot be moved (its place in the entry is a folder): refused, content/ and the record as they were.
+    io.t = previous_seed();
+    io.t.dirs.insert(F + "previous/content/presets/fm/init.json");
+    io.written.clear();
+    const Tree before = io.t;
+    REQUIRE((run(io, "opxy-121") == st_failed && job.error == e_rename));
+    REQUIRE((io.t.files.at(record_path) == before.files.at(record_path) && each_kept_once(io)));
+    for (const auto& f : before.files)
+        if (!f.first.compare(0, C.size(), C) && f.first != C + "display/fm.svg")
+            REQUIRE(io.t.files.at(f.first) == f.second);
+    // Every request: a fault, a cut or silence, then the switch again.
+    FakeIo count;
+    count.t = previous_seed();
+    REQUIRE(run(count, "opxy-121") == st_done);
+    for (int kind = 0; kind != 3; ++kind)
+        for (long n = 1; n <= count.requests; ++n) {
+            io = FakeIo();
+            io.t = previous_seed();
+            io.fail_at = kind == 0 ? n : -1;
+            io.cut_at = kind == 1 ? n : -1;
+            io.silent_at = kind == 2 ? n : -1;
+            run(io, "opxy-121");
+            REQUIRE(each_kept_once(io));
+            io.fail_at = io.cut_at = io.silent_at = -1;
+            io.silent = io.cut = false;
+            io.open_.clear();
+            REQUIRE(run(io, "opxy-121") == st_done);
+            REQUIRE(each_kept_once(io));
+            for (const auto& f : previous_files) REQUIRE(!io.t.files.count(C + f.first));
+        }
+}
+
 } // namespace
 
 TEST_CASE("content: the path rule") { path_rule(); }
@@ -650,3 +727,4 @@ TEST_CASE("content: a fault, a cut or silence at every request") {
 TEST_CASE("content: refusals before any change") { refusals(); }
 TEST_CASE("content: by difference") { by_difference(); }
 TEST_CASE("content: native package records") { native_records(); }
+TEST_CASE("content: the previous entry's files, kept in content/ only (#407)") { previous_kept(); }

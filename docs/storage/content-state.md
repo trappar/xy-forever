@@ -31,7 +31,9 @@ The switch (B's job, `target/xyf_content_job.hpp`; one file request per step, US
 `.old`); in the official state the live catalog's SHA-256 matches the `op1_factory.json` line of a library entry's `content.sha256` (#407: none does, the
 first such list with that line set to the live catalog's hash; no stock list at all: refused), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
 rule refuses). Every refusal comes before the first write. Then: the official list and catalog saved under `content-official/` (official state, unless the same
-copies are there); the record `switching` (the target's files and the previous ones still to remove);
+copies are there); installed for `previous` (#407: its files only in `content/`), each moved into
+`firmware/previous/content/` unless there already (after the durable intent; a file that cannot move refuses);
+the record `switching` (the target's files and the previous ones still to remove);
 remove the files the target lacks (and the empty directories they leave); link changed assets from sealed
 blobs through `tmp/`; write the catalog; publish the target record. A prepared kept file and the blob alias
 have the same filesystem identity. A replaced blob or older independent kept file needs a SHA-256 check

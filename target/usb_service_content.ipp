@@ -184,7 +184,8 @@ void content_pump() {
     if (c.stage == cs_switch) {
         U32 ph;
         do {
-            if (!c.prepared && (c.job.stage == xc::st_saved_list || c.job.stage == xc::st_mark)) {
+            if (!c.prepared &&
+                (c.job.stage == xc::st_saved_list || c.job.stage == xc::st_keep || c.job.stage == xc::st_mark)) {
                 c.stage = cs_prepare;
                 c.prepare_step = 0;
                 ph = xc::phase_inputs;

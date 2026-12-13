@@ -124,9 +124,9 @@ class AdoptBase(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     # -- helpers ---------------------------------------------------------------------------------
-    def start(self, stock='stock', play=True, slow_ms=0, seed=None):
+    def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None):
         """slow_ms: A slowed from the first step on (the start's own job left to run while the test watches). seed:
-        called with the fresh root before the start (more content)."""
+        called with the fresh root before the start (more content). faults: more armed before the power-on."""
         sim.seed_fresh(self.root, stock, self.image)
         if seed:
             seed(self.root)
@@ -136,7 +136,7 @@ class AdoptBase(unittest.TestCase):
             binary=self.binary,
             play=play,
             log=self.dir / 'log.txt',
-            faults={'a_slow_ms': slow_ms} if slow_ms else None,
+            faults={**({'a_slow_ms': slow_ms} if slow_ms else {}), **(faults or {})},
         ).start(settle=not slow_ms)
         if play:
             self.connect()

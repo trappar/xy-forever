@@ -33,14 +33,18 @@
 // <version>", anything else "Previous OS". Then the content is listed: its files that are not official content (regular
 // files at most two folders deep with a path a list holds, through xyf::content::allowed) and op1_factory.json are the
 // entry's own content. In A's write window tmp/adopt-ID/ (and its content/) is made (a cut one's files are written over),
-// os.ldr copied and read back, each kept file copied to content/<path> and read back, manifest.json ("content":"found":
-// the entry carries its own content) and files.sha256 (its content/ lines, manifest.json, os.ldr) written and read back,
-// then the folder renamed in as firmware/ID and made the default.
-// #407, the first start's content (adopt_found): adopt_content's set for the OS 1.2.1 entry (when there is one) and how
-// many of its files differ from official (xyf::official::file_hashes; changed or missing). With the previous entry there
+// os.ldr copied and read back; the kept files stay where they are, each hashed (its folders made in content/, where the
+// content switch moves it before it removes it: xyf_content_job.hpp st_keep), so the first start needs no room for
+// them; only op1_factory.json, which every switch writes over, is copied to content/ and read back. Then manifest.json
+// ("content":"found": the entry carries its own content) and files.sha256 (its content/ lines, manifest.json, os.ldr)
+// written and read back, the folder renamed in as firmware/ID and made the default. Not installed for it (a cut
+// switch, or not the official state): only the catalog is its own.
+// #407, the first start's content (adopt_found): adopt_content's set for the OS 1.2.1 entry (when there is one) and
+// whether it differs from official (a file changed or missing: the list's SHA-256 is not the official one). With the
+// previous entry there
 // and not yet installed, its files are hashed too, and the live content stays as it is: content-official/ gets the list
 // and the official op1_factory.json (put back, else as found), content-state.json says installed for the previous entry
-// (its files), then xy-forever/found.json ({"differ":n}) and the list last. Without it, found.json comes before the list.
+// (its files), then xy-forever/found.json ({"differs":true|false}) and the list last. Without it, found.json comes before the list.
 // adopt_uninstall_tidy (#334): before an uninstall, in the official state with every official path there, only
 // op1_factory.json is read (cs_catalog) and put back when Open-XY added to it; the other files are removed (cs_extras:
 // regular files only, a link stays), then each folder whose every entry went, deepest first (cs_folders: never content/
@@ -74,6 +78,7 @@ enum AdoptStep : U32 {
     ad_copy,
     ad_copy_close,
     ad_back,
+    ad_kept, // #407: a kept file's lines
     pv_file, // #407: the previous entry's own content, one file at a time: its folders made, opened (then ad_copy)
     ad_rename,
     cs_entry, // #183: the content set's steps
@@ -741,12 +746,12 @@ void adopt_step(AdoptSlot& a) {
         const U32 n = adopt_read(a, xc::e_read);
         if (n == ~0u) return;
         if (n) {
-            const file_client::Reply w = file_client::write(a.out, a.piece, n);
+            const file_client::Reply w = a.out < 0 ? file_client::Reply() : file_client::write(a.out, a.piece, n);
             if (w.outcome) {
                 a.io.fail(w);
                 return adopt_fail(a, xc::e_link, P::s_link);
             }
-            if (w.value != int(n)) return adopt_fail(a, xc::e_write, P::s_storage);
+            if (a.out >= 0 && w.value != int(n)) return adopt_fail(a, xc::e_write, P::s_storage);
             a.sha.update(a.piece, n);
             a.bytes += n;
             return;
@@ -758,7 +763,7 @@ void adopt_step(AdoptSlot& a) {
         for (U32 i = 0; i != 32; ++i) a.got[i] = d.bytes[i];
         if (!a.leg && (a.bytes != a.image_bytes || !sha_equal(a.got, a.image))) // os.ldr: the image hashed before
             return adopt_fail(a, xc::e_verify, P::s_sha);
-        a.step = ad_copy_close;
+        a.step = a.out < 0 ? ad_kept : ad_copy_close; // #407: a kept file only hashed: its lines
         return;
     }
     case ad_back: { // read back: the bytes copied
@@ -776,17 +781,8 @@ void adopt_step(AdoptSlot& a) {
         if (a.io.close(fd) < 0 || a.at != a.bytes || !a.sha.finish(d) || !sha_equal(d.bytes, a.got))
             return adopt_fail(a, xc::e_verify, P::s_storage);
         ContentSetWork& w = cwork();
-        if (a.leg) { // #407: its line in files.sha256 and, but for the catalog, in the record
-            const char* rel = w.pool + w.extra_ref[a.kept_at];
-            char hex[65];
-            hex_text(hex, a.got);
-            if (!content_line(w.text, w.text_n, "content/", rel, a.got) ||
-                (!same_text(rel, xyf::content::catalog) &&
-                 !(record_put(w, w.record_n == w.extra_at ? "[\"" : ",\n[\"") && record_put(w, rel) &&
-                   record_put(w, "\",\"") && record_put(w, hex) && record_put(w, "\"]"))))
-                return adopt_fail(a, xc::e_size, P::s_refused);
-            ++a.kept_at;
-            a.step = pv_file;
+        if (a.leg) {
+            a.step = ad_kept;
             return;
         }
         a.kept_at = 0;
@@ -799,6 +795,20 @@ void adopt_step(AdoptSlot& a) {
             record_put(w, xyf::content::files_text);
             w.extra_at = w.record_n; // the record's head
         }
+        a.step = pv_file;
+        return;
+    }
+    case ad_kept: { // #407: the kept file's line in files.sha256 and, but for the catalog, in the record
+        ContentSetWork& w = cwork();
+        const char* rel = w.pool + w.extra_ref[a.kept_at];
+        char hex[65];
+        hex_text(hex, a.got);
+        if (!content_line(w.text, w.text_n, "content/", rel, a.got) ||
+            (!same_text(rel, xyf::content::catalog) &&
+             !(record_put(w, w.record_n == w.extra_at ? "[\"" : ",\n[\"") && record_put(w, rel) &&
+               record_put(w, "\",\"") && record_put(w, hex) && record_put(w, "\"]"))))
+            return adopt_fail(a, xc::e_size, P::s_refused);
+        ++a.kept_at;
         a.step = pv_file;
         return;
     }
@@ -875,16 +885,17 @@ void adopt_step(AdoptSlot& a) {
             a.path[i] = '/';
             if (made < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         }
-        if (a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        const bool copy = same_text(cwork().pool + cwork().extra_ref[a.kept_at], xyf::content::catalog);
+        if (copy && a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         kept_path(a, false);
-        a.in = a.io.open(a.path, false);
+        a.in = a.record || copy ? a.io.open(a.path, false) : -2; // not installed for it: none of them is its own
         if (a.in == -2) { // gone: not kept
             ++a.kept_at;
             return;
         }
         kept_path(a, true);
-        a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;
-        if (a.in < 0 || a.out < 0) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
+        a.out = a.in >= 0 && copy ? a.io.open(a.path, true) : -1;
+        if (a.in < 0 || (copy && a.out < 0)) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
         a.sha.reset();
         a.bytes = 0;
         a.leg = 1;
