@@ -13,6 +13,8 @@ struct PackPick {
     uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
 };
 PackPick ppick XYF_DATA = {};
+char base_next[32] XYF_DATA = {}; // #407: the base picked on the Firmware page, written with the next pack write
+uint32_t found_differ XYF_DATA = ~0u; // #407: found.json's count (~0u: not read, or none)
 uint32_t text_length(const char* s) {
     uint32_t n = 0;
     while (s[n]) ++n;

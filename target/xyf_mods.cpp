@@ -749,7 +749,7 @@ void job_ended(Page& p, const char* name, uint32_t phase, uint32_t error, uint32
     const char* why = 0;
     if (error == 21) why = "the storage side stopped answering.";                       // usb_service job_link_error
     else if (e == E::content && status == uint32_t(xyf_core::mod_content::Status::catalog))
-        why = "the content catalog is not the official one.";
+        why = "mods need OS 1.2.1's own op1_factory.json."; // #407: the as-found catalog
     else if (e == E::content && status == uint32_t(xyf_core::mod_content::Status::official))
         why = "a mod would replace official content.";
     else if ((e == E::patch || e == E::base) && status == uint32_t(xyf_core::mod_patch::Status::unverified)) {

@@ -271,7 +271,7 @@ def content(dev, detail=lambda line: None, poll=0.25):
     refused = start(dev)
     if refused:
         return False, refused
-    seen, done = None, (True, 'recorded the official 1.2.1 content (once)')
+    seen, done = None, (True, 'recorded the 1.2.1 content (once)')
     while True:
         try:
             code, f = moddev.converge(dev, moddev.REPORT)

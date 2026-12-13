@@ -318,18 +318,18 @@ uint32_t pump(bool shown) {
     if (!sv.looked && sv.stage == sv_idle && !reading() && xyf_boot::catalog() && !usb_service::page_claim() &&
         usb_service::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
         sv.looked = 1;
+        read_found(); // #407: the Firmware page's content fact
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const char* base = config_base();
-        if (!base || setup_running()) {
+        if (setup_due()) {
 #if defined(XYF_MENU_LOG)
-            usb_service::menu_log_event("setup: due:",
-                                        base ? "it was not finished" : "no official firmware in the library");
+            usb_service::menu_log_event("setup: due:", base ? "it was not finished" : "no OS in the library");
 #endif
             converge_begin(why_adopt);
             redraw = 1;
         } else {
 #if defined(XYF_MENU_LOG)
-            usb_service::menu_log_event("setup: not due:", base, "is in the library");
+            usb_service::menu_log_event("setup: not due:", base ? base : "no OS", "is in the library");
 #endif
             if (usb_service::plan_running()) { // #291: a plan STOP or a cut left unfinished: it goes on now
 #if defined(XYF_MENU_LOG)
@@ -337,7 +337,7 @@ uint32_t pump(bool shown) {
 #endif
                 converge_begin(why_resume);
                 redraw = 1;
-            } else if ((rec.state == xg::none && c->default_index >= c->count) || tidy_due(base) || cset_due(base)) {
+            } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base))) {
                 converge_begin(why_tidy);
                 redraw = 1;
             }
@@ -559,6 +559,7 @@ bool menu_state(xyf::menu::State& a) {
         home_moved = firmware != a.firmware || known != a.mods_known || on != a.mods_on || marks != a.home_marks ||
                      running != a.running;
         a.firmware = firmware;
+        a.differ = found_differ;
         a.running = running;
         a.base_off = 0; // the add-ons a picked base turns off: with base switching (#188)
         a.mods_known = known;
@@ -572,7 +573,7 @@ bool menu_state(xyf::menu::State& a) {
 void converge_begin(uint32_t why) { // never the page: the list, its toggles and views stay as they are
     if (sv.stage != sv_idle) return;
     sv.why = why;
-    sv.ops = sv.length = sv.adopted = sv.failed = sv.checked = sv.tidied = sv.restored = 0;
+    sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.noted = 0;
     sv.looked = 1;
@@ -648,17 +649,17 @@ const char* converge_reason() { // at sv_boot only why_adopt's line (converge_no
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.stay) return "Stopped after the last step: the changes are applied."; // #291
     if (sv.why == why_resume) return "The stopped changes are applied.";
-    if (sv.tidied || sv.restored) { // #334: the light check cleaned another tool's content (Open-XY's)
-        char n[12];
-        m::decimal(n, sv.tidied);
+    if (sv.why == why_adopt) { // #407: what boots now, and where OS 1.2.1 is
+        const xyf::catalog::Catalog* c = xyf_boot::catalog();
+        const uint32_t p = index_of(previous_id), s = index_of(adopt_id);
         xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
-        if (sv.tidied) {
-            xg::put(o, "Removed ");
-            xg::put(o, n);
-            xg::put(o, sv.tidied == 1 ? " file from Open-XY" : " files from Open-XY");
-            xg::put(o, sv.restored ? ", put back " : ".");
-        } else xg::put(o, "Put back ");
-        if (sv.restored) xg::put(o, "OS 1.2.1's op1_factory.json.");
+        if (p != ~0u) {
+            xg::put(o, c->items[p].name);
+            if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
+            xg::put(o, " boots by default.");
+            xg::put(o, s != ~0u ? " OS 1.2.1 is on Firmware." : " No OS 1.2.1 in upgrade/.");
+        } else if (s != ~0u) xg::put(o, "OS 1.2.1 is in the library and is the default.");
+        else xg::put(o, "No OS found: put OS 1.2.1 in upgrade/, then start again.");
         *o.at = 0;
         return sv.reason;
     }
@@ -704,6 +705,14 @@ void converge_report(ConvergeView& v) {
 }
 
 uint32_t config_view(ConfigView& v) { return remote_view(v); }
+
+void base_pick(uint32_t index) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (sv.stage != sv_idle || !c || index >= c->count) return;
+    copy(base_next, c->items[index].id, sizeof(base_next));
+    ++ppick.flips;
+    ppick.since = units() - quiet_units; // written at once
+}
 
 uint32_t pack_save(uint32_t what, const char* name) {
     uint32_t n = 0;

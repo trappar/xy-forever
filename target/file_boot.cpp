@@ -369,18 +369,18 @@ bool a_config(cold_storage::Stock121ReadOnlySession& storage, Byte* text, uint32
     if (index == xg::path_count) return true;
     return a_read(storage, xg::paths[index], text, xyf_core::json::document_bytes, length);
 }
-// #289: the first start's setup is due (xyf_converge.hpp doubt_onboard): no official firmware in the library, or the
-// setup's record (setup_path, else its .old) says it is running. text: the scan scratch.
+// #289: the first start's setup is due (xyf_converge.hpp doubt_onboard): the setup's record (setup_path, else its
+// .old) says it is running, or (#407) there is no record and no firmware that boots alone (not a mod set) in the
+// library. text: the scan scratch.
 bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib, Byte* text) {
     namespace xc = xyf::converge;
-    bool official = false;
-    for (U32 i = 0; i != lib.count && !official; ++i)
-        official = lib.entries[i].has_info && lib.entries[i].image_present &&
-                   lib.entries[i].info.kind == xyf::store::kind_official;
-    if (!official) return true;
     const char* file = a_present(storage, xc::setup_path) ? xc::setup_path : xc::setup_old;
     uint32_t length = 0;
-    return a_read(storage, file, text, xc::setup_max, length) && xc::setup_running(text, length);
+    if (a_read(storage, file, text, xc::setup_max, length)) return xc::setup_running(text, length);
+    for (U32 i = 0; i != lib.count; ++i)
+        if (lib.entries[i].has_info && lib.entries[i].image_present && !lib.entries[i].info.has_generation)
+            return false;
+    return true;
 }
 // #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_service_adopt.ipp), its
 // content is installed in the official state, and firmware/ID/ has no content.sha256 (the set's last file: without it,
@@ -401,8 +401,6 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     U32 doubt = 0;
     if (a_present(storage, xyf::journal::path) || a_present(storage, xyf::journal::old)) doubt |= xc::doubt_job;
     if (lib.content.kind == xyf::content::switching) doubt |= xc::doubt_switching;
-    if (lib.content.kind == xyf::content::official && !a_present(storage, xyf::content::cleanup_note))
-        doubt |= xc::doubt_cleanup; // an older install: let B check for Open-XY files before the OS boots
     const int32_t def = xyf::library::find(lib, lib.state.default_id);
     if (def < 0) doubt |= xc::doubt_default;
     else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // #204: another entry's content, booted once

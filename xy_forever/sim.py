@@ -297,10 +297,11 @@ def manifest_document(data, name, version):
     return firmware_document(name, version, 'official', data)
 
 
-def cleanup_text(files, catalog):
-    from .native_json import CLEANUP_SCHEMA, record
+def found_text(differ):
+    """xy-forever/found.json as the first start writes it (#407: OS 1.2.1's content files that differ)."""
+    from .native_json import FOUND_SCHEMA, record
 
-    return record(CLEANUP_SCHEMA, {'files': files, 'catalog': catalog})
+    return record(FOUND_SCHEMA, {'differ': differ})
 
 
 def settings_text(**fields):
@@ -341,7 +342,6 @@ def seed(root, image=None):
         (folder / 'os.ldr').write_bytes(image)
         (folder / 'manifest.json').write_bytes(manifest_document(image, name, '1.2.1'))
     (base / 'log').mkdir(exist_ok=True)
-    (base / 'cleanup.json').write_bytes(cleanup_text(0, False))  # a library whose first-start cleanup ran
     (base / 'state-a.json').write_bytes(slot_text('opxy-121', 1))
     (base / 'settings.json').write_bytes(settings_text(confirm=False))  # the Settings file: tests run unattended
     (root / 'firmware.version').write_text('1.2.1\n')

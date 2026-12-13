@@ -100,8 +100,8 @@ class ContentSet(ConfigBase, unittest.TestCase):
     def prepare(self, root):
         """The device as each test finds it at power-on (the start's own content set reads it)."""
         before = {
-            'test_a_catalog_that_is_not_official_is_refused_at_saving': self.catalog_changed,
-            'test_other_content_that_is_not_official_fails_the_build_before_writing': self.sample_changed,
+            'test_a_changed_catalog_is_kept_and_only_the_build_needs_the_official_one': self.catalog_changed,
+            'test_changed_content_builds_as_found': self.sample_changed,
             'test_an_op_xy_that_had_open_xy_builds': self.open_xy_left,
             'test_mods_build_on_the_onboarded_entry': self.fresh_install,
         }.get(self._testMethodName)
@@ -161,32 +161,32 @@ class ContentSet(ConfigBase, unittest.TestCase):
     def catalog_changed(self, root):
         (root / 'content/op1_factory.json').write_bytes(CATALOG + b' ')
 
-    @pytest.mark.gate  # a refusal: the simulator core keeps the build
-    def test_a_catalog_that_is_not_official_is_refused_at_saving(self):
-        """config.set names why the build could not happen, before power-on; the start wrote nothing."""
+    @pytest.mark.gate  # the build's one content refusal: the simulator core keeps the build
+    def test_a_changed_catalog_is_kept_and_only_the_build_needs_the_official_one(self):
+        """#407: the start's set takes the content as found; config.set accepts; the build says what mods need."""
         self.started()
-        code, reason = self.set_mods(['alpha'])
-        self.assertEqual(code, modconfig.P.ids.S_REFUSED)
-        self.assertEqual(reason, "The OP-XY's op1_factory.json can't be repaired: copy in OS 1.2.1's own.")
-        self.assertIsNone(self.config())
-        self.assertIsNone(self.entry('content.sha256'))
+        self.assertEqual(self.set_mods(['alpha']), (0, ''))
+        self.saved(['alpha'])
+        self.cont()
+        self.assertEqual(self.failed(), "Build failed: mods need OS 1.2.1's own op1_factory.json.")
+        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), CATALOG + b' ')
 
     def sample_changed(self, root):
         sample = root / 'content/samples/kick/one.wav'
         sample.write_bytes(sample.read_bytes() + b'!')
 
-    @pytest.mark.gate  # a refusal: the simulator core keeps the build
-    def test_other_content_that_is_not_official_fails_the_build_before_writing(self):
-        """Only the official set becomes a content set; nothing is written otherwise (the start skips it)."""
-        self.wait_log(lambda: any('content set: skipped' in line for line in self.menu_log()), 'the skip', 30.0)
-        self.assertIn('content set: skipped, error | 10 | %s' % self.base, self.menu_log())
+    @pytest.mark.gate  # the simulator core keeps the build on the official set
+    def test_changed_content_builds_as_found(self):
+        """#407: a changed official file no longer stops anything: the start's set takes it as found, mods build on it,
+        and the file stays as it was."""
+        self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
+        self.assertIn('content set: written for | %s' % self.base, self.menu_log())
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
         self.cont()
-        self.assertEqual(self.failed(), "Failed: the content is not official OS 1.2.1's.")
-        self.assertIsNone(self.entry('content.sha256'))
-        self.assertIsNone(self.entry('firmware.version'))
-        self.assertFalse((self.root / 'xy-forever/firmware/mods-a').exists())
+        self.assertIn(self.booted(), ('mods-a', 'mods-b'))
+        sample = self.official[0]['samples/kick/one.wav'] + b'!'
+        self.assertEqual((self.root / 'content/samples/kick/one.wav').read_bytes(), sample)
 
     EXTRAS = {
         'display/fm2op.svg': b'<svg/>',
@@ -205,8 +205,8 @@ class ContentSet(ConfigBase, unittest.TestCase):
 
     @pytest.mark.gate  # the simulator core keeps the stock build
     def test_an_op_xy_that_had_open_xy_builds(self):
-        """#331: Open-XY's files stay out of the set; op1_factory.json is put back to the official bytes. #334: and
-        Open-XY's files are removed, with the folders they leave empty (#289: at the start, with the set)."""
+        """#331: Open-XY's files stay out of the set; op1_factory.json is put back to the official bytes (#289: at the
+        start, with the set). #407: Open-XY's files stay where they are."""
         self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
         self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
@@ -216,14 +216,16 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.assertIn(entry, ('mods-a', 'mods-b'))
         self.assertEqual(self.disk_default(), entry)
         self.assertEqual((self.root / 'xy-forever/content-official/op1_factory.json').read_bytes(), CATALOG)
-        files, dirs = self.expected(entry)  # the mods' content alone (the mod's own file where Open-XY had one)
+        files, dirs = self.expected(entry)  # the mods' content (the mod's own file where Open-XY had one) ...
         self.assertIn('presets/alpha/default.json', files)
-        self.assertEqual(CS.content(self.root), (files, dirs))
+        left = {p: d for p, d in self.EXTRAS.items() if p not in files}  # ... and Open-XY's other files
+        folders = {'/'.join(p.split('/')[:n]) for p in left for n in range(1, p.count('/') + 1)}
+        self.assertEqual(CS.content(self.root), ({**files, **left}, dirs | folders))
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('put-*')), [])
 
     @pytest.mark.gate  # a refusal: the simulator core keeps the build
     def test_a_catalog_that_cannot_be_put_back_is_refused(self):
-        """An official entry changed too: never put back; the build says what to do, before anything is written."""
+        """An official entry changed too: never put back; the build says what mods need, and the catalog stays."""
         self.wait_log(lambda: self.entry('content.sha256'), 'the start-time set', 30.0)
         changed = open_xy(CATALOG.replace(b'"f1"', b'"f2"'))
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
@@ -232,17 +234,15 @@ class ContentSet(ConfigBase, unittest.TestCase):
             (self.root / 'xy-forever/firmware' / self.base / name).unlink()
         (self.root / 'content/op1_factory.json').write_bytes(changed)
         self.cont()
-        self.assertEqual(self.failed(), "Failed: op1_factory.json can't be repaired. Copy in OS 1.2.1's own.")
+        self.assertEqual(self.failed(), "Build failed: mods need OS 1.2.1's own op1_factory.json.")
         self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), changed)
-        self.assertIsNone(self.entry('content.sha256'))
-        self.assertIsNone(self.entry('firmware.version'))
 
     def fresh_install(self, root):
         """A fresh install (#289): no firmware in the library (the mod packages stay), the stock updater's os.ldr."""
         library = root / 'xy-forever'
         stock = (library / 'firmware' / self.base / 'os.ldr').read_bytes()
         shutil.rmtree(library / 'firmware')
-        for name in ('state-a.json', 'state-b.json', 'state.txt', 'cleanup.json', 'converged.json'):
+        for name in ('state-a.json', 'state-b.json', 'state.txt', 'converged.json'):
             (library / name).unlink(missing_ok=True)
         (root / sim.STOCK_UPGRADE).parent.mkdir(parents=True, exist_ok=True)
         (root / sim.STOCK_UPGRADE).write_bytes(stock)

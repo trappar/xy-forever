@@ -129,6 +129,9 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 // again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
 enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away (#293)
 uint32_t pack_save(uint32_t what, const char* name);
+// #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
+// written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
+void base_pick(uint32_t index);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page hides it at once.
 bool pack_marked(const char* name);
 // #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved

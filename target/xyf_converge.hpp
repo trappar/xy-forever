@@ -88,7 +88,6 @@ enum Doubt : uint32_t {
     doubt_switching = 4,
     doubt_default = 8,
     doubt_content = 16,
-    doubt_cleanup = 32,
     doubt_onboard = 64,
     doubt_content_set = 128
 };

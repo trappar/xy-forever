@@ -14,36 +14,48 @@
 // 16 write, 18 read back, 21 link; 8 the library unread: no catalog, or firmware/ID there but not in A's catalog, as
 // after A's scan failed, code storage; 17 with code state only for an entry A listed); detail "adopt ID" while it runs
 // and when it failed.
-// #183, the content set's mode (adopt_content, job_kind 3 too): an official OS 1.2.1 entry without content.sha256 gets
-// its content set from the live content, as `xyf_host.py library-add --content` writes it from the owner's copy. Only
-// read, before anything is written: the content state must be official (no mods' content installed); /yaffs2/content/
-// is listed (dlc/ and user/ aside: sound packs and the owner's), its paths sorted bytewise, every file hashed, and the
-// list it makes (content.sha256's exact text) must hash to official_list_sha256: the official 1.2.1 set, nothing else.
-// Then, in A's write window: firmware/ID/firmware.version written and read back, the list written to tmp/cset-ID and
-// read back (its SHA-256 again), renamed in as firmware/ID/content.sha256: the list last, so it is never there without
-// its version (a cut before it leaves only firmware.version, which nothing reads alone; the next build writes both
-// again). Phases: 1 reading (done/total: the content's bytes, as listed), 7 writing; detail "content ID". The same
-// one-job rule, slices and window as the adoption.
-// #331, an OP-XY another tool changed (Open-XY): only the official paths are read (xyf_official_content.hpp; other
-// files stay where they are, outside the set), and an op1_factory.json that is not the official one is put back by
-// keeping only the official lists' official entries (xo::restore), accepted only when that gives the official SHA-256
-// (else error 22, before anything is written). Then, after firmware.version, the official bytes replace it through an upload's name
-// (tmp/put-...), read back and renamed over the file: a cut leaves the old file or the new one, never neither, and the
-// next build reads the content again.
-// #334: those other files are removed too, after the catalog and before the list (cs_extras: regular files only, a
-// link stays), then each folder whose every entry went, deepest first (cs_folders: never content/ itself, nor a folder
-// that was empty). The light check (adopt_tidy, the first start's, after the adoption) does the same without reading
-// the content: in the official state, with every official path listed, it reads only op1_factory.json (cs_catalog),
-// and writes xy-forever/cleanup.json last (cs_note): the one-time check is complete, with its counts for the install page.
-// The uninstall checks again, before the stock write, with no note. Its detail is "tidy ID".
+// #183, the content set's mode (adopt_content, job_kind 3 too): an OS 1.2.1 entry without content.sha256 gets its
+// content set from the live content, as `xyf_host.py library-add --content` writes it from the owner's copy. Only read,
+// before anything is written: the content state must be official (no mods' content installed); /yaffs2/content/ is
+// listed (dlc/ and user/ aside: sound packs and the owner's), its official paths sorted bytewise (#331:
+// xyf_official_content.hpp; other files stay where they are, outside the set) and each file hashed: #407, the content as
+// found, whatever its bytes (a link, a path too long for a list or past the list's bound is left out, and stays). An
+// op1_factory.json that is not the official one is put back by keeping only the official lists' official entries
+// (xo::restore) when that gives the official SHA-256, else it is listed as found. Then, in A's write window:
+// firmware/ID/firmware.version written and read back, the put-back catalog (only when it was put back) through an
+// upload's name (tmp/put-...), read back and renamed over the live file (a cut leaves the old file or the new one),
+// then the list written to tmp/cset-ID, read back and renamed in as firmware/ID/content.sha256: the list last, so it is
+// never there without its version. Nothing is removed. Phases: 1 reading (done/total: the content's bytes, as listed),
+// 7 writing; detail "content ID". The same one-job rule, slices and window as the adoption.
+// #407, the previous OS (adopt_previous): /yaffs2/previous-os.ldr, the os.ldr the device ran before XY Forever (the
+// install page moves it there), hashed first; missing (error 4), the stock 1.2.1 image or an XY Forever image (one holding
+// "/yaffs2/xy-forever/"; error 9): no entry. An Open-XY build (its boot label "OPEN <version>-1.2.1") is named "Open-XY
+// <version>", anything else "Previous OS". Then the content is listed: its files that are not official content (regular
+// files at most two folders deep with a path a list holds, through xyf::content::allowed) and op1_factory.json are the
+// entry's own content. In A's write window tmp/adopt-ID/ (and its content/) is made (a cut one's files are written over),
+// os.ldr copied and read back, each kept file copied to content/<path> and read back, manifest.json ("content":"found":
+// the entry carries its own content) and files.sha256 (its content/ lines, manifest.json, os.ldr) written and read back,
+// then the folder renamed in as firmware/ID and made the default.
+// #407, the first start's content (adopt_found): adopt_content's set for the OS 1.2.1 entry (when there is one) and how
+// many of its files differ from official (xyf::official::file_hashes; changed or missing). With the previous entry there
+// and not yet installed, its files are hashed too, and the live content stays as it is: content-official/ gets the list
+// and the official op1_factory.json (put back, else as found), content-state.json says installed for the previous entry
+// (its files), then xy-forever/found.json ({"differ":n}) and the list last. Without it, found.json comes before the list.
+// adopt_uninstall_tidy (#334): before an uninstall, in the official state with every official path there, only
+// op1_factory.json is read (cs_catalog) and put back when Open-XY added to it; the other files are removed (cs_extras:
+// regular files only, a link stays), then each folder whose every entry went, deepest first (cs_folders: never content/
+// itself, nor a folder that was empty). Its detail is "tidy ID".
 namespace xa {
 const char source[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.ldr";
+const char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous";
 const char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp", firmware[] = "/yaffs2/xy-forever/firmware";
 const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
 const char content[] = "/yaffs2/content", state_old[] = "/yaffs2/xy-forever/content-state.json.old";
 const char live_catalog[] = "/yaffs2/content/op1_factory.json";
-// The list's bounds (docs/storage/packages.md: files.sha256's 4096 entries of at most 160 path bytes).
+// The list's bounds (docs/storage/packages.md: files.sha256's 4096 entries of at most 160 path bytes). An entry's own
+// content: at most kept_max files beside op1_factory.json, manifest.json and os.ldr.
 const U32 max_files = 4096, max_folders = 1024, max_rel = 160, pool_bytes = 0x40000u, text_bytes = 0x100000u;
+const U32 kept_max = max_files - 3, max_image = 0x1000000u;
 const U32 line_bytes = 64 + 2 + max_rel + 1;
 // #183: each file read in halves of file_client's read-ahead buffer (as the pack import, #279): one left out while
 // B hashes the other.
@@ -61,9 +73,8 @@ enum AdoptStep : U32 {
     ad_copy_open,
     ad_copy,
     ad_copy_close,
-    ad_back_open,
     ad_back,
-    ad_text,
+    pv_file, // #407: the previous entry's own content, one file at a time: its folders made, opened (then ad_copy)
     ad_rename,
     cs_entry, // #183: the content set's steps
     cs_state,
@@ -71,29 +82,51 @@ enum AdoptStep : U32 {
     cs_list,
     cs_open,
     cs_read,
-    cs_catalog, // #334: the first start's light check reads only op1_factory.json
+    cs_catalog, // #334: the uninstall's check reads only op1_factory.json
     cs_compare,
     cs_window,
-    cs_version,
     cs_sweep,
     cs_write,
     cs_back,
     cs_rename,
-    cs_extras,  // #334: another tool's files removed, then the folders they leave empty
+    cs_extras, // #334: another tool's files removed (an uninstall), then the folders they leave empty
     cs_folders,
-    cs_note_window, // a clean install/upgrade: open the window for the migration record alone
-    cs_note,    // #334: the first start's cleanup, for the install page
     ad_closing,
     ad_ended
+};
+// The content set's outputs (a.sub; cs_out) and its plan's other steps (AdoptSlot::plan).
+// #407: the outputs a job writes (a.sub; cs_out), each through an upload's name, read back and renamed over its place,
+// in its plan's order (AdoptSlot::plan); do_rename: the adoption's folder renamed in as the entry.
+enum CsOutput : U32 {
+    out_catalog = 0,  // the official op1_factory.json put back over the live one (#331: only when it was)
+    out_list,         // firmware/ID/content.sha256 (the set's last file)
+    out_saved_list,   // content-official/content.sha256, op1_factory.json (the previous entry's content installed)
+    out_saved_catalog,
+    out_record,       // content-state.json: installed for the previous entry
+    out_manifest,     // tmp/adopt-ID/manifest.json, files.sha256
+    out_files,
+    out_version,      // firmware/ID/firmware.version
+    out_note,         // xy-forever/found.json
+    do_rename
 };
 struct AdoptSlot {
     ContentIo io;
     int in, out;
     U32 id, step, at, error, code, started_ms, ended_ms, hash, crc, bytes, copy, sub, text_n, debris, total, half,
         ahead;
-    U32 removed, restored; // #334: what the cleanup did (files removed; 1: op1_factory.json put back)
+    U32 removed, restored; // #334: what the uninstall's check did (files removed; 1: op1_factory.json put back)
+    // #407: the image the hash pass found (its copy is read back against it); its marks (the XY Forever path matched so
+    // far, Open-XY's label: "OPEN " matched so far, then its text); the previous entry's next kept file; the content
+    // set's OS 1.2.1 entry due (stock), the previous entry's: its record due (previous: adopt_previous) or the saved
+    // official copies (adopt_found); the live catalog may be put back (live: the official state); the files that
+    // differ; the plan of outputs (CsOutput), the next one.
+    U32 image_bytes, mark_xyf, mark_open, label_n, label_on, kept_at, stock, record, live, differ, plan_n, plan_at;
+    U32 leg; // #407: what ad_copy copies: 0 os.ldr, 1 the previous entry's kept file kept_at
+    U32 plan[10];
+    uint8_t image[32], got[32];
+    char label[24], version[16];
     xyf_core::hash::Sha256 sha;
-    char target[32], detail[40], folder[96], path[128];
+    char target[32], detail[40], folder[96], temp[64], path[file_engine::max_path];
     char text[512];
     uint8_t piece[file_client::piece_max];
 };
@@ -104,19 +137,21 @@ static_assert(sizeof(AdoptSlot) < 0x10000u, "below the save log's text");
 struct ContentSetWork {
     U32 files, folders, pool_n, text_n, folder_at, skip, file_at;
     // #331: op1_factory.json as read (catalog_n over catalog_max: too large to keep), then the official bytes put back
-    // in its place (restored_n; 0: none); changed: it is not the official one and could not be put back.
-    U32 catalog_n, restored_n, changed;
-    // #334: the files that are not official content (extras, removed), each with its folder's index; per folder: its
-    // parent's index, its entries and how many of them were removed (all: it goes too).
-    U32 extras, removed;
-    uint8_t catalog[xyf::official::catalog_max];
-    U32 file_ref[xa::max_files];      // pool offsets of the files' paths (relative to content/), sorted bytewise
-    U32 folder_ref[xa::max_folders];  // the folders still to list, in the order found ("" the root)
+    // (restored, restored_n; 0: none); catalog_ref: its path in the pool (~0u: none found).
+    U32 catalog_n, restored_n, catalog_ref;
+    // the files that are not official content (extras; #407 sorted, but for an uninstall's: each with its folder's
+    // index), the next one hashed; per folder: its parent's index, its entries and how many of them were removed (all:
+    // it goes too). record_n: #407 the content state record made (record).
+    U32 extras, extra_at, record_n;
+    uint8_t catalog[xyf::official::catalog_max], restored[xyf::official::catalog_max];
+    U32 file_ref[xa::max_files]; // pool offsets of the files' paths (relative to content/), sorted bytewise
+    U32 folder_ref[xa::max_folders]; // the folders still to list, in the order found ("" the root)
     U32 extra_ref[xa::max_files], extra_in[xa::max_files];
     U32 folder_up[xa::max_folders], folder_n[xa::max_folders], folder_gone[xa::max_folders];
-    xyf_core::hash::Sha256 list;      // over text, as it grows
+    xyf_core::hash::Sha256 list; // over text, as it grows
     char pool[xa::pool_bytes];
-    char text[xa::text_bytes];        // content.sha256
+    char text[xa::text_bytes]; // content.sha256 (#407: or the previous entry's files.sha256)
+    char record[xa::text_bytes]; // #407: content-state.json, installed for the previous entry
     uint8_t page[file_client::piece_max];
 };
 constexpr U32 content_set_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
@@ -160,6 +195,17 @@ U32 stock_bytes() {
 #endif
     return usb_service::stock_os_bytes;
 }
+// #407: the most files the previous entry keeps beside op1_factory.json: in the simulator, XYF_SIM_KEPT_MAX="<n>"
+// (smaller) replaces it, so a test proves the bound without copying four thousand files.
+U32 kept_max() {
+#if defined(XYF_SIM)
+    const char* e = getenv("XYF_SIM_KEPT_MAX");
+    U32 n = 0;
+    for (; e && *e >= '0' && *e <= '9'; ++e) n = n * 10 + U32(*e - '0');
+    if (n && n < xa::kept_max) return n;
+#endif
+    return xa::kept_max;
+}
 const uint8_t* official_digest(bool catalog) {
 #if defined(XYF_SIM)
     static uint8_t sim[64];
@@ -169,8 +215,9 @@ const uint8_t* official_digest(bool catalog) {
     return catalog ? usb_service::official_catalog_sha256 : usb_service::official_list_sha256;
 }
 // #331: is rel (relative to content/) an official path? In the simulator, XYF_SIM_OFFICIAL_CONTENT's further fields
-// " <list>=<count>,... <path hash>..." (the catalog's lists with their official counts, at most 8; 8 hex digits each,
-// sorted) replace the lists and the table.
+// " <list>=<count>,... <path hash><file hash>..." (the catalog's lists with their official counts, at most 8; then for
+// each path the first four bytes of its SHA-256 and one of its bytes', 10 hex digits, sorted) replace the lists and
+// tables.
 namespace xo = xyf::official;
 #if defined(XYF_SIM)
 const char* sim_official() {
@@ -178,36 +225,34 @@ const char* sim_official() {
     return e && text_bytes(e) > 130 && e[129] == ' ' ? e + 130 : 0;
 }
 #endif
-// The official paths' table (n: its length).
-const uint32_t* official_paths(U32& n) {
+// The official paths' table (n: its length); files: #407, their bytes' (xo::file_hashes).
+const uint32_t* official_paths(U32& n, const uint8_t** files = 0) {
 #if defined(XYF_SIM)
     static uint32_t table[256];
+    static uint8_t bytes[256];
     if (const char* p = sim_official()) {
         while (*p && *p != ' ') ++p;
         n = 0;
-        for (; *p == ' ' && n != 256; p += 9, ++n) {
-            table[n] = 0;
-            for (U32 i = 1; i != 9; ++i) table[n] = table[n] << 4 | U32(p[i] <= '9' ? p[i] - '0' : p[i] - 'a' + 10);
+        for (; *p == ' ' && n != 256; p += 11, ++n) {
+            table[n] = bytes[n] = 0;
+            for (U32 i = 1; i != 11; ++i) {
+                const U32 v = U32(p[i] <= '9' ? p[i] - '0' : p[i] - 'a' + 10);
+                if (i < 9) table[n] = table[n] << 4 | v;
+                else bytes[n] = uint8_t(bytes[n] << 4 | v);
+            }
         }
+        if (files) *files = bytes;
         return table;
     }
 #endif
     n = xo::path_count;
+    if (files) *files = xo::file_hashes;
     return xo::path_hashes;
 }
 bool official_path(const char* rel) {
     U32 n = 0;
     const uint32_t* table = official_paths(n);
     return xo::listed(rel, table, n);
-}
-// #334: the light check cleans only content that holds every official path. In the simulator, only with its official
-// facts (XYF_SIM_OFFICIAL_CONTENT): without them its content is a stand-in, never cleaned.
-bool official_known() {
-#if defined(XYF_SIM)
-    return sim_official() != 0;
-#else
-    return true;
-#endif
 }
 // The official catalog's lists (n: how many). In the simulator, the field's lists replace the firmware's.
 const xo::List* official_lists(U32& n) {
@@ -235,12 +280,13 @@ const xo::List* official_lists(U32& n) {
 bool catalog_put_back(ContentSetWork& w) {
     w.restored_n = 0;
     if (w.catalog_n > xo::catalog_max) return false;
+    for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // #407: the bytes as found stay
     U32 count = 0;
     const xo::List* lists = official_lists(count);
-    const U32 n = xo::restore(w.catalog, w.catalog_n, lists, count);
+    const U32 n = xo::restore(w.restored, w.catalog_n, lists, count);
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
-    if (!n || !h.update(w.catalog, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;
+    if (!n || !h.update(w.restored, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;
     w.restored_n = n;
     return true;
 }
@@ -263,21 +309,30 @@ const xyf::catalog::Item* official_121(const char* id, bool& found) {
 void cs_begin(AdoptSlot& a) {
     ContentSetWork& w = cwork();
     w.files = w.folders = w.pool_n = w.text_n = w.folder_at = w.skip = w.file_at = 0;
-    w.catalog_n = w.restored_n = w.changed = w.extras = w.removed = 0;
+    w.catalog_n = w.restored_n = w.extras = w.extra_at = w.record_n = 0;
+    w.catalog_ref = ~0u;
     w.pool[0] = 0; // the root: ""
     w.pool_n = 1;
     w.folder_up[0] = w.folder_n[0] = w.folder_gone[0] = 0;
     w.folder_ref[w.folders++] = 0;
     w.list.reset();
-    a.bytes = a.total = 0;
+    a.bytes = a.total = a.differ = 0;
     a.step = cs_state;
 }
+// Library entry id in A's catalog: its index, ~0u when it is not there.
+U32 catalog_index(const char* id) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    for (U32 i = 0; c && i != c->count; ++i)
+        if (same_text(c->items[i].id, id)) return i;
+    return ~0u;
+}
 U32 adopt_begin(const char* id, U32 mode) {
+    namespace us = usb_service;
     stop_idle_gc();
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
-    if (mode == usb_service::adopt_uninstall_tidy && usb_service::content_unfinished()) return P::s_busy;
+    if (mode == us::adopt_uninstall_tidy && us::content_unfinished()) return P::s_busy;
     if (!a_serving()) return P::s_link;
-    if (!xyf::store::valid_id(id)) return P::s_bad_request;
+    if (!xyf::store::valid_id(id) || mode > us::adopt_found) return P::s_bad_request;
     const U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok) return code;
     AdoptSlot& a = aslot();
@@ -289,11 +344,15 @@ U32 adopt_begin(const char* id, U32 mode) {
     a.io.link = 0;
     a.in = a.out = -1;
     a.at = a.error = a.code = a.bytes = a.crc = a.sub = a.debris = a.half = a.ahead = a.removed = a.restored = 0;
+    a.image_bytes = a.mark_xyf = a.mark_open = a.label_n = a.label_on = a.kept_at = a.stock = a.record = 0;
+    a.live = a.differ = a.plan_n = a.plan_at = 0;
+    a.version[0] = 0;
     a.copy = mode;
     a.total = 0;
-    a.step = mode == usb_service::adopt_copy ? ad_find : mode == usb_service::adopt_content ? cs_entry : ad_closing;
-    if (mode == usb_service::adopt_content) join(a.detail, "content ", a.target);
-    if (mode >= usb_service::adopt_tidy) {
+    const bool content = mode == us::adopt_content || mode == us::adopt_found;
+    a.step = mode == us::adopt_copy || mode == us::adopt_previous ? ad_find : content ? cs_entry : ad_closing;
+    if (content) join(a.detail, "content ", a.target);
+    if (mode == us::adopt_uninstall_tidy) {
         join(a.detail, "tidy ", a.target);
         cs_begin(a);
     }
@@ -316,53 +375,87 @@ void adopt_fail(AdoptSlot& a, U32 error, U32 code) {
     if (a.out >= 0) a.io.close(a.out);
     a.in = a.out = -1;
     a.step = ad_closing;
-    settle_begin();                                                     // only when a write was due
+    settle_begin(); // only when a write was due
 }
-// The entry's two texts (xyf_entry package metadata; files.sha256: sorted paths, two spaces) into a.text: bytes.
-U32 adopt_texts(AdoptSlot& a, U32 which) {
+void hex_text(char* out, const uint8_t* d) { // 64 lowercase hex digits and a NUL
+    static const char hex[] = "0123456789abcdef";
+    for (U32 i = 0; i != 32; ++i) {
+        out[2 * i] = hex[d[i] >> 4];
+        out[2 * i + 1] = hex[d[i] & 15u];
+    }
+    out[64] = 0;
+}
+// The entry's manifest.json (xyf_entry package metadata) into a.text: bytes. #407: the previous entry's carries
+// "content":"found" (its own content), its name "Open-XY" with the label's version, else "Previous OS".
+U32 adopt_manifest(AdoptSlot& a) {
     static const char hex[] = "0123456789abcdef";
     xg::Out o = {a.text, a.text + sizeof(a.text) - 1, true};
-    char h[65];
-    h[64] = 0;
-    for (U32 i = 0; i != 32; ++i) {
-        h[2 * i] = hex[stock_sha()[i] >> 4];
-        h[2 * i + 1] = hex[stock_sha()[i] & 15u];
+    char h[65], c[9], b[12];
+    hex_text(h, a.image);
+    for (U32 i = 0; i != 8; ++i) c[i] = hex[(a.crc >> (28 - 4 * i)) & 15u];
+    c[8] = 0;
+    decimal_text(b, a.image_bytes);
+    const bool previous = a.copy == usb_service::adopt_previous, open_xy = previous && a.version[0];
+    xg::put(o, "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\",\"name\":\"");
+    xg::put(o, !previous ? "OP-XY" : open_xy ? "Open-XY" : "Previous OS");
+    if (!previous || open_xy) {
+        xg::put(o, "\",\"version\":\"");
+        xg::put(o, previous ? a.version : "1.2.1");
     }
-    if (which == 1) {
-        char c[9], b[12];
-        for (U32 i = 0; i != 8; ++i) c[i] = hex[(a.crc >> (28 - 4 * i)) & 15u];
-        c[8] = 0;
-        decimal_text(b, stock_bytes());
-        xg::put(o, "{\"schema\":\"xy-forever.package\",\"schema_version\":1,"
-                   "\"type\":\"firmware\",\"name\":\"OP-XY\",\"version\":\"1.2.1\",\"kind\":\"official\",\"bytes\":");
-        xg::put(o, b);
-        xg::put(o, ",\"crc32\":\"");
-        xg::put(o, c);
-        xg::put(o, "\",\"sha256\":\"");
-        xg::put(o, h);
-        xg::put(o, "\"}\n");
-    } else {
-        adopt_texts(a, 1);                                              // manifest.json's hash first
-        xyf_core::hash::Sha256 s;
-        xyf_core::hash::Digest d;
-        if (!s.update(reinterpret_cast<const uint8_t*>(a.text), a.text_n) || !s.finish(d)) return 0;
-        char i[65];
-        i[64] = 0;
-        for (U32 k = 0; k != 32; ++k) {
-            i[2 * k] = hex[d.bytes[k] >> 4];
-            i[2 * k + 1] = hex[d.bytes[k] & 15u];
-        }
-        o.at = a.text;
-        xg::put(o, i);
-        xg::put(o, "  manifest.json\n");
-        xg::put(o, h);
-        xg::put(o, "  os.ldr\n");
-    }
+    xg::put(o, !previous ? "\",\"kind\":\"official" : open_xy ? "\",\"kind\":\"open-xy" : "\",\"kind\":\"custom");
+    xg::put(o, "\",\"bytes\":");
+    xg::put(o, b);
+    xg::put(o, ",\"crc32\":\"");
+    xg::put(o, c);
+    xg::put(o, "\",\"sha256\":\"");
+    xg::put(o, h);
+    xg::put(o, previous ? "\",\"content\":\"found\"}\n" : "\"}\n");
     return a.text_n = o.ok ? U32(o.at - a.text) : 0u;
 }
-bool adopt_stock(AdoptSlot& a) {                                         // a.sha over a.bytes: the stock image?
+// files.sha256's last lines (manifest.json, os.ldr) after the content/ lines already in w.text: false when too long.
+bool adopt_list_tail(AdoptSlot& a, ContentSetWork& w) {
+    xyf_core::hash::Sha256 s;
     xyf_core::hash::Digest d;
-    return a.bytes == stock_bytes() && a.sha.finish(d) && sha_equal(d.bytes, stock_sha());
+    const U32 n = adopt_manifest(a);
+    if (!n || !s.update(reinterpret_cast<const uint8_t*>(a.text), n) || !s.finish(d)) return false;
+    if (w.text_n + 2 * (64 + 2 + 14) > xa::text_bytes) return false;
+    char* out = w.text + w.text_n;
+    hex_text(out, d.bytes);
+    join(out + 64, "  manifest.json\n", "");
+    out += 64 + 16;
+    hex_text(out, a.image);
+    join(out + 64, "  os.ldr\n", "");
+    w.text_n += 64 + 16 + 64 + 9;
+    return true;
+}
+// #407: one byte more of a text that may hold mark (mark[0..s) matched so far): how much of it is matched now. Exact for
+// marks whose only repeated starts are their first byte, or their first two after that byte (as both marks below).
+U32 mark_step(const char* mark, U32 s, char c) {
+    if (!mark[s]) return s;
+    if (mark[s] == c) return s + 1;
+    if (s && mark[s - 1] == mark[0] && mark[1] == c) return 2;
+    return mark[0] == c ? 1u : 0u;
+}
+// #407: the previous os.ldr's pieces, for its marks: an XY Forever image holds "/yaffs2/xy-forever/"; an Open-XY build
+// its boot label, "OPEN <version>-1.2.1" and a NUL (Open-XY tooling/startup_label.py). The first label's version kept.
+void adopt_scan(AdoptSlot& a, const uint8_t* p, U32 n) {
+    for (U32 i = 0; i != n; ++i) {
+        const char c = char(p[i]);
+        a.mark_xyf = mark_step("/yaffs2/xy-forever/", a.mark_xyf, c);
+        if (!a.label_on) {
+            a.mark_open = mark_step("OPEN ", a.mark_open, c);
+            if (a.mark_open == 5) a.label_on = 1, a.label_n = a.mark_open = 0;
+        } else if (((c >= '0' && c <= '9') || c == '.' || c == '-') && a.label_n + 1 < sizeof(a.label)) {
+            a.label[a.label_n++] = c;
+        } else {
+            a.label_on = 0;
+            U32 k = 0; // "<version>-<the stock OS it extends>": the version, a dotted one
+            while (k != a.label_n && a.label[k] != '-') ++k;
+            if (c || a.version[0] || !k || k == a.label_n || k >= sizeof(a.version) || a.label[0] == '.') continue;
+            for (U32 j = 0; j != k; ++j) a.version[j] = a.label[j];
+            a.version[k] = 0;
+        }
+    }
 }
 // #183 helpers. Bytewise order of two NUL-ended paths (as LC_ALL=C sort).
 int path_order(const char* a, const char* b) {
@@ -383,18 +476,20 @@ U32 pool_put(ContentSetWork& w, const char* folder, const char* name, U32 n) {
     w.pool_n = U32(out - w.pool);
     return at;
 }
-// A file's path into file_ref, kept sorted (a binary search, then one move).
-bool file_insert(ContentSetWork& w, U32 at) {
-    if (w.files == xa::max_files) return false;
-    U32 lo = 0, hi = w.files;
+// A path into refs (count of them), kept sorted (a binary search, then one move). Full (cap): #407 the bytewise first
+// ones stay (false: this one is not among them).
+bool sorted_insert(ContentSetWork& w, U32* refs, U32& count, U32 cap, U32 at) {
+    if (count == cap && path_order(w.pool + refs[count - 1], w.pool + at) < 0) return false;
+    if (count == cap) --count;
+    U32 lo = 0, hi = count;
     while (lo < hi) {
         const U32 mid = (lo + hi) >> 1;
-        if (path_order(w.pool + w.file_ref[mid], w.pool + at) < 0) lo = mid + 1;
+        if (path_order(w.pool + refs[mid], w.pool + at) < 0) lo = mid + 1;
         else hi = mid;
     }
-    for (U32 i = w.files; i != lo; --i) w.file_ref[i] = w.file_ref[i - 1];
-    w.file_ref[lo] = at;
-    ++w.files;
+    for (U32 i = count; i != lo; --i) refs[i] = refs[i - 1];
+    refs[lo] = at;
+    ++count;
     return true;
 }
 bool same_folded(const char* a, U32 n, const char* b) { // ASCII case folded
@@ -408,8 +503,19 @@ bool same_folded(const char* a, U32 n, const char* b) { // ASCII case folded
 bool content_path(char* out, const char* rel) {
     return rel[0] ? join(out, xa::content, "/", rel) : join(out, xa::content, "");
 }
-// One page of folder folder_ref[folder_at]: its files and folders taken, the next page or folder next.
+// #407: may rel (not official content) be an entry's own content? A path files.sha256 holds as content/<rel>, at most two
+// folders deep (6 below /yaffs2 in firmware/ID/content/), that the content switch may install (xyf::content::allowed). Anything else stays where it is, outside every entry's content.
+bool keepable(const char* rel) {
+    U32 n = 0, folders = 0;
+    for (; rel[n]; ++n) folders += rel[n] == '/';
+    if (n + 8 > xa::max_rel || folders > 2) return false;
+    char path[file_engine::max_path];
+    return content_path(path, rel) && xyf::content::allowed(xyf::content::Use::install, path, false);
+}
+// One page of folder folder_ref[folder_at]: its files and folders taken, the next page or folder next. #407: but for an
+// uninstall's check, what does not fit (a long path, past a bound) is left out, as a link is: it stays where it is.
 void content_list_page(AdoptSlot& a, ContentSetWork& w) {
+    const bool tidy = a.copy == usb_service::adopt_uninstall_tidy;
     const char* rel = w.pool + w.folder_ref[w.folder_at];
     if (!content_path(a.path, rel)) return adopt_fail(a, xc::e_size, P::s_refused);
     uint32_t count = 0, more = 0, bytes = 0;
@@ -424,25 +530,38 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
         if (!rel[0] && (same_folded(name, n, "dlc") || same_folded(name, n, "user"))) continue; // packs, the owner's
         ++w.folder_n[w.folder_at];
         const U32 ref = pool_put(w, rel, name, n);
-        if (ref == ~0u) return adopt_fail(a, xc::e_size, P::s_refused);
-        if (kind != 1 && !official_path(w.pool + ref)) { // #331: another tool's file, left out of the set
-            if (kind == 0) {                               // #334: and removed (a link or a device stays)
-                if (w.extras == xa::max_files) return adopt_fail(a, xc::e_size, P::s_refused);
-                w.extra_in[w.extras] = w.folder_at;
-                w.extra_ref[w.extras++] = ref;
-            } else w.pool_n = ref;
+        if (ref == ~0u) {
+            if (tidy) return adopt_fail(a, xc::e_size, P::s_refused);
             continue;
         }
-        if (kind > 1) return adopt_fail(a, xc::e_sha256, P::s_refused); // a link or a device: not the official set
         if (kind == 1) {
-            if (w.folders == xa::max_folders) return adopt_fail(a, xc::e_size, P::s_refused);
+            if (w.folders == xa::max_folders) {
+                if (tidy) return adopt_fail(a, xc::e_size, P::s_refused);
+                w.pool_n = ref;
+                continue;
+            }
             w.folder_up[w.folders] = w.folder_at;
             w.folder_n[w.folders] = w.folder_gone[w.folders] = 0;
             w.folder_ref[w.folders++] = ref;
             continue;
         }
-        if (!file_insert(w, ref)) return adopt_fail(a, xc::e_size, P::s_refused);
-        if (a.copy < usb_service::adopt_tidy) a.total += size; // the light check reads only the catalog
+        if (!official_path(w.pool + ref)) { // #331: another tool's file, left out of the set
+            if (kind == 0 && tidy) { // #334: removed before an uninstall (a link or a device stays)
+                if (w.extras == xa::max_files) return adopt_fail(a, xc::e_size, P::s_refused);
+                w.extra_in[w.extras] = w.folder_at;
+                w.extra_ref[w.extras++] = ref;
+            } else if (!(kind == 0 && a.copy == usb_service::adopt_previous && keepable(w.pool + ref) &&
+                         sorted_insert(w, w.extra_ref, w.extras, kept_max(), ref)))
+                w.pool_n = ref; // #407: kept by the previous entry, else left where it is
+            continue;
+        }
+        if (kind > 1) { // #407: a link or a device at an official path: left out (missing from the set)
+            w.pool_n = ref;
+            continue;
+        }
+        if (!sorted_insert(w, w.file_ref, w.files, xa::max_files, ref)) return adopt_fail(a, xc::e_size, P::s_refused);
+        if (same_text(w.pool + ref, xyf::content::catalog)) w.catalog_ref = ref;
+        if (!tidy) a.total += size; // the uninstall's check reads only the catalog
     }
     if (more) {
         w.skip += count;
@@ -461,46 +580,124 @@ bool content_ask(AdoptSlot& a) {
     a.ahead = 1;
     return true;
 }
-// One line of the list ("<hex>  <path>\n") for file file_at, whose SHA-256 is d.
-bool content_line(ContentSetWork& w, const xyf_core::hash::Digest& d) {
-    static const char hex[] = "0123456789abcdef";
-    const char* rel = w.pool + w.file_ref[w.file_at];
-    const U32 n = text_bytes(rel);
-    if (w.text_n + 64 + 2 + n + 1 > xa::text_bytes) return false;
-    char* out = w.text + w.text_n;
-    for (U32 i = 0; i != 32; ++i) {
-        *out++ = hex[d.bytes[i] >> 4];
-        *out++ = hex[d.bytes[i] & 15u];
-    }
+// One line of the list ("<hex>  <prefix><path>\n") for rel, whose SHA-256 is d, appended to text (n bytes).
+bool content_line(char* text, U32& n, const char* prefix, const char* rel, const uint8_t* d) {
+    const U32 p = text_bytes(prefix), r = text_bytes(rel);
+    if (n + 64 + 2 + p + r + 1 > xa::text_bytes) return false;
+    char* out = text + n;
+    hex_text(out, d);
+    out += 64;
     *out++ = ' ';
     *out++ = ' ';
-    for (U32 i = 0; i != n; ++i) *out++ = rel[i];
+    for (U32 i = 0; i != p; ++i) *out++ = prefix[i];
+    for (U32 i = 0; i != r; ++i) *out++ = rel[i];
     *out++ = '\n';
-    const U32 line = U32(out - (w.text + w.text_n));
-    w.list.update(reinterpret_cast<const uint8_t*>(w.text + w.text_n), line);
-    w.text_n += line;
+    n = U32(out - text);
     return true;
 }
-// The content set's outputs, in order (a.sub): 0 the official op1_factory.json put back (#331: only when it was), 1
-// the list. Each one's bytes and the SHA-256 its read-back must have.
+// #407: text onto the record (content-state.json, its exact layout: xyf_content.hpp); false when it does not fit.
+bool record_put(ContentSetWork& w, const char* s) {
+    for (; *s; ++s) {
+        if (w.record_n == xa::text_bytes) return false;
+        w.record[w.record_n++] = *s;
+    }
+    return true;
+}
+// Output a.sub's bytes (CsOutput).
 struct CsOut {
     const uint8_t* data;
     U32 n;
-    const uint8_t* sha;
 };
 CsOut cs_out(const AdoptSlot& a) {
     ContentSetWork& w = cwork();
+    const bool catalog = a.sub == out_catalog || a.sub == out_saved_catalog;
+    const bool text = a.sub == out_manifest || a.sub == out_note;
     CsOut o;
-    o.data = a.sub == 0 ? w.catalog : reinterpret_cast<const uint8_t*>(w.text);
-    o.n = a.sub == 0 ? w.restored_n : w.text_n;
-    o.sha = official_digest(a.sub == 0);
+    o.data = catalog && w.restored_n ? w.restored :
+             catalog                 ? w.catalog :
+             a.sub == out_record     ? reinterpret_cast<const uint8_t*>(w.record) :
+             text                    ? reinterpret_cast<const uint8_t*>(a.text) :
+             a.sub == out_version    ? reinterpret_cast<const uint8_t*>(usb_service::official_version) :
+                                       reinterpret_cast<const uint8_t*>(w.text);
+    o.n = catalog              ? (w.restored_n ? w.restored_n : w.catalog_n) :
+          a.sub == out_record  ? w.record_n :
+          text                 ? a.text_n :
+          a.sub == out_version ? U32(sizeof(usb_service::official_version) - 1) :
+                                 w.text_n;
     return o;
 }
+// Output a.sub's place into a.path, with the path rule's use for it (blob: none of the content's).
+void cs_place(AdoptSlot& a, xyf::content::Use& use) {
+    namespace c = xyf::content;
+    use = a.sub == out_catalog ? c::Use::catalog : a.sub == out_record ? c::Use::record : c::Use::saved;
+    if (a.sub == out_catalog) join(a.path, xa::live_catalog, "");
+    else if (a.sub == out_saved_list) join(a.path, c::saved_list, "");
+    else if (a.sub == out_saved_catalog) join(a.path, c::saved_catalog, "");
+    else if (a.sub == out_record) join(a.path, c::record_path, "");
+    else if (a.sub == out_note) join(a.path, c::found_note, ""), use = c::Use::blob;
+    else if (a.sub == out_manifest || a.sub == out_files) {
+        join(a.path, a.folder, a.sub == out_manifest ? "/manifest.json" : "/files.sha256");
+        use = c::Use::blob;
+    } else {
+        join(a.path, xa::firmware, "/", a.target);
+        join(a.path, a.path, a.sub == out_list ? "/content.sha256" : "/firmware.version");
+        use = c::Use::blob;
+    }
+}
+// The plan's next step, the job's end after the last.
+void cs_next(AdoptSlot& a) {
+    if (a.plan_at == a.plan_n) {
+        a.step = ad_closing;
+        settle_begin(); // op 9: A rescans, B fetches the catalog
+        return;
+    }
+    a.sub = a.plan[a.plan_at++];
+    a.step = a.sub == do_rename ? ad_rename : cs_sweep;
+}
+// The expected SHA-256 of output o (what its read back must hash to).
+bool cs_digest(const CsOut& o, xyf_core::hash::Digest& d) {
+    xyf_core::hash::Sha256 s;
+    return s.update(o.data, o.n) && s.finish(d);
+}
+// A's write window, tmp/ made: false after a failure (the job ended).
+bool adopt_window(AdoptSlot& a) {
+    U32 code = enter_writes();
+    if (code == P::s_ok) code = file_client::mount_ready(mounted);
+    if (code != P::s_ok) {
+        adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
+        return false;
+    }
+    storage_used = 1;
+    writes_due = 1;
+    writes_ms = now();
+    return true;
+}
+// #407: the previous entry's kept file a.kept_at: content/<rel> (src) or tmp/adopt-ID/content/<rel>.
+bool kept_path(AdoptSlot& a, bool copy) {
+    const char* rel = cwork().pool + cwork().extra_ref[a.kept_at];
+    return copy ? join(a.path, a.folder, "/content/", rel) : content_path(a.path, rel);
+}
+// One piece of a.in into a.piece: its length, or ~0u after a failure (the job ended; error: a bad answer's).
+U32 adopt_read(AdoptSlot& a, U32 error) {
+    const file_client::Reply r = file_client::read(a.in, a.piece, file_client::piece_max);
+    if (r.outcome) {
+        a.io.fail(r);
+        adopt_fail(a, xc::e_link, P::s_link);
+        return ~0u;
+    }
+    if (r.value < 0 || U32(r.value) > file_client::piece_max) {
+        adopt_fail(a, error, P::s_storage);
+        return ~0u;
+    }
+    return U32(r.value);
+}
 void adopt_step(AdoptSlot& a) {
+    namespace us = usb_service;
+    const bool previous = a.copy == us::adopt_previous;
     switch (a.step) {
-    case ad_find: {                                                     // firmware/ID there already: not replaced
+    case ad_find: { // firmware/ID there already: not replaced
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
-        if (!c) return adopt_fail(a, xc::e_list, P::s_storage);        // A's library unread: nothing adopted
+        if (!c) return adopt_fail(a, xc::e_list, P::s_storage); // A's library unread: nothing adopted
         join(a.path, xa::firmware, "/", a.target);
         uint8_t record[file_client::record_bytes];
         const file_client::Reply r = file_client::stat(a.path, record);
@@ -508,72 +705,118 @@ void adopt_step(AdoptSlot& a) {
             a.io.fail(r);
             return adopt_fail(a, xc::e_link, P::s_link);
         }
-        if (r.value == 0) { // in A's catalog: an entry unusable (incomplete); else A's scan failed
-            bool listed = false;
-            for (U32 i = 0; !listed && i != c->count; ++i) listed = same_text(c->items[i].id, a.target);
-            return listed ? adopt_fail(a, xc::e_rename, P::s_state) : adopt_fail(a, xc::e_list, P::s_storage);
-        }
+        if (r.value == 0) // in A's catalog: an entry unusable (incomplete); else A's scan failed
+            return catalog_index(a.target) != ~0u ? adopt_fail(a, xc::e_rename, P::s_state) :
+                                                    adopt_fail(a, xc::e_list, P::s_storage);
         a.step = ad_open;
         return;
     }
     case ad_open:
-        a.in = a.io.open(xa::source, false);
+        a.in = a.io.open(previous ? xa::previous_source : xa::source, false);
         if (a.in == -2) return adopt_fail(a, xc::e_open, P::s_not_found);
         if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
         a.sha.reset();
         a.bytes = a.crc = 0;
         a.step = ad_hash;
         return;
-    case ad_hash:
-    case ad_copy:
-    case ad_back: { // one piece: hash (and copy) it
-        const file_client::Reply r = file_client::read(a.in, a.piece, file_client::piece_max);
-        if (r.outcome) {
-            a.io.fail(r);
-            return adopt_fail(a, xc::e_link, P::s_link);
+    case ad_hash: { // one piece hashed (#407: the previous os.ldr's marks found)
+        const U32 n = adopt_read(a, xc::e_read);
+        if (n == ~0u) return;
+        a.sha.update(a.piece, n);
+        a.crc = xyf::crc::update(a.crc, a.piece, n);
+        if (previous) adopt_scan(a, a.piece, n);
+        a.bytes += n;
+        if (a.bytes > (previous ? xa::max_image : stock_bytes()))
+            return adopt_fail(a, previous ? xc::e_size : xc::e_sha256, previous ? P::s_refused : P::s_sha);
+        if (n) return;
+        const int fd = a.in;
+        a.in = -1;
+        xyf_core::hash::Digest d;
+        if (a.io.close(fd) < 0 || !a.sha.finish(d)) return adopt_fail(a, xc::e_read, P::s_storage);
+        const bool stock = a.bytes == stock_bytes() && sha_equal(d.bytes, stock_sha());
+        for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
+        a.image_bytes = a.bytes;
+        if (!previous) {
+            if (!stock) return adopt_fail(a, xc::e_sha256, P::s_sha);
+            a.step = ad_window;
+            return;
         }
-        if (r.value < 0 || U32(r.value) > file_client::piece_max)
-            return adopt_fail(a, a.step == ad_back ? xc::e_verify : xc::e_read, P::s_storage);
-        const U32 n = U32(r.value);
-        if (a.step == ad_copy && n) {
+        // #407: the stock image or an XY Forever one is no previous OS (no entry); else its content listed
+        if (stock || a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1) return adopt_fail(a, xc::e_info, P::s_refused);
+        cs_begin(a);
+        return;
+    }
+    case ad_copy: { // one piece copied and hashed
+        const U32 n = adopt_read(a, xc::e_read);
+        if (n == ~0u) return;
+        if (n) {
             const file_client::Reply w = file_client::write(a.out, a.piece, n);
             if (w.outcome) {
                 a.io.fail(w);
                 return adopt_fail(a, xc::e_link, P::s_link);
             }
-            if (w.value != r.value) return adopt_fail(a, xc::e_write, P::s_storage);
-        }
-        if (a.step != ad_copy) {
+            if (w.value != int(n)) return adopt_fail(a, xc::e_write, P::s_storage);
             a.sha.update(a.piece, n);
-            if (a.step == ad_hash) a.crc = xyf::crc::update(a.crc, a.piece, n);
-        }
-        a.bytes += n;
-        if (a.bytes > stock_bytes()) return adopt_fail(a, a.step == ad_back ? xc::e_verify : xc::e_sha256, P::s_sha);
-        if (n) return;
-        const int fd = a.in;
-        a.in = -1;
-        if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
-        if (a.step == ad_copy) {
-            a.step = ad_copy_close;
+            a.bytes += n;
             return;
         }
-        if (!adopt_stock(a)) return adopt_fail(a, a.step == ad_back ? xc::e_verify : xc::e_sha256, P::s_sha);
-        a.step = a.step == ad_hash ? ad_window : ad_text;
-        a.sub = 0;
+        const int fd = a.in;
+        a.in = -1;
+        xyf_core::hash::Digest d;
+        if (a.io.close(fd) < 0 || !a.sha.finish(d)) return adopt_fail(a, xc::e_read, P::s_storage);
+        for (U32 i = 0; i != 32; ++i) a.got[i] = d.bytes[i];
+        if (!a.leg && (a.bytes != a.image_bytes || !sha_equal(a.got, a.image))) // os.ldr: the image hashed before
+            return adopt_fail(a, xc::e_verify, P::s_sha);
+        a.step = ad_copy_close;
         return;
     }
-    case ad_window: { // the stock image: now A's write window
-        U32 code = enter_writes();
-        if (code == P::s_ok) code = file_client::mount_ready(mounted);
-        if (code != P::s_ok) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
+    case ad_back: { // read back: the bytes copied
+        const U32 n = adopt_read(a, xc::e_verify);
+        if (n == ~0u) return;
+        if (n) {
+            a.sha.update(a.piece, n);
+            a.at += n;
+            if (a.at > a.bytes) return adopt_fail(a, xc::e_verify, P::s_storage);
+            return;
+        }
+        const int fd = a.in;
+        a.in = -1;
+        xyf_core::hash::Digest d;
+        if (a.io.close(fd) < 0 || a.at != a.bytes || !a.sha.finish(d) || !sha_equal(d.bytes, a.got))
+            return adopt_fail(a, xc::e_verify, P::s_storage);
+        ContentSetWork& w = cwork();
+        if (a.leg) { // #407: its line in files.sha256 and, but for the catalog, in the record
+            const char* rel = w.pool + w.extra_ref[a.kept_at];
+            char hex[65];
+            hex_text(hex, a.got);
+            if (!content_line(w.text, w.text_n, "content/", rel, a.got) ||
+                (!same_text(rel, xyf::content::catalog) &&
+                 !(record_put(w, w.record_n == w.extra_at ? "[\"" : ",\n[\"") && record_put(w, rel) &&
+                   record_put(w, "\",\"") && record_put(w, hex) && record_put(w, "\"]"))))
+                return adopt_fail(a, xc::e_size, P::s_refused);
+            ++a.kept_at;
+            a.step = pv_file;
+            return;
+        }
+        a.kept_at = 0;
+        w.text_n = w.record_n = 0;
+        if (!previous) w.extras = 0; // the stock entry keeps no content
+        if (previous) { // #407: files.sha256's content/ lines and the record, as the files are kept
+            record_put(w, xyf::content::head_text);
+            record_put(w, "installed\",\"entry\":\"");
+            record_put(w, xa::previous_id);
+            record_put(w, xyf::content::files_text);
+            w.extra_at = w.record_n; // the record's head
+        }
+        a.step = pv_file;
+        return;
+    }
+    case ad_window: // the image: now A's write window
+        if (!adopt_window(a)) return;
         a.debris = 1;
-        a.step = ad_sweep;
+        a.step = previous ? ad_mkdir : ad_sweep; // #407: a cut previous entry's files are written over
         a.sub = 0;
         return;
-    }
     case ad_sweep: // a cut adoption's leftovers
         join(a.path, a.folder, "/", xa::names[a.sub]);
         if (a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
@@ -584,76 +827,118 @@ void adopt_step(AdoptSlot& a) {
         a.step = ad_mkdir;
         a.sub = 0;
         return;
-    case ad_mkdir: { // xy-forever/, tmp/, firmware/, tmp/adopt-ID/
-        const char* folders[4] = {xa::root, xa::tmp, xa::firmware, a.folder};
+    case ad_mkdir: { // xy-forever/, tmp/, firmware/, tmp/adopt-ID/ (#407: and its content/)
+        join(a.path, a.folder, "/content");
+        const char* folders[5] = {xa::root, xa::tmp, xa::firmware, a.folder, a.path};
         uint32_t error = 0;
         const U32 code = file_client::change(0x26u, folders[a.sub], error, mounted);
         if (code != P::s_ok && error != file_client::eexist)
             return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
-        if (++a.sub == 4) a.step = ad_copy_open;
+        if (++a.sub == (previous ? 5u : 4u)) a.step = ad_copy_open;
         return;
     }
     case ad_copy_open:
         join(a.path, a.folder, "/os.ldr");
-        a.in = a.io.open(xa::source, false);
+        if (a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        a.in = a.io.open(previous ? xa::previous_source : xa::source, false);
         a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;
         if (a.in < 0 || a.out < 0) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
-        a.bytes = 0;
+        a.sha.reset();
+        a.bytes = a.leg = 0;
         a.step = ad_copy;
         return;
     case ad_copy_close: {
         const int fd = a.out;
         a.out = -1;
         if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        if (a.leg) kept_path(a, true);
+        else join(a.path, a.folder, "/os.ldr");
         a.in = a.io.open(a.path, false);
         if (a.in < 0) return adopt_fail(a, xc::e_verify, P::s_storage);
         a.sha.reset();
-        a.bytes = 0;
+        a.at = 0;
         a.step = ad_back;
         return;
     }
-    case ad_text: { // manifest.json, files.sha256: written, read back
-        const U32 n = adopt_texts(a, a.sub + 1);
-        join(a.path, a.folder, "/", xa::names[a.sub + 1]);
-        const int fd = n ? a.io.open(a.path, true) : -1;
-        const bool put = fd >= 0 && a.io.write(fd, reinterpret_cast<const uint8_t*>(a.text), n) == int(n);
-        if (fd >= 0 && a.io.close(fd) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (!put) return adopt_fail(a, xc::e_write, P::s_storage);
-        uint32_t got = 0;
-        const U32 code = file_client::read_file(a.path, 0, false, a.piece, sizeof(a.piece), got, mounted);
-        bool same = code == P::s_ok && got == n;
-        for (U32 i = 0; same && i != n; ++i) same = a.piece[i] == uint8_t(a.text[i]);
-        if (!same) return adopt_fail(a, xc::e_verify, P::s_storage);
-        if (++a.sub == 2) a.step = ad_rename;
+    case pv_file: { // #407: the next kept file: its folders made, opened (one gone since the listing is left out)
+        ContentSetWork& w = cwork();
+        if (a.kept_at == w.extras) { // the files copied: manifest.json, files.sha256, the folder renamed in
+            if (!adopt_list_tail(a, w)) return adopt_fail(a, xc::e_size, P::s_refused);
+            a.plan_n = a.plan_at = 0;
+            a.plan[a.plan_n++] = out_manifest;
+            a.plan[a.plan_n++] = out_files;
+            a.plan[a.plan_n++] = do_rename;
+            if (previous && a.record) { // #407: the content as found is the previous entry's, installed
+                if (!record_put(w, w.record_n == w.extra_at ? "]}\n" : "\n]}\n"))
+                    return adopt_fail(a, xc::e_size, P::s_refused);
+                a.plan[a.plan_n++] = out_record;
+            }
+            return cs_next(a);
+        }
+        if (!kept_path(a, true)) return adopt_fail(a, xc::e_size, P::s_refused);
+        const U32 base = text_bytes(a.folder) + 9; // past ".../content/"
+        for (U32 i = base; a.path[i]; ++i) {
+            if (a.path[i] != '/') continue;
+            a.path[i] = 0;
+            const int made = a.io.mkdir(a.path);
+            a.path[i] = '/';
+            if (made < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        }
+        if (a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        kept_path(a, false);
+        a.in = a.io.open(a.path, false);
+        if (a.in == -2) { // gone: not kept
+            ++a.kept_at;
+            return;
+        }
+        kept_path(a, true);
+        a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;
+        if (a.in < 0 || a.out < 0) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
+        a.sha.reset();
+        a.bytes = 0;
+        a.leg = 1;
+        a.step = ad_copy;
         return;
     }
-    case ad_rename: { // the entry appears whole, or not at all
+    case ad_rename: // the entry appears whole, or not at all
         join(a.path, xa::firmware, "/", a.target);
         if (a.io.rename(a.folder, a.path) < 0) return adopt_fail(a, xc::e_rename, P::s_storage);
         a.debris = 0;
-        a.step = ad_closing;
-        settle_begin(); // op 9: A rescans, B fetches the catalog
-        return;
-    }
-    case cs_entry: { // an official OS 1.2.1 entry without its content set
+        return cs_next(a);
+    case cs_entry: { // an OS 1.2.1 entry without its content set (#407, adopt_found: or none, and the previous entry)
         bool found = false;
         if (!xyf_boot::catalog()) return adopt_fail(a, xc::e_list, P::s_storage);
-        if (!official_121(a.target, found))
+        const bool stock = official_121(a.target, found) != 0;
+        if (!stock && a.copy == us::adopt_content)
             return adopt_fail(a, found ? xc::e_info : xc::e_open, found ? P::s_refused : P::s_not_found);
-        join(a.path, xa::firmware, "/", a.target);
-        join(a.path, a.path, "/content.sha256");
         uint8_t record[file_client::record_bytes];
-        const file_client::Reply r = file_client::stat(a.path, record);
-        if (r.outcome) {
-            a.io.fail(r);
-            return adopt_fail(a, xc::e_link, P::s_link);
+        if (stock) {
+            join(a.path, xa::firmware, "/", a.target);
+            join(a.path, a.path, "/content.sha256");
+            const file_client::Reply r = file_client::stat(a.path, record);
+            if (r.outcome) {
+                a.io.fail(r);
+                return adopt_fail(a, xc::e_link, P::s_link);
+            }
+            a.stock = r.value != 0; // it has one: nothing to do
         }
-        if (r.value == 0) { // it has one: nothing to do
+        if (a.copy == us::adopt_found && catalog_index(xa::previous_id) != ~0u) {
+            const file_client::Reply r = file_client::stat(xyf::content::saved_list, record);
+            if (r.outcome) {
+                a.io.fail(r);
+                return adopt_fail(a, xc::e_link, P::s_link);
+            }
+            a.record = r.value != 0; // the saved official copies, when the previous entry's content is installed
+        }
+        if (!a.stock && !a.record) {
             a.step = ad_closing;
             return;
         }
         save_lap(xl::p_cset_list);
+        const U32 stock_ = a.stock, record_ = a.record;
         cs_begin(a);
+        a.stock = stock_;
+        a.record = record_;
         return;
     }
     case cs_state: { // the official state: no record (or state=official), no record mid-replace
@@ -663,18 +948,30 @@ void adopt_step(AdoptSlot& a) {
             a.io.fail(r);
             return adopt_fail(a, xc::e_link, P::s_link);
         }
-        const bool tidy = a.copy == usb_service::adopt_tidy; // #334: mods' content (or none known): nothing to clean
-        if (r.value == 0) return tidy ? void(a.step = ad_closing) : adopt_fail(a, xc::e_content, P::s_refused);
+        const bool tidy = a.copy == us::adopt_uninstall_tidy; // #334: mods' content (or none known): nothing to clean
+        const bool quiet = tidy || a.copy == us::adopt_found;
+        if (r.value == 0 && previous) { // #407: a switch cut: the previous entry is made, its content not installed
+            a.record = 0;
+            a.step = cs_root;
+            return;
+        }
+        if (r.value == 0) return quiet ? void(a.step = ad_closing) : adopt_fail(a, xc::e_content, P::s_refused);
         if (r.error != file_client::enoent) return adopt_fail(a, xc::e_read, P::s_storage);
         uint32_t got = 0;
         const U32 code =
             file_client::read_file(xyf::content::record_path, 0, true, a.piece, xyf::content::head_bytes, got, mounted);
-        if (code == P::s_ok) {
-            xyf::content::State st;
-            xyf::content::parse(a.piece, got, st);
-            if (st.kind != xyf::content::official)
-                return tidy ? void(a.step = ad_closing) : adopt_fail(a, xc::e_content, P::s_refused);
-        } else if (code != P::s_not_found) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
+        xyf::content::State st;
+        st.kind = xyf::content::official;
+        if (code == P::s_ok) xyf::content::parse(a.piece, got, st);
+        else if (code != P::s_not_found) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
+        a.live = st.kind == xyf::content::official;
+        const bool own = st.kind == xyf::content::installed && same_text(st.entry, xa::previous_id);
+        if (a.copy == us::adopt_found) { // #407: the previous entry's content installed, or the official state
+            if (!own) a.record = 0;
+            if (!own && !a.live) a.stock = 0;
+            if (!a.stock && !a.record) return void(a.step = ad_closing);
+        } else if (previous) a.record = a.live; // its content installed (only over the official state)
+        else if (!a.live) return tidy ? void(a.step = ad_closing) : adopt_fail(a, xc::e_content, P::s_refused);
         a.step = cs_root;
         return;
     }
@@ -684,40 +981,40 @@ void adopt_step(AdoptSlot& a) {
         const int found = a.io.list_one("/yaffs2", cwork().skip++, name, kind);
         if (found < 0) return adopt_fail(a, xc::e_list, P::s_storage);
         if (found && !same_text(name, "content")) return;
-        if (!found || kind != 1) return adopt_fail(a, xc::e_list, P::s_refused);
         cwork().skip = 0;
-        a.step = a.copy == usb_service::adopt_tidy && !official_known() ? cs_note_window : cs_list;
+        if (!found || kind != 1) { // #407: no content folder: nothing found (an uninstall's check refuses)
+            if (a.copy == us::adopt_uninstall_tidy || a.copy == us::adopt_content)
+                return adopt_fail(a, xc::e_list, P::s_refused);
+            cwork().folder_at = cwork().folders;
+        }
+        a.step = cs_list;
         return;
     }
     case cs_list: { // one page of one folder
         ContentSetWork& w = cwork();
         if (w.folder_at != w.folders) return content_list_page(a, w);
-        if (a.copy >= usb_service::adopt_tidy) { // #334: every official path there, or nothing is cleaned
+        if (previous) { // #407: and op1_factory.json, as found (room for it is kept)
+            if (w.catalog_ref != ~0u) sorted_insert(w, w.extra_ref, w.extras, kept_max() + 1, w.catalog_ref);
+            a.step = ad_window;
+            return;
+        }
+        if (a.copy == us::adopt_uninstall_tidy) { // #334: every official path there, or nothing is cleaned
             U32 n = 0;
             official_paths(n);
-            if (w.files != n) {
-                if (a.copy == usb_service::adopt_uninstall_tidy) return adopt_fail(a, xc::e_content, P::s_refused);
-                a.step = cs_note_window;
-                return;
-            }
+            if (w.files != n) return adopt_fail(a, xc::e_content, P::s_refused);
             a.in = a.io.open(xa::live_catalog, false);
             if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
             a.step = cs_catalog;
             return;
         }
-        if (!w.files) return adopt_fail(a, xc::e_sha256, P::s_refused);
+        if (!w.files && a.copy == us::adopt_content) return adopt_fail(a, xc::e_sha256, P::s_refused);
         a.step = cs_open;
         return;
     }
     case cs_catalog: { // #334: op1_factory.json, one piece: the official one, or put back, or nothing is written
         ContentSetWork& w = cwork();
-        const file_client::Reply r = file_client::read(a.in, a.piece, file_client::piece_max);
-        if (r.outcome) {
-            a.io.fail(r);
-            return adopt_fail(a, xc::e_link, P::s_link);
-        }
-        if (r.value < 0 || U32(r.value) > file_client::piece_max) return adopt_fail(a, xc::e_read, P::s_storage);
-        const U32 n = U32(r.value);
+        const U32 n = adopt_read(a, xc::e_read);
+        if (n == ~0u) return;
         if (n) {
             if (w.catalog_n + n <= xo::catalog_max)
                 for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = a.piece[i];
@@ -732,7 +1029,7 @@ void adopt_step(AdoptSlot& a) {
         const bool official = w.catalog_n <= xo::catalog_max && h.update(w.catalog, w.catalog_n) && h.finish(d) &&
                               sha_equal(d.bytes, official_digest(true));
         if (!official && !catalog_put_back(w)) return adopt_fail(a, xc::e_catalog, P::s_refused);
-        a.step = w.extras || w.restored_n ? cs_window : a.copy == usb_service::adopt_tidy ? cs_note_window : ad_closing;
+        a.step = w.extras || w.restored_n ? cs_window : ad_closing;
         return;
     }
     case cs_open: {
@@ -744,8 +1041,11 @@ void adopt_step(AdoptSlot& a) {
         }
         join(a.path, xa::content, "/", w.pool + w.file_ref[w.file_at]);
         a.in = a.io.open(a.path, false);
-        if (a.in < 0)
-            return adopt_fail(a, a.in == -2 ? xc::e_open : xc::e_read, a.in == -2 ? P::s_not_found : P::s_storage);
+        if (a.in == -2) { // #407: gone since the listing: missing from the set
+            ++w.file_at;
+            return;
+        }
+        if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
         a.sha.reset();
         a.half = 0;
         if (!content_ask(a))
@@ -771,8 +1071,9 @@ void adopt_step(AdoptSlot& a) {
         a.sha.update(data, n);
         a.bytes += n;
         ContentSetWork& w = cwork();
-        const bool catalog = same_text(w.pool + w.file_ref[w.file_at], xyf::content::catalog);
-        if (catalog && w.catalog_n + n <= xo::catalog_max)        // #331: kept, to put back when it is not official
+        const char* rel = w.pool + w.file_ref[w.file_at];
+        const bool catalog = same_text(rel, xyf::content::catalog);
+        if (catalog && w.catalog_n + n <= xo::catalog_max) // #331: kept, to put back when it is not official
             for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = data[i];
         else if (catalog) w.catalog_n = xo::catalog_max + 1;
         if (n == xa::half_bytes) return;
@@ -783,66 +1084,57 @@ void adopt_step(AdoptSlot& a) {
         xyf_core::hash::Digest d;
         save_lap(xl::p_cset_sha);
         if (!a.sha.finish(d)) return adopt_fail(a, xc::e_size, P::s_refused);
-        if (catalog && !sha_equal(d.bytes, official_digest(true))) { // #331: put back, it is listed as the official one
-            if (catalog_put_back(w))
-                for (U32 i = 0; i != 32; ++i) d.bytes[i] = official_digest(true)[i];
-            else w.changed = 1;
-        }
-        if (!content_line(w, d)) return adopt_fail(a, xc::e_size, P::s_refused);
+        if (catalog && !sha_equal(d.bytes, official_digest(true)) && catalog_put_back(w)) // #331: put back
+            for (U32 i = 0; i != 32; ++i) d.bytes[i] = official_digest(true)[i];
+        U32 count = 0;
+        const uint8_t* files = 0;
+        const uint32_t* paths = official_paths(count, &files);
+        const U32 at = xo::index_of(rel, paths, count); // #407: its bytes the official ones?
+        if (at == count || files[at] != d.bytes[0]) ++a.differ;
+        if (!content_line(w.text, w.text_n, "", rel, d.bytes)) return adopt_fail(a, xc::e_size, P::s_refused);
         ++w.file_at;
         a.step = cs_open;
         return;
     }
-    case cs_compare: { // the official 1.2.1 set, exactly
-        xyf_core::hash::Digest d;
-        if (!cwork().list.finish(d) || !sha_equal(d.bytes, official_digest(false)))
-            return adopt_fail(a, cwork().changed ? xc::e_catalog : xc::e_sha256, P::s_refused);
+    case cs_compare: { // #407: what differs (changed, or missing), then the plan of writes
+        ContentSetWork& w = cwork();
+        U32 count = 0;
+        official_paths(count);
+        a.differ += count > w.files ? count - w.files : 0u;
+        a.plan_n = a.plan_at = 0;
+        const bool lines = w.text_n != 0;
+        if (a.stock && lines) a.plan[a.plan_n++] = out_version;
+        if (a.stock && lines && a.live && w.restored_n) a.plan[a.plan_n++] = out_catalog;
+        if (a.record && lines && w.catalog_ref != ~0u && w.catalog_n <= xo::catalog_max) {
+            a.plan[a.plan_n++] = out_saved_list;
+            a.plan[a.plan_n++] = out_saved_catalog;
+        }
+        if (a.stock && a.copy == us::adopt_found) { // what it found, for the menu and the install page
+            xyf_core::json::Writer j;
+            j.begin(a.text, sizeof(a.text), xyf::content::found_schema);
+            j.number("differ", a.differ);
+            a.text_n = j.end();
+            a.plan[a.plan_n++] = out_note;
+        }
+        if (a.stock && lines) a.plan[a.plan_n++] = out_list;
         a.step = cs_window;
         return;
     }
-    case cs_note_window:
-    case cs_window: { // A's write window, tmp/ made
+    case cs_window: { // A's write window, tmp/ made (#407: and content-official/ when the saved copies are due)
         save_lap(xl::p_cset_write);
-        U32 code = enter_writes();
-        if (code == P::s_ok) code = file_client::mount_ready(mounted);
-        if (code != P::s_ok) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
-        storage_used = 1;
-        writes_due = 1;
-        writes_ms = now();
-        uint32_t error = 0;
-        code = file_client::change(0x26u, xa::tmp, error, mounted);
-        if (code != P::s_ok && error != file_client::eexist)
-            return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_write, code);
-        if (a.step == cs_note_window) a.step = cs_note;
-        else if (a.copy < usb_service::adopt_tidy) a.step = cs_version;
-        else if (cwork().restored_n) a.step = cs_sweep, a.sub = 0;
+        if (!adopt_window(a)) return;
+        if (a.io.mkdir(xa::tmp) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        if (a.record && a.io.mkdir(xyf::content::saved_folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        if (a.copy != us::adopt_uninstall_tidy) return cs_next(a);
+        if (cwork().restored_n) a.step = cs_sweep, a.sub = out_catalog;
         else a.step = cs_extras, a.at = 0;
         return;
     }
-    case cs_version: { // firmware/ID/firmware.version: written, read back
-        const U32 n = sizeof(usb_service::official_version) - 1;
-        join(a.path, xa::firmware, "/", a.target);
-        join(a.path, a.path, "/firmware.version");
-        const int fd = a.io.open(a.path, true);
-        const bool put =
-            fd >= 0 && a.io.write(fd, reinterpret_cast<const uint8_t*>(usb_service::official_version), n) == int(n);
-        if (fd >= 0 && a.io.close(fd) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (!put) return adopt_fail(a, xc::e_write, P::s_storage);
-        uint32_t got = 0;
-        const U32 code = file_client::read_file(a.path, 0, false, a.piece, sizeof(a.piece), got, mounted);
-        bool same = code == P::s_ok && got == n;
-        for (U32 i = 0; same && i != n; ++i) same = a.piece[i] == uint8_t(usb_service::official_version[i]);
-        if (!same) return adopt_fail(a, xc::e_verify, P::s_storage);
-        if (cwork().restored_n) a.step = cs_sweep, a.sub = 0;
-        else a.step = cs_extras, a.at = 0;
-        return;
-    }
-    case cs_sweep: { // the next output's temporary file (a cut run's replaced), opened
+    case cs_sweep: { // the next output's upload name (a cut run's replaced), opened
         const CsOut o = cs_out(a);
-        if (a.sub) join(a.folder, xa::tmp, "/cset-", a.target);
-        else file_engine::upload_name(a.folder, o.n, 0x3310u);
-        if (a.io.unlink(a.folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        a.out = a.io.open(a.folder, true);
+        file_engine::upload_name(a.temp, o.n, 0x3310u + a.sub);
+        if (a.io.unlink(a.temp) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        a.out = a.io.open(a.temp, true);
         if (a.out < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         a.at = 0;
         a.step = cs_write;
@@ -859,7 +1151,7 @@ void adopt_step(AdoptSlot& a) {
         const int fd = a.out;
         a.out = -1;
         if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        a.in = a.io.open(a.folder, false);
+        a.in = a.io.open(a.temp, false);
         if (a.in < 0) return adopt_fail(a, xc::e_verify, P::s_storage);
         a.sha.reset();
         a.at = 0;
@@ -868,42 +1160,37 @@ void adopt_step(AdoptSlot& a) {
     }
     case cs_back: { // read back: its length and SHA-256 the expected ones
         const CsOut o = cs_out(a);
-        const file_client::Reply r = file_client::read(a.in, a.piece, file_client::piece_max);
-        if (r.outcome) {
-            a.io.fail(r);
-            return adopt_fail(a, xc::e_link, P::s_link);
-        }
-        if (r.value < 0 || U32(r.value) > file_client::piece_max) return adopt_fail(a, xc::e_verify, P::s_storage);
-        if (r.value) {
-            a.sha.update(a.piece, U32(r.value));
-            a.at += U32(r.value);
+        const U32 n = adopt_read(a, xc::e_verify);
+        if (n == ~0u) return;
+        if (n) {
+            a.sha.update(a.piece, n);
+            a.at += n;
             if (a.at > o.n) return adopt_fail(a, xc::e_verify, P::s_storage);
             return;
         }
         const int fd = a.in;
         a.in = -1;
-        xyf_core::hash::Digest d;
-        if (a.io.close(fd) < 0 || a.at != o.n || !a.sha.finish(d) || !sha_equal(d.bytes, o.sha))
+        xyf_core::hash::Digest d, want;
+        if (a.io.close(fd) < 0 || a.at != o.n || !a.sha.finish(d) || !cs_digest(o, want) ||
+            !sha_equal(d.bytes, want.bytes))
             return adopt_fail(a, xc::e_verify, P::s_storage);
         a.step = cs_rename;
         return;
     }
-    case cs_rename: // #331: the catalog over its file; the list last: the set complete
-        if (!a.sub) {
-            if (!xyf::content::allowed(xyf::content::Use::catalog, xa::live_catalog, true) ||
-                a.io.rename(a.folder, xa::live_catalog, true) < 0)
-                return adopt_fail(a, xc::e_rename, P::s_storage);
-            a.restored = 1;
+    case cs_rename: { // over its place (#331: the catalog; the list last)
+        xyf::content::Use use;
+        cs_place(a, use);
+        if ((use != xyf::content::Use::blob && !xyf::content::allowed(use, a.path, true)) ||
+            a.io.rename(a.temp, a.path, true) < 0)
+            return adopt_fail(a, xc::e_rename, P::s_storage);
+        if (a.sub == out_catalog) a.restored = 1;
+        if (a.sub == out_catalog && a.copy == us::adopt_uninstall_tidy) {
             a.step = cs_extras;
             a.at = 0;
             return;
         }
-        join(a.path, xa::firmware, "/", a.target);
-        join(a.path, a.path, "/content.sha256");
-        if (a.io.rename(a.folder, a.path) < 0) return adopt_fail(a, xc::e_rename, P::s_storage);
-        a.step = ad_closing;
-        settle_begin(); // op 9: A rescans, B fetches the catalog
-        return;
+        return cs_next(a);
+    }
     case cs_extras: { // #334: one file that is not official content removed (another tool's: Open-XY's)
         ContentSetWork& w = cwork();
         if (a.at == w.extras) {
@@ -933,32 +1220,8 @@ void adopt_step(AdoptSlot& a) {
             if (r == 0) ++w.folder_gone[w.folder_up[i]];
             return;
         }
-        if (a.copy >= usb_service::adopt_tidy) {
-            a.step = a.copy == usb_service::adopt_tidy ? cs_note : ad_closing;
-            if (a.step == ad_closing) settle_begin();
-            return;
-        }
-        a.sub = 1; // the list, last
-        a.step = cs_sweep;
-        return;
-    }
-    case cs_note: { // #334: what the first start's cleanup did, for the install page (xy-forever/cleanup.json)
-        char text[96];
-        xyf_core::json::Writer w;
-        w.begin(text, sizeof(text), xyf::content::cleanup_schema);
-        w.number("files", a.removed);
-        w.boolean("catalog", a.restored != 0);
-        const U32 bytes = w.end();
-        file_engine::upload_name(a.folder, bytes, 0x3420u);
-        if (a.io.unlink(a.folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        const int fd = a.io.open(a.folder, true);
-        const bool put = fd >= 0 && a.io.write(fd, reinterpret_cast<const uint8_t*>(text), bytes) == int(bytes);
-        if (fd >= 0 && a.io.close(fd) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (!put) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (a.io.rename(a.folder, xyf::content::cleanup_note, true) < 0)
-            return adopt_fail(a, xc::e_rename, P::s_storage);
         a.step = ad_closing;
-        settle_begin(); // op 9: A rescans, B fetches the catalog
+        settle_begin();
         return;
     }
     default: return;
@@ -969,7 +1232,7 @@ void adopt_pump() {
     const U32 start = now();
     while (a.step < ad_closing && now() - start < job_slice_ms) adopt_step(a);
     if (a.step != ad_closing || closing) return;
-    if (!a.error && a.copy < usb_service::adopt_content) { // the adoption's default, only after a success
+    if (!a.error && (a.copy < usb_service::adopt_content || a.copy == usb_service::adopt_previous)) { // the default
         const U32 code = default_commit(a.hash);
         if (code != P::s_ok) {
             a.error = code == P::s_link ? xc::e_link : xc::e_write;
@@ -985,7 +1248,7 @@ void adopt_pump() {
 U32 adopt_phase(const AdoptSlot& a) {
     if (a.step == ad_ended) return a.error ? U32(xc::phase_failed) : U32(xc::phase_done);
     if (a.step >= cs_entry) return a.step <= cs_compare ? 1u : 7u;
-    return a.step <= ad_hash ? 1u : a.step <= ad_copy_close ? 5u : a.step <= ad_back ? 6u : 7u;
+    return a.step <= ad_hash ? 1u : a.step <= ad_copy_close ? 5u : a.step <= pv_file ? 6u : 7u;
 }
 void adopt_view(JobView& v) {
     const AdoptSlot& a = aslot();
@@ -994,7 +1257,8 @@ void adopt_view(JobView& v) {
     v.phase = adopt_phase(a);
     const bool content = a.step >= cs_entry && a.step <= cs_compare; // the content's bytes, as listed
     v.done = a.step == ad_hash || a.step == ad_copy || a.step == ad_back || content ? a.bytes : 0u;
-    v.total = content ? a.total : v.phase == 1 || v.phase == 5 || v.phase == 6 ? stock_bytes() : 0u;
+    const U32 image = a.copy == usb_service::adopt_previous ? a.image_bytes : stock_bytes();
+    v.total = content ? a.total : v.phase == 1 || v.phase == 5 || v.phase == 6 ? image : 0u;
     v.error = a.step == ad_ended ? a.error : 0u;
     v.status = a.code;
     v.debris = a.step == ad_ended ? a.debris : 0u;

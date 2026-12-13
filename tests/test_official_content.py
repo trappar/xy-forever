@@ -154,5 +154,10 @@ class Paths(unittest.TestCase):
         listed = [line.split('  ', 1)[1] for line in MANIFEST.read_text().splitlines()]
         want = sorted(int.from_bytes(hashlib.sha256(p.encode()).digest()[:4], 'big') for p in listed)
         self.assertEqual(native.path_hashes(), want)
+        files = {
+            int.from_bytes(hashlib.sha256(p.encode()).digest()[:4], 'big'): int(h[:2], 16)
+            for h, p in (line.split('  ', 1) for line in MANIFEST.read_text().splitlines())
+        }
+        self.assertEqual(native.file_hashes(), [files[h] for h in want])  # #407: in the same order
         self.assertTrue(all(native.listed(p) for p in listed))
         self.assertFalse(native.listed('display/fm2op.svg'))

@@ -114,7 +114,7 @@ class DevEntry(Switch, unittest.TestCase):
         code, lines, details = self.xyf_dev(self.files, dev_entry.OPEN_XY)
         self.assertEqual(code, 0, lines + details)
         self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[content]', '[boot]', 'total'])
-        self.assertRegex(lines[1], r'^\[content\] \d+\.\d\d s: recorded the official 1\.2\.1 content \(once\)$')
+        self.assertRegex(lines[1], r'^\[content\] \d+\.\d\d s: recorded the 1\.2\.1 content \(once\)$')
         self.assertEqual((self.root / SET / 'content.sha256').read_bytes(), self.listed)
         self.assertEqual((self.root / SET / 'firmware.version').read_bytes(), b'1.2.1+0\n')
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
@@ -137,19 +137,18 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.official)
         self.assertFalse((self.root / SET / 'content.sha256').exists())
 
-    @pytest.mark.gate  # a refusal before anything is written
+    @pytest.mark.gate  # a simulator chain: the content set as found, a switch, a boot
     @pytest.mark.uses('sim/')
-    def test_content_that_is_not_official_fails_as_a_build_does(self):
+    def test_changed_content_boots_as_found(self):
+        """#407: a changed official file no longer refuses: the set records it as found and the boot keeps it."""
         self.no_content_set()
         sample = self.root / 'content' / 'samples/kick/one.wav'
-        sample.write_bytes(sample.read_bytes() + b'!')
-        code, lines, _ = self.xyf_dev(self.files, dev_entry.OPEN_XY)
-        self.assertEqual(code, 1)
-        self.assertEqual(
-            lines[1].split(': ', 1)[1], "the OP-XY stayed in its menu: Failed: the content is not official OS 1.2.1's."
-        )
-        self.assertFalse((self.root / SET / 'content.sha256').exists())
-        self.assertIsNone(self.record())
+        changed = sample.read_bytes() + b'!'
+        sample.write_bytes(changed)
+        code, lines, details = self.xyf_dev(self.files, dev_entry.OPEN_XY)
+        self.assertEqual(code, 0, lines + details)
+        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[content]', '[boot]', 'total'])
+        self.assertEqual(content(self.root)[0], {**self.official[0], 'samples/kick/one.wav': changed, **BUILD})
 
 
 if __name__ == '__main__':

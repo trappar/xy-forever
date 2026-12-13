@@ -124,14 +124,11 @@ uint32_t adopt_start(const char* id, uint32_t mode) { return adopt_begin(id, mod
 // Past the reading (its writes, a few requests) it goes on to its end: s_state.
 uint32_t adopt_stop() {
     AdoptSlot& a = aslot();
-    if (job_state != job_busy || job_kind != 3 || a.copy != adopt_content) return P::s_not_found;
+    if (job_state != job_busy || job_kind != 3 || (a.copy != adopt_content && a.copy != adopt_found))
+        return P::s_not_found;
     if (a.step < cs_entry || a.step >= cs_window) return P::s_state;
     adopt_fail(a, U32(mj::Error::cancelled), P::s_cancelled);
     return P::s_ok;
-}
-void adopt_tidied(uint32_t& files, uint32_t& catalog) {
-    files = aslot().removed;
-    catalog = aslot().restored;
 }
 uint32_t content_set_check(const char* id, const char*& why) {
     why = 0;
@@ -141,7 +138,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
     if (code != P::s_ok) return code;
     bool found = false;
     if (!official_121(id, found)) {
-        why = "The base is not official OS 1.2.1, and has no content set.";
+        why = "The base is not OS 1.2.1, and has no content set.";
         return found ? P::s_refused : P::s_not_found;
     }
     char path[file_engine::max_path];
@@ -166,25 +163,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
         xyf::content::parse(w.page, got, st);
         if (st.kind != xyf::content::official) why = "Mods' content is installed, and the base has no content set.";
     } else if (code != P::s_not_found) return code;
-    if (why) return P::s_refused;
-    // The live catalog: the official 1.2.1 one, or one the build puts back (#331). The build reads every file; this
-    // is its quick part.
-    xyf_core::hash::Sha256 h;
-    w.catalog_n = 0;
-    for (U32 at = 0;; at += got) {
-        code = file_client::read_file(xa::live_catalog, at, true, w.page, file_client::piece_max, got, mounted);
-        if (code != P::s_ok) break;
-        h.update(w.page, got);
-        if (w.catalog_n + got > xyf::official::catalog_max) w.catalog_n = xyf::official::catalog_max + 1;
-        else
-            for (U32 i = 0; i != got; ++i) w.catalog[w.catalog_n++] = w.page[i];
-        if (got < file_client::piece_max) break;
-    }
-    xyf_core::hash::Digest d;
-    if (code == P::s_not_found) why = "The OP-XY's content is not official OS 1.2.1, and the base has no content set.";
-    else if (code == P::s_ok && (!h.finish(d) || !sha_equal(d.bytes, official_digest(true))) && !catalog_put_back(w))
-        why = "The OP-XY's op1_factory.json can't be repaired: copy in OS 1.2.1's own.";
-    return why ? P::s_refused : code;
+    return why ? P::s_refused : P::s_ok; // #407: the content as it is (the build reads it all)
 }
 uint32_t config_store(const char* text, uint32_t length, const char* default_id) {
     return config_begin(text, length, default_id);

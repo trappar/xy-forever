@@ -220,7 +220,7 @@ class Base:
         self.draw(folder / 'mods-8b-slots-in-use.png')
         lib.mods_ended(9, 15, 4, 0)  # content, catalog
         self.draw(folder / 'mods-9-failed.png')
-        self.assertEqual(self.text(), 'Build failed: the content catalog is not the official one.')
+        self.assertEqual(self.text(), "Build failed: mods need OS 1.2.1's own op1_factory.json.")
 
 
 # a whole build as the page sees it: (phase, total, typical share of the time) per stage, the commit last.
@@ -801,7 +801,7 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(self.text(), 'Built: Mods: 2 (content not installed yet).')
         self.assertNotIn('tmp/', self.text())
         ended = [
-            ((9, 15, 4), 'Build failed: the content catalog is not the official one.'),
+            ((9, 15, 4), "Build failed: mods need OS 1.2.1's own op1_factory.json."),
             ((9, 14, 18), 'Unknown mod base: SHIFT + m1 on the Mods page allows it.'),
             ((9, 12, 18), 'Unknown mod base: SHIFT + m1 on the Mods page allows it.'),
             ((9, 17, 2), 'Build failed: writing to storage failed.'),  # a commit rename
