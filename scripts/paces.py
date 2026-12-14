@@ -322,25 +322,24 @@ class Paces:
                 raise Failed('config.get: %s' % P.status_name(code))
             self.pause(0.5)
 
+    def pick(self, name, target=None):
+        """Home's knob 2 on the firmware row picks the next base (target: until that one is saved): (from, to)."""
+        base = first = self.saved_base()
+        self.home()
+        for turn in ('knob2+', 'knob2-') * (4 if target else 1):
+            row = self.keys(name, [turn])
+            picked = self.saved_base()
+            if picked != base and (target is None or picked == target):
+                return first, picked
+            self.results.remove(row)  # the end of the list (nothing picked), or not the one wanted yet
+            base = picked
+        raise Skip('no other base' if target is None else 'base %s not picked' % target)
+
     def op_base_switch(self):
         """Home's knob 2 picks the other base (saved), the plan switches the content; then back."""
-        base = self.saved_base()
-        self.home()
-        picked = None
-        for turn in ('knob2+', 'knob2-'):
-            row = self.keys('base pick', [turn])
-            picked = self.saved_base()
-            if picked != base:
-                break
-            self.results.remove(row)
-        if picked == base:
-            raise Skip('one base only')
+        base, picked = self.pick('base pick')
         self.plan('base switch (content)', '%s to %s' % (base, picked))
-        self.home()
-        back = 'knob2-' if turn == 'knob2+' else 'knob2+'
-        self.keys('base pick (back)', [back])
-        if self.saved_base() != base:
-            raise Failed('the base did not go back to %s' % base)
+        self.pick('base pick (back)', base)
         self.plan('base switch (back)', '%s to %s' % (picked, base))
 
     def pack_ids(self):
@@ -408,7 +407,10 @@ class Paces:
     def run(self, ops):
         hello = self.connect()
         self.out('device: %s' % hello.describe().splitlines()[0])
-        failed = []
+        failed, start_base = [], None
+        if self.opts.base and self.saved_base() != self.opts.base:  # the operations on that base, then back
+            start_base, picked = self.pick('base pick', self.opts.base)
+            self.plan('base switch (content)', '%s to %s' % (start_base, picked))
         for op in ops:
             try:
                 if op.startswith('page-'):
@@ -436,6 +438,9 @@ class Paces:
                 failed.append(op)
         try:
             self.cleanup_pack()
+            if start_base:
+                self.pick('base pick (back)', start_base)
+                self.plan('base switch (back)', '%s to %s' % (self.opts.base, start_base))
             self.home()
         except (Failed, OSError, ValueError) as error:
             self.out('FAILED cleanup: %s' % error)
@@ -485,6 +490,7 @@ def main(argv=None):
         help='comma list, in order (default: all but first-start*): ' + ', '.join(OPS),
     )
     parser.add_argument('--pack', type=Path, help='a sound pack .tfw (transfer, pack-import, pack-on, pack-off)')
+    parser.add_argument('--base', help='run on this base (picked and switched to first, back at the end)')
     parser.add_argument('--json', help='write the results here')
     parser.add_argument('--timeout', type=float, default=120.0, help='connecting, after a restart too')
     opts = parser.parse_args(argv)
