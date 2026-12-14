@@ -63,7 +63,7 @@ this is the only count. The menu moves one row per 2 counts of all knobs togethe
   present. Measured on build `efb07ddc`: repaint 2.2–2.5 ms, transfer 15.1 ms (it waits for its own
   DMA), whole present 17.3–17.6 ms, with the menu loop blocked throughout. So a frame costs about 17 ms:
   at most 57 frames/s with nothing else running. A moving progress bar or a spinner fits at a few frames
-  per second; each frame still holds up USB and key handling for 17 ms.
+  per second; each frame still holds up USB and key handling for 17 ms. Intervals and hitches: [paces.md](../operating/paces.md).
 
 ### Where codes (#114)
 

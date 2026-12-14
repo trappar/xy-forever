@@ -1,0 +1,42 @@
+# Operating the device: frame log and paces
+
+Part of [Operating the device](../OPERATING.md). The rules in [SAFETY.md](../SAFETY.md) are binding.
+
+## The frame log (#415)
+
+The menu loop keeps its own timing in the product build (`target/xyf_frame_log.hpp`, diag.status block FRM1
+version 3, 704 bytes of image), in milliseconds on the menu log's clock:
+
+- **frame interval:** from one frame sent to the next. A still screen sends none, so an idle wait is one long
+  interval; a moving bar or a page's redraws are short ones.
+- **input gap:** from one key poll to the next, the menu loop's pass: the longest a key waits to be read.
+- a histogram of each (under 20, 33, 50, 100, 200, 500, 1000 ms, then 1000 ms and over), the **hitches** (input
+  gaps over 50 ms), **key to frame** (from a press that changed something to the frame that showed it), and a ring of
+  the last 32 intervals over 50 ms with the time each ended, as `menu-log` prints its lines.
+
+`uv run xyf-host frames` prints it all; `--watch` prints each new long interval as it comes and a line a second
+(frames, passes, the worst bucket of each, new hitches). Reading it is a diag.status call: about 2.5 KB a read.
+
+## Paces: every operation timed
+
+`scripts/paces.py` drives each operation with no hands and reads the frame log around it: per operation its
+duration, the frames sent, the worst frame interval and input gap (exact from the ring when over 50 ms, else the
+worst bucket), the hitches and key to frame. `--json` keeps the rows; the table prints as Markdown.
+
+```sh
+uv run -m xy_forever.device_session --name 415-paces --wait 1800 --timeout 1800 -- \
+  uv run scripts/paces.py --pack PATH/opxy_content_snaps_1_0_0.tfw --json build/paces.json
+uv run scripts/paces.py --sim 127.0.0.1:7341,7342 --ops page-firmware,setting   # the simulator
+```
+
+- **Pages, a setting, the base pick:** injected keys from home's first row (m1 back, knob 1, knob pushes, knob 2 on
+  the firmware row, knob 3 on the screen saver's value and back). m4 and PLAY are never sent.
+- **Boot plans** (the base's content switch, a pack on, off) never boot: after the change is written, the plan's
+  record (`converged.json`) says "running" and the device restarts into the menu, which finishes the plan as a
+  resumed one (#291) and stays. Duration: from the menu log's `plan: unfinished` line to the read that saw it end.
+- **Transfer and import:** the pack's `.tfw` written to the inbox (write speed), 4 MiB read back, then imported
+  (`packs.manage`). Everything it changes it puts back: the base, the pack off and forgotten, the `.tfw` deleted.
+- **First start:** `--ops first-start` times this boot's own setup: the simulator started with `--fresh stock`, or a
+  device just installed (supervised). `first-start-resume` (opt-in) sets the setup's record "running" and restarts
+  into the menu; every step skips what is done. The simulator has no screen and its clock is its own: durations
+  there are its device time, and it measures no frames.
