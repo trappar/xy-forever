@@ -60,10 +60,18 @@ TEST_CASE("menu state machine") {
                        uint32_t(menu::key_plus), uint32_t(menu::key_track1), uint32_t(menu::key_track1 + 1),
                        uint32_t(menu::key_track1 + 2), uint32_t(menu::key_knob1 + 1), uint32_t(menu::key_knob1 + 3)})
         REQUIRE(press(s, k) == Action::none);
+    s.firmware = &cat.items[2]; // the base that boots next (the caller's)
     REQUIRE((turn(s, 2, 1) == Action::none && turn(s, 1, -1) == Action::none && s.main_selected == 0));
+    // #407: knob 2 turned on the firmware row steps through the bases that can boot, clamped (the caller saves the
+    // pick, as the Firmware page's knob 2): back from OS 1.2.1 past the one without an image, then forward again.
+    REQUIRE((turn(s, 2, -1) == Action::pick_base && s.entry == 0));
+    s.firmware = &cat.items[0];
+    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_base && s.entry == 2));
+    s.firmware = &cat.items[2];
     uint32_t rows[menu::main_items];
     REQUIRE(menu::home_rows(s, rows) == 4); // no changes: no Changes row
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
+    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::none)); // knob 2: the firmware row's only
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // past changes
     REQUIRE((turn(s, 1, 1) == Action::none && s.main_selected == menu::item_settings));

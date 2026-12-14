@@ -374,14 +374,31 @@ const char* storage_refusal(const State& s) {
                                               "Storage is still starting.";
 }
 #if defined(XYF_SETTING_OPTIONS)
+// #407: knob 2 turned on home's firmware row: the next (or previous) base that can boot, clamped, picked as the
+// Firmware page's knob 2 picks one (pick_base).
+Action base_step(State& s, bool down) {
+    uint32_t rows[max_bases];
+    const int n = int(bases(s, rows)), step = down ? 1 : -1;
+    int at = down ? -1 : n;
+    for (int i = 0; i != n; ++i)
+        if (s.firmware == &s.catalog->items[rows[i]]) at = i;
+    for (int i = at + step; i >= 0 && i < n; i += step)
+        if (s.catalog->items[rows[i]].flags & (catalog::flag_usable | catalog::flag_content_missing)) {
+            s.entry = rows[i];
+            return Action::pick_base;
+        }
+    return Action::none;
+}
 // Home (#187): knob 1 turns the rows, its click goes into the selected one; m4 boots, SHIFT + m4 boots safe. Values
-// are read-only here, and PLAY, STOP, - / + and the other knobs do nothing.
+// are read-only here but the firmware row's (#407: knob 2 turns it, base_step); PLAY, STOP, - / + and the other knobs
+// do nothing.
 Action home_key(State& s, uint32_t k) {
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
     if (k & key_turn) {
-        if (turn_knob(k) != 1) return Action::none;
         const bool down = (k & ~(key_turn | knob_bits)) == key_plus;
+        if (turn_knob(k) == 2 && rows[at] == item_firmware && !storage_down(s)) return base_step(s, down);
+        if (turn_knob(k) != 1) return Action::none;
         const uint32_t to = down ? (at + 1 < n ? at + 1 : at) : (at ? at - 1 : 0);
         if (rows[to] == s.main_selected) return Action::none;
         s.main_selected = rows[to];
