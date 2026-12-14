@@ -50,6 +50,9 @@ U32 mods_begin(const uint8_t* payload, U32 length, U32& id, U32& missing, U32& t
             if (!h.update(payload, at + 4) || !h.finish(d) || !sha_equal(d.bytes, payload + at + 4)) code = P::s_sha;
         }
     }
+    // #414: mods off (XYF_MODS 0, the launch build): a checked request is unsupported and nothing more happens, so
+    // the builder (native/mod_*) is not linked: every call into it below is unreachable.
+    if (!xyf::mods_on()) return code == P::s_ok ? U32(P::s_unsupported) : code;
     if (code == P::s_ok && uploading()) code = P::s_busy;                                      // an upload
     if (code == P::s_ok && !xy_forever_cold_policy) code = P::s_state;
     if (code == P::s_ok && (!join(s.base, job_firmware, field[0]) || !join(s.stock, s.base, "/os.ldr") ||

@@ -28,7 +28,8 @@ form.
 - [Firmware installation and removal](protocol/cmd-boot-write.md): `boot.install`, `boot.uninstall`, `boot.uninstall_start`
 - [Boot and device commands](protocol/cmd-boot.md): `device.reboot`, `menu.continue`, `service.hold`, `menu.converge`
 - [Library commands](protocol/cmd-library.md): `library.set_default`, `tfw.check`, `library.boot`
-- [Job commands](protocol/cmd-jobs.md): `mods.apply`, `job.status`, `job.cancel`, `package.session`
+- [Mod building](protocol/cmd-mods.md): `mods.apply`
+- [Job commands](protocol/cmd-jobs.md): `job.status`, `job.cancel`, `package.session`
 - [Firmware diagnostics](protocol/cmd-firmware.md): `tfw.check_role`
 - [Package and storage reports](protocol/cmd-storage.md): `package.list`, `state.get`, `storage.space`, `dev.a_rehearsal`
 - [Saved inputs](protocol/cmd-config.md): `config.get`, `config.set`

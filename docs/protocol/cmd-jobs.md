@@ -3,36 +3,6 @@
 
 Part of the [XY Forever serial protocol 1.38](../PROTOCOL.md).
 
-### 0x44 `mods.apply`
-
-Start assembling mod firmware on the device (a job). Checks the request and that every input exists (`not_found`, `missing` says which), makes the output folder
-and answers at once; processor B then runs the job in small steps from its menu loop, which stays live (`job.status`, `job.cancel`). Reads only the generation's
-packages, the base entry, the stock catalog and the output; writes only the output folder: an entry's files as `<name>.part`, read back, renamed, `os.ldr` last.
-A failed or cancelled job leaves no `os.ldr`; it removes its files and folders (`debris` 1 in `job.status` when it could not). Before the job's first step B
-removes leftover `tmp/job-*` folders (bounded); since 1.17 also when its USB service starts. A finished entry becomes library entry `mods-a` or `mods-b` (phase
-`finish`, detail `commit`): never the default or the boot-once entry; the absent one, else the one not written last; the old entry is renamed into `tmp/` first,
-then the new one into `firmware/`, then the old one removed. It is listed with its content not installed (`no_content`). A staged upload in progress is `busy`;
-no free job id, or both mods ids are the default and the boot-once entry, `state`.
-
-| Request field (47 to 1460 bytes) | Type | Meaning |
-|---|---|---|
-| `base` | cstr ASCII, 2..32 B | library entry id whose `os.ldr` is the stock image; its `content.sha256` is the firmware's content list |
-| `profile` | cstr ASCII, 2..32 B | the package set's profile (1-31 of `a-z 0-9 . _ -`, a letter or digit first); until 1.15 the folder `mods/<profile>/` |
-| `generation` | cstr ASCII, 2..32 B | `mods/<generation>/`, the package set (as `profile`; 1.16: a flat store, `store.json` (schema `xy-forever.store` version 1) and each package's files under content names, docs/storage/mods.md; until 1.15 `mods/<profile>/<generation>/`, files 8 folders deep: #124) |
-| `machines` | cstr ASCII, 2..1024 B | 1 to 64 machine ids (library id form), comma-separated, in layout order |
-| `extensions` | cstr ASCII, 1..256 B | 0 to 8 extension ids, comma-separated (empty: none) |
-| `name` | cstr ASCII, 2..48 B | the entry's `manifest.json` name: 1-47 printable bytes, no space at either end |
-| `flags` | u32 | 0 = a known base only, standard memory; 1 = the user confirmed a base that is not a known one; 2 = the 4 MiB mod memory layout (since 1.12; the base's `expanded_module_base`); 3 = both. Bit 0: base trust; bit 1 (1.12): the 4 MiB layout, refused (`bad_request`) by a 1.11 device |
-| `sha256` | bytes[32] | confirmation: the SHA-256 of every request byte before it |
-
-| Reply field, after the status (8 bytes) | Type | Meaning |
-|---|---|---|
-| `job` | u32 | the job's id (0 when refused); its output folder is `/yaffs2/xy-forever/tmp/job-<id>/` |
-| `missing` | u32 | 0 = none; 1 = the base's `os.ldr`; 2 = the base's `content.sha256`; 3 = `/yaffs2/content/op1_factory.json`; 4 = the generation's base package metadata (`manifest.json`); 5 = the generation's `store.json` (1.16; absent: an older layout, push the set again). With `not_found`: the input the device lacks; with `unsupported` (1.16), 5: the generation's `store.json` names a newer store version |
-
-On an error: every field (zero where not reached). Errors: `bad_request`, `sha`, `link`, `not_found`, `state`, `storage`, `unsupported`. Tool timeout: 30 s.
-**Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.10.
-
 ### 0x45 `job.status`
 
 Progress of the running or last job. A job id this boot has not started (none yet, for 0) is `not_found`. 1.35: each step of a boot plan (#290) is a job; a pack

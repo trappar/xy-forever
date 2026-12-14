@@ -17,9 +17,9 @@ void job_status(uint8_t seq, const uint8_t* payload, U32 length) {
     if (length == 4 && job_kind) return content_status(seq, want);
 #endif
     uint8_t* p = files;
-    U32 code = length != 4                                     ? P::s_bad_request :
-               job_state == job_none || (want && want != s.id) ? P::s_not_found :
-                                                                 P::s_ok;
+    U32 code = length != 4                                                        ? P::s_bad_request :
+               job_state == job_none || (want && want != s.id) || !xyf::mods_on() ? P::s_not_found :
+                                                                                    P::s_ok; // #414: no mod job
     P::put32(p, code);
     if (code != P::s_ok) {
         result.last_status = code;
@@ -80,10 +80,10 @@ void job_cancel(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
 #endif
-    U32 code = length != 4                                     ? P::s_bad_request :
-               job_state == job_none || (want && want != s.id) ? P::s_not_found :
-               !job_running() || s.stage >= js_away            ? P::s_state :
-                                                                 P::s_ok;   // not in the commit
+    U32 code = length != 4                                                        ? P::s_bad_request :
+               job_state == job_none || (want && want != s.id) || !xyf::mods_on() ? P::s_not_found :
+               !job_running() || s.stage >= js_away                               ? P::s_state :
+                                                                                    P::s_ok;   // not in the commit
     if (code == P::s_ok) {
         mj::cancel(s.job);
         job_finish(s);

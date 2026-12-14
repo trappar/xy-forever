@@ -94,6 +94,7 @@ uint32_t writer_sectors(const char* line) {
 #include "../native/ldr.hpp"
 #include "../native/mod_job.hpp"
 #include "xyf_mods_store.hpp"        // mods.apply: the store's version (#124)
+#include "xyf_mods_switch.hpp"       // #414: mod building only with mods on (XYF_MODS)
 #include "cold_layout.hpp"
 #include "stack_mark.hpp"         // live stack high-water mark in STATUS
 #include "xyf_store.hpp"

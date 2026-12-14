@@ -166,6 +166,7 @@ void job_pump() {
     if (job_kind == 3) return adopt_pump();                              // #178: the stock entry's adoption
     if (job_kind) return content_pump();
 #endif
+    if (!xyf::mods_on()) return; // #414: no mod job without mods
     JobSlot& s = slot();
     const U32 start = now();
     if (s.stage == js_sweep) {                                           // leftovers first

@@ -246,8 +246,10 @@ void saved_inputs(const char* base) {
     xg::built_text(sv.built, sizeof(sv.built), base, rec.generation, rec_set, sv.count, sv.expanded != 0);
 }
 // The build of the page's selection (which) into the spare slot: mods.apply's own start.
+// #414: mods off (XYF_MODS 0) builds nothing (the plan has no build then): the builder is not linked.
 uint32_t start_build(uint8_t which) {
     m::Page& p = the_page;
+    if (!xyf::mods_on()) return fail(prefix(), "this build has no mod building.");
     if (!usb_service::home_usb()) return fail(prefix(), "the USB service is off (it runs the build).");
     const uint32_t n = m::request(p, sv.base, sv.unverified != 0, sv.expanded != 0, which, run.job_name,
                                   sizeof(run.job_name), io.buffer, read_bytes - 32);
@@ -1009,7 +1011,7 @@ uint32_t converge_follow() {
         if (const char* why = m::save_refusal(p)) return fail(why); // the toggles are the saved marks here
         usb_service::save_log_selection(sv.count, sv.expanded != 0, 0, 0);
         return content_set();
-    case sv_build: return building();
+    case sv_build: return xyf::mods_on() ? building() : fail(prefix(), "this build has no mod building."); // #414
     case sv_adopting: return adopting();
     case sv_content_set: return content_setting();
     case sv_previous: return previous_adding();

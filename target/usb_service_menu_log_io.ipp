@@ -110,9 +110,10 @@ void menu_log_jobs() {
         menu_log_job_phase = v.phase;
         char text[40];
         U32 n = 0;
-        const char* name = job_kind == 0 ? job_phase_text(v.phase) : "phase ";
+        const bool mod = job_kind == 0 && xyf::mods_on(); // #414: phase names only with the builder
+        const char* name = mod ? job_phase_text(v.phase) : "phase ";
         for (; *name && n < 24; ++name) text[n++] = *name;
-        if (job_kind) n += decimal_text(text + n, v.phase);
+        if (!mod) n += decimal_text(text + n, v.phase);
         text[n] = 0;
         menu_log_add(false, "job", id, "at", text);
     }

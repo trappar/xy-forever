@@ -76,6 +76,11 @@ void job_view(JobView& v) {                                             // as jo
         return;
     }
 #endif
+    if (!xyf::mods_on()) { // #414: no mod job without mods
+        v.state = job_none;
+        v.id = v.phase = v.done = v.total = v.error = v.status = v.debris = v.commit = 0;
+        return;
+    }
     JobSlot& s = slot();
     mj::Progress g;
     mj::progress(s.job, g);
@@ -92,7 +97,8 @@ void job_view(JobView& v) {                                             // as jo
     v.commit = committing ? 1u : 0u;
 }
 uint32_t job_stop() {                                                   // #291: a pause (not in the commit)
-    if (job_state != job_busy || job_kind) return P::s_not_found;              // a content switch is not a mod job
+    if (job_state != job_busy || job_kind || !xyf::mods_on())
+        return P::s_not_found; // a content switch is not a mod job
     JobSlot& s = slot();
     if (s.stage >= js_away) return P::s_state;
     mj::pause(s.job);

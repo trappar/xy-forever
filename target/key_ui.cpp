@@ -130,6 +130,8 @@ xyf::menu::State app __attribute__((section(".data"))) = {};
 volatile uint32_t app_action __attribute__((section(".data"))) = 0;
 #if defined(XYF_MODS_PAGE)
 volatile uint32_t mods_shown __attribute__((section(".data"))) = 0;   // the Mods page is on screen
+// #414: the page only with mods on (XYF_MODS): off, nothing opens it and its code is not linked.
+inline bool page_shown() { return xyf::mods_on() && mods_shown; }
 xyf::mods::Frame mods_frame __attribute__((section(".data"))) = {};    // what the framebuffer holds of it
 #endif
 xyf::key_repeat::Held held __attribute__((section(".data"))) = {xyf::key_repeat::none, 0};
@@ -203,7 +205,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
         if (xy_forever::mods_io::progress_key(stop, pressed != 0) != xyf::mods::effect_none) dirty = 1;
         return;
     }
-    if (mods_shown) {                                // the page has the keys (m1 on Mods itself: back)
+    if (page_shown()) {                              // the page has the keys (m1 on Mods itself: back)
         const xyf::mods::Effect effect = xy_forever::mods_io::key(key, pressed != 0);
         if (effect == xyf::mods::effect_leave) mods_shown = 0;
         if (effect != xyf::mods::effect_none) dirty = 1;
@@ -437,20 +439,20 @@ extern "C" void xy_forever_key_ui() {
                 }
 #if defined(XYF_MODS_PAGE)
                 // The Settings pages read the mod packages too (Mod memory needs the base's layouts)
-                const bool settings_shown = !mods_shown && (app.screen == xyf::menu::Screen::settings ||
-                                                            app.screen == xyf::menu::Screen::section ||
-                                                            app.screen == xyf::menu::Screen::setting);
+                const bool settings_shown = !page_shown() && (app.screen == xyf::menu::Screen::settings ||
+                                                              app.screen == xyf::menu::Screen::section ||
+                                                              app.screen == xyf::menu::Screen::setting);
                 // #293: home and Changes read them too (the changes list's mods rows, the build refusal)
-                const bool home_shown = !mods_shown && (app.screen == xyf::menu::Screen::main
+                const bool home_shown = !page_shown() && (app.screen == xyf::menu::Screen::main
 #if defined(XYF_SETTING_OPTIONS)
-                                                        || app.screen == xyf::menu::Screen::changes
+                                                          || app.screen == xyf::menu::Screen::changes
 #endif
-                                                       );
+                                                         );
                 if ((settings_shown || home_shown) && xyf::mods_on()) xy_forever::mods_io::prepare(); // #393
-                if (xy_forever::mods_io::pump(mods_shown || settings_shown || home_shown) &&
-                    (mods_shown || xy_forever::mods_io::converging()))
+                if (xy_forever::mods_io::pump(page_shown() || settings_shown || home_shown) &&
+                    (page_shown() || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
-                if (xy_forever::mods_io::menu_state(app) && !mods_shown) dirty = 1; // pending, the first row
+                if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
 #endif
 #if defined(XYF_CONTENT_SWITCH)
                 if (const char* line = xy_forever::usb_service::content_line()) {
@@ -569,7 +571,8 @@ extern "C" void xy_forever_key_ui() {
                         if (app.entry != xyf::settings::row_memory)
                             app.settings_note = xy_forever::usb_service::settings_set(app.entry, app.setting_pick);
 #if defined(XYF_MODS_PAGE)
-                        else app.settings_note = xy_forever::mods_io::memory_flip(); // (or why not)
+                        else if (xyf::mods_on()) app.settings_note = xy_forever::mods_io::memory_flip(); // (or why not)
+                        else app.settings_note = "Mods: not available in this build."; // #414: no Mod memory row
 #else
                         else app.settings_note = "Mods: not available in this build.";
 #endif
@@ -583,8 +586,10 @@ extern "C" void xy_forever_key_ui() {
 #endif
                     if (action == uint32_t(Action::open_mods)) {
 #if defined(XYF_MODS_PAGE)
-                        mods_shown = 1;
-                        xy_forever::mods_io::open();
+                        if (xyf::mods_on()) {
+                            mods_shown = 1;
+                            xy_forever::mods_io::open();
+                        }
 #else
                     status = "Mods: not available in this build.";
 #endif
