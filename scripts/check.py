@@ -9,6 +9,8 @@ The steps, in order, stopping at the first failure:
     Turborepo's local cache (scripts/firmware_cache.py: an unchanged build and its verify are restored);
     a verified build is copied to <private>/xy-forever/builds/<image> (its name: the first 8 hex digits of the
     candidate's SHA-256, hello image=; installs take it from there), with check.json naming the tree and commit;
+  - #414: the mods check, the product with mods on compiled and linked (xyf-build --xyf-mods-check, through the same
+    cache), so the switched-off mod code keeps building;
   - lint and type checks: the generated protocol files match protocol/ (protogen --check), `mise run lint`;
   - the TypeScript suites and type checks (`mise run web-test`) when clients/ts or web differ from the merge base
     with main (or with --js);
@@ -178,6 +180,7 @@ def standard_steps(args, root, tree):
             root,
             parse=verify_parser(firmware_cache.OUT, tree, git(root, 'rev-parse', 'HEAD')),
         ),
+        step('mods check', [py, cached, 'mods'], root),
         step('protocol files', [py, root / 'scripts/protogen.py', '--check'], root),
         step('lint', [shutil.which('mise') or 'mise', 'run', '--quiet', 'lint'], root),
         *js,

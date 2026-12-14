@@ -5,7 +5,8 @@
 # Engineering bytes are read or uploaded.
 #
 # Cost: it runs only when the build's inputs change (turbo.json's //#firmware-build inputs, the image and its pins,
-# this file), a newer push cancels a run in progress, and the job does nothing but the build.
+# this file), a newer push cancels a run in progress, and the job does nothing but the build and the mods check
+# (#414: a second compile and link, no packaging; about half a product build).
 #
 # Canaries (#301): on main (a push, or a run started on main), a Linux job publishes the verified os.ldr as
 # prerelease canary-<commit> (scripts/web_canary.py publish) unless the current canary has the same bytes, then starts
@@ -76,6 +77,10 @@ jobs:
         env:
           XYF_PRIVATE: ${{ runner.temp }}/private   # empty: no stock files
         run: mkdir -p "$XYF_PRIVATE" && uv run -m xy_forever.container run xyf-build --xyf-product --out build/product
+      - name: The mods check (#414), the product with mods on compiled and linked, so the switched-off mod code keeps building
+        env:
+          XYF_PRIVATE: ${{ runner.temp }}/private
+        run: uv run -m xy_forever.container run xyf-build --xyf-mods-check --out build/mods-check
       - id: image
         name: os.ldr and its SHA-256
         run: |

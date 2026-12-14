@@ -8,7 +8,8 @@
   },
   "scripts": {
     "firmware-build": "uv run --frozen scripts/firmware_cache.py run-build",
-    "firmware-verify": "uv run --frozen scripts/firmware_cache.py run-verify"
+    "firmware-verify": "uv run --frozen scripts/firmware_cache.py run-verify",
+    "firmware-mods": "uv run --frozen scripts/firmware_cache.py run-mods"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

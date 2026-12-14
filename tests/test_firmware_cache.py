@@ -13,7 +13,7 @@ from xy_forever import xyf_build
 
 ROOT = Path(__file__).resolve().parents[1]
 TURBO = json.loads((ROOT / 'turbo.json').read_text())
-BUILD, VERIFY = '//#firmware-build', '//#firmware-verify'
+BUILD, VERIFY, MODS = '//#firmware-build', '//#firmware-verify', '//#firmware-mods'
 WRAPPER = 'scripts/firmware_cache.py'  # the task commands: an input too
 
 
@@ -24,6 +24,14 @@ class FirmwareCache(unittest.TestCase):
         self.assertEqual(matched - {WRAPPER}, set(xyf_build.own_sources()))
         self.assertIn(WRAPPER, task['inputs'])
         self.assertEqual(TURBO['globalEnv'], ['XYF_BUILD_KEY'])
+
+    def test_the_mods_check_has_the_build_inputs(self):  # #414
+        self.assertEqual(TURBO['tasks'][MODS]['inputs'], TURBO['tasks'][BUILD]['inputs'])
+        self.assertEqual(TURBO['tasks'][MODS]['outputs'], ['build/mods-check/**'])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(firmware_cache, 'MODS_OUT', Path(tmp)):
+            (Path(tmp) / 'mods-check.json').write_text(json.dumps({'module_bytes': 524456, 'window_bytes': 524288}))
+            line = firmware_cache.summary('mods', 0, 'Cached:    0 cached, 1 total')
+            self.assertRegex(line, r'^firmware mods: .+ \(module 524456 of 524288 bytes, built\)$')
 
     def test_verify_keys_on_the_build(self):
         # Turborepo hashes a task's dependencies into its key: verify needs no source list of its own.
