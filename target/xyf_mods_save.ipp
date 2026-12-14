@@ -96,9 +96,9 @@ bool is_base(uint32_t i) {
 }
 // The base of the configuration: the record's when it is a base of the library, else the default when it is one (#407:
 // the previous OS the first start made the default), else base_entry().
-const char* config_base() {
+const char* config_base() { // #407: a base picked (base_next) and not read back yet, else the record's
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    const uint32_t i = rec.state == xg::present ? index_of(rec.base) : ~0u;
+    const uint32_t i = base_next[0] ? index_of(base_next) : rec.state == xg::present ? index_of(rec.base) : ~0u;
     if (is_base(i)) return c->items[i].id;
     if (c && is_base(c->default_index)) return c->items[c->default_index].id;
     return base_entry();
@@ -902,7 +902,7 @@ uint32_t packs_pick(bool now) {
         ppick.stage = 0;
         if (!done) return 2;
         rec.state = xg::unread; // read back (pump): pack_view follows the file once nothing else is pending
-        if (ppick.written == ppick.flips) pack_dirty = 0, base_next[0] = 0;
+        if (ppick.written == ppick.flips) pack_dirty = 0;
     }
     if (ppick.written == ppick.flips) return 0;
     if (!now && units() - ppick.since < quiet_units) return 1;

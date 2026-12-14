@@ -25,6 +25,7 @@ uint32_t read_record(bool toggles, uint32_t& bytes) {
             return status == json::version ? P::s_unsupported : P::s_refused;
         }
         xg::parse(reinterpret_cast<const char*>(io.buffer), bytes, rec);
+        if (ppick.stage != 1 && ppick.written == ppick.flips) base_next[0] = 0; // #407: the pick read back
         pack_capture(reinterpret_cast<const char*>(io.buffer), bytes);   // #290: the saved pack inputs
     }
     uint32_t n = 0;

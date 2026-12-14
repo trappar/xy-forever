@@ -709,9 +709,9 @@ uint32_t config_view(ConfigView& v) { return remote_view(v); }
 void base_pick(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (sv.stage != sv_idle || !c || index >= c->count) return;
-    copy(base_next, c->items[index].id, sizeof(base_next));
+    copy(base_next, c->items[index].id, sizeof(base_next)); // shown at once (config_base); saved once quiet
     ++ppick.flips;
-    ppick.since = units() - quiet_units; // written at once
+    ppick.since = units();
 }
 
 uint32_t pack_save(uint32_t what, const char* name) {
