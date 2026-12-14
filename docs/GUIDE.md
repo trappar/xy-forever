@@ -34,9 +34,9 @@ What it keeps intact:
   says why, for example "Default opxy-125: file missing" or "content not installed".
 - The first start after installing opens the menu, PLAY held or not, and sets XY Forever up there:
   it checks your OP-XY's own OS 1.2.1, adds it to the library with its content list, reads the
-  add-ons on the device and saves the OS as the base ("first start, step n of 5"). Then it asks what
-  power-on does (the "first start" page; knob 1: play held or always; m4 answers) and stays in the menu. Until it has asked, every start opens the
-  menu and finishes the setup, also after a power cut. The OS you ran before (Open-XY, say) is kept
+  add-ons on the device and saves the OS as the base ("first start, step n of 4"), asking nothing, and
+  stays in the menu (later: hold PLAY at power-on). Until it ends, every start opens the menu and
+  finishes the setup, also after a power cut. The OS you ran before (Open-XY, say) is kept
   with its content and starts by default; knob 2 on Firmware picks OS 1.2.1.
 
 ## Keys and knobs
@@ -64,7 +64,7 @@ something there. Nothing asks for confirmation: a change takes effect as soon as
 
 The base firmwares in the library, in two columns: firmware and "running" or "boots next". Knob 1's push opens a
 firmware's page: boots next, version, status, content. Knob 2 picks the selected one: it boots next (m4), with its
-own content. Add-on compatibility per base comes with #188.
+own content. On home, knob 2 on the firmware row steps through them. Add-on compatibility per base comes with #188.
 
 ### Booting (m4)
 

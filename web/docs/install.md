@@ -27,9 +27,10 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    so.
 3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there (#289): it adopts that
    stock file (hashed, copied into library entry `opxy-121`; `docs/storage/jobs.md`) and the previous OS (entry
-   `previous` with the content as found, the default; #407), reads the add-ons, saves the base, then asks what
-   power-on does. The page follows it over `job.status` (`plan_step` of
-   `plan_steps`, its label, the copy's bytes), shows the question as the owner's turn, and once the setup ended and
+   `previous` with the content as found, the default; #407), reads the add-ons and saves the base, asking nothing
+   (#407: power-on stays PLAY held; the step and the installed notice say to hold PLAY for the menu, and the
+   installing computer is not asked to be allowed). The page follows it over `job.status` (`plan_step` of
+   `plan_steps`, its label, the copy's bytes), shows the device's allow question if it asks, and once the setup ended and
    the default is a library entry, hands the connection to the app: Manage's **Device** page (**Mods** while mods are on, #393), with a dismissible "XY
    Forever is installed" notice, while the OP-XY stays in its menu (no second power cycle). The notice says
    which OS starts by default and whether OS 1.2.1's content differs from official (`found.json`,

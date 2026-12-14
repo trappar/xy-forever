@@ -31,7 +31,8 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
 (its `/yaffs2/xy-forever/` text); Windows owners rename it by hand.
 
 - **Previous OS** (`adopt_previous`, detail `adopt previous`): hashes `previous-os.ldr` (at most 16 MiB; error 4
-  missing, 9 stock or XY Forever: no entry), then makes entry `previous`: `os.ldr`, a `manifest.json` named "Open-XY
+  missing, 9 stock or XY Forever: no entry), then makes entry `previous`: `os.ldr` (moved in, not copied: nothing
+  left at the root; a cut first start's is found in `tmp/adopt-previous/`), a `manifest.json` named "Open-XY
   <version>" (kind `open-xy`, from its `OPEN <version>-` boot label) or "Previous OS" (kind `custom`), with
   `"content":"found"`, and its own content: every regular non-official file in `content/` (`dlc/`, `user/` aside), at
   most two folders deep with a path a list holds, the first 4093 bytewise, hashed where it is and listed in
@@ -52,8 +53,9 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
 An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
 installed for it (as a mod set), and the content switch installs its `files.sha256` like one. From the official state,
 a live catalog no stock list matches takes the first stock list with its catalog line replaced (stock boots as found).
-On the device's Firmware page knob 2 picks the selected base; it is saved as `config.json`'s base and the next
-converge boots it with its content. The mod build alone still needs OS 1.2.1's own catalog ("Build failed: mods need
+On the device's Firmware page knob 2 picks the selected base (on home, knob 2 turned on the firmware row steps
+through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
+boots it with its content. The mod build alone still needs OS 1.2.1's own catalog ("Build failed: mods need
 OS 1.2.1's own op1_factory.json.").
 
 ## Uninstall

@@ -4,7 +4,7 @@ Part of the [XY Forever storage layout](../STORAGE.md).
 
 Everything XY Forever owns lives under `/yaffs2/xy-forever/` (processor A's yaffs volume). Nothing outside
 it is changed, except the boot partition (`os.ldr`) and the components an official update names. The install page
-leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first start adds as entry `previous`.
+leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first start moves into entry `previous`.
 
 ```
 /yaffs2/xy-forever/
