@@ -124,7 +124,7 @@ its kind, means the next boot turns it on or off (it is on the Changes page).
 
 The sound packs, in two columns: pack and on/off. The header shows the disk free after the next boot,
 in orange when the packs to unpack do not fit. To add one, copy its `.tfw` to `xy-forever/inbox/` over USB,
-or use the web app: it shows its name a moment after the page opens.
+or use the web app: it shows its name a moment after the page opens. A duplicate `.tfw` is removed.
 
 - **Pack (knob 1):** its push opens the pack's page: on/off, size, runs on, version, by. A pack not made
   for this firmware is grey and cannot be turned on.

@@ -13,9 +13,11 @@
 // (content/dlc/<id>/ with its records). An imported pack's record names the `.tfw` it came from (source=), so an input
 // that names the `.tfw` still finds the pack after its import. An official firmware `.tfw` in the inbox (header byte
 // 0x44 = 1; content packs have 6) is never a pack: it is left for the firmware list (#188). Packs in content/dlc/
-// without our records (installed by teenage engineering's own updater, k_foreign) are not ours: always on, the plan
-// never touches them. A .tfw turned on whose folder is there already (theirs or ours) is installed: the import step
-// only removes the .tfw (usb_service_pack_plan.ipp).
+// without our records (k_foreign) count as installed: always on, the plan never touches them. #425: one pack is one
+// pack, by its folder (the manifest's, which the Content page reads from a .tfw: its peek): a .tfw whose pack is on
+// the device already (duplicate()) is no pack of its own; the menu removes it quietly (usb_service_pack_list.ipp),
+// never a plan step. A .tfw turned on whose folder is there already (retained, enabled or not ours) is installed:
+// the import step only removes the .tfw (usb_service_pack_plan.ipp), never a second copy.
 // Compatibility (keeps #188 possible): every record says the bases the pack runs on (runs_on=official: teenage
 // engineering's sound packs). A sound pack is only data the OS reads from content/dlc/, so it runs on any base (the
 // previous OS, Open-XY: all 1.2.1); content/dlc/ is the same on every base (a base switch never moves it). Unknown means
@@ -68,6 +70,24 @@ static inline bool imported(const Actual& a, const char* tfw) {
             return true;
     return false;
 }
+// #425: archive i is a pack on the device already: imported from it (a record's source=), or its folder (folders[j]:
+// archive j's, from its peek; "" not read yet) is a retained, enabled or unrecorded pack, or an earlier archive's.
+// gone[j]: pack j is marked for deletion (0: none is): it does not count (a new copy of a pack being deleted stays).
+static inline bool duplicate(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
+    const Pack& k = a.packs[i];
+    if (k.kind != k_archive || (gone && gone[i])) return false;
+    const char* folder = folders[i];
+    for (uint32_t j = 0; j != a.count; ++j) {
+        const Pack& o = a.packs[j];
+        if (gone && gone[j]) continue;
+        const bool installed = o.kind == k_retained || o.kind == k_enabled || o.kind == k_foreign;
+        if (installed && o.kind != k_foreign && same(o.source, k.id)) return true; // imported from it
+        if (!folder[0]) continue;
+        if (installed && same(o.id, folder)) return true;
+        if (j < i && o.kind == k_archive && same(folders[j], folder)) return true;
+    }
+    return false;
+}
 static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack
 static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     if (p.count == max_steps) return;
@@ -81,10 +101,10 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
                         Plan& p) {
     p.count = 0;
     bool freed = false;
-    for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack, a .tfw already imported
+    for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (#425: a .tfw already imported: the menu's)
         const Pack& k = a.packs[i];
         if (k.kind == k_firmware || k.kind == k_foreign) continue;
-        if (named(deleted, deleted_n, k) || (k.kind == k_archive && imported(a, k.id))) {
+        if (named(deleted, deleted_n, k)) {
             add(p, op_delete, i);
             freed = freed || k.kind != k_archive;
         }
@@ -180,6 +200,19 @@ static inline uint8_t tfw_kind(const uint8_t* head, uint32_t n) {
     const bool outer = n > 0x44 && head[0] == 0xba && head[1] == 0xbe && head[2] == 0xca && head[3] == 0xfe &&
                        head[0x40] == 0xbe && head[0x41] == 0xef && head[0x42] == 0xca && head[0x43] == 0xfe;
     return outer && head[0x44] == 1 ? k_firmware : k_archive;
+}
+// #425: a content pack .tfw's identity from its first n bytes: the SHA-256 its header declares for its ciphertext (the
+// import's record keeps it as sha256=), as tfw::parse places it (babecafe + beefcafe: header at 0x80; beefcafe: 0x40).
+// False: no such header in those bytes.
+static const uint32_t identity_head = 0x80 + 0x9c + 32;
+static inline bool tfw_identity(const uint8_t* head, uint32_t n, uint8_t* digest) {
+    auto magic = [&](uint32_t at, uint8_t a, uint8_t b) {
+        return n >= at + 4 && head[at] == a && head[at + 1] == b && head[at + 2] == 0xca && head[at + 3] == 0xfe;
+    };
+    const uint32_t base = magic(0, 0xba, 0xbe) && magic(0x40, 0xbe, 0xef) ? 0x80u : magic(0, 0xbe, 0xef) ? 0x40u : 0u;
+    if (!base || n < base + 0x9c + 32) return false;
+    for (uint32_t i = 0; i != 32; ++i) digest[i] = head[base + 0x9c + i];
+    return true;
 }
 // #292, the Content page's figures (usb_service_pack_list.ipp). A pack manifest's text (teenage engineering's
 // manifest.json: "name", "version", "author"): key's string value, printable ASCII (any other byte as '?'; escapes

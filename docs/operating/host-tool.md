@@ -52,7 +52,9 @@ A manifest declaring the `xy-forever.package` schema belongs to the native packa
 Run `uv run xyf-host packs install ID --yes` to move the folder to `/yaffs2/content/dlc/ID/`.
 An occupied ID stops the install. Use `uv run xyf-host packs remove ID --yes` to remove an installed pack.
 Omit `--yes` to see the planned action.
-The menu's Content page lists the packs XY Forever imported (and `.tfw` files in the inbox), not plain ones.
+The menu's Content page lists every pack once, by its folder: the packs XY Forever imported, `.tfw` files in the
+inbox and plain ones in `content/dlc/` (installed, always on). A `.tfw` whose pack is on the device already gets
+no row of its own: the menu removes it from the inbox when idle (#425).
 
 ### Factory content inventory
 

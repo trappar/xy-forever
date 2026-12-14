@@ -124,7 +124,7 @@ struct PackImportJob {
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
     bool peek;                           // #292: the admission only (pack_peek_start): its facts, nothing written
-    bool installed;                      // the admission found the pack's folder in content/dlc (s_state)
+    bool installed; // the admission found the pack's folder (content/dlc, #425 or packs/: s_state)
     // #291: pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members
     // may be on disk past the progress record; the blob phase checks members until the first one not linked yet)
     bool pause, resumed;
@@ -212,15 +212,20 @@ int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
 
 // #292: a .tfw's facts for the Content page, read by the import's admission alone (pack_peek_start: the header, the
 // encrypted name, the ZIP directory at the tail, which CBC lets decrypt on its own, and the manifest member): its
-// pack's name, version and author (its manifest.json), its unpacked size (the members'), the status it ended with.
+// pack's name, version and author (its manifest.json), #425 its folder (the pack's identity), its unpacked size (the
+// members'), the status it ended with. A peek is the Content page's own reading: never shown as an import.
 struct PackPeek {
     char tfw[file_client::max_name + 1];
-    char name[32], version[12], author[24];
+    char name[32], version[12], author[24], folder[xyf::packs::name_bytes];
     U32 bytes, status, done;
 };
 PackPeek pack_peek __attribute__((section(".data"))) = {};
+U32 pack_import_peeking __attribute__((section(".data"))) = 0; // the running admission is a peek
 void pack_peek_take(PackImportJob& j) {
     namespace pk = xyf::packs;
+    U32 f = 0;
+    for (; j.layout.folder[f] && f + 1 < sizeof(pack_peek.folder); ++f) pack_peek.folder[f] = j.layout.folder[f];
+    pack_peek.folder[f] = 0;
     const char* text = reinterpret_cast<const char*>(j.manifest.text);
     if (!pk::manifest_text(text, j.manifest.bytes, "name", pack_peek.name, sizeof(pack_peek.name)) ||
         !pack_peek.name[0]) { // its folder (cut)
@@ -258,8 +263,10 @@ U32 pack_import_start(const char* name, bool peek = false) {
     if (code) return code;
     xj::copy(j.source_name, name);
     j.peek = peek;
+    pack_import_peeking = peek ? 1u : 0u;
     if (peek) {
         xj::copy(pack_peek.tfw, name);
+        pack_peek.folder[0] = 0;
         pack_peek.status = pack_peek.done = 0;
     }
     pack_import_active = 1;
@@ -339,7 +346,10 @@ U32 pack_import_admit(PackImportJob& j) {
                                                   P::s_image;
     const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
     if ((kept != 1 && kept != -2) || !join(j.target, kept_packs, "/", j.layout.folder)) return P::s_refused;
-    if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) return P::s_state;
+    if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) { // #425: imported already (retained)
+        j.installed = true;
+        return P::s_state;
+    }
     if (pack_kind(j.io, "/yaffs2", "content") != 1) return P::s_refused;
     const int live = pack_kind(j.io, "/yaffs2/content", "dlc");
     if (live != -2 && live != 1) return P::s_state;

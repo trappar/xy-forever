@@ -164,16 +164,17 @@ class ImportStopResume(unittest.TestCase):
         self.dev = self.connect(startup_ready=True)
         return at_cut
 
-    def goes_on(self):
+    def goes_on(self, tfw_left=False):
         """The start after: the menu's why_resume finishes the plan; the menu stays."""
         self.until(lambda: (self.mark() or '').startswith(FINISHED), 'the plan finished')
         self.until(lambda: self.report().get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
-        self.imported()
+        self.imported(tfw_left)
         return packs.import_timing(self.dev)[1]['members']
 
-    def imported(self):
-        """As an uninterrupted run leaves it: the pack on, its records, its .tfw gone, nothing left in tmp/."""
+    def imported(self, tfw_left=False):
+        """As an uninterrupted run leaves it: the pack on, its records, its .tfw gone, nothing left in tmp/. tfw_left: a
+        cut before the .tfw's delete leaves it to the menu (#425: test_sim_packs_at_boot's three packs)."""
         unpacked = 0
         refs = []
         for name, data in self.rows:
@@ -191,7 +192,7 @@ class ImportStopResume(unittest.TestCase):
         self.assertEqual((record['source'], record['runs_on'], record['bytes']), ('test.tfw', 'official', unpacked))
         self.assertIn('fixture', self.saved()[0].split(','))
         self.assertIsNone(self.saved()[1])
-        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertEqual((self.inbox / 'test.tfw').exists(), tfw_left)
         self.assertEqual(self.leftovers(), [])
 
     def leftovers(self):
@@ -274,7 +275,7 @@ class ImportStopResume(unittest.TestCase):
         )
         self.assertTrue(retained)
         self.assertFalse(live)
-        self.goes_on()
+        self.goes_on(tfw_left=True)
         self.sim.control('power play')  # the next start's sweep: nothing left
         self.sim.wait_listening(30.0)
         self.dev = self.connect(startup_ready=True)

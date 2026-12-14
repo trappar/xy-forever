@@ -17,6 +17,7 @@ static const char state_schema[] = "xy-forever.state";
 static const char job_schema[] = "xy-forever.job";
 static const char store_schema[] = "xy-forever.store";
 static const char pack_schema[] = "xy-forever.pack";
+static const char inbox_packs_schema[] = "xy-forever.inbox-packs"; // #425: what the inbox's .tfw files hold
 // A small record's property pool (root and every value): parse_in_place with a caller array of this many.
 static const uint32_t small_count = 24;
 enum Status { ok = 0, size, syntax, depth, duplicate, schema, version, type, value, capacity, unicode };

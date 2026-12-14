@@ -78,12 +78,52 @@ TEST_CASE("pack plan: unknown compatibility is unavailable, plain packs are not 
     CHECK(planned("", "old", a) == "Deleting old; Freeing space");
 }
 
-TEST_CASE("pack plan: a .tfw left after its import is removed, nothing imported twice") {
+TEST_CASE("pack plan: a .tfw left after its import is no step (the menu removes it), nothing imported twice") {
     xp::Actual a = {};
     put(a, xp::k_archive, "snaps.tfw");
     put(a, xp::k_enabled, "snaps", "snaps.tfw");
-    CHECK(planned("snaps.tfw", "", a) == "Removing snaps.tfw");
-    CHECK(planned("", "", a) == "Removing snaps.tfw; Turning off snaps");
+    CHECK(planned("snaps.tfw", "", a) == "");
+    CHECK(planned("", "", a) == "Turning off snaps");
+    CHECK(planned("", "snaps.tfw", a) == "Removing snaps.tfw; Deleting snaps; Freeing space"); // a delete asked for
+}
+
+TEST_CASE("pack plan: one pack, one row: a .tfw of a pack on the device is a duplicate") {
+    xp::Actual a = {};
+    put(a, xp::k_archive, "dc.tfw");            // dc, read
+    put(a, xp::k_archive, "snaps copy.tfw");    // snaps, read
+    put(a, xp::k_archive, "fresh.tfw");         // fresh, read
+    put(a, xp::k_archive, "again.tfw");         // fresh, read
+    put(a, xp::k_archive, "unread.tfw");        // not read yet
+    put(a, xp::k_archive, "kick.tfw");          // not read yet, imported
+    put(a, xp::k_retained, "snaps", "snaps.tfw");
+    put(a, xp::k_foreign, "dc");
+    put(a, xp::k_enabled, "kick", "kick.tfw");
+    const char* folders[] = {"dc", "snaps", "fresh", "fresh", "", "", "snaps", "dc", "kick"};
+    const bool expected[] = {true, true, false, true, false, true, false, false, false};
+    for (uint32_t i = 0; i != a.count; ++i) CHECK_MESSAGE(xp::duplicate(a, i, folders) == expected[i], a.packs[i].id);
+    // a pack marked for deletion does not count: a new copy of it stays (and the pack's own .tfw too)
+    bool gone[9] = {false, false, false, false, false, false, true, false, true};
+    CHECK(!xp::duplicate(a, 1, folders, gone));
+    CHECK(!xp::duplicate(a, 5, folders, gone));
+    CHECK(xp::duplicate(a, 0, folders, gone));
+}
+
+TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header declares") {
+    uint8_t head[xp::identity_head] = {}, digest[32] = {};
+    const uint8_t outer[] = {0xba, 0xbe, 0xca, 0xfe}, inner[] = {0xbe, 0xef, 0xca, 0xfe};
+    memcpy(head, outer, 4);
+    memcpy(head + 0x40, inner, 4);
+    for (uint32_t i = 0; i != 32; ++i) head[0x80 + 0x9c + i] = uint8_t(i + 1);
+    REQUIRE(xp::tfw_identity(head, sizeof(head), digest));
+    CHECK(digest[0] == 1);
+    CHECK(digest[31] == 32);
+    CHECK(!xp::tfw_identity(head, sizeof(head) - 1, digest));   // cut
+    memcpy(head, inner, 4);                                       // a bare beefcafe: the header at 0x40
+    for (uint32_t i = 0; i != 32; ++i) head[0x40 + 0x9c + i] = uint8_t(100 + i);
+    REQUIRE(xp::tfw_identity(head, 0x40 + 0x9c + 32, digest));
+    CHECK(digest[0] == 100);
+    head[0] = 0;
+    CHECK(!xp::tfw_identity(head, sizeof(head), digest));
 }
 
 TEST_CASE("pack plan: a label fits the progress screen") {

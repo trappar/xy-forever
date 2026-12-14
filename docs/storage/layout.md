@@ -17,6 +17,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
   inbox/                    MTP drop folder for sound packs
+  inbox-packs.json          what each .tfw in inbox/ holds, as the Content page read it: kept, so each is read once (#425)
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes), xyf-pack-v1.sha256
   tmp/job-<id>/             mods.apply's output until the commit; -old: the replaced entry; swept (below)

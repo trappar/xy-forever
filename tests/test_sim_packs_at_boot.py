@@ -469,6 +469,79 @@ class PacksAtBoot(I.PackImport):
             self.sim.advance(100)
         self.assertEqual(rows[-1].split('] pack row: ', 1)[1].split(' | ')[:2], ['fixture', '1'])
 
+    def test_the_developers_three_packs_copied_into_the_inbox_show_once_each(self):
+        """#425, the hands-on pass of 2026-12-14 in small: one pack imported and on (fixture), one folder in content/dlc
+        without our records (theirs), then three .tfw copied into the inbox (both packs again, and a new one) and the
+        Content page opened. One pack is one row, by its folder: the two .tfw of packs already here have none and go
+        from the inbox without a plan step; nothing is imported twice. After turning the pack off and two boots, the
+        second boot plans nothing, each pack is still one row, and no .tfw is read again (inbox-packs.json)."""
+        self.save(packs.OP_ENABLE, 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])  # fixture: on
+        theirs = self.root / 'content/dlc/theirs'
+        (theirs / 'samples').mkdir(parents=True)
+        (theirs / 'manifest.json').write_bytes(b'{"folder":"theirs","name":"Theirs"}')
+        (theirs / 'samples/hand.wav').write_bytes(I.SAMPLE)
+
+        def tfw(folder, name):
+            rows = [
+                (I.PREFIX + 'partial_upgrade', b''),
+                (I.PREFIX + 'dlc/%s/manifest.json' % folder, b'{"folder":"%s","name":"%s"}' % (folder.encode(), name)),
+                (I.PREFIX + 'dlc/%s/samples/hand.wav' % folder, I.SAMPLE),
+            ]
+            return I.signed(I.container(I.package(rows)))
+
+        (self.inbox / 'test.tfw').write_bytes(self.data)  # the imported pack's .tfw again
+        (self.inbox / 'theirs.tfw').write_bytes(tfw('theirs', b'Theirs'))  # the unrecorded pack's
+        (self.inbox / 'new.tfw').write_bytes(tfw('newpack', b'New'))
+
+        def rows_are(want):
+            """The Content page opened, until its rows (as it last logged them, sorted) are want."""
+            for k in row(1):  # home's Content row
+                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+            deadline = time.monotonic() + bounds.WAIT_S
+            while True:
+                lines = [x.split('] ', 1)[1] for x in self.sim.log.read_text(errors='replace').splitlines()]
+                pages = [i for i, x in enumerate(lines) if x.startswith('pack page: ')]
+                shown = []
+                if pages:
+                    first = pages[-1]
+                    while first > 0 and lines[first - 1].startswith('pack row: '):
+                        first -= 1
+                    shown = sorted(x.split(' | ')[0][len('pack row: ') :] for x in lines[first : pages[-1]])
+                if shown == want:
+                    return
+                self.assertLess(time.monotonic(), deadline, shown)
+                self.sim.advance(100)
+
+        def inbox_is(want):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while sorted(p.name for p in self.inbox.iterdir()) != want:
+                self.assertLess(time.monotonic(), deadline, sorted(p.name for p in self.inbox.iterdir()))
+                self.sim.advance(100)
+
+        names = ['New', 'Theirs', 'fixture']  # (the fixture's manifest has no name)
+        rows_are(names)
+        inbox_is(['new.tfw'])  # the two duplicates removed, quietly
+        self.assertEqual(self.settled(packs.OP_DISABLE, 'fixture'), ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved()[0] not in ('', None):
+            self.assertLess(time.monotonic(), deadline, self.saved())
+            self.sim.advance(100)
+        self.assertEqual(self.boot(shown=False), [(1, 1, 'Turning off fixture')])  # no step for a duplicate
+        self.assertEqual(self.boot(shown=False), [])  # the next boot: nothing left to do
+        rows_are(names)
+        inbox_is(['new.tfw'])
+        self.assertNotIn('content: read', '\n'.join(menu_log.live(self.dev)[3]))  # its facts kept: never peeked again
+        listed = {d: sorted(p.name for p in (self.root / d).iterdir()) for d in ('xy-forever/packs', 'content/dlc')}
+        self.assertEqual(listed, {'xy-forever/packs': ['fixture'], 'content/dlc': ['theirs']})  # nothing twice
+        self.assertEqual(sorted(p.name for p in (self.root / 'xy-forever/pack-records').iterdir()), ['fixture'])
+        (self.inbox / 'new.tfw').write_bytes(tfw('other', b'Other'))  # a copy over it: another pack, read anew
+        for k in [xyf_host.KEYS['m1']] * 2:  # back home
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        rows_are(['Other', 'Theirs', 'fixture'])
+
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
         """A delete mark stays while PLAY boots without the plan. It goes when its .tfw is gone (the next reading of
         the packs) or when a new copy comes in under its name (an MTP copy): the new copy is not the one marked."""

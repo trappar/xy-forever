@@ -1,37 +1,54 @@
 // Part of usb_service_settings.ipp (the product): the Content page (#292; xyf_menu.hpp Screen::content, Screen::pack).
-// Every pack of ours on the device as one list, toggled as the Mods page toggles: a .tfw in the inbox and an imported
-// pack look the same (a .tfw shows its pack's real name once read). Opening the page reads what is on the device
+// Every pack on the device as one list, toggled as the Mods page toggles: a .tfw in the inbox and an imported pack
+// look the same (a .tfw shows its pack's real name once read). Opening the page reads what is on the device
 // (pack_scan, the boot plan's own reading: bounded requests, #416 a step a pass, the page drawn first) and the free
 // disk (statfs); then, one pack per pass, its facts: an imported pack's manifest.json (name, version, author) and
 // record (bytes=, runs_on=); a .tfw's from the import's admission alone (pack_import_start's peek: the ZIP directory
-// at its tail and the manifest member), in the background, kept in the cache for the rest of the boot. A key's change is a save (mods_io pack_save: on,
-// off or the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once.
-// Teenage engineering's own packs (content/dlc without our records) are not listed: nothing here changes them.
+// at its tail and the manifest member), in the background. A key's change is a save (mods_io pack_save: on, off or
+// the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once.
+// #425: one pack is one row, by its folder (the manifest's). A .tfw whose pack is on the device already (imported,
+// unrecorded in content/dlc, or another .tfw's: xpk::duplicate) has no row: the menu removes it quietly when idle.
+// What a .tfw holds is read once: its peek's facts are kept on the device (inbox-packs.json, by the identity its
+// header declares and its size), so no boot reads the inbox's archives again. A pack in content/dlc without our
+// records shows as installed: always on, nothing here changes it.
 namespace xmenu = xyf::menu;
 struct ContentRow {
     char name[32], version[12], author[24];
+    char folder[xpk::name_bytes]; // a .tfw's pack folder, once read ("" not known)
     U32 bytes, file; // unpacked size (its record's bytes=, or the .tfw's members), the .tfw's own size; 0 unknown
-    uint8_t read; // its facts: 0 not read yet, 1 read, 2 cannot be read
+    uint8_t read;  // its facts: 0 not read yet, 1 read, 2 cannot be read
+    uint8_t keyed; // a .tfw's identity: 0 not read yet, 1 read (key), 2 none (no content pack header)
+    uint8_t key[8]; // the first 8 bytes of the ciphertext SHA-256 its header declares (xpk::tfw_identity)
 };
-// A .tfw's facts as read, by its name and size: the page reads each .tfw once per boot.
-struct PeekCached {
-    char tfw[xpk::name_bytes], name[32], version[12], author[24];
+// #425: a .tfw's facts as its peek read them (bytes 0: it cannot be read), by its identity and size. inbox-packs.json
+// (docs/storage/native-json/device-records.md) keeps them for the .tfw files in the inbox.
+struct InboxFact {
+    uint8_t key[8];
     U32 file, bytes;
+    char folder[xpk::name_bytes], name[32], version[12], author[24];
 };
-static const U32 peek_slots = 6;
+static const U32 inbox_slots = 8, inbox_text_bytes = 2304, inbox_pool = 6 + 9 * inbox_slots;
+static const char inbox_path[] = "/yaffs2/xy-forever/inbox-packs.json";
+static const char inbox_old[] = "/yaffs2/xy-forever/inbox-packs.json.old";
+static const char inbox_part[] = "/yaffs2/xy-forever/inbox-packs.json.part";
 struct ContentPage {
     xpk::Actual lists[2]; // pack_scan's: the one shown (front) and, #416: the next one while it is read in steps
     U32 front;
     ContentRow rows[xpk::max_packs];
-    U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (not marked for deletion)
+    const char* folders[xpk::max_packs]; // #425: rows[i].folder by the scan's index (xpk::duplicate)
+    bool gone[xpk::max_packs];           // marked for deletion, by the scan's index (content_rows)
+    U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (not marked for deletion, no duplicate)
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
     const char* facts[xmenu::pack_facts_count];
     char size[16], frees[16], disk[40], refusal[56];
     const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
-    U32 free_kib, peek_row, peek_ms, busy_passes, cache_next;
+    U32 free_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
-    PeekCached cache[peek_slots];
+    uint8_t inbox;      // inbox-packs.json: 0 not read yet, 1 read (kept), 2 a fact to write, 3 its write runs
+    uint8_t peek_key[8], peek_keyed;
+    U32 inbox_job;
+    InboxFact kept_facts[inbox_slots];
 };
 static ContentPage content __attribute__((section(".data"))) = {};
 __attribute__((always_inline)) inline xpk::Actual& shown_packs() { return content.lists[content.front]; }
@@ -44,6 +61,11 @@ static void content_copy(char* out, const char* in, U32 room) {
 static bool content_same(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
+}
+static bool key_same(const uint8_t* a, const uint8_t* b) {
+    for (U32 i = 0; i != 8; ++i)
+        if (a[i] != b[i]) return false;
+    return true;
 }
 // The packs read (pack_scan, a step a pass: false until it ends; the last reading stays shown until then), the rows set.
 static bool content_scan(xmenu::State& s) {
@@ -58,13 +80,21 @@ static bool content_scan(xmenu::State& s) {
     s.pack_note = code ? "Cannot read content packs." : 0;
     if (code) actual.count = 0;
     else xy_forever::mods_io::pack_marks_tidy(actual); // a mark whose pack is gone goes
-    for (U32 i = 0; i != xpk::max_packs; ++i) c.by_pack[i] = c.rows[i].name;
+    for (U32 i = 0; i != xpk::max_packs; ++i) {
+        c.by_pack[i] = c.rows[i].name;
+        c.folders[i] = c.rows[i].folder;
+    }
     for (U32 i = 0; i != actual.count; ++i) {
         ContentRow& r = c.rows[i];
         content_copy(r.name, actual.packs[i].id, sizeof(r.name));
-        r.version[0] = r.author[0] = 0;
+        r.version[0] = r.author[0] = r.folder[0] = 0;
         r.bytes = r.file = 0;
-        r.read = actual.packs[i].kind == xpk::k_firmware ? 1 : 0; // never listed
+        r.keyed = 0;
+        // never listed: a firmware; #425 a .tfw imported already (a duplicate: nothing to read)
+        r.read = actual.packs[i].kind == xpk::k_firmware ||
+                         (actual.packs[i].kind == xpk::k_archive && xpk::imported(actual, actual.packs[i].id)) ?
+                     1 :
+                     0;
     }
     uint8_t space[file_client::space_bytes]; // the free disk now (storage.space's figure)
     const auto r = file_client::statfs("/yaffs2", space);
@@ -97,35 +127,147 @@ static void content_read_pack(U32 i) {
     uint8_t runs = 0;
     pack_record_read(p.id, source, runs, &r.bytes);
 }
-// A .tfw's facts: from the cache, else its peek started (in the background). True when the row changed.
+// #425: inbox-packs.json read into kept_facts (absent or unreadable: none kept). s_ok, else s_link or s_busy: again.
+static U32 inbox_load() {
+    namespace json = xyf_core::json;
+    ContentPage& c = content;
+    char text[inbox_text_bytes + 1];
+    uint32_t got = 0;
+    U32 code =
+        file_client::read_file(inbox_path, 0, false, reinterpret_cast<uint8_t*>(text), inbox_text_bytes, got, mounted);
+    if (code == P::s_not_found)
+        code = file_client::read_file(inbox_old, 0, false, reinterpret_cast<uint8_t*>(text), inbox_text_bytes, got,
+                                      mounted);
+    if (code == P::s_link || code == P::s_busy) return code;
+    c.kept = c.kept_next = 0;
+    c.inbox = 1;
+    if (code != P::s_ok) return P::s_ok;
+    json_t pool[inbox_pool];
+    const json::Document d = json::parse_in_place(text, got, pool, inbox_pool, json::inbox_packs_schema);
+    const json_t* list = d.status == json::ok ? json::get(d.root, "packs") : 0;
+    if (!list || json_getType(list) != JSON_ARRAY) return P::s_ok;
+    for (const json_t* e = json_getChild(list); e && c.kept != inbox_slots; e = json_getSibling(e)) {
+        InboxFact& f = c.kept_facts[c.kept];
+        const char* id = json::text_field(e, "id", 16);
+        uint32_t file = 0, bytes = 0;
+        if (!id || !json::unsigned_value(json::get(e, "size"), file) ||
+            !json::unsigned_value(json::get(e, "bytes"), bytes))
+            continue;
+        U32 n = 0;
+        for (; n != 16; ++n) {
+            const int h = hex_digit(uint8_t(id[n]));
+            if (h < 0) break;
+            f.key[n >> 1] = uint8_t(n & 1 ? f.key[n >> 1] | h : h << 4);
+        }
+        if (n != 16 || id[16]) continue;
+        const char* const fields[4] = {"folder", "name", "version", "author"};
+        char* const outs[4] = {f.folder, f.name, f.version, f.author};
+        const U32 rooms[4] = {sizeof(f.folder), sizeof(f.name), sizeof(f.version), sizeof(f.author)};
+        for (U32 k = 0; k != 4; ++k) {
+            const char* v = json::text_field(e, fields[k], rooms[k] - 1);
+            content_copy(outs[k], v ? v : "", rooms[k]);
+        }
+        f.file = file;
+        f.bytes = bytes;
+        ++c.kept;
+    }
+    return P::s_ok;
+}
+// The kept facts of the .tfw with this identity and size, or 0.
+static InboxFact* inbox_find(const uint8_t* key, U32 file) {
+    ContentPage& c = content;
+    for (U32 k = 0; k != c.kept; ++k)
+        if (c.kept_facts[k].file == file && key_same(c.kept_facts[k].key, key)) return &c.kept_facts[k];
+    return 0;
+}
+// #425: the kept facts written (the config job: inbox-packs.json whole, .part and .old as every record), only those of
+// the .tfw files the page lists now (the others are gone). s_busy: a job runs, again later.
+static U32 inbox_store() {
+    ContentPage& c = content;
+    const xpk::Actual& a = shown_packs();
+    InboxFact* const f = c.kept_facts;
+    U32 n = 0;
+    for (U32 k = 0; k != c.kept; ++k) { // the listed .tfw files' facts only
+        bool listed = false;
+        for (U32 i = 0; i != a.count && !listed; ++i)
+            listed = a.packs[i].kind == xpk::k_archive && c.rows[i].keyed == 1 && c.rows[i].file == f[k].file &&
+                     key_same(c.rows[i].key, f[k].key);
+        if (!listed) continue;
+        if (n != k) f[n] = f[k];
+        ++n;
+    }
+    char text[inbox_text_bytes];
+    xyf_core::json::Writer w;
+    w.begin(text, sizeof(text), xyf_core::json::inbox_packs_schema);
+    w.raw(",\"packs\":[");
+    for (U32 k = 0; k != n; ++k) {
+        char id[17];
+        for (U32 i = 0; i != 8; ++i) {
+            id[2 * i] = "0123456789abcdef"[f[k].key[i] >> 4];
+            id[2 * i + 1] = "0123456789abcdef"[f[k].key[i] & 15];
+        }
+        id[16] = 0;
+        w.raw(k ? ",{\"id\":\"" : "{\"id\":\"");
+        w.raw(id);
+        w.raw("\"");
+        w.number("size", f[k].file);
+        w.text("folder", f[k].folder);
+        w.text("name", f[k].name);
+        w.text("version", f[k].version);
+        w.text("author", f[k].author);
+        w.number("bytes", f[k].bytes);
+        w.raw("}");
+    }
+    w.raw("]");
+    const U32 bytes = w.end();
+    if (!bytes) return P::s_too_large;
+    const U32 code = config_begin(text, bytes, "", inbox_path, inbox_old, inbox_part);
+    if (code == P::s_ok) {
+        c.kept = c.kept_next = n;
+        JobView v;
+        job_view(v);
+        c.inbox_job = v.id;
+    }
+    return code;
+}
+static void content_fill(ContentRow& r, const InboxFact& f, const char* id) {
+    content_copy(r.name, f.name[0] ? f.name : id, sizeof(r.name));
+    content_copy(r.version, f.version, sizeof(r.version));
+    content_copy(r.author, f.author, sizeof(r.author));
+    content_copy(r.folder, f.folder, sizeof(r.folder));
+    r.bytes = f.bytes;
+    r.read = f.bytes ? 1 : 2;
+}
+// A .tfw's facts: kept (inbox-packs.json), else its peek started (in the background). True when the row changed.
 static bool content_read_tfw(U32 i) {
     ContentPage& c = content;
     const xpk::Pack& p = shown_packs().packs[i];
     ContentRow& r = c.rows[i];
-    if (!r.file) { // its own size (the cache's key with its name)
+    if (!r.keyed) { // its own size and its identity (the kept facts' key): a stat and its header's first bytes
         char path[file_engine::max_path];
-        uint8_t record[file_client::record_bytes];
+        uint8_t record[file_client::record_bytes], head[xpk::identity_head];
+        uint32_t got = 0;
         if (!join(path, inbox_packs, "/", p.id)) {
             r.read = 2;
             return true;
         }
         const file_client::Reply st = file_client::stat(path, record);
-        if (st.outcome || st.value) {
+        if (st.outcome || st.value ||
+            file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) {
             r.read = 2;
             return true;
         }
+        uint8_t digest[32];
         r.file = P::get32(record + 0x1c);
+        r.keyed = xpk::tfw_identity(head, got, digest) ? 1 : 2;
+        for (U32 k = 0; k != 8; ++k) r.key[k] = digest[k];
+        return false; // the lookup or the peek: the next pass
     }
-    for (U32 k = 0; k != peek_slots; ++k) {
-        const PeekCached& e = c.cache[k];
-        if (e.file != r.file || !content_same(e.tfw, p.id)) continue;
-        content_copy(r.name, e.name[0] ? e.name : p.id, sizeof(r.name));
-        content_copy(r.version, e.version, sizeof(r.version));
-        content_copy(r.author, e.author, sizeof(r.author));
-        r.bytes = e.bytes;
-        r.read = e.bytes ? 1 : 2;
-        return true;
-    }
+    if (r.keyed == 1)
+        if (const InboxFact* f = inbox_find(r.key, r.file)) {
+            content_fill(r, *f, p.id);
+            return true;
+        }
     if (c.peeking || pack_import_active) return false; // one at a time
     c.peek_ms = now();
     const U32 code = pack_import_start(p.id, true);
@@ -136,25 +278,40 @@ static bool content_read_tfw(U32 i) {
     }
     c.peeking = true;
     c.peek_row = i;
+    c.peek_file = r.file;
+    c.peek_keyed = r.keyed;
+    for (U32 k = 0; k != 8; ++k) c.peek_key[k] = r.key[k];
     return false;
 }
-// The peek ended: its facts kept (a .tfw it cannot read too, as unreadable: not read again this boot).
+// The peek ended: its facts kept (a .tfw it cannot read too, as unreadable: not read again), written when the page
+// is idle (inbox-packs.json). A peek that did not end with the archive's own answer (the link, a busy window) keeps
+// nothing: the next reading peeks it again.
 static void content_peeked() {
     ContentPage& c = content;
     c.peeking = false;
-    PeekCached& e = c.cache[c.cache_next];
-    c.cache_next = c.cache_next + 1 == peek_slots ? 0 : c.cache_next + 1;
-    const bool ok = pack_peek.done && !pack_peek.status;
-    content_copy(e.tfw, pack_peek.tfw, sizeof(e.tfw));
-    e.file = c.peek_row < shown_packs().count ? c.rows[c.peek_row].file : 0;
-    content_copy(e.name, ok ? pack_peek.name : "", sizeof(e.name));
-    content_copy(e.version, ok ? pack_peek.version : "", sizeof(e.version));
-    content_copy(e.author, ok ? pack_peek.author : "", sizeof(e.author));
-    e.bytes = ok ? pack_peek.bytes : 0;
-    if (c.peek_row < shown_packs().count && content_same(shown_packs().packs[c.peek_row].id, pack_peek.tfw))
-        content_read_tfw(c.peek_row);
+    const U32 status = pack_peek.done ? pack_peek.status : U32(P::s_link);
+    const bool ok = !status, kept = ok || status == P::s_image || status == P::s_crc || status == P::s_unsupported;
+    const xpk::Actual& a = shown_packs();
+    const bool same = c.peek_row < a.count && content_same(a.packs[c.peek_row].id, pack_peek.tfw);
+    if (kept && c.peek_keyed == 1) {
+        InboxFact* f = inbox_find(c.peek_key, c.peek_file);
+        if (!f) { // a free slot, else the next one in turn
+            const U32 k = c.kept < inbox_slots ? c.kept++ : c.kept_next;
+            c.kept_next = k + 1 == inbox_slots ? 0 : k + 1;
+            f = &c.kept_facts[k];
+        }
+        for (U32 k = 0; k != 8; ++k) f->key[k] = c.peek_key[k];
+        f->file = c.peek_file;
+        content_copy(f->folder, ok ? pack_peek.folder : "", sizeof(f->folder));
+        content_copy(f->name, ok ? pack_peek.name : "", sizeof(f->name));
+        content_copy(f->version, ok ? pack_peek.version : "", sizeof(f->version));
+        content_copy(f->author, ok ? pack_peek.author : "", sizeof(f->author));
+        f->bytes = ok ? pack_peek.bytes : 0;
+        if (c.inbox == 1) c.inbox = 2;
+        if (same) content_fill(c.rows[c.peek_row], *f, pack_peek.tfw);
+    } else if (same) c.rows[c.peek_row].read = 2;
 #if defined(XYF_MENU_LOG)
-    menu_log_event("content: read", pack_peek.tfw, ok ? "" : "cannot");
+    menu_log_event("content: read", pack_peek.tfw, ok ? pack_peek.folder : "cannot");
 #endif
 }
 // The rows as the menu shows them (every pass: a save shows at once), the selected pack's facts, the disk figure.
@@ -166,9 +323,15 @@ static bool content_rows(xmenu::State& s) {
     bool changed = false;
     for (U32 i = 0; i != shown_packs().count; ++i) {
         const xpk::Pack& p = shown_packs().packs[i];
+        c.gone[i] = p.kind != xpk::k_firmware && p.kind != xpk::k_foreign &&
+                    (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
+    }
+    for (U32 i = 0; i != shown_packs().count; ++i) {
+        const xpk::Pack& p = shown_packs().packs[i];
         if (p.kind == xpk::k_firmware) continue;
-        const bool ours = p.kind != xpk::k_foreign; // teenage engineering's: always on
-        const bool marked = ours && (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
+        const bool ours = p.kind != xpk::k_foreign; // installed without our records: always on
+        // #425: a .tfw whose pack is here already: no row, and its file goes (content_drop: the disk figure frees it)
+        const bool marked = c.gone[i] || xpk::duplicate(shown_packs(), i, c.folders, c.gone);
         const bool on = !ours || mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
         costs[n].kind = p.kind;
         costs[n].on = on;
@@ -251,7 +414,7 @@ static bool content_save(xmenu::State& s) {
             if (!(s.pack_flags[r] & (xmenu::pf_on | xmenu::pf_unavailable))) all = false;
         for (U32 r = 0; r != s.pack_count && !code; ++r) {
             const uint8_t f = s.pack_flags[r];
-            if (!(f & xmenu::pf_ours)) continue; // teenage engineering's: always on
+            if (!(f & xmenu::pf_ours)) continue; // installed without our records: always on
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
             code = mi::pack_save(all ? mi::pack_off : mi::pack_on, shown_packs().packs[c.shown[r]].id);
         }
@@ -281,6 +444,36 @@ static bool content_save(xmenu::State& s) {
                     code == P::s_too_large ? "Too many packs to save." :
                                              "Cannot save the pack change.";
     return true;
+}
+// #425: a .tfw whose pack is on the device already (xpk::duplicate) removed, one per call, as the reading's requests
+// (the page or the background list, never while a plan, a job, USB traffic or a transfer runs): no step, no message,
+// only the menu log's line. True when one was. A removal that fails is tried again at most drop_tries times a boot.
+static const U32 drop_tries = 4;
+// The duplicate to remove now (its index), or the count: none, or not now.
+static U32 content_duplicate() {
+    ContentPage& c = content;
+    const xpk::Actual& a = shown_packs();
+    if (c.drops >= drop_tries || job_running() || pack_job_running() || uploading() || file_client::left_out())
+        return a.count;
+    U32 i = 0;
+    while (i != a.count && !xpk::duplicate(a, i, c.folders, c.gone)) ++i;
+    return i;
+}
+static void content_drop(U32 i) {
+    ContentPage& c = content;
+    const xpk::Actual& a = shown_packs();
+    char path[file_engine::max_path];
+    U32 code = P::s_bad_request;
+    if (join(path, inbox_packs, "/", a.packs[i].id)) {
+        code = tree_change(0x25u, path); // unlink
+        settle_quiet = 1; // the inbox only: no catalog fetch
+        settle_begin();
+    }
+    if (code) ++c.drops;
+#if defined(XYF_MENU_LOG)
+    menu_log_event("content: removed", a.packs[i].id, code ? "failed" : "");
+#endif
+    c.stale = true; // read again
 }
 // One pass (settings_view's): the page's reading and saves while it is on screen; a peek's end at any time. True when
 // anything shown changed.
@@ -326,14 +519,35 @@ static bool content_step(xmenu::State& s) {
     } else {
         // One pack's facts per pass. a_serving() asks A back with a command item: only when a row is left to read,
         // no peek runs or waits and no job owns A (a write entry's command, sent just before, would be undone by it).
+        // #425: inbox-packs.json read first (once a boot); once every row is read, a new fact written, then a
+        // duplicate .tfw removed.
         U32 i = 0;
         while (i != shown_packs().count && c.rows[i].read) ++i;
-        if (i != shown_packs().count && !c.peeking && !pack_import_active && now() - c.peek_ms >= 500u &&
-            menu_link::usb_idle() && !closing && !page_busy() && a_serving()) {
-            if (shown_packs().packs[i].kind != xpk::k_archive) {
-                content_read_pack(i);
-                changed = true;
-            } else if (content_read_tfw(i)) changed = true;
+        if (c.inbox == 3) { // the write's end (failed: the facts stay in RAM; the next boot peeks again)
+            JobView v;
+            job_view(v);
+            if (v.id != c.inbox_job || v.state != 1) c.inbox = 1;
+        }
+        const U32 count = shown_packs().count;
+        const U32 dup = i == count && c.inbox != 2 ? content_duplicate() : count;
+        if (!c.peeking && !pack_import_active && now() - c.peek_ms >= 500u && menu_link::usb_idle() && !closing &&
+            !page_busy() && (i != count || c.inbox == 2 || dup != count) && a_serving()) {
+            if (!c.inbox) {
+                inbox_load();
+                c.peek_ms = now();
+            } else if (i != count) {
+                if (shown_packs().packs[i].kind != xpk::k_archive) {
+                    content_read_pack(i);
+                    changed = true;
+                } else if (content_read_tfw(i)) changed = true;
+            } else if (c.inbox == 2) {
+                const U32 code = inbox_store();
+                if (code != P::s_busy) c.inbox = code ? 1 : 3;
+                c.peek_ms = now();
+            } else {
+                content_drop(dup);
+                c.peek_ms = now();
+            }
         }
     }
     if (page && content_save(s)) changed = true;

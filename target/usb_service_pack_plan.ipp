@@ -3,7 +3,7 @@
 // is on the device (bounded requests, at most max_packs packs); pack_job_start starts one step as a job of the menu
 // loop (its own job id: job.status answers it while it is the latest job). The steps:
 // - import: the .tfw imported (usb_service_pack_import.ipp: its records name it, source=), then linked when asked,
-//   then the .tfw deleted from the inbox. A cut before the delete leaves the .tfw, which the next plan removes.
+//   then the .tfw deleted from the inbox. A cut before the delete leaves the .tfw, which the menu removes (#425).
 // - link, unlink: the folder moved between xy-forever/packs/ and content/dlc/ (pack_import_toggle).
 // - delete: an archive's .tfw unlinked; a pack's folder, then its records, renamed into tmp/pkg-v1-delete-<n>
 //   (each rename is atomic: a cut leaves the pack whole, or gone with its scratch for the startup sweep), then those
@@ -69,7 +69,7 @@ void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, 
     p.source[i] = 0;
 }
 // What is on the device: the inbox's .tfw files (an official firmware's by its header), the retained and the enabled
-// packs that have our records, the enabled ones without (k_foreign: teenage engineering's). s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
+// packs that have our records, the enabled ones without (k_foreign: installed some other way). s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
 // again (the next pass) with the same a. #410, #416: each folder is read once, in order, through one open folder (a
 // request an entry), for at most pack_scan_ms per call, so the menu loop runs meanwhile (the Content page shows itself
 // at once, reading). A scan left between calls keeps its open folder while A's handles last (file_client::mount_epoch:
