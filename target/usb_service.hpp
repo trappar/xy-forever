@@ -259,6 +259,8 @@ uint32_t home_pump();
 // #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active. drawn(start): a redraw
 // that began at start (cycles), counted in MTP's timing while that traffic is active.
 uint32_t menu_pause_us();
+// #415: the menu log's clock (ms since this boot's service began), for key_ui's frame log.
+uint32_t clock_ms();
 // A valid request (any, hello and diag.status too) came within host_activity_ms: the screen saver counts it as activity
 // (key_ui), so it never spends the menu loop's time on frames while a host talks to the device.
 bool host_requested();

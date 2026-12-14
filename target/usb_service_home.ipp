@@ -19,6 +19,7 @@ bool transfer_type(U32 type) {
 }
 bool serial_traffic() { return serial_ms && now() - (serial_ms & ~1u) <= serial_recent_ms; }
 bool host_requested() { return host_framed && now() - host_frame_ms < host_activity_ms; }
+uint32_t clock_ms() { return now(); }
 uint32_t menu_pause_us() {
 #if defined(XYF_MTP_USB)
     if (loop_from) return mtp_pause_us;

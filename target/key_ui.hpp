@@ -2,6 +2,7 @@
 #define XYF_KEY_UI_HPP
 #include <stdint.h>
 #include "where.hpp"
+#include "xyf_frame_log.hpp"
 // Hold-key UI (processor b only; Test018 onwards). Reads the stock bootloader's
 // boot-time key snapshot (PSoC request 0x41 reply, frame type 0x42, 10-byte key
 // bitmap; bit i = key enum i, KPlay = 51). When the menu opens (PLAY held, or
@@ -60,9 +61,11 @@ struct Frames {
     uint32_t transfer_last, transfer_min, transfer_max;   // the stock transfer: the frame's DMA, start to idle
     uint32_t present_last, present_min, present_max;      // the whole present(): wait + draw + transfer
     uint32_t wait_last, wait_max;                          // of that: the wait for a DMA still running at entry
+    xyf::frame_log::Log log;                               // version 3 (#415): frame and input intervals, hitches
 };
-static_assert(sizeof(Frames) == 14 * 4, "Frames layout");
-static const uint32_t frames_magic = 0x314d5246u;          // "FRM1" (version 2)
+static_assert(sizeof(Frames) == 14 * 4 + sizeof(xyf::frame_log::Log), "Frames layout");
+static const uint32_t frames_magic = 0x314d5246u;          // "FRM1"
+static const uint32_t frames_version = 3;
 extern Frames frames;
 // The exception vector the stock code left, back in place if the menu had put the crash screen's there
 // (key_ui_crash.ipp); a no-op otherwise (and on A). usb_service::reset_self calls it before B resets.

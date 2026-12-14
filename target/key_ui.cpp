@@ -27,7 +27,7 @@ extern "C" uint32_t xyf_stage2_enter(uint32_t entry, const xyf::stage2::Abi* abi
 namespace xy_forever { namespace key_ui {
 // Initialized data, not BSS: the cold link has no zero-initialization.
 Result result __attribute__((section(".data"))) = {magic};
-Frames frames __attribute__((section(".data"))) = {frames_magic, 2};
+Frames frames __attribute__((section(".data"))) = {frames_magic, frames_version};
 }}
 
 namespace {
@@ -94,6 +94,14 @@ uint32_t cycles_div1024() {
 // 0.00256 ~= units * 21 / 8192 (+0.14%; no division; xyf_clock: no overflow for ~3 h).
 // Test018 used *41/16, which is microseconds: its "20 s" timeout was 20 ms.
 uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }
+// #415: the frame log's clock (key_ui.hpp Frames): the menu log's (usb_service clock_ms) where there is one.
+uint32_t log_ms() {
+#if defined(XYF_ONE_SESSION)
+    return xy_forever::usb_service::clock_ms();
+#else
+    return ms_since(xy_forever::key_ui::result.start_cycles);
+#endif
+}
 
 extern "C" char xy_forever_module_end[] __asm__("__end");
 const uint32_t paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
@@ -193,8 +201,14 @@ void on_key(uint32_t key, uint32_t pressed) {
     dispatch(key, pressed);
 }
 
-// A key to the page on screen: the Mods page or the menu (on_key, and the repeat of a held - / +).
+void dispatch_key(uint32_t key, uint32_t pressed);
+// A key to the page on screen: the Mods page or the menu (on_key, and the repeat of a held - / +). #415: a press that
+// asks for a redraw or an action starts the frame log's key latency.
 void dispatch(uint32_t key, uint32_t pressed) {
+    dispatch_key(key, pressed);
+    if (pressed && (dirty || app_action)) xyf::frame_log::key(frames.log, log_ms());
+}
+void dispatch_key(uint32_t key, uint32_t pressed) {
 #if defined(XYF_SETTINGS)
     if (xy_forever::usb_service::uninstall_key(key, pressed != 0)) return;
 #endif
@@ -366,6 +380,7 @@ extern "C" void xy_forever_key_ui() {
             for (;;) {
                 poll();
                 ++r.polls;
+                xyf::frame_log::input(frames.log, log_ms()); // #415: the gap between key polls
 #if defined(XYF_SETTINGS)
                 { // once A serves; the rows, marks, the save on leaving
                     const char* line = 0;

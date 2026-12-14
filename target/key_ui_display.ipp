@@ -226,6 +226,7 @@ void present() {
     sample(sent - entry, f.present_last, f.present_min, f.present_max);
     f.wait_last = drawing - entry;
     if (f.wait_last > f.wait_max) f.wait_max = f.wait_last;
+    xyf::frame_log::frame(f.log, log_ms()); // #415: sent
 }
 
 void show(uint32_t screen, const char* status) {
