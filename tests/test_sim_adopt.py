@@ -13,6 +13,7 @@ clang++ and the private stock 1.2.1 images (skipped without them). No device acc
 import hashlib
 import os
 import shutil
+import struct
 import tempfile
 import time
 import unittest
@@ -26,6 +27,7 @@ from test_sim_mod_job import UNAVAILABLE
 
 from xy_forever import bounds, native_json, sim
 from xy_forever import modsend as MS
+from xy_forever import usb_proto as P
 from xy_forever import xyf_host as host
 
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'
@@ -121,9 +123,10 @@ class AdoptBase(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     # -- helpers ---------------------------------------------------------------------------------
-    def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None):
+    def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None, ask=False):
         """slow_ms: A slowed from the first step on (the start's own job left to run while the test watches). seed:
-        called with the fresh root before the start (more content). faults: more armed before the power-on."""
+        called with the fresh root before the start (more content). faults: more armed before the power-on. ask: #65's
+        question as on the device (Ask before USB control on: no settings.json)."""
         sim.seed_fresh(self.root, stock, self.image)
         if seed:
             seed(self.root)
@@ -134,6 +137,7 @@ class AdoptBase(unittest.TestCase):
             play=play,
             log=self.dir / 'log.txt',
             faults={**({'a_slow_ms': slow_ms} if slow_ms else {}), **(faults or {})},
+            ask=ask,
         ).start(settle=not slow_ms)
         if play:
             self.connect()
@@ -284,6 +288,19 @@ class Onboarding(AdoptBase):
         self.start(play=False, seed=seeder({}))
         self.set_up()
         self.assertIn("boot: the menu: the first start's setup is due", self.menu_log())
+
+    @pytest.mark.sim
+    def test_the_installing_computer_is_not_asked_at_the_first_start(self):
+        """#407: Ask before USB control on (the default), the computer connected at the first start finishes it without
+        "Allow this computer?"; once its cable is out, the next connection is asked as before."""
+        self.start(seed=seeder({}), ask=True)
+        self.finished()  # job.status and the reads answered at once
+        self.assertEqual(self.lines('trust: asks'), [])
+        self.assertEqual(self.lines('trust: the first start: allowed'), [''])
+        self.assertTrue(self.sim.control('unplug').get('ok'))
+        self.connect()
+        code, _ = self.dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))
+        self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_WAITING, ['']))
 
     @pytest.mark.gate  # the sweep cuts the setup everywhere; the simulator core keeps the setup itself
     def test_a_power_cut_mid_setup_resumes_at_the_next_start(self):

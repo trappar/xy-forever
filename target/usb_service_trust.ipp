@@ -5,7 +5,9 @@
 // real m1 refuses every request (declined; #187: the question band's keys); injected keys (diag.key) never answer (confirm_key). There is no time
 // limit. The answer lasts until the cable is unplugged or the device restarts: closing and reopening the port keeps
 // it. Unplugging is seen as a USB bus reset, which every new connection starts with (usb_connection). MTP stays open
-// (#182), so the MTP tunnel (diag.mtp, the same session over serial) is never refused.
+// (#182), so the MTP tunnel (diag.mtp, the same session over serial) is never refused. #407: in a boot that runs the
+// first start's setup (trust_first) the connection is allowed without asking (the computer that just installed XY
+// Forever finishes it), a question already open closing; once that connection ends the next one is asked as before.
 #if defined(XYF_SETTINGS) // xs: usb_service_settings.ipp
 enum Trust : U32 { trust_none = 0, trust_asking, trust_allowed, trust_refused };
 U32 trust_state __attribute__((section(".data"))) = trust_none;
@@ -47,6 +49,7 @@ void trust_check() {
     ::xyf_sim::log("trust: a new connection: %s ends", trust_word());
 #endif
     trust_state = trust_none;
+    trust_first = 0;
     xs::gate_clear(confirm_gate);
 }
 // A request but hello: the status that refuses it (waiting, declined), or 0 to answer it. Until settings.json is read
@@ -58,6 +61,18 @@ U32 trust_refuses(U32 type) {
     (void)type;
 #endif
     trust_check();
+    if (trust_first && trust_state != trust_allowed && trust_state != trust_refused) { // #407: the first start
+        const bool asking = trust_state == trust_asking;
+        trust_state = trust_allowed;
+        xs::gate_clear(confirm_gate);
+#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
+        ::xyf_sim::log("trust: the first start: allowed");
+#endif
+#if defined(XYF_SERVICE_SCREEN)
+        if (asking) key_ui::host_view(); // the page again
+#endif
+        (void)asking;
+    }
     if (!confirm_on() || trust_state == trust_allowed) return 0;
     if (trust_state == trust_refused) return P::s_declined;
     if (trust_state == trust_none) {

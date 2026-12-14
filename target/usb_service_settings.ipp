@@ -53,9 +53,12 @@ xs::Record settings_written __attribute__((section(".data"))) = {1, xs::power_pl
 // #289: the setup's end (#407: no question): 1 its record "done" due, 2 that write runs.
 U32 setup_stage __attribute__((section(".data"))) = 0;
 U32 setup_job __attribute__((section(".data"))) = 0;
+// #407: the first start's setup runs this boot: its computer is trusted without the #65 question (usb_service_trust.ipp)
+U32 trust_first __attribute__((section(".data"))) = 0;
 uint32_t setup_store(bool done) {
     namespace cv = xyf::converge;
     const char* text = done ? cv::setup_done_text : cv::setup_running_text;
+    if (!done) trust_first = 1;
     U32 n = 0;
     while (text[n]) ++n;
     return config_begin(text, n, "", cv::setup_path, cv::setup_old, cv::setup_part);
