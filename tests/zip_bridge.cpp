@@ -53,7 +53,15 @@ int main(int argc, char** argv) {
         limits.expansion_ratio = static_cast<U32>(std::strtoul(argv[7], 0, 10));
     std::vector<z::Entry> entries(capacity ? capacity : 1);
     z::Archive archive;
-    z::Status status = z::open(input, limits, entries.data(), capacity, archive);
+    const bool peek =
+        std::strcmp(argv[1], "peek") == 0; // #425: the directory alone, in steps; then the one member located
+    z::Status status = z::Status::ok;
+    if (peek) {
+        z::Listing listing;
+        status = z::list(input, limits, entries.data(), capacity, listing, false);
+        while (status == z::Status::ok && listing.index != listing.count) status = z::list_next(listing);
+        if (status == z::Status::ok) status = z::list_end(listing, archive);
+    } else status = z::open(input, limits, entries.data(), capacity, archive);
     if (status != z::Status::ok) {
         std::fclose(file);
         return failed(status);
@@ -76,7 +84,8 @@ int main(int argc, char** argv) {
         if (entry.directory || (!all && std::strcmp(argv[3], entry.name) != 0)) continue;
         selected = true;
         if (all) std::printf("%s\t%u\t%u\n", entry.name, entry.size, entry.crc32);
-        status = z::extract(archive, i, workspace, sink, extracted);
+        status = peek ? z::locate(archive, entries[i]) : z::Status::ok;
+        if (status == z::Status::ok) status = z::extract(archive, i, workspace, sink, extracted);
         if (status != z::Status::ok) {
             std::fclose(file);
             return failed(status);

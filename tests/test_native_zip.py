@@ -127,6 +127,18 @@ class NativeZipTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         return result
 
+    def test_a_peek_reads_the_directory_and_locates_one_member(self):
+        """#425: open_listing reads the central directory alone (no member's local header), locate then finds the
+        one member read: a damaged local header elsewhere does not stop it, its own does."""
+        rows = [('pack/manifest.json', b'{"folder":"pack"}'), ('pack/a.wav', b'a' * 3000), ('pack/b.wav', b'b' * 50)]
+        data = bytearray(zip_bytes(rows))
+        at = data.index(b'PK\x03\x04', data.index(b'pack/a.wav') - 40)  # a.wav's local header
+        data[at + 26] ^= 1  # its name's size: that header no longer matches the directory
+        self.assertNotEqual(self.run_bridge('member', bytes(data), 'pack/manifest.json').returncode, 0)  # open: refused
+        result = self.run_bridge('peek', bytes(data), 'pack/manifest.json')
+        self.assertEqual((result.returncode, result.stdout), (0, rows[0][1]), result.stderr)
+        self.assertNotEqual(self.run_bridge('peek', bytes(data), 'pack/a.wav').returncode, 0)
+
     def test_stored_fixed_dynamic_and_multiblock_against_zlib(self):
         rng = random.Random(5123)
         inputs = [

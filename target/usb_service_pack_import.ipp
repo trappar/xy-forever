@@ -18,7 +18,8 @@ enum ImportStep {
     ps_record,
     ps_publish,
     ps_cleanup,
-    ps_close
+    ps_close,
+    ps_list // #425: a peek's directory, in slices
 };
 enum PackBlobStep { pb_try, pb_stage, pb_clear, pb_replace, pb_publish, pb_open, pb_read, pb_link };
 enum PackOp : U32 {
@@ -108,6 +109,8 @@ struct PackImportJob {
     sp::Layout layout;
     sp::ManifestBuffer manifest;
     zip::Archive archive;
+    zip::Listing listing; // a peek's (ps_list), and its admission so far
+    sp::Admission admission;
     zip::Reader plain;   // the source's decrypted reader, which archive.reader times (pack_import_read)
     zip::InflateWorkspace inflate;
     zip::Entry entries[4096];
@@ -332,18 +335,42 @@ void pack_import_end(PackImportJob& j, U32 code) {
     j.step = ps_close;
 }
 
+U32 pack_import_status(zip::Status status) {
+    return status == zip::Status::ok        ? P::s_ok :
+           status == zip::Status::cancelled ? P::s_cancelled :
+           status == zip::Status::checksum  ? P::s_crc :
+                                              P::s_image;
+}
+
+// #425: a peek's directory entries for a slice, each checked as it is listed, then (listed) its manifest member.
+XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed) {
+    const U32 start = now();
+    auto status = zip::Status::ok;
+    while (status == zip::Status::ok && j.listing.index != j.listing.count && now() - start < job_slice_ms)
+        if ((status = zip::list_next(j.listing, &j.work)) == zip::Status::ok)
+            status = sp::admit_entry(j.admission, j.entries[j.listing.index - 1], j.listing.index - 1);
+    if (status != zip::Status::ok || j.listing.index != j.listing.count) return pack_import_status(status);
+    listed = true;
+    status = zip::list_end(j.listing, j.archive, &j.work);
+    if (status == zip::Status::ok)
+        status = sp::admit_end(j.admission, j.archive, j.inflate, j.manifest, j.layout, &j.work, j.entries);
+    return pack_import_status(status);
+}
+
 U32 pack_import_admit(PackImportJob& j) {
     U32 code = j.source.open(&j.work);
     if (code) return code;
     const auto reader = j.source.reader();
     const zip::Reader zip_reader = {reader.context, reader.size, reader.read};
+    // #425: a peek (#292: the facts only) reads the directory in slices over menu loop passes (ps_list), then the
+    // manifest member alone: zip::open reads every member's local header too, 7 s for a 226 MB pack in one pass
+    if (j.peek) {
+        sp::admit_begin(j.admission);
+        return pack_import_status(zip::list(zip_reader, sp::limits(), j.entries, 4096, j.listing, false, &j.work));
+    }
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
-    if (status == zip::Status::ok && j.peek) return P::s_ok; // #292: the facts only
-    if (status != zip::Status::ok)
-        return status == zip::Status::cancelled ? P::s_cancelled :
-               status == zip::Status::checksum  ? P::s_crc :
-                                                  P::s_image;
+    if (status != zip::Status::ok) return pack_import_status(status);
     const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
     if ((kept != 1 && kept != -2) || !join(j.target, kept_packs, "/", j.layout.folder)) return P::s_refused;
     if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) { // #425: imported already (retained)
@@ -731,7 +758,9 @@ U32 pack_import_publish(PackImportJob& j) {
 U32 pack_import_member_index(const PackImportJob& j) { return j.member << 16 | U32(j.blob_step); }
 
 U32 pack_import_bucket(ImportStep step) {
-    return step == ps_admit || step == ps_window ? pc_admit : step == ps_extract ? pc_other : pc_finish;
+    return step == ps_admit || step == ps_window || step == ps_list ? pc_admit :
+           step == ps_extract                                       ? pc_other :
+                                                                      pc_finish;
 }
 void pack_import_step(PackImportJob& j);
 // One pass of the menu loop's: the job's steps, then the menu loop (loop while extracting) until the next one.
@@ -782,13 +811,19 @@ void pack_import_step(PackImportJob& j) {
     switch (j.step) {
     case ps_admit:
         code = pack_import_admit(j);
-        if (j.peek && !code) {
+        j.step = j.peek ? ps_list : ps_window;
+        break;
+    case ps_list: {
+        bool listed = false;
+        code = pack_import_list(j, listed);
+        if (listed && !code) {
             pack_peek_take(j);
             pack_import_end(j, P::s_ok);
             return;
         }
-        j.step = ps_window;
+        j.source.settle(); // the read-ahead collected before the menu loop runs (as ps_extract)
         break;
+    }
     case ps_window:
         code = pack_import_window(j);
         j.step = ps_extract;

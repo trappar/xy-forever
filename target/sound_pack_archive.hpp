@@ -81,70 +81,94 @@ inline bool collect_manifest(void* context, const Byte* data, U32 count) {
     return true;
 }
 
-// On success, members below prefix + folder start at relative_at. Archive
-// parents and the zero-byte marker have no staging destination.
-inline zip::Status admit(const zip::Archive& archive, zip::InflateWorkspace& inflate, ManifestBuffer& manifest,
-                         Layout& result, xyf_core::Work* work = nullptr) {
-    Layout pack = {};
-    pack.manifest = ~0u;
-    bool saw_marker = false;
-    for (U32 i = 0; i != archive.count; ++i) {
-        if (!xyf_core::checkpoint(work)) return zip::Status::cancelled;
-        const zip::Entry& entry = archive.entries[i];
-        if (entry.directory && archive_parent(entry.name)) continue;
-        if (same(entry.name, marker)) {
-            if (entry.directory || entry.size) return zip::Status::layout;
-            saw_marker = true;
-            continue;
-        }
-        if (!starts_with(entry.name, prefix)) return zip::Status::name;
-        const char* const id = entry.name + sizeof(prefix) - 1;
-        U32 end = 0;
-        while (id[end] && id[end] != '/' && end <= name_bytes) ++end;
-        if (!end || end > name_bytes || id[end] != '/') return zip::Status::name;
-        char folder[name_bytes + 1];
-        for (U32 j = 0; j != end; ++j) folder[j] = id[j];
-        folder[end] = 0;
-        if (!xyf::manifest::pack_name(folder)) return zip::Status::name;
-        if (!pack.folder[0]) {
-            for (U32 j = 0; j <= end; ++j) pack.folder[j] = folder[j];
-            pack.relative_at = sizeof(prefix) + end;
-        } else if (!same(folder, pack.folder)) return zip::Status::layout;
-        const char* const relative = entry.name + pack.relative_at;
-        if (!*relative) {
-            if (!entry.directory) return zip::Status::layout;
-            continue;
-        }
-        const U32 size = entry.name_size - pack.relative_at - (entry.directory ? 1 : 0);
-        for (U32 pos = 0; pos != size;) {
-            U32 e = pos;
-            while (e != size && relative[e] != '/') ++e;
-            if (e - pos > name_bytes) return zip::Status::name;
-            char component[name_bytes + 1];
-            for (U32 j = pos; j != e; ++j) component[j - pos] = relative[j];
-            component[e - pos] = 0;
-            if (!xyf::manifest::pack_name(component)) return zip::Status::name;
-            pos = e == size ? e : e + 1;
-        }
-        if (!valid_output(pack, relative, size, entry.directory)) return zip::Status::bounds;
-        if ((starts_with(relative, record_name) &&
-             (!relative[sizeof(record_name) - 1] || relative[sizeof(record_name) - 1] == '/')) ||
-            (starts_with(relative, xyf::blob::pack_refs) &&
-             (!relative[sizeof(xyf::blob::pack_refs) - 1] || relative[sizeof(xyf::blob::pack_refs) - 1] == '/')))
-            return zip::Status::layout;
-        if (entry.directory) continue;
-        if (size > xyf::manifest::max_path || same(relative, "files.sha256")) return zip::Status::bounds;
-        if (same(relative, "manifest.json")) {
-            pack.manifest = i;
-            if (entry.size > manifest_bytes) return zip::Status::bounds;
-        } else if (same(relative, "os.ldr") || same(relative, "info.txt")) return zip::Status::layout;
-        ++pack.files;
-        if (entry.size > limits().total_bytes - pack.bytes) return zip::Status::bounds;
-        pack.bytes += entry.size;
-        if (pack.largest < entry.size) pack.largest = entry.size;
+// #425: the admission in steps, as zip::list's (a peek checks each entry as it is listed): admit_entry per entry i in
+// order, then admit_end. located: the archive's entry table when it was listed without its local headers (the manifest
+// member is located in it first); 0 after zip::open. On success, members below prefix + folder start at relative_at.
+// Archive parents and the zero-byte marker have no staging destination.
+// A loop that calls admit_entry: its address loaded beside the call (GCC hoists it into a register out of the loop
+// otherwise, which the module's call audit refuses as unresolved; storage_server_marker.ipp's way).
+#if defined(__GNUC__) && !defined(__clang__)
+#define XYF_ADMIT_LOOP __attribute__((optimize("no-move-loop-invariants")))
+#else
+#define XYF_ADMIT_LOOP
+#endif
+struct Admission {
+    Layout pack;
+    bool saw_marker;
+};
+inline void admit_begin(Admission& a) { // (field by field: no aggregate copy, which the target lowers to a call)
+    a.pack.folder[0] = 0;
+    a.pack.manifest = ~0u;
+    a.pack.files = a.pack.bytes = a.pack.largest = a.pack.relative_at = 0;
+    a.saw_marker = false;
+}
+inline zip::Status admit_entry(Admission& a, const zip::Entry& entry, U32 i) {
+    Layout& pack = a.pack;
+    bool& saw_marker = a.saw_marker;
+    if (entry.directory && archive_parent(entry.name)) return zip::Status::ok;
+    if (same(entry.name, marker)) {
+        if (entry.directory || entry.size) return zip::Status::layout;
+        saw_marker = true;
+        return zip::Status::ok;
     }
+    if (!starts_with(entry.name, prefix)) return zip::Status::name;
+    const char* const id = entry.name + sizeof(prefix) - 1;
+    U32 end = 0;
+    while (id[end] && id[end] != '/' && end <= name_bytes) ++end;
+    if (!end || end > name_bytes || id[end] != '/') return zip::Status::name;
+    char folder[name_bytes + 1];
+    for (U32 j = 0; j != end; ++j) folder[j] = id[j];
+    folder[end] = 0;
+    if (!xyf::manifest::pack_name(folder)) return zip::Status::name;
+    if (!pack.folder[0]) {
+        for (U32 j = 0; j <= end; ++j) pack.folder[j] = folder[j];
+        pack.relative_at = sizeof(prefix) + end;
+    } else if (!same(folder, pack.folder)) return zip::Status::layout;
+    const char* const relative = entry.name + pack.relative_at;
+    if (!*relative) {
+        if (!entry.directory) return zip::Status::layout;
+        return zip::Status::ok;
+    }
+    const U32 size = entry.name_size - pack.relative_at - (entry.directory ? 1 : 0);
+    for (U32 pos = 0; pos != size;) {
+        U32 e = pos;
+        while (e != size && relative[e] != '/') ++e;
+        if (e - pos > name_bytes) return zip::Status::name;
+        char component[name_bytes + 1];
+        for (U32 j = pos; j != e; ++j) component[j - pos] = relative[j];
+        component[e - pos] = 0;
+        if (!xyf::manifest::pack_name(component)) return zip::Status::name;
+        pos = e == size ? e : e + 1;
+    }
+    if (!valid_output(pack, relative, size, entry.directory)) return zip::Status::bounds;
+    if ((starts_with(relative, record_name) &&
+         (!relative[sizeof(record_name) - 1] || relative[sizeof(record_name) - 1] == '/')) ||
+        (starts_with(relative, xyf::blob::pack_refs) &&
+         (!relative[sizeof(xyf::blob::pack_refs) - 1] || relative[sizeof(xyf::blob::pack_refs) - 1] == '/')))
+        return zip::Status::layout;
+    if (entry.directory) return zip::Status::ok;
+    if (size > xyf::manifest::max_path || same(relative, "files.sha256")) return zip::Status::bounds;
+    if (same(relative, "manifest.json")) {
+        pack.manifest = i;
+        if (entry.size > manifest_bytes) return zip::Status::bounds;
+    } else if (same(relative, "os.ldr") || same(relative, "info.txt")) return zip::Status::layout;
+    ++pack.files;
+    if (entry.size > limits().total_bytes - pack.bytes) return zip::Status::bounds;
+    pack.bytes += entry.size;
+    if (pack.largest < entry.size) pack.largest = entry.size;
+    return zip::Status::ok;
+}
+inline zip::Status admit_end(Admission& a, const zip::Archive& archive, zip::InflateWorkspace& inflate,
+                             ManifestBuffer& manifest, Layout& result, xyf_core::Work* work = nullptr,
+                             zip::Entry* located = nullptr) {
+    const Layout& pack = a.pack;
+    const bool saw_marker = a.saw_marker;
     if (!saw_marker || pack.manifest == ~0u) return zip::Status::layout;
     manifest.bytes = 0;
+    if (located) {
+        const zip::Status found = zip::locate(archive, located[pack.manifest], work);
+        if (found != zip::Status::ok) return found;
+    }
     zip::Extraction extracted;
     const zip::Status read =
         zip::extract(archive, pack.manifest, inflate, {&manifest, collect_manifest}, extracted, work);
@@ -154,8 +178,24 @@ inline zip::Status admit(const zip::Archive& archive, zip::InflateWorkspace& inf
     using xyf_core::mod_content::pack_manifest;
     if (!pack_manifest(manifest.text, manifest.bytes, pack.folder) || pack_manifest(manifest.text, manifest.bytes, "/"))
         return zip::Status::layout;
-    result = pack;
+    for (U32 j = 0; j != name_bytes + 1; ++j) result.folder[j] = pack.folder[j];
+    result.manifest = pack.manifest;
+    result.files = pack.files;
+    result.bytes = pack.bytes;
+    result.largest = pack.largest;
+    result.relative_at = pack.relative_at;
     return zip::Status::ok;
+}
+XYF_ADMIT_LOOP inline zip::Status admit(const zip::Archive& archive, zip::InflateWorkspace& inflate,
+                                        ManifestBuffer& manifest, Layout& result, xyf_core::Work* work = nullptr) {
+    Admission a;
+    admit_begin(a);
+    for (U32 i = 0; i != archive.count; ++i) {
+        if (!xyf_core::checkpoint(work)) return zip::Status::cancelled;
+        const zip::Status status = admit_entry(a, archive.entries[i], i);
+        if (status != zip::Status::ok) return status;
+    }
+    return admit_end(a, archive, inflate, manifest, result, work);
 }
 }}
 #endif

@@ -107,11 +107,20 @@ Status local(const Reader& reader, Entry& entry, U32 directory_offset, Work* wor
     }
     return Status::ok;
 }
-Status scan(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive, Work* work) {
-    archive.entries = 0;
-    archive.count = 0;
-    archive.total_bytes = 0;
-    archive.directory_offset = 0;
+void keep(Limits& to, const Limits& from) {
+    // Individual stores avoid the target compiler lowering a Limits aggregate
+    // copy to an external memcpy call.
+    to.entries = from.entries;
+    to.member_bytes = from.member_bytes;
+    to.total_bytes = from.total_bytes;
+    to.archive_bytes = from.archive_bytes;
+    to.expansion_ratio = from.expansion_ratio;
+}
+}
+
+Status list(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Listing& listing, bool whole,
+            Work* work) {
+    listing.index = listing.count = 0;
     if (!reader.read || !entries || !limits.entries || !limits.member_bytes || !limits.total_bytes ||
         !limits.archive_bytes || !limits.expansion_ratio)
         return Status::argument;
@@ -137,64 +146,94 @@ Status scan(const Reader& reader, const Limits& limits, Entry* entries, U32 capa
     if (!count || count > limits.entries) return Status::bounds;
     if (count > capacity) return Status::capacity;
     if (directory_offset > offset || directory_size != offset - directory_offset) return Status::layout;
-    U32 cursor = directory_offset, total = 0, local_bytes = 0;
-    // The directory first, then (below) the local headers: a reader with a read-ahead cache (the pack import's)
-    // reads each part in order instead of jumping between them for every entry (#279).
-    for (U32 index = 0; index != count; ++index) {
-        if (!checkpoint(work)) return Status::cancelled;
-        Byte header[46];
-        if (cursor > offset || offset - cursor < 46 || !read(reader, cursor, header, 46)) return Status::truncated;
-        if (dword(header) != 0x02014b50u) return Status::layout;
-        Entry& entry = entries[index];
-        entry.flags = word(header + 8);
-        entry.method = word(header + 10);
-        if (word(header + 6) > 20 || (entry.flags & ~0x080eu) || (entry.method != 0 && entry.method != 8) ||
-            (!entry.method && (entry.flags & 6u)) || word(header + 34))
-            return Status::unsupported;
-        entry.crc32 = dword(header + 16);
-        entry.compressed_size = dword(header + 20);
-        entry.size = dword(header + 24);
-        entry.name_size = word(header + 28);
-        entry.local_offset = dword(header + 42);
-        U32 extra_size = word(header + 30), comment_size = word(header + 32);
-        if (entry.size == 0xffffffffu || entry.compressed_size == 0xffffffffu || entry.local_offset == 0xffffffffu)
-            return Status::unsupported;
-        if (!entry.name_size || entry.name_size > 255) return Status::name;
-        U32 variable = entry.name_size + extra_size + comment_size;
-        if (variable > offset - cursor - 46) return Status::truncated;
-        if (!read(reader, cursor + 46, reinterpret_cast<Byte*>(entry.name), entry.name_size)) return Status::io;
-        entry.name[entry.name_size] = 0;
-        entry.directory = entry.name[entry.name_size - 1] == '/';
-        if (!safe(entry.name, entry.name_size, entry.directory)) return Status::name;
-        U32 mode = dword(header + 38) >> 16, kind = mode & 0170000u;
-        if ((kind && kind != 0100000u && kind != 0040000u) || (kind == 0040000u && !entry.directory) ||
-            (kind == 0100000u && entry.directory))
-            return Status::unsupported;
-        if (entry.size > limits.member_bytes || entry.size > limits.total_bytes - total) return Status::bounds;
-        if (!entry.compressed_size && entry.size) return Status::layout;
-        if (entry.compressed_size && ratio_exceeded(entry.size, entry.compressed_size, limits.expansion_ratio))
-            return Status::bounds;
-        if (!entry.method && entry.compressed_size != entry.size) return Status::layout;
-        if (entry.directory && (entry.size || entry.crc32)) return Status::layout;
-        total += entry.size;
-        const Status status = extras(reader, cursor + 46 + entry.name_size, extra_size, work);
-        if (status != Status::ok) return status;
-        for (U32 previous = 0; previous != index; ++previous) {
-            if ((previous & 31u) == 31u && !checkpoint(work)) return Status::cancelled;
-            const Entry& other = entries[previous];
-            U32 a = entry.name_size - (entry.directory ? 1 : 0), b = other.name_size - (other.directory ? 1 : 0);
-            U32 common = a < b ? a : b;
-            if (!same_prefix(entry.name, other.name, common)) continue;
-            if (a == b) return Status::duplicate;
-            if ((a < b && !entry.directory && other.name[a] == '/') ||
-                (b < a && !other.directory && entry.name[b] == '/'))
-                return Status::layout;
-        }
-        cursor += 46 + variable;
+    listing.reader = reader;
+    keep(listing.limits, limits);
+    listing.entries = entries;
+    listing.offset = offset;
+    listing.cursor = listing.directory_offset = directory_offset;
+    listing.count = count;
+    listing.total = 0;
+    listing.whole = whole;
+    return Status::ok;
+}
+Status list_next(Listing& listing, Work* work) {
+    const Reader& reader = listing.reader;
+    const Limits& limits = listing.limits;
+    Entry* const entries = listing.entries;
+    const bool whole = listing.whole;
+    const U32 index = listing.index, offset = listing.offset;
+    if (index == listing.count) return Status::argument;
+    U32 cursor = listing.cursor, total = listing.total;
+    if (!checkpoint(work)) return Status::cancelled;
+    Byte header[46];
+    if (cursor > offset || offset - cursor < 46 || !read(reader, cursor, header, 46)) return Status::truncated;
+    if (dword(header) != 0x02014b50u) return Status::layout;
+    Entry& entry = entries[index];
+    entry.flags = word(header + 8);
+    entry.method = word(header + 10);
+    if (word(header + 6) > 20 || (entry.flags & ~0x080eu) || (entry.method != 0 && entry.method != 8) ||
+        (!entry.method && (entry.flags & 6u)) || word(header + 34))
+        return Status::unsupported;
+    entry.crc32 = dword(header + 16);
+    entry.compressed_size = dword(header + 20);
+    entry.size = dword(header + 24);
+    entry.name_size = word(header + 28);
+    entry.local_offset = dword(header + 42);
+    U32 extra_size = word(header + 30), comment_size = word(header + 32);
+    if (entry.size == 0xffffffffu || entry.compressed_size == 0xffffffffu || entry.local_offset == 0xffffffffu)
+        return Status::unsupported;
+    if (!entry.name_size || entry.name_size > 255) return Status::name;
+    U32 variable = entry.name_size + extra_size + comment_size;
+    if (variable > offset - cursor - 46) return Status::truncated;
+    if (!read(reader, cursor + 46, reinterpret_cast<Byte*>(entry.name), entry.name_size)) return Status::io;
+    entry.name[entry.name_size] = 0;
+    entry.directory = entry.name[entry.name_size - 1] == '/';
+    if (!safe(entry.name, entry.name_size, entry.directory)) return Status::name;
+    U32 mode = dword(header + 38) >> 16, kind = mode & 0170000u;
+    if ((kind && kind != 0100000u && kind != 0040000u) || (kind == 0040000u && !entry.directory) ||
+        (kind == 0100000u && entry.directory))
+        return Status::unsupported;
+    if (entry.size > limits.member_bytes || entry.size > limits.total_bytes - total) return Status::bounds;
+    if (!entry.compressed_size && entry.size) return Status::layout;
+    if (entry.compressed_size && ratio_exceeded(entry.size, entry.compressed_size, limits.expansion_ratio))
+        return Status::bounds;
+    if (!entry.method && entry.compressed_size != entry.size) return Status::layout;
+    if (entry.directory && (entry.size || entry.crc32)) return Status::layout;
+    total += entry.size;
+    const Status status = extras(reader, cursor + 46 + entry.name_size, extra_size, work);
+    if (status != Status::ok) return status;
+    entry.data_offset = entry.local_end = 0; // (locate's)
+    for (U32 previous = 0; whole && previous != index; ++previous) {
+        if ((previous & 31u) == 31u && !checkpoint(work)) return Status::cancelled;
+        const Entry& other = entries[previous];
+        U32 a = entry.name_size - (entry.directory ? 1 : 0), b = other.name_size - (other.directory ? 1 : 0);
+        U32 common = a < b ? a : b;
+        if (!same_prefix(entry.name, other.name, common)) continue;
+        if (a == b) return Status::duplicate;
+        if ((a < b && !entry.directory && other.name[a] == '/') || (b < a && !other.directory && entry.name[b] == '/'))
+            return Status::layout;
     }
+    cursor += 46 + variable;
+    listing.cursor = cursor;
+    listing.total = total;
+    ++listing.index;
+    return Status::ok;
+}
+Status list_end(const Listing& listing, Archive& archive, Work* work) {
+    const Reader& reader = listing.reader;
+    Entry* const entries = listing.entries;
+    const bool whole = listing.whole;
+    archive.entries = 0;
+    archive.count = 0;
+    archive.total_bytes = 0;
+    archive.directory_offset = 0;
+    if (listing.index != listing.count) return Status::argument;
+    const U32 count = listing.count, offset = listing.offset, directory_offset = listing.directory_offset;
+    const U32 cursor = listing.cursor, total = listing.total;
+    U32 local_bytes = 0;
     if (cursor != offset) return Status::layout;
     bool ascending = true; // every entry so far after the one before it: then none overlap, unchecked pairwise
-    for (U32 index = 0; index != count; ++index) {
+    for (U32 index = 0; whole && index != count; ++index) {
         if (!checkpoint(work)) return Status::cancelled;
         Entry& entry = entries[index];
         const Status status = local(reader, entry, directory_offset, work);
@@ -210,26 +249,31 @@ Status scan(const Reader& reader, const Limits& limits, Entry* entries, U32 capa
             if (entry.local_offset < other.local_end && other.local_offset < entry.local_end) return Status::layout;
         }
     }
-    if (local_bytes != directory_offset) return Status::layout;
+    if (whole && local_bytes != directory_offset) return Status::layout;
     if (!checkpoint(work)) return Status::cancelled;
     archive.reader = reader;
-    // Individual stores avoid the target compiler lowering a Limits aggregate
-    // copy to an external memcpy call.
-    archive.limits.entries = limits.entries;
-    archive.limits.member_bytes = limits.member_bytes;
-    archive.limits.total_bytes = limits.total_bytes;
-    archive.limits.archive_bytes = limits.archive_bytes;
-    archive.limits.expansion_ratio = limits.expansion_ratio;
+    keep(archive.limits, listing.limits);
     archive.entries = entries;
     archive.count = count;
     archive.total_bytes = total;
     archive.directory_offset = directory_offset;
     return Status::ok;
 }
-}
 
 Status open(const Reader& reader, const Limits& limits, Entry* entries, U32 capacity, Archive& archive, Work* work) {
-    const Status status = scan(reader, limits, entries, capacity, archive, work);
+    archive.entries = 0;
+    archive.count = 0;
+    Listing listing;
+    // The directory first, then (list_end) the local headers: a reader with a read-ahead cache (the pack import's)
+    // reads each part in order instead of jumping between them for every entry (#279).
+    Status status = list(reader, limits, entries, capacity, listing, true, work);
+    while (status == Status::ok && listing.index != listing.count) status = list_next(listing, work);
+    if (status == Status::ok) status = list_end(listing, archive, work);
+    return cancelled(work) ? Status::cancelled : status;
+}
+Status locate(const Archive& archive, Entry& entry, Work* work) {
+    if (entry.local_end) return Status::ok;
+    const Status status = local(archive.reader, entry, archive.directory_offset, work);
     return cancelled(work) ? Status::cancelled : status;
 }
 

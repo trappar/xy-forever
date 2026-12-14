@@ -53,6 +53,7 @@ Result failed(Result& r, z::Status status) {
 //   list [CAPACITY [MEMBER [TOTAL [RATIO]]]]     "name\tsize\tcrc32\tmethod\n" per entry (args[0]: unused)
 //   back                                         the reads of open() before the one before them, "N\n"
 //   extract NAME | all | fail-read NAME | fail-sink NAME
+//   peek NAME                                    #425: the directory listed alone, then NAME located, extracted
 // Exit codes: 0 ok, 1 refused (stderr: the status name), 2 usage or no member selected.
 Result run(const std::string& command, const Byte* data, U32 size, const std::vector<std::string>& args) {
     Result r = {0, std::string(), std::string()};
@@ -74,7 +75,14 @@ Result run(const std::string& command, const Byte* data, U32 size, const std::ve
     if (list && args.size() > 4) limits.expansion_ratio = number(args[4]);
     std::vector<z::Entry> entries(capacity ? capacity : 1);
     z::Archive archive;
-    z::Status status = z::open(input, limits, entries.data(), capacity, archive);
+    const bool peek = command == "peek"; // #425: the directory alone, in steps; then the one member located
+    z::Status status = z::Status::ok;
+    if (peek) {
+        z::Listing listing;
+        status = z::list(input, limits, entries.data(), capacity, listing, false);
+        while (status == z::Status::ok && listing.index != listing.count) status = z::list_next(listing);
+        if (status == z::Status::ok) status = z::list_end(listing, archive);
+    } else status = z::open(input, limits, entries.data(), capacity, archive);
     if (status != z::Status::ok) return failed(r, status);
     if (command == "back") {
         r.out = std::to_string(context.back) + "\n";
@@ -103,7 +111,8 @@ Result run(const std::string& command, const Byte* data, U32 size, const std::ve
             std::snprintf(line, sizeof line, "%s\t%u\t%u\n", entry.name, entry.size, entry.crc32);
             r.out += line;
         }
-        status = z::extract(archive, i, *workspace, sink, extracted);
+        status = peek ? z::locate(archive, entries[i]) : z::Status::ok;
+        if (status == z::Status::ok) status = z::extract(archive, i, *workspace, sink, extracted);
         if (status != z::Status::ok) return failed(r, status);
     }
     if (!selected) r.code = 2;

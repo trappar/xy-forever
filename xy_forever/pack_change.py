@@ -359,7 +359,7 @@ def print_timing(dev):
 
 def failure_site(site, detail):
     """The device's record of where a failed import stopped (#195), as one line."""
-    steps = ('admit', 'window', 'extract', 'blob setup', 'blobs', 'record', 'publish', 'cleanup', 'close')
+    steps = ('admit', 'window', 'extract', 'blob setup', 'blobs', 'record', 'publish', 'cleanup', 'close', 'list')
     calls = {1: 'open', 2: 'extract', 3: 'write', 4: 'close'}
     step = (site >> 8) & 0xFF
     text = 'step %s' % (steps[step] if step < len(steps) else step)
