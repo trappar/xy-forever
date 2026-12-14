@@ -122,6 +122,7 @@ uint32_t stack_used(uint32_t begin) {
 // Callback state (written from the stock poll, in this thread).
 volatile uint32_t play_released __attribute__((section(".data"))) = 0;
 volatile uint32_t dirty __attribute__((section(".data"))) = 0;
+volatile uint32_t redraw_owed __attribute__((section(".data"))) = 0; // #416: a wait drew for a key (job_frame)
 volatile uint32_t link_ms __attribute__((section(".data"))) = 0;
 volatile uint32_t last_key_ms __attribute__((section(".data"))) = 0;
 // XY Forever menu (xyf_menu): keys go to the state machine; the loop runs
@@ -263,6 +264,21 @@ __attribute__((noinline)) void wait_dma() { reinterpret_cast<WaitDma*>(0x889eed4
 __attribute__((noinline)) void transfer() { reinterpret_cast<Transfer*>(0x889efa6au)(word(framebuffer), 1); }
 __attribute__((noinline)) void close_links() { reinterpret_cast<CloseLinks*>(0x88a35e82u)(1); }
 
+// The menu's key poll: the stock poll calls on_key for each key that came. #416: also from inside a long wait
+// (job_frame); key_polling: a key's own handling runs (nothing polls or draws inside it); keys_at: the last poll.
+volatile uint32_t key_polling __attribute__((section(".data"))) = 0;
+uint32_t keys_at __attribute__((section(".data"))) = 0;
+void read_keys() {
+    key_polling = 1;
+    poll();
+    key_polling = 0;
+    keys_at = cycles_div1024();
+    ++result.polls;
+#if defined(XYF_FRAME_LOG)
+    frame_log_mark(mark_input); // #415: the gap between key polls
+#endif
+}
+
 #include "key_ui_where.ipp"     // where B waits (#114): the corner code
 #include "key_ui_crash.ipp"     // the crash screen: its record and text, before the draw
 #include "key_ui_display.ipp"   // the screen model, the draw, the present
@@ -373,11 +389,7 @@ extern "C" void xy_forever_key_ui() {
             bool shown_lost = false;                     // the status line already shows the lost link
 #endif
             for (;;) {
-                poll();
-                ++r.polls;
-#if defined(XYF_FRAME_LOG)
-                frame_log_mark(mark_input); // #415: the gap between key polls
-#endif
+                read_keys();
 #if defined(XYF_SETTINGS)
                 { // once A serves; the rows, marks, the save on leaving
                     const char* line = 0;
@@ -641,8 +653,8 @@ extern "C" void xy_forever_key_ui() {
                 }
 #endif
                 XYF_LAP(lap_saver);
-                if (dirty) {
-                    dirty = 0;
+                if (dirty || redraw_owed) {
+                    dirty = redraw_owed = 0;
                     show(0, status);
                 }
                 XYF_LAP(lap_present);
@@ -735,22 +747,45 @@ __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
 namespace xy_forever { namespace key_ui {
 void crash_disarm() { crash_off(); }
 #if defined(XYF_USB_SERVICE)
+// #416: a menu pass's keys and frame from inside a long wait (where_wait) or a job's own long work (the pack import's
+// checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows
+// as the loop applies them (the menu's state only: an action a key asks for runs in the loop, after the wait). Then a
+// frame when that changed the screen, or the moving screen's next one is due (a plan's progress: frame_ms; host work:
+// host_frame_ms). So a key shows at once, and a bar moves, while B waits on storage or works. Only while the menu loop
+// has the screen, never from an interrupt, inside a frame, inside a key's handling or inside itself.
+const uint32_t wait_keys_ms = 16;
+volatile uint32_t wait_pass __attribute__((section(".data"))) = 0;
 void job_frame() {
-    if (!where_screen || presenting || (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)
+    if (!where_screen || presenting || key_polling || wait_pass ||
+        (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)
         return;
+    wait_pass = 1;
+#if defined(XYF_ONE_SESSION)
+    if (menu_screen && ms_since(keys_at) >= wait_keys_ms) {
+        read_keys();
+        turn_knobs(ms_since(result.start_cycles));
+        if (xyf::key_repeat::due(held, ms_since(result.start_cycles))) dispatch(held.key, 1);
+    }
+#endif
     uint32_t done, total;
 #if defined(XYF_MODS_PAGE)
-    if (xy_forever::mods_io::converging() ?
-            !frame_due(frame_ms) :
-            !xy_forever::usb_service::host_progress(done, total) || !frame_due(host_frame_ms))
-        return;
+    const bool moving = xy_forever::mods_io::converging() ?
+                            frame_due(frame_ms) :
+                            xy_forever::usb_service::host_progress(done, total) && frame_due(host_frame_ms);
 #else
-    if (!xy_forever::usb_service::host_progress(done, total) || !frame_due(host_frame_ms)) return;
+    const bool moving = xy_forever::usb_service::host_progress(done, total) && frame_due(host_frame_ms);
 #endif
 #if defined(XYF_SETTINGS)
-    if (saver.on) return;
+    const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
+#else
+    const bool still = false;
 #endif
-    present();
+    if (dirty) { // the loop's pass still draws its own state at its end (its status line may have changed meanwhile)
+        dirty = 0;
+        redraw_owed = 1;
+        present();
+    } else if (moving && !still) present();
+    wait_pass = 0;
 }
 #endif
 #if defined(XYF_CRASH_TRIGGER)
