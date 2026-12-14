@@ -237,7 +237,7 @@ U32 Responder::staged_length() const { return out_len - out_pos >= 4 ? get32(out
 
 U32 Responder::handles_used() const {
     U32 n = 0;
-    for (U32 i = 0; i != max_handles; ++i) n += objects[i].used;
+    for (U32 i = 0; i != max_handles; ++i) n += objects[i].used != 0;
     return n;
 }
 
@@ -359,6 +359,7 @@ void Responder::command(const Byte* data, U32 count_in) {
     if (at != 5u) {
         params[at] = inside(params[at]);
         touch(params[at]);
+        if (valid(params[at])) objects[params[at] - 1].used = 2; // asked about: it goes before one only listed
     }
     touch(pending_handle);
     start();
@@ -459,12 +460,16 @@ void Responder::forget(U32 handle) {
 
 bool Responder::evict() {
     U32 best = 0;
-    for (U32 folders = 0; folders != 2 && !best; ++folders)     // a file first, else a folder (and what is below it)
+    // A file first, else a folder (and what is below it); of each, one the client asked about first (a walk is done
+    // with it), else one only listed (a depth-first walk still holds its handle).
+    for (U32 pass = 0; pass != 4 && !best; ++pass) {
+        const U32 folder = pass >> 1, used = pass & 1 ? 1u : 2u;
         for (U32 i = 0; i != max_handles; ++i) {
             const Object& o = objects[i];
-            if (!o.used || o.stamp == clock || i + 1 == pending_handle || (o.kind == 1) != (folders == 1)) continue;
+            if (o.used != used || U32(o.kind == 1) != folder || o.stamp == clock || i + 1 == pending_handle) continue;
             if (!best || o.stamp < objects[best - 1].stamp) best = i + 1;
         }
+    }
     if (best) forget(best);
     return best != 0;
 }

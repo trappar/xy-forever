@@ -17,8 +17,9 @@
 // Object handles are assigned when a folder is listed (or an object created), from a bounded table
 // (max_handles, names in a name_pool); the same path keeps its handle while it stays in the table. OpenSession
 // and CloseSession clear the table. A full table (or name pool) lets the least recently used object go to make room:
-// a file first, else a folder with what is below it; never one the operation in progress uses (its stamp is the
-// operation's clock). A handle is its slot and the slot's generation (slot | generation << 16), bumped whenever the
+// a file first, else a folder with what is below it, and of each one the client asked about (an operation named it)
+// before one only listed, so a depth-first walk keeps the handles it has not reached yet; never one the operation in
+// progress uses (its stamp is the operation's clock). A handle is its slot and the slot's generation (slot | generation << 16), bumped whenever the
 // slot is let go: a handle whose object went answers Invalid_ObjectHandle and never reaches another object. A client
 // that walks the whole tree (libmtp) or browses many folders keeps working; one folder's listing must still fit the
 // table (max_handles entries, name_pool bytes of names: 256 names of 64 bytes).
@@ -214,7 +215,7 @@ private:
     struct Object {
         U16 parent;
         U16 name_at;
-        Byte name_len, kind, used, fresh;
+        Byte name_len, kind, used, fresh; // used: 1 listed, 2 asked about (an operation named it)
         U32 size;
         U16 gen, stamp; // the slot's generation (the handle's high half); the clock of the last operation that used it
     }; // fresh: kind, size known
@@ -257,7 +258,7 @@ private:
     U32 add(U32 parent, const char* name, U32 kind, U32 size);
     void forget(U32 handle); // a deleted object (and what was below it)
     void let_go(U32 slot); // slot (0-based) free: its generation bumped, its name bytes no longer live
-    bool evict(); // the least recently used object not in use let go (false: none can go)
+    bool evict(); // the least recently used object not in use let go, as above (false: none can go)
     void compact(); // the live names moved to the pool's start, in order
     void touch(U32 handle); // handle and its folders used by this operation
     U32 inside(U32 handle) const; // a client's handle as the table's (0 and 0xffffffff as they are; stale: invalid)

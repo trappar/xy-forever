@@ -521,6 +521,34 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(self.upload(c.named()['xy-forever'], 'pack.tfw', b'tfw')[0], OK)
         self.assertEqual((self.folder / 'xy-forever/pack.tfw').read_bytes(), b'tfw')
 
+    def test_a_depth_first_walk_past_the_table_keeps_the_handles_it_has_not_asked_about(self):
+        """libmtp walks the tree depth first: a folder's listing, then each handle's ObjectInfo, into each folder in
+        turn. The handles listed but not asked about yet (the root's later folders) stay valid while a large subtree
+        is walked; the objects already asked about go first."""
+        for f in range(30):
+            folder = self.folder / ('content/f%02d' % f)
+            folder.mkdir()
+            for i in range(35):
+                (folder / ('sample_%03d_with_a_longer_name.wav' % i)).write_bytes(b'')
+        for name in ('xy-forever/inbox', 'user', 'upgrade/x'):
+            (self.folder / name).mkdir(parents=True, exist_ok=True)
+        self.open()
+        c, bad, folders = self.client, [], []
+
+        def walk(parent, path):
+            for handle in c.handles(parent):
+                info = c.info(handle)
+                if not isinstance(info, dict):
+                    bad.append(path)
+                elif info['format'] == FOLDER:
+                    folders.append(path + '/' + info['name'])
+                    walk(handle, path + '/' + info['name'])
+
+        walk(ROOT_PARENT, '')
+        self.assertEqual(bad, [])
+        self.assertIn('/xy-forever/inbox', folders)
+        self.assertIn('/upgrade/x', folders)
+
     def test_the_blob_store_is_not_listed(self):
         """xy-forever/blobs (every imported pack's files, by hash: thousands) is left out of the listing: nothing to
         browse there, and no client walks it."""
