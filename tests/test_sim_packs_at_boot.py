@@ -523,6 +523,8 @@ class PacksAtBoot(I.PackImport):
         names = ['New', 'Theirs', 'fixture']  # (the fixture's manifest has no name)
         rows_are(names)
         inbox_is(['new.tfw'])  # the two duplicates removed, quietly
+        log = self.sim.log.read_text(errors='replace').splitlines()
+        self.assertEqual([x for x in log if 'usb line: USB: importing' in x], [])  # reading a .tfw is no import
         self.assertEqual(self.settled(packs.OP_DISABLE, 'fixture'), ids.S_OK)
         deadline = time.monotonic() + bounds.WAIT_S
         while self.saved()[0] not in ('', None):

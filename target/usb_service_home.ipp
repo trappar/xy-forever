@@ -69,7 +69,8 @@ const char* host_activity() {
     if (job_state == job_busy && job_usb) return host_line(job_kind == 1 ? line_content : line_build);
 #endif
 #if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
-    if (pack_import_active && !plan_steps_now) return "USB: importing a pack"; // #416: with its moving bar
+    // #416: with its moving bar; #425: never the Content page's peek (its reading, no import)
+    if (pack_import_active && !pack_import_peeking && !plan_steps_now) return "USB: importing a pack";
 #endif
     return host_change && now() - host_change_ms < host_activity_ms ? host_line(host_change) : nullptr;
 }
@@ -88,7 +89,7 @@ bool host_progress(uint32_t& done, uint32_t& total) {
     }
 #endif
 #if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
-    if (pack_import_active && !plan_steps_now) {
+    if (pack_import_active && !pack_import_peeking && !plan_steps_now) {
         done = pack_import_done;
         total = pack_import_total;
         return true;
