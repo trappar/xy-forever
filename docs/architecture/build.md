@@ -27,6 +27,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
 | `--xyf-mods-check` | #414: the product with mods on (`XYF_MODS` 1), compiled and its module linked, never packaged (it reports the module's size against the window) | `mise run check` and CI, so the switched-off mod code keeps building |
+| `--xyf-frames` | #415: the measuring build, the product plus the frame log (`XYF_FRAME_LOG`; the mods check compiles it too); never the product (its verifier refuses the log) | `mise run build-frames`, [paces.md](../operating/paces.md) |
 | `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--xyf-stage2` / `--xyf-stage2-menu` | stage-1 + stage-2 split (offline demos) | offline |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |

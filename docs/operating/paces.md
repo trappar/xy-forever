@@ -4,8 +4,17 @@ Part of [Operating the device](../OPERATING.md). The rules in [SAFETY.md](../SAF
 
 ## The frame log (#415)
 
-The menu loop keeps its own timing in the product build (`target/xyf_frame_log.hpp`, diag.status block FRM1
-version 3, 704 bytes of image), in milliseconds on the menu log's clock:
+A measuring build's menu loop keeps its own timing (`target/xyf_frame_log.hpp`, `XYF_FRAME_LOG`, diag.status
+block FRM1 version 3), in milliseconds on the menu log's clock. The product leaves it out (its verifier refuses
+it); the mods check compiles it, so `mise run check` and CI catch a broken one. To measure, install the measuring
+build, and the product again after:
+
+```sh
+mise run build-frames                                              # xyf-build --xyf-frames into build/frames
+uv run xyf-host install build/frames --yes-install && uv run xyf-host reboot --yes-reboot --to menu
+```
+
+What it records:
 
 - **frame interval:** from one frame sent to the next. A still screen sends none, so an idle wait is one long
   interval; a moving bar or a page's redraws are short ones.
@@ -16,6 +25,7 @@ version 3, 704 bytes of image), in milliseconds on the menu log's clock:
 
 `uv run xyf-host frames` prints it all; `--watch` prints each new long interval as it comes and a line a second
 (frames, passes, the worst bucket of each, new hitches). Reading it is a diag.status call: about 2.5 KB a read.
+On a build without it, both say so ("frame log not in this build") and paces stops before changing anything.
 
 ## Paces: every operation timed
 

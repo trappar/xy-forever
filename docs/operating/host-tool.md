@@ -6,7 +6,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 
 ## Host tool `uv run xyf-host` (macOS `/dev/cu.usbmodem*`)
 
-The menu's timing (`frames`, `--watch`) and the script that times every operation: [paces.md](paces.md).
+The menu's timing (`frames`, `--watch`; a measuring build) and timing every operation: [paces.md](paces.md).
 `uv run xyf-host --help` lists the commands, with examples; `uv run xyf-host COMMAND --help` gives a command's
 flags. For `library-add --content DIR`: the release's official content; the entry gets `content.sha256` +
 `firmware.version` and verified content blobs, which mod builds need of their base (list-only imports need
