@@ -1,7 +1,8 @@
 """In the simulator: the first start keeps whatever was on the device (#407). Before the install page copies XY Forever
 over the root os.ldr it moves that file to /yaffs2/previous-os.ldr (missing, stock 1.2.1 or an older XY Forever: left
 alone). The first start's setup then adds OS 1.2.1 from upgrade/ (when it is OS 1.2.1) and the previous OS as library
-entry `previous` ("Open-XY <version>" when its boot label says so, else "Previous OS"), whose content is the content as
+entry `previous` (its os.ldr moved in, not copied; "Open-XY <version>" when its boot label says so, else "Previous OS"),
+whose content is the content as
 found (kept once: its files stay in content/, and a switch away moves them into the entry), and makes it the default;
 xy-forever/found.json says whether OS 1.2.1's content differs from official. Nothing is removed, no step says "not
 official", and a nearly full device sets up all the same. One test runs the first start on each device state and boots
@@ -75,7 +76,9 @@ class FirstStart(A.AdoptBase):
         )
 
     # -- the device ------------------------------------------------------------------------------------
-    def seed(self, previous=None, upgrade='stock', extras=None, catalog=CATALOG, removed=(), links=False):
+    def seed(self, previous=None, upgrade='stock', extras=None, catalog=CATALOG, removed=(), links=False, moved=False):
+        """moved: the previous os.ldr where a first start cut after moving it left it (tmp/adopt-previous/)."""
+
         def seed(root):
             A.seeder(extras or {}, catalog)(root)
             for path in removed:
@@ -89,7 +92,10 @@ class FirstStart(A.AdoptBase):
                 else:
                     target.write_bytes(self.images[upgrade] if upgrade in self.images else upgrade)
             if previous:
-                (root / 'previous-os.ldr').write_bytes(self.images[previous])
+                path = root / ('xy-forever/tmp/adopt-previous/os.ldr' if moved else 'previous-os.ldr')
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(self.images[previous])
+                self.previous_file = (self.images[previous], path.stat().st_ino)
 
         return seed
 
@@ -168,7 +174,7 @@ class FirstStart(A.AdoptBase):
         return {p.decode() for p in paths[:bound]}
 
     # -- the matrix ----------------------------------------------------------------------------------
-    @pytest.mark.gate  # #407's proof: a first start on each device state, every entry booted (a chain of eight)
+    @pytest.mark.gate  # #407's proof: a first start on each device state, every entry booted (a chain of ten)
     def test_every_device_state_completes_onboarding_with_the_content_kept(self):
         open_xy_extras = {**OPEN_XY, LONG: b'long', DEEP: b'deep'}
         many = {'kits/%02d/%04d.json' % (i % 8, i): b'%d' % i for i in range(MANY)}  # 50 a folder, as kits are
@@ -205,6 +211,13 @@ class FirstStart(A.AdoptBase):
                 True,
                 False,
                 'Previous OS boots by default. OS 1.2.1 is on Firmware.',
+            ),
+            'cut after moving the previous os.ldr in': (
+                self.seed('open-xy', extras=OPEN_XY, catalog=open_xy(), moved=True),
+                ('Open-XY', '0.0.6', 'open-xy'),
+                True,
+                False,
+                'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
             ),
             "nearly full: no room for a copy of the previous OS's files": (
                 self.seed('open-xy', extras={**OPEN_XY, **BIG}, catalog=open_xy()),
@@ -274,12 +287,16 @@ class FirstStart(A.AdoptBase):
                 self.assertEqual(self.content(), found)  # nothing removed, nothing moved
                 kept = self.kept(found, bound) if previous else set()
                 if previous:
-                    image = (self.root / 'previous-os.ldr').read_bytes()
+                    image, inode = self.previous_file
                     self.assertEqual(
                         (self.root / 'xy-forever/firmware/previous/manifest.json').read_bytes(),
                         self.manifest(image, *previous),
                     )
-                    self.assertEqual((self.root / 'xy-forever/firmware/previous/os.ldr').read_bytes(), image)
+                    own_image = self.root / 'xy-forever/firmware/previous/os.ldr'
+                    self.assertEqual(own_image.read_bytes(), image)
+                    self.assertEqual(own_image.stat().st_ino, inode)  # moved in, not copied: no second copy
+                    self.assertFalse((self.root / 'previous-os.ldr').exists())
+                    self.assertFalse((self.root / 'xy-forever/tmp/adopt-previous').exists())
                     self.assertEqual(len(kept) == KEPT, name.startswith('many'))  # the rest: left in content/
                     own = self.root / 'xy-forever/firmware/previous/content'  # kept once: only the catalog copied
                     self.assertEqual(sorted(p.name for p in own.rglob('*') if p.is_file()), ['op1_factory.json'])

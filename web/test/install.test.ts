@@ -230,7 +230,7 @@ describe('the Mac copy over WebUSB MTP', () => {
     expect(await keepsPrevious(OTHER_OS)).toBe(true);
     expect(await keepsPrevious(OLDER_XYF)).toBe(false);
     expect(await keepsPrevious(new Uint8Array())).toBe(false);
-    expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 20 + HEADROOM); // previous-os.ldr and its entry's copy
+    expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 10 + HEADROOM); // previous-os.ldr, moved into its entry
   });
   it('stops on a missing stock file, with no other OS to keep, before anything is copied', async () => {
     const usb = new FakeUsb({ 'content/op1_factory.json': new Uint8Array(3) }, ROOMY);

@@ -33,7 +33,7 @@
 // <version>", anything else "Previous OS". Then the content is listed: its files that are not official content (regular
 // files at most two folders deep with a path a list holds, through xyf::content::allowed) and op1_factory.json are the
 // entry's own content. In A's write window tmp/adopt-ID/ (and its content/) is made (a cut one's files are written over),
-// os.ldr copied and read back; the kept files stay where they are, each hashed (its folders made in content/, where the
+// os.ldr moved into it (renamed: no second copy; a cut first start's is found there) and read back; the kept files stay where they are, each hashed (its folders made in content/, where the
 // content switch moves it before it removes it: xyf_content_job.hpp st_keep), so the first start needs no room for
 // them; only op1_factory.json, which every switch writes over, is copied to content/ and read back. Then manifest.json
 // ("content":"found": the entry carries its own content) and files.sha256 (its content/ lines, manifest.json, os.ldr)
@@ -127,6 +127,7 @@ struct AdoptSlot {
     // differs from official; the plan of outputs (CsOutput), the next one.
     U32 image_bytes, mark_xyf, mark_open, label_n, label_on, kept_at, stock, record, live, differ, plan_n, plan_at;
     U32 leg; // #407: what ad_copy copies: 0 os.ldr, 1 the previous entry's kept file kept_at
+    U32 moved; // #407: the previous os.ldr is in tmp/adopt-previous/ already (a cut first start moved it)
     U32 plan[10];
     uint8_t image[32], got[32];
     char label[24], version[16];
@@ -709,6 +710,9 @@ void adopt_step(AdoptSlot& a) {
     }
     case ad_open:
         a.in = a.io.open(previous ? xa::previous_source : xa::source, false);
+        join(a.path, a.folder, "/os.ldr");
+        a.moved = previous && a.in == -2;
+        if (a.moved) a.in = a.io.open(a.path, false);
         if (a.in == -2) return adopt_fail(a, xc::e_open, P::s_not_found);
         if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
         a.sha.reset();
@@ -840,8 +844,20 @@ void adopt_step(AdoptSlot& a) {
     }
     case ad_copy_open:
         join(a.path, a.folder, "/os.ldr");
-        if (a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        a.in = a.io.open(previous ? xa::previous_source : xa::source, false);
+        if (!a.moved && a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        if (previous) { // #407: moved in, not copied (no second copy, no room for one), then read back
+            if (!a.moved && a.io.rename(xa::previous_source, a.path) < 0)
+                return adopt_fail(a, a.io.lost() ? xc::e_link : xc::e_rename, P::s_storage);
+            a.in = a.io.open(a.path, false);
+            if (a.in < 0) return adopt_fail(a, xc::e_verify, P::s_storage);
+            for (U32 i = 0; i != 32; ++i) a.got[i] = a.image[i];
+            a.bytes = a.image_bytes;
+            a.sha.reset();
+            a.at = a.leg = 0;
+            a.step = ad_back;
+            return;
+        }
+        a.in = a.io.open(xa::source, false);
         a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;
         if (a.in < 0 || a.out < 0) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
         a.sha.reset();

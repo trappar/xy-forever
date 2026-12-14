@@ -137,10 +137,10 @@ export const STOCK_WRONG: Verdict = {
 
 /**
  * Free bytes needed: our os.ldr at the top level, the stock entry's copy (made on the device), the previous OS kept
- * (#407: previous-os.ldr and its entry's copy), and HEADROOM.
+ * (#407: previous-os.ldr, which the first start moves into its entry: no second copy), and HEADROOM.
  */
 export function needBytes(imageBytes: number, previousBytes = 0): number {
-  return imageBytes + STOCK_121.bytes + 2 * previousBytes + HEADROOM;
+  return imageBytes + STOCK_121.bytes + previousBytes + HEADROOM;
 }
 
 export function spaceVerdict(free: number, need: number): Verdict {
