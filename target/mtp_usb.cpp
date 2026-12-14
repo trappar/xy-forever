@@ -63,7 +63,7 @@ SinkHook g_sink_hook = 0;
 
 // Every global has an initializer: the cold link has no BSS (built with -fno-zero-initialized-in-bss).
 // Interrupt -> main rings (one producer: the USB interrupt; one consumer: pump()).
-const uint32_t kRing = 8;                       // > kOutUrbs
+const uint32_t kRing = 16;                      // > kOutUrbs + the strangers one reconfigure leaves (see ours())
 Urb* volatile ring[kRing] = {};
 volatile uint32_t ring_head = 0, ring_tail = 0;         // head: interrupt, tail: main
 volatile uint32_t sent_count = 0;                   // urb_sent completions (interrupt)
@@ -154,8 +154,9 @@ uint8_t pattern(uint64_t i) { return uint8_t(i * 7u + (i >> 9)); }
 int on_event(uintptr_t dev, uint32_t code) {
     // deconfigure (0xa), stop (0xf) and every SET_CONFIGURATION (6/7) flush all endpoints
     // (88a08ab4 -> 88a095a8): queued/active OUT urbs freed by the stack, IN completed through urb_sent.
-    // Bus reset (4) does not flush: our queued urbs stay with the stack until the next configure frees
-    // them. Either way the queued ones are never ours to free; only urbs taken from the ring are.
+    // Bus reset (4) does not flush, and the urbs queued before it stay queued past the next configure (device,
+    // 2026-12-14): they complete to us later as strangers (ours()). Either way the queued ones are never ours to
+    // free; only urbs taken from the ring are.
     // SET_INTERFACE (7) flushes as 6 does: the same reconfigure.
     // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: pump() has the stack raise one (#348).
     if (code == 6 || code == 7) {
@@ -194,8 +195,20 @@ void serial_copy_in(const Urb* u) {                            // interrupt, or 
     sring_head = h;
     g_stats.serial_rx += u->done;
 }
+// Ours: an OUT urb the current configure() allocated. The stock stack arms its own one-packet urb at every
+// configure, and the OUT urbs queued before a bus reset stay queued past the next configure (device, 2026-12-14):
+// both complete to us as ours do. Recycled, they stayed for good, more with every host's open (libmtp: a bus reset,
+// then SET_CONFIGURATION), until the ring overflowed and dropped one: an upload stalled 16 KiB short. A stranger's
+// data is taken in order as ours, then requeue() frees it (main loop; the heap is not the interrupt's).
+bool ours(const Urb* u) {
+    for (uint32_t i = 0; i != n_out; ++i)
+        if (out_urbs[i] == u) return true;
+    for (uint32_t i = 0; i != kSerialOutUrbs; ++i)
+        if (serial_out[i] == u) return true;
+    return false;
+}
 int serial_received(Urb* u) {
-    if (held_head == held_tail && serial_room() >= u->done) {
+    if (held_head == held_tail && serial_room() >= u->done && ours(u)) {
         serial_copy_in(u);
         return 1;
     }   // the stack re-queues it
@@ -215,7 +228,7 @@ int on_recv_urb(Urb* urb) {
     if (h - ring_tail >= kRing) {
         ++g_stats.urbs_dropped;
         return 0;
-    }   // cannot happen: kOutUrbs < kRing
+    }   // cannot happen: kRing > every urb that can be out at once
     ring[h % kRing] = urb;
     ring_head = h + 1;
     return 0;                                                  // ours until pump() recycles it
@@ -270,7 +283,7 @@ int on_recv_setup(Urb* ep0) {
 void free_ours() {                       // urbs pump() still holds (taken from the ring, not requeued)
     // Masked throughout: the stock heap has no lock and the USB interrupt mallocs, and the
     // interrupt may push to the ring while we read ring_head. Longest masked section of the driver:
-    // at most kRing (8) free_urb calls, each one buffer free and one urb free in the stock heap.
+    // at most kRing (16) free_urb calls, each one buffer free and one urb free in the stock heap.
     const uint32_t m = g_port->mask();
     for (uint32_t t = ring_tail; t != ring_head; ++t) g_port->free_urb(ring[t % kRing]);
     ring_tail = ring_head;
@@ -290,8 +303,8 @@ void free_ours() {                       // urbs pump() still holds (taken from 
 }
 void requeue(Urb* urb) {                 // recycle (append to the stack's queue)
     const uint32_t m = g_port->mask();
-    if (config_gen != main_gen) {        // a flush came since this urb was taken; it
-        g_port->free_urb(urb);           // belongs to the old configuration: ours to free, never re-queued
+    if (config_gen != main_gen || !ours(urb)) { // a flush came since this urb was taken, or a stranger: it
+        g_port->free_urb(urb);           // belongs to an old configuration: ours to free, never re-queued
         g_port->unmask(m);
         return;
     }

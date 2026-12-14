@@ -18,13 +18,14 @@ class MtpUsbTest(unittest.TestCase):
         # Composite: descriptors (EF/02/01, IAD, CDC extras, one FIFO per endpoint number), GetDeviceInfo,
         # sessions, 1 MiB paced sink with bounded passes, source, loopback, EP0 class requests by interface (CDC
         # line coding, control lines, break; MTP), the serial ring with held urbs (flow control), serial writes
-        # (one in flight, ZLP), deconfigure / bus reset / suspend mid-transfer, leave with a held urb; twice.
+        # (one in flight, ZLP), deconfigure / bus reset / suspend mid-transfer, opens on a stack that keeps urbs past
+        # a reset (the strangers go), leave with a held urb; twice.
         for kick in ('0', '1'):  # default (no kick) and the off-by-default option
             binary = xyf_hosttest.program('mtp_usb_kick' + kick)
             result = subprocess.run([str(binary)], check=True, capture_output=True, text=True)
             self.assertRegex(result.stdout, r'[1-9][0-9]* checks passed')
             if kick == '0':  # without a kick a parked RX packet is never resumed
-                self.assertRegex(result.stdout, r'no kick: OUT stalled after 49664 bytes')
+                self.assertRegex(result.stdout, r'no kick: OUT stalled after 49152 bytes')
             # 186-005: a freeze in each stock step leaves the marks naming it (forked children).
             for line in (
                 'freeze in register: last mark 2 flag-deleted',

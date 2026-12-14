@@ -72,7 +72,7 @@ uint32_t serial_zlps, serial_in_urbs;
 // last urb may be short, and it carries a ZLP exactly when it is a multiple of 512.
 bool check_containers;
 uint32_t mtp_left, mtp_zlps, mtp_urbs;
-std::set<Urb*> live;
+std::set<Urb*> live, own; // own: the stack's own one-packet urbs (raise(6))
 uint32_t parks, recycles;
 const uintptr_t kDev = 0x1234;
 Urb* active(OutEp& o) { return reinterpret_cast<Urb*>(o.ep.active); }
@@ -95,6 +95,7 @@ void heap_call() {
 }
 void release(Urb* u) {
     REQUIRE(live.erase(u) == 1);
+    own.erase(u);
     delete[] u->buf;
     delete u;
 }
@@ -109,9 +110,14 @@ uint32_t stack_urbs; // the stack's own one-packet OUT urb per OUT endpoint, arm
 // #348: the stack's endpoints exist from a configuration (6 / 7: 88a08b16) until a deconfigure, suspend,
 // disconnect or stop (88a08ab4 clears each endpoint's address word); without them 88a092ee allocates nothing.
 bool endpoints;
+// keep_past_reset: the stock stack as the device showed it (2026-12-14): the OUT urbs queued before a bus reset stay
+// queued past the next SET_CONFIGURATION's flush, and complete to the driver as before.
+bool keep_past_reset, reset_seen;
 void flush() { // 88a08ab4 -> 88a095a8 per endpoint: OUT queued+active
-    drop_out(mtp_out);
-    drop_out(ser_out); // freed without a callback; IN queued+active completed (status 2)
+    if (!(keep_past_reset && reset_seen)) {
+        drop_out(mtp_out);
+        drop_out(ser_out); // freed without a callback; IN queued+active completed (status 2)
+    }
     while (!in_pending.empty()) {
         Urb* u = in_pending.front();
         in_pending.pop_front();
@@ -132,11 +138,14 @@ void raise(uint32_t code) { // 88a094fa: the stack's own handling, then the driv
             u->dev = kDev;
             u->ep = uintptr_t(&o->ep);
             live.insert(u);
+            own.insert(u);
             ++stack_urbs;
             if (!o->ep.active) o->ep.active = uintptr_t(u);
             else o->queue.push_back(u);
         }
     }
+    if (code == 6 || code == 7) reset_seen = false;
+    if (code == 4) reset_seen = true;
     // code 4 (bus reset, 88a08cbe): no flush; queued urbs stay with the stack until the next configure.
     // code 0xc (resume, 88a08cfc): one controller call that does nothing; the endpoints stay as they are.
     slot->ops->event(kDev, code);
@@ -449,8 +458,9 @@ static void hook(const uint8_t* data, uint32_t n, bool first) {
 }
 #endif
 
-// Every OUT urb live after a configure: ours (MTP, serial) and the stack's own one per OUT endpoint.
-static const size_t kAllOut = kOutUrbs + kSerialOutUrbs + 2;
+// Every OUT urb live after a configure: ours (MTP, serial) and the stack's own (one per OUT endpoint at each
+// configure, until it has carried a packet: the driver frees it then, as every urb it did not allocate).
+static size_t all_out() { return kOutUrbs + kSerialOutUrbs + stack::own.size(); }
 
 // CDC ACM requests on interface 0 (wIndex): line coding stored and returned, control lines, break.
 static void cdc_requests(Urb& ep0, uint8_t* buf) {
@@ -528,7 +538,7 @@ static void serial() {
     REQUIRE(state() == State::configured && !stack::ser_out.has_parked);
     (void)got;
 #endif
-    REQUIRE(stack::live.size() == kAllOut);
+    REQUIRE(stack::live.size() == all_out());
     // A short frame: one urb, read back whole.
     const uint8_t hello[5] = {1, 2, 3, 4, 5};
     REQUIRE(stack::deliver(stack::ser_out, hello, 5));
@@ -559,7 +569,8 @@ static void serial() {
         REQUIRE(off < 64 * 1024);
         stack::deliver(stack::ser_out, data.data() + off, kMaxPacket);
     }
-    REQUIRE(serial_available() == kSerialRing && stats().serial_held == held1 + kSerialOutUrbs + 1);
+    REQUIRE(serial_available() == kSerialRing &&
+            stats().serial_held == held1 + kSerialOutUrbs); // the stack's own: gone (hello)
     stack::isr_event(0xa);
     pass();
     REQUIRE(state() == State::started && stack::live.empty());
@@ -567,7 +578,7 @@ static void serial() {
     while (serial_read(sink, sizeof(sink))) {}
     stack::isr_event(6);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
 #endif
     // A bus reset with a serial reply in flight (no flush): the old urb completes after the next configure and
     // counts for nobody (not MTP's IN); the next write goes out.
@@ -595,6 +606,7 @@ static void flush_inside_pump(const uint8_t*, uint32_t n, bool first) {
     }
 }
 
+static uint32_t opens_deconfigures; // the kick build's opens after the sink (session())
 static void session() {
     std::vector<uint8_t> data, resp;
     stack::boot();
@@ -603,7 +615,7 @@ static void session() {
     REQUIRE(stack::starts == std::vector<uint32_t>({kCompositeFlags}) && stack::stops.empty()); // one start, no stop
     enumerate();
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut); // ours + the stack's own
+    REQUIRE(state() == State::configured && stack::live.size() == all_out()); // ours + the stack's own
     REQUIRE(stack::active() && stack::mtp_out.queue.size() == kOutUrbs); // the stack's urb is active first
     REQUIRE(stack::active(stack::ser_out) && stack::ser_out.queue.size() == kSerialOutUrbs);
     // GetDeviceInfo before a session (allowed), then OpenSession.
@@ -642,6 +654,39 @@ static void session() {
     set_sink_hook(0);
     REQUIRE(get16(resp.data() + 6) == rc_ok && get32(resp.data() + 12) == mib && get32(resp.data() + 16) == sum);
     REQUIRE(stats().sink_bytes == mib && stack::parks > parks0 && stats().kick_rx > 0);
+    // A host's every open (libmtp: a bus reset, then SET_CONFIGURATION) on a stack that keeps the OUT urbs queued
+    // before the reset (keep_past_reset): they complete to us as strangers, then go. Four opens, each a 512 KiB sink:
+    // no urb dropped (recycled, they piled up until the ring overflowed: an upload stalled), only ours left.
+    stack::keep_past_reset = true;
+    const uint32_t deconf_opens = stats().deconfigures;
+    for (uint32_t open = 0; open != 4; ++open) {
+        stack::isr_event(4);
+        pass();
+        stack::isr_event(5);
+        stack::isr_event(6);
+        pass();
+        REQUIRE(state() == State::configured);
+        const uint32_t part = 512 * 1024; // past the ring once the strangers pile up (more than 16 urbs' worth)
+        host_out(container(1, op_test_sink, 20 + open, {part}));
+        std::vector<uint8_t> again = container(2, op_test_sink, 20 + open, {}, part);
+        again.insert(again.end(), payload.begin() + 12, payload.begin() + 12 + part);
+        host_out(again);
+        run_until_response(data, resp);
+        uint32_t part_sum = 0;
+        for (uint32_t i = 0; i != part; ++i) part_sum += payload[12 + i];
+        REQUIRE(get16(resp.data() + 6) == rc_ok && get32(resp.data() + 12) == part &&
+                get32(resp.data() + 16) == part_sum);
+    }
+    stack::keep_past_reset = false;
+    opens_deconfigures = stats().deconfigures - deconf_opens;
+    for (uint8_t k = 0; k != 16; ++k) { // the serial's strangers go as they carry packets, in order
+        const uint8_t packet[3] = {k, uint8_t(k + 1), uint8_t(k + 2)};
+        REQUIRE(stack::deliver(stack::ser_out, packet, 3));
+        pass();
+        uint8_t got[8] = {};
+        REQUIRE(serial_read(got, 8) == 3 && !memcmp(got, packet, 3));
+    }
+    REQUIRE(stats().urbs_dropped == 0 && stack::live.size() == all_out());
     REQUIRE(hook_starts == 1 && hooked.size() == mib && std::equal(hooked.begin(), hooked.end(), payload.begin() + 12));
 #else
     // No kick (default): the host bursts; once every urb is full before pump() recycles one, the next
@@ -663,7 +708,7 @@ static void session() {
 #endif
     REQUIRE(stats().longest_pass_urbs <= kOutUrbs && stats().longest_pass_bytes <= kOutUrbs * kOutSize);
     REQUIRE(longest_us < 50000); // host: generous; the bound is in bytes
-    REQUIRE(stack::live.size() == kAllOut && stats().urbs_dropped == 0);
+    REQUIRE(stack::live.size() == all_out() && stats().urbs_dropped == 0);
     // Source 100000 bytes and a 3000-byte loopback.
     host_out(container(1, op_test_source, 6, {100000}));
     run_until_response(data, resp);
@@ -698,10 +743,11 @@ static void session() {
     stack::deliver(container(2, op_test_sink, 8, {}, mib).data(), 12); // short: completes one urb, held in the ring
     stack::isr_event(0xa);
     pass();
-    REQUIRE(state() == State::started && stack::live.empty() && stats().deconfigures == (XYF_MTP_USB_KICK ? 1u : 2u));
+    REQUIRE(state() == State::started && stack::live.empty() &&
+            stats().deconfigures == (XYF_MTP_USB_KICK ? 1u : 2u) + opens_deconfigures);
     stack::isr_event(6);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // Deconfigure mid-transfer (IN): the in-flight IN urb is completed by the flush and freed by the stack.
     host_out(container(1, op_test_source, 10, {100000}));
     pass();
@@ -712,7 +758,7 @@ static void session() {
     REQUIRE(state() == State::started && stack::live.empty() && stack::in_pending.empty());
     stack::isr_event(6);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // Bus reset mid-transfer: no flush at reset; queued urbs stay with the stack (not ours to free), the
     // held one is freed by us, and the next SET_CONFIGURATION's flush frees the queued ones.
     host_out(container(1, op_test_sink, 11, {mib}));
@@ -727,7 +773,7 @@ static void session() {
     stack::isr_event(5);
     stack::isr_event(6);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // A flush between taking a urb from the ring and requeueing it (event 0xa while pump() is inside the
     // sink hook): the old-generation urb is freed, not appended to the stack's queue.
     host_out(container(1, op_test_sink, 12, {mib}));
@@ -743,11 +789,11 @@ static void session() {
     REQUIRE(state() == State::started && stack::live.empty());
     stack::isr_event(6);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
     // SET_INTERFACE flushes like SET_CONFIGURATION: re-armed.
     stack::isr_event(7);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut - 2);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out() && stack::own.empty());
     // #348: suspend (0xa flushes and takes the stack's endpoints away), then resume (0xc, no SET_CONFIGURATION): the
     // driver has the stack set the configuration up again, and the serial and bulk OUT answer as before.
     stack::isr_event(6);
@@ -760,13 +806,13 @@ static void session() {
     stack::isr_event(0xc);
     pass();
     REQUIRE(stack::endpoints && stats().resumes == resumes + 1);
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
     serial();
     // A lone 0xc (no suspend before it) changes nothing; a bus reset or a new suspend after the 0xc cancels the request.
     const uint32_t deconf = stats().deconfigures;
     stack::isr_event(0xc);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut && stats().deconfigures == deconf);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out() && stats().deconfigures == deconf);
     REQUIRE(stats().resumes == resumes + 1);
     stack::isr_event(0xa);
     stack::isr_event(0xc);
@@ -776,7 +822,7 @@ static void session() {
     stack::isr_event(5);
     stack::isr_event(6);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out());
     stack::isr_event(0xa);
     stack::isr_event(0xc);
     stack::isr_event(0xa);
@@ -784,7 +830,7 @@ static void session() {
     REQUIRE(state() == State::started && !stack::endpoints && stats().resumes == resumes + 1);
     stack::isr_event(0xc);
     pass();
-    REQUIRE(state() == State::configured && stack::live.size() == kAllOut && stats().resumes == resumes + 2);
+    REQUIRE(state() == State::configured && stack::live.size() == all_out() && stats().resumes == resumes + 2);
     serial();
     // Leave (before a restart) with a received urb held: nothing leaks, the slot is free.
     stack::deliver(container(1, 0x1003, 9, {}).data(), 12);
