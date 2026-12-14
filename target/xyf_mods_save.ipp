@@ -44,7 +44,8 @@ struct Save {
     // plan's steps (the pack steps, then build, switch, record) and the one running (job.status, the progress screen)
     uint32_t next, pack_at, plan_steps, step_now;
     // #289: cset: the base's content set from check() (0 not looked at, 1 its job runs, 2 written, 3 skipped); setup:
-    // the setup's record written this sequence; setup_at: the setup's step shown (job.status); ask: its question due
+    // the setup's record written this sequence; setup_at: the setup's step shown (job.status); ask: it ended (its
+    // record "done" due)
     uint32_t cset, setup, setup_at, ask;
     // #291: marked: the plan's record says it is unfinished (written or found this sequence); stay: STOP came in a
     // step that goes on to the end (a build's commit, the switch, the record): no boot after it, the menu; stopping:
@@ -188,8 +189,8 @@ void plan_step(const char* label, bool titled = false) {
 #endif
 }
 // #289: the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
-// the menu log and the progress screen's title say which. The last, the question, is setup_question's.
-static const uint32_t setup_steps = 5;
+// the menu log and the progress screen's title say which.
+static const uint32_t setup_steps = 4;
 void setup_step(uint32_t i, const char* label) {
     if (sv.why != why_adopt || sv.setup_at >= i) return;
     sv.setup_at = i;

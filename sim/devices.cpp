@@ -569,10 +569,9 @@ extern "C" void xy_forever_key_ui() {
                 xyf_sim::log("menu: line: %s", mods_io::converge_reason());
                 mods_io::converge_done();
 #if defined(XYF_SETTINGS)
-                if (mods_io::setup_question()) { // #289: as key_ui.cpp
-                    sim_app.settings_note = usb_service::setup_ask(sim_app);
-                    xyf_sim::log("setup: asks: screen %u note=%s", unsigned(sim_app.screen),
-                                 sim_app.settings_note ? sim_app.settings_note : "");
+                if (mods_io::setup_ended()) { // #289: as key_ui.cpp
+                    usb_service::setup_end();
+                    xyf_sim::log("setup: ended");
                 }
 #endif
             } else if (saved == mods_io::converge_failed) {

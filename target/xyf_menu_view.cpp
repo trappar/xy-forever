@@ -252,9 +252,8 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.line = s.settings_note;
     f.labels[0] = "back";
     f.labels[1] = f.labels[2] = "";
-    f.labels[3] = s.setup ? "done" : "";
-    f.lit = s.setup ? 8u : 0u;
-    if (s.setup) f.title = "first start"; // #289's question: Menu at power-on's page
+    f.labels[3] = "";
+    f.lit = 0;
     f.chrome = chrome;
     ui::draw_frame(fb, f);
 }

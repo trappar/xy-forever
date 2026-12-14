@@ -1,19 +1,18 @@
 """In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY (#178), as the first start's
 setup (onboarding, #289). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
-there with USB up, each step in job.status (step i of 5, its label) and the menu log: its record
+there with USB up, each step in job.status (step i of 4, its label) and the menu log: its record
 (xy-forever/onboarding.json) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
 os.ldr) is hashed (the exact stock 1.2.1 image, else it writes nothing), copied into tmp/, read back, given manifest.json
 and files.sha256 (as `uv run xyf-host library-add` and a package publish), renamed in as library entry opxy-121 and made
 the default; its content set (content.sha256, firmware.version) is written from the live official content; the content
-packs are read; the base is saved in the record with the fingerprint. It ends by asking what power-on does, writes
-power_on in settings.json and the record "done", and the menu stays. An OP-XY updated from an earlier XY Forever starts
+packs are read; the base is saved in the record with the fingerprint. It ends with the record "done", asking nothing
+(power-on stays PLAY held for the menu: no settings.json written), and the menu stays. An OP-XY updated from an earlier XY Forever starts
 as it did. A power cut mid-setup resumes at the next start. A missing or wrong file refuses with a plain reason. Needs
 clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
 import os
 import shutil
-import struct
 import tempfile
 import time
 import unittest
@@ -27,7 +26,6 @@ from test_sim_mod_job import UNAVAILABLE
 
 from xy_forever import bounds, native_json, sim
 from xy_forever import modsend as MS
-from xy_forever import usb_proto as P
 from xy_forever import xyf_host as host
 
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'
@@ -47,13 +45,12 @@ STATE_FILE = '/yaffs2/xy-forever/state-a.json'
 SETUP_RUNNING = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'running'})
 SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
 SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/xyf_converge.hpp setup_path)
-KNOB1_FORWARD, M4 = 57, 9  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1), the m4 button
+KNOB1_FORWARD = 57  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1)
 STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
-    'setup: step | 1/5 | Checking the OS',
-    'setup: step | 2/5 | Adding firmware to the library',
-    'setup: step | 3/5 | Reading add-ons',
-    'setup: step | 4/5 | Saving the base',
-    'setup: step | 5/5 | Choosing what power-on does',
+    'setup: step | 1/4 | Checking the OS',
+    'setup: step | 2/4 | Adding firmware to the library',
+    'setup: step | 3/4 | Reading add-ons',
+    'setup: step | 4/4 | Saving the base',
 ]
 OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
     'op1_factory.json': CATALOG,
@@ -235,24 +232,14 @@ class AdoptBase(unittest.TestCase):
         path = self.root / SETUP
         return path.read_bytes() if path.exists() else None
 
-    def asked(self, seen=0):
-        """The setup reached its question (after seen questions): the Menu at power-on list is open, job.status at
-        the last step."""
-        self.wait(lambda: len(self.lines('setup: asks: ')) > seen, 'the question')
-        self.assertEqual(self.lines('setup: asks: ')[-1], 'screen 4 note=')  # xyf_menu Screen::setting
+    def finished(self, seen=0):
+        """The setup ended (after seen ends), asking nothing: its record "done", no plan in job.status, and no
+        settings.json written (power-on: PLAY held for the menu)."""
+        self.wait(lambda: len(self.lines('setup: ended')) > seen, 'the setup ended')
         self.connect()
-        self.assertEqual(self.plan(), (5, 5, 'Choosing what power-on does'))
-
-    def answer(self, always):
-        """The question's answer (knob 1 forward: always; m4 answers), written: settings.json, then the setup's record
-        "done"."""
-        for key in (KNOB1_FORWARD, M4) if always else (M4,):
-            for pressed in (1, 0):
-                self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', key, pressed))[0], 0)
         self.wait(lambda: self.setup_record() == SETUP_DONE and self.plan() == (0, 0, ''), 'the setup done')
-        settings = native_json.parse((self.root / 'xy-forever/settings.json').read_bytes(), native_json.SETTINGS_SCHEMA)
-        self.assertEqual(settings['power_on'], 'always' if always else 'play')
         self.assertIn('setup: done', self.menu_log())
+        self.assertFalse((self.root / 'xy-forever/settings.json').exists())
 
     def refused(self, stock, error, line):
         self.start(stock, play=False)
@@ -277,19 +264,17 @@ class Onboarding(AdoptBase):
         os.environ[ENV] = official_env(OFFICIAL)  # the seeded content (seeder) is the official set
         self.addCleanup(lambda: os.environ.pop(ENV) if before is None else os.environ.update({ENV: before}))
 
-    def set_up(self, always):
-        """The whole setup ran (its steps in order, once each), it asks, and the answer ends it; the menu stays."""
-        self.asked()
+    def set_up(self):
+        """The whole setup ran (its steps in order, once each) and ended with no question; the menu stays."""
+        self.finished()
         self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
         self.adopted(official_list())
-        self.assertEqual(self.setup_record(), SETUP_RUNNING)
         config = native_json.config_text((self.root / 'xy-forever/config.json').read_bytes()).decode()
         self.assertIn('base=opxy-121\n', config)  # the base, an input of the plan (#188)
         slot = native_json.parse_state_slot((self.root / 'xy-forever/state-a.json').read_bytes())
         self.assertEqual(slot['default'], 'opxy-121')
         mark = native_json.parse((self.root / 'xy-forever/converged.json').read_bytes(), native_json.CONVERGED_SCHEMA)
         self.assertEqual(mark['default'], 'opxy-121')
-        self.answer(always)
         self.assertFalse(self.in_os())
         self.assertEqual(self.lines('menu: save failed: '), [])
 
@@ -297,7 +282,7 @@ class Onboarding(AdoptBase):
     def test_a_fresh_first_start_runs_the_setup_in_the_menu(self):
         """Kept: every fresh install starts this way, PLAY held or not."""
         self.start(play=False, seed=seeder({}))
-        self.set_up(always=True)
+        self.set_up()
         self.assertIn("boot: the menu: the first start's setup is due", self.menu_log())
 
     @pytest.mark.gate  # the sweep cuts the setup everywhere; the simulator core keeps the setup itself
@@ -306,12 +291,13 @@ class Onboarding(AdoptBase):
         self.start(play=False, slow_ms=2, seed=seeder({}))
         self.wait(lambda: (self.root / ENTRY / 'files.sha256').exists(), 'the entry renamed in')
         self.assertIsNone(self.entry().get('content.sha256'))
+        self.assertEqual(self.setup_record(), SETUP_RUNNING)
         cuts = self.sim.status()['power_ons']
         self.sim.set('a_slow_ms', 0)
         self.sim.control('power plain')  # the power lost mid-setup
         self.wait(lambda: self.sim.status()['power_ons'] > cuts, 'the restart')
         shown = len(self.lines('progress: job='))
-        self.set_up(always=False)
+        self.set_up()
         self.assertIn('setup: due: | it was not finished', self.menu_log())
         self.assertFalse([p for p in self.lines('progress: job=')[shown:] if ' phase=5 ' in p])  # no copy
 
@@ -342,7 +328,7 @@ class Onboarding(AdoptBase):
     @pytest.mark.sweep  # parked: a serial chain of simulator restarts, the run's critical path
     def test_power_cut_anywhere_in_the_setup_resumes_at_the_next_start(self):
         self.start(seed=seeder({}))
-        self.asked()
+        self.finished()
         total = self.sim.status()['storage_ops']  # every mutating storage operation
         self.assertGreater(total, 6)
         for at in sorted({1, 2, 3, 5, total // 4, total // 2, 3 * total // 4, total - 1}):
@@ -350,12 +336,12 @@ class Onboarding(AdoptBase):
                 shutil.rmtree(self.root)  # a just-installed device again
                 sim.seed_fresh(self.root, 'stock', self.image)
                 seeder({})(self.root)
-                cuts, seen = self.sim.status()['cuts'], len(self.lines('setup: asks: '))
+                cuts, seen = self.sim.status()['cuts'], len(self.lines('setup: ended'))
                 self.sim.set('cut_after', at)  # the next start's at-th change: a cut
                 self.sim.control('power play')
                 self.wait(lambda: self.sim.status()['cuts'] > cuts, 'the cut')
                 self.sim.set('cut_after', 0)
-                self.asked(seen)
+                self.finished(seen)
                 self.adopted(official_list())
                 self.assertEqual(self.lines('menu: save failed: '), [])
                 self.quiet()  # the sequence ended, before the next rmtree

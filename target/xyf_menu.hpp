@@ -66,7 +66,6 @@ enum class Action : uint32_t {
     open_mods,       // open the Mods page (xyf_mods; stage 1 runs it)
     set_setting, // #187: setting `entry` (xyf_settings.hpp Row) takes value `setting_pick` at once (the caller's;
                  // settings_note: why not)
-    setup_done, // #289: m4 on the first start's question (Menu at power-on's page): the answer is the value set
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
     undo_change, // #293, #187: m4 held on a Changes row (entry; a row that can't be undone here: m4's press): the
@@ -151,12 +150,10 @@ struct State {
 #else
     // #187: the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
     // goes back to. setting_value: the settings.json settings' values (xyf_settings.hpp Row; Mod memory's is memory),
-    // set by the caller every pass (usb_service settings_view). setting_pick: set_setting's value. setup: the first
-    // start's question is open (setup_ask: Menu at power-on's page, m4 answers).
+    // set by the caller every pass (usb_service settings_view). setting_pick: set_setting's value.
     uint32_t settings_section, setting_pick;
     uint8_t settings_rows[settings::sections], setting_value[settings::rows];
     Screen setting_back;
-    bool setup;
     // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts), as
     // the Mods page works. The caller (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows),
     // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
@@ -274,8 +271,6 @@ inline uint32_t settings_row(const State& s) {
 }
 // A setting's value now (Mod memory: from memory; ~0: not known yet).
 uint32_t setting_value(const State& state, uint32_t row);
-// #289: the first start's question: Menu at power-on's own page, m4 answers.
-void open_setup(State& state);
 // About's facts are on screen (the image hash settles while the menu runs: draw again when it does).
 inline bool about_shown(const State& s) {
     return (s.screen == Screen::settings || s.screen == Screen::section) &&

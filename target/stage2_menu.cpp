@@ -79,7 +79,6 @@ extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
             case menu::Action::undo:
             case menu::Action::apply: return stage2::exit_menu;   // stage 1's (never here: no record)
             case menu::Action::set_setting:
-            case menu::Action::setup_done:
             case menu::Action::undo_change:
             case menu::Action::uninstall:
             case menu::Action::pick_base: break;   // stage 1's Settings, Changes and Firmware (no record here)

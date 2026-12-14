@@ -110,7 +110,7 @@ class FirstStart(A.AdoptBase):
         return out
 
     def first_start(self, seed, stops=None, faults=None):
-        """The setup run and answered, or stopped with the line stops: the content as seeded (found)."""
+        """The setup run to its end, or stopped with the line stops: the content as seeded (found)."""
         found = {}
 
         def seeded(root):
@@ -121,8 +121,7 @@ class FirstStart(A.AdoptBase):
         if stops:
             self.wait(lambda: stops in self.lines('menu: save failed: '), stops)
             return found
-        self.asked()
-        self.answer(always=False)
+        self.finished()
         return found
 
     def boot_once(self, entry, again=True):

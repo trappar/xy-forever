@@ -224,7 +224,6 @@ void bind_flow(nb::module_ m) {
         return nb::make_tuple(unsigned(flow_state.settings_section), unsigned(menu::settings_row(flow_state)),
                               unsigned(flow_state.entry), unsigned(flow_state.setting_pick));
     });
-    m.def("flow_setup", [] { menu::open_setup(flow_state); }); // #289: the first start's question
     m.def("flow_storage", [](unsigned view) { flow_state.storage = view; });      // 193: xyf::menu::StorageView
     m.def("flow_draw", [](nb::handle fb, CStr status) { menu::draw(Frame(fb), flow_state, status, &bridge_chrome); });
     // the saved configuration as xyf_mods_io::menu_state sets it (#197: pending, the first row's note).

@@ -399,8 +399,11 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
         </Step>
         <Step n={3} state={stateOf(v, 3)} title="XY Forever sets itself up">
           <p>
-            On your OP–XY, in its menu: it adds OS 1.2.1 to its library, saves it as the base, then asks what power-on
-            does. It stays in its menu, and this page goes on to Manage.
+            On your OP–XY, in its menu: it adds OS 1.2.1 (and the OS it ran before, if any) to its library and saves the
+            base, with nothing to press. It stays in its menu, and this page goes on to Manage.
+          </p>
+          <p data-testid="menu-later">
+            To come back to the XY Forever menu later, switch your OP–XY on while holding <Key>PLAY</Key>.
           </p>
           {v.setup && (
             <>
@@ -410,7 +413,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                 {...(v.setup.steps > 0 ? { detail: `step ${v.setup.step} of ${v.setup.steps}` } : {})}
               />
               {v.setup.note && (
-                <p data-testid="setup-note" className={v.setup.yourTurn ? 'font-medium' : 'text-muted-foreground'}>
+                <p data-testid="setup-note" className="text-muted-foreground">
                   {v.setup.note}
                 </p>
               )}

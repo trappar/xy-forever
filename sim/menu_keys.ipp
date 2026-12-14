@@ -63,11 +63,6 @@ void dispatch(uint32_t key, uint32_t pressed) {
                          sim_app.settings_note ? sim_app.settings_note : "");
             return;
         }
-        if (action == xyf::menu::Action::setup_done) { // as key_ui (#289)
-            usb_service::setup_answer();
-            xyf_sim::log("settings: setup answered");
-            return;
-        }
 #endif
 #endif
         if (boots) { // as key_ui: the inputs set, then converge

@@ -91,8 +91,6 @@ export interface SetupView {
   readonly steps: number;
   readonly label: string;
   readonly fraction: number | null;
-  /** The setup waits for the owner (its last step: Menu at power-on). */
-  readonly yourTurn: boolean;
   readonly note: string;
 }
 
@@ -263,22 +261,17 @@ export function installFlow(deps: InstallDeps) {
 
   /** The setup as the page shows it. */
   function setupView(state: Setup): SetupView {
-    if (state.kind === 'onboarding') {
-      const yourTurn = state.step === state.steps && state.steps > 0;
+    if (state.kind === 'onboarding')
       return {
         step: state.step,
         steps: state.steps,
         label: state.label,
         fraction: state.total > 0 ? state.done / state.total : null,
-        yourTurn,
-        note: yourTurn
-          ? 'On your OP–XY, choose what power-on does: the XY Forever menu every time (Always), or the default firmware with PLAY held for the menu. Turn knob 1 to your choice, then press m4 (done).'
-          : '',
+        note: '',
       };
-    }
     const label = state.kind === 'adopting' ? 'Adding firmware to the library' : 'About to add firmware to the library';
     const fraction = state.kind === 'adopting' && state.total > 0 ? state.done / state.total : null;
-    return { step: 0, steps: 0, label, fraction, yourTurn: false, note: '' };
+    return { step: 0, steps: 0, label, fraction, note: '' };
   }
 
   /**

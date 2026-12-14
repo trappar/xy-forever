@@ -444,7 +444,7 @@ class SaveModel(Base, unittest.TestCase):
     status row and the progress screen; previews kept in <private>/xy-forever/previews/mods-config/ when private/ is
     there."""
 
-    CONTINUE, SAFE_MODE, RESTORE, APPLY, MAIN = 2, 3, 4, 9, 0
+    CONTINUE, SAFE_MODE, RESTORE, APPLY, MAIN = 2, 3, 4, 8, 0
 
     def keep(self, name):
         if KEEP:

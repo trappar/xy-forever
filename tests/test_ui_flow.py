@@ -6,7 +6,7 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, SETUP_DONE, _, _, UNDO_CHANGE = range(11)
+NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, _, _, UNDO_CHANGE = range(10)
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES = 1, 2, 4, 8  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE = range(4)  # xyf_menu PackOp
@@ -133,8 +133,8 @@ class UiFlowTest(unittest.TestCase):
     def test_settings_pages(self):
         """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
         line on what the selected one does); the keys as tests/native/xyf_menu_test.cpp has them. Here: every page
-        draws inside the visible rows with each value, Mod memory's states and pending dot, a newer record's line, and
-        the first start's question. Previews into XYF_SETTINGS_PREVIEW when set."""
+        draws inside the visible rows with each value, Mod memory's states and pending dot, and a newer record's line.
+        Previews into XYF_SETTINGS_PREVIEW when set."""
         import os
 
         out = os.environ.get('XYF_SETTINGS_PREVIEW')
@@ -203,9 +203,6 @@ class UiFlowTest(unittest.TestCase):
         for _ in range(2):
             self.lib.flow_key(M1)
         self.assertEqual(self.lib.flow_screen(), MAIN)
-        self.lib.flow_setup()  # #289: the first start's question, m4 answers
-        save('setup-question.png')
-        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_screen()), (SETUP_DONE, MAIN))
 
     def test_content_page_and_a_packs_page(self):
         """#187: Content is pack . on/off (a pack not made for the base grey, "-"; an orange dot where the next boot

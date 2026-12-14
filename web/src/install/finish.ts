@@ -2,7 +2,7 @@
 // #289 that first start opens the XY Forever menu and runs the setup there, in steps job.status reports (plan_step of
 // plan_steps, plan_label): with no stock entry in its library it adopts the device's own
 // /yaffs2/upgrade/firmware/blackfin/bin/os.ldr (hashed on the device, against the stock 1.2.1 SHA-256), copies it into
-// library entry opxy-121, saves it as the base and the default, then asks what power-on does; the menu stays
+// library entry opxy-121 and saves it as the base and the default (#407: asking nothing); the menu stays
 // (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/usb_service_adopt.ipp;
 // docs/storage/jobs.md). #407: it also adds the OS the install page kept (/yaffs2/previous-os.ldr) as library entry
 // `previous`, with the content as found, and makes it the default; a stock os.ldr that is missing or not 1.2.1 means no
@@ -30,7 +30,7 @@ export type Setup =
   | { readonly kind: 'installed'; readonly firstStart: string | null }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
   /** The first start's setup in the menu (#289): its step of steps (job.status plan_step, plan_steps, plan_label), and
-   * the adoption's bytes while it copies (done of total; 0 of 0 otherwise). Its last step waits for the owner. */
+   * the adoption's bytes while it copies (done of total; 0 of 0 otherwise). */
   | {
       readonly kind: 'onboarding';
       readonly step: number;
@@ -164,7 +164,7 @@ async function defaultListed(client: Client): Promise<boolean> {
 /**
  * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the default names a library entry (OS
  * 1.2.1, the previous OS, or one with mods; any XY Forever) and no setup step runs. onboarding: the first start's setup
- * runs in the menu (#289), its last step waiting for the owner's answer. adopting: the device's setup job runs (file
+ * runs in the menu (#289). adopting: the device's setup job runs (file
  * reads answer busy meanwhile). refused: it stopped, with the device's reason. waiting: the setup has not started
  * (yet). InstallStop: an opxy-121 entry holding other firmware.
  */

@@ -196,15 +196,6 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::redraw && s.screen == Screen::setting)); // knob 2: in
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
-    // #289: the first start's question: Menu at power-on's page; m4 answers, back home.
-    menu::open_setup(s);
-    REQUIRE((s.screen == Screen::setting && s.setup && menu::settings_row(s) == settings::row_power_on));
-    REQUIRE((turn(s, 1, 1) == Action::set_setting && s.entry == settings::row_power_on));
-    REQUIRE((press(s, m4) == Action::setup_done && s.screen == Screen::main && !s.setup));
-    menu::open_setup(s);
-    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings && !s.setup));
-    REQUIRE(press(s, m4) == Action::none);
-    press(s, menu::key_track1);
     // No usable firmware and nothing built in: home is firmware ("none") and settings; m4 says why it cannot boot.
     cat.items[0].flags = cat.items[2].flags = 0;
     start_on(s, &cat, false);

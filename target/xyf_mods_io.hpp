@@ -57,8 +57,8 @@ uint32_t longest_ms();
 // (xyf_converge.hpp setup_path) says it is running (a power cut stopped it). Its steps (job.status' plan, the menu
 // log): the setup's record "running", the stock OS checked and copied in (xyf_mods_save.ipp adopt), its content set
 // written (content.sha256, firmware.version), the content packs read, the base saved in the record (the default, the
-// fingerprint); it ends in converge_note (no boot: the menu stays) and setup_question: true once, the plan at its
-// last step, then key_ui opens the Menu at power-on question (usb_service setup_ask), whose answer ends the setup.
+// fingerprint); it ends in converge_note (no boot: the menu stays) and setup_ended: true once, then key_ui ends it
+// (usb_service setup_end: its record "done").
 // Each step skips what is done, so a cut setup resumes. Every other why adopts too when the check finds nothing to
 // boot. why_tidy (#334, #289): from the menu at an older install's start: the content cleanup, the base's content set
 // (an entry the earlier web install left without one), or an entry with no record and no default made the default;
@@ -85,7 +85,7 @@ xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();
 const char* converge_reason();
 void converge_done();
-bool setup_question();
+bool setup_ended();
 uint32_t converge_once(const char* id);
 uint32_t converge_entry();
 // #204, usb_service's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;

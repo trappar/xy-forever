@@ -20,7 +20,6 @@ import unittest
 import pytest
 import test_sim_content_switch as CS
 import test_sim_mod_job as J
-from sim_mods_page import M4
 from test_modpatch import CATALOG, INSERTS
 from test_sim_adopt import ENV, SETUP, expected_entry, official_env
 from test_sim_config import ConfigBase
@@ -255,10 +254,9 @@ class ContentSet(ConfigBase, unittest.TestCase):
     @pytest.mark.gate  # the simulator core keeps the setup (test_sim_adopt) and the build on its kind of entry (above)
     def test_mods_build_on_the_onboarded_entry(self):
         """The first start's setup leaves an entry mods build on at once (#280's failure gone)."""
-        self.wait_log(lambda: self.lines('setup: asks: '), 'the setup', 30.0)
+        self.wait_log(lambda: self.lines('setup: ended'), 'the setup', 30.0)
         onboarded = self.root / 'xy-forever/firmware/opxy-121'
         self.assertEqual((onboarded / 'content.sha256').read_text(), self.official_text)
-        self.press(M4)  # Menu at power-on: play held, the answer (back home)
         self.wait_log(
             lambda: (
                 (self.root / SETUP).read_bytes() == native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})

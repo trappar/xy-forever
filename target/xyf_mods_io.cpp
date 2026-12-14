@@ -670,19 +670,15 @@ const char* converge_reason() { // at sv_boot only why_adopt's line (converge_no
 }
 
 void converge_done() {
-    sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // #289: the setup ended: its question next
+    sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // #289: the setup ended: its record "done" next
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
     usb_service::plan_progress(0, 0, ""); // #290: no plan runs
 }
 
-bool setup_question() {
-    if (!sv.ask) return false;
+bool setup_ended() {
+    const bool ended = sv.ask;
     sv.ask = 0;
-    usb_service::plan_progress(setup_steps, setup_steps, "Choosing what power-on does");
-#if defined(XYF_MENU_LOG)
-    usb_service::menu_log_event("setup: step", "5/5", "Choosing what power-on does");
-#endif
-    return true;
+    return ended;
 }
 
 uint32_t converge_request(uint32_t mode, const char* id) {

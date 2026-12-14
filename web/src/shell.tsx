@@ -145,7 +145,7 @@ function InstalledNotice() {
     >
       <span className="flex-1">
         XY Forever is installed.{firstStart && <span data-testid="first-start"> {firstStart}</span>}
-        {modsOn() && ' Add mods here.'}
+        {modsOn() && ' Add mods here.'} To open the XY Forever menu later, hold PLAY while switching your OP–XY on.
       </span>
       <Button size="sm" onClick={() => useConnection.setState({ installed: false })}>
         Dismiss

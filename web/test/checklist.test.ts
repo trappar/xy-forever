@@ -125,21 +125,17 @@ describe('the live checklist', () => {
     usb.leave(); // 2: exit file transfer
     expect(v().leftTransfer).toBe(true);
 
-    device.plan = [2, 5, 'Adding firmware to the library']; // written, power cycled: the first start's setup
+    device.plan = [2, 4, 'Adding firmware to the library']; // written, power cycled: the first start's setup
     answer();
     await vi.advanceTimersByTimeAsync(3000); // the page's next look
     expect(v()).toMatchObject({ found: true, current: 3 });
-    expect(v().setup).toMatchObject({ step: 2, steps: 5, fraction: 1000 / STOCK_121.bytes, yourTurn: false });
+    expect(v().setup).toMatchObject({ step: 2, steps: 4, fraction: 1000 / STOCK_121.bytes, note: '' });
     device.entry = true;
-    device.plan = [5, 5, 'Choosing what power-on does'];
+    device.plan = [4, 4, 'Saving the base'];
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(v().setup).toMatchObject({
-      step: 5,
-      yourTurn: true,
-      note: expect.stringContaining('choose what power-on does'),
-    });
-    expect(handed).toEqual([]); // not before the owner answered
-    device.plan = null;
+    expect(v().setup).toMatchObject({ step: 4, note: '' });
+    expect(handed).toEqual([]); // not before the setup ended
+    device.plan = null; // #407: it ends on its own, asking nothing
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(handed).toEqual([[true, BOOTS_121]]); // Mods, while the OP-XY stays in its menu
   });

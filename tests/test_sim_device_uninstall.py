@@ -58,8 +58,7 @@ class DeviceUninstall(AdoptBase):
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
         self.enterContext(patch.dict(os.environ, {ENV: official}))
         self.start(seed=seeder({}, STOCK))
-        self.wait(lambda: self.lines('setup: asks: '), 'first start')
-        self.press(M4)  # #289: its question answered on the OP-XY
+        self.wait(lambda: self.lines('setup: ended'), 'first start')
         record = self.root / 'xy-forever/onboarding.json'
         self.wait(
             lambda: (
@@ -178,7 +177,8 @@ class DeviceUninstall(AdoptBase):
     def test_failed_checkpoint_stops_before_writing_boot(self):
         (self.root / 'os.ldr').write_bytes(b'installer')
         self.start_job()
-        self.wait(lambda: self.lines('menu: usb line: Restoring root OS file'), 'the private upload')
+        # past the private upload's writes (its own unmount and remount: the line comes before them), then the close
+        self.wait(lambda: self.lines('menu: usb line: Verifying restored OS file'), 'the private upload')
         self.sim.set('fail_unmount', 1)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
         self.assertEqual(self.job()[1]['detail'], 'Storage close failed')

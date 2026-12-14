@@ -455,12 +455,10 @@ const char* menu_uninstall();
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
 bool settings_view(xyf::menu::State& state, const char*& line);
-// #289: the setup's last step (xyf_mods_io setup_question): Menu at power-on's own page opened in state (0), or the
-// line why its value cannot change yet. setup_answer (m4 there, or a change of the value): the value is written to
-// settings.json even when it is the one already there, then the setup's record "done" (setup_store); job.status'
-// plan ends there. Until then the menu opens at every start and the setup asks again.
-const char* setup_ask(xyf::menu::State& state);
-void setup_answer();
+// #289: the setup ended (xyf_mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
+// opens at every start and the setup runs again. #407: no question: power-on stays as settings.json says (absent:
+// PLAY held for the menu).
+void setup_end();
 bool serial_off();
 bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the #65 question is open it takes every key

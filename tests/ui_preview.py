@@ -171,7 +171,7 @@ def main():
         )
         png(out / 'usb-service.png', pixels(fb))
         # #187: Settings (section . setting . value), About's facts, a section's page, a setting's page (its values and
-        # the line on what the selected one does), Mod memory pending (its dot), and the first start's question.
+        # the line on what the selected one does) and Mod memory pending (its dot).
         lib.flow_start(1)
         lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
         lib.flow_settings(2, 0, b'')
@@ -202,11 +202,6 @@ def main():
         lib.flow_key(11)
         lib.flow_draw(fb, b'')
         png(out / 'flow-9-screen-saver.png', pixels(fb))
-        lib.flow_key(6)
-        lib.flow_key(6)
-        lib.flow_setup()
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-10-setup-question.png', pixels(fb))
         lib.ui_render_saver(fb, 0, 0)
         png(out / 'saver-1-start.png', pixels(fb))
         lib.ui_render_saver(fb, 450, 0)

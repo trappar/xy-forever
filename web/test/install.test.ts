@@ -375,21 +375,21 @@ describe("XY Forever's own setup, read over Web Serial", () => {
       done: 1_000_000,
       total: STOCK_121.bytes,
       detail: ADOPT_DETAIL,
-      plan: [2, 5, 'Adding firmware to the library'],
+      plan: [2, 4, 'Adding firmware to the library'],
     };
     expect(await state(c)).toEqual({
       kind: 'onboarding',
       step: 2,
-      steps: 5,
+      steps: 4,
       label: 'Adding firmware to the library',
       done: 1_000_000,
       total: STOCK_121.bytes,
     });
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
-    c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config', plan: [5, 5, 'Choosing what power-on does'] };
-    expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 5, steps: 5, done: 0, total: 0 }); // the owner's turn
-    c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' }; // answered: the plan ended, the menu stays
+    c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config', plan: [4, 4, 'Saving the base'] };
+    expect(await state(c)).toMatchObject({ kind: 'onboarding', step: 4, steps: 4, done: 0, total: 0 });
+    c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' }; // ended: the plan done, the menu stays
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     c.job = {
       phase: 9,
@@ -397,7 +397,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
       done: 0,
       total: 0,
       detail: ADOPT_DETAIL,
-      plan: [2, 5, 'Adding firmware to the library'],
+      plan: [2, 4, 'Adding firmware to the library'],
     };
     expect(await state(c)).toMatchObject({ kind: 'refused', verdict: { kind: 'refuse' } }); // a refusal first
     c.job = { ...c.job, error: 4 }; // #407: no stock os.ldr: no OS 1.2.1 entry, and the setup goes on
