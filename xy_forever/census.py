@@ -405,6 +405,26 @@ def frame_bucket(ms):
     return sum(ms >= b for b in FRAME_BOUNDS)
 
 
+# #415: the frame log (FRM1 version 3) is in measuring builds only; the product reports version 2.
+NO_FRAME_LOG = 'frame log not in this build: install a measuring build (mise run build-frames; docs/operating/paces.md)'
+
+
+def empty_log(f):
+    """f (version 2) with an empty frame log: the simulator, which draws no frames."""
+    series = dict(count=0, at_ms=0, last_ms=0, max_ms=0, histogram=[0] * len(FRAME_BUCKETS))
+    return dict(
+        f,
+        frame=dict(series),
+        input=dict(series),
+        hitches=0,
+        key_ms=0,
+        key_latency_last_ms=0,
+        key_latency_max_ms=0,
+        entries=0,
+        recent=[],
+    )
+
+
 def frame_time(block):
     """The menu's frame times (diag.status block FRM1, version 2 or 3) in microseconds, and with version 3 its frame
     log: 'frame' and 'input' series (count, at_ms, last_ms, max_ms, histogram), hitches, key latency, the ring's

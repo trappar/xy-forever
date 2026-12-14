@@ -1,5 +1,6 @@
 """scripts/paces.py (#415): an operation's window of the frame log, and the records it writes match the device's."""
 
+import types
 import unittest
 from pathlib import Path
 
@@ -55,6 +56,18 @@ class WindowTest(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 p.key(name)
         self.assertEqual(paces.line_ms('b5 12.034 plan: unfinished: | it goes on'), 12034)
+
+    def test_a_build_without_the_frame_log_is_named_not_measured(self):
+        v2 = dict(version=2, presents=0)
+        real = paces.host_probe.frame_log
+        paces.host_probe.frame_log = lambda dev: v2
+        try:
+            with self.assertRaisesRegex(paces.NoLog, 'install a measuring build'):
+                paces.Paces(types.SimpleNamespace(sim=None)).frames()
+            f = paces.Paces(types.SimpleNamespace(sim='127.0.0.1:1,2')).frames()  # the simulator: an empty log
+            self.assertEqual((f['frame']['count'], f['input']['histogram'], f['recent']), (0, [0] * 8, []))
+        finally:
+            paces.host_probe.frame_log = real
 
     def test_records_match_the_device(self):
         converge = (ROOT / 'target/xyf_converge.hpp').read_text()

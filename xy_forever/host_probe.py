@@ -140,7 +140,8 @@ def frames(dev, watch=False, out=say, sleep=time.sleep):
             % (1e6 / period, period)
         )
     if f['version'] < 3:
-        return 0
+        out(census.NO_FRAME_LOG)
+        return 1 if watch else 0
     for name, label in (('frame', 'frame interval (sent to sent)'), ('input', 'input gap (key poll to key poll)')):
         s = f[name]
         out(

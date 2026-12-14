@@ -67,6 +67,10 @@ class Skip(Exception):
     pass
 
 
+class NoLog(Exception):
+    """The device runs a build without the frame log (the product): nothing to measure."""
+
+
 def window(before, reads, keyed=False):
     """The frame log over an operation: before, the read at its start; reads, every read during and after it (one
     boot). Returns {frames, passes, hitches, lost (long intervals the reads missed), frame and input: {worst (ms, or
@@ -130,9 +134,11 @@ class Paces:
 
     def frames(self):
         f = host_probe.frame_log(self.dev)
-        if f['version'] < 3:
-            raise Failed('this build has no frame log (FRM1 version 3): install a build with #415')
-        return f
+        if f['version'] >= 3:
+            return f
+        if self.opts.sim:  # the simulator draws no frames: durations and plans only
+            return census.empty_log(f)
+        raise NoLog(census.NO_FRAME_LOG)
 
     def key(self, name):
         if name in NEVER:
@@ -407,6 +413,7 @@ class Paces:
     def run(self, ops):
         hello = self.connect()
         self.out('device: %s' % hello.describe().splitlines()[0])
+        self.frames()  # NoLog before anything changes
         failed, start_base = [], None
         if self.opts.base and self.saved_base() != self.opts.base:  # the operations on that base, then back
             start_base, picked = self.pick('base pick', self.opts.base)
@@ -501,7 +508,11 @@ def main(argv=None):
     if opts.sim:
         device_client.SIM = opts.sim
     paces = Paces(opts)
-    failed = paces.run(ops)
+    try:
+        failed = paces.run(ops)
+    except NoLog as error:
+        print('paces: %s' % error, file=sys.stderr)
+        return 2
     print()
     print(table(paces.results))
     if opts.json:
