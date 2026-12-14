@@ -16,7 +16,8 @@ namespace {
 // cancel, the open files closed one per pass, A's window closed) or the boot's end. Each pass runs responder
 // steps for at most mtp_slice_ms (one file request each). Only an operation in flight holds the file client
 // (mtp_busy): serial file commands, jobs and the menu's writes answer busy meanwhile, never wait; the reverse,
-// an MTP operation that needs the files while a job, a window close or a serial upload runs, answers Device_Busy
+// an MTP operation that needs the files while a job, a window close or a serial upload runs, waits for them up to
+// mtp_hold_ms (a pack's peek, A's window settling: a client's copy never fails on them), then answers Device_Busy
 // (mtp_prepare). An operation without USB progress for mtp_stall_ms is cancelled (the responder closes its file
 // and removes a partial upload). A's write window: opened by the first change, kept while operations run, closed
 // by the menu loop's settle window_settle_ms after the last one (as after serial writes).
@@ -27,7 +28,7 @@ static_assert(sizeof(ms::Session) <= mtp_slot_bytes - file_client::stream_capaci
                   mtp_slot + mtp_slot_bytes == file_client::stream_buffer + file_client::stream_capacity,
               "the session fits its slot below the file client's read-ahead buffer (the slot's top)");
 const uint8_t t_mtp_tunnel = 0x61; // diag.mtp (dev, test only): the test transport
-const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000;
+const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000, mtp_hold_ms = 5000;
 volatile U32 mtp_pass_ms __attribute__((section(".data"))) = 0; // the composite's longest menu-loop pass
 volatile U32 mtp_on __attribute__((section(".data"))) = 0; // the session is enabled
 volatile U32 mtp_piece __attribute__((section(".data"))) = mr::default_piece; // #144: the transfer piece (op 7)
@@ -50,13 +51,19 @@ bool mtp_busy() { // an operation in flight, or the leave's closes
            (stage == ms::st_running && (mslot().responder.busy() || mslot().files.write_fd >= 0 || // #144: a write
                                         mslot().files.ahead_asked)); // or read out
 }
+// The files are not free: the operation waits (unanswered) up to mtp_hold_ms, then answers Device_Busy.
+xyf_core::U32 mtp_wait(ms::Session& m) {
+    if (!m.held_ms) m.held_ms = now() | 1u;
+    if ((now() | 1u) - m.held_ms < mtp_hold_ms) return mr::r_hold; // (held_ms: now() | 1)
+    m.held_ms = 0;
+    ++m.refused_busy;
+    return mr::r_device_busy;
+}
 xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the files
     ms::Session& m = mslot();
     stop_idle_gc();
-    if (boot_probe_active() || rehearsal_active() || recovery_pending || job_running() || closing || put_running()) {
-        ++m.refused_busy;
-        return mr::r_device_busy;
-    }
+    if (boot_probe_active() || rehearsal_active() || recovery_pending || job_running() || closing || put_running())
+        return mtp_wait(m);
     if (!writes_due) m.files.window = 0; // the settle closed A's window
     // Speed (2026-11-15): A's check at most once per mtp_serving_ms (a request each; the open window
     // already skipped it).
@@ -67,9 +74,10 @@ xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the files
     if ((!serving && !m.served_ms) || file_client::mount_ready(mounted) != P::s_ok) { // A gone or silent
         m.files.link = 1;
         m.served_ms = 0;
-        return mr::r_device_busy;
+        return mtp_wait(m);
     }
     m.files.link = 0;
+    m.held_ms = 0;
     m.op_started_ms = now();
     return 0;
 }
@@ -137,7 +145,7 @@ U32 session_enter() {
     m.in.length = m.in.sent = 0;
     m.stage = ms::st_running;
     m.bytes_in = m.bytes_out = m.longest_ms = m.steps = m.cancels = m.said_ms = 0;
-    m.stalls = m.refused_busy = m.log_count = m.operations = m.longest_op_ms = m.op_started_ms = 0;
+    m.stalls = m.refused_busy = m.log_count = m.operations = m.longest_op_ms = m.op_started_ms = m.held_ms = 0;
     m.hist[0] = m.hist[1] = m.hist[2] = m.hist[3] = m.command_ms = m.served_ms = 0;
     m.started_ms = m.progress_ms = now();
     mtp_on = 1;
@@ -184,7 +192,10 @@ void mtp_pump() {
                 ++m.stalls;
                 m.progress_ms = now();
             }
-        } else m.progress_ms = now();
+        } else {
+            m.progress_ms = now();
+            m.held_ms = 0; // (a cancelled wait)
+        }
         mtp_say(false);
     } else if (m.stage == ms::st_leaving) {
         if (m.responder.step()) return; // the cancel: close, remove a partial upload

@@ -68,7 +68,8 @@ struct FileOps {
     int (*rmdir)(void* context, const char* path);
     int (*rename)(void* context, const char* from, const char* to);
     // Hooks (optional, null: none): prepare runs before an operation that reaches the files; nonzero is the
-    // response instead (Device_Busy while another user holds B's file client). log sees every operation:
+    // response instead (Device_Busy while another user holds B's file client), r_hold: not yet (the operation
+    // waits, unanswered and taking no more bytes, and prepare runs again at the next step). log sees every operation:
     // code, first parameter, response code, data: 1 a data phase came in, 2 one went out, 3 an unasked data
     // phase was dropped (code = its container code).
     // T2c: log gets the operation's parameters (params[0..2]; nparams of them came with the command).
@@ -144,6 +145,7 @@ enum : U16 {
     r_partial_deletion = 0x2012,
     r_no_valid_object_info = 0x2015,
     r_device_busy = 0x2019,
+    r_hold = 1, // prepare's "not yet": no response (mtp_responder.hpp FileOps)
     r_device_prop_not_supported = 0x200a,
     r_invalid_parent = 0x201a,
     r_invalid_parameter = 0x201d,
@@ -205,7 +207,7 @@ public:
     void set_serial(const char* text) { serial = text; }
 
 private:
-    enum Phase : U32 { p_idle, p_data, p_work, p_close };
+    enum Phase : U32 { p_idle, p_data, p_work, p_close, p_held }; // p_held: prepare said r_hold
     struct Object {
         U16 parent;
         U16 name_at;

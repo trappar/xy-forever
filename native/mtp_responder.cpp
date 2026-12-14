@@ -271,7 +271,8 @@ U32 Responder::take(Byte* destination, U32 room) {
 }
 
 bool Responder::receive(const Byte* data, U32 count_in) {
-    if (cancelling || out_pos != out_len || phase == p_work || phase == p_close || count_in > buffer_bytes)
+    if (cancelling || out_pos != out_len || phase == p_work || phase == p_close || phase == p_held ||
+        count_in > buffer_bytes)
         return false;
     if (phase == p_idle) {
         if (count_in >= 12 && get16(data + 4) == t_data) {        // a data phase nobody asked for: drop all of it
@@ -520,6 +521,10 @@ void Responder::start() {
     if (code == op_get_object_info && cached_info()) return;     // speed: no file call, no prepare
     if (uses_files(code) && ops.prepare) {
         const U32 refusal = ops.prepare(ops.context);
+        if (refusal == r_hold) {                                 // asked again at the next step
+            phase = p_held;
+            return;
+        }
         if (refusal) {
             if (data_phase) failed = refusal;
             else respond(U16(refusal));
@@ -827,6 +832,10 @@ bool Responder::step() {
         }
         cancelling = 0;
         return true;
+    }
+    if (phase == p_held) {                                       // prepare again: the operation starts, or waits on
+        start();
+        return phase != p_held;
     }
     if (phase == p_work || (phase == p_data && code == op_send_object)) return work();
     return false;

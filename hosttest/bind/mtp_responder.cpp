@@ -32,6 +32,7 @@ struct Bridge {
     U32 upload_bytes = 0;
     U32 left = 0;                                 // take_packets: of the container at the head
     std::string serial;                           // #288: set_serial's text
+    unsigned holds = 0;                           // prepare answers r_hold this many times (hold())
     std::unique_ptr<m::Responder> responder{new m::Responder};
 
     std::string host(const char* path) const {
@@ -162,6 +163,13 @@ int commit_call(void* c, const char* path, bool keep) {
     return ::rename(b.host(b.upload_path.c_str()).c_str(), b.host(path).c_str()) ? fail() : 0;
 }
 
+U32 prepare_call(void* c) {                                          // as B's mtp_prepare: a short wait is held
+    Bridge& b = of(c);
+    if (!b.holds) return 0;
+    --b.holds;
+    return m::r_hold;
+}
+
 }  // namespace
 
 void bind_mtp_responder(nb::module_ mod) {
@@ -171,9 +179,9 @@ void bind_mtp_responder(nb::module_ mod) {
              [](Bridge* b, const std::string& folder) {
                  new (b) Bridge();
                  b->root = folder;
-                 const m::FileOps ops = {b,           list,      stat_call,  space,       open_call,   read_call,
-                                         write_call,  seek_call, close_call, mkdir_call,  unlink_call, rmdir_call,
-                                         rename_call, nullptr,   nullptr,    upload_call, commit_call, nullptr};
+                 const m::FileOps ops = {b,           list,         stat_call,  space,       open_call,   read_call,
+                                         write_call,  seek_call,    close_call, mkdir_call,  unlink_call, rmdir_call,
+                                         rename_call, prepare_call, nullptr,    upload_call, commit_call, nullptr};
                  b->responder->init(ops);
              })
         // receive(transfer) -> taken: hands one bulk-OUT transfer, step()ing until it is taken.
@@ -232,6 +240,7 @@ void bind_mtp_responder(nb::module_ mod) {
                  b.serial = text;
                  b.responder->set_serial(b.serial.c_str());
              })
+        .def("hold", [](Bridge& b, unsigned n) { b.holds = n; })             // prepare: r_hold n times
         .def("cancel", [](Bridge& b) { b.responder->cancel(); })               // class request
         .def("invalidate", [](Bridge& b) { b.responder->invalidate(); })       // a change outside MTP
         .def("run",

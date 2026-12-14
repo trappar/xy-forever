@@ -476,6 +476,21 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual((note.read_bytes(), self.uploads()), (b'new note\n' * 1000, []))
         self.assertNotEqual(old, note.read_bytes())
 
+    def test_an_operation_waits_while_the_file_client_is_held(self):
+        """A replace that comes while another user holds the files (a pack's peek, A's window settling) waits for
+        them, unanswered, then runs: never Device_Busy for a short wait."""
+        self.open()
+        c = self.client
+        folder = c.named()['xy-forever']
+        c.native.hold(2)
+        c.out(c.command(0x100C, STORAGE, folder))
+        self.assertEqual(c.take(), b'')  # held: no answer yet
+        c.send_data(0x100C, object_info('note.txt', 3))  # taken once the files are free
+        self.assertEqual(c.answers(c.take())[-1][1], OK)
+        c.native.hold(1)
+        self.assertEqual(c.transaction(0x100D, data=b'new')[0], OK)
+        self.assertEqual((self.folder / 'xy-forever/note.txt').read_bytes(), b'new')
+
     def test_a_whole_tree_walk_and_a_blob_store_past_the_table(self):
         """More objects (and name bytes) in a session than the table holds: the least recently used ones make room, a
         let-go handle answers Invalid_ObjectHandle (never another object's), the folder listed last, a 250-name blob

@@ -85,6 +85,7 @@ struct Session {
     // Speed (2026-11-15): each operation's time from its command to its response (ms) in buckets: < 2, 2-4, 5-20,
     // > 20; the command's arrival; when A last proved it serves (usb_service a_serving; at most one check a second).
     uint32_t hist[4], command_ms, served_ms;
+    uint32_t held_ms; // an operation waiting for the files since (usb_service mtp_prepare; 0: none)
 };
 enum Stage : uint32_t { st_none = 0, st_running, st_leaving, st_closing, st_ended };
 }}
