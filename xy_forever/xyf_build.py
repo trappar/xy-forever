@@ -4,8 +4,8 @@
     uv run xyf-build --xyf-product --out DIR    build a mode into DIR (a fresh folder)
     uv run xyf-build --verify --out DIR         re-check a build (its mode from the manifest)
 
-Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); the device tests --xyf-mtp-usb and
---xyf-crash-trigger; the offline stage-2 demos --xyf-stage2 (ABI 1 "hello") and --xyf-stage2-menu (ABI 2 menu).
+Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-mods-check (#414: the product with mods
+on, compiled and linked only); the device tests --xyf-mtp-usb and --xyf-crash-trigger; the offline stage-2 demos --xyf-stage2 (ABI 1 "hello") and --xyf-stage2-menu (ABI 2 menu).
 """
 
 import argparse
@@ -87,6 +87,8 @@ MODES = {
     'xyf-mtp-usb': 'mtpu-#.bin',
     # The crash trigger test build (#102): the product plus diag.crash (XYF_CRASH_TRIGGER), a fault on purpose.
     'xyf-crash-trigger': 'crash-#.bin',
+    # #414: the product with mods on, compiled and linked only (MODS_MODE): never packaged.
+    'xyf-mods-check': 'mcheck-#.bin',
 }
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
 # Reports go to this device folder (the reporter does not create it).
@@ -98,12 +100,13 @@ FILE_VARIANT_REPORTS = {
     'xyf-stage2-menu': 'file2m-#.bin',
     'xyf-mtp-usb': 'fmtpu-#.bin',
     'xyf-crash-trigger': 'fcrash-#.bin',
+    'xyf-mods-check': 'fmcheck-#.bin',
 }
 
 
 def product_kind(mode):
     """The mode whose feature sets a build mode uses: each device test build is the product plus its test."""
-    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE) else mode
+    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, MODS_MODE) else mode
 
 
 def hello_defines(mode):
@@ -282,7 +285,12 @@ MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
 # the start (usb_service probe_spans: a failed check starts the stock serial instead).
 # The MTP USB mode is in MODES as the device test build (product_kind: the product's feature sets).
 MTP_USB_MODE = 'xyf-mtp-usb'
-MTP_USB_MODES = ('xyf-product', MTP_USB_MODE, 'xyf-crash-trigger')  # 188: the composite (product_kind 'xyf-product')
+MTP_USB_MODES = (
+    'xyf-product',
+    MTP_USB_MODE,
+    'xyf-crash-trigger',
+    'xyf-mods-check',
+)  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1', '-DXYF_MTP_USB_KICK=1')
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
 MTP_SESSION_DEFINES = ('-DXYF_MTP_SESSION=1',)
@@ -292,6 +300,22 @@ CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     ('-DXYF_CRASH_TRIGGER=1',),
 )  # the MTP session on the composite's MTP interface
 MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
+# #414: the product leaves mods out (target/xyf_mods_switch.hpp XYF_MODS, 0 for launch): no Mods page, no build in the
+# boot plan, mods.apply unsupported, and so the on-device mod builder (native/mod_*: MOD_JOB_MODULES) is not linked.
+# Without mods only mod_content is compiled (content packs: sound_pack_archive.hpp's pack_manifest). MODS_MODE is the
+# product with XYF_MODS 1, compiled and its module linked (no reservation: with mods the module is over the 512 KiB
+# window), never packaged or installed: check.py and CI run it so the mod code keeps building (firmware_cache.py
+# mods). Mods back in the product: the switch's default 1 (the module must fit the window then).
+MODS_MODE, MODS_DEFINES = 'xyf-mods-check', ('-DXYF_MODS=1',)
+MOD_CONTENT_ONLY = ('mod_content',)
+MODS_SWITCH = re.compile(r'^#define XYF_MODS ([01])$', re.M)
+
+
+def mods_in(mode_name):
+    """Whether a build mode has mods on: MODS_MODE, or every product mode once the switch's default is 1."""
+    found = MODS_SWITCH.findall(target_source('xyf_mods_switch.hpp'))
+    require(len(found) == 1, 'target/xyf_mods_switch.hpp: one #define XYF_MODS 0 or 1')
+    return mode_name == MODS_MODE or (found[0] == '1' and product_kind(mode_name) == 'xyf-product')
 
 
 def mtp_usb_pid():
@@ -1037,6 +1061,11 @@ def verify(out, stock, boot):
     # 20 s fallback restart) only in the test mode.
     require(has('mtp_usb') == (mode_name in MTP_USB_MODES), 'MTP USB driver linked outside ' + ', '.join(MTP_USB_MODES))
     require(has('fallback_restart') == (mode_name == MTP_USB_MODE), 'MTP USB trial linked outside ' + MTP_USB_MODE)
+    mods = mods_in(mode_name)  # #414: the mod builder exactly with mods on
+    require(
+        has('7mod_job5start') == mods and has('8mod_link') == mods and has('9mod_patch') == mods,
+        'Mod builder linked' + (' outside ' + MODS_MODE if not mods else ': missing'),
+    )
     trigger = mode_name == CRASH_TRIGGER_MODE
     require(
         has('crash_command') == trigger and has('xyf_crash_fault') == trigger and has('crash_fault') == trigger,
@@ -1286,6 +1315,21 @@ def verify(out, stock, boot):
     )
 
 
+def mods_check(out, stack, commands):
+    """MODS_MODE's result (mods-check.json): its module linked, its size against the product's window."""
+    module = (out / 'module.bin').read_bytes()
+    result = dict(
+        mode=MODS_MODE,
+        passed=True,
+        module_bytes=len(module),
+        window_bytes=stack - MODULE,
+        fits=MODULE + len(module) <= stack,
+    )
+    (out / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+    (out / 'mods-check.json').write_text(json.dumps(result, indent=2) + '\n')
+    return result
+
+
 def build(out, stock, boot, mode):
     """Build a mode into out; stock and boot: the stock pair's bytes, or both None (needs_stock)."""
     require(mode in MODES, 'Unknown build mode')
@@ -1311,6 +1355,9 @@ def build(out, stock, boot, mode):
         out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'), split_sections=stage2
     )
     flags = [*flags, '-DXYF_STACK_END=%#xu' % stack_end]
+    mods = mods_in(mode_name)  # #414: the mod builder only with mods on
+    if mode_name == MODS_MODE:
+        flags = [*flags, *MODS_DEFINES]
     if mode in WIDE_MODES:
         flags = [*flags, '-DXYF_CENSUS_REGIONS=24']
     if mode in USB_SET_DEFAULT_MODES:
@@ -1494,9 +1541,9 @@ def build(out, stock, boot, mode):
     tfw_check = mode in TFW_CHECK_MODES
     if tfw_check:
         compile_tfw(cpp, SOURCE)
-    if mode in FILE_WRITE_MODES:
-        for name in MOD_JOB_MODULES:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
-            cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
+    mod_job = (MOD_JOB_MODULES if mods else MOD_CONTENT_ONLY) if mode in FILE_WRITE_MODES else ()
+    for name in mod_job:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
+        cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
     mods_page = '-DXYF_ONE_SESSION=1' in flags and mode in FILE_WRITE_MODES  # target/xyf_mods_io.hpp XYF_MODS_PAGE
     if mods_page:
         for name in MODS_PAGE_MODULES:
@@ -1613,11 +1660,14 @@ def build(out, stock, boot, mode):
         + links
         + ('peer_services', 'peer_boot', 'hash', 'inflate')
         + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if tfw_check else ())
-        + (MOD_JOB_MODULES if mode in FILE_WRITE_MODES else ())
+        + mod_job
         + (MODS_PAGE_MODULES if mods_page else ())
         + (('mtp_usb', 'mtp_usb_stock', 'mtp_session', 'mtp_responder') if mtp_usb else ())
     )
     module_objects = tuple(dict.fromkeys(module_objects))  # combined modes list shared objects once
+    if mode_name == MODS_MODE:  # #414: compiled and linked only
+        link('module', MODULE, JOB_REGION[0], 'xy_forever_cold_entry', module_objects)
+        return mods_check(out, stack, commands)
     link('module', MODULE, stack, 'xy_forever_cold_entry', module_objects)
     module, _ = verify_elf(out, 'module', MODULE, stack)
     if stage2_menu:
@@ -1770,6 +1820,13 @@ def main():
         help='The XY Forever product: USB service, menu, file/library boot (wide layout)',
     )
     modes.add_argument(
+        '--xyf-mods-check',
+        dest='mode',
+        action='store_const',
+        const=MODS_MODE,
+        help='Check (#414): the product with mods on (XYF_MODS 1), compiled and linked; never packaged or installed',
+    )
+    modes.add_argument(
         '--xyf-mtp-usb',
         dest='mode',
         action='store_const',
@@ -1812,7 +1869,8 @@ def main():
             {
                 k: v
                 for k, v in result.items()
-                if k in ('passed', 'candidate_sha256', 'candidate_bytes', 'module_bytes', 'reporter_bytes', 'stage2')
+                if k
+                in ('passed', 'candidate_sha256', 'candidate_bytes', 'module_bytes', 'reporter_bytes', 'stage2', 'fits')
             },
             indent=2,
         )

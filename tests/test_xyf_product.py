@@ -77,6 +77,33 @@ class ProductFlowTest(unittest.TestCase):
         self.assertTrue(f['mtp'])  # 091: MTP mode from the v3 menu
 
 
+class ModsSwitchTest(unittest.TestCase):
+    """#414: the product leaves mods out (target/xyf_mods_switch.hpp); the mods check builds them, never installed."""
+
+    def test_the_product_has_mods_off_and_the_mods_check_on(self):
+        mode = builder.MODS_MODE
+        self.assertIn(mode, builder.MODES)
+        self.assertNotIn(mode, builder.PRODUCT_MODES)
+        self.assertEqual(builder.product_kind(mode), 'xyf-product')  # the product plus XYF_MODS 1
+        self.assertEqual(builder.MODS_DEFINES, ('-DXYF_MODS=1',))
+        self.assertFalse(builder.mods_in('xyf-product'))  # the switch's default: 0 for launch
+        self.assertTrue(builder.mods_in(mode))
+        self.assertEqual(builder.MOD_CONTENT_ONLY, ('mod_content',))  # the content packs' part, always
+        self.assertTrue(set(builder.MOD_CONTENT_ONLY) < set(builder.MOD_JOB_MODULES))
+
+    def test_the_switch_default_turns_mods_on_in_the_product(self):
+        text = builder.target_source('xyf_mods_switch.hpp')
+        on = text.replace('#define XYF_MODS 0', '#define XYF_MODS 1')
+        self.assertNotEqual(on, text)
+        real = builder.target_source
+        try:
+            builder.target_source = lambda name: on if name == 'xyf_mods_switch.hpp' else real(name)
+            self.assertTrue(builder.mods_in('xyf-product'))
+            self.assertFalse(builder.mods_in('xyf-stage2'))
+        finally:
+            builder.target_source = real
+
+
 class HostInstallTest(unittest.TestCase):
     def test_host_installs_only_builds_with_the_usb_service(self):
         import hashlib
