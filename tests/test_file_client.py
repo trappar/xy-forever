@@ -199,9 +199,9 @@ class BoundsTest(unittest.TestCase):
             self.assertEqual(self.lib.readdir_result(value), entry, hex(value))
         self.assertEqual(self.lib.readdir_result(0), end)
         self.assertEqual(self.lib.readdir_result(-1), error)
-        # All three B file-client walks use it: file.list, rename depth, and native metadata name lookup.
+        # All four B file-client walks use it: file.list, list_more (#410), rename depth, and native metadata name lookup.
         client = unit_text(ROOT / 'target/file_client.cpp')
-        self.assertEqual(client.count(' = readdir('), 3)
+        self.assertEqual(client.count(' = readdir('), 4)
         self.assertEqual(client.count('readdir_result(r.value)'), client.count(' = readdir('))
         self.assertIn('C::readdir_result(int32_t(v))', unit_text(ROOT / 'target/usb_service.cpp'))
 

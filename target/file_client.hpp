@@ -197,6 +197,12 @@ void finish_read(const Open& left, volatile uint32_t& mounted);     // probe, cl
 static const uint32_t max_page = 64;
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
               uint32_t& bytes, volatile uint32_t& mounted);
+// #410: LIST's entries from a folder the caller holds open (opendir; it closes it): up to max_page entries (each with a
+// stat, as LIST's) while they fit capacity, read on from where the last call ended, so a large folder is read once
+// (LIST's skip reads past every earlier entry again). more = 0 once the folder ended. A failed request is its status
+// (link: mounted_stale; the folder is then A's to close); folder_error is s_storage.
+uint32_t list_more(uint32_t folder, const char* path, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
+                   uint32_t& bytes, volatile uint32_t& mounted);
 void release(volatile uint32_t& mounted);                           // op 9 when mounted
 // Counts every op 8 and op 9 sent (op 9 closes B's files on A, so an fd kept across requests is valid only while
 // this stays the same; file.read_stream).

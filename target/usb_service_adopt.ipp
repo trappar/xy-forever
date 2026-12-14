@@ -142,6 +142,7 @@ static_assert(sizeof(AdoptSlot) < 0x10000u, "below the save log's text");
 // #183: the content set's listing and list, above the save log's text (as the pack import's work: one job at a time).
 struct ContentSetWork {
     U32 files, folders, pool_n, text_n, folder_at, skip, file_at;
+    U32 dir; // #410: the folder being listed, open (0: none)
     // #331: op1_factory.json as read (catalog_n over catalog_max: too large to keep), then the official bytes put back
     // (restored, restored_n; 0: none); catalog_ref: its path in the pool (~0u: none found).
     U32 catalog_n, restored_n, catalog_ref;
@@ -305,7 +306,7 @@ const xyf::catalog::Item* official_121(const char* id, bool& found) {
 // The content's listing from the start: the root ("") its first folder.
 void cs_begin(AdoptSlot& a) {
     ContentSetWork& w = cwork();
-    w.files = w.folders = w.pool_n = w.text_n = w.folder_at = w.skip = w.file_at = 0;
+    w.files = w.folders = w.pool_n = w.text_n = w.folder_at = w.skip = w.file_at = w.dir = 0;
     w.catalog_n = w.restored_n = w.extras = w.extra_at = w.record_n = 0;
     w.catalog_ref = ~0u;
     w.pool[0] = 0; // the root: ""
@@ -511,13 +512,37 @@ bool keepable(const char* rel) {
 }
 // One page of folder folder_ref[folder_at]: its files and folders taken, the next page or folder next. #407: but for an
 // uninstall's check, what does not fit (a long path, past a bound) is left out, as a link is: it stays where it is.
+// #410: the folder stays open from its first page to its last (file_client::list_more), so each entry is read once.
+void list_fail(AdoptSlot& a, ContentSetWork& w, U32 error, U32 code) { // the open folder closed first
+    if (w.dir) file_client::closedir(w.dir);
+    w.dir = 0;
+    adopt_fail(a, error, code);
+}
 void content_list_page(AdoptSlot& a, ContentSetWork& w) {
     const bool tidy = a.copy == usb_service::adopt_uninstall_tidy;
     const char* rel = w.pool + w.folder_ref[w.folder_at];
     if (!content_path(a.path, rel)) return adopt_fail(a, xc::e_size, P::s_refused);
+    if (!w.dir) {
+        const U32 ready = file_client::mount_ready(mounted);
+        if (ready != P::s_ok) return adopt_fail(a, ready == P::s_link ? xc::e_link : xc::e_list, ready);
+        if (file_engine::decide_engine(file_engine::op_list, a.path) != file_engine::allow)
+            return adopt_fail(a, xc::e_list, P::s_refused);
+        const file_client::Reply d = file_client::opendir(a.path); // op 0x2e
+        if (d.outcome) {
+            a.io.fail(d);
+            return adopt_fail(a, xc::e_link, file_client::status(d.outcome));
+        }
+        if (!d.value || d.value == -1) // as LIST's
+            return adopt_fail(a, xc::e_list, d.error == file_client::emfile ? P::s_storage : P::s_not_found);
+        w.dir = U32(d.value);
+    }
     uint32_t count = 0, more = 0, bytes = 0;
-    const U32 code = file_client::list(a.path, w.skip, w.page, sizeof(w.page), count, more, bytes, mounted);
-    if (code != P::s_ok) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_list, code);
+    const U32 code = file_client::list_more(w.dir, a.path, w.page, sizeof(w.page), count, more, bytes, mounted);
+    if (code != P::s_ok) {
+        if (code != P::s_link) file_client::closedir(w.dir);
+        w.dir = 0;
+        return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_list, code);
+    }
     for (U32 at = 0, k = 0; k != count && at + 6 <= bytes; ++k) {
         const uint8_t kind = w.page[at];
         const U32 size = P::get32(w.page + at + 1), n = w.page[at + 5];
@@ -528,12 +553,12 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
         ++w.folder_n[w.folder_at];
         const U32 ref = pool_put(w, rel, name, n);
         if (ref == ~0u) {
-            if (tidy) return adopt_fail(a, xc::e_size, P::s_refused);
+            if (tidy) return list_fail(a, w, xc::e_size, P::s_refused);
             continue;
         }
         if (kind == 1) {
             if (w.folders == xa::max_folders) {
-                if (tidy) return adopt_fail(a, xc::e_size, P::s_refused);
+                if (tidy) return list_fail(a, w, xc::e_size, P::s_refused);
                 w.pool_n = ref;
                 continue;
             }
@@ -544,7 +569,7 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
         }
         if (!official_path(w.pool + ref)) { // #331: another tool's file, left out of the set
             if (kind == 0 && tidy) { // #334: removed before an uninstall (a link or a device stays)
-                if (w.extras == xa::max_files) return adopt_fail(a, xc::e_size, P::s_refused);
+                if (w.extras == xa::max_files) return list_fail(a, w, xc::e_size, P::s_refused);
                 w.extra_in[w.extras] = w.folder_at;
                 w.extra_ref[w.extras++] = ref;
             } else if (!(kind == 0 && a.copy == usb_service::adopt_previous && keepable(w.pool + ref) &&
@@ -556,15 +581,18 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
             w.pool_n = ref;
             continue;
         }
-        if (!sorted_insert(w, w.file_ref, w.files, xa::max_files, ref)) return adopt_fail(a, xc::e_size, P::s_refused);
+        if (!sorted_insert(w, w.file_ref, w.files, xa::max_files, ref))
+            return list_fail(a, w, xc::e_size, P::s_refused);
         if (same_text(w.pool + ref, xyf::content::catalog)) w.catalog_ref = ref;
         if (!tidy) a.total += size; // the uninstall's check reads only the catalog
     }
-    if (more) {
-        w.skip += count;
-        return;
+    if (more) return;
+    const file_client::Reply c = file_client::closedir(w.dir); // op 0x30
+    w.dir = 0;
+    if (c.outcome) {
+        a.io.fail(c);
+        return adopt_fail(a, xc::e_link, file_client::status(c.outcome));
     }
-    w.skip = 0;
     ++w.folder_at;
 }
 // The next half of file a.in asked into half a.half, left out (read_start); false: not sent (a.io.link: the link).
