@@ -378,23 +378,67 @@ def input_line(event):
 
 
 FRAMES_MAGIC = 0x314D5246  # "FRM1": target/key_ui.hpp Frames
-FRAMES_VERSION = 2  # 1 (build 242505c6 only) guessed at the DMA; 2 times the stock transfer itself
+FRAMES_VERSION = (
+    3  # 1 (build 242505c6 only) guessed at the DMA; 2 times the stock transfer; 3 adds the frame log (#415)
+)
 FRAMES_FIELDS = (
     'magic version presents draw_last draw_min draw_max transfer_last transfer_min transfer_max '
     'present_last present_min present_max wait_last wait_max'
 ).split()
 UNIT_US = 1024 / 400  # one unit: 1024 cycles at 400 MHz
+# Version 3's frame log (target/xyf_frame_log.hpp Log), after the version 2 fields: two series, then the counters and
+# the ring of recent intervals over HITCH_MS. Milliseconds on the menu log's clock.
+FRAME_BUCKETS = ('<20', '<33', '<50', '<100', '<200', '<500', '<1000', '>=1000')  # histogram buckets, ms
+FRAME_BOUNDS = (20, 33, 50, 100, 200, 500, 1000)
+FRAME_RING = 32
+HITCH_MS = 50
+FRAME_KINDS = {1: 'frame', 2: 'input'}
+SERIES = struct.Struct('<4I8I')  # count at_ms last_ms max_ms, histogram
+LOG_TAIL = struct.Struct('<5I')  # hitches key_ms key_latency_last key_latency_max entries
+ENTRY = struct.Struct('<IHH')  # at_ms gap_ms kind
+FRAMES_V2_BYTES = 4 * len(FRAMES_FIELDS)
+FRAMES_V3_BYTES = FRAMES_V2_BYTES + 2 * SERIES.size + LOG_TAIL.size + FRAME_RING * ENTRY.size
+
+
+def frame_bucket(ms):
+    """The histogram bucket an interval of ms falls in (xyf_frame_log.hpp bucket)."""
+    return sum(ms >= b for b in FRAME_BOUNDS)
 
 
 def frame_time(block):
-    """The menu's frame times (diag.status block FRM1, version 2) in microseconds; None if not one."""
-    if len(block) != 4 * len(FRAMES_FIELDS):
+    """The menu's frame times (diag.status block FRM1, version 2 or 3) in microseconds, and with version 3 its frame
+    log: 'frame' and 'input' series (count, at_ms, last_ms, max_ms, histogram), hitches, key latency, the ring's
+    entries written and its entries (at_ms, gap_ms, kind), oldest first. None if not one."""
+    if len(block) not in (FRAMES_V2_BYTES, FRAMES_V3_BYTES):
         return None
-    out = dict(zip(FRAMES_FIELDS, struct.unpack('<%dI' % len(FRAMES_FIELDS), block)))
-    if out.pop('magic') != FRAMES_MAGIC or out['version'] != FRAMES_VERSION:
+    out = dict(zip(FRAMES_FIELDS, struct.unpack_from('<%dI' % len(FRAMES_FIELDS), block)))
+    if out.pop('magic') != FRAMES_MAGIC or out['version'] != (2 if len(block) == FRAMES_V2_BYTES else 3):
         return None
     for key in FRAMES_FIELDS[3:]:
         out[key + '_us'] = round(out.pop(key) * UNIT_US)
+    if out['version'] == 2:
+        return out
+    at = FRAMES_V2_BYTES
+    for name in ('frame', 'input'):
+        count, at_ms, last_ms, max_ms, *histogram = SERIES.unpack_from(block, at)
+        out[name] = dict(count=count, at_ms=at_ms, last_ms=last_ms, max_ms=max_ms, histogram=histogram)
+        at += SERIES.size
+    out['hitches'], out['key_ms'], out['key_latency_last_ms'], out['key_latency_max_ms'], entries = (
+        LOG_TAIL.unpack_from(block, at)
+    )
+    at += LOG_TAIL.size
+    ring = [ENTRY.unpack_from(block, at + i * ENTRY.size) for i in range(FRAME_RING)]
+    kept = min(entries, FRAME_RING)
+    out['entries'] = entries
+    out['recent'] = [
+        dict(
+            n=n,
+            at_ms=ring[n % FRAME_RING][0],
+            gap_ms=ring[n % FRAME_RING][1],
+            kind=FRAME_KINDS.get(ring[n % FRAME_RING][2], '?'),
+        )
+        for n in range(entries - kept, entries)
+    ]
     return out
 
 
