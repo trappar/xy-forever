@@ -23,6 +23,7 @@ uint32_t where_enter(uint32_t code) {
     return before;
 }
 void where_wait() {
+    job_frame(); // #416: the progress screen keeps moving
     if (!where_screen || where_shown) return;
     const uint32_t code = xyf::where::current(where_word_now);
     if (!code || ms_since(where_since) < xyf::where::paint_ms || (word(0x1fc02108u) & 0x7fe0u)) return;

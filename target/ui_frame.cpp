@@ -361,8 +361,7 @@ void draw_starting(uint16_t* fb, const char* what, const char* why) {
     if (why && *why) centred_tiny(fb, 166, why);
 }
 
-void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t phase) {
-    const uint32_t off = phase * 3u;
+void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t off) {
     for (int i = 0; i != w; ++i) {
         uint16_t* col = fb + (width - 1 - (x + i)) * column_stride + y;
         const bool on = i < filled;

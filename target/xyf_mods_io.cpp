@@ -80,8 +80,7 @@ inline __attribute__((always_inline)) uint32_t units() {
 }
 const uint32_t slice_units = slice_ms * 390u + slice_ms * 5u / 8u,
                redraw_units = redraw_ms * 390u + redraw_ms * 5u / 8u;
-const uint32_t progress_units = progress_ms * 390u + progress_ms * 5u / 8u,
-               quiet_units = quiet_ms * 390u + quiet_ms * 5u / 8u;
+const uint32_t quiet_units = quiet_ms * 390u + quiet_ms * 5u / 8u;
 // io.path = the parts joined; false when it does not fit (the path is then cut: never used).
 bool path_of(const char* const* parts, uint32_t count) {
     uint32_t n = 0;
@@ -634,6 +633,10 @@ uint32_t converge_once(const char* id) {
 uint32_t converge_entry() { return sv.why == why_once ? index_of(sv.target) : ~0u; }
 
 const m::Progress& progress() { return run; }
+const m::Progress& progress_now() {
+    if (converging()) m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
+    return run;
+}
 
 m::Effect progress_key(uint32_t k, bool pressed) { return m::progress_key(run, k, pressed); }
 

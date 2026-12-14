@@ -149,6 +149,7 @@ PackImportJob& import_job() { return *reinterpret_cast<PackImportJob*>(pack_impo
 bool pack_import_checkpoint(void* context) {
     auto& j = *static_cast<PackImportJob*>(context);
     const U32 was = pack_clock(pc_service);
+    key_ui::job_frame(); // #416: a large member keeps the progress screen moving (a plan's import)
     tick();
     const U32 t = now();
     if (t - j.last_usb >= 20) {
@@ -727,8 +728,6 @@ void pack_import_pump() {
     pack_clocks.reads = j.source.reads();
     pack_clock(j.step == ps_extract ? U32(pc_loop) : pack_import_bucket(j.step));
 }
-// #279: the menu loop's pause is short while members are extracted (usb_service_home.ipp menu_pause_us).
-bool pack_import_extracting() { return pack_import_active && pack_import_phase == pack_staging; }
 void pack_import_step(PackImportJob& j) {
     if (j.step == ps_close) {
         if (closing) return;

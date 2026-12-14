@@ -211,13 +211,11 @@ void setup_step(uint32_t i, const char* label) {
 const char* again() {
     return sv.why == why_safe ? "Safe boot" : sv.why == why_restore ? "Restore mods" : "Boot"; // #187: m4's labels
 }
-// The progress screen every progress_ms (2: its spinner and bar move even when nothing else does, #187), or a redraw
-// (1) on a stage or phase change.
+// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: its motion, the spinner and the
+// bar between changes, is key_ui's frame every frame_ms).
 uint32_t moved(bool phase) {
-    const uint32_t now = units();
-    m::progress(run, xyf::clock::ms_from_units(now - io.job_units));
-    if (phase) return 1;
-    return now - io.drawn >= progress_units ? 2u : 0u;
+    m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
+    return phase ? 1u : 0u;
 }
 // The page's selection (which: flag_saved, the saved marks): how many, and built= for it (the order-free sum of each name's CRC-32, as xg::built_text takes it) into sv.built.
 uint32_t selection(uint8_t which, const char* base) {

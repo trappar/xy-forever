@@ -27,8 +27,13 @@ uint32_t menu_pause_us() {
     if (loop_from) return mtp_pause_us;
 #endif
     if (serial_traffic()) return serial_pause_us;
-#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
-    if (pack_import_extracting()) return 500u;        // #279: the import runs between passes
+#if defined(XYF_USB_FILE_WRITE)
+    // #416: while a job works (an import, a build, a content switch, a record, a plan's pack step), no pause: its slices
+    // and the frames are the pass (the pause was a fifth of a 20 ms slice's time).
+    if (job_running_not_gc()) return 0u;
+#if defined(XYF_TFW_CHECK)
+    if (pack_job_running()) return 0u;
+#endif
 #endif
     return 5000u;
 }

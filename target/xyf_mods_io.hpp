@@ -14,7 +14,7 @@
 #define XYF_MODS_PAGE 1
 #endif
 namespace xy_forever { namespace mods_io {
-static const uint32_t slice_ms = 8, redraw_ms = 150, progress_ms = 200, quiet_ms = 1000, read_bytes = 2048;
+static const uint32_t slice_ms = 8, redraw_ms = 150, quiet_ms = 1000, read_bytes = 2048;
 static const char root[] = "/yaffs2/xy-forever/mods";
 #if defined(__bfin__) && defined(XYF_MODS_PAGE)
 // The page (kept for the whole boot: the toggles stay across visits).
@@ -33,8 +33,8 @@ const char* memory_flip();
 xyf::mods::Effect key(uint32_t key, bool pressed);
 bool saving();
 // One slice of the page's work, every menu-loop pass (shown: the page is on screen; when it is not, an
-// open folder is closed and the reading stops; a running job is still followed). Nonzero: draw again
-// (1: the page changed; 2: only the building bar and its numbers moved, every progress_ms while a job runs).
+// open folder is closed and the reading stops; a running job is still followed). Nonzero: draw again (the page or the
+// progress screen changed; #416: the progress screen's motion is key_ui's, every frame_ms).
 uint32_t pump(bool shown);
 // The longest pump pass this boot (ms).
 uint32_t longest_ms();
@@ -81,6 +81,8 @@ bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why);
 bool converging();
 const xyf::mods::Progress& progress();
+// #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
+const xyf::mods::Progress& progress_now();
 xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();
 const char* converge_reason();

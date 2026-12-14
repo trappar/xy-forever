@@ -256,7 +256,7 @@ void home_os_start(bool dev, const uint8_t* image, uint32_t bytes);
 // #349: the greet flag's address when the image holds a known greet site with the flag 0 at load, else 0.
 uint32_t greet_flag(const uint8_t* image, uint32_t bytes);
 uint32_t home_pump();
-// #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active. drawn(start): a redraw
+// #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active; #416: 0 while a job works. drawn(start): a redraw
 // that began at start (cycles), counted in MTP's timing while that traffic is active.
 uint32_t menu_pause_us();
 #if defined(XYF_FRAME_LOG)

@@ -145,7 +145,7 @@ void draw_screen(uint16_t* fb) {
 #endif
 #if defined(XYF_MODS_PAGE)
     } else if (xy_forever::mods_io::converging()) {   // #197: the progress screen, from the home menu
-        xyf::mods::draw_progress(fb, xy_forever::mods_io::progress(), &chrome, mods_frame);
+        xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &chrome, mods_frame); // #416: as of now
         return;
     } else if (page_shown()) {
         log_shown(xyf::mods::bottom_line(xy_forever::mods_io::page()));
@@ -195,6 +195,14 @@ void sample(uint32_t value, uint32_t& last, uint32_t& low, uint32_t& high) {
     if (value > high) high = value;
 }
 
+// #416: when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
+uint32_t presented_at __attribute__((section(".data"))) = 0;
+volatile uint32_t presenting __attribute__((section(".data"))) = 0;
+// #416: the progress screen's frame period while a plan runs: about 25 frames a second, each 17.5 ms of B's time (the
+// whole present: its draw and the stock transfer's wait for the display DMA), most of them while B waits on A anyway.
+const uint32_t frame_ms = 40;
+bool frame_due() { return ms_since(presented_at) >= frame_ms; }
+
 // Finish the previous frame (stock wait clears the busy flag on DMA done),
 // then draw the screen and send it: the stock transfer returns once its DMA is done.
 void present() {
@@ -205,6 +213,7 @@ void present() {
         ++r.present_skips;
         return;
     }
+    presenting = 1;
     wait_dma();
     if (byte(smc_dma_active)) {     // DMA idle without a done bit: flag is stale
         *reinterpret_cast<volatile uint8_t*>(smc_dma_active) = 0;
@@ -219,6 +228,8 @@ void present() {
     const uint32_t drawn = cycles_div1024();
     transfer();
     const uint32_t sent = cycles_div1024();
+    presented_at = sent;
+    presenting = 0;
     if (byte(smc_dma_active)) ++r.presents;
     ++f.presents;
     sample(drawn - drawing, f.draw_last, f.draw_min, f.draw_max);

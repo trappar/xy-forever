@@ -127,7 +127,8 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
         f.step = detail;
     }
     ui::spinner(fb, spin_x, spin_y, phase);
-    ui::stripes(fb, left, bar_y, bar_w, bar_h, int(ui::scale(uint32_t(bar_w), p.bar, bar_full)), phase);
+    // #416: the stripes at 15 px a second, a pixel at a time (each frame: key_ui's frame_ms)
+    ui::stripes(fb, left, bar_y, bar_w, bar_h, int(ui::scale(uint32_t(bar_w), p.bar, bar_full)), (p.ms * 123u) >> 13);
     segments(fb, p);
 }
 }

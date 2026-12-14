@@ -368,6 +368,7 @@ void where_wait() {
     sim_where_shown = code;
     xyf_sim::log("menu: where W%u shown at %u ms", code, device_ms());
 }
+void job_frame() {} // #416: no screen here
 void where_leave(uint32_t before) {
     sim_where = xyf::where::current(before) | (sim_where & 0xffff0000u);
     sim_where_since = device_ms();

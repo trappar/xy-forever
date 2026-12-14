@@ -465,6 +465,7 @@ extern "C" void xy_forever_key_ui() {
                     (page_shown() || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
                 if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
+                if (xy_forever::mods_io::converging() && frame_due()) dirty = 1; // #416: the progress screen moves
 #endif
 #if defined(XYF_CONTENT_SWITCH)
                 if (const char* line = xy_forever::usb_service::content_line()) {
@@ -646,7 +647,8 @@ extern "C" void xy_forever_key_ui() {
                     break;
                 }
 #if defined(XYF_ONE_SESSION)
-                delay_us(xy_forever::usb_service::menu_pause_us()); // #144: shorter while MTP traffic runs
+                if (const uint32_t pause = xy_forever::usb_service::menu_pause_us()) // #144: shorter while MTP
+                    delay_us(pause); // traffic runs; #416: none in a job
 #else
             delay_us(5000);
 #endif
@@ -699,6 +701,19 @@ __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
 
 namespace xy_forever { namespace key_ui {
 void crash_disarm() { crash_off(); }
+#if defined(XYF_USB_SERVICE)
+void job_frame() {
+#if defined(XYF_MODS_PAGE)
+    if (!where_screen || presenting || !xy_forever::mods_io::converging() || !frame_due() ||
+        (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)
+        return;
+#if defined(XYF_SETTINGS)
+    if (saver.on) return;
+#endif
+    present();
+#endif
+}
+#endif
 #if defined(XYF_CRASH_TRIGGER)
 bool crash_armed_now() { return crash_armed != 0; }
 void crash_fault(uint32_t kind) {
