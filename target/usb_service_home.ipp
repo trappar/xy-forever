@@ -32,7 +32,7 @@ uint32_t menu_pause_us() {
     // and the frames are the pass (the pause was a fifth of a 20 ms slice's time).
     if (job_running_not_gc()) return 0u;
 #if defined(XYF_TFW_CHECK)
-    if (pack_job_running()) return 0u;
+    if (pack_job_running() || pack_import_active) return 0u; // (a host's import too: #279 paused it 0.5 ms)
 #endif
 #endif
     return 5000u;

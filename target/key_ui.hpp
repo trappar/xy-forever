@@ -91,7 +91,7 @@ void crash_disarm();
 #if defined(XYF_USB_SERVICE)
 uint32_t where_enter(uint32_t code);     // returns the word before (for where_leave)
 void where_wait();
-// #416: the progress screen's next frame when one is due (frame_ms after the last), from inside a wait (where_wait) or
+// #416: the progress screen's next frame when one is due (frame_ms after the last; host work: host_frame_ms), from inside a wait (where_wait) or
 // a job's own work (the pack import's checkpoint), so the screen keeps moving while B waits on storage or works. Only
 // while the menu has the screen and a plan runs (mods_io::converging) or host work moves (usb_service::host_progress),
 // never from an interrupt or inside a frame.

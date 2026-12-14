@@ -465,7 +465,8 @@ extern "C" void xy_forever_key_ui() {
                     (page_shown() || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
                 if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
-                if (xy_forever::mods_io::converging() && frame_due()) dirty = 1; // #416: the progress screen moves
+                if (xy_forever::mods_io::converging() && frame_due(frame_ms))
+                    dirty = 1; // #416: the progress screen moves
 #endif
 #if defined(XYF_CONTENT_SWITCH)
                 if (const char* line = xy_forever::usb_service::content_line()) {
@@ -708,13 +709,16 @@ namespace xy_forever { namespace key_ui {
 void crash_disarm() { crash_off(); }
 #if defined(XYF_USB_SERVICE)
 void job_frame() {
-    if (!where_screen || presenting || !frame_due() || (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an
-        return; // interrupt (as where_wait)
+    if (!where_screen || presenting || (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)
+        return;
     uint32_t done, total;
 #if defined(XYF_MODS_PAGE)
-    if (!xy_forever::mods_io::converging() && !xy_forever::usb_service::host_progress(done, total)) return;
+    if (xy_forever::mods_io::converging() ?
+            !frame_due(frame_ms) :
+            !xy_forever::usb_service::host_progress(done, total) || !frame_due(host_frame_ms))
+        return;
 #else
-    if (!xy_forever::usb_service::host_progress(done, total)) return;
+    if (!xy_forever::usb_service::host_progress(done, total) || !frame_due(host_frame_ms)) return;
 #endif
 #if defined(XYF_SETTINGS)
     if (saver.on) return;

@@ -34,7 +34,8 @@ void starting_name() {
 volatile uint32_t usb_drawn __attribute__((section(".data"))) = 0;
 const char* volatile usb_drawn_line __attribute__((section(".data"))) = 0;
 volatile bool busy_drawn __attribute__((section(".data"))) = false; // #416: the host work's bar drawn
-bool frame_due();
+bool frame_due(uint32_t every);
+extern const uint32_t host_frame_ms;
 const char* volatile image_drawn __attribute__((section(".data"))) = 0;
 volatile uint32_t menu_screen __attribute__((section(".data"))) = 0;
 #if defined(XYF_SETTINGS)
@@ -46,8 +47,8 @@ bool usb_view_changed() {
 #endif
     uint32_t done, total;
     const bool busy = xy_forever::usb_service::host_progress(done, total);
-    return xy_forever::usb_service::host_marks() != usb_drawn || busy != busy_drawn || (busy && frame_due()) ||
-           xy_forever::usb_service::host_activity() != usb_drawn_line ||
+    return xy_forever::usb_service::host_marks() != usb_drawn || busy != busy_drawn ||
+           (busy && frame_due(host_frame_ms)) || xy_forever::usb_service::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_service::image_label() != image_drawn);
 }
 #endif
@@ -91,7 +92,7 @@ void draw_screen(uint16_t* fb) {
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_service;
     uint32_t done = 0, total = 0;
-    const bool busy = U::host_progress(done, total); // #416: its bar moves, a pixel every frame_ms or so
+    const bool busy = U::host_progress(done, total); // #416: its bar moves (a frame every host_frame_ms)
     busy_drawn = busy;
     const Chrome chrome = {U::version_label(),
                            (marks & 1u) != 0,
@@ -212,10 +213,13 @@ void sample(uint32_t value, uint32_t& last, uint32_t& low, uint32_t& high) {
 // #416: when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
 uint32_t presented_at __attribute__((section(".data"))) = 0;
 volatile uint32_t presenting __attribute__((section(".data"))) = 0;
-// #416: the progress screen's frame period while a plan runs: about 25 frames a second, each 17.5 ms of B's time (the
-// whole present: its draw and the stock transfer's wait for the display DMA), most of them while B waits on A anyway.
+// #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each 17.5 ms of B's time (the whole
+// present: its draw and the stock transfer's wait for the display DMA), most of them while B waits on A anyway. Host
+// work (usb_service::host_progress): every host_frame_ms, as B's own time sets the transfer's pace there (at 40 ms a
+// 27 MiB write took 45% longer).
 const uint32_t frame_ms = 40;
-bool frame_due() { return ms_since(presented_at) >= frame_ms; }
+extern const uint32_t host_frame_ms = 500;
+bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
 
 // Finish the previous frame (stock wait clears the busy flag on DMA done),
 // then draw the screen and send it: the stock transfer returns once its DMA is done.
