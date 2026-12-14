@@ -183,8 +183,10 @@ class Paces:
         self.pause(SETTLE_S)
 
     def write(self, path, data):
-        if host_write.put(self.dev, data, path, say=lambda _: None):
-            raise Failed('could not write %s' % path)
+        """Sent again while the device answers busy (a write window closing after the last operation)."""
+        code = store.unless_busy(self.dev, lambda: (host_write.put(self.dev, data, path, say=lambda _: None),))[0]
+        if code:
+            raise Failed('could not write %s: %s' % (path, P.status_name(code)))
 
     def read_text(self, path):
         code, data = self.dev.read_all(path, limit=4096)
