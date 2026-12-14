@@ -59,7 +59,7 @@ typedef uint32_t Poll(uint32_t);                   // 88a24922 open/greet + disp
 typedef void CloseLinks(uint32_t);                 // 88a35e82 stock "shut down for boot" links
 typedef void Delay(uint32_t);                      // 88a3426a microseconds (busy after teardown)
 typedef void WaitDma();                            // 889eed4c poll display DMA done, stop it, clear busy
-typedef void Transfer(uint32_t, uint32_t);         // 889efa6a framebuffer transfer (1: returns when its DMA is done)
+typedef void Transfer(uint32_t, uint32_t);         // 889efa6a framebuffer transfer (0: returns once its DMA started)
 
 struct Span {
     uint32_t address, bytes, crc;
@@ -261,7 +261,9 @@ __attribute__((noinline)) void set_key_callback(void (*cb)(uint32_t, uint32_t)) 
     reinterpret_cast<SetKeyCallback*>(0x88a245dcu)(psoc, cb);
 }
 __attribute__((noinline)) void wait_dma() { reinterpret_cast<WaitDma*>(0x889eed4cu)(); }
-__attribute__((noinline)) void transfer() { reinterpret_cast<Transfer*>(0x889efa6au)(word(framebuffer), 1); }
+__attribute__((noinline)) void transfer(uint32_t wait) {
+    reinterpret_cast<Transfer*>(0x889efa6au)(word(framebuffer), wait);
+}
 __attribute__((noinline)) void close_links() { reinterpret_cast<CloseLinks*>(0x88a35e82u)(1); }
 
 // The menu's key poll: the stock poll calls on_key for each key that came. #416: also from inside a long wait
@@ -745,7 +747,12 @@ __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
 #endif
 
 namespace xy_forever { namespace key_ui {
-void crash_disarm() { crash_off(); }
+// #416: before B resets, the last frame's display DMA done (present returns while it runs; on A none ever started) and
+// the stock vector back.
+void crash_disarm() {
+    if (frame_sending && dma_idle(50)) wait_dma();
+    crash_off();
+}
 #if defined(XYF_USB_SERVICE)
 // #416: a menu pass's keys and frame from inside a long wait (where_wait) or a job's own long work (the pack import's
 // checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows

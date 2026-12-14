@@ -49,21 +49,20 @@ this is the only count. The menu moves one row per 2 counts of all knobs togethe
 - Frames go to `0x8c000000` and are posted to the mailbox at `0x11905f30`.
 - The vsync PINT callback `889efc3a` never runs at cold time, and `smc_dma_active`
   (`0x11905cc0`) is stale (= 1).
-- **Present synchronously, like stock `88a1de7c`:**
-  1. bounded DMA-idle check (`0x200a3030 & 0x700`)
+- **Present like stock `88a1de7c`,** without waiting for the frame's DMA (#416):
+  1. bounded DMA-idle check (`0x200a3030 & 0x700`): the last frame's DMA done
   2. `889eed4c`
   3. clear the stale busy flag
-  4. `889eea28`
-  5. `889efa6a(fb, 1)`: with 1 it returns only once the display DMA is idle again (its loop at
-     `889efc12`), so the whole frame is sent before present returns.
+  4. draw into the framebuffer, flush it from the cache
+  5. `889efa6a(fb, 0)`: starts the DMA and returns (1: also waits for it, loop `889efc12`); with the busy flag
+     set it sends nothing. The next present, the menu's end and B's reset wait for the DMA.
 - Zero the `0x3c000`-byte framebuffer before the first frame, or text appears over
   the logo. The stock text console is `889eeab2`.
 - **Frame time (#288):** `uv run xyf-host frames` (`key_ui.hpp` `Frames`, diag.status block FRM1):
   the repaint (one full 480x216 RGB565 frame and its cache flush), the stock transfer, and the whole
-  present. Measured on build `efb07ddc`: repaint 2.2–2.5 ms, transfer 15.1 ms (it waits for its own
-  DMA), whole present 17.3–17.6 ms, with the menu loop blocked throughout. So a frame costs about 17 ms:
-  at most 57 frames/s with nothing else running. A moving progress bar or a spinner fits at a few frames
-  per second; each frame still holds up USB and key handling for 17 ms. Intervals and hitches: [paces.md](../operating/paces.md).
+  present. Measured on build `efb07ddc`, waiting for the DMA: repaint 2.2–2.5 ms, transfer 15.1 ms, whole present
+  17.3–17.6 ms, with the menu loop blocked throughout. Without the wait (#416) the DMA's 15 ms run beside B's loop:
+  a frame costs B the repaint and the transfer's start. Intervals and hitches: [paces.md](../operating/paces.md).
 
 ### Where codes (#114)
 

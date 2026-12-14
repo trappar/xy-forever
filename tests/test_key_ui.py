@@ -101,13 +101,17 @@ class KeyUiTest(unittest.TestCase):
         self.assertEqual((out['presents'], out['smc_dma_active_entry'], out['frame_flag_entry']), (7, 1, 1))
         self.assertEqual((out['dma_not_idle'], out['stale_busy_cleared']), (0, 1))
 
-    def test_present_uses_stock_synchronous_display_path(self):
+    def test_present_uses_stock_display_path_without_waiting_for_its_dma(self):
         text = unit_text(ROOT / 'target/key_ui.cpp')  # present() is in its part key_ui_display.ipp
         body = text[text.index('void present() {') : text.index('\n}\n', text.index('void present() {'))]
         order = [
-            body.index(s) for s in ('dma_idle(', 'wait_dma();', 'draw_screen(', 'flush_framebuffer(', 'transfer();')
+            body.index(s) for s in ('dma_idle(', 'wait_dma();', 'draw_screen(', 'flush_framebuffer(', 'transfer(0);')
         ]
         self.assertEqual(order, sorted(order))  # as stock 88a1de7c: wait 889eed4c, draw, transfer 889efa6a
+        # #416: the frame's DMA runs on after present; B's reset waits for it, the menu's end too
+        disarm = text[text.index('void crash_disarm() {') : text.index('\n}\n', text.index('void crash_disarm() {'))]
+        self.assertLess(disarm.index('dma_idle('), disarm.index('wait_dma();'))
+        self.assertIn('if (dma_idle(200)) wait_dma();', text)
         for console in ('889eeab2', '889eea28'):  # never the stock text console
             self.assertNotIn(console, text)
             self.assertNotIn(console, KEY_UI_CALLS)

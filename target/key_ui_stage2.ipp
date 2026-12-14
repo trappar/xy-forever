@@ -21,7 +21,7 @@ void stage2_end_frame() {
     if (!stage2_frame) return;      // only after a successful begin_frame
     stage2_frame = 0;
     flush_framebuffer(word(framebuffer));
-    transfer();
+    transfer(1);
     if (byte(smc_dma_active)) ++result.presents;
 }
 uint32_t stage2_pop() {

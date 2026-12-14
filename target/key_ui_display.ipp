@@ -1,4 +1,4 @@
-// Part of key_ui.cpp: B's screen (the screen model, the draw, the synchronous present), included in place.
+// Part of key_ui.cpp: B's screen (the screen model, the draw, the present), included in place.
 // Screen model for the next present (set by show()).
 volatile uint32_t ui_screen __attribute__((section(".data"))) = 0;
 const char* volatile ui_status __attribute__((section(".data"))) = 0;
@@ -213,16 +213,18 @@ void sample(uint32_t value, uint32_t& last, uint32_t& low, uint32_t& high) {
 // #416: when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
 uint32_t presented_at __attribute__((section(".data"))) = 0;
 volatile uint32_t presenting __attribute__((section(".data"))) = 0;
-// #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each 17.5 ms of B's time (the whole
-// present: its draw and the stock transfer's wait for the display DMA), most of them while B waits on A anyway. Host
-// work (usb_service::host_progress): every host_frame_ms, as B's own time sets the transfer's pace there (at 40 ms a
-// 27 MiB write took 45% longer).
+volatile uint32_t frame_sending __attribute__((section(".data"))) = 0; // #416: a frame's DMA was started (B only)
+// #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each about 3 ms of B's time (the draw and
+// the transfer's start; the display DMA then runs on its own). Host work (usb_service::host_progress): every
+// host_frame_ms, as B's own time sets the transfer's pace there.
 const uint32_t frame_ms = 40;
 extern const uint32_t host_frame_ms = 500;
 bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
 
-// Finish the previous frame (stock wait clears the busy flag on DMA done),
-// then draw the screen and send it: the stock transfer returns once its DMA is done.
+// Finish the previous frame (its DMA done: the stock wait stops it and clears the busy flag), then draw the screen and
+// start sending it. #416: the stock transfer returns once its DMA started (it took 15 ms of B's time while it ran to
+// the end); the next present, the menu's end and B's reset (crash_disarm) wait for it, so nothing draws into the
+// framebuffer while the DMA reads it.
 void present() {
     Result& r = result;
     Frames& f = frames;
@@ -244,7 +246,8 @@ void present() {
     where_draw(reinterpret_cast<uint16_t*>(word(framebuffer)));    // a long wait's code (key_ui_where.ipp)
     flush_framebuffer(word(framebuffer), flush_from, flush_to);
     const uint32_t drawn = cycles_div1024();
-    transfer();
+    transfer(0);
+    frame_sending = 1;
     const uint32_t sent = cycles_div1024();
     presented_at = sent;
     presenting = 0;
