@@ -93,7 +93,8 @@ uint32_t where_enter(uint32_t code);     // returns the word before (for where_l
 void where_wait();
 // #416: the progress screen's next frame when one is due (frame_ms after the last), from inside a wait (where_wait) or
 // a job's own work (the pack import's checkpoint), so the screen keeps moving while B waits on storage or works. Only
-// while the menu has the screen and a plan runs (mods_io::converging), never from an interrupt or inside a frame.
+// while the menu has the screen and a plan runs (mods_io::converging) or host work moves (usb_service::host_progress),
+// never from an interrupt or inside a frame.
 void job_frame();
 void where_leave(uint32_t before);
 // Inlined: an out-of-line destructor was called through a register (unresolved in the call audit).

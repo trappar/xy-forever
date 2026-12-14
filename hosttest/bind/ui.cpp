@@ -41,7 +41,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
 }
 
 // The chrome every page draws with (ui_pages.hpp): the version, the USB mark, the activity line, the image.
-ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc"};
+ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", 0, 0, 0};
 char bridge_version[32];
 char bridge_activity[64];
 
@@ -58,18 +58,25 @@ mods::Frame frame;
 std::string progress_title, progress_head;
 
 void bind_screens(nb::module_ m) {
-    m.def("ui_chrome", [](CStr version, unsigned usb, CStr activity) {
-        unsigned i = 0;
-        for (; version.p && version.p[i] && i + 1 < sizeof(bridge_version); ++i) bridge_version[i] = version.p[i];
-        bridge_version[i] = 0;
-        for (i = 0; activity.p && activity.p[i] && i + 1 < sizeof(bridge_activity); ++i)
-            bridge_activity[i] = activity.p[i];
-        bridge_activity[i] = 0;
-        bridge_chrome.version = bridge_version;
-        bridge_chrome.usb = (usb & 1u) != 0;
-        bridge_chrome.mtp = (usb & 2u) != 0;   // 188: bit 1 MTP
-        bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
-    });
+    m.def(
+        "ui_chrome",
+        [](CStr version, unsigned usb, CStr activity, unsigned busy, unsigned done, unsigned total) {
+            unsigned i = 0;
+            for (; version.p && version.p[i] && i + 1 < sizeof(bridge_version); ++i) bridge_version[i] = version.p[i];
+            bridge_version[i] = 0;
+            for (i = 0; activity.p && activity.p[i] && i + 1 < sizeof(bridge_activity); ++i)
+                bridge_activity[i] = activity.p[i];
+            bridge_activity[i] = 0;
+            bridge_chrome.version = bridge_version;
+            bridge_chrome.usb = (usb & 1u) != 0;
+            bridge_chrome.mtp = (usb & 2u) != 0;   // 188: bit 1 MTP
+            bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
+            bridge_chrome.busy = busy;   // #416: host work's moving bar
+            bridge_chrome.done = done;
+            bridge_chrome.total = total;
+        },
+        nb::arg("version"), nb::arg("usb"), nb::arg("activity"), nb::arg("busy") = 0, nb::arg("done") = 0,
+        nb::arg("total") = 0);
     m.def("ui_render_logo", [](nb::handle fb, int x, int y) {
         Frame f(fb);
         gfx::clear(f, gfx::black);
@@ -102,7 +109,7 @@ void bind_screens(nb::module_ m) {
               static crash::Text text;
               const crash::Record record = {1, seqstat, retx, rets};
               crash::describe(record, where, text);
-              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
+              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, 0, 0, 0};
               if (old) ui::draw_message(Frame(fb), crash::message(text, &still));
               else crash::draw(Frame(fb), text, &still);
           });

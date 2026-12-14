@@ -10,6 +10,7 @@
 volatile U32 stream_open __attribute__((section(".data"))) = 0;       // a streamed write is in progress
 volatile U32 stream_done __attribute__((section(".data"))) = 0;       // the last write_end succeeded (its retry: ok)
 volatile U32 stream_ms __attribute__((section(".data"))) = 0;         // now() at the last piece
+volatile U32 stream_ending __attribute__((section(".data"))) = 0; // #416: write_end's checks run (the screen moves)
 int stream_fd __attribute__((section(".data"))) = -1;
 uint32_t stream_size __attribute__((section(".data"))) = 0, stream_crc __attribute__((section(".data"))) = 0;
 uint32_t stream_received __attribute__((section(".data"))) = 0, stream_running __attribute__((section(".data"))) = 0;
@@ -19,7 +20,7 @@ char stream_tmp[file_engine::upload_bytes] __attribute__((section(".data"))) = {
 char stream_target[file_engine::max_path] __attribute__((section(".data"))) = {0};
 U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
 xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
-static const U32 stream_idle_ms = 5000;                                 // below window_settle_ms: B abandons first
+static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
 
 // An upload is in progress: a staging still receiving, or a streamed write.
 bool uploading() { return (put_expected && result.put_received != put_expected) || stream_open; }
@@ -34,7 +35,7 @@ void stream_abandon() {
     writes_due = 1;
     writes_ms = now();
 }
-void stream_turn() {                                                     // the menu loop: a write left without data
+void stream_turn() { // the menu loop: a write left without data
     if (stream_open && now() - stream_ms > stream_idle_ms) stream_abandon();
 }
 
@@ -56,7 +57,7 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
         for (U32 i = 0; i <= n; ++i) stream_target[i] = path[i];
         file_engine::upload_name(stream_tmp, stream_size, stream_crc);
         say("Writing a file...", path, "Do not unplug or power off.");
-        code = file_client::open_write(stream_tmp, stream_fd, mounted);   // op 8, mkdir -p, open "wb"
+        code = file_client::open_write(stream_tmp, stream_fd, mounted); // op 8, mkdir -p, open "wb"
         if (code == P::s_ok && (code = file_client::make_folders(path, mounted)) != P::s_ok) {
             if (mounted != file_client::mounted_stale) file_client::close_write(stream_fd, mounted);
         }
@@ -82,7 +83,7 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 offset = P::get32(payload), n = length - 4;
     U32 code = P::s_ok;
     if (offset < stream_received && offset + n <= stream_received) {
-    }  // a resend: file.write_end checks the file
+    } // a resend: file.write_end checks the file
     else if (offset != stream_received || offset + n > stream_size)
         code = P::s_range;
     else {
@@ -112,11 +113,12 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
 void write_end(uint8_t seq) {
     U32 code = P::s_ok;
     if (stream_done) {
-    }                                                  // a retry after a lost reply
+    } // a retry after a lost reply
     else if (!stream_open || stream_received != stream_size)
         code = P::s_state;
     else {
         stream_open = 0;
+        stream_ending = 1;
         stream_back = 0;
         stream_error = 0;
         xyf_core::hash::Digest digest;
@@ -125,12 +127,13 @@ void write_end(uint8_t seq) {
         else if (code == P::s_ok && (!stream_hash().finish(digest) || !sha_equal(digest.bytes, stream_sha)))
             code = P::s_sha;
         uint32_t total = 0;
-        if (code == P::s_ok)   // 4 KiB reads into the reply buffer (free until the reply)
+        if (code == P::s_ok) // 4 KiB reads into the reply buffer (free until the reply)
             code = file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64);
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;
         if (code == P::s_ok) code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
         if (code != P::s_ok && mounted != file_client::mounted_stale) file_client::remove_partial(stream_tmp, mounted);
         stream_done = code == P::s_ok;
+        stream_ending = 0;
         writes_due = 1;
         writes_ms = now();
         say(code == P::s_ok ? "File written and verified." : "File write FAILED.", stream_target);
@@ -159,14 +162,14 @@ void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
     xyf_core::hash::Digest digest;
     U32 size = 0, code = P::s_ok;
     auto failed = [](const fc::Reply& r) -> U32 {
-        if (r.outcome == fc::link) mounted = fc::mounted_stale;   // A may still answer it
+        if (r.outcome == fc::link) mounted = fc::mounted_stale; // A may still answer it
         return fc::status(r.outcome);
     };
     if (n + 1 != length || !storage_server::valid_path(path)) code = P::s_bad_request;
     else if (file_engine::decide_engine(file_engine::op_read, path) != file_engine::allow) code = P::s_refused;
     else if (!a_serving()) code = P::s_link;
     else if ((code = fc::mount_ready(mounted)) == P::s_ok) {
-        const fc::Reply o = fc::open(path, 0);                                // op 0x29, O_RDONLY
+        const fc::Reply o = fc::open(path, 0); // op 0x29, O_RDONLY
         if (o.outcome) code = failed(o);
         else if (o.value < 0) code = o.error == fc::emfile ? P::s_storage : P::s_not_found;
         else {

@@ -68,7 +68,33 @@ const char* host_activity() {
 #if defined(XYF_USB_FILE_WRITE)
     if (job_state == job_busy && job_usb) return host_line(job_kind == 1 ? line_content : line_build);
 #endif
+#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
+    if (pack_import_active && !plan_steps_now) return "USB: importing a pack"; // #416: with its moving bar
+#endif
     return host_change && now() - host_change_ms < host_activity_ms ? host_line(host_change) : nullptr;
+}
+bool host_progress(uint32_t& done, uint32_t& total) {
+    done = total = 0;
+#if defined(XYF_USB_FILE_WRITE)
+    if (stream_open || stream_ending) {
+        done = stream_received;
+        total = stream_size;
+        return true;
+    }
+    if (put_expected && result.put_received != put_expected) {
+        done = result.put_received;
+        total = put_expected;
+        return true;
+    }
+#endif
+#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
+    if (pack_import_active && !plan_steps_now) {
+        done = pack_import_done;
+        total = pack_import_total;
+        return true;
+    }
+#endif
+    return false;
 }
 const char* version_label() { return "v" XYF_VERSION; }
 // A separate text until the hash settles: the pointer changes when it does, and the Info page redraws.

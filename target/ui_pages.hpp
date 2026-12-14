@@ -18,6 +18,7 @@ struct Chrome {
     const char* activity;
     bool mtp;
     const char* image;
+    uint32_t busy, done, total; // #416: host work in progress (busy: its stripes' offset + 1; 0: none), done of total
 };
 // The marks (188): "MTP" and "USB" in black on accent boxes, mark_w x mark_h each, mark_gap apart, the USB
 // box's right edge at right, each at a fixed place; a mark that is off is not drawn (both are always

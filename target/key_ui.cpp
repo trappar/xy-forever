@@ -708,15 +708,18 @@ namespace xy_forever { namespace key_ui {
 void crash_disarm() { crash_off(); }
 #if defined(XYF_USB_SERVICE)
 void job_frame() {
+    if (!where_screen || presenting || !frame_due() || (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an
+        return; // interrupt (as where_wait)
+    uint32_t done, total;
 #if defined(XYF_MODS_PAGE)
-    if (!where_screen || presenting || !xy_forever::mods_io::converging() || !frame_due() ||
-        (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)
-        return;
+    if (!xy_forever::mods_io::converging() && !xy_forever::usb_service::host_progress(done, total)) return;
+#else
+    if (!xy_forever::usb_service::host_progress(done, total)) return;
+#endif
 #if defined(XYF_SETTINGS)
     if (saver.on) return;
 #endif
     present();
-#endif
 }
 #endif
 #if defined(XYF_CRASH_TRIGGER)

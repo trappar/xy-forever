@@ -289,6 +289,10 @@ bool mtp_seen();
 // 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite).
 uint32_t host_marks();
 const char* host_activity();
+// #416: host work the screen shows moving (with its activity line): a file the host writes (staged or streamed, its
+// read-back included) or a pack it imports (packs.manage; a boot plan's has the progress screen). done of total (total
+// 0: not known); false: none.
+bool host_progress(uint32_t& done, uint32_t& total);
 const char* version_label();
 const char* image_label();
 #if defined(XYF_USB_FILE_WRITE)

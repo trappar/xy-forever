@@ -33,6 +33,8 @@ void starting_name() {
 // shows it: it redraws when the image's hash settles (image_label's pointer changes) while it is open.
 volatile uint32_t usb_drawn __attribute__((section(".data"))) = 0;
 const char* volatile usb_drawn_line __attribute__((section(".data"))) = 0;
+volatile bool busy_drawn __attribute__((section(".data"))) = false; // #416: the host work's bar drawn
+bool frame_due();
 const char* volatile image_drawn __attribute__((section(".data"))) = 0;
 volatile uint32_t menu_screen __attribute__((section(".data"))) = 0;
 #if defined(XYF_SETTINGS)
@@ -42,7 +44,9 @@ bool usb_view_changed() {
 #if defined(XYF_SETTINGS)
     if (xy_forever::usb_service::trust_prompt() != (trust_drawn != 0)) return true;
 #endif
-    return xy_forever::usb_service::host_marks() != usb_drawn ||
+    uint32_t done, total;
+    const bool busy = xy_forever::usb_service::host_progress(done, total);
+    return xy_forever::usb_service::host_marks() != usb_drawn || busy != busy_drawn || (busy && frame_due()) ||
            xy_forever::usb_service::host_activity() != usb_drawn_line ||
            (xyf::menu::about_shown(app) && xy_forever::usb_service::image_label() != image_drawn);
 }
@@ -86,13 +90,23 @@ void draw_screen(uint16_t* fb) {
     usb_drawn = marks;
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_service;
-    const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity, (marks & 2u) != 0, U::image_label()};
+    uint32_t done = 0, total = 0;
+    const bool busy = U::host_progress(done, total); // #416: its bar moves, a pixel every frame_ms or so
+    busy_drawn = busy;
+    const Chrome chrome = {U::version_label(),
+                           (marks & 1u) != 0,
+                           activity,
+                           (marks & 2u) != 0,
+                           U::image_label(),
+                           busy ? ((xyf::clock::ms() * 123u) >> 13) + 1u : 0u,
+                           done,
+                           total};
     image_drawn = chrome.image;
 #else
-    const Chrome chrome = {"", false, 0, false, ""};
+    const Chrome chrome = {"", false, 0, false, "", 0, 0, 0};
 #endif
     if (crash_shown) {                               // key_ui_crash.ipp: the marks off (USB no longer answers)
-        const Chrome still = {chrome.version, false, 0, false, chrome.image};
+        const Chrome still = {chrome.version, false, 0, false, chrome.image, 0, 0, 0};
 #if defined(XYF_SETTING_OPTIONS)
         xyf::crash::draw(fb, crash_text, &still);        // #187: in the frame; #387: the cause and address big
 #else
