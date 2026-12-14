@@ -311,19 +311,6 @@ class SyntheticJob(Base, unittest.TestCase):
         self.assertEqual((job['phase'], job['detail']), (MS.DONE, 'mods-b'), job)
 
     @pytest.mark.sim
-    def test_mods_off_builds_nothing(self):
-        """#414: with mods off (the launch build, XYF_MODS 0) mods.apply answers unsupported before anything else,
-        so the builder is not linked, and writes nothing."""
-        self.sim.set('mods', 1)
-        before = outside_tmp(self.root)
-        self.assertEqual(
-            MS.start(self.dev, self.base, self.profile, self.generation, ['alpha'], (), NAME, self.unverified),
-            (ids.S_UNSUPPORTED, 0, 0),
-        )
-        self.assertEqual([n for n in self.leftovers() if n.startswith('job-')], [])
-        self.assertEqual(outside_tmp(self.root), before)
-
-    @pytest.mark.sim
     def test_a_refuses_default_with_invalid_manifest(self):
         entry = self.entry('opxy-121-stock')
         (entry / 'manifest.json').write_bytes(b'invalid')

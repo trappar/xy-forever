@@ -3,8 +3,8 @@ and built (its slot the default, its content installed) is updated to a build wi
 turned at a power-on): the plain power-on converges once, writes the base's official content, makes the base the
 default and boots it, with no build and no delete; config.json, the applied record and the built slot stay as they
 are, so a build with mods on again converges back to the slot at its next plain power-on (no rebuild). In between, a
-plain power-on boots at once writing nothing, and the menu has no Mods row, no mods section in Settings and no safe
-boot. Synthetic packages (test_sim_config). Needs clang++ and the private stock 1.2.1 images (skipped without them).
+plain power-on boots at once writing nothing, the menu has no Mods row, no mods section in Settings and no safe
+boot, and mods.apply is unsupported (#414: the launch build leaves mod building out). Synthetic packages (test_sim_config). Needs clang++ and the private stock 1.2.1 images (skipped without them).
 No device access."""
 
 import hashlib
@@ -83,6 +83,14 @@ class ModsOff(ConfigBase, unittest.TestCase):
         self.assertEqual(self.lines('menu: rows ')[-1], 'firmware content settings | start-up usb screen about')
         self.assertTrue(self.home().endswith('; safe=-'), self.home())
         self.assertNotIn('Open-XY', self.home())  # the base's own name, as it boots
+        # #414: no mod building (the launch build leaves the builder out): mods.apply unsupported, nothing written
+        before = J.outside_tmp(self.root)
+        self.assertEqual(
+            J.MS.start(self.dev, self.base, self.profile, self.generation, ['alpha'], (), J.NAME, self.unverified),
+            (J.ids.S_UNSUPPORTED, 0, 0),
+        )
+        self.assertEqual(J.outside_tmp(self.root), before)
+        self.assertFalse([n for n in self.leftovers() if n.startswith('job-')])
         # mods on again (a later build): the next plain power-on converges back to the slot, no rebuild
         self.sim.set('mods', 2)
         since = self.plain()
