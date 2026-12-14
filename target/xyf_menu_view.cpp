@@ -295,8 +295,14 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         names[i].flags = (pf & pf_changes) && (!page || !i) ? ui::cell_dot : 0u;
         if (!page && !here) names[i].flags |= ui::cell_dim;
         names[i].count = values[i].count = 0;
-        values[i].text = page && i ? (s.pack_facts ? s.pack_facts[i - 1] : "") : on ? "on" : here ? "off" : "-";
+        const bool ours = (pf & pf_ours) != 0; // #425: else installed without our records: always on
+        values[i].text = page && i ? (s.pack_facts ? s.pack_facts[i - 1] : "") :
+                         !ours     ? "installed" :
+                         on        ? "on" :
+                         here      ? "off" :
+                                     "-";
         values[i].flags = page && i ? (i == 2 && !here ? ui::cell_accent : 0u) :
+                          !ours     ? 0u :
                           here      ? ui::cell_turnable :
                                       ui::cell_dim;
     }

@@ -242,6 +242,24 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (no default firmware set)"));
 }
 
+TEST_CASE("the Content page (#425): a pack installed without our records says so, and stays on") {
+    menu::State s;
+    start_on(s, &cat, true);
+    s.storage = menu::storage_ready;
+    s.main_selected = menu::item_content;
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::content));
+    static const char* const names[1] = {"Miike Snow"};
+    static const uint8_t flags[1] = {menu::pf_on};
+    s.pack_names = names;
+    s.pack_flags = flags;
+    s.pack_count = 1;
+    s.pack_ready = true;
+    s.pack_reload = false;
+    REQUIRE((turn(s, 2, -1) == Action::redraw && !s.pack_op && s.pack_result &&
+             !strcmp(s.pack_result, "Installed: always on.")));
+    CHECK(!menu::pack_deletable(s));
+}
+
 TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4 deletes one of ours") {
     menu::State s;
     start_on(s, &cat, true);

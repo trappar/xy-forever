@@ -280,7 +280,7 @@ Action firmware_key(State& s, uint32_t k) {
 // #292: a pack's on/off (knob 2) saved by the caller, or why not.
 Action pack_toggle(State& s) {
     const uint8_t f = s.pack_flags[s.pack_selected];
-    if (!(f & pf_ours)) s.pack_result = "Teenage engineering's own pack: always on.";
+    if (!(f & pf_ours)) s.pack_result = "Installed: always on.";
     else if (!(f & pf_on) && (f & pf_unavailable)) s.pack_result = "Not made for this firmware.";
     else {
         s.pack_op = pack_op_toggle;
