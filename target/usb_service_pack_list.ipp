@@ -46,6 +46,8 @@ struct ContentPage {
     U32 free_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
     uint8_t inbox;      // inbox-packs.json: 0 not read yet, 1 read (kept), 2 a fact to write, 3 its write runs
+    uint8_t waiting;    // #425: A's answer awaited (content_window): 1 its write window opened, 2 a removal
+    U32 dropping;       // the removal's row
     uint8_t peek_key[8], peek_keyed;
     U32 inbox_job;
     InboxFact kept_facts[inbox_slots];
@@ -459,21 +461,71 @@ static U32 content_duplicate() {
     while (i != a.count && !xpk::duplicate(a, i, c.folders, c.gone)) ++i;
     return i;
 }
+// A's write window entered for the facts' write or a removal (writes_due: closed after it).
+static bool content_writes() {
+    if (file_client::mount_ready(mounted) != P::s_ok || enter_writes() != P::s_ok) return false;
+    storage_used = 1;
+    writes_due = 1;
+    writes_ms = now();
+    return true;
+}
+// The removal's end: A's answer (r), the window closed (the inbox only: no catalog fetch), the rows read again.
+static void content_dropped(const file_client::Reply& r) {
+    ContentPage& c = content;
+    const bool failed = r.outcome || r.value < 0;
+    if (failed) ++c.drops;
+#if defined(XYF_MENU_LOG)
+    menu_log_event("content: removed", shown_packs().packs[c.dropping].id, failed ? "failed" : "");
+#endif
+    settle_quiet = 1;
+    settle_begin();
+    c.stale = true;
+}
+// #425: the unlink left out (A frees a large file's chunks, 148 ms for 226 MB, and its first change opens its write
+// window, 160 ms), so the menu loop goes on meanwhile; content_window collects A's answer.
 static void content_drop(U32 i) {
     ContentPage& c = content;
-    const xpk::Actual& a = shown_packs();
     char path[file_engine::max_path];
-    U32 code = P::s_bad_request;
-    if (join(path, inbox_packs, "/", a.packs[i].id)) {
-        code = tree_change(0x25u, path); // unlink
-        settle_quiet = 1; // the inbox only: no catalog fetch
+    c.dropping = i;
+    if (!join(path, inbox_packs, "/", shown_packs().packs[i].id) || !content_writes()) {
+        content_dropped({file_client::refused, 0, 0});
+        return;
+    }
+    const file_client::Reply r = file_client::unlink_start(path);
+    if (r.outcome) content_dropped(r);
+    else c.waiting = 2;
+}
+// #425: the facts' write starts with A's write window opened without waiting in it (A's first change opens it, 160 ms
+// in one menu loop pass; the content switch's way, 193), then the config job writes once A answered.
+static void content_open() {
+    ContentPage& c = content;
+    if (!content_writes()) {
+        c.inbox = 1; // the facts stay in RAM (the next boot reads the .tfw again)
+        return;
+    }
+    if (file_client::mkdir_start(window_folder).outcome) {
+        settle_quiet = 1;
+        settle_begin(); // not sent: again later
+    } else c.waiting = 1;
+}
+// A's answer to the left-out request, once it came: then the write, or the removal's end.
+static void content_window() {
+    ContentPage& c = content;
+    const file_client::Reply r = file_client::unmount_poll();
+    if (r.outcome == file_client::busy) return;
+    if (r.outcome == file_client::link) mounted = file_client::mounted_stale; // past its bound: still out
+    const uint8_t was = c.waiting;
+    c.waiting = 0;
+    if (was == 2) {
+        content_dropped(r);
+        return;
+    }
+    const U32 code = r.outcome ? U32(P::s_link) : inbox_store();
+    if (code != P::s_busy) c.inbox = code ? 1 : 3;
+    if (code) {
+        settle_quiet = 1;
         settle_begin();
     }
-    if (code) ++c.drops;
-#if defined(XYF_MENU_LOG)
-    menu_log_event("content: removed", a.packs[i].id, code ? "failed" : "");
-#endif
-    c.stale = true; // read again
 }
 // One pass (settings_view's): the page's reading and saves while it is on screen; a peek's end at any time. True when
 // anything shown changed.
@@ -483,6 +535,11 @@ static bool content_step(xmenu::State& s) {
     if (c.peeking && !pack_import_active) { // a .tfw's facts came in (also once the page was left)
         content_peeked();
         changed = true;
+    }
+    if (c.waiting) {
+        content_window();
+        c.peek_ms = now();
+        return changed || (c.scanned && content_rows(s));
     }
     // #293: off the page too, the packs are read once (and again after a boot plan ran) for the changes list and the
     // disk refusal: at home and on Changes, a request at most every 500 ms, never while a plan runs.
@@ -541,8 +598,7 @@ static bool content_step(xmenu::State& s) {
                     changed = true;
                 } else if (content_read_tfw(i)) changed = true;
             } else if (c.inbox == 2) {
-                const U32 code = inbox_store();
-                if (code != P::s_busy) c.inbox = code ? 1 : 3;
+                content_open();
                 c.peek_ms = now();
             } else {
                 content_drop(dup);

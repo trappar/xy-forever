@@ -124,6 +124,8 @@ const uint8_t* stream(uint32_t at, uint32_t count);                 // after an 
 // 193: op 0x26 (mkdir; EEXIST is fine) without waiting in it: A's first change opens its read-write window,
 // which after an unclean shutdown may take seconds; unmount_poll (the same slot, bound change_ms) ends it.
 Reply mkdir_start(const char* path);
+// #425: op 0x25 (unlink) the same way: A frees a large file's chunks (148 ms for 226 MB) while B's loop goes on.
+Reply unlink_start(const char* path);
 Reply open(const char* path, uint32_t flags);
 Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max

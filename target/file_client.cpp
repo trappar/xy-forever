@@ -331,6 +331,12 @@ Reply mkdir_start(const char* path) {
     const Reply s = path_request(path, file_engine::op_mkdir, 0x26, 0, &session);   // as mkdir, not awaited
     return leave(session, s, bound_ms(9, 0));                            // collected by unmount_poll
 }
+Reply unlink_start(const char* path) {
+    if (left_session) return outcome(busy);
+    Stock121PeerSession* session = 0;
+    const Reply s = path_request(path, file_engine::op_unlink, 0x25, 0, &session); // as unlink, not awaited
+    return leave(session, s, bound_ms(0x25, 0));                         // collected by unmount_poll
+}
 Reply seek(int fd, int offset) { return partition(0x2c, U32(fd), U32(offset), 0); }
 Reply close(int fd) { return partition(0x2d, U32(fd), 0, 0); }
 Reply closedir(uint32_t folder) { return partition(0x30, folder, 0, 0); }
