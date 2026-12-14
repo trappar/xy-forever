@@ -15,8 +15,13 @@
 // The engine's policy (B, then A, which also follows links) refuses the same.
 //
 // Object handles are assigned when a folder is listed (or an object created), from a bounded table
-// (max_handles, names in a name_pool); the same path keeps its handle for the session. OpenSession
-// and CloseSession clear the table; a deleted object's slot is reused, its name bytes only then.
+// (max_handles, names in a name_pool); the same path keeps its handle while it stays in the table. OpenSession
+// and CloseSession clear the table. A full table (or name pool) lets the least recently used object go to make room:
+// a file first, else a folder with what is below it; never one the operation in progress uses (its stamp is the
+// operation's clock). A handle is its slot and the slot's generation (slot | generation << 16), bumped whenever the
+// slot is let go: a handle whose object went answers Invalid_ObjectHandle and never reaches another object. A client
+// that walks the whole tree (libmtp) or browses many folders keeps working; one folder's listing must still fit the
+// table (max_handles entries, name_pool bytes of names: 256 names of 64 bytes).
 // Limits: GetObjectHandles with parent 0 lists the root only (no recursive "all objects"); DeleteObject
 // of a folder removes only an empty folder (else Partial_Deletion); file sizes are 32-bit.
 //
@@ -206,6 +211,7 @@ private:
         U16 name_at;
         Byte name_len, kind, used, fresh;
         U32 size;
+        U16 gen, stamp; // the slot's generation (the handle's high half); the clock of the last operation that used it
     }; // fresh: kind, size known
     FileOps ops;
     volatile U32 cancelling, resetting;
@@ -227,7 +233,8 @@ private:
     U32 pending_handle, pending_size, pending_new; // SendObjectInfo -> SendObject (new: no such name before)
     Object objects[max_handles];
     char names[name_pool];
-    U32 names_used;
+    U32 names_used, names_live; // the pool's end; the bytes of live names (the rest: gaps that compact() closes)
+    U16 clock; // counts operations (stamps: which objects are recently used)
     U32 hits;
     U32 piece; // set_piece (init: default_piece)
     U32 refusal; // refuse (init: 0)
@@ -244,6 +251,12 @@ private:
     U32 find(U32 parent, const char* name) const;
     U32 add(U32 parent, const char* name, U32 kind, U32 size);
     void forget(U32 handle); // a deleted object (and what was below it)
+    void let_go(U32 slot); // slot (0-based) free: its generation bumped, its name bytes no longer live
+    bool evict(); // the least recently used object not in use let go (false: none can go)
+    void compact(); // the live names moved to the pool's start, in order
+    void touch(U32 handle); // handle and its folders used by this operation
+    U32 inside(U32 handle) const; // a client's handle as the table's (0 and 0xffffffff as they are; stale: invalid)
+    U32 outside(U32 handle) const; // the table's handle as the client sees it
     bool valid(U32 handle) const { return handle && handle <= max_handles && objects[handle - 1].used; }
     bool parent_of(U32 param, U32& parent) const;
     Byte* begin_data(U32 payload); // reserves header + payload in out

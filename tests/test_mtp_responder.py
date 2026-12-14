@@ -476,6 +476,36 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual((note.read_bytes(), self.uploads()), (b'new note\n' * 1000, []))
         self.assertNotEqual(old, note.read_bytes())
 
+    def test_a_whole_tree_walk_and_a_blob_store_past_the_table(self):
+        """More objects (and name bytes) in a session than the table holds: the least recently used ones make room, a
+        let-go handle answers Invalid_ObjectHandle (never another object's), the folder listed last, a 250-name blob
+        store and an upload after the walk all work."""
+        names = ['%064x' % (i * 7919) for i in range(250)]
+        for f in range(8):
+            folder = self.folder / ('content/f%d' % f)
+            folder.mkdir()
+            for name in names[f * 25 : f * 25 + 40]:
+                (folder / name).write_bytes(b'')
+        blobs = self.folder / 'xy-forever/blobs'
+        blobs.mkdir()
+        for name in names:
+            (blobs / name).write_bytes(b'b')
+        self.open()
+        c = self.client
+        root = c.named()
+        content = c.named(root['content'])
+        first = c.handles(content['f0'])[0]
+        for f in range(8):  # 320 files, 20 KiB of names: past the name pool
+            self.assertEqual(len(c.handles(content['f%d' % f])), 40)
+        self.assertEqual(c.info(first), INVALID_HANDLE)
+        last = c.handles(content['f7'])
+        self.assertEqual(c.info(last[0])['parent'], content['f7'])
+        store = c.named(c.named(root['xy-forever'])['blobs'])
+        self.assertEqual(sorted(store), names)
+        self.assertEqual(c.info(store[names[3]])['size'], 1)
+        self.assertEqual(self.upload(c.named()['xy-forever'], 'pack.tfw', b'tfw')[0], OK)
+        self.assertEqual((self.folder / 'xy-forever/pack.tfw').read_bytes(), b'tfw')
+
 
 if __name__ == '__main__':
     unittest.main()

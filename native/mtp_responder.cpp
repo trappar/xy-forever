@@ -192,13 +192,33 @@ void Responder::init(const FileOps& file_ops) {
     piece = default_piece;
     serial = 0;
     refusal = 0;
+    clock = 0;
     clear_objects();
 }
 
 void Responder::clear_objects() {
-    for (U32 i = 0; i != max_handles; ++i) objects[i].used = 0;
-    names_used = 0;
+    for (U32 i = 0; i != max_handles; ++i) {
+        if (objects[i].used) ++objects[i].gen; // an earlier session's handles stay invalid
+        objects[i].used = 0;
+    }
+    names_used = names_live = 0;
     pending_handle = 0;
+}
+
+U32 Responder::inside(U32 handle) const {
+    if (handle == 0 || handle == 0xffffffffu) return handle;
+    const U32 h = handle & 0xffffu;
+    if (h && h <= max_handles && objects[h - 1].used && objects[h - 1].gen == handle >> 16) return h;
+    return max_handles + 1; // not valid(): Invalid_ObjectHandle, Invalid_ParentObject
+}
+
+U32 Responder::outside(U32 handle) const {
+    return handle && handle <= max_handles ? U32(objects[handle - 1].gen) << 16 | handle : handle;
+}
+
+void Responder::touch(U32 handle) {
+    for (U32 h = handle, depth = 0; valid(h) && depth != 32; h = objects[h - 1].parent, ++depth)
+        objects[h - 1].stamp = clock;
 }
 
 void Responder::invalidate() {
@@ -314,6 +334,24 @@ void Responder::command(const Byte* data, U32 count_in) {
     }
     nparams = (count_in - 12) / 4;
     for (U32 i = 0; i != 5; ++i) params[i] = i < nparams ? get32(data + 12 + 4 * i) : 0;
+    if (++clock == 0xffffu) {                                    // stamps keep their order, the clock restarts
+        for (U32 i = 0; i != max_handles; ++i)
+            objects[i].stamp = objects[i].stamp > 0x8000u ? objects[i].stamp - 0x8000u : 0;
+        clock = 0x7fffu;
+    }
+    // The client's handles as the table's; the objects this operation names are in use (never let go meanwhile).
+    const U32 at = code == op_get_object_handles ? 2u :
+                   code == op_send_object_info   ? 1u :
+                   code == op_get_object_info || code == op_get_object || code == op_get_partial_object ||
+                           code == op_delete_object || code == op_get_object_prop_value ||
+                           code == op_set_object_prop_value || code == op_get_object_prop_list ?
+                                                 0u :
+                                                 5u;
+    if (at != 5u) {
+        params[at] = inside(params[at]);
+        touch(params[at]);
+    }
+    touch(pending_handle);
     start();
 }
 
@@ -361,10 +399,18 @@ U32 Responder::add(U32 parent, const char* name, U32 kind, U32 size) {
     U32 h = find(parent, name);
     if (!h) {
         const U32 n = length(name);
-        if (n > max_name || names_used + n > name_pool) return 0;
-        for (U32 i = 0; i != max_handles && !h; ++i)
-            if (!objects[i].used) h = i + 1;
-        if (!h) return 0;
+        if (n > max_name) return 0;
+        for (;;) {                                               // a free slot and room for the name
+            for (U32 i = 0; i != max_handles && !h; ++i)
+                if (!objects[i].used) h = i + 1;
+            if (h && names_live + n <= name_pool) break;
+            if (!evict()) return 0;
+            h = 0;
+        }
+        if (names_used + n > name_pool) {                        // the gaps closed, with room to spare (fewer moves)
+            while (names_live + n + name_pool / 8 > name_pool && evict()) {}
+            compact();
+        }
         Object& o = objects[h - 1];
         o.parent = U16(parent);
         o.name_at = U16(names_used);
@@ -373,25 +419,63 @@ U32 Responder::add(U32 parent, const char* name, U32 kind, U32 size) {
         o.fresh = 0;
         for (U32 i = 0; i != n; ++i) names[names_used + i] = name[i];
         names_used += n;
+        names_live += n;
     }
     objects[h - 1].kind = Byte(kind);
     objects[h - 1].size = size;
+    objects[h - 1].stamp = clock;
     return h;
 }
 
-void Responder::forget(U32 handle) {
-    Object& o = objects[handle - 1];
+void Responder::let_go(U32 slot) {
+    Object& o = objects[slot];
     o.used = 0;
+    ++o.gen;
+    names_live -= o.name_len;
     if (o.name_at + o.name_len == names_used) names_used = o.name_at;
+}
+
+void Responder::forget(U32 handle) {
+    let_go(handle - 1);
     for (bool changed = true; changed;) {                       // children of a forgotten folder
         changed = false;
         for (U32 i = 0; i != max_handles; ++i)
             if (objects[i].used && objects[i].parent && !objects[objects[i].parent - 1].used) {
-                objects[i].used = 0;
+                let_go(i);
                 changed = true;
             }
     }
-    if (pending_handle == handle) pending_handle = 0;
+    if (pending_handle && !objects[pending_handle - 1].used) pending_handle = 0;
+}
+
+bool Responder::evict() {
+    U32 best = 0;
+    for (U32 folders = 0; folders != 2 && !best; ++folders)     // a file first, else a folder (and what is below it)
+        for (U32 i = 0; i != max_handles; ++i) {
+            const Object& o = objects[i];
+            if (!o.used || o.stamp == clock || i + 1 == pending_handle || (o.kind == 1) != (folders == 1)) continue;
+            if (!best || o.stamp < objects[best - 1].stamp) best = i + 1;
+        }
+    if (best) forget(best);
+    return best != 0;
+}
+
+void Responder::compact() {
+    U32 at = 0, from = 0;                                        // the next name: the lowest name_at >= from
+    for (;;) {
+        U32 next = 0;
+        for (U32 i = 0; i != max_handles; ++i)
+            if (objects[i].used && objects[i].name_at >= from &&
+                (!next || objects[i].name_at < objects[next - 1].name_at))
+                next = i + 1;
+        if (!next) break;
+        Object& o = objects[next - 1];
+        from = o.name_at + 1U;
+        for (U32 k = 0; k != o.name_len; ++k) names[at + k] = names[o.name_at + k];
+        o.name_at = U16(at);
+        at += o.name_len;
+    }
+    names_used = at;
 }
 
 U32 Responder::error_code(int error) const {
@@ -604,7 +688,7 @@ void Responder::start() {
         for (U32 i = 0; i != object_prop_count; ++i) {
             const U32 prop = object_props[i][0];
             if (params[2] != 0xffffffffu && params[2] != prop) continue;
-            put32(p + n, params[0]);
+            put32(p + n, outside(params[0]));
             put16(p + n + 4, prop);
             put16(p + n + 6, object_props[i][1]);
             const U32 k = prop_value(p + n + 8, params[0], prop);
@@ -645,11 +729,11 @@ U32 Responder::prop_value(Byte* p, U32 handle, U32 prop) {
     case p_object_file_name:
     case p_name: w.str(name); break;
     case p_date_modified: w.str(fixed_date); break;
-    case p_parent_object: w.u32(o.parent); break;
+    case p_parent_object: w.u32(outside(o.parent)); break;
     case p_puoid: {  // the handle and an FNV-1a hash of the path
         U32 hash = 0x811c9dc5u;
         for (const char* c = where; *c; ++c) hash = (hash ^ Byte(*c)) * 0x01000193u;
-        w.u32(handle);
+        w.u32(outside(handle));
         w.u32(hash);
         w.u32(0);
         w.u32(0);
@@ -686,7 +770,7 @@ void Responder::object_info(U32 handle, const char* where) {
     w.u32(0);
     w.u32(0);
     w.u32(0);
-    w.u32(o.parent);
+    w.u32(outside(o.parent));
     w.u16(o.kind ? 1 : 0);
     w.u32(0);
     w.u32(0);
@@ -703,11 +787,13 @@ bool Responder::rename_object(U32 handle, const char* name) {
     const U32 n = length(name);
     Object& o = objects[handle - 1];
     if (o.name_at + o.name_len == names_used) names_used = o.name_at;   // the old name was the pool's last
+    if (n <= max_name && names_used + n > name_pool && names_live + n <= name_pool) compact();
     if (n > max_name || names_used + n > name_pool) {
         forget(handle);
         return false;
     }
     for (U32 i = 0; i != n; ++i) names[names_used + i] = name[i];
+    names_live = names_live - o.name_len + n;
     o.name_at = U16(names_used);
     o.name_len = Byte(n);
     names_used += n;
@@ -829,7 +915,7 @@ bool Responder::work() {
         if (more && n) return true;
         Byte* p = begin_data(4 + 4 * count);
         put32(p, count);
-        for (U32 i = 0; i != count; ++i) put32(p + 4 + 4 * i, listed[i]);
+        for (U32 i = 0; i != count; ++i) put32(p + 4 + 4 * i, outside(listed[i]));
         end_data(4 + 4 * count);
         respond(r_ok);
         return true;
@@ -925,7 +1011,7 @@ bool Responder::work() {
             const U32 h = add(target, entries[0].name, 1, 0);
             if (h) objects[h - 1].fresh = 1;
             if (!h) respond(r_store_full);
-            else respond(r_ok, 3, storage_id, target, h);
+            else respond(r_ok, 3, storage_id, outside(target), outside(h));
             return true;
         }
         if (failed) {
@@ -978,7 +1064,7 @@ bool Responder::work() {
         objects[h - 1].fresh = 0;                                 // fresh once SendObject wrote it
         pending_handle = h;
         pending_size = size;
-        respond(r_ok, 3, storage_id, target, h);
+        respond(r_ok, 3, storage_id, outside(target), outside(h));
         return true;
     }
     case op_set_object_prop_value: {                             // T2c: ObjectFileName, a rename
