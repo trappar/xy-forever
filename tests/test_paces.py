@@ -1,0 +1,64 @@
+"""scripts/paces.py (#415): an operation's window of the frame log, and the records it writes match the device's."""
+
+import unittest
+from pathlib import Path
+
+import paces
+
+from xy_forever import census
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def log(frames=(0, 0), inputs=(0, 0), hitches=0, key=0, recent=(), frame_hist=None, input_hist=None):
+    """A decoded FRM1 version 3 (census.frame_time) with series (count, at_ms) and recent [(n, at_ms, gap_ms, kind)]."""
+    return dict(
+        frame=dict(count=frames[0], at_ms=frames[1], histogram=list(frame_hist or [0] * 8)),
+        input=dict(count=inputs[0], at_ms=inputs[1], histogram=list(input_hist or [0] * 8)),
+        hitches=hitches,
+        key_latency_last_ms=key,
+        entries=recent[-1][0] + 1 if recent else 0,
+        recent=[dict(n=n, at_ms=at, gap_ms=gap, kind=kind) for n, at, gap, kind in recent],
+    )
+
+
+class WindowTest(unittest.TestCase):
+    def test_long_intervals_from_the_ring_and_the_still_screen_before_it_left_out(self):
+        before = log((10, 1000), (500, 1990), 2, 30, [(0, 900, 60, 'input')])
+        during = log(
+            (12, 4000),
+            (560, 4100),
+            3,
+            30,
+            [(0, 900, 60, 'input'), (1, 3000, 2000, 'frame'), (2, 3500, 80, 'input'), (3, 4000, 1000, 'frame')],
+            frame_hist=[1, 0, 0, 0, 0, 0, 0, 2],
+            input_hist=[0, 495, 0, 2] + [0] * 4,
+        )
+        w = paces.window(before, [during], keyed=True)
+        self.assertEqual((w['frames'], w['passes'], w['hitches'], w['lost']), (2, 60, 1, 0))
+        self.assertEqual(w['frame']['worst'], 1000)  # 3000 - 2000 = the frame before the window: not its own
+        self.assertEqual(w['frame']['histogram'][7], 1)
+        self.assertEqual(w['input']['worst'], 80)
+        self.assertEqual(w['key_ms'], 30)
+
+    def test_no_long_interval_names_the_worst_bucket_and_missed_reads_are_counted(self):
+        before = log((5, 100), (50, 100))
+        after = log((9, 300), (80, 400), input_hist=[20, 10] + [0] * 6, frame_hist=[0, 0, 4] + [0] * 5)
+        w = paces.window(before, [after])
+        self.assertEqual((w['frame']['worst'], w['input']['worst'], w['key_ms']), ('<50', '<33', None))
+        missed = log((5, 100), (50, 100), recent=[(n, 200 + n, 60, 'input') for n in range(40)])
+        self.assertEqual(paces.window(before, [missed])['lost'], 8)
+
+    def test_boot_keys_are_never_sent_and_lines_carry_their_time(self):
+        p = paces.Paces(None, out=lambda _: None)
+        for name in ('m4', 'play'):
+            with self.assertRaises(AssertionError):
+                p.key(name)
+        self.assertEqual(paces.line_ms('b5 12.034 plan: unfinished: | it goes on'), 12034)
+
+    def test_records_match_the_device(self):
+        converge = (ROOT / 'target/xyf_converge.hpp').read_text()
+        for path, text in ((paces.PLAN_RECORD, paces.PLAN_RUNNING), (paces.SETUP_RECORD, paces.SETUP_RUNNING)):
+            self.assertIn('"%s"' % path, converge)
+            self.assertIn('"%s\\n"' % text.decode().strip().replace('"', '\\"'), converge)
+        self.assertEqual(census.frame_bucket(50), 3)
