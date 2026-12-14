@@ -50,6 +50,7 @@ void files_init(Files& f, volatile uint32_t* mounted, uint32_t (*on_change)()) {
     f.write_n = 0;
     f.ahead_fd = -1;
     f.ahead_left = f.ahead_half = f.ahead_at = f.ahead_end = f.ahead_asked = 0;
+    f.put[0] = 0;
     for (uint32_t i = 0; i != max_open; ++i) {
         f.open[i] = -1;
         f.open_write[i] = 0;
@@ -408,7 +409,18 @@ int upload(void* c, const char* path, xyf_core::U32 size, xyf_core::U32 tag) {
     return fd;
 }
 int commit(void* c, const char* path, bool keep) {
-    return keep ? move(c, of(c).upload, path, true) : change(c, 0x25u, of(c).upload);
+    Files& f = of(c);
+    if (!keep) return change(c, 0x25u, f.upload);
+    const int code = move(c, f.upload, path, true);
+    static const char inbox[] = "/yaffs2/xy-forever/inbox/";
+    uint32_t n = 0;
+    while (inbox[n] && path[n] == inbox[n]) ++n;
+    if (!code && !inbox[n]) {
+        uint32_t k = 0;
+        while (path[n + k] && path[n + k] != '/' && k + 1 < sizeof(f.put)) f.put[k] = path[n + k], ++k;
+        f.put[path[n + k] ? 0 : k] = 0; // a name that fits, else none
+    }
+    return code;
 }
 }
 M::FileOps file_ops(Files& f) {

@@ -133,6 +133,9 @@ void write_end(uint8_t seq) {
         if (code == P::s_ok) code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
         if (code != P::s_ok && mounted != file_client::mounted_stale) file_client::remove_partial(stream_tmp, mounted);
         stream_done = code == P::s_ok;
+#if defined(XYF_CONTENT_SWITCH)
+        if (stream_done) inbox_put(stream_target);
+#endif
         stream_ending = 0;
         writes_due = 1;
         writes_ms = now();

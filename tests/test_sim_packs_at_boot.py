@@ -192,6 +192,7 @@ class PacksAtBoot(I.PackImport):
         self.assertEqual(code, ids.S_OK)
         self.assertEqual((f['version'], f['base'], f['on'], f['deleted']), (2, BASE, {}, []))
         on = {BASE: ['test.tfw'], 'opxy-125': []}
+        (self.inbox / 'old.tfw').write_bytes(self.data)  # a mark names a pack on the device (else it goes)
         self.assertEqual(packs.save(self.dev, on, ['old.tfw']), (ids.S_OK, ''))
         hang_deadline = time.monotonic() + bounds.WAIT_S
         while self.saved() != ('test.tfw', 'old.tfw'):
@@ -431,6 +432,33 @@ class PacksAtBoot(I.PackImport):
             self.assertLess(time.monotonic(), deadline, 'the Content page')
             self.sim.advance(100)
         self.assertEqual(rows[-1].split('] pack row: ', 1)[1].split(' | ')[:2], ['fixture', '1'])
+
+    def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
+        """A delete mark stays while PLAY boots without the plan. It goes when its .tfw is gone (the next reading of
+        the packs) or when a new copy comes in under its name (an MTP copy): the new copy is not the one marked."""
+        import test_mtp_responder as R
+        import test_sim_mtp_session as T
+
+        def unmarked():
+            deadline = time.monotonic() + bounds.WAIT_S
+            while self.saved()[1]:
+                self.assertLess(time.monotonic(), deadline, self.saved())
+                self.sim.advance(100)
+
+        self.save(packs.OP_DELETE, 'test.tfw', (None, 'test.tfw'))
+        c = T.TunnelClient(self.dev, self.sim)
+        self.assertEqual(c.tunnel(0)[0], ids.S_OK)  # the MTP session (the composite's, on the device)
+        self.assertEqual(c.transaction(0x1002, 1)[0], R.OK)
+        inbox = c.named(c.named()['xy-forever'])['inbox']
+        code, _, _ = c.transaction(0x100C, R.STORAGE, inbox, data=R.object_info('test.tfw', len(self.data)))
+        self.assertEqual((code, c.transaction(0x100D, data=self.data)[0]), (R.OK, R.OK))
+        unmarked()
+        self.save(packs.OP_DELETE, 'test.tfw', (None, 'test.tfw'))
+        (self.inbox / 'test.tfw').unlink()
+        for k in row(1):  # the Content page reads the packs
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        unmarked()
 
     def space(self):
         """The blobs' bytes (the space a pack's import takes and its delete frees)."""

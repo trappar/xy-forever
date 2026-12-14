@@ -440,6 +440,10 @@ const char* disk_refusal();
 // The packs read again at the next chance (a host's packs.manage save may name a .tfw it put in the inbox after
 // the last reading; its change and Home's pending state follow once read).
 void content_stale();
+// A file put in the inbox (an MTP copy, a streamed write; path: its full path): a delete mark on its name goes (the
+// new copy is not the one marked).
+void inbox_put(const char* path);
+void inbox_put_name(const char* name); // (its name in the inbox)
 const char* job_target();
 // settings.json (xyf_settings.hpp). settings_load: once A serves, one bounded read (settings.json, else
 // settings.json.old; absent or unreadable: the defaults); true when done (call each menu pass until then).

@@ -57,6 +57,7 @@ static bool content_scan(xmenu::State& s) {
     s.pack_ready = true;
     s.pack_note = code ? "Cannot read content packs." : 0;
     if (code) actual.count = 0;
+    else xy_forever::mods_io::pack_marks_tidy(actual); // a mark whose pack is gone goes
     for (U32 i = 0; i != xpk::max_packs; ++i) c.by_pack[i] = c.rows[i].name;
     for (U32 i = 0; i != actual.count; ++i) {
         ContentRow& r = c.rows[i];
@@ -348,3 +349,16 @@ const xpk::Actual* content_packs(const char* const*& names) {
 }
 const char* disk_refusal() { return content.scanned && content.refusal[0] ? content.refusal : nullptr; }
 void content_stale() { content.stale = true; }
+void inbox_put(const char* path) {
+    U32 n = 0;
+    while (inbox_packs[n] && path[n] == inbox_packs[n]) ++n;
+    if (inbox_packs[n] || path[n] != '/') return;
+    const char* name = path + n + 1;
+    for (const char* c = name; *c; ++c)
+        if (*c == '/') return;
+    xy_forever::mods_io::pack_unmark(name);
+}
+void inbox_put_name(const char* name) {
+    char path[file_engine::max_path];
+    if (join(path, inbox_packs, "/", name)) inbox_put(path);
+}

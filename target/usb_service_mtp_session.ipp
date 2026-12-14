@@ -196,6 +196,12 @@ void mtp_pump() {
             m.progress_ms = now();
             m.held_ms = 0; // (a cancelled wait)
         }
+#if defined(XYF_CONTENT_SWITCH)
+        if (m.files.put[0]) { // a copy into the inbox: a delete mark on its name goes
+            inbox_put_name(m.files.put);
+            m.files.put[0] = 0;
+        }
+#endif
         mtp_say(false);
     } else if (m.stage == ms::st_leaving) {
         if (m.responder.step()) return; // the cancel: close, remove a partial upload

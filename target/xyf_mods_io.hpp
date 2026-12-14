@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "xyf_mods.hpp"
 #include "xyf_menu.hpp"
+#include "xyf_pack_plan.hpp"
 // The Mods page's work on processor B : reads the newest complete mod package generation
 // under /yaffs2/xy-forever/mods/ through B's timed file client (read-only; one bounded request per step,
 // steps for at most slice_ms per menu-loop pass, so USB and the screen stay live), and starts, follows
@@ -136,6 +137,12 @@ uint32_t pack_save(uint32_t what, const char* name);
 void base_pick(uint32_t index);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page hides it at once.
 bool pack_marked(const char* name);
+// A delete mark taken away (saved as pack_save does) where it no longer means the pack marked: pack_unmark, a file of
+// that name put in the inbox again (a new copy); pack_marks_tidy, every mark that names nothing in a (the packs read:
+// a PLAY boot skips the plan, so a mark stays while its file goes). Nothing while a sequence runs or the record is
+// unread (the next reading tries again).
+void pack_unmark(const char* name);
+void pack_marks_tidy(const xyf::packs::Actual& a);
 // #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
 // base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now. official: the
 // saved base is an official firmware (a pack that runs on every official firmware runs on it).

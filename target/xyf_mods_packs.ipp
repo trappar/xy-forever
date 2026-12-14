@@ -54,8 +54,9 @@ void pack_key(char* out, const char* base) {
     *o.at = 0;
 }
 // pack_view rewritten: from every list (or only base's on-list when only is set) name removed, then: on, name added to
-// base's list; mark, name added to deleted; rename, every old name replaced by name. False: it does not fit (unchanged).
-enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename };
+// base's list; mark, name added to deleted; rename, every old name replaced by name; unmark_only: name removed from
+// deleted alone. False: it does not fit (unchanged).
+enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only };
 bool pack_edit(uint32_t edit, const char* base, const char* name, const char* old = "") {
     char* const next = pack_next;
     char key[40];
@@ -88,7 +89,10 @@ bool pack_edit(uint32_t edit, const char* base, const char* name, const char* ol
             const char* keep = item;
             if (edit == pe_rename && xg::same(item, old)) keep = name;
             else if (xg::same(item, name)) {
-                const bool drop = edit == pe_mark ? !marks : edit == pe_unmark ? true : mine || edit == pe_rename;
+                const bool drop = edit == pe_mark        ? !marks :
+                                  edit == pe_unmark      ? true :
+                                  edit == pe_unmark_only ? marks :
+                                                           mine || edit == pe_rename;
                 if (drop) continue;
             }
             if (!first) xg::put(o, ",");
