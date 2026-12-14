@@ -92,10 +92,12 @@ def window(before, reads, keyed=False):
     )
     for kind in ('frame', 'input'):
         histogram = [a - b for a, b in zip(after[kind]['histogram'], before[kind]['histogram'])]
-        gaps = []
+        gaps, laps = [], []
         for e in seen.values():
             if e['kind'] != kind:
                 continue
+            if kind == 'input':
+                laps.append('%d %s' % (e['gap_ms'], e.get('lap', '-')))  # #416: where each long pass went
             # a frame interval that began before the operation (a still screen until its first frame) is not its own
             if kind == 'frame' and e['at_ms'] - e['gap_ms'] <= before['frame']['at_ms']:
                 histogram[census.frame_bucket(e['gap_ms'])] -= 1
@@ -105,6 +107,8 @@ def window(before, reads, keyed=False):
             worst=max(gaps) if gaps else host_probe.worst(histogram),
             histogram=histogram,
         )
+        if laps:
+            out[kind]['laps'] = laps
     out['key_ms'] = after['key_latency_last_ms'] if keyed and out['frames'] else None
     return out
 
@@ -287,7 +291,7 @@ class Paces:
             r['hitches'],
             '  key->frame %d ms' % r['key_ms'] if r.get('key_ms') is not None else '',
             '  (%d intervals not read)' % r['lost'] if r['lost'] else '',
-        )
+        ) + ''.join('\n    input %s ms' % lap for lap in r['input'].get('laps', ()))
 
     # -- operations --------------------------------------------------------------------------------------------------
     def op_page(self, which):

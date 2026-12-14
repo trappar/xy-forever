@@ -768,7 +768,10 @@ void pack_import_pump() {
     if (!pack_import_active) return;
     auto& j = import_job();
     pack_clock(pack_import_bucket(j.step));
+    XYF_LAP(lap_pack_import);
+    const U32 was = U32(j.step);
     pack_import_step(j);
+    XYF_LAP_AT(lap_pack_step, was); // #416: the import's step
     pack_clocks.reads = j.source.reads();
     pack_clock(j.step == ps_extract ? U32(pc_loop) : pack_import_bucket(j.step));
 }

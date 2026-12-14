@@ -6,6 +6,7 @@
 #include "file_client.hpp"
 #include "file_engine.hpp"
 #include "usb_service.hpp"
+#include "key_ui.hpp" // #416: XYF_LAP (measuring builds)
 #include "usb_proto_ids.hpp"
 #include "../native/hash.hpp"
 #include "xyf_config_io.hpp"
@@ -309,7 +310,10 @@ uint32_t pump(bool shown) {
     shown = shown || sv.stage == sv_reading || sv.stage == sv_listing || sv.stage == sv_pack_scan || // (#293: its
             // refusal) the sequence reads the list, page hidden,
             remote.stage == 1; // as does config.set (#26)
+    XYF_LAP(lap_mods_entry);
+    const uint32_t stage_was = sv.stage;
     uint32_t redraw = converge_follow();
+    XYF_LAP_AT(lap_mods_stage, stage_was); // #416: a plan's step
     // #289: once A serves the library and the record is read: the first start's setup when it is due (no official
     // entry, or its record says it is running), whatever opened the menu; the menu stays. Else the start's own checks
     // (#178, #334, #289: no record and no default, the content cleanup, the base's content set) without applying
@@ -359,12 +363,15 @@ uint32_t pump(bool shown) {
         uint32_t bytes = 0; // #293: the applied record's read was busy: the record (its view) and it again
         if (read_record(false, bytes) == s_ok) applied_read(bytes);
     }
+    XYF_LAP_AT(lap_mods_rest, 1);
     applied_pump();
+    XYF_LAP_AT(lap_mods_rest, 2);
     if (sv.stage == sv_idle) pick_step(false); // a flip saved once quiet (the reading below may wait for it)
     if (sv.stage == sv_idle && pick.stage != 1) packs_pick(false); // #290: a pack change, as a flip
     // While another job owns the slot or its window closes, the reading sends nothing (a request
     // then met a stale folder handle or waited out A's bound). A's handles end with that window: the folder
     // is forgotten, not closed, and the reading starts again from the top once the job is over.
+    XYF_LAP_AT(lap_mods_rest, 3);
     const bool busy = reading() && usb_service::page_claim();
     if (busy) {
         io.folder = io.metadata_scan.folder = 0;

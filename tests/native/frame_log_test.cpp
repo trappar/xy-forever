@@ -20,11 +20,11 @@ TEST_CASE("frame log: intervals from the second sample, hitches over 50 ms into 
     CHECK((l.input.count == 1 && l.input.max_ms == 0 && l.entries == 0));
     input(l, 1022);
     input(l, 1072);   // 50 ms: not over
-    input(l, 1153);   // 81 ms: a hitch
+    input(l, 1153, 0x123);   // 81 ms: a hitch, its pass's longest part (#416)
     CHECK((l.input.count == 4 && l.input.last_ms == 81 && l.input.max_ms == 81));
     CHECK((l.input.histogram[1] == 1 && l.input.histogram[3] == 2));
     CHECK((l.hitches == 1 && l.entries == 1));
-    CHECK((l.recent[0].at_ms == 1153 && l.recent[0].gap_ms == 81 && l.recent[0].kind == kind_input));
+    CHECK((l.recent[0].at_ms == 1153 && l.recent[0].gap_ms == 81 && l.recent[0].kind == (kind_input | 0x1230)));
     frame(l, 1000);
     frame(l, 71000);  // a still screen: one long frame interval, no hitch, saturated in the ring
     CHECK((l.frame.histogram[7] == 1 && l.hitches == 1 && l.entries == 2));

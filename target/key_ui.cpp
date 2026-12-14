@@ -388,7 +388,9 @@ extern "C" void xy_forever_key_ui() {
                     }
                 }
 #endif
+                XYF_LAP(lap_settings);
                 turn_knobs(ms_since(r.start_cycles)); // after the stock poll
+                XYF_LAP(lap_knobs);
                 if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
 #if defined(XYF_SETTING_OPTIONS)
                 // #187: m4 held on Content, Changes or Uninstall (#318): the band, then its delete (pack_op), undo or
@@ -410,7 +412,9 @@ extern "C" void xy_forever_key_ui() {
                     break;
                 }
 #endif
+                XYF_LAP(lap_receive);
                 if (xy_forever::xyf_boot::tick()) dirty = 1;
+                XYF_LAP(lap_tick);
 #if defined(XYF_ONE_SESSION)
                 if (const uint32_t view =
                         xy_forever::xyf_boot::storage_view()) { // 193: the first row, the rows that need it
@@ -461,12 +465,14 @@ extern "C" void xy_forever_key_ui() {
 #endif
                                                          );
                 if ((settings_shown || home_shown) && xyf::mods_on()) xy_forever::mods_io::prepare(); // #393
+                XYF_LAP(lap_mods_prepare);
                 if (xy_forever::mods_io::pump(page_shown() || settings_shown || home_shown) &&
                     (page_shown() || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
                 if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
                 if (xy_forever::mods_io::converging() && frame_due(frame_ms))
                     dirty = 1; // #416: the progress screen moves
+                XYF_LAP(lap_mods_pump);
 #endif
 #if defined(XYF_CONTENT_SWITCH)
                 if (const char* line = xy_forever::usb_service::content_line()) {
@@ -613,6 +619,7 @@ extern "C" void xy_forever_key_ui() {
                     status = "Not available in this build.";
                 }
 #if defined(XYF_ONE_SESSION)
+                XYF_LAP(lap_action);
                 if (usb_view_changed()) dirty = 1; // the USB mark, the activity line or the Info page's image changed
 #endif
 #if defined(XYF_SETTINGS)
@@ -633,10 +640,12 @@ extern "C" void xy_forever_key_ui() {
                     else if (frame) dirty = 1;
                 }
 #endif
+                XYF_LAP(lap_saver);
                 if (dirty) {
                     dirty = 0;
                     show(0, status);
                 }
+                XYF_LAP(lap_present);
                 // Test 059: after a failed check the menu waits for a choice (never the broken default).
 #if defined(XYF_ONE_SESSION)
                 // Test 066 (project rule): the boot menu never times out.
@@ -692,6 +701,21 @@ extern "C" void xy_forever_key_ui() {
 namespace xy_forever { namespace key_ui {
 // #415: the frame log (key_ui.hpp), on the menu log's clock (usb_service clock_ms) where there is one. Not inlined: the
 // verifier finds the frame log by this symbol.
+// #416: the pass's longest part so far (key_ui.hpp Lap): its tag and length, and when the last part ended.
+uint32_t lap_worst_tag __attribute__((section(".data"))) = 0, lap_worst_ms __attribute__((section(".data"))) = 0;
+uint32_t lap_at __attribute__((section(".data"))) = 0;
+void frame_lap(uint32_t tag) {
+#if defined(XYF_ONE_SESSION)
+    const uint32_t now = usb_service::clock_ms();
+#else
+    const uint32_t now = ms_since(result.start_cycles);
+#endif
+    if (now - lap_at >= lap_worst_ms) {
+        lap_worst_ms = now - lap_at;
+        lap_worst_tag = tag;
+    }
+    lap_at = now;
+}
 __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
 #if defined(XYF_ONE_SESSION)
     const uint32_t now = usb_service::clock_ms();
@@ -699,8 +723,11 @@ __attribute__((noinline)) void frame_log_mark(FrameMark mark) {
     const uint32_t now = ms_since(result.start_cycles);
 #endif
     if (mark == mark_frame) xyf::frame_log::frame(frames.log, now);
-    else if (mark == mark_input) xyf::frame_log::input(frames.log, now);
-    else xyf::frame_log::key(frames.log, now);
+    else if (mark == mark_input) {
+        frame_lap(lap_tail);
+        xyf::frame_log::input(frames.log, now, lap_worst_tag);
+        lap_worst_tag = lap_worst_ms = 0;
+    } else xyf::frame_log::key(frames.log, now);
 }
 }}
 #endif

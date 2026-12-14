@@ -101,10 +101,11 @@ def worst(counts):
 
 
 def entry_line(e):
-    return '%10s s  %-14s %5d ms' % (
+    return '%10s s  %-14s %5d ms%s' % (
         seconds(e['at_ms']),
         'input gap' if e['kind'] == 'input' else 'frame interval',
         e['gap_ms'],
+        '  (%s)' % e['lap'] if e['kind'] == 'input' and e.get('lap', '-') != '-' else '',
     )
 
 

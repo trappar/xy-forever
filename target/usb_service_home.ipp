@@ -231,7 +231,9 @@ uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
     const LoopMark loop; // #144: the menu loop between passes
 #endif
+    XYF_LAP(lap_keys);
     image_step(); // the image's hash, a slice per pass
+    XYF_LAP(lap_image);
     if (!menu_usb) return 0;
 #if defined(XYF_MTP_USB)
 #if defined(XYF_SETTINGS)
@@ -249,29 +251,41 @@ uint32_t home_pump() {
     if (!pack_import_active && !uninstall_active())
 #endif
         stage2_turn();
+    XYF_LAP(lap_stage2);
 #if defined(XYF_USB_FILE_WRITE)
     rehearsal_pump();
+    XYF_LAP(lap_rehearsal);
     if (!boot_probe_active() && !rehearsal_active()) {
 #if defined(XYF_TFW_CHECK)
         pack_import_pump();
+        XYF_LAP(lap_pack_import);
         pack_job_pump(); // #290: a boot plan's pack step
+        XYF_LAP(lap_pack_job);
 #endif
         recovery_turn();
         report_turn();
         package_turn();
+        XYF_LAP(lap_turns);
         job_pump(); // a slice of the mod job
+        XYF_LAP(lap_job);
 #if defined(XYF_CONTENT_SWITCH)
         if (uninstall_turn()) home_reboot(reboot_os);
+        XYF_LAP(lap_uninstall);
 #endif
         boot_sweep_turn(); // #3: leftover tmp/job-* folders, a step per pass
+        XYF_LAP(lap_sweep);
         stream_turn(); // #4: a streamed write left without data
         read_stream_turn(); // a read stream left without requests
+        XYF_LAP(lap_streams);
         settle_turn(); // a window close still out
+        XYF_LAP(lap_settle);
 #if defined(XYF_MENU_LOG)
         menu_log_turn(); // #356: jobs' lines; the log's file read or written once quiet
+        XYF_LAP(lap_menu_log);
 #endif
         if (writes_due && !job_running() XYF_AND_NOT_MTP_BUSY && now() - writes_ms > storage_server::window_settle_ms)
             settle_writes();
+        XYF_LAP(lap_close);
     }
 #endif
 #if defined(XYF_MTP_USB)
@@ -283,9 +297,11 @@ uint32_t home_pump() {
 #if defined(XYF_MTP_USB)
     mtp_burst(); // speed: more passes of both while MTP traffic is active
 #endif
+    XYF_LAP(lap_mtp);
 #if defined(XYF_SETTINGS)
     trust_turn(); // #65: the question's answer (the keys came this pass)
 #endif
+    XYF_LAP(lap_trust);
     return home_receive();
 }
 // A pass takes up to rx_chunks_per_pass reads of what the receive ring already holds (it never waits for more): a 4 KiB
@@ -316,6 +332,7 @@ static U32 home_receive_chunk() {
     const U32 got = cdc_read(chunk, avail < rx_chunk_bytes ? avail : rx_chunk_bytes);
     ++r.rx_events;
     r.rx_bytes += got;
+    XYF_LAP(lap_receive);
 #if defined(XYF_MTP_USB)
     if (got) composite_byte(); // mark 10 once
 #endif
@@ -501,6 +518,7 @@ static U32 home_receive_chunk() {
             package_file = 0;
         }
 #endif
+        XYF_LAP_COMMAND(type);
         P::next(parser);
         if (leave) {
             r.exit = exit_continue;

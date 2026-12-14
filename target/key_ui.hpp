@@ -75,9 +75,52 @@ static const uint32_t frames_version = 3;
 // --xyf-frames); the product has no frame log, and its verifier refuses this symbol.
 enum FrameMark { mark_frame, mark_input, mark_key };
 void frame_log_mark(FrameMark mark);
+// #416: where a long pass went. XYF_LAP(tag) ends a part of the menu loop's pass (the time since the last lap is that
+// tag's); the next key poll's input gap, when a hitch, keeps the tag of its longest part (the ring entry's kind). A
+// host request's handling: lap_command + its type. Names: census.py FRAME_LAPS.
+enum Lap : uint32_t {
+    lap_tail = 1,
+    lap_settings,
+    lap_knobs,
+    lap_keys,
+    lap_image,
+    lap_stage2,
+    lap_rehearsal,
+    lap_pack_import,
+    lap_pack_job,
+    lap_turns,
+    lap_job,
+    lap_uninstall,
+    lap_sweep,
+    lap_streams,
+    lap_settle,
+    lap_menu_log,
+    lap_close,
+    lap_mtp,
+    lap_trust,
+    lap_receive,
+    lap_tick,
+    lap_mods_prepare,
+    lap_mods_entry,
+    lap_mods_pump,
+    lap_action,
+    lap_saver,
+    lap_present,
+    lap_mods_stage = 0x40,
+    lap_mods_rest = 0x80,
+    lap_pack_step = 0xc0,
+    lap_command = 0x100
+};
+void frame_lap(uint32_t tag);
+#define XYF_LAP(tag) ::xy_forever::key_ui::frame_lap(::xy_forever::key_ui::tag)
+#define XYF_LAP_COMMAND(type) ::xy_forever::key_ui::frame_lap(::xy_forever::key_ui::lap_command + (type))
+#define XYF_LAP_AT(tag, n) ::xy_forever::key_ui::frame_lap(::xy_forever::key_ui::tag + (n))
 #else
 static_assert(sizeof(Frames) == 14 * 4, "Frames layout");
 static const uint32_t frames_version = 2;
+#define XYF_LAP(tag) ((void)0)
+#define XYF_LAP_COMMAND(type) ((void)0)
+#define XYF_LAP_AT(tag, n) ((void)0)
 #endif
 extern Frames frames;
 // The exception vector the stock code left, back in place if the menu had put the crash screen's there

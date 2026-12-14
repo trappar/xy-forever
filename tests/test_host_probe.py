@@ -122,6 +122,7 @@ class HostProbeTest(unittest.TestCase):
 
     def test_version_3_frame_log_series_hitches_and_the_ring_oldest_first(self):
         recent = [(n, 1000 + n, 51 + n, 2 if n % 2 else 1) for n in range(34)]  # 34 written: the ring keeps 2..33
+        recent[33] = (33, 1033, 84, 2 | 0xC3 << 4)  # #416: the pass's longest part, the pack import's step 3
         dev = Device(
             frames_v3(
                 (9, 4000, 40, 70, [0, 6, 1, 1, 0, 0, 0, 0]),
@@ -138,7 +139,7 @@ class HostProbeTest(unittest.TestCase):
         self.assertEqual(lines[10:12], ['hitches (input gaps over 50 ms): 1', 'key to frame: last 31 ms  max 45 ms'])
         self.assertIn('(34 so far)', lines[12])
         self.assertEqual(lines[13], '     1.002 s  frame interval    53 ms')
-        self.assertEqual(lines[-1], '     1.033 s  input gap         84 ms')
+        self.assertEqual(lines[-1], '     1.033 s  input gap         84 ms  (pack import step 3)')
         self.assertEqual(len(lines), 13 + census.FRAME_RING)
 
     def test_frames_watch_prints_new_long_intervals_and_a_line_a_second(self):
@@ -195,6 +196,8 @@ class HostProbeTest(unittest.TestCase):
         self.assertIn('kind_frame = 1, kind_input = 2', log)
         self.assertIn('sizeof(Log) == 2 * 48 + 5 * 4 + ring * 8', log)
         self.assertEqual(census.FRAMES_V3_BYTES, 14 * 4 + 2 * 48 + 5 * 4 + 32 * 8)
+        laps = re.search(r'enum Lap : uint32_t \{\s*lap_tail = 1,([^=]*?),\s*lap_mods_stage = 0x40', key_ui).group(1)
+        self.assertEqual(len(census.FRAME_LAPS), 2 + len(laps.split(',')))  # '-', lap_tail, the rest in order
         self.assertTrue(re.search(r'kind_release = 0, kind_press = 1, kind_turn = 2', knob))
 
 

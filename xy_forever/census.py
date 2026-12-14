@@ -393,6 +393,52 @@ FRAME_BOUNDS = (20, 33, 50, 100, 200, 500, 1000)
 FRAME_RING = 32
 HITCH_MS = 50
 FRAME_KINDS = {1: 'frame', 2: 'input'}
+# #416: an input gap's longest part of its pass (target/key_ui.hpp Lap; 0x100 + type: a host request's handling).
+FRAME_LAPS = (
+    '-',
+    'tail: pause and key poll',
+    'settings',
+    'knobs',
+    'keys',
+    'image',
+    'stage2',
+    'rehearsal',
+    'pack import',
+    'pack job',
+    'turns',
+    'job',
+    'uninstall',
+    'sweep',
+    'streams',
+    'settle',
+    'menu log',
+    'close',
+    'mtp',
+    'trust',
+    'receive',
+    'tick',
+    'mods prepare',
+    'mods entry',
+    'mods pump',
+    'action',
+    'saver',
+    'present',
+)
+
+
+def lap_name(tag):
+    """A lap tag's name (frame log ring entries, #416)."""
+    if tag >= 0x100:
+        return 'request 0x%02x' % (tag - 0x100)
+    if tag >= 0xC0:
+        return 'pack import step %d' % (tag - 0xC0)
+    if tag >= 0x80:
+        return 'mods pump part %d' % (tag - 0x80)
+    if tag >= 0x40:
+        return 'plan stage %d' % (tag - 0x40)
+    return FRAME_LAPS[tag] if tag < len(FRAME_LAPS) else 'lap %d' % tag
+
+
 SERIES = struct.Struct('<4I8I')  # count at_ms last_ms max_ms, histogram
 LOG_TAIL = struct.Struct('<5I')  # hitches key_ms key_latency_last key_latency_max entries
 ENTRY = struct.Struct('<IHH')  # at_ms gap_ms kind
@@ -455,7 +501,8 @@ def frame_time(block):
             n=n,
             at_ms=ring[n % FRAME_RING][0],
             gap_ms=ring[n % FRAME_RING][1],
-            kind=FRAME_KINDS.get(ring[n % FRAME_RING][2], '?'),
+            kind=FRAME_KINDS.get(ring[n % FRAME_RING][2] & 0xF, '?'),
+            lap=lap_name(ring[n % FRAME_RING][2] >> 4),
         )
         for n in range(entries - kept, entries)
     ]
