@@ -26,6 +26,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | Flag | What | Use |
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
+| `--xyf-mods-check` | #414: the product with mods on (`XYF_MODS` 1), compiled and its module linked, never packaged (it reports the module's size against the window) | `mise run check` and CI, so the switched-off mod code keeps building |
 | `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--xyf-stage2` / `--xyf-stage2-menu` | stage-1 + stage-2 split (offline demos) | offline |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
@@ -74,7 +75,7 @@ The C++ is one source tree compiled with different `-DXYF_…` switches per mode
 | `XYF_ONE_SESSION` | product | boot model v3 |
 | `XYF_NO_EMBEDDED` | product | no embedded OS; `xy_forever_no_image()` halt screen |
 | `XYF_STATE_WRITE` | none | the menu's own set-default; parked until stage 2 |
-| `XYF_MODS` | none (launch: off) | #393: mods in the menu and the boot plan (`target/xyf_mods_switch.hpp`, its default the one switch; the simulator's `--mods on\|off`) |
+| `XYF_MODS` | mods check (launch: off) | #393: mods in the menu and the boot plan (`target/xyf_mods_switch.hpp`, its default the one switch; the simulator's `--mods on\|off`); #414: off, mods.apply answers unsupported and the builder (`native/mod_*`) is not linked (`--verify` checks) |
 
 Host tests compile `usb_service.cpp` and `storage_server.cpp` with subsets.
 

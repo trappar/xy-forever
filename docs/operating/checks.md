@@ -52,7 +52,8 @@ All host C++ (the tests', the host tools', the simulator's) is one CMake build: 
 `mise run check` (`scripts/check.py`) is the PR gate on a clean, committed tree (commit first: a dirty tree is
 refused): the product build into
 `build/product` plus `--verify` (cached, below; a verified build is copied to
-`../private/xy-forever/builds/<image>`), `protogen --check`, `mise run lint`, the TypeScript checks in
+`../private/xy-forever/builds/<image>`), the mods check (`--xyf-mods-check`, #414: mods on, compiled and linked;
+cached the same way), `protogen --check`, `mise run lint`, the TypeScript checks in
 `clients/ts` and `web` when they differ from the merge base with `origin/main` (or with `--js`), then one
 pytest run of every tier but the sweeps. A missing or stale `node_modules` (a fresh worktree) gets
 `pnpm install` first; `mise run build` does the same. A slow step or run is reported against check.py's
@@ -70,7 +71,7 @@ once; the working tree's product build comes through the firmware cache, its oth
 tree, REF's per commit; every build runs in this checkout's pinned image. CI (`.github/workflows/checks.yml`, on
 Linux, one job whose steps run by what changed: lint; the web and client suites; `mise run test-all` without
 private files, its toolchain tests in the build image; `e2e.yml`: the browser tests when the web app changes) is
-the merge check; a merge to main runs the Python suite again. `firmware.yml` builds the product `os.ldr` in the
+the merge check; a merge to main runs the Python suite again. `firmware.yml` builds the product `os.ldr` (and runs the mods check) in the
 build image, on Linux, only when the build's inputs change, without stock files, and keeps it with its SHA-256 as
 a workflow artifact: the same bytes as any contributor's build of that tree. `pypi.yml` builds and checks the developer package (`xyf`)
 when its inputs may have changed, and publishes it ([pypi.md](pypi.md)).

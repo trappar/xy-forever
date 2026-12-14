@@ -42,6 +42,8 @@ Part of [XY Forever goals](../GOALS.md).
   today's mod code that design reuses is not known yet, so the code stays in `main` with its tests running,
   and one switch on each side turns it off for launch: `XYF_MODS` in `target/xyf_mods_switch.hpp` (the
   device) and `MODS` in `web/src/flags.ts` (the web app). It is pruned once the loader design is known.
+  Off, the device image also leaves mod building out (#414: room for the polish pass); `XYF_MODS` 1 builds it
+  back in, and `mise run check` and CI build that variant (`--xyf-mods-check`) so it keeps compiling.
   With mods off the menu shows no mods, the web app has no Mods page, and a device with mods saved boots
   its base with official content: its saved mod settings and built slot stay, so turning mods on again
   restores them ([convergence](../architecture/boot/convergence.md)).
