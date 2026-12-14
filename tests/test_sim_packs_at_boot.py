@@ -62,7 +62,7 @@ class PacksAtBoot(I.PackImport):
             self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
             self.sim.advance(100)
 
-    def boot(self, filed=None):
+    def boot(self, filed=None, shown=True):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
         while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
@@ -100,9 +100,17 @@ class PacksAtBoot(I.PackImport):
             if line.startswith('plan: step | '):
                 at, label = line[len('plan: step | ') :].split(' | ', 1)
                 plan.append(tuple(int(n) for n in at.split('/')) + (label,))
-        self.assertTrue(steps)
+        self.assertTrue(steps or not shown)  # shown: job.status showed a step (a short plan may end between polls)
         self.assertEqual([step for step in plan if step in steps], steps)
         return plan
+
+    def seeded(self):
+        if 'not_official' in self._testMethodName:  # the default base as a previous OS (#407), not an official one
+            from xy_forever.xyf_entry import firmware_document
+
+            entry = self.root / 'xy-forever/firmware' / BASE
+            image = (entry / 'os.ldr').read_bytes()
+            (entry / 'manifest.json').write_bytes(firmware_document('Previous OS', '', 'custom', image))
 
     def plan_lines(self):
         stored = (self.root / 'xy-forever/log/menu.txt').read_text()
@@ -410,6 +418,34 @@ class PacksAtBoot(I.PackImport):
         hold_m4()  # its first row undone
         changes('No changes:')
         saved(('', None))
+
+    def test_a_pack_on_a_base_that_is_not_official_reaches_the_os_and_stays_across_switches(self):
+        """A sound pack is only data the OS reads from content/dlc/: turned on with the previous OS (or Open-XY) as the
+        base, the plan imports and links it as on OS 1.2.1. A base switch never moves content/dlc/: the pack stays,
+        once, on the other base and back."""
+        self.save(packs.OP_ENABLE, 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
+
+        def installed():
+            self.assertTrue((self.live / 'manifest.json').exists() and (self.records / 'xyf-pack.json').exists())
+            self.assertFalse(self.retained.exists())
+            self.assertEqual([row['state'] for row in self.listed('fixture')], ['active'])
+
+        def pick(base, turn):
+            for k in [KNOB1_BACK] * 5 + [xyf_host.KEYS[turn]]:  # home's firmware row: knob 2 picks a base
+                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+            deadline = time.monotonic() + bounds.WAIT_S
+            while (f := packs.saved(self.dev))[0] or f[1]['base'] != base:
+                self.assertLess(time.monotonic(), deadline, f)
+                self.sim.advance(100)
+            self.assertEqual(self.boot(shown=False), [(1, 1, 'Saving settings')])  # no pack step
+
+        installed()
+        pick('opxy-121-stock', 'knob2+')
+        installed()
+        pick(BASE, 'knob2-')
+        installed()
 
     def test_a_pack_teenage_engineering_installed_counts_as_installed(self):
         """A pack folder in content/dlc without our records (teenage engineering's updater put it there) is installed

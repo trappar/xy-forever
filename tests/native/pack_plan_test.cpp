@@ -23,9 +23,9 @@ std::string text(const xp::Plan& p, const xp::Actual& a) {
     }
     return out;
 }
-std::string planned(const char* on, const char* deleted, const xp::Actual& a, bool official = true) {
+std::string planned(const char* on, const char* deleted, const xp::Actual& a) {
     xp::Plan p;
-    xp::plan(on, uint32_t(strlen(on)), deleted, uint32_t(strlen(deleted)), official, a, p);
+    xp::plan(on, uint32_t(strlen(on)), deleted, uint32_t(strlen(deleted)), a, p);
     return text(p, a);
 }
 // The device as the steps change it.
@@ -58,7 +58,6 @@ TEST_CASE("pack plan: each input's steps, in order") {
     CHECK(planned("", "", a) == "Turning off kick");
     CHECK(planned("kick", "", a) == "");
     CHECK(planned("kick,snaps.tfw", "", a) == "Importing snaps.tfw (link)");
-    CHECK(planned("kick,snaps.tfw", "", a, false) == "Importing snaps.tfw");     // imported, not linked
     CHECK(planned("kick,dc.tfw", "", a) == "Turning on dc");                    // named by its .tfw
     CHECK(planned("kick,dc", "dc", a) == "Deleting dc; Freeing space");
     CHECK(planned("", "snaps.tfw,kick.tfw", a) == "Removing snaps.tfw; Deleting kick; Freeing space");
@@ -76,7 +75,6 @@ TEST_CASE("pack plan: unknown compatibility is unavailable, plain packs are not 
     xp::Actual a = {};
     put(a, xp::k_retained, "old", "", 0);
     CHECK(planned("old", "", a) == "");
-    CHECK(planned("old", "", a, false) == "");
     CHECK(planned("", "old", a) == "Deleting old; Freeing space");
 }
 
@@ -93,7 +91,7 @@ TEST_CASE("pack plan: a label fits the progress screen") {
     put(a, xp::k_archive, "opxy_content_snaps_1_0_0_with_a_long_name.tfw");
     xp::Plan p;
     const char* on = "opxy_content_snaps_1_0_0_with_a_long_name.tfw";
-    xp::plan(on, uint32_t(strlen(on)), "", 0, true, a, p);
+    xp::plan(on, uint32_t(strlen(on)), "", 0, a, p);
     REQUIRE(p.count == 1);
     char label[xp::label_bytes];
     xp::label(p.steps[0], a, label);
@@ -117,11 +115,9 @@ TEST_CASE("pack plan: running the plan leaves nothing to do") {
                     if (del >> i & 1) del_list += (del_list.empty() ? "" : ",") + std::string(names[i]);
                 }
                 xp::Plan p;
-                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), true,
-                         a, p);
+                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a, p);
                 run(p, a);
-                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), true,
-                         a, p);
+                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a, p);
                 CHECK_MESSAGE(p.count == 0, "layout ", layout, " on ", on, " deleted ", del, ": ", text(p, a));
             }
 }

@@ -156,9 +156,7 @@ void saved_pack_plan(const xpk::Actual& a, const char* base, xpk::Plan& plan) {
         on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
     }
     const char* marks = pack_value("deleted", marks_n);
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    const uint32_t i = index_of(base);
-    xpk::plan(on, on_n, marks, marks_n, c && i < c->count && c->items[i].kind == xyf::store::kind_official, a, plan);
+    xpk::plan(on, on_n, marks, marks_n, a, plan);
 }
 // Safe mode as saved (a config.set's not written yet included).
 bool safe_saved() { return pick.safe ? pick.safe == 2 : rec.state == xg::present && rec.safe; }

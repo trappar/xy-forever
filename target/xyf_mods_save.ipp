@@ -431,10 +431,7 @@ uint32_t pack_scan_step() {
         on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
     }
     const char* marks = pack_value("deleted", marks_n);
-    const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    const uint32_t i = index_of(sv.base);
-    const bool official = c && i < c->count && c->items[i].kind == xyf::store::kind_official;
-    xpk::plan(on, on_n, marks, marks_n, official, pk_actual, pk_plan);
+    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan);
     bool record = pack_dirty || marks_n != 0;
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;

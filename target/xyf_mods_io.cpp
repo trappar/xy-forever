@@ -849,8 +849,6 @@ bool pack_wanted(const char* id, const char* source, bool enabled) {
     return xpk::listed(on, n, id) || (source[0] && xpk::listed(on, n, source));
 }
 
-bool pack_base_official() { return config_base() != 0; }
-
 uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*& reason) {
     return remote_set(flags, mods, crc, reason);
 }

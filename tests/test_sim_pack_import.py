@@ -54,6 +54,7 @@ class PackImport(unittest.TestCase):
         self.inbox.mkdir(exist_ok=True)
         self.data = fixture()
         (self.inbox / 'test.tfw').write_bytes(self.data)
+        getattr(self, 'seeded', lambda: None)()  # a subclass's test adds to the seed
         self.sim = machine = sim.Simulator(self.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt').start()
         self.addCleanup(machine.stop)
         self.links = []

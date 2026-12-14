@@ -144,10 +144,8 @@ bool pack_marked(const char* name);
 void pack_unmark(const char* name);
 void pack_marks_tidy(const xyf::packs::Actual& a);
 // #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
-// base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now. official: the
-// saved base is an official firmware (a pack that runs on every official firmware runs on it).
+// base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now.
 bool pack_wanted(const char* id, const char* source, bool enabled);
-bool pack_base_official();
 // #293: the changes list (xyf_changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
 // back as applied and saved (a mod or a pack on or off again, a delete mark taken away, Mod memory, safe mode), the line
 // saying so; 0 while a sequence runs. pack_changing: pack index (of usb_service content_packs) has a row (its mark).

@@ -46,8 +46,8 @@ uv run scripts/paces.py --sim 127.0.0.1:7341,7342 --ops page-firmware,setting   
   resumed one (#291) and stays. Duration: from the menu log's `plan: unfinished` line to the read that saw it end.
 - **Transfer and import:** the pack's `.tfw` written to the inbox (write speed), 4 MiB read back, then imported
   (`packs.manage`). Everything it changes it puts back: the base, the pack off and forgotten, the `.tfw` deleted.
-  A pack turns on only on an official base (`--base opxy-121`: picked and switched to first, back at the end), and
-  an import stops when `content/dlc/` holds a folder of the pack's name already.
+  `--base opxy-121` picks and switches to that base first, and back at the end. A pack whose folder is in
+  `content/dlc/` already counts as installed: the import only removes its `.tfw`.
 - **First start:** `--ops first-start` times this boot's own setup: the simulator started with `--fresh stock`, or a
   device just installed (supervised). `first-start-resume` (opt-in) sets the setup's record "running" and restarts
   into the menu; every step skips what is done. The simulator has no screen and its clock is its own: durations

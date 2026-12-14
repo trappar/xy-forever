@@ -65,7 +65,7 @@ TEST_CASE("changes: the pack rows are the boot plan's pack steps (a step done is
     const char* on = "snaps,new.tfw,dup.tfw";
     const char* marks = "old";
     xp::Plan p;
-    xp::plan(on, uint32_t(strlen(on)), marks, uint32_t(strlen(marks)), true, a, p);
+    xp::plan(on, uint32_t(strlen(on)), marks, uint32_t(strlen(marks)), a, p);
     const char* names[xp::max_packs] = {"DC", "", 0, "Old pack"};
     xch::List l;
     xch::clear(l);
@@ -80,7 +80,7 @@ TEST_CASE("changes: the pack rows are the boot plan's pack steps (a step done is
     put(done, xp::k_enabled, "snaps");
     put(done, xp::k_enabled, "new", "new.tfw");
     put(done, xp::k_enabled, "kept", "dup.tfw");
-    xp::plan(on, uint32_t(strlen(on)), "", 0, true, done, p);
+    xp::plan(on, uint32_t(strlen(on)), "", 0, done, p);
     xch::clear(l);
     xch::add_packs(l, p, done, "", 0, 0, true);
     xch::add_packs(l, p, done, "", 0, 0, false);

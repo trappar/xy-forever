@@ -16,8 +16,10 @@
 // without our records (installed by teenage engineering's own updater, k_foreign) are not ours: always on, the plan
 // never touches them. A .tfw turned on whose folder is there already (theirs or ours) is installed: the import step
 // only removes the .tfw (usb_service_pack_plan.ipp).
-// Compatibility (keeps #188 possible): every record says the bases the pack runs on (runs_on=official: every official
-// firmware, as teenage engineering's sound packs). Unknown means unavailable: such a pack is never linked.
+// Compatibility (keeps #188 possible): every record says the bases the pack runs on (runs_on=official: teenage
+// engineering's sound packs). A sound pack is only data the OS reads from content/dlc/, so it runs on any base (the
+// previous OS, Open-XY: all 1.2.1); content/dlc/ is the same on every base (a base switch never moves it). Unknown means
+// unavailable: such a pack is never linked. runs() is the one rule (the Content page and the plan).
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
 static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32;
@@ -66,6 +68,7 @@ static inline bool imported(const Actual& a, const char* tfw) {
             return true;
     return false;
 }
+static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack
 static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     if (p.count == max_steps) return;
     p.steps[p.count].op = op;
@@ -73,10 +76,9 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     p.steps[p.count].link = link;
     ++p.count;
 }
-// on, on_n: the base's packs turned on; deleted, deleted_n: the delete marks; official: the base is an official
-// firmware (the packs that run on every official firmware may be linked).
-static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, bool official,
-                        const Actual& a, Plan& p) {
+// on, on_n: the base's packs turned on; deleted, deleted_n: the delete marks.
+static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
+                        Plan& p) {
     p.count = 0;
     bool freed = false;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack, a .tfw already imported
@@ -94,9 +96,8 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             if (k.kind == k_firmware || k.kind == k_foreign || named(deleted, deleted_n, k)) continue;
             const bool want = named(on, on_n, k);
             if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
-            if (pass == 1 && k.kind == k_retained && want && official && k.runs_official) add(p, op_link, i);
-            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id))
-                add(p, op_import, i, official ? 1 : 0); // a TE sound pack runs on every official firmware
+            if (pass == 1 && k.kind == k_retained && want && runs(k)) add(p, op_link, i);
+            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id)) add(p, op_import, i, 1);
         }
 }
 // The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes.

@@ -161,7 +161,6 @@ static void content_peeked() {
 static bool content_rows(xmenu::State& s) {
     namespace mi = xy_forever::mods_io;
     ContentPage& c = content;
-    const bool official = mi::pack_base_official();
     xpk::Cost costs[xpk::max_packs];
     U32 count = 0, n = 0;
     bool changed = false;
@@ -171,8 +170,6 @@ static bool content_rows(xmenu::State& s) {
         const bool ours = p.kind != xpk::k_foreign; // teenage engineering's: always on
         const bool marked = ours && (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
         const bool on = !ours || mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
-        // A .tfw here is a teenage engineering sound pack (pack_scan sets firmware apart): every official firmware's.
-        const bool runs = p.kind == xpk::k_archive || p.runs_official;
         costs[n].kind = p.kind;
         costs[n].on = on;
         costs[n].marked = marked;
@@ -180,9 +177,9 @@ static bool content_rows(xmenu::State& s) {
         costs[n].file = c.rows[i].file;
         ++n;
         if (marked || count == xmenu::max_packs) continue;
-        const uint8_t f = uint8_t((on ? xmenu::pf_on : 0) | (ours ? xmenu::pf_ours : 0) |
-                                  (runs && official ? 0 : xmenu::pf_unavailable) |
-                                  (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
+        const uint8_t f =
+            uint8_t((on ? xmenu::pf_on : 0) | (ours ? xmenu::pf_ours : 0) | (xpk::runs(p) ? 0 : xmenu::pf_unavailable) |
+                    (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
         if (c.shown[count] != i || c.flags[count] != f) changed = true;
         c.shown[count] = i;
         c.flags[count] = f;
@@ -209,7 +206,7 @@ static bool content_rows(xmenu::State& s) {
             s.pack_frees = c.frees;
         }
         c.facts[0] = c.size;
-        c.facts[1] = p.kind == xpk::k_archive || p.runs_official ? "official firmware" : "unknown";
+        c.facts[1] = xpk::runs(p) ? "official firmware" : "unknown";
         c.facts[2] = r.version[0] ? r.version : "-";
         c.facts[3] = r.author[0] ? r.author : "-";
     }
