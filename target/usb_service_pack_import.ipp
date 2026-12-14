@@ -124,6 +124,7 @@ struct PackImportJob {
     uint8_t ref_text[4096 * (xyf::manifest::list_line + 1)];
     bool cancelled, created, recorded;   // created: the staging folder; recorded: the records' scratch folder
     bool peek;                           // #292: the admission only (pack_peek_start): its facts, nothing written
+    bool installed;                      // the admission found the pack's folder in content/dlc (s_state)
     // #291: pause: a cancel keeps what is done (the boot plan's STOP); resumed: the staging folder was there (members
     // may be on disk past the progress record; the blob phase checks members until the first one not linked yet)
     bool pause, resumed;
@@ -136,8 +137,8 @@ struct PackImportJob {
     PackImportJob()
         : work(this, pack_import_checkpoint), io{0}, step(ps_admit), member(0), last_usb(0), pending_bytes(0),
           put_bytes(0), refs(0), verified_bytes(0), blob_step(pb_try), writing(false), published(false), cleared(false),
-          partial{}, cancelled(false), created(false), recorded(false), peek(false), pause(false), resumed(false),
-          batch_from(0), batch_bytes(0), seq(0), fd(-1) {}
+          partial{}, cancelled(false), created(false), recorded(false), peek(false), installed(false), pause(false),
+          resumed(false), batch_from(0), batch_bytes(0), seq(0), fd(-1) {}
 };
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
@@ -341,7 +342,11 @@ U32 pack_import_admit(PackImportJob& j) {
     if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) return P::s_state;
     if (pack_kind(j.io, "/yaffs2", "content") != 1) return P::s_refused;
     const int live = pack_kind(j.io, "/yaffs2/content", "dlc");
-    if (live != -2 && (live != 1 || pack_kind(j.io, live_packs, j.layout.folder) != -2)) return P::s_state;
+    if (live != -2 && live != 1) return P::s_state;
+    if (live == 1 && pack_kind(j.io, live_packs, j.layout.folder) != -2) {
+        j.installed = true;
+        return P::s_state;
+    }
     uint8_t space[file_client::space_bytes];
     const auto r = file_client::statfs("/yaffs2", space);
     if (r.outcome) return file_client::status(r.outcome);

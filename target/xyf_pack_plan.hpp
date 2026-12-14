@@ -13,13 +13,15 @@
 // (content/dlc/<id>/ with its records). An imported pack's record names the `.tfw` it came from (source=), so an input
 // that names the `.tfw` still finds the pack after its import. An official firmware `.tfw` in the inbox (header byte
 // 0x44 = 1; content packs have 6) is never a pack: it is left for the firmware list (#188). Packs in content/dlc/
-// without our records (installed by teenage engineering's own updater) are not ours: the plan never touches them.
+// without our records (installed by teenage engineering's own updater, k_foreign) are not ours: always on, the plan
+// never touches them. A .tfw turned on whose folder is there already (theirs or ours) is installed: the import step
+// only removes the .tfw (usb_service_pack_plan.ipp).
 // Compatibility (keeps #188 possible): every record says the bases the pack runs on (runs_on=official: every official
 // firmware, as teenage engineering's sound packs). Unknown means unavailable: such a pack is never linked.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
 static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32;
-enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware };
+enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign };
 struct Pack {
     uint8_t kind, runs_official;        // runs_official: its record says runs_on=official
     char id[name_bytes];                // its folder (retained, enabled) or its .tfw file name (archive, firmware)
@@ -79,7 +81,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
     bool freed = false;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack, a .tfw already imported
         const Pack& k = a.packs[i];
-        if (k.kind == k_firmware) continue;
+        if (k.kind == k_firmware || k.kind == k_foreign) continue;
         if (named(deleted, deleted_n, k) || (k.kind == k_archive && imported(a, k.id))) {
             add(p, op_delete, i);
             freed = freed || k.kind != k_archive;
@@ -89,7 +91,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
     for (uint32_t pass = 0; pass != 3; ++pass)
         for (uint32_t i = 0; i != a.count; ++i) {
             const Pack& k = a.packs[i];
-            if (k.kind == k_firmware || named(deleted, deleted_n, k)) continue;
+            if (k.kind == k_firmware || k.kind == k_foreign || named(deleted, deleted_n, k)) continue;
             const bool want = named(on, on_n, k);
             if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
             if (pass == 1 && k.kind == k_retained && want && official && k.runs_official) add(p, op_link, i);

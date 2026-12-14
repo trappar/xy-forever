@@ -65,6 +65,13 @@ TEST_CASE("pack plan: each input's steps, in order") {
     CHECK(planned("opxy_firmware_1_2_5.tfw", "opxy_firmware_1_2_5.tfw", a) == "Turning off kick"); // never a pack
 }
 
+TEST_CASE("pack plan: teenage engineering's packs in content/dlc are never touched") {
+    xp::Actual a = {};
+    put(a, xp::k_foreign, "dc");
+    CHECK(planned("", "", a) == "");                                            // on, not wanted: still never off
+    CHECK(planned("", "dc", a) == "");                                          // a mark never deletes it
+}
+
 TEST_CASE("pack plan: unknown compatibility is unavailable, plain packs are not ours") {
     xp::Actual a = {};
     put(a, xp::k_retained, "old", "", 0);

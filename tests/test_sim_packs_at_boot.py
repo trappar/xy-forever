@@ -410,6 +410,28 @@ class PacksAtBoot(I.PackImport):
         changes('No changes:')
         saved(('', None))
 
+    def test_a_pack_teenage_engineering_installed_counts_as_installed(self):
+        """A pack folder in content/dlc without our records (teenage engineering's updater put it there) is installed
+        and on: its .tfw turned on is used up at the next boot, the folder untouched, and the plan goes on."""
+        theirs = self.live / 'samples/theirs.wav'
+        theirs.parent.mkdir(parents=True)
+        theirs.write_bytes(b'theirs')
+        self.save(packs.OP_ENABLE, 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertEqual(
+            [p.relative_to(self.live).as_posix() for p in self.live.rglob('*')], ['samples', 'samples/theirs.wav']
+        )
+        self.assertFalse(self.retained.exists() or self.records.exists())
+        for k in row(1):  # home's Content row: the pack, on and not ours
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while not (rows := [x for x in self.sim.log.read_text(errors='replace').splitlines() if '] pack row: ' in x]):
+            self.assertLess(time.monotonic(), deadline, 'the Content page')
+            self.sim.advance(100)
+        self.assertEqual(rows[-1].split('] pack row: ', 1)[1].split(' | ')[:2], ['fixture', '1'])
+
     def space(self):
         """The blobs' bytes (the space a pack's import takes and its delete frees)."""
         blobs = self.root / 'xy-forever/blobs'

@@ -83,7 +83,7 @@ static void content_read_pack(U32 i) {
     char path[file_engine::max_path], json[512], source[xpk::name_bytes];
     uint32_t got = 0;
     r.read = 1;
-    if (join(path, p.kind == xpk::k_enabled ? live_packs : kept_packs, "/", p.id) &&
+    if (join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
         join(path, path, "/", "manifest.json") &&
         file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
             P::s_ok) {
@@ -167,8 +167,9 @@ static bool content_rows(xmenu::State& s) {
     for (U32 i = 0; i != shown_packs().count; ++i) {
         const xpk::Pack& p = shown_packs().packs[i];
         if (p.kind == xpk::k_firmware) continue;
-        const bool marked = mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source));
-        const bool on = mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
+        const bool ours = p.kind != xpk::k_foreign; // teenage engineering's: always on
+        const bool marked = ours && (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
+        const bool on = !ours || mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
         // A .tfw here is a teenage engineering sound pack (pack_scan sets firmware apart): every official firmware's.
         const bool runs = p.kind == xpk::k_archive || p.runs_official;
         costs[n].kind = p.kind;
@@ -178,9 +179,9 @@ static bool content_rows(xmenu::State& s) {
         costs[n].file = c.rows[i].file;
         ++n;
         if (marked || count == xmenu::max_packs) continue;
-        const uint8_t f =
-            uint8_t((on ? xmenu::pf_on : 0) | xmenu::pf_ours | (runs && official ? 0 : xmenu::pf_unavailable) |
-                    (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
+        const uint8_t f = uint8_t((on ? xmenu::pf_on : 0) | (ours ? xmenu::pf_ours : 0) |
+                                  (runs && official ? 0 : xmenu::pf_unavailable) |
+                                  (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
         if (c.shown[count] != i || c.flags[count] != f) changed = true;
         c.shown[count] = i;
         c.flags[count] = f;
@@ -252,6 +253,7 @@ static bool content_save(xmenu::State& s) {
             if (!(s.pack_flags[r] & (xmenu::pf_on | xmenu::pf_unavailable))) all = false;
         for (U32 r = 0; r != s.pack_count && !code; ++r) {
             const uint8_t f = s.pack_flags[r];
+            if (!(f & xmenu::pf_ours)) continue; // teenage engineering's: always on
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
             code = mi::pack_save(all ? mi::pack_off : mi::pack_on, shown_packs().packs[c.shown[r]].id);
         }

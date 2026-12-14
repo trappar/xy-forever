@@ -69,7 +69,7 @@ void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, 
     p.source[i] = 0;
 }
 // What is on the device: the inbox's .tfw files (an official firmware's by its header), the retained and the enabled
-// packs that have our records. s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
+// packs that have our records, the enabled ones without (k_foreign: teenage engineering's). s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
 // again (the next pass) with the same a. #410, #416: each folder is read once, in order, through one open folder (a
 // request an entry), for at most pack_scan_ms per call, so the menu loop runs meanwhile (the Content page shows itself
 // at once, reading). A scan left between calls keeps its open folder while A's handles last (file_client::mount_epoch:
@@ -81,7 +81,7 @@ struct PackScan {
 };
 PackScan pack_scanning __attribute__((section(".data"))) = {};
 const U32 pack_scan_ms = 8;
-// One entry of folder root: the inbox's .tfw (its header read), or a pack folder with our record.
+// One entry of folder root: the inbox's .tfw (its header read), or a pack folder (with our record, or live without).
 void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {
     char source[xpk::name_bytes], path[file_engine::max_path];
     if (!root) {
@@ -94,8 +94,10 @@ void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) 
         return;
     }
     uint8_t runs = 0;
-    if (kind != 1 || text_bytes(name) >= xpk::name_bytes || !pack_record_read(name, source, runs)) return;
-    pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, source, runs);
+    if (kind != 1 || text_bytes(name) >= xpk::name_bytes) return;
+    if (pack_record_read(name, source, runs))
+        pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, source, runs);
+    else if (root == 2) pack_add(a, xpk::k_foreign, name, "", 1);
 }
 U32 pack_scan(xpk::Actual& a) {
     PackScan& s = pack_scanning;
@@ -202,6 +204,11 @@ void pack_job_pump() {
     switch (j.stage) {
     case pj_import:
         if (pack_import_active) return;
+        if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
+            j.stage = pj_tfw;                                            // installed, its .tfw used up, nothing else
+            pack_holding = 1;
+            return;
+        }
         if (pack_import_phase != pack_done) return pack_job_end(pack_error, pack_import_error);
         xj::copy(j.folder, import_job().layout.folder);
         j.enable = 1;
