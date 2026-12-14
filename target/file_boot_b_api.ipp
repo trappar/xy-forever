@@ -110,7 +110,8 @@ bool refresh_catalog() {
 #if defined(XYF_ONE_SESSION)
 // 193: the menu's view of A's storage (xyf_menu StorageView). A rescan after a write (answered before)
 // keeps the library the menu shows; the first mount's first 400 ms stay blank (a normal mount answers in
-// about 250 ms); past 2 s it is the full scan after an unclean shutdown (normal: 0.25 s, scan 4.5-17 s).
+// about 250 ms); past 2 s it is yaffs's full scan, which runs whenever the mount finds no checkpoint: after an unclean
+// shutdown, and also after another tool's writes, as the OS's own MTP (normal: 0.25 s, scan 4.5-17 s, tens of s).
 uint32_t storage_view() {
     namespace m = xyf::menu;
     const StorageStart& st = storage_start;
@@ -137,7 +138,7 @@ const char* status() {
     if (b_lost) return "Internal link lost. Turn the OP-XY off and on.";   // the menu (USB) stays
     // 193: the first row says "Starting storage..." (xyf_menu); this line says why it takes long.
     switch (storage_view()) {
-    case xyf::menu::storage_checking: return "Checking storage after an unclean shutdown";   // 191: a full scan
+    case xyf::menu::storage_checking: return "Checking storage";   // 191: a full scan (#425: whatever its cause)
     case xyf::menu::storage_repairing: return "Repairing storage after an unclean shutdown";   // 192
     case xyf::menu::storage_starting: return storage_start.phase == 3 ? "Storage did not mount: trying again" : "";
     case xyf::menu::storage_unavailable: return "The firmware library can't be read, so nothing can boot.";

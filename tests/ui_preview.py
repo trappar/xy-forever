@@ -98,7 +98,7 @@ def main():
         lib.flow_safe(b'', 0)
         lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
         lib.flow_storage(4)  # 193: checking (a full scan)
-        lib.flow_draw(fb, b'Checking storage after an unclean shutdown')
+        lib.flow_draw(fb, b'Checking storage')
         png(out / 'flow-2b-storage.png', pixels(fb))
         lib.flow_storage(1)
         lib.flow_hold(55, 1)

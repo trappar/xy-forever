@@ -94,7 +94,7 @@ enum MainItem : uint32_t { item_continue = 0, item_safe = 1, item_mods = 2, item
 // 193: what B knows about A's storage, set by the caller every pass (product: xyf_boot::storage_view).
 // unknown: not reported (the offline modes, whose stock OS is embedded: "Continue (built-in OP-XY)");
 // waiting: the first 400 ms of A's mount (the first row stays blank: a normal library arrives in about
-// 250 ms); starting / checking (a long mount: the full scan after an unclean shutdown) / repairing: the
+// 250 ms); starting / checking (a long mount: yaffs's full scan, no checkpoint) / repairing: the
 // first row says "Starting storage...", nothing that needs the library opens; unavailable: the library
 // cannot be read this boot (nothing can boot), the first row says so. ready: the library is known.
 enum StorageView : uint32_t {
