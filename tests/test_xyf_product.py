@@ -104,6 +104,20 @@ class ModsSwitchTest(unittest.TestCase):
             builder.target_source = real
 
 
+class FrameLogSwitchTest(unittest.TestCase):
+    """#415: the frame log only in the measuring build (installable) and the mods check (compiled, so CI catches it)."""
+
+    def test_the_frame_log_is_never_in_the_product(self):
+        self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
+        self.assertEqual(builder.FRAMES_IN, (builder.FRAMES_MODE, builder.MODS_MODE))
+        self.assertNotIn(builder.FRAMES_MODE, builder.PRODUCT_MODES)
+        self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
+        self.assertIn(builder.FRAMES_MODE, builder.MODES)
+        self.assertIn(builder.FRAMES_MODE, builder.FILE_VARIANT_REPORTS)
+        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_service_home.ipp'):
+            self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
+
+
 class HostInstallTest(unittest.TestCase):
     def test_host_installs_only_builds_with_the_usb_service(self):
         import hashlib
@@ -113,7 +127,8 @@ class HostInstallTest(unittest.TestCase):
         from xy_forever import xyf_host as host
 
         self.assertEqual(
-            host.USB_MODES, ('xyf-usb', *builder.PRODUCT_MODES, builder.MTP_USB_MODE, builder.CRASH_TRIGGER_MODE)
+            host.USB_MODES,
+            ('xyf-usb', *builder.PRODUCT_MODES, builder.MTP_USB_MODE, builder.CRASH_TRIGGER_MODE, builder.FRAMES_MODE),
         )
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

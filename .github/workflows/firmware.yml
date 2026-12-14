@@ -77,7 +77,7 @@ jobs:
         env:
           XYF_PRIVATE: ${{ runner.temp }}/private   # empty: no stock files
         run: mkdir -p "$XYF_PRIVATE" && uv run -m xy_forever.container run xyf-build --xyf-product --out build/product
-      - name: The mods check (#414), the product with mods on compiled and linked, so the switched-off mod code keeps building
+      - name: The mods check (#414), the product with mods on (and #415's frame log) compiled and linked, so the switched-off code keeps building
         env:
           XYF_PRIVATE: ${{ runner.temp }}/private
         run: uv run -m xy_forever.container run xyf-build --xyf-mods-check --out build/mods-check

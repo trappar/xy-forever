@@ -111,6 +111,14 @@ usage = 'flag "--force" help="build and verify past the cache"'
 quiet = true
 run = 'uv run scripts/firmware_cache.py verify {% if usage.force %}--force{% endif %}'
 
+[tasks.build-frames]
+description = "#415: the measuring build (the product plus the frame log) into build/frames, verified; never the product"
+run = """
+rm -rf build/frames
+uv run -m xy_forever.container run xyf-build --xyf-frames --out build/frames
+uv run -m xy_forever.container run xyf-build --verify --out build/frames
+"""
+
 [tasks.firmware-cache-proof]
 description = "Prove the firmware cache's hit and miss cases on a scratch worktree (under 2 min); after changing turbo.json or firmware_cache.py"
 run = 'uv run scripts/firmware_cache_proof.py'

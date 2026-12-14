@@ -111,8 +111,9 @@ class HostProbeTest(unittest.TestCase):
         self.assertIn('last   8000 us  min   7040 us  max   8960 us', lines[1])
         self.assertIn('last  14400 us  min  14080 us  max  14720 us', lines[2])
         self.assertEqual(
-            lines[-1], 'a frame costs the whole present, the loop blocked: at most 42 frames/s (24000 us each)'
+            lines[-2], 'a frame costs the whole present, the loop blocked: at most 42 frames/s (24000 us each)'
         )
+        self.assertEqual(lines[-1], census.NO_FRAME_LOG)  # the product: version 2, no frame log
 
     def test_version_1_frames_are_not_read(self):
         old = struct.pack('<16I', census.FRAMES_MAGIC, 1, *([0] * 14))
@@ -182,6 +183,8 @@ class HostProbeTest(unittest.TestCase):
         key_ui = (ROOT / 'target/key_ui.hpp').read_text()
         self.assertIn('frames_magic = 0x%08xu;' % census.FRAMES_MAGIC, key_ui)
         self.assertIn('frames_version = %d;' % census.FRAMES_VERSION, key_ui)
+        self.assertIn('frames_version = 2;', key_ui)  # the product's, without XYF_FRAME_LOG
+        self.assertIn('sizeof(Frames) == %d * 4, ' % len(census.FRAMES_FIELDS), key_ui)
         self.assertIn('sizeof(Frames) == %d * 4 + sizeof(xyf::frame_log::Log)' % len(census.FRAMES_FIELDS), key_ui)
         log = (ROOT / 'target/xyf_frame_log.hpp').read_text()
         self.assertIn(

@@ -5,7 +5,8 @@
     uv run xyf-build --verify --out DIR         re-check a build (its mode from the manifest)
 
 Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-mods-check (#414: the product with mods
-on, compiled and linked only); the device tests --xyf-mtp-usb and --xyf-crash-trigger; the offline stage-2 demos --xyf-stage2 (ABI 1 "hello") and --xyf-stage2-menu (ABI 2 menu).
+on, compiled and linked only); --xyf-frames (#415: the measuring build, the product plus the frame log); the device
+tests --xyf-mtp-usb and --xyf-crash-trigger; the offline stage-2 demos --xyf-stage2 (ABI 1 "hello") and --xyf-stage2-menu (ABI 2 menu).
 """
 
 import argparse
@@ -87,6 +88,8 @@ MODES = {
     'xyf-mtp-usb': 'mtpu-#.bin',
     # The crash trigger test build (#102): the product plus diag.crash (XYF_CRASH_TRIGGER), a fault on purpose.
     'xyf-crash-trigger': 'crash-#.bin',
+    # #415: the measuring build: the product plus the frame log (FRAMES_MODE).
+    'xyf-frames': 'frame-#.bin',
     # #414: the product with mods on, compiled and linked only (MODS_MODE): never packaged.
     'xyf-mods-check': 'mcheck-#.bin',
 }
@@ -100,13 +103,14 @@ FILE_VARIANT_REPORTS = {
     'xyf-stage2-menu': 'file2m-#.bin',
     'xyf-mtp-usb': 'fmtpu-#.bin',
     'xyf-crash-trigger': 'fcrash-#.bin',
+    'xyf-frames': 'fframe-#.bin',
     'xyf-mods-check': 'fmcheck-#.bin',
 }
 
 
 def product_kind(mode):
     """The mode whose feature sets a build mode uses: each device test build is the product plus its test."""
-    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, MODS_MODE) else mode
+    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, MODS_MODE, FRAMES_MODE) else mode
 
 
 def hello_defines(mode):
@@ -290,6 +294,7 @@ MTP_USB_MODES = (
     MTP_USB_MODE,
     'xyf-crash-trigger',
     'xyf-mods-check',
+    'xyf-frames',
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1', '-DXYF_MTP_USB_KICK=1')
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
@@ -307,6 +312,12 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # window), never packaged or installed: check.py and CI run it so the mod code keeps building (firmware_cache.py
 # mods). Mods back in the product: the switch's default 1 (the module must fit the window then).
 MODS_MODE, MODS_DEFINES = 'xyf-mods-check', ('-DXYF_MODS=1',)
+# #415: the frame log (target/xyf_frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
+# FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/paces.py). The mods check
+# compiles it too (FRAMES_IN), so check and CI catch a broken frame log at no cost of their own; its size report
+# counts the log's bytes (about 0.7 KB). The verifier refuses the log in every other mode.
+FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
+FRAMES_IN = (FRAMES_MODE, MODS_MODE)
 MOD_CONTENT_ONLY = ('mod_content',)
 MODS_SWITCH = re.compile(r'^#define XYF_MODS ([01])$', re.M)
 
@@ -1066,6 +1077,7 @@ def verify(out, stock, boot):
         has('7mod_job5start') == mods and has('8mod_link') == mods and has('9mod_patch') == mods,
         'Mod builder linked' + (' outside ' + MODS_MODE if not mods else ': missing'),
     )
+    require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     trigger = mode_name == CRASH_TRIGGER_MODE
     require(
         has('crash_command') == trigger and has('xyf_crash_fault') == trigger and has('crash_fault') == trigger,
@@ -1358,6 +1370,8 @@ def build(out, stock, boot, mode):
     mods = mods_in(mode_name)  # #414: the mod builder only with mods on
     if mode_name == MODS_MODE:
         flags = [*flags, *MODS_DEFINES]
+    if mode_name in FRAMES_IN:
+        flags = [*flags, *FRAMES_DEFINES]
     if mode in WIDE_MODES:
         flags = [*flags, '-DXYF_CENSUS_REGIONS=24']
     if mode in USB_SET_DEFAULT_MODES:
@@ -1825,6 +1839,13 @@ def main():
         action='store_const',
         const=MODS_MODE,
         help='Check (#414): the product with mods on (XYF_MODS 1), compiled and linked; never packaged or installed',
+    )
+    modes.add_argument(
+        '--xyf-frames',
+        dest='mode',
+        action='store_const',
+        const=FRAMES_MODE,
+        help='Measuring build (#415): the product plus the frame log (xyf-host frames, scripts/paces.py); never the product',
     )
     modes.add_argument(
         '--xyf-mtp-usb',

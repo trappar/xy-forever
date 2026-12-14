@@ -10,7 +10,7 @@ The steps, in order, stopping at the first failure:
     a verified build is copied to <private>/xy-forever/builds/<image> (its name: the first 8 hex digits of the
     candidate's SHA-256, hello image=; installs take it from there), with check.json naming the tree and commit;
   - #414: the mods check, the product with mods on compiled and linked (xyf-build --xyf-mods-check, through the same
-    cache), so the switched-off mod code keeps building;
+    cache), so the switched-off mod code keeps building; it compiles #415's frame log too (measuring builds only);
   - lint and type checks: the generated protocol files match protocol/ (protogen --check), `mise run lint`;
   - the TypeScript suites and type checks (`mise run web-test`) when clients/ts or web differ from the merge base
     with main (or with --js);
