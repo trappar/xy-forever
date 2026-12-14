@@ -160,6 +160,9 @@ enum : U16 { f_undefined = 0x3000, f_association = 0x3001 };
 // The write rule (pure): below /yaffs2/, first name not "upgrade", not the marker /yaffs2/bootloader.dev
 // (ASCII case ignored).
 bool writable(const char* path);
+// Left out of every listing (pure): /yaffs2/xy-forever/blobs, the imported packs' files by hash (thousands of them:
+// nothing to browse, and a client that walks the whole tree would list every one).
+bool hidden(const char* folder, const char* name, U32 kind);
 // The depth rule (#124, target/file_engine.hpp): a new folder at most 6 names below /yaffs2, a new
 // file at most 7 (deeper hangs the stock dev-menu MTP, then Track 5). SendObjectInfo answers Access_Denied
 // past it; B's policy refuses the same when the folder is made or the file opened.

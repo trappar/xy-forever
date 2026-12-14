@@ -491,20 +491,20 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(c.transaction(0x100D, data=b'new')[0], OK)
         self.assertEqual((self.folder / 'xy-forever/note.txt').read_bytes(), b'new')
 
-    def test_a_whole_tree_walk_and_a_blob_store_past_the_table(self):
+    def test_a_whole_tree_walk_and_a_large_folder_past_the_table(self):
         """More objects (and name bytes) in a session than the table holds: the least recently used ones make room, a
-        let-go handle answers Invalid_ObjectHandle (never another object's), the folder listed last, a 250-name blob
-        store and an upload after the walk all work."""
+        let-go handle answers Invalid_ObjectHandle (never another object's), the folder listed last, a 250-name folder
+        and an upload after the walk all work."""
         names = ['%064x' % (i * 7919) for i in range(250)]
         for f in range(8):
             folder = self.folder / ('content/f%d' % f)
             folder.mkdir()
             for name in names[f * 25 : f * 25 + 40]:
                 (folder / name).write_bytes(b'')
-        blobs = self.folder / 'xy-forever/blobs'
-        blobs.mkdir()
+        big = self.folder / 'content/big'
+        big.mkdir()
         for name in names:
-            (blobs / name).write_bytes(b'b')
+            (big / name).write_bytes(b'b')
         self.open()
         c = self.client
         root = c.named()
@@ -515,11 +515,22 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(c.info(first), INVALID_HANDLE)
         last = c.handles(content['f7'])
         self.assertEqual(c.info(last[0])['parent'], content['f7'])
-        store = c.named(c.named(root['xy-forever'])['blobs'])
+        store = c.named(content['big'])
         self.assertEqual(sorted(store), names)
         self.assertEqual(c.info(store[names[3]])['size'], 1)
         self.assertEqual(self.upload(c.named()['xy-forever'], 'pack.tfw', b'tfw')[0], OK)
         self.assertEqual((self.folder / 'xy-forever/pack.tfw').read_bytes(), b'tfw')
+
+    def test_the_blob_store_is_not_listed(self):
+        """xy-forever/blobs (every imported pack's files, by hash: thousands) is left out of the listing: nothing to
+        browse there, and no client walks it."""
+        (self.folder / 'xy-forever/blobs').mkdir()
+        (self.folder / 'xy-forever/blobs' / ('0' * 64)).write_bytes(b'b')
+        (self.folder / 'content/blobs').mkdir()
+        self.open()
+        c = self.client
+        self.assertNotIn('blobs', c.named(c.named()['xy-forever']))
+        self.assertIn('blobs', c.named(c.named()['content']))  # only that one
 
 
 if __name__ == '__main__':

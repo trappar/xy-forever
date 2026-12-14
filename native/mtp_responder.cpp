@@ -177,6 +177,14 @@ bool writable(const char* path) {
     return name[n] || !named("bootloader.dev");                    // the marker itself
 }
 
+bool hidden(const char* folder, const char* name, U32 kind) {
+    const char* const store = "/yaffs2/xy-forever";
+    U32 i = 0;
+    while (store[i] && folder[i] == store[i]) ++i;
+    return kind == 1 && !store[i] && !folder[i] && name[0] == 'b' && name[1] == 'l' && name[2] == 'o' &&
+           name[3] == 'b' && name[4] == 's' && !name[5];
+}
+
 void Responder::init(const FileOps& file_ops) {
     ops = file_ops;
     cancelling = resetting = 0;
@@ -910,7 +918,7 @@ bool Responder::work() {
         if (n > page) n = page;
         for (U32 i = 0; i != n; ++i) {
             const Entry& e = entries[i];
-            if (e.kind > 1 || !valid_name(e.name)) continue;
+            if (e.kind > 1 || !valid_name(e.name) || hidden(path, e.name, e.kind)) continue;
             if (params[1] && params[1] != (e.kind ? f_association : f_undefined)) continue;
             const U32 h = add(target, e.name, e.kind, e.size);
             if (!h || count == max_handles) {
