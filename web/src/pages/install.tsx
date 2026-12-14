@@ -13,7 +13,7 @@ import type { StepState } from '@/components/checklist.tsx';
 import { PageHeader } from '@/components/page-header.tsx';
 import { useConnection } from '../connection.ts';
 import { findDevice, toManage } from '../detect.ts';
-import { canConnect, openDevice } from '../device.ts';
+import { askNotice, canConnect, openDevice } from '../device.ts';
 import { OFFICIAL_121_TFW, OFFICIAL_UPDATE_GUIDE, STOCK_KB, STOCK_PATH } from '../install/checks.ts';
 import { STALL_MS, computerOf, installFlow } from '../install/checklist.ts';
 import type { Group, InstallDeps, InstallFlow, Lease, View } from '../install/checklist.ts';
@@ -25,7 +25,18 @@ function own(): Lease | null {
   const { client } = useConnection.getState();
   return client?.connected ? { client, close: async () => {} } : null;
 }
-const lease = (found: Client): Lease => ({ client: found, close: () => found.close() });
+/** A connection the page found or opened. #65: while the OP-XY asks to allow this computer, the notice says so, as for
+ * the app's own (otherwise the page would wait on the question with nothing on screen). */
+const lease = (found: Client): Lease => {
+  const stop = found.onAsk(askNotice);
+  return {
+    client: found,
+    close: async () => {
+      stop();
+      await found.close();
+    },
+  };
+};
 
 /** This browser connected to XY Forever before. Chrome keeps that grant, but lists the port only while the OP–XY is
  * there: not in te-boot or file transfer, when the Install page asks. */

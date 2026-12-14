@@ -107,10 +107,14 @@ export async function openDevice(
   return connectWebSerial({ timeoutMs: 10_000, ...options });
 }
 
+/** #65: the OP-XY asks to allow this computer (asking), or no longer: the notice says so. */
+export const askNotice = (asking: boolean): void =>
+  notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy');
+
 /** Makes found this app's connection. */
 export function adopt(found: Client): void {
   bugReport.updateStatus(found.info);
-  found.onAsk((asking) => notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy')); // #65
+  found.onAsk(askNotice); // #65
   useConnection.setState({ client: found, stockRestored: false, held: false });
   if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // #191: hello serial=off
 }
