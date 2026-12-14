@@ -735,7 +735,7 @@ uint32_t pack_save(uint32_t what, const char* name) {
     uint32_t had = 0;
     if (!xg::value(pack_view, text_length(pack_view), key, had)) { // this base's first save: its enabled packs stay on
         if (usb_service::page_claim()) return xyf::usbp::s_busy;
-        const uint32_t code = usb_service::pack_scan(pk_actual);
+        const uint32_t code = usb_service::pack_scan_now(pk_actual);
         if (code) return code;
         for (uint32_t k = 0; k != pk_actual.count; ++k)
             if (pk_actual.packs[k].kind == xpk::k_enabled && !pack_edit(pe_on, base, pk_actual.packs[k].id))

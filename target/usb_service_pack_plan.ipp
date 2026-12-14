@@ -32,10 +32,6 @@ void pack_job_end(U32 error, U32 code) {
     pack_job.ended_ms = now();
     pack_holding = 0;
 }
-// One name of a folder's listing (index), its kind; 1 found, 0 the end, -1 a failure.
-int pack_entry(ContentIo& io, const char* folder, U32 index, char* name, uint32_t& kind) {
-    return io.list_one(folder, index, name, kind);
-}
 // The record of pack id (xyf-pack.json, schema xy-forever.pack): its "runs_on" is "official", and its "source" into
 // source; (#292) its "bytes" into bytes (0 unknown).
 bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0) {
@@ -73,37 +69,82 @@ void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, 
     p.source[i] = 0;
 }
 // What is on the device: the inbox's .tfw files (an official firmware's by its header), the retained and the enabled
-// packs that have our records. s_ok, or the status of the request that failed.
-U32 pack_scan(xpk::Actual& a) {
-    a.count = a.overflow = 0;
-    if (!a_serving()) return P::s_link;
-    const U32 ready = file_client::mount_ready(mounted);
-    if (ready) return ready;
-    ContentIo io = {};
-    char name[file_client::max_name + 1], source[xpk::name_bytes], path[file_engine::max_path];
-    uint32_t kind = 0;
-    for (U32 i = 0;; ++i) { // the inbox
-        const int found = pack_entry(io, inbox_packs, i, name, kind);
-        if (found < 0) return io.lost() ? P::s_link : P::s_storage;
-        if (!found) break;
-        if (kind != 0 || !pack_import_name(name) || text_bytes(name) >= xpk::name_bytes) continue;
+// packs that have our records. s_ok, or the status of the request that failed; s_busy: not read to the end yet, call
+// again (the next pass) with the same a. #410, #416: each folder is read once, in order, through one open folder (a
+// request an entry), for at most pack_scan_ms per call, so the menu loop runs meanwhile (the Content page shows itself
+// at once, reading). A scan left between calls keeps its open folder while A's handles last (file_client::mount_epoch:
+// an op 8 or 9 ends them; it starts again then); a call for another a starts again too, the open folder closed.
+struct PackScan {
+    xpk::Actual* into; // the scan's (0: none running)
+    U32 root, epoch;   // root: the folder being read (0 the inbox, 1 retained, 2 enabled packs)
+    uint32_t dir;      // its open folder (0: not open yet)
+};
+PackScan pack_scanning __attribute__((section(".data"))) = {};
+const U32 pack_scan_ms = 8;
+// One entry of folder root: the inbox's .tfw (its header read), or a pack folder with our record.
+void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {
+    char source[xpk::name_bytes], path[file_engine::max_path];
+    if (!root) {
+        if (kind != 0 || !pack_import_name(name) || text_bytes(name) >= xpk::name_bytes) return;
         uint8_t head[0x48];
         uint32_t got = 0;
-        if (!join(path, inbox_packs, "/", name)) continue;
+        if (!join(path, inbox_packs, "/", name)) return;
         if (file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) got = 0;
         pack_add(a, xpk::tfw_kind(head, got), name, "", 0);
+        return;
     }
-    const char* const roots[2] = {kept_packs, live_packs};
-    for (U32 r = 0; r != 2; ++r)
-        for (U32 i = 0;; ++i) {
-            const int found = pack_entry(io, roots[r], i, name, kind);
-            if (found < 0) return io.lost() ? P::s_link : P::s_storage;
-            if (!found) break;
-            uint8_t runs = 0;
-            if (kind != 1 || text_bytes(name) >= xpk::name_bytes || !pack_record_read(name, source, runs)) continue;
-            pack_add(a, r ? xpk::k_enabled : xpk::k_retained, name, source, runs);
+    uint8_t runs = 0;
+    if (kind != 1 || text_bytes(name) >= xpk::name_bytes || !pack_record_read(name, source, runs)) return;
+    pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, source, runs);
+}
+U32 pack_scan(xpk::Actual& a) {
+    PackScan& s = pack_scanning;
+    ContentIo io = {};
+    if (s.into && (s.into != &a || s.epoch != file_client::mount_epoch())) { // another's, or A's handles ended
+        if (s.dir && s.epoch == file_client::mount_epoch() && mounted == 1) io.close_dir(s.dir);
+        s.into = 0;
+    }
+    if (!s.into) {
+        a.count = a.overflow = 0;
+        if (!a_serving()) return P::s_link;
+        const U32 ready = file_client::mount_ready(mounted);
+        if (ready) return ready;
+        s.into = &a;
+        s.root = 0;
+        s.dir = 0;
+        s.epoch = file_client::mount_epoch();
+    }
+    const char* const roots[3] = {inbox_packs, kept_packs, live_packs};
+    char name[file_client::max_name + 1];
+    const U32 start = now();
+    U32 code = P::s_busy;
+    while (code == P::s_busy) {
+        if (s.root == 3) code = P::s_ok;
+        else if (!s.dir) {
+            const int opened = io.open_dir(roots[s.root], s.dir);
+            if (opened < 0) code = io.lost() ? P::s_link : P::s_storage;
+            else if (!opened) ++s.root; // absent: no packs there
+        } else {
+            uint32_t kind = 0;
+            const int found = io.read_dir(s.dir, name, kind);
+            if (found < 0) code = io.lost() ? P::s_link : P::s_storage;
+            else if (found) pack_scan_entry(a, s.root, name, kind);
+            else {
+                const uint32_t dir = s.dir;
+                s.dir = 0;
+                if (io.close_dir(dir) < 0) code = io.lost() ? P::s_link : P::s_storage;
+                else ++s.root;
+            }
         }
-    return P::s_ok;
+        if (code == P::s_busy && now() - start >= pack_scan_ms) break;
+    }
+    if (code == P::s_busy) s.epoch = file_client::mount_epoch(); // (a record read may mount)
+    else {
+        if (s.dir && !io.lost()) io.close_dir(s.dir);
+        s.into = 0;
+        s.dir = 0;
+    }
+    return code;
 }
 // The step: op (xpk::Op) of pack p; link: an import then links it. s_ok started; s_busy: ask again; else refused.
 U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {

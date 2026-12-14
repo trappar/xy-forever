@@ -1,10 +1,10 @@
 // Part of usb_service_settings.ipp (the product): the Content page (#292; xyf_menu.hpp Screen::content, Screen::pack).
 // Every pack of ours on the device as one list, toggled as the Mods page toggles: a .tfw in the inbox and an imported
 // pack look the same (a .tfw shows its pack's real name once read). Opening the page reads what is on the device
-// (pack_scan, the boot plan's own reading: a few bounded requests) and the free disk (statfs); then, one pack per pass,
-// its facts: an imported pack's manifest.json (name, version, author) and record (bytes=, runs_on=); a .tfw's from
-// the import's admission alone (pack_import_start's peek: the ZIP directory at its tail and the manifest member),
-// in the background, kept in the cache for the rest of the boot. A key's change is a save (mods_io pack_save: on,
+// (pack_scan, the boot plan's own reading: bounded requests, #416 a step a pass, the page drawn first) and the free
+// disk (statfs); then, one pack per pass, its facts: an imported pack's manifest.json (name, version, author) and
+// record (bytes=, runs_on=); a .tfw's from the import's admission alone (pack_import_start's peek: the ZIP directory
+// at its tail and the manifest member), in the background, kept in the cache for the rest of the boot. A key's change is a save (mods_io pack_save: on,
 // off or the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once.
 // Teenage engineering's own packs (content/dlc without our records) are not listed: nothing here changes them.
 namespace xmenu = xyf::menu;
@@ -20,7 +20,8 @@ struct PeekCached {
 };
 static const U32 peek_slots = 6;
 struct ContentPage {
-    xpk::Actual actual; // pack_scan's
+    xpk::Actual lists[2]; // pack_scan's: the one shown (front) and, #416: the next one while it is read in steps
+    U32 front;
     ContentRow rows[xpk::max_packs];
     U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (not marked for deletion)
     const char* names[xmenu::max_packs];
@@ -33,6 +34,7 @@ struct ContentPage {
     PeekCached cache[peek_slots];
 };
 static ContentPage content __attribute__((section(".data"))) = {};
+__attribute__((always_inline)) inline xpk::Actual& shown_packs() { return content.lists[content.front]; }
 
 static void content_copy(char* out, const char* in, U32 room) {
     U32 n = 0;
@@ -43,21 +45,25 @@ static bool content_same(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
 }
-static void content_scan(xmenu::State& s) {
+// The packs read (pack_scan, a step a pass: false until it ends; the last reading stays shown until then), the rows set.
+static bool content_scan(xmenu::State& s) {
     ContentPage& c = content;
-    const U32 code = pack_scan(c.actual);
+    const U32 code = pack_scan(c.lists[c.front ^ 1u]);
+    if (code == P::s_busy) return false;
+    c.front ^= 1u;
+    xpk::Actual& actual = shown_packs();
     c.scanned = true;
     c.failed = code != 0;
     s.pack_ready = true;
     s.pack_note = code ? "Cannot read content packs." : 0;
-    if (code) c.actual.count = 0;
+    if (code) actual.count = 0;
     for (U32 i = 0; i != xpk::max_packs; ++i) c.by_pack[i] = c.rows[i].name;
-    for (U32 i = 0; i != c.actual.count; ++i) {
+    for (U32 i = 0; i != actual.count; ++i) {
         ContentRow& r = c.rows[i];
-        content_copy(r.name, c.actual.packs[i].id, sizeof(r.name));
+        content_copy(r.name, actual.packs[i].id, sizeof(r.name));
         r.version[0] = r.author[0] = 0;
         r.bytes = r.file = 0;
-        r.read = c.actual.packs[i].kind == xpk::k_firmware ? 1 : 0; // never listed
+        r.read = actual.packs[i].kind == xpk::k_firmware ? 1 : 0; // never listed
     }
     uint8_t space[file_client::space_bytes]; // the free disk now (storage.space's figure)
     const auto r = file_client::statfs("/yaffs2", space);
@@ -67,11 +73,12 @@ static void content_scan(xmenu::State& s) {
         storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
         c.free_kib = hi >= 0x400u ? 0xffffffffu : (lo >> 10) | (hi << 22);
     }
+    return true;
 }
 // An imported pack's facts: its manifest (what teenage engineering's sound packs carry) and its record.
 static void content_read_pack(U32 i) {
     ContentPage& c = content;
-    const xpk::Pack& p = c.actual.packs[i];
+    const xpk::Pack& p = shown_packs().packs[i];
     ContentRow& r = c.rows[i];
     char path[file_engine::max_path], json[512], source[xpk::name_bytes];
     uint32_t got = 0;
@@ -92,7 +99,7 @@ static void content_read_pack(U32 i) {
 // A .tfw's facts: from the cache, else its peek started (in the background). True when the row changed.
 static bool content_read_tfw(U32 i) {
     ContentPage& c = content;
-    const xpk::Pack& p = c.actual.packs[i];
+    const xpk::Pack& p = shown_packs().packs[i];
     ContentRow& r = c.rows[i];
     if (!r.file) { // its own size (the cache's key with its name)
         char path[file_engine::max_path];
@@ -138,12 +145,12 @@ static void content_peeked() {
     c.cache_next = c.cache_next + 1 == peek_slots ? 0 : c.cache_next + 1;
     const bool ok = pack_peek.done && !pack_peek.status;
     content_copy(e.tfw, pack_peek.tfw, sizeof(e.tfw));
-    e.file = c.peek_row < c.actual.count ? c.rows[c.peek_row].file : 0;
+    e.file = c.peek_row < shown_packs().count ? c.rows[c.peek_row].file : 0;
     content_copy(e.name, ok ? pack_peek.name : "", sizeof(e.name));
     content_copy(e.version, ok ? pack_peek.version : "", sizeof(e.version));
     content_copy(e.author, ok ? pack_peek.author : "", sizeof(e.author));
     e.bytes = ok ? pack_peek.bytes : 0;
-    if (c.peek_row < c.actual.count && content_same(c.actual.packs[c.peek_row].id, pack_peek.tfw))
+    if (c.peek_row < shown_packs().count && content_same(shown_packs().packs[c.peek_row].id, pack_peek.tfw))
         content_read_tfw(c.peek_row);
 #if defined(XYF_MENU_LOG)
     menu_log_event("content: read", pack_peek.tfw, ok ? "" : "cannot");
@@ -157,8 +164,8 @@ static bool content_rows(xmenu::State& s) {
     xpk::Cost costs[xpk::max_packs];
     U32 count = 0, n = 0;
     bool changed = false;
-    for (U32 i = 0; i != c.actual.count; ++i) {
-        const xpk::Pack& p = c.actual.packs[i];
+    for (U32 i = 0; i != shown_packs().count; ++i) {
+        const xpk::Pack& p = shown_packs().packs[i];
         if (p.kind == xpk::k_firmware) continue;
         const bool marked = mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source));
         const bool on = mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
@@ -191,7 +198,7 @@ static bool content_rows(xmenu::State& s) {
     if (count) { // the selected pack's facts, and the space its delete frees (a .tfw's own, else its unpacked size)
         const U32 i = c.shown[s.pack_selected];
         const ContentRow& r = c.rows[i];
-        const xpk::Pack& p = c.actual.packs[i];
+        const xpk::Pack& p = shown_packs().packs[i];
         if (r.bytes) xpk::size_text(c.size, xpk::kib(r.bytes));
         else content_copy(c.size, r.read ? "unknown" : "reading...", sizeof(c.size));
         const U32 frees = p.kind == xpk::k_archive ? r.file : r.bytes;
@@ -246,12 +253,12 @@ static bool content_save(xmenu::State& s) {
         for (U32 r = 0; r != s.pack_count && !code; ++r) {
             const uint8_t f = s.pack_flags[r];
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
-            code = mi::pack_save(all ? mi::pack_off : mi::pack_on, c.actual.packs[c.shown[r]].id);
+            code = mi::pack_save(all ? mi::pack_off : mi::pack_on, shown_packs().packs[c.shown[r]].id);
         }
         done = all ? "All off from the next boot." : "All on from the next boot.";
     } else if (s.pack_selected < s.pack_count) {
         const uint8_t f = s.pack_flags[s.pack_selected];
-        const char* id = c.actual.packs[c.shown[s.pack_selected]].id;
+        const char* id = shown_packs().packs[c.shown[s.pack_selected]].id;
         const U32 what = op == xmenu::pack_op_delete ? U32(mi::pack_delete) :
                          (f & xmenu::pf_on)          ? U32(mi::pack_off) :
                                                        U32(mi::pack_on);
@@ -291,9 +298,10 @@ static bool content_step(xmenu::State& s) {
         c.stale = true;
         return changed;
     }
-    if (!page &&
-        ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
-         (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) || now() - c.peek_ms < 500u))
+    const bool running = pack_scanning.into == &c.lists[c.front ^ 1u]; // #416: a scan's next step
+    if (!page && ((s.screen != xmenu::Screen::main && s.screen != xmenu::Screen::changes) ||
+                  (s.storage != xmenu::storage_ready && s.storage != xmenu::storage_unknown) ||
+                  (now() - c.peek_ms < 500u && !running)))
         return changed || (c.scanned && content_rows(s));
     if (s.pack_reload) {
         s.pack_reload = false;
@@ -304,24 +312,25 @@ static bool content_step(xmenu::State& s) {
     // stale: a plan or a host save (content_stale) changed the packs: read them again, the last reading kept until then
     if (!c.scanned || c.stale) {
         if (!menu_link::usb_idle() || page_busy() || closing) return changed;
-        if (!page) c.peek_ms = now(); // (the background's pace)
-        if (!a_serving()) {
+        if (!page && !running) c.peek_ms = now(); // (the background's pace: its start)
+        if (!running && !a_serving()) {
             if (!page) return changed;
             s.pack_ready = true;
             s.pack_note = "Storage unavailable.";
             return true;
         }
-        c.stale = false;
-        content_scan(s);
-        changed = true;
+        if (content_scan(s)) {
+            c.stale = false;
+            changed = true;
+        } else if (!c.scanned) return changed; // reading (the last reading, when there is one, stays and takes keys)
     } else {
         // One pack's facts per pass. a_serving() asks A back with a command item: only when a row is left to read,
         // no peek runs or waits and no job owns A (a write entry's command, sent just before, would be undone by it).
         U32 i = 0;
-        while (i != c.actual.count && c.rows[i].read) ++i;
-        if (i != c.actual.count && !c.peeking && !pack_import_active && now() - c.peek_ms >= 500u &&
+        while (i != shown_packs().count && c.rows[i].read) ++i;
+        if (i != shown_packs().count && !c.peeking && !pack_import_active && now() - c.peek_ms >= 500u &&
             menu_link::usb_idle() && !closing && !page_busy() && a_serving()) {
-            if (c.actual.packs[i].kind != xpk::k_archive) {
+            if (shown_packs().packs[i].kind != xpk::k_archive) {
                 content_read_pack(i);
                 changed = true;
             } else if (content_read_tfw(i)) changed = true;
@@ -333,7 +342,7 @@ static bool content_step(xmenu::State& s) {
 }
 const xpk::Actual* content_packs(const char* const*& names) {
     names = content.by_pack;
-    return content.scanned && !content.failed ? &content.actual : nullptr;
+    return content.scanned && !content.failed ? &shown_packs() : nullptr;
 }
 const char* disk_refusal() { return content.scanned && content.refusal[0] ? content.refusal : nullptr; }
 void content_stale() { content.stale = true; }

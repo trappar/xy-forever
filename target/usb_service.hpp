@@ -408,7 +408,8 @@ uint32_t applied_store(const char* text, uint32_t length);
 uint32_t setup_store(bool done);
 // #290: the boot plan (xyf_mods_io's converge sequence). plan_progress: its step (1-based) of steps and the step's
 // label, which every job.status reply carries (0, 0, "": no plan runs). The pack steps (xyf_pack_plan.hpp;
-// usb_service_pack_plan.ipp): pack_scan reads the packs on the device into a (s_ok, or the failed request's status);
+// usb_service_pack_plan.ipp): pack_scan reads the packs on the device into a (s_ok, or the failed request's status;
+// #416: s_busy until it is read, a step a call: call again with the same a; pack_scan_now: all of it at once);
 // pack_job_start starts one step (op of pack p; link: an import then links it): s_ok, s_busy (ask again) or why not;
 // pack_job_view follows it (state 1 running, 2 ended; error 0 or a switch's e_content with status its cause; done,
 // total: the import's files; folder: the pack's folder, an import's once it is published).
@@ -419,6 +420,7 @@ struct PackJobView {
     const char* folder;
 };
 uint32_t pack_scan(xyf::packs::Actual& a);
+uint32_t pack_scan_now(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
 void pack_job_view(PackJobView& v);
 // #291: STOP in a pack step: an import pauses (what is extracted stays, the next import of it resumes), a delete's

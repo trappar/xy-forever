@@ -647,8 +647,13 @@ extern "C" void xy_forever_key_ui() {
                     break;
                 }
 #if defined(XYF_ONE_SESSION)
-                if (const uint32_t pause = xy_forever::usb_service::menu_pause_us()) // #144: shorter while MTP
-                    delay_us(pause); // traffic runs; #416: none in a job
+#if defined(XYF_MODS_PAGE)
+                const bool plan = xy_forever::mods_io::converging(); // #416: a plan's steps run every pass, no pause
+#else
+                const bool plan = false;
+#endif
+                // #144: shorter while MTP traffic runs; #416: none while a job works
+                if (const uint32_t pause = plan ? 0u : xy_forever::usb_service::menu_pause_us()) delay_us(pause);
 #else
             delay_us(5000);
 #endif

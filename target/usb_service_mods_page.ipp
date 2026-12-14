@@ -199,6 +199,11 @@ void plan_progress(uint32_t step, uint32_t steps, const char* label) {
 }
 #if defined(XYF_TFW_CHECK)
 uint32_t pack_scan(xyf::packs::Actual& a) { return ::pack_scan(a); }
+uint32_t pack_scan_now(xyf::packs::Actual& a) {
+    U32 code = P::s_busy;
+    for (U32 guard = 0; code == P::s_busy && guard != 4096; ++guard) code = ::pack_scan(a);
+    return code;
+}
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
 void pack_job_view(PackJobView& v) {
     const PackJob& j = pack_job;
