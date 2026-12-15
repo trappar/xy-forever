@@ -5,7 +5,7 @@
 // sequence (xyf_mods_io check) asks for it. The stock updater's own os.ldr (/yaffs2/upgrade/..., only read) is
 // hashed first, before anything is written: it must be the exact stock 1.2.1 image (stock_os_bytes, stock_os_sha256,
 // as boot.uninstall admits). Then, in A's write window: tmp/adopt-ID/ swept and made, os.ldr copied and read back
-// (SHA-256 again), manifest.json and files.sha256 written and read back (as `xyf_host.py library-add` and a package
+// (its SHA-256 the one hashed first; #419: the copy itself is not hashed), manifest.json and files.sha256 written and read back (as `xyf_host.py library-add` and a package
 // publish write them), the folder renamed in as firmware/ID (one rename: a cut leaves only tmp/, which the next
 // adoption sweeps), A's window closed (A rescans), then the default (default_commit). copy 0: the entry is there,
 // only the default. The same single-job rule as every job (job_blocks answers busy); job.status reports it: phase 1
@@ -33,7 +33,8 @@
 // <version>", anything else "Previous OS". Then the content is listed: its files that are not official content (regular
 // files at most two folders deep with a path a list holds, through xyf::content::allowed) and op1_factory.json are the
 // entry's own content. In A's write window tmp/adopt-ID/ (and its content/) is made (a cut one's files are written over),
-// os.ldr moved into it (renamed: no second copy; a cut first start's is found there) and read back; the kept files stay where they are, each hashed (its folders made in content/, where the
+// os.ldr moved into it (renamed: no second copy; a cut first start's is found there; #419: not read back, a rename moves
+// no bytes); the kept files stay where they are, each hashed (its folders made in content/, where the
 // content switch moves it before it removes it: xyf_content_job.hpp st_keep), so the first start needs no room for
 // them; only op1_factory.json, which every switch writes over, is copied to content/ and read back. Then manifest.json
 // ("content":"found": the entry carries its own content) and files.sha256 (its content/ lines, manifest.json, os.ldr)
@@ -41,7 +42,8 @@
 // switch, or not the official state): only the catalog is its own.
 // #417: a stock previous-os.ldr is no previous OS; once the OS 1.2.1 entry holds that image it is removed (pv_drop).
 // #417, upgrade/'s OS (adopt_upgrade): upgrade/'s os.ldr when it is neither stock 1.2.1 nor an XY Forever image, copied as
-// the stock entry is, named from upgrade/'s os.version (upgrade_name).
+// the stock entry is, named from upgrade/'s os.version (upgrade_name); #419: not hashed again when this boot found it stock
+// 1.2.1 already (upgrade_stock).
 // #407, the first start's content (adopt_found): adopt_content's set for the OS 1.2.1 entry (when there is one) and
 // whether it differs from official (a file changed or missing: the list's SHA-256 is not the official one). With the
 // previous entry there
@@ -807,6 +809,10 @@ U32 adopt_read(AdoptSlot& a, U32 error) {
     }
     return U32(r.value);
 }
+// #419: upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption or the uninstall's check).
+// Nothing writes in upgrade/ while XY Forever runs (SAFETY.md: the engine refuses it on both processors, MTP too), so the
+// upgrade entry's adoption takes that answer instead of hashing the same bytes again.
+U32 upgrade_stock __attribute__((section(".data"))) = 0;
 // #417: the entry's next copy to check (ad_open), after one missing or not what the entry takes. None left: it fails as
 // before: the OS 1.2.1 entry as upgrade/'s copy did (missing: "No OS 1.2.1 in upgrade/.", else not OS 1.2.1), the
 // previous entry missing, or not another OS.
@@ -826,6 +832,21 @@ void adopt_next(AdoptSlot& a, bool differs) {
     if (previous || upgrade)
         return adopt_fail(a, a.differs ? xc::e_info : xc::e_open, a.differs ? P::s_refused : P::s_not_found);
     adopt_fail(a, a.differs ? xc::e_sha256 : xc::e_open, a.differs ? P::s_sha : P::s_not_found);
+}
+// The entry's os.ldr in place (copied and read back, or #407 the previous OS moved in): its kept files next.
+void adopt_image_in(AdoptSlot& a, bool previous) {
+    ContentSetWork& w = cwork();
+    a.kept_at = 0;
+    w.text_n = w.record_n = 0;
+    if (!previous) w.extras = 0; // the stock entry keeps no content
+    if (previous) { // #407: files.sha256's content/ lines and the record, as the files are kept
+        record_put(w, xyf::content::head_text);
+        record_put(w, "installed\",\"entry\":\"");
+        record_put(w, xa::previous_id);
+        record_put(w, xyf::content::files_text);
+        w.extra_at = w.record_n; // the record's head
+    }
+    a.step = pv_file;
 }
 void adopt_step(AdoptSlot& a) {
     namespace us = usb_service;
@@ -854,6 +875,7 @@ void adopt_step(AdoptSlot& a) {
                       !record_sha(xa::check_manifests[a.from - xa::check_previous], a.got)))
             return adopt_next(a, false); // #417: no such entry (or no record of its image)
         if (from_upgrade && catalog_index(xa::stock_id) != ~0u) return adopt_next(a, false); // OS 1.2.1 boots
+        if (upgrade && upgrade_stock) return adopt_next(a, true); // #419: hashed already: stock 1.2.1, no entry
         a.in = a.io.open(check    ? xa::check_sources[a.from] :
                          previous ? xa::previous_sources[a.from] :
                                     xa::stock_sources[a.from],
@@ -883,6 +905,7 @@ void adopt_step(AdoptSlot& a) {
         if (a.io.close(fd) < 0 || !a.sha.finish(d)) return adopt_fail(a, xc::e_read, P::s_storage);
         const bool stock = a.bytes == stock_bytes() && sha_equal(d.bytes, stock_sha());
         for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
+        if (stock && !previous && a.from == 0) upgrade_stock = 1; // #419: xa::source (stock, check, upgrade jobs)
         a.image_bytes = a.bytes;
         const bool xyf = a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1;
         if (check) { // #417: the first that checks is the one the uninstall restores (a.from); nothing written
@@ -922,7 +945,7 @@ void adopt_step(AdoptSlot& a) {
         if (r.value < 0 && r.error != file_client::enoent) return adopt_fail(a, xc::e_write, P::s_storage);
         return adopt_next(a, true);
     }
-    case ad_copy: { // one piece copied and hashed
+    case ad_copy: { // one piece copied (#419: a kept file's hashed too: its line)
         const U32 n = adopt_read(a, xc::e_read);
         if (n == ~0u) return;
         if (n) {
@@ -932,17 +955,19 @@ void adopt_step(AdoptSlot& a) {
                 return adopt_fail(a, xc::e_link, P::s_link);
             }
             if (a.out >= 0 && w.value != int(n)) return adopt_fail(a, xc::e_write, P::s_storage);
-            a.sha.update(a.piece, n);
+            if (a.leg) a.sha.update(a.piece, n);
             a.bytes += n;
+            if (!a.leg && a.bytes > a.image_bytes) return adopt_fail(a, xc::e_verify, P::s_sha);
             return;
         }
         const int fd = a.in;
         a.in = -1;
         xyf_core::hash::Digest d;
-        if (a.io.close(fd) < 0 || !a.sha.finish(d)) return adopt_fail(a, xc::e_read, P::s_storage);
-        for (U32 i = 0; i != 32; ++i) a.got[i] = d.bytes[i];
-        if (!a.leg && (a.bytes != a.image_bytes || !sha_equal(a.got, a.image))) // os.ldr: the image hashed before
-            return adopt_fail(a, xc::e_verify, P::s_sha);
+        if (a.io.close(fd) < 0 || (a.leg && !a.sha.finish(d))) return adopt_fail(a, xc::e_read, P::s_storage);
+        // #419: os.ldr is not hashed again here: its read-back (ad_back) must give the image hashed before, which
+        // covers a source changed since as well as a write that landed wrong
+        for (U32 i = 0; i != 32; ++i) a.got[i] = a.leg ? d.bytes[i] : a.image[i];
+        if (!a.leg && a.bytes != a.image_bytes) return adopt_fail(a, xc::e_verify, P::s_sha);
         a.step = a.out < 0 ? ad_kept : ad_copy_close; // #407: a kept file only hashed: its lines
         return;
     }
@@ -960,23 +985,11 @@ void adopt_step(AdoptSlot& a) {
         xyf_core::hash::Digest d;
         if (a.io.close(fd) < 0 || a.at != a.bytes || !a.sha.finish(d) || !sha_equal(d.bytes, a.got))
             return adopt_fail(a, xc::e_verify, P::s_storage);
-        ContentSetWork& w = cwork();
         if (a.leg) {
             a.step = ad_kept;
             return;
         }
-        a.kept_at = 0;
-        w.text_n = w.record_n = 0;
-        if (!previous) w.extras = 0; // the stock entry keeps no content
-        if (previous) { // #407: files.sha256's content/ lines and the record, as the files are kept
-            record_put(w, xyf::content::head_text);
-            record_put(w, "installed\",\"entry\":\"");
-            record_put(w, xa::previous_id);
-            record_put(w, xyf::content::files_text);
-            w.extra_at = w.record_n; // the record's head
-        }
-        a.step = pv_file;
-        return;
+        return adopt_image_in(a, previous);
     }
     case ad_kept: { // #407: the kept file's line in files.sha256 and, but for the catalog, in the record
         ContentSetWork& w = cwork();
@@ -1021,17 +1034,12 @@ void adopt_step(AdoptSlot& a) {
     case ad_copy_open:
         join(a.path, a.folder, "/os.ldr");
         if (!a.moved && a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (previous && !from_upgrade) { // #407: moved in, not copied (no second copy, no room for one), then read back
+        if (previous && !from_upgrade) { // #407: moved in, not copied (no second copy, no room for one)
             if (!a.moved && a.io.rename(xa::previous_sources[a.from], a.path) < 0)
                 return adopt_fail(a, a.io.lost() ? xc::e_link : xc::e_rename, P::s_storage);
-            a.in = a.io.open(a.path, false);
-            if (a.in < 0) return adopt_fail(a, xc::e_verify, P::s_storage);
-            for (U32 i = 0; i != 32; ++i) a.got[i] = a.image[i];
-            a.bytes = a.image_bytes;
-            a.sha.reset();
-            a.at = a.leg = 0;
-            a.step = ad_back;
-            return;
+            // #419: not read back: a rename moves no bytes, and these were hashed (ad_hash) where they are
+            a.leg = 0;
+            return adopt_image_in(a, true);
         }
         a.in = a.io.open(from_upgrade ? xa::source : xa::stock_sources[a.from], false); // #417: the copy found
         a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;

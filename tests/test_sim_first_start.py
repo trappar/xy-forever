@@ -343,6 +343,18 @@ class FirstStart(A.AdoptBase):
                     self.assertEqual(self.boot_once(entry, entry != want[-1]), expected[entry], entry)
 
     @pytest.mark.gate
+    def test_each_os_file_is_read_only_as_often_as_it_is_checked(self):
+        """#419: upgrade/'s stock os.ldr read twice (hashed, then copied: its copy read back against that hash), never
+        hashed again for the upgrade entry; the previous OS moved in is not read back (a rename moves no bytes)."""
+        watched = ['/yaffs2/' + sim.STOCK_UPGRADE, '/yaffs2/xy-forever/tmp/adopt-opxy-121/os.ldr']
+        watched.append('/yaffs2/xy-forever/tmp/adopt-previous/os.ldr')
+        os.environ['XYF_SIM_WATCH_READS'] = ','.join(watched)
+        self.addCleanup(os.environ.pop, 'XYF_SIM_WATCH_READS')
+        self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
+        self.assertEqual(self.library(), [STOCK, PREVIOUS])
+        self.assertEqual(self.sim.status()['watched_reads'][:3], [2 * len(self.image), len(self.image), 0])
+
+    @pytest.mark.gate
     def test_upgrade_os_missing_adopts_a_stock_root_os(self):
         """#417: upgrade/firmware/blackfin/bin/os.ldr missing, the root os.ldr stock 1.2.1 (as an uninstall leaves it):
         the OS 1.2.1 entry is made from it, byte-exact, and is the default."""
