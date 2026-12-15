@@ -153,21 +153,9 @@ volatile U32 host_frame_ms __attribute__((section(".data"))) = 0;        // now(
 volatile U32 serial_ms __attribute__((section(".data"))) = 0;
 volatile U32 host_change __attribute__((section(".data"))) = 0;          // the last changing request's line
 volatile U32 host_change_ms __attribute__((section(".data"))) = 0;
-enum HostLine : U32 {
-    line_none = 0,
-    line_stage,
-    line_files,
-    line_install,
-    line_uninstall,
-    line_default,
-    line_build,
-    line_content,
-    line_mods
-};
+enum HostLine : U32 { line_none = 0, line_install, line_uninstall, line_default, line_build, line_content, line_mods };
 const char* host_line(U32 line) {
-    return line == line_stage     ? "USB: receiving a file" :
-           line == line_files     ? "USB: writing files" :
-           line == line_install   ? "USB: installing XY Forever" :
+    return line == line_install   ? "USB: installing XY Forever" :
            line == line_uninstall ? "USB: uninstalling XY Forever" :
            line == line_default   ? "USB: setting the default" :
            line == line_build     ? "USB: building Open-XY" :
@@ -175,12 +163,9 @@ const char* host_line(U32 line) {
            line == line_mods      ? "USB: setting the mods" :
                                     nullptr;
 }
-U32 change_line(uint8_t type) {                                          // the requests that change something
-    if (type == P::t_put_begin || type == P::t_put_data || type == P::t_put_end) return line_stage;
-    if (type == P::t_file_write || type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir ||
-        type == P::t_rename_file || type == P::t_copy_file || type == P::t_write_begin || type == P::t_write_data ||
-        type == P::t_write_end)
-        return line_files;
+// The requests that change something, and their line. #413: a file the host stages or writes has none (the USB mark
+// says a host works; its line and bar cost the transfer's pace, and say nothing the mark does not).
+U32 change_line(uint8_t type) {
     if (type == P::t_install) return line_install;
     if (type == P::t_uninstall) return line_uninstall;
     if (type == P::t_set_default) return line_default;

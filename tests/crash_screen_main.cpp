@@ -12,7 +12,7 @@ int main() {
         const xyf::crash::Record& r = records[i];
         xyf::crash::Text t;
         xyf::crash::describe(r, wheres[i], t);
-        const xyf::ui::Chrome chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", 0, 0, 0};
+        const xyf::ui::Chrome chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc"};
         const xyf::ui::Message m = xyf::crash::message(t, &chrome);
         for (unsigned i = 0; i != m.count; ++i) printf("%s\n", m.lines[i]);
         printf("%s\n--\n", m.hint);

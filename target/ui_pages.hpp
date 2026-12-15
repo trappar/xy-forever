@@ -8,8 +8,8 @@ namespace xyf { namespace ui {
 static const uint32_t list_visible = 7;          // the compact title bar leaves room for 7 rows (was 5)
 // What every page shows besides its own content. usb: a host is talking serial frames (the USB mark,
 // top right); mtp (188): an MTP command within 5 s or a transfer running (the MTP mark, left of the USB
-// mark's place); activity: what a host command, a job started over USB or MTP is doing ("USB: writing
-// files", "MTP: transfer"; null: nothing), on the home page right-aligned under the marks, on the other pages
+// mark's place); activity: what a host command, a job started over USB or MTP is doing ("USB: installing
+// XY Forever", "MTP: transfer"; null: nothing), on the home page right-aligned under the marks, on the other pages
 // in place of the hint line; version: the release version ("v0.1.0"), on the home page only; image: the
 // running image ("image f458e3cc"), on the Info page. A null Chrome: none.
 struct Chrome {
@@ -18,7 +18,6 @@ struct Chrome {
     const char* activity;
     bool mtp;
     const char* image;
-    uint32_t busy, done, total; // #416: host work in progress (busy: its stripes' offset + 1; 0: none), done of total
 };
 // The marks (188): "MTP" and "USB" in black on accent boxes, mark_w x mark_h each, mark_gap apart, the USB
 // box's right edge at right, each at a fixed place; a mark that is off is not drawn (both are always

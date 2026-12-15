@@ -247,8 +247,6 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         fill(fb, 0, 167, frame_w, 21, black);
         const font::Face face = font::width(note, font::body) > x1 - 12 ? font::small : font::body;
         font::draw(fb, 8, 182, note, face, tone::accent, black, x1 - 12);
-        if (ch && ch->busy && note == ch->activity) // #416: host work moves under its line (filled: done of total)
-            stripes(fb, 8, 188, 464, 3, int(ch->total ? scale(464u, ch->done, ch->total) : 0u), ch->busy - 1u);
     } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)
         font::draw(fb, 8, 184, f.foot, font::small, tone::dim, black, x1 - 12);
     // The labels under the screen's m1-m4.

@@ -235,7 +235,7 @@ void log_bar() {                        // a progress-only redraw (the bar and i
 }
 #endif
 // The USB mark and the activity line key_ui draws (draw_screen), logged on each change ("menu: usb mark on",
-// "menu: usb line: USB: writing files") where key_ui redraws them: every menu pass and key_ui::host_view.
+// "menu: usb line: USB: installing XY Forever") where key_ui redraws them: every menu pass and key_ui::host_view.
 bool sim_usb_seen = false;
 const char* sim_usb_line = 0;
 // The image line key_ui drew last (draw_screen), logged at each Info page redraw: "menu: info image: image ...".

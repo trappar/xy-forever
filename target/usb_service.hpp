@@ -274,9 +274,9 @@ bool home_usb();
 // host_seen_ms (the USB mark: steady under scripts/keepalive.sh, one status call about every 2.5 s, and out
 // within 5 s of the host's last frame). host_activity: while a job started over USB runs ("USB: building
 // Open-XY", "USB: changing content"), or within host_activity_ms of a request that changes something
-// ("USB: receiving a file", "USB: writing files", "USB: installing XY Forever", ...), that line; else null. First of
-// all (#314), while replies cannot be written (Result reply_out_ms): "USB: replies are not getting out. Reconnect
-// the cable.", so a USB link that stopped answering while the menu runs is never silent.
+// ("USB: installing XY Forever", "USB: setting the default", ...; #413: never a file write), that line; else
+// null. First of all (#314), while replies cannot be written (Result reply_out_ms): "USB: replies are not getting
+// out. Reconnect the cable.", so a USB link that stopped answering while the menu runs is never silent.
 // version_label: "v" and the release version HELLO reports (XYF_VERSION), the home page's corner.
 // image_label: "image " and the image HELLO reports (8 hex digits; "..." until known; "unknown"); another
 // pointer once the hash settles (image_step, about 0.5 s after the menu starts), so a drawn Info page can tell.
@@ -290,10 +290,6 @@ bool mtp_seen();
 // 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite).
 uint32_t host_marks();
 const char* host_activity();
-// #416: host work the screen shows moving (with its activity line): a file the host writes (staged or streamed, its
-// read-back included) or a pack it imports (packs.manage; a boot plan's has the progress screen). done of total (total
-// 0: not known); false: none.
-bool host_progress(uint32_t& done, uint32_t& total);
 const char* version_label();
 const char* image_label();
 #if defined(XYF_USB_FILE_WRITE)

@@ -194,6 +194,8 @@ class SimulatorTest(unittest.TestCase):
         path = BASE + 'log/sim/a.bin'
         self.assertEqual(self.write(dev, data, path), (0, len(data), zlib.crc32(data)))
         self.assertEqual(self.file(path), data)
+        # #413: a write puts no line on the menu (the USB mark says a host works)
+        self.assertNotIn('menu: usb line: USB', (self.dir / 'log.txt').read_text(errors='replace'))
         # file.write_staged checks the length first (bad_request), then the path (refused).
         payload = b'/yaffs2/upgrade/outside.bin\0' + hashlib.sha256(data).digest()
         self.assertEqual(dev.call(P.FILE_WRITE, payload[:-1])[0], ids.S_BAD_REQUEST)

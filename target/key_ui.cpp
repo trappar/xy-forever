@@ -756,9 +756,9 @@ void crash_disarm() {
 // #416: a menu pass's keys and frame from inside a long wait (where_wait) or a job's own long work (the pack import's
 // checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows
 // as the loop applies them (the menu's state only: an action a key asks for runs in the loop, after the wait). Then a
-// frame when that changed the screen, or the moving screen's next one is due (a plan's progress: frame_ms; host work:
-// host_frame_ms). So a key shows at once, and a bar moves, while B waits on storage or works. Only while the menu loop
-// has the screen, never from an interrupt, inside a frame, inside a key's handling or inside itself.
+// frame when that changed the screen, or a plan's progress screen's next one is due (frame_ms). So a key shows at once,
+// and a plan's bar moves, while B waits on storage or works. Only while the menu loop has the screen, never from an
+// interrupt, inside a frame, inside a key's handling or inside itself.
 const uint32_t wait_keys_ms = 16;
 volatile uint32_t wait_pass __attribute__((section(".data"))) = 0;
 void job_frame() {
@@ -773,13 +773,10 @@ void job_frame() {
         if (xyf::key_repeat::due(held, ms_since(result.start_cycles))) dispatch(held.key, 1);
     }
 #endif
-    uint32_t done, total;
 #if defined(XYF_MODS_PAGE)
-    const bool moving = xy_forever::mods_io::converging() ?
-                            frame_due(frame_ms) :
-                            xy_forever::usb_service::host_progress(done, total) && frame_due(host_frame_ms);
+    const bool moving = xy_forever::mods_io::converging() && frame_due(frame_ms);
 #else
-    const bool moving = xy_forever::usb_service::host_progress(done, total) && frame_due(host_frame_ms);
+    const bool moving = false;
 #endif
 #if defined(XYF_SETTINGS)
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
