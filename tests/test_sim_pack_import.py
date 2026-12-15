@@ -189,8 +189,7 @@ class PackSetup(unittest.TestCase):
 class PackImport(PackSetup):
     def test_a_refused_archive_publishes_nothing(self):
         """Kept: an archive or member the import refuses publishes nothing and stops the plan with its status (the .tfw
-        cut short: image; a member damaged: its CRC-32 or its deflate stream). #279: the .tfw signature is not checked,
-        so an unsigned pack imports."""
+        cut short: image; a member damaged: its CRC-32 or its deflate stream)."""
         (self.inbox / 'test.tfw').write_bytes(self.data[:-32] + bytes(32))  # its padding
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         self.assertEqual(self.stopped(), 'Failed: Importing test.tfw (%d).' % ids.S_IMAGE)
@@ -202,9 +201,6 @@ class PackImport(PackSetup):
         self.assertIn(self.stopped(), ['Failed: Importing test.tfw (%d).' % c for c in (ids.S_CRC, ids.S_IMAGE)])
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
-        (self.inbox / 'test.tfw').write_bytes(container(package(ROWS)))  # unsigned
-        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
-        self.assertEqual((self.live / 'samples/hand.wav').read_bytes(), SAMPLE)
 
     def test_failed_member_open_names_its_site_and_removes_scratch(self):
         """Kept: a member A fails to create names its step and member (the device's storage error 7) in the menu log
@@ -223,9 +219,10 @@ class PackImport(PackSetup):
 
     def test_blob_already_there_and_a_stale_link_name(self):
         """Kept: #279's shorter blob step falls back where it must: a member whose blob is there (the same bytes twice
-        in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked."""
+        in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked. #279:
+        the .tfw signature is not checked, so an unsigned pack imports."""
         rows = ROWS + [(PREFIX + 'dlc/fixture/samples/copy.wav', SAMPLE)]
-        (self.inbox / 'test.tfw').write_bytes(signed(container(package(rows))))
+        (self.inbox / 'test.tfw').write_bytes(container(package(rows)))  # unsigned
         tmp = self.root / 'xy-forever/tmp'
         tmp.mkdir(exist_ok=True)
         (tmp / ('put-%08x-b10b1a5e' % len(SAMPLE))).write_bytes(b'left by a cut import')
