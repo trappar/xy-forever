@@ -162,5 +162,36 @@ class UiScreensTest(unittest.TestCase):
             self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 
 
+class FitTest(unittest.TestCase):
+    """#418: every screen of the product build fits, in the real font: no text the frame had to cut, none past the
+    screen's edge (a file name not read yet is the one cut on purpose), and one style: no trailing period, no capital
+    first word on any line."""
+
+    CUT_ON_PURPOSE = {'content.png', 'content-shift.png', 'content-marked.png'}  # opxy_content_x_1_0_0.tfw
+
+    def test_every_screen_fits(self):
+        lib = P.build()
+        cuts = P.product_previews(lib, P.framebuffer(lib))
+        self.assertGreater(len(cuts), 40)
+        self.assertEqual({n: c for n, c in cuts.items() if c and n not in self.CUT_ON_PURPOSE}, {})
+        self.assertTrue(all(cuts[n] for n in self.CUT_ON_PURPOSE))
+
+    def test_lines_take_one_case_rule(self):
+        plain = P.build().ui_plain
+        for said, shown in (
+            (b'Failed: the library could not be read.', b'failed: the library could not be read'),
+            (b'Settings not saved: storage link lost.', b'settings not saved: storage link lost'),
+            (b'Starting storage...', b'starting storage'),
+            (b'OS 1.2.1 is the default.', b'OS 1.2.1 is the default'),  # a name keeps its case
+            (b'Open-XY 0.0.6 boots by default.', b'Open-XY 0.0.6 boots by default'),
+            (
+                b'USB: replies are not getting out: reconnect the cable.',
+                b'USB: replies are not getting out: reconnect the cable',
+            ),
+            (b'A lost: STOP to leave', b'A lost: STOP to leave'),  # A: the processor
+        ):
+            self.assertEqual(plain(said), shown)
+
+
 if __name__ == '__main__':
     unittest.main()

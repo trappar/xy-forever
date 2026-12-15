@@ -51,6 +51,11 @@ def png(path, rows, scale=2):
     image.resize((WIDTH * scale, HEIGHT * scale), Image.Resampling.NEAREST).save(path, 'PNG')
 
 
+KNOB1, KNOB2, M1, M3, M4, SHIFT = 10, 11, 6, 8, 9, 55  # xyf_menu Key
+PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
+MIB = 1 << 20
+
+
 def main():
     if sys.argv[1:2] and sys.argv[1].startswith('-'):
         print(__doc__)
@@ -59,159 +64,275 @@ def main():
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)
+    for folder in (out, out / 'mods', out / 'offline', out / 'stage2'):  # #418: no stale screens left beside new ones
+        for old in folder.glob('*.png'):
+            old.unlink()
     with tempfile.TemporaryDirectory() as tmp:
         lib = build()
         fb = framebuffer(lib)
-        lib.ui_render_menu(fb, 0, b'')
-        png(out / 'menu.png', pixels(fb))
-        lib.ui_render_menu(fb, 3, b'Not available in this build.')
-        png(out / 'menu-status.png', pixels(fb))
-        lib.ui_render_message(fb)
-        png(out / 'info.png', pixels(fb))
-        lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 0)
-        png(out / 'crash.png', pixels(fb))  # #187: in the frame (the offline modes keep the 5x7 one)
-        lib.ui_render_where(fb, 3)
-        png(out / 'where.png', pixels(fb))  # a wait past 500 ms (#114)
-        lib.ui_render_library(fb, 3, 7)
-        png(out / 'library.png', pixels(fb))
-        lib.ui_render_home(fb, 0)
-        png(out / 'home-empty.png', pixels(fb))
-        # Menu flow driven through the device state machine and view. #187: home in the redesigned frame: its rows
-        # and values, the orange dots and the changes count, SHIFT's labels, safe mode, storage starting, no firmware.
-        lib.flow_start(1)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-1-main.png', pixels(fb))
-        lib.flow_safe(b'Boot without mods', 0)
-        lib.flow_home(b'OP-XY 1.2.1', 10, 1 << 1 | 1 << 2, 3)  # content and mods change: 3 changes
-        lib.flow_turn(1, 2)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-1b-changes.png', pixels(fb))
-        lib.flow_hold(55, 1)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-1c-shift.png', pixels(fb))
-        lib.flow_hold(55, 0)
-        lib.flow_safe(b'Restore Open-XY (10 mods)', 1)
-        lib.flow_home(b'OP-XY 1.2.1', 10, 1 << 1, 1)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2-safe-mode.png', pixels(fb))
-        lib.flow_safe(b'', 0)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
-        lib.flow_storage(4)  # 193: checking (a full scan)
-        lib.flow_draw(fb, b'Checking storage')
-        png(out / 'flow-2b-storage.png', pixels(fb))
-        lib.flow_storage(1)
-        lib.flow_hold(55, 1)
-        lib.flow_key(9)  # SHIFT + m4 with no mods saved: the line says why
-        lib.flow_hold(55, 0)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2c-note.png', pixels(fb))
-        lib.flow_start(2)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2d-no-firmware.png', pixels(fb))
-        # #187: Firmware (base . running / boots next; a picked base, #188: what it turns off), a base's own page, and
-        # Changes with its hold band (m4 held undoes a row).
-        lib.flow_start(1)
-        lib.flow_bases(2, 1, 3)
-        lib.flow_differ(1)  # #407: the first start found OS 1.2.1's content changed
-        lib.flow_key(10)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2e-firmware.png', pixels(fb))
-        lib.flow_turn(1, -1)  # OS 1.2.1's own page: its content as the first start found it
-        lib.flow_key(10)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2f-firmware-base.png', pixels(fb))
-        lib.flow_key(6)
-        lib.flow_key(6)
-        lib.flow_changes([(b'Douglas Carr', b'delete', b' is kept.'), (b'Acid Rain', b'on', b' stays off.')])
-        lib.flow_turn(1, 3)
-        lib.flow_key(10)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2g-changes.png', pixels(fb))
-        # #25, #197: Boot without mods (SHIFT + m4, at once): the progress screen, drawn from home (never the Mods page).
-        lib.mods_reset()
-        lib.mods_ready(b'', b'')
-        lib.mods_saving(0, 1, 2, 3)
-        lib.mods_progress_title(b'Booting without mods')
-        lib.mods_progress_head(b'Booting without mods')
-        lib.mods_progress(1200)
-        lib.mods_draw(fb)
-        png(out / 'flow-3b-safe-mode-running.png', pixels(fb))
-        # #187: the full-screen states: a plan's step (applying changes, step 2 of 4), the first start's, the screen
-        # left for the OS, the question band (#65), a fault no menu follows, the USB service's lines.
-        lib.mods_reset()
-        lib.mods_ready(b'', b'')
-        lib.mods_saving(0, 0, 0, 0)
-        lib.mods_progress_head(b'Applying changes')
-        lib.mods_progress_title(b'Unpacking Acid Rain')
-        lib.mods_plan_step(2, 4, 120, 400)
-        lib.mods_progress(3000)
-        lib.mods_draw(fb)
-        png(out / 'flow-3c-applying.png', pixels(fb))
-        lib.mods_progress_head(b'First start')
-        lib.mods_progress_title(b'Copying the OS')
-        lib.mods_plan_step(2, 5, 0, 0)
-        lib.mods_progress(6000)
-        lib.mods_draw(fb)
-        png(out / 'flow-3d-first-start.png', pixels(fb))
-        # #418: the uninstall's progress screen (step 1: the official OS read, in MB; step 2 by time) and its failed end.
-        lib.mods_reset()
-        lib.mods_uninstall(b'Checking official OS 1.2.1', 1, 0, 1, 3 << 20, 8 << 20, 0)
-        lib.mods_draw(fb)
-        png(out / 'uninstall-1-running.png', pixels(fb))
-        lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, 4000)
-        lib.mods_draw(fb)
-        png(out / 'uninstall-2-content.png', pixels(fb))
-        lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from stock 1.2.1', b'back')
-        png(out / 'uninstall-3-failed.png', pixels(fb))
-        lib.ui_render_starting(fb, b'OP-XY 1.2.1', b'')
-        png(out / 'starting.png', pixels(fb))
-        lib.ui_render_ask(fb)
-        png(out / 'ask.png', pixels(fb))
-        lib.ui_render_lines(fb, b"can't start", b'Internal link lost.', b'Turn the OP-XY off and on.', b'', b'')
-        png(out / 'fault.png', pixels(fb))
-        lib.ui_render_lines(
-            fb, b'USB service', b'Installing XY Forever', b'Writing os.ldr', b'', b'connected to a computer.'
-        )
-        png(out / 'usb-service.png', pixels(fb))
-        # #187: Settings (section . setting . value), About's facts, a section's page, a setting's page (its values and
-        # the line on what the selected one does) and Mod memory pending (its dot).
-        lib.flow_start(1)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
-        lib.flow_settings(2, 0, b'')
-        lib.flow_settings_rows(1, 0, 0)
-        lib.flow_turn(1, 4)  # #187: Settings, then knob 1's push
-        lib.flow_key(10)
-        lib.flow_turn(1, 1)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-4-settings.png', pixels(fb))
-        lib.flow_turn(1, 3)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-5-about.png', pixels(fb))
-        lib.flow_turn(1, -3)
-        lib.flow_key(10)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-6-section.png', pixels(fb))
-        lib.flow_key(10)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-7-setting.png', pixels(fb))
-        lib.flow_key(6)
-        lib.flow_key(6)
-        lib.flow_turn(1, 2)
-        lib.flow_settings(3, 1, b'')
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-8-memory-pending.png', pixels(fb))
-        lib.flow_settings(2, 0, b'')
-        lib.flow_turn(1, -1)  # #315: the screen saver's page
-        lib.flow_key(11)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-9-screen-saver.png', pixels(fb))
-        lib.ui_render_saver(fb, 0, 0)
-        png(out / 'saver-1-start.png', pixels(fb))
-        lib.ui_render_saver(fb, 450, 0)
-        png(out / 'saver-2-later.png', pixels(fb))
+        product_previews(lib, fb, out)
+        mods_previews(lib, fb, out / 'mods')
+        offline_previews(lib, fb, out / 'offline')
         stage2_previews(tmp, out / 'stage2')
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
+
+
+def product_previews(lib, fb, out=None):
+    """#418: every screen of the product build (mods off, #393) and its states, in the redesigned frame (#187), as PNGs
+    in out (None: none); returns {name: the texts its frame cut or drew past the screen} (the fit check's)."""
+    cuts = {}
+    lib.ui_cuts()
+
+    def keep(name):
+        cuts[name] = lib.ui_cuts()
+        if out:
+            png(out / name, pixels(fb))
+
+    def save(name, status=b''):
+        lib.flow_draw(fb, status)
+        keep(name)
+
+    def mods_save(name):
+        lib.mods_draw(fb)
+        keep(name)
+
+    def start(changes=0):
+        lib.flow_start(1)
+        lib.flow_mods_off()
+        lib.flow_home(b'OP-XY 1.2.1', 0, 0, changes)
+        lib.flow_settings(2, 0, b'')
+        lib.flow_settings_rows(1, 0, 0)
+
+    def row(index):  # home's row (knob 1 from the top), then knob 1's push
+        lib.flow_turn(1, -9)
+        lib.flow_turn(1, index)
+        lib.flow_key(KNOB1)
+
+    # Home: its rows, a change waiting (the changes row and its count), storage starting and unavailable, a note, no
+    # firmware.
+    start()
+    save('home.png')
+    start(2)
+    lib.flow_home(b'OP-XY 1.2.1', 0, 1 << 1, 2)
+    save('home-changes.png')
+    start()
+    lib.flow_storage(4)  # 193: checking (a full scan)
+    save('home-storage-checking.png')
+    lib.flow_storage(5)
+    save('home-storage-repairing.png', b'After an unclean shutdown')
+    lib.flow_storage(6)
+    save('home-storage-unavailable.png')
+    lib.flow_storage(1)
+    save('home-note.png', b'First start done: OS 1.2.1 is in the library and is the default.')
+    lib.flow_start(2)
+    lib.flow_mods_off()
+    save('home-no-firmware.png')
+    # Firmware (base . running / boots next) and a base's own page.
+    start()
+    lib.flow_bases(2, 1, 0)
+    lib.flow_differ(1)  # #407: the first start found OS 1.2.1's content changed
+    row(0)
+    save('firmware.png')
+    lib.flow_turn(1, -1)
+    lib.flow_key(KNOB1)
+    save('firmware-base.png')
+    # Content: reading, empty, its packs (a pack waiting for the next boot, a file not read yet, one not made for this
+    # firmware), a pack's page, SHIFT's labels, a pack marked for deletion.
+    start()
+    row(1)
+    save('content-reading.png')
+    lib.flow_packs([], [], b'2116.3 MiB free', b'')
+    save('content-empty.png')
+    packs = [
+        (b'snaps', PF_ON | PF_OURS),
+        (b'Douglas Carr', PF_OURS | PF_ON | PF_CHANGES),
+        (b'opxy_content_x_1_0_0.tfw', PF_OURS),
+        (b'Old pack', PF_OURS | PF_UNAVAILABLE),
+    ]
+    facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
+    lib.flow_packs(packs, facts, b'1856.0 MiB free', b'')
+    lib.flow_turn(1, 1)
+    save('content.png')
+    lib.flow_key(KNOB1)
+    save('content-pack.png')
+    lib.flow_key(M1)
+    lib.flow_hold(SHIFT, 1)
+    save('content-shift.png')
+    lib.flow_hold(SHIFT, 0)
+    packs[3] = (packs[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)
+    lib.flow_packs(packs, facts, b'1890.2 MiB free', b'')
+    lib.flow_turn(1, 2)
+    save('content-marked.png')
+    # Changes: each change and its new value; m4 undoes the selected one.
+    start(2)
+    lib.flow_changes([(b'Douglas Carr', b'on', b' stays off.'), (b'Old pack', b'delete', b' is kept.')])
+    row(2)
+    save('changes.png')
+    # Settings: a section's settings and values, About's facts, a section's page, a setting's page (its values and what
+    # the selected one does), the screen saver's.
+    start()
+    row(2)
+    lib.flow_turn(1, 1)
+    save('settings.png')
+    lib.flow_turn(1, 2)
+    save('settings-about.png')
+    lib.flow_turn(1, -2)
+    lib.flow_key(KNOB1)
+    save('settings-section.png')
+    lib.flow_key(KNOB1)
+    save('settings-setting.png')
+    lib.flow_key(M1)
+    lib.flow_key(M1)
+    lib.flow_turn(1, 1)
+    lib.flow_key(KNOB1)
+    lib.flow_key(KNOB1)
+    save('settings-screen-saver.png')
+    # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (a step that reads the OS
+    # file: MiB; a step by time: the spinner), its failed end.
+    start()
+    row(2)
+    lib.flow_turn(1, 3)
+    lib.flow_turn(2, 4)
+    lib.flow_key(KNOB2)
+    save('uninstall.png')
+    lib.flow_hold(M4, 1)
+    for ms in range(0, 700, 100):
+        lib.flow_hold_step(ms)
+    save('uninstall-hold.png')
+    lib.flow_hold(M4, 0)
+    lib.mods_reset()
+    lib.mods_uninstall(b'Checking official OS 1.2.1', 1, 0, 1, 3 * MIB, 8 * MIB, 0)
+    mods_save('uninstall-running.png')
+    lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, 4000)
+    mods_save('uninstall-running-time.png')
+    lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from stock 1.2.1', b'back')
+    keep('uninstall-failed.png')
+    # A plan's progress screen (#418): one step (no "step n of N"), the steps of a plan (a pack's import: its files; the
+    # content switch: its files; saving: by time, the spinner), STOP pressed.
+    lib.mods_reset()
+    lib.mods_ready(b'', b'')
+    lib.mods_saving(0, 1, 0, 0)
+    lib.mods_progress_title(b'Booting once')
+    lib.mods_count(120, 400, 0, 0)
+    lib.mods_progress(3000)
+    mods_save('plan-one-step.png')
+    lib.mods_reset()
+    lib.mods_ready(b'', b'')
+    lib.mods_saving(0, 0, 0, 0)
+    lib.mods_progress_title(b'Importing Douglas Carr')
+    lib.mods_plan_step(1, 3, 640, 1816)
+    lib.mods_progress(3000)
+    mods_save('plan-1-import.png')
+    lib.mods_reset()
+    lib.mods_ready(b'', b'')
+    lib.mods_saving(0, 1, 120, 400)
+    lib.mods_progress_title(b'Installing content')
+    lib.mods_plan(2, 3)
+    lib.mods_progress(3000)
+    mods_save('plan-2-content.png')
+    lib.mods_saving(0, 2, 0, 0)
+    lib.mods_progress_title(b'Saving settings')
+    lib.mods_plan(3, 3)
+    lib.mods_progress(3000)
+    lib.mods_progress(4000)
+    mods_save('plan-3-saving.png')
+    lib.mods_key(M1, 1)
+    mods_save('plan-stopping.png')
+    # The first start's setup (#412: an OS file's and the content's bytes in MiB).
+    lib.mods_reset()
+    lib.mods_ready(b'', b'')
+    lib.mods_saving(0, 0, 0, 0)
+    for step, title, (done, total, phase), name in (
+        (1, b'Checking the OS', (1 * MIB, 2_700_000, 1), 'first-start-1.png'),
+        (2, b'Adding firmware to the library', (52 * MIB, 125_791_215, 1), 'first-start-2.png'),
+        (3, b'Reading add-ons', (0, 0, 0), 'first-start-3.png'),
+    ):
+        lib.mods_progress_title(title)
+        lib.mods_plan(step, 4)
+        lib.mods_count(done, total, 1, phase)
+        lib.mods_progress(1000 * step)
+        mods_save(name)
+    # The full-screen states: starting the OS, the question (#65), a fault no menu follows, the USB service's lines, B's
+    # crash, the screen saver.
+    lib.ui_render_starting(fb, b'OP-XY 1.2.1', b'')
+    keep('starting.png')
+    lib.ui_render_ask(fb)
+    keep('ask.png')
+    lib.ui_render_lines(fb, b"can't start", b'Internal link lost.', b'Turn the OP-XY off and on.', b'', b'')
+    keep('fault.png')
+    lib.ui_render_lines(
+        fb, b'USB service', b'Installing XY Forever', b'Writing os.ldr', b'', b'connected to a computer.'
+    )
+    keep('usb-service.png')
+    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 0)
+    keep('crash.png')
+    lib.ui_render_saver(fb, 0, 0)
+    keep('saver-1-start.png')
+    lib.ui_render_saver(fb, 450, 0)
+    keep('saver-2-later.png')
+    return cuts
+
+
+def mods_previews(lib, fb, out):
+    """The screens only a build with mods shows (#393: off for launch): home's mods row and SHIFT's safe boot, safe mode,
+    its progress screen, a refused key's line, Mod memory pending."""
+    out.mkdir(parents=True, exist_ok=True)
+
+    def save(name):
+        lib.flow_draw(fb, b'')
+        png(out / name, pixels(fb))
+
+    lib.flow_start(1)
+    lib.flow_safe(b'Boot without mods', 0)
+    lib.flow_home(b'OP-XY 1.2.1', 10, 1 << 1 | 1 << 2, 3)
+    lib.flow_turn(1, 2)
+    save('home.png')
+    lib.flow_hold(SHIFT, 1)
+    save('home-shift.png')
+    lib.flow_hold(SHIFT, 0)
+    lib.flow_safe(b'Restore Open-XY (10 mods)', 1)
+    lib.flow_home(b'OP-XY 1.2.1', 10, 1 << 1, 1)
+    save('home-safe-mode.png')
+    lib.flow_safe(b'', 0)
+    lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+    lib.flow_hold(SHIFT, 1)
+    lib.flow_key(M4)  # SHIFT + m4 with no mods saved: the line says why
+    lib.flow_hold(SHIFT, 0)
+    save('home-refused.png')
+    lib.mods_reset()
+    lib.mods_ready(b'', b'')
+    lib.mods_saving(0, 1, 2, 3)
+    lib.mods_progress_title(b'Booting without mods')
+    lib.mods_progress(1200)
+    lib.mods_draw(fb)
+    png(out / 'safe-mode-running.png', pixels(fb))
+    lib.flow_start(1)
+    lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+    lib.flow_settings(3, 1, b'')
+    lib.flow_turn(1, -9)
+    lib.flow_turn(1, 4)
+    lib.flow_key(KNOB1)
+    lib.flow_turn(1, 3)
+    save('settings-memory-pending.png')
+
+
+def offline_previews(lib, fb, out):
+    """The offline modes' screens (the 5x7 font: the stage-2 and dev builds that keep the first menu)."""
+    out.mkdir(parents=True, exist_ok=True)
+    lib.ui_render_menu(fb, 0, b'')
+    png(out / 'menu.png', pixels(fb))
+    lib.ui_render_menu(fb, 3, b'Not available in this build.')
+    png(out / 'menu-status.png', pixels(fb))
+    lib.ui_render_message(fb)
+    png(out / 'info.png', pixels(fb))
+    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 1)
+    png(out / 'crash.png', pixels(fb))
+    lib.ui_render_where(fb, 3)
+    png(out / 'where.png', pixels(fb))  # a wait past 500 ms (#114)
+    lib.ui_render_library(fb, 3, 7)
+    png(out / 'library.png', pixels(fb))
+    lib.ui_render_home(fb, 0)
+    png(out / 'home-empty.png', pixels(fb))
 
 
 def stage2_previews(tmp, out):
