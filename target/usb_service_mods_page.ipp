@@ -11,6 +11,11 @@ bool page_claim() {
     stop_idle_gc();
     return page_busy();
 }
+bool page_finishing() {
+    const bool other = boot_probe_active() || rehearsal_active() || recovery_pending || pack_import_active ||
+                       package_active || reporting || pack_holding || (false XYF_OR_MTP_BUSY);
+    return page_busy() && !other && (job_state != job_busy || job_kind == 2);
+}
 void* mods_metadata_work() {
     stop_idle_gc(); // its scratch is the collector's index
     return reinterpret_cast<void*>(job_work_end - mods_metadata_bytes);

@@ -524,6 +524,11 @@ extern "C" void xy_forever_key_ui() {
             else if (mods_io::converging()) log_bar();
             else if (sim_mods && redraw == 1) log_page();
         }
+        if (sim_boot_waits && !usb_service::page_busy()) { // #418: as key_ui: the save written, the boot goes on
+            const auto action = xyf::menu::Action(sim_boot_waits);
+            sim_boot_waits = 0;
+            sim_act(action);
+        }
         static bool sim_saving = false; // #197: the page's own write of config.json
         if (mods_io::saving() != sim_saving) {
             sim_saving = !sim_saving;

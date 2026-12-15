@@ -318,6 +318,10 @@ uint32_t page_serving();
 volatile uint32_t& page_mount();
 bool page_busy();
 bool page_claim();
+// #418: page_busy only for work that ends by itself, which a boot can wait for: a record write (the config job: a
+// setting or a pack saved at its quiet moment) or a write window closing. A build, a content switch, an adoption, an
+// import, a host's transfer: not.
+bool page_finishing();
 // One turn of scratch for the Mods metadata reader, after page_busy() clears.
 void* mods_metadata_work();
 static const uint32_t mods_metadata_bytes = 0x10000u;

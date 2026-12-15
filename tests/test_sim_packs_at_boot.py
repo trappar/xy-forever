@@ -541,6 +541,52 @@ class PacksAtBoot(I.PackSetup):
             self.sim.advance(100)
         self.assertEqual(self.boot(shown=False)[0], (1, 2, 'Importing Other'))
 
+    def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
+        """#418: a pack turned on on the Content page, then m4 on home while its save is still written (the config
+        job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
+        imports the pack and boots, with no other key."""
+
+        def log():
+            return self.sim.log.read_text(errors='replace').splitlines()
+
+        def press(k):
+            for pressed in (1, 0):
+                self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, pressed))[0], ids.S_OK)
+
+        for k in row(1):  # home's Content row: the page, its .tfw row read
+            press(k)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while not any('] pack row: ' in line for line in log()):
+            self.assertLess(time.monotonic(), deadline, 'the Content page')
+            self.sim.advance(100)
+        press(CLICK2)  # on: saved at the quiet moment
+        press(M1)  # home
+        self.sim.set('a_slow_ms', 150)  # the save's write takes a while
+
+        def writing():
+            jobs = [x.split(' | ') for x in menu_log.live(self.dev)[3] if ' job | ' in x]
+            started = [j[1] for j in jobs if j[2:4] == ['record write', '/yaffs2/xy-forever/config.json']]
+            return started and not any(j[1] == started[-1] and j[2] == 'done' for j in jobs)
+
+        deadline = time.monotonic() + bounds.WAIT_S
+        while not writing():
+            self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-8:])
+            self.sim.advance(20)
+        press(M4)  # boot
+        self.sim.set('a_slow_ms', 0)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            self.assertFalse([line for line in log() if 'Busy' in line])
+            self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-8:])
+            self.sim.advance(50)
+        self.assertFalse([line for line in log() if 'Busy' in line])
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.assertEqual(
+            self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
+        )
+
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
         """A delete mark stays while PLAY boots without the plan. It goes when its .tfw is gone (the next reading of
         the packs) or when a new copy comes in under its name (an MTP copy): the new copy is not the one marked."""
