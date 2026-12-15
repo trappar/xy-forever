@@ -76,7 +76,11 @@ an OS reinstall, so crash logs can be fetched from it.
 - **Hardware time is limited.** Pack more information into each test, plan boots
   carefully, and leave no junk on the device.
 - **Uninstall runs on the OP-XY.** Settings → about → uninstall, held m4, or start the same job
-  from the web app (`boot.uninstall_start`, progress in `job.status`).
+  from the web app (`boot.uninstall_start`, progress in `job.status`). To iterate on it with no hands, install the
+  rehearsal build (`mise run build-rehearsal`): its uninstall skips only the stock boot write, then the first start
+  runs; `scripts/uninstall_rehearsal.py` loops uninstall → first start → checks and refuses any other build. The real
+  write is covered by the simulator (`tests/test_sim_device_uninstall.py`) and one hands-on uninstall with the
+  developer per release.
 - **The developer boots test firmware.** When a test needs a library entry booted (the device
   leaves XY Forever), prepare everything over USB, then name the entry exactly as the menu shows
   it and what to look for; the developer boots it, checks it and power cycles back, and reports in

@@ -16,7 +16,8 @@ root `os.ldr`. The shipping B writer commits and reads back the boot partition. 
 the manager directory, close storage and restart. A cut before boot commit leaves XY Forever bootable.
 A cut during final cleanup can leave manager files alongside the bootable stock OS.
 The stock writer’s independent media verification failure is described in [device safety](../SAFETY.md).
-The low-level `boot.uninstall` remains available to host tools.
+The low-level `boot.uninstall` remains available to host tools. The rehearsal build (#417) skips only the boot write,
+then removes the tree and restarts into the menu's first start ([at the device](../operating/at-the-device.md)).
 
 Stock MTP runs storage requests inside B's USB ISR with no bounded wait on A. It is
 abandoned; our MTP responder uses the file engine from the main loop.
@@ -28,6 +29,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
 | `--xyf-mods-check` | #414: the product with mods on (`XYF_MODS` 1), compiled and its module linked, never packaged (it reports the module's size against the window) | `mise run check` and CI, so the switched-off mod code keeps building |
 | `--xyf-frames` | #415: the measuring build, the product plus the frame log (`XYF_FRAME_LOG`; the mods check compiles it too); never the product (its verifier refuses the log) | `mise run build-frames`, [paces.md](../operating/paces.md) |
+| `--xyf-uninstall-rehearsal` | #417: the product whose uninstall skips the stock boot write (`XYF_UNINSTALL_REHEARSAL`; the mods check compiles it too); never the product (its verifier refuses it) | `mise run build-rehearsal`, `scripts/uninstall_rehearsal.py` |
 | `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--xyf-stage2` / `--xyf-stage2-menu` | stage-1 + stage-2 split (offline demos) | offline |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
