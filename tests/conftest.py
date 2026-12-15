@@ -9,10 +9,10 @@ every other test is `fast`. `mise run test` runs the fast tier (named tests: any
 Budgets (BUDGETS), on CPU time: one test's, and the sum of a tier's tests'. A test's CPU time sums its setup,
 call and teardown: this process (every thread) and the child processes it waited for (a simulator it stopped,
 a binary it ran); the host C++ is built before the run (`uv sync`), never in a test. A busy machine stretches wall
-time; CPU time only a little (measured: 1.15-1.25x next to two other full runs). Every limit scales by probe_s()
-against PROBE_S, at most MAX_SCALE: slower hardware raises them (never below the table); XYF_BUDGETS_SCALE=N fixes
-the scale instead. --testmon's coverage tracing scales them by TRACING. Going over
-fails the run, everywhere (CI too), and names the test or tier: make the test faster, or move it to a slower
+time; CPU time grows with the tests running at once, so `-n auto` runs at most WORKERS (auto_workers). Every limit
+scales by probe_s() against PROBE_S, at most MAX_SCALE: slower hardware raises them (never below the table);
+XYF_BUDGETS_SCALE=N fixes the scale instead. --testmon's coverage tracing scales them by TRACING. Going over fails the
+run, everywhere (CI too), and names the test or tier: make the test faster, or move it to a slower
 tier. Wall time is only reported (the run's, against its tiers' wall figures): the hard bounds (xyf_bounds.py)
 end a hang. XYF_BUDGETS=off only reports.
 """
@@ -112,10 +112,17 @@ def pytest_collection_modifyitems(items):
         item.user_properties.append(('xyf_tier', tier))
 
 
+WORKERS = 6  # -n auto's most: the budgets are measured at this concurrency (auto_workers)
+
+
 def auto_workers(cores, load):
-    """`-n auto`: the cores not busy with other work (1-minute load), at least 2. More workers than free cores
-    only inflate every test's CPU time (about 1.4x at load 10 on 18 cores), so the budgets fail on unchanged code."""
-    return max(2, min(cores, round(cores - load)))
+    """`-n auto`: the cores not busy with other work (1-minute load), at least 2 and at most WORKERS. A test's CPU
+    time grows with the number of tests running beside it (kernel contention: file and process work costs several
+    times the system time when many run at once; the slower cores), so a run's CPU time is only comparable at a
+    fixed concurrency. Measured on the reference machine (18 cores, every tier but the sweeps, the same tree, load
+    6-13): 4 workers gate 67-72 s, sim 8.9-9.6 s, wall 31 s; 6: 78-80, 10.7-11.0, 25 s; 9: 90-91, 13.1-13.2, 22 s;
+    14: 100-101, 14.7-14.8, 22 s. More workers than free cores inflate it further."""
+    return max(2, min(cores, WORKERS, round(cores - load)))
 
 
 @pytest.hookimpl(optionalhook=True)

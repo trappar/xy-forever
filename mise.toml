@@ -41,7 +41,7 @@ run = "uv run scripts/setup.py doctor"
 
 # The suite (pytest; tiers, budgets: tests/conftest.py; docs/operating/checks.md). Arguments pass
 # through to pytest. A selection (a file, a node id, a folder, -k or -m) runs whatever its tier; otherwise
-# `test` runs the fast tier. Every run uses one worker per core (-n auto).
+# `test` runs the fast tier. Every run uses one worker per free core, at most six (-n auto: tests/conftest.py).
 [tasks.test]
 description = "Fast tier of the suite (about 2 s; 4 s on a busy machine), or the selected tests, any tier"
 usage = 'arg "[args]..." help="pytest arguments (files, node ids, -k EXPR or -m EXPR: any tier; -x, ...)" var=#true'
