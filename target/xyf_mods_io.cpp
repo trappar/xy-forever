@@ -578,7 +578,7 @@ bool menu_state(xyf::menu::State& a) {
 void converge_begin(uint32_t why) { // never the page: the list, its toggles and views stay as they are
     if (sv.stage != sv_idle) return;
     sv.why = why;
-    sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = 0;
+    sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.noted = 0;
     sv.looked = 1;

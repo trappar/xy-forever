@@ -29,7 +29,8 @@ enum SaveStage : uint32_t {
     sv_plan_marking,
     sv_unmark, // #291: a failed plan ends it (plan_failed_text), then sv_failed
     sv_unmarking,
-    sv_applying // #293: the applied record is written (then the fingerprint)
+    sv_applying, // #293: the applied record is written (then the fingerprint)
+    sv_upgrade   // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
 };
 // The sequence: why (converge_begin's: which inputs it set, for its texts only), the inputs (count, expanded, safe,
 // unverified, base, built), the plan (ops, target), the slot and stamp the record names (a build's new ones), the
@@ -38,8 +39,8 @@ struct Save {
     uint32_t stage, job, serial, why, ops, unverified, count, expanded, safe, length, adopted, looked, failed;
     // #407: the first start's previous OS (0 not looked at, 1 its job runs, 2 added, 3 none) and what it found (0 not
     // read, 1 its job runs, 2 read); no_stock: why no OS 1.2.1 entry was added (the adoption's error: 4 no file, 10
-    // another os.ldr)
-    uint32_t previous, found, no_stock;
+    // another os.ldr); #417: upgrade/'s OS when it is not OS 1.2.1 (as previous)
+    uint32_t previous, found, no_stock, upgrade;
     // #290: the boot plan: the stage check() chose for the mods (after the pack steps), the next pack step, the
     // plan's steps (the pack steps, then build, switch, record) and the one running (job.status, the progress screen)
     uint32_t next, pack_at, plan_steps, step_now;
@@ -76,6 +77,7 @@ char pk_label[xpk::label_bytes] XYF_DATA = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
 static const char firmware[] = "/yaffs2/xy-forever/firmware/";
 static const char adopt_id[] = "opxy-121", previous_id[] = "previous"; // #178; #407: the previous OS
+static const char upgrade_id[] = "upgrade";                               // #417: upgrade/'s OS, not OS 1.2.1
 uint32_t index_of(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     for (uint32_t i = 0; c && id[0] && i != c->count; ++i)
@@ -271,6 +273,7 @@ uint32_t start_build(uint8_t which) {
 }
 uint32_t adopt(const char* base);
 uint32_t adopt_previous();
+uint32_t adopt_upgrade();
 uint32_t found();
 uint32_t content_set();
 // #289: the setup's record, "state=running", its first write (a cut after it resumes the setup at the next start).
@@ -327,6 +330,7 @@ uint32_t check() {
     setup_step(1, "Checking the OS");
     if (sv.why == why_adopt) { // #407: OS 1.2.1 from upgrade/, the OS the device ran before, then what it found
         if (!sv.adopted && index_of(adopt_id) == ~0u) return adopt(0);
+        if (!sv.upgrade && index_of(upgrade_id) == ~0u) return adopt_upgrade();
         if (!sv.previous && index_of(previous_id) == ~0u) return adopt_previous();
         if (!sv.found) return found();
     }
@@ -597,7 +601,24 @@ uint32_t adopt_previous() {
     run.job_done = run.job_total = 0;
     return 1;
 }
+// #417: upgrade/'s os.ldr, when it is not OS 1.2.1, added as library entry "upgrade" (usb_service adopt_upgrade): the
+// developer's rule takes every OS file there is. Never the default: with no OS 1.2.1 entry, no content set lets a switch
+// to it start (xyf_content_job.hpp st_candidate). None there, or it is OS 1.2.1: no entry, the setup goes on.
+uint32_t adopt_upgrade() {
+    if (usb_service::adopt_start(upgrade_id, usb_service::adopt_upgrade) != s_ok)
+        return fail(prefix(), "upgrade/'s OS could not be added.");
+    usb_service::JobView v;
+    usb_service::job_view(v);
+    sv.job = v.id;
+    sv.upgrade = 1;
+    sv.stage = sv_upgrade;
+    run.job_done = run.job_total = 0;
+    return 1;
+}
+// The previous entry's job (sv_previous), or the upgrade entry's (sv_upgrade).
 uint32_t previous_adding() {
+    const bool upgrade = sv.stage == sv_upgrade;
+    uint32_t& done = upgrade ? sv.upgrade : sv.previous;
     usb_service::JobView v;
     usb_service::job_view(v);
     if (v.state == 1 && v.id == sv.job) {
@@ -610,19 +631,20 @@ uint32_t previous_adding() {
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
         if (usb_service::page_claim() || !xyf_boot::catalog()) return moved(false);
-        sv.previous = 2;
+        done = 2;
         sv.stage = sv_check;
         return 1;
     }
     if (v.error == 4 || v.error == 9) { // none, or not another OS: with no OS 1.2.1 either, nothing boots
-        if (sv.no_stock) return fail("No OS found: put OS 1.2.1 in upgrade/, then start again.");
-        sv.previous = 3;
+        if (!upgrade && sv.no_stock) return fail("No OS found: put OS 1.2.1 in upgrade/, then start again.");
+        done = 3;
         sv.stage = sv_check;
         return 1;
     }
     char d[12];
     m::decimal(d, v.error);
-    return fail("Failed: the previous OS could not be added (", d, ").");
+    return fail(upgrade ? "Failed: upgrade/'s OS could not be added (" : "Failed: the previous OS could not be added (",
+                d, ").");
 }
 // #407: found.json's differs into found_differ, 1 or 0 (its exact layout: native json Writer).
 void read_found() {
@@ -1009,7 +1031,8 @@ uint32_t converge_follow() {
     case sv_build: return xyf::mods_on() ? building() : fail(prefix(), "this build has no mod building."); // #414
     case sv_adopting: return adopting();
     case sv_content_set: return content_setting();
-    case sv_previous: return previous_adding();
+    case sv_previous:
+    case sv_upgrade: return previous_adding();
     case sv_finding: return finding();
     case sv_setup_marking: { // #289
         usb_service::JobView v;

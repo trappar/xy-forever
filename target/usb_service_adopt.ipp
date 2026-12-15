@@ -39,6 +39,9 @@
 // ("content":"found": the entry carries its own content) and files.sha256 (its content/ lines, manifest.json, os.ldr)
 // written and read back, the folder renamed in as firmware/ID and made the default. Not installed for it (a cut
 // switch, or not the official state): only the catalog is its own.
+// #417: a stock previous-os.ldr is no previous OS; once the OS 1.2.1 entry holds that image it is removed (pv_drop).
+// #417, upgrade/'s OS (adopt_upgrade): upgrade/'s os.ldr when it is neither stock 1.2.1 nor an XY Forever image, copied as
+// the stock entry is, named from upgrade/'s os.version (upgrade_name).
 // #407, the first start's content (adopt_found): adopt_content's set for the OS 1.2.1 entry (when there is one) and
 // whether it differs from official (a file changed or missing: the list's SHA-256 is not the official one). With the
 // previous entry there
@@ -63,7 +66,9 @@ const U32 stock_count = 3;
 const char* const previous_sources[3] = {"/yaffs2/previous-os.ldr", "/yaffs2/xy-forever/tmp/adopt-previous/os.ldr",
                                          "/yaffs2/os.ldr"};
 const U32 previous_count = 3, previous_moved = 1;
-const char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous";
+const char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous", stock_id[] = "opxy-121";
+// #417: upgrade/'s os.ldr's own version text ("1.2.5+0@<commit>"), for the upgrade entry's name
+const char upgrade_version[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.version";
 const char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp", firmware[] = "/yaffs2/xy-forever/firmware";
 const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
 const char content[] = "/yaffs2/content", state_old[] = "/yaffs2/xy-forever/content-state.json.old";
@@ -82,6 +87,7 @@ enum AdoptStep : U32 {
     ad_find = 0,
     ad_open,
     ad_hash,
+    pv_drop, // #417: previous-os.ldr, stock 1.2.1 that the OS 1.2.1 entry holds, removed
     ad_window,
     ad_sweep,
     ad_rmdir,
@@ -343,7 +349,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (mode == us::adopt_uninstall_tidy && us::content_unfinished()) return P::s_busy;
     if (!a_serving()) return P::s_link;
-    if (!xyf::store::valid_id(id) || mode > us::adopt_found) return P::s_bad_request;
+    if (!xyf::store::valid_id(id) || mode > us::adopt_upgrade) return P::s_bad_request;
     const U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok) return code;
     AdoptSlot& a = aslot();
@@ -361,7 +367,9 @@ U32 adopt_begin(const char* id, U32 mode) {
     a.copy = mode;
     a.total = 0;
     const bool content = mode == us::adopt_content || mode == us::adopt_found;
-    a.step = mode == us::adopt_copy || mode == us::adopt_previous ? ad_find : content ? cs_entry : ad_closing;
+    a.step = mode == us::adopt_copy || mode == us::adopt_previous || mode == us::adopt_upgrade ? ad_find :
+             content                                                                           ? cs_entry :
+                                                                                                 ad_closing;
     if (content) join(a.detail, "content ", a.target);
     if (mode == us::adopt_uninstall_tidy) {
         join(a.detail, "tidy ", a.target);
@@ -396,6 +404,24 @@ void hex_text(char* out, const uint8_t* d) { // 64 lowercase hex digits and a NU
     }
     out[64] = 0;
 }
+// #417: the upgrade entry's version from upgrade/'s os.version ("1.2.5+0@<commit>": "1.2.5"), none when it is missing or
+// not a dotted version; false after a failure (the job ended).
+bool upgrade_name(AdoptSlot& a) {
+    uint32_t got = 0;
+    const U32 code = file_client::read_file(xa::upgrade_version, 0, true, a.piece, 64, got, mounted);
+    a.version[0] = 0;
+    if (code == P::s_not_found) return true;
+    if (code != P::s_ok) {
+        adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
+        return false;
+    }
+    U32 n = 0;
+    while (n != got && n + 1 < sizeof(a.version) && ((a.piece[n] >= '0' && a.piece[n] <= '9') || a.piece[n] == '.'))
+        a.version[n] = char(a.piece[n]), ++n;
+    const bool end = n == got || a.piece[n] == '+' || a.piece[n] == '@' || a.piece[n] == '\n' || a.piece[n] == '\r';
+    a.version[end && n && a.version[0] != '.' ? n : 0] = 0;
+    return true;
+}
 // The entry's manifest.json (xyf_entry package metadata) into a.text: bytes. #407: the previous entry's carries
 // "content":"found" (its own content), its name "Open-XY" with the label's version, else "Previous OS".
 U32 adopt_manifest(AdoptSlot& a) {
@@ -407,13 +433,21 @@ U32 adopt_manifest(AdoptSlot& a) {
     c[8] = 0;
     decimal_text(b, a.image_bytes);
     const bool previous = a.copy == usb_service::adopt_previous, open_xy = previous && a.version[0];
+    const bool upgrade = a.copy == usb_service::adopt_upgrade, named = upgrade && a.version[0];
     xg::put(o, "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\",\"name\":\"");
-    xg::put(o, !previous ? "OP-XY" : open_xy ? "Open-XY" : "Previous OS");
+    xg::put(o, upgrade   ? (named ? "OP-XY" : "Official firmware") :
+               !previous ? "OP-XY" :
+               open_xy   ? "Open-XY" :
+                           "Previous OS");
     if (!previous || open_xy) {
-        xg::put(o, "\",\"version\":\"");
-        xg::put(o, previous ? a.version : "1.2.1");
+        if (!upgrade || named) xg::put(o, "\",\"version\":\"");
+        if (!upgrade || named) xg::put(o, previous || upgrade ? a.version : "1.2.1");
     }
-    xg::put(o, !previous ? "\",\"kind\":\"official" : open_xy ? "\",\"kind\":\"open-xy" : "\",\"kind\":\"custom");
+    // #417: the upgrade entry is custom: its bytes are not checked against an official release
+    xg::put(o, upgrade   ? "\",\"kind\":\"custom" :
+               !previous ? "\",\"kind\":\"official" :
+               open_xy   ? "\",\"kind\":\"open-xy" :
+                           "\",\"kind\":\"custom");
     xg::put(o, "\",\"bytes\":");
     xg::put(o, b);
     xg::put(o, ",\"crc32\":\"");
@@ -738,18 +772,19 @@ void adopt_next(AdoptSlot& a, bool differs) {
         a.in = -1;
         if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
     }
-    const bool previous = a.copy == usb_service::adopt_previous;
+    const bool previous = a.copy == usb_service::adopt_previous, upgrade = a.copy == usb_service::adopt_upgrade;
     if (a.from == 0 || previous) a.differs |= differs;
-    if (++a.from != (previous ? xa::previous_count : xa::stock_count)) {
+    if (++a.from != (previous ? xa::previous_count : upgrade ? 1u : xa::stock_count)) {
         a.step = ad_open;
         return;
     }
-    if (previous) return adopt_fail(a, a.differs ? xc::e_info : xc::e_open, a.differs ? P::s_refused : P::s_not_found);
+    if (previous || upgrade)
+        return adopt_fail(a, a.differs ? xc::e_info : xc::e_open, a.differs ? P::s_refused : P::s_not_found);
     adopt_fail(a, a.differs ? xc::e_sha256 : xc::e_open, a.differs ? P::s_sha : P::s_not_found);
 }
 void adopt_step(AdoptSlot& a) {
     namespace us = usb_service;
-    const bool previous = a.copy == us::adopt_previous;
+    const bool previous = a.copy == us::adopt_previous, upgrade = a.copy == us::adopt_upgrade;
     switch (a.step) {
     case ad_find: { // firmware/ID there already: not replaced
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -783,10 +818,10 @@ void adopt_step(AdoptSlot& a) {
         if (n == ~0u) return;
         a.sha.update(a.piece, n);
         a.crc = xyf::crc::update(a.crc, a.piece, n);
-        if (previous) adopt_scan(a, a.piece, n);
+        if (previous || upgrade) adopt_scan(a, a.piece, n);
         a.bytes += n;
-        if (a.bytes > (previous ? xa::max_image : stock_bytes()))
-            return previous ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next(a, true);
+        if (a.bytes > (previous || upgrade ? xa::max_image : stock_bytes()))
+            return previous || upgrade ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next(a, true);
         if (n) return;
         const int fd = a.in;
         a.in = -1;
@@ -795,15 +830,34 @@ void adopt_step(AdoptSlot& a) {
         const bool stock = a.bytes == stock_bytes() && sha_equal(d.bytes, stock_sha());
         for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
         a.image_bytes = a.bytes;
+        const bool xyf = a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1;
+        if (upgrade) { // #417: another OS than stock 1.2.1 (its name from os.version), copied as the stock entry is
+            if (stock || xyf) return adopt_next(a, true);
+            if (!upgrade_name(a)) return;
+            a.step = ad_window;
+            return;
+        }
         if (!previous) {
             if (!stock) return adopt_next(a, true);
             a.step = ad_window;
             return;
         }
+        bool found = false; // #417: a stock previous-os.ldr the OS 1.2.1 entry holds is removed: we made it
+        if (stock && a.from == 0 && official_121(xa::stock_id, found)) return void(a.step = pv_drop);
         // #407: the stock image or an XY Forever one is no previous OS (no entry); else its content listed
-        if (stock || a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1) return adopt_next(a, true);
+        if (stock || xyf) return adopt_next(a, true);
         cs_begin(a);
         return;
+    }
+    case pv_drop: { // #417: in A's write window (a cut leaves it for the next start's adoption)
+        if (!adopt_window(a)) return;
+        const file_client::Reply r = file_client::unlink(xa::previous_source);
+        if (r.outcome) {
+            a.io.fail(r);
+            return adopt_fail(a, xc::e_link, P::s_link);
+        }
+        if (r.value < 0 && r.error != file_client::enoent) return adopt_fail(a, xc::e_write, P::s_storage);
+        return adopt_next(a, true);
     }
     case ad_copy: { // one piece copied and hashed
         const U32 n = adopt_read(a, xc::e_read);

@@ -378,13 +378,18 @@ bool content_unfinished();
 // put back or as found), content-state.json installed for it; xy-forever/found.json (whether the set differs from official).
 // adopt_uninstall_tidy: Open-XY's leftovers removed before an uninstall (#334): always recheck, refuse incomplete or
 // managed content; writes no note.
+// #417, mode adopt_upgrade: library entry id ("upgrade") from upgrade/'s os.ldr when it is not stock 1.2.1 (copied, upgrade/
+// left as it is): "OP-XY <version>" from upgrade/'s os.version, else "Official firmware"; no content set (as any base but
+// OS 1.2.1); never the default. error 4: no such file, 9: stock 1.2.1 or an XY Forever image (no entry), else as the
+// adoption's.
 enum AdoptMode : uint32_t {
     adopt_default = 0,
     adopt_copy = 1,
     adopt_content = 2,
     adopt_previous = 3,
     adopt_uninstall_tidy = 4,
-    adopt_found = 5
+    adopt_found = 5,
+    adopt_upgrade = 6
 };
 uint32_t adopt_start(const char* id, uint32_t mode);
 // #291: STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);

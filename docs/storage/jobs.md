@@ -54,7 +54,9 @@ updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and
 stock 1.2.1 image (the size and SHA-256 `boot.uninstall` admits) goes on. #417: when that file is missing or other, the
 root `os.ldr` and then `previous-os.ldr` are checked the same way, and the first that matches is copied. The previous
 entry takes `previous-os.ldr`, else the root `os.ldr` itself (as an uninstall rehearsal leaves it), whichever is another
-OS (not stock 1.2.1, not an XY Forever), moved in. The uninstall restores stock 1.2.1 from upgrade/'s copy or the
+OS (not stock 1.2.1, not an XY Forever), moved in; a stock `previous-os.ldr` the OS 1.2.1 entry holds is removed. An
+upgrade/ `os.ldr` that is not stock 1.2.1 is copied in as entry `upgrade` ("OP-XY 1.2.5" from upgrade/'s `os.version`,
+else "Official firmware"; kind custom, never the default). The uninstall restores stock 1.2.1 from upgrade/'s copy or the
 library's `opxy-121/os.ldr`, else the `previous` entry (its image as its manifest's SHA-256, with its content), and says
 which ("Restoring Open-XY 0.0.8"); with neither it stops: "No OS to restore". No match ends the adoption with
 nothing written (#407: no OS 1.2.1 entry; the setup goes on to the previous OS, [content-set.md](content-set.md#what-the-first-start-keeps-407),

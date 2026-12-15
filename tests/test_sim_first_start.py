@@ -29,6 +29,7 @@ from xy_forever import usb_proto_ids as ids
 
 STOCK = 'opxy-121'
 PREVIOUS = 'previous'
+UPGRADE = 'upgrade'  # #417: upgrade/'s os.ldr when it is not OS 1.2.1
 OPEN_XY = {  # Open-XY's files beside the official ones
     'display/fm2op.svg': b'<svg/>',
     'presets/fm2op/init.json': b'{}',
@@ -79,8 +80,19 @@ class FirstStart(A.AdoptBase):
         )
 
     # -- the device ------------------------------------------------------------------------------------
-    def seed(self, previous=None, upgrade='stock', extras=None, catalog=CATALOG, removed=(), links=False, moved=False):
-        """moved: the previous os.ldr where a first start cut after moving it left it (tmp/adopt-previous/)."""
+    def seed(
+        self,
+        previous=None,
+        upgrade='stock',
+        extras=None,
+        catalog=CATALOG,
+        removed=(),
+        links=False,
+        moved=False,
+        version=None,
+    ):
+        """moved: the previous os.ldr where a first start cut after moving it left it (tmp/adopt-previous/); version:
+        upgrade/'s os.version."""
 
         def seed(root):
             A.seeder(extras or {}, catalog)(root)
@@ -94,6 +106,8 @@ class FirstStart(A.AdoptBase):
                     target.unlink()
                 else:
                     target.write_bytes(self.images[upgrade] if upgrade in self.images else upgrade)
+            if version is not None:
+                (root / sim.STOCK_UPGRADE).with_name('os.version').write_bytes(version)
             if previous:
                 path = root / ('xy-forever/tmp/adopt-previous/os.ldr' if moved else 'previous-os.ldr')
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -257,6 +271,7 @@ class FirstStart(A.AdoptBase):
                 'No OS found: put OS 1.2.1 in upgrade/, then start again.',
             ),
         }
+        upgrade_entry = {'upgrade os.ldr changed', 'official 1.2.5'}  # #417: upgrade/'s OS, not OS 1.2.1, kept too
         for name, (seed, previous, stock_entry, differs, note) in states.items():
             with self.subTest(state=name):
                 if self.sim:
@@ -286,7 +301,9 @@ class FirstStart(A.AdoptBase):
                 self.assertNotIn('not official', log)
                 self.assertNotIn('not the official', log)
                 want = ([STOCK] if stock_entry else []) + ([PREVIOUS] if previous else [])
-                self.assertEqual(self.library(), want)
+                self.assertEqual(self.library(), sorted(want + ([UPGRADE] if name in upgrade_entry else [])))
+                # #417: a previous-os.ldr is moved in, or (stock 1.2.1, held by the OS 1.2.1 entry) removed
+                self.assertEqual((self.root / 'previous-os.ldr').exists(), name.startswith('no OS'))
                 if want:
                     self.assertEqual(self.default(), PREVIOUS if previous else STOCK)
                 note_file = self.root / 'xy-forever/found.json'
@@ -339,6 +356,46 @@ class FirstStart(A.AdoptBase):
         entry = self.root / 'xy-forever/firmware' / STOCK
         self.assertEqual((entry / 'os.ldr').read_bytes(), self.image)
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)  # copied, the root left as it was
+
+    @pytest.mark.gate
+    def test_a_stock_previous_os_is_removed_once_adopted(self):
+        """#417: upgrade/ without os.ldr, previous-os.ldr stock 1.2.1 (the install page moved it there): the OS 1.2.1
+        entry is made from it, then the file is removed (we made it)."""
+        self.first_start(self.seed('stock', upgrade=None))
+        self.assertEqual(self.library(), [STOCK])
+        self.assertEqual((self.root / 'xy-forever/firmware' / STOCK / 'os.ldr').read_bytes(), self.image)
+        self.assertFalse((self.root / 'previous-os.ldr').exists())
+
+    @pytest.mark.gate
+    def test_an_upgrade_os_other_than_1_2_1_gets_its_own_entry(self):
+        """#417: upgrade/'s os.ldr official 1.2.5 (an unknown hash) beside a stock previous-os.ldr: entry `upgrade`
+        too, copied (upgrade/ as it was), named from upgrade/'s os.version, else "Official firmware"; never the default
+        (OS 1.2.1 is), and it boots."""
+        image = self.images['1.2.5']
+        for version, name, number in ((b'1.2.5+0@0123abcd\n', 'OP-XY', '1.2.5'), (None, 'Official firmware', None)):
+            with self.subTest(version=version):
+                if self.sim:
+                    self.tearDown()
+                    self.setUp()
+                found = self.first_start(self.seed('stock', upgrade='1.2.5', version=version))
+                self.assertEqual(self.library(), [STOCK, UPGRADE])
+                self.assertEqual(self.default(), STOCK)
+                entry = self.root / 'xy-forever/firmware' / UPGRADE
+                self.assertEqual((entry / 'os.ldr').read_bytes(), image)
+                self.assertEqual((self.root / sim.STOCK_UPGRADE).read_bytes(), image)  # copied
+                fields = {
+                    'type': 'firmware',
+                    'name': name,
+                    'version': number,
+                    'kind': 'custom',
+                    'bytes': str(len(image)),
+                }
+                fields = {k: v for k, v in fields.items() if v is not None}
+                fields['crc32'] = '%08x' % (zlib.crc32(image) & 0xFFFFFFFF)
+                fields['sha256'] = hashlib.sha256(image).hexdigest()
+                self.assertEqual((entry / 'manifest.json').read_bytes(), native_json.package_document(fields))
+                if version:
+                    self.assertEqual(self.boot_once(UPGRADE, again=False), found)
 
     @pytest.mark.gate
     def test_a_root_os_alone_becomes_the_previous_entry(self):
