@@ -247,7 +247,7 @@ void uninstall_next_source(UninstallJob& u, bool differs) {
     u.differs |= differs;
     if (++u.from == uninstall_source_count)
         return uninstall_fail(u.differs ? P::s_sha : P::s_not_found,
-                              u.differs ? "OS differs from stock 1.2.1" : "No OS to restore");
+                              u.differs ? "OS differs from OP-XY 1.2.1" : "No OS to restore");
     u.step = un_source;
 }
 void line_of(char* out, const char* head, const char* name) {
@@ -293,7 +293,7 @@ void uninstall_step(UninstallJob& u) {
         if (u.stock)
             for (U32 i = 0; i != 32; ++i) u.sha[i] = stock_os_sha256[i];
         put_hash().reset();
-        uninstall_stage(un_read, u.stock ? "Checking official OS 1.2.1" : u.line[0]);
+        uninstall_stage(un_read, u.stock ? "Checking OP-XY 1.2.1" : u.line[0]);
         return;
     case un_read:
     case un_root_read:
@@ -465,7 +465,7 @@ void uninstall_step(UninstallJob& u) {
         if (uninstall_close_failed || mounted == file_client::mounted_stale)
             return uninstall_fail(P::s_storage, "Stock written; close failed");
         u.ended = now();
-        uninstall_stage(un_done, u.stock ? "Restarting into stock OS 1.2.1" : u.line[1]);
+        uninstall_stage(un_done, u.stock ? "Restarting into OP-XY 1.2.1" : u.line[1]);
         return;
     default: return;
     }

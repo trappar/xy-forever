@@ -1,6 +1,6 @@
 """In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY (#178), as the first start's
 setup (onboarding, #289). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
-there with USB up, each step in job.status (step i of 4, its label) and the menu log: its record
+there with USB up, each step in job.status (step i of 5, its label) and the menu log: its record
 (xy-forever/onboarding.json) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
 os.ldr) is hashed (the exact stock 1.2.1 image, else it writes nothing), copied into tmp/, read back, given manifest.json
 and files.sha256 (as `uv run xyf-host library-add` and a package publish), renamed in as library entry opxy-121 and made
@@ -49,10 +49,11 @@ SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'}
 SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/xyf_converge.hpp setup_path)
 KNOB1_FORWARD = 57  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1)
 STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
-    'setup: step | 1/4 | Checking the OS',
-    'setup: step | 2/4 | Adding firmware to the library',
-    'setup: step | 3/4 | Reading add-ons',
-    'setup: step | 4/4 | Saving settings',
+    'setup: step | 1/5 | Checking the OS',
+    'setup: step | 2/5 | Adding firmware to the library',
+    'setup: step | 3/5 | Reading content',
+    'setup: step | 4/5 | Reading content packs',
+    'setup: step | 5/5 | Saving settings',
 ]
 OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
     'op1_factory.json': CATALOG,

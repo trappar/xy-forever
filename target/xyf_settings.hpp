@@ -116,20 +116,20 @@ enum Row : uint32_t {
     infos
 };
 enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_mods, section_about, sections };
-static const char* const section_names[sections] = {"start-up", "usb", "screen", "mods", "about"};
+static const char* const section_names[sections] = {"start-up", "USB", "screen", "mods", "about"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
 static const uint8_t order[infos] = {row_power_on, row_usb,    row_confirm,     row_saver,     row_memory,
                                      info_version, info_image, info_bootloader, info_firmware, row_uninstall};
 static const uint8_t section_first[sections + 1] = {0, 1, 3, 4, 5, infos};
-static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "usb mode", "ask before control",
-                                             "screen saver", "xy forever",       "image",    "bootloader",
+static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "USB mode", "ask before control",
+                                             "screen saver", "XY Forever",       "image",    "bootloader",
                                              "firmware",     "uninstall"};
 // A setting's values in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver), and the
 // line on what each does. Mod memory: the base's reserved region, 2 MiB (reserved_bytes 0x200000,
 // mod_known_bases.inc), or its 4 MiB layout.
 static const char* const memory_options[] = {"2 MiB", "4 MiB"};
 static const char* const power_on_options[] = {"play held", "always"};
-static const char* const usb_options[usb_modes] = {"mtp + serial", "mtp", "serial"};
+static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
 static const char* const confirm_options[] = {"off", "on"};
 static const char* const saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
 static const char* const* const options[rows] = {memory_options, power_on_options, usb_options, confirm_options,
@@ -137,9 +137,9 @@ static const char* const* const options[rows] = {memory_options, power_on_option
 static const uint8_t option_counts[rows] = {2, 2, usb_modes, 2, saver_modes};
 static const char* const effects[rows][saver_modes] = {
     {"mods get 2 MiB, from the next boot.", "mods get 4 MiB (experimental), from the next boot."},
-    {"the os starts; hold play at power-on for this menu.", "this menu opens at every power-on."},
-    {"files and control over usb.", "files only: no web app or host tools.", "control only: no file transfers."},
-    {"a computer takes control without asking.", "the op-xy asks before a computer takes control."},
+    {"the OS starts; hold PLAY at power-on for this menu.", "this menu opens at every power-on."},
+    {"files and control over USB.", "files only: no web app or host tools.", "control only: no file transfers."},
+    {"a computer takes control without asking.", "the OP-XY asks before a computer takes control."},
     {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
      "no screen saver: the screen stays on."}};
@@ -178,7 +178,7 @@ static const char note_link[] = "Settings not saved: storage link lost.";
 static const uint32_t key_m1 = 6, key_m4 = 9;           // xyf_menu.hpp Key (key_track1, key_track1 + 3)
 static const char note_on_device[] = "Ask before control changes only with the OP-XY's own keys.";
 // #418: the question band's texts: only what the answer needs (Settings > USB turns the question off)
-static const char ask_title[] = "allow this computer?", ask_line[] = "it can control your op-xy until you unplug it",
+static const char ask_title[] = "allow this computer?", ask_line[] = "it can control your OP-XY until you unplug it",
                   ask_no[] = "don't allow", ask_yes[] = "allow";
 enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4 };
 struct Gate {

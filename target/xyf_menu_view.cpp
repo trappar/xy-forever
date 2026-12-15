@@ -17,7 +17,7 @@ const char* const hint_main = "- / +  choose      PLAY  select";
 #endif
 const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";   // 193
 #if defined(XYF_SETTING_OPTIONS)
-const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over usb"; // #418: one wording (firmware or a pack)
+const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // #418: one wording (firmware or a pack)
 #endif
 #if !defined(XYF_SETTING_OPTIONS)
 // A large list drawn: its fields assigned one by one (an aggregate of ui::List's size is zeroed with memset first,
@@ -338,7 +338,7 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Frame f; // field by field: no memset in the cold build
     page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
     f.line = s.changes_note;
-    f.foot = !count ? "boot starts the op-xy at once." : s.safe_restore ? "mod changes wait for restore mods." : 0;
+    f.foot = !count ? "boot starts the OP-XY at once." : s.safe_restore ? "mod changes wait for restore mods." : 0;
     f.labels[3] = undo ? "undo" : "";
     f.lit = 8;
     ui::draw_frame(fb, f);
@@ -352,8 +352,8 @@ static bool same_id(const char* a, const char* b) {
 // the previous entry ("Open-XY 0.0.8").
 const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 1) return "...";
-    if (s.uninstall_os == 2) return "os 1.2.1";
-    if (s.uninstall_os == 4) return "no os found";
+    if (s.uninstall_os == 2) return "OP-XY 1.2.1";
+    if (s.uninstall_os == 4) return "no OS found";
     const catalog::Item *previous = 0, *upgrade = 0;
     bool stock = false;
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
@@ -365,16 +365,16 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
         if (same_id(item.id, "upgrade")) upgrade = &item;
     }
     if (s.uninstall_os == 5) return upgrade ? firmware_text(out, bytes, *upgrade) : "official firmware";
-    if (s.uninstall_os == 3) return previous ? firmware_text(out, bytes, *previous) : "previous os";
-    return previous && !stock ? firmware_text(out, bytes, *previous) : "os 1.2.1";
+    if (s.uninstall_os == 3) return previous ? firmware_text(out, bytes, *previous) : "previous OS";
+    return previous && !stock ? firmware_text(out, bytes, *previous) : "OP-XY 1.2.1";
 }
 // #318: the Uninstall page (About's last row): what it does, as facts (#418: what it restores once); holding m4 the
-// band, "uninstall xy forever?". The line: why it did not start.
+// band, "uninstall XY Forever?". The line: why it did not start.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char os[48];
     const char* restores = restores_text(os, sizeof(os), s);
     const char* const facts[3][2] = {
-        {"restores", restores}, {"removes", "xy forever"}, {"keeps", "projects, sound packs"}};
+        {"restores", restores}, {"removes", "XY Forever"}, {"keeps", "projects, content packs"}};
     ui::Cell names[3], values[3];
     for (uint32_t i = 0; i != 3; ++i) {
         names[i].text = facts[i][0];
@@ -389,7 +389,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.labels[3] = "uninstall";
     f.lit = 8;
     ui::draw_frame(fb, f);
-    if (s.hold) band(fb, s, "uninstall xy forever?", "uninstall");
+    if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
 }
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     static const char* const facts[base_facts] = {"boots next", "version", "status", "content"};
@@ -428,7 +428,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             own ? firmware_text(line, sizeof(line), s.catalog->items[rows[s.base_selected]]) : "firmware",
             "no firmware yet", s, chrome);
     if (!own && next != running && s.base_off)
-        f.line = count_text(line, s.base_off, s.base_off == 1 ? " add-on turns off" : " add-ons turn off");
+        f.line = count_text(line, s.base_off, s.base_off == 1 ? " content pack turns off" : " content packs turn off");
     if (!n) f.foot = copy_tfw;
     ui::draw_frame(fb, f);
 }

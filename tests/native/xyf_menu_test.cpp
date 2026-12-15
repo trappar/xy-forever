@@ -494,7 +494,7 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     menu::State s;
     start_on(s, &cat, false);
     s.storage = menu::storage_ready;
-    static const char note[] = "OS 1.2.1 is the default.";
+    static const char note[] = "OP-XY 1.2.1 is the default.";
     menu::pass_line(s, note);
     REQUIRE((!menu::passing_step(s, 1000) && menu::passing_due(s) == 1000 + menu::passing_ms)); // drawn from here
     menu::rescan(s, &cat); // a library read keeps it, and its time

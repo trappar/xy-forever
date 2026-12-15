@@ -123,7 +123,7 @@ def product_previews(lib, fb, out=None):
     lib.flow_storage(6)
     save('home-storage-unavailable.png')
     lib.flow_storage(1)
-    save('home-note.png', b'First start done: OS 1.2.1 is in the library and is the default.')
+    save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the default.')
     lib.flow_start(2)
     lib.flow_mods_off()
     save('home-no-firmware.png')
@@ -201,11 +201,11 @@ def product_previews(lib, fb, out=None):
     save('uninstall-hold.png')
     lib.flow_hold(M4, 0)
     lib.mods_reset()
-    lib.mods_uninstall(b'Checking official OS 1.2.1', 1, 0, 1, 3 * MIB, 8 * MIB, 0)
+    lib.mods_uninstall(b'Checking OP-XY 1.2.1', 1, 0, 1, 3 * MIB, 8 * MIB, 0)
     mods_save('uninstall-running.png')
     lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, 4000)
     mods_save('uninstall-running-time.png')
-    lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from stock 1.2.1', b'back')
+    lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
     keep('uninstall-failed.png')
     # A plan's progress screen (#418): one step (no "step n of N"), the steps of a plan (a pack's import: its files; the
     # content switch: its files; saving: by time, the spinner), STOP pressed.
@@ -244,11 +244,12 @@ def product_previews(lib, fb, out=None):
     lib.mods_saving(0, 0, 0, 0)
     for step, title, (done, total, phase), name in (
         (1, b'Checking the OS', (1 * MIB, 2_700_000, 1), 'first-start-1.png'),
-        (2, b'Adding firmware to the library', (52 * MIB, 125_791_215, 1), 'first-start-2.png'),
-        (3, b'Reading add-ons', (0, 0, 0), 'first-start-3.png'),
+        (2, b'Adding firmware to the library', (2 * MIB, 2_700_000, 5), 'first-start-2.png'),
+        (3, b'Reading content', (52 * MIB, 125_791_215, 1), 'first-start-3.png'),
+        (4, b'Reading content packs', (0, 0, 0), 'first-start-4.png'),
     ):
         lib.mods_progress_title(title)
-        lib.mods_plan(step, 4)
+        lib.mods_plan(step, 5)
         lib.mods_count(done, total, 1, phase)
         lib.mods_progress(1000 * step)
         mods_save(name)

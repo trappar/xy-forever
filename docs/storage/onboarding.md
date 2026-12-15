@@ -6,18 +6,21 @@ Part of [content jobs](jobs.md). The adoption it runs is described there; the co
 A first start is a fresh install: no OS in the library. A's check of the default then reports
 `doubt_onboard` (`xyf_converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
 anyway. Once the menu has read the library and the record, it runs the setup as the converge sequence (`why_adopt`,
-`xyf_mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 4, `plan_label`) and the menu
-log names (`setup: step | i/4 | label`):
+`xyf_mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
+log names (`setup: step | i/5 | label`):
 
 1. "Checking the OS": first `xy-forever/onboarding.json` (`state` `running`, written as `config.json` is), then the
    adoption below hashes the stock image.
-2. "Adding firmware to the library": the stock adoption (OS 1.2.1 from `upgrade/`), the previous OS's adoption
-   and the content found ([content-set.md](content-set.md#what-the-first-start-keeps-407)). No stock `os.ldr`, or
-   not OS 1.2.1: no OS 1.2.1 entry, and the setup goes on. The previous OS, when there is one, is the default and the
-   base; else OS 1.2.1. Neither: the menu says "No OS found: put OS 1.2.1 in upgrade/, then start again." and stops.
-3. "Reading add-ons": the content packs on the device (the boot plan's pack scan, #290).
-4. "Saving the base": `config.json` with the default as its base (read back from the record, never a constant: #188),
-   the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu stays.
+2. "Adding firmware to the library": the stock adoption (OP-XY 1.2.1 from `upgrade/`) and the previous OS's
+   adoption. No stock `os.ldr`, or not OP-XY 1.2.1: no OP-XY 1.2.1 entry, and the setup goes on. The previous OS,
+   when there is one, is the default and the base; else OP-XY 1.2.1. Neither: the menu says "No OS found: put OP-XY
+   1.2.1 in upgrade/, then start again." and stops.
+3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps-407)), its own
+   step so its MiB count has its own bar (#418).
+4. "Reading content packs": the content packs on the device (the boot plan's pack scan, #290).
+5. "Saving settings": `config.json` with the default as its base (read back from the record, never a constant:
+   #188), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
+   stays.
 
 It asks nothing (#407): no `settings.json` is written, so Menu at power-on stays PLAY held (its default). The
 computer connected during this boot is not asked "Allow this computer?" (#65): its first connection is allowed at

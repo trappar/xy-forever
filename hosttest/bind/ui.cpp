@@ -464,6 +464,7 @@ void bind_mods(nb::module_ m) {
         run.mb = mb;
         run.job_phase = phase;
     });
+    m.def("mods_passes", [](unsigned passes) { run.passes = passes; });
     m.def("mods_plan_bar", [] { return unsigned(mods::plan_bar(run)); });
     m.def("mods_count_text", [] {
         char out[32];

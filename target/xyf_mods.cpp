@@ -749,7 +749,7 @@ void job_ended(Page& p, const char* name, uint32_t phase, uint32_t error, uint32
     const char* why = 0;
     if (error == 21) why = "the storage side stopped answering.";                       // usb_service job_link_error
     else if (e == E::content && status == uint32_t(xyf_core::mod_content::Status::catalog))
-        why = "mods need OS 1.2.1's own op1_factory.json."; // #407: the as-found catalog
+        why = "mods need OP-XY 1.2.1's own op1_factory.json."; // #407: the as-found catalog
     else if (e == E::content && status == uint32_t(xyf_core::mod_content::Status::official))
         why = "a mod would replace official content.";
     else if ((e == E::patch || e == E::base) && status == uint32_t(xyf_core::mod_patch::Status::unverified)) {
@@ -811,18 +811,25 @@ uint32_t progress(Progress& p, uint32_t ms) {
         p.bar_of = p.plan_now;
         p.bar = 0;
         p.bar_step = ~0u;
+        p.pass_from = 0;
     }
     const uint32_t total = p.job_total ? p.job_total : 1u, done = p.job_done > total ? total : p.job_done;
     uint32_t value;
     switch (measure(p)) {
     case measure_count: {
-        const uint32_t pass = (p.job_phase & 0xffu) << 24 ^ p.job_total; // #412: a new pass starts the bar again
-        if (p.job_total && pass != p.bar_step) {
-            p.bar_step = pass;
-            p.bar = 0;
-        }
         if (!p.job_total) return p.bar; // its count not known yet: the bar waits for it, never ahead
-        value = ui::scale(bar_full, done, total); // exactly the count the screen shows
+        const uint32_t phase = p.job_phase < 31 ? p.job_phase : 31;
+        if (!(p.passes >> phase & 1)) { // one pass: exactly the count the screen shows
+            value = ui::scale(bar_full, done, total);
+            break;
+        }
+        // #418: a job of several passes over one file: each its share of the step's bar, from the first one the step
+        // saw (the setup checks the OS in one step and copies it in the next), so the bar never goes back
+        if (!p.pass_from) p.pass_from = phase;
+        const uint32_t ahead = p.passes & ~((1u << p.pass_from) - 1u), before = ahead & ((1u << phase) - 1u);
+        if (!(ahead >> phase & 1)) return p.bar; // a pass of a job after the step's first one: the bar holds
+        value = ui::scale(bar_full, uint32_t(__builtin_popcount(before)) * total + done,
+                          uint32_t(__builtin_popcount(ahead)) * total);
         break;
     }
     case measure_time: {

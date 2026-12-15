@@ -598,7 +598,7 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
               why == why_restore  ? "Restoring Open-XY" :
               why == why_power_on ? "Checking the saved setup" :
               why == why_adopt    ? "First start" :
-              why == why_tidy     ? "Checking OS 1.2.1 content" :
+              why == why_tidy     ? "Checking OP-XY 1.2.1 content" :
               why == why_once     ? "Booting once" :
               why == why_resume   ? "Finishing stopped changes" :
                                     "Applying changes";
@@ -667,18 +667,18 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
             xg::put(o, c->items[p].name);
             if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
             xg::put(o, " boots by default; ");
-            xg::put(o, s != ~0u ? "OS 1.2.1 is on Firmware." : "no OS 1.2.1 in upgrade/.");
-        } else if (s != ~0u) xg::put(o, "OS 1.2.1 is in the library and is the default.");
+            xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 in upgrade/.");
+        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the default.");
         else {
-            xg::put(o, "No OS found: put OS 1.2.1 in upgrade/, then start again.");
+            xg::put(o, "No OS found: put OP-XY 1.2.1 in upgrade/, then start again.");
             if (passes) *passes = false;
         }
         *o.at = 0;
         return sv.reason;
     }
-    return sv.adopted == 2 ? "OS 1.2.1 is in the library and is the default." :
-           sv.adopted == 1 ? "OS 1.2.1 is the default." :
-           sv.cset == 2    ? "OS 1.2.1's content list is in the library." :
+    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and is the default." :
+           sv.adopted == 1 ? "OP-XY 1.2.1 is the default." :
+           sv.cset == 2    ? "OP-XY 1.2.1's content list is in the library." :
                              "";
 }
 

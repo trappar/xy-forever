@@ -171,7 +171,7 @@ void plan_step(const char* label, bool titled = false) {
     ++sv.step_now;
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
     run.title = label; // #187: the screen's heading, the step of the plan beside it
-    run.mb = 0;
+    run.mb = run.passes = 0;
     run.plan_now = sv.step_now;
     run.plan_steps = sv.plan_steps;
     if (titled) {
@@ -193,13 +193,12 @@ void plan_step(const char* label, bool titled = false) {
 }
 // #289: the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
 // the menu log and the progress screen's title say which.
-static const uint32_t setup_steps = 4;
+static const uint32_t setup_steps = 5;
 void setup_step(uint32_t i, const char* label) {
     if (sv.why != why_adopt || sv.setup_at >= i) return;
     sv.setup_at = i;
     usb_service::plan_progress(i, setup_steps, label);
-    run.title = label;
-    run.mb = 0; // (the adoption's jobs set it: their bytes)
+    run.title = label; // (an adoption's job keeps its MiB count and passes: check() ends them)
     run.plan_now = i;
     run.plan_steps = setup_steps;
 #if defined(XYF_MENU_LOG)
@@ -316,7 +315,7 @@ bool setup_due() {
 // The inputs (the saved record, with safe= as asked), the actual state, the plan.
 uint32_t check() {
     usb_service::save_log_lap(xyf::save_log::p_check);
-    run.mb = 0; // an adoption's bytes ended
+    run.mb = run.passes = 0; // an adoption's bytes ended
     uint32_t bytes = 0;
     const uint32_t code = read_record(false, bytes);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -383,7 +382,7 @@ uint32_t check() {
     // the pack steps first, in every case.
     sv.next = !sv.ops ? sv_mark : !(sv.ops & xc::op_build) ? sv_switch : sv_listing;
     sv.stage = sv_pack_scan;
-    setup_step(3, "Reading add-ons");
+    setup_step(4, "Reading content packs");
     return 1;
 }
 #if defined(XYF_TFW_CHECK)
@@ -474,7 +473,7 @@ uint32_t pack_step() {
             run.bar_step = ~0u;
         }
         sv.stage = sv.next;
-        setup_step(4, "Saving settings");
+        setup_step(5, "Saving settings");
         return 1;
     }
     if (run.cancel) return stopped();
@@ -544,20 +543,23 @@ uint32_t pack_running() { return 0; }
 // entry there made the default; then the check again. Once per sequence (sv.adopted: 2 copied, 1 only the default).
 // No catalog (A's library unread): nothing adopted; the adoption itself refuses a library A could not list (e_list).
 static const char unread_library[] = "Failed: the library could not be read.";
+// #418: an OS file's passes: hashed, copied, read back (in the setup: checked in step 1, copied and read back in 2)
+static const uint32_t os_check = 1u << 1, os_copy = 1u << 5 | 1u << 6, os_passes = os_check | os_copy;
 uint32_t adopt(const char* base) {
     if (sv.adopted) return fail(prefix(), "no OS in the library.");
     if (!xyf_boot::catalog()) return fail(unread_library);
     if (usb_service::adopt_start(base ? base : adopt_id, base ? usb_service::adopt_default : usb_service::adopt_copy) !=
         s_ok)
-        return fail(prefix(), "OS 1.2.1 could not be added.");
+        return fail(prefix(), "OP-XY 1.2.1 could not be added.");
     usb_service::JobView v;
     usb_service::job_view(v);
     sv.job = v.id;
     sv.adopted = base ? 1 : 2;
     sv.stage = sv_adopting;
-    if (sv.why != why_adopt) run.title = "Adding OS 1.2.1";
+    if (sv.why != why_adopt) run.title = "Adding OP-XY 1.2.1";
     run.job_done = run.job_total = 0;
     run.mb = 1; // #412: its bytes, in MiB
+    run.passes = sv.why == why_adopt ? os_check : os_passes;
     return 1;
 }
 uint32_t adopting() {
@@ -568,7 +570,10 @@ uint32_t adopting() {
         run.job_phase = v.phase;
         run.job_done = v.done;
         run.job_total = v.total;
-        if (v.phase >= 5) setup_step(2, "Adding firmware to the library"); // checked: copying
+        if (v.phase >= 5 && sv.why == why_adopt) { // checked: copying
+            setup_step(2, "Adding firmware to the library");
+            run.passes = os_copy;
+        }
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) { // the catalog fetched again: the check
@@ -582,14 +587,14 @@ uint32_t adopting() {
         sv.stage = sv_check;
         return 1;
     }
-    if (v.error == 4) return fail("No OS 1.2.1 in upgrade/: no OS 1.2.1 entry.");
-    if (v.error == 10) return fail("upgrade/'s OS is not OS 1.2.1: no OS 1.2.1 entry.");
+    if (v.error == 4) return fail("No OP-XY 1.2.1 in upgrade/: no OP-XY 1.2.1 entry.");
+    if (v.error == 10) return fail("upgrade/'s OS is not OP-XY 1.2.1: no OP-XY 1.2.1 entry.");
     if (v.error == 17 && v.status == xyf::usbp::s_state)
         return fail("Failed: library entry ", adopt_id, " is incomplete: remove it.");
     if (v.error == 8) return fail(unread_library); // firmware/ID there, but not in A's catalog
     char d[12];
     m::decimal(d, v.error);
-    return fail("Failed: OS 1.2.1 could not be added to the library (", d, ").");
+    return fail("Failed: OP-XY 1.2.1 could not be added to the library (", d, ").");
 }
 // #407: the OS the device ran before XY Forever (/yaffs2/previous-os.ldr, which the install page moved there) added as
 // library entry "previous" with the content as found, and made the default (usb_service adopt_previous). None there,
@@ -604,6 +609,7 @@ uint32_t adopt_previous() {
     sv.stage = sv_previous;
     run.job_done = run.job_total = 0;
     run.mb = 1;
+    run.passes = sv.why == why_adopt ? os_check : os_passes;
     return 1;
 }
 // #417: upgrade/'s os.ldr, when it is not OS 1.2.1, added as library entry "upgrade" (usb_service adopt_upgrade): the
@@ -620,6 +626,7 @@ uint32_t adopt_upgrade() {
     sv.stage = sv_upgrade;
     run.job_done = run.job_total = 0;
     run.mb = 1;
+    run.passes = sv.why == why_adopt ? os_check : os_passes;
     return 1;
 }
 // The previous entry's job (sv_previous), or the upgrade entry's (sv_upgrade).
@@ -633,7 +640,10 @@ uint32_t previous_adding() {
         run.job_phase = v.phase;
         run.job_done = v.done;
         run.job_total = v.total;
-        if (phase && v.phase >= 5) setup_step(2, "Adding firmware to the library");
+        if (phase && v.phase >= 5) {
+            setup_step(2, "Adding firmware to the library");
+            run.passes = os_copy;
+        }
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
@@ -644,7 +654,7 @@ uint32_t previous_adding() {
     }
     if (v.error == 4 ||
         v.error == 9) { // none, or not another OS (nor upgrade/'s): with no OS 1.2.1 either, nothing boots
-        if (!upgrade && sv.no_stock) return fail("No OS found: put OS 1.2.1 in upgrade/, then start again.");
+        if (!upgrade && sv.no_stock) return fail("No OS found: put OP-XY 1.2.1 in upgrade/, then start again.");
         done = 3;
         sv.stage = sv_check;
         return 1;
@@ -681,6 +691,7 @@ uint32_t found() {
     sv.stage = sv_finding;
     run.job_phase = run.job_done = run.job_total = 0;
     run.mb = 1;
+    run.passes = 0; // the content: one pass (its total grows as it lists)
     return 1;
 }
 uint32_t finding() {
@@ -695,8 +706,10 @@ uint32_t finding() {
         run.job_phase = v.phase;
         run.job_done = v.done;
         run.job_total = v.total;
-        if (phase) setup_step(2, "Adding firmware to the library");
-        run.title = "Reading content"; // #412: its MiB count is the content's, and the heading says so
+        if (phase) { // #418: its own step (its MiB count, its own bar); a resumed setup passes the copy's at once
+            setup_step(2, "Adding firmware to the library");
+            setup_step(3, "Reading content");
+        }
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
@@ -730,7 +743,7 @@ uint32_t content_set() {
 void reading_screen(bool on) { // a new job number: the screen drawn whole
     if (!run.reading == !on) return;
     run.reading = on ? 1u : 0u;
-    run.title = on ? "Reading OS 1.2.1 content" : build_title;
+    run.title = on ? "Reading OP-XY 1.2.1 content" : build_title;
     run.job = (on ? 0x20000u : 0x10000u) + sv.serial;
     run.bar = run.bar_step = run.bar_since = 0;
 }
@@ -783,7 +796,7 @@ uint32_t content_setting() {
         sv.stage = sv_switch;
         return 1;
     }
-    if (v.error == 9) return fail(prefix(), "the base is not OS 1.2.1 (mods need its content).");
+    if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1 (mods need its content).");
     if (v.error == 15) return fail(prefix(), "mods' content is installed; the base has no content set.");
     char d[12];
     m::decimal(d, v.error);

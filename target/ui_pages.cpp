@@ -112,7 +112,7 @@ void draw_home_empty(uint16_t* fb, const Chrome* chrome) {
     text(fb, margin, y, "No firmware found", white, 2);
     y += 24;
     text(fb, margin, y, "Connect USB (MTP), then copy an", grey, 1);
-    text(fb, margin, y + 12, "official .tfw or an open-xy build into", grey, 1);
+    text(fb, margin, y + 12, "official .tfw or an Open-XY build into", grey, 1);
     text(fb, margin, y + 24, "xy-forever/inbox/ on the OP-XY.", grey, 1);
     // 188: no MTP mode row (always on); #21: one row, About, always selected
     fill(fb, margin - 6, y + 46 - 3, width - 2 * margin + 12, 22, white);

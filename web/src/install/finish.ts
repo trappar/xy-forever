@@ -57,7 +57,7 @@ const NO_OS: Verdict = {
   kind: 'reinstall',
   title: 'No OS found',
   detail:
-    'Your OP-XY says: "No OS found: put OS 1.2.1 in upgrade/, then start again." Its upgrade/firmware/blackfin/bin/os.ldr ' +
+    'Your OP-XY says: "No OS found: put OP-XY 1.2.1 in upgrade/, then start again." Its upgrade/firmware/blackfin/bin/os.ldr ' +
     "is missing or not teenage engineering's OS 1.2.1, and no other OS was kept. Reinstall OS 1.2.1 with its own updater " +
     '(te-boot\'s "1. upload firmware"), then start again here. Use exactly this 1.2.1 file, not the newest update on ' +
     "teenage engineering's site: 1.2.5 cannot be undone.",

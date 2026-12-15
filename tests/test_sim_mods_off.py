@@ -80,7 +80,7 @@ class ModsOff(ConfigBase, unittest.TestCase):
         # the menu: no Mods row, no mods section, no safe boot; its first row the base
         self.menu_again()
         self.wait_log(lambda: self.lines('menu: rows '), 'the rows')
-        self.assertEqual(self.lines('menu: rows ')[-1], 'firmware content settings | start-up usb screen about')
+        self.assertEqual(self.lines('menu: rows ')[-1], 'firmware content settings | start-up USB screen about')
         self.assertTrue(self.home().endswith('; safe=-'), self.home())
         self.assertNotIn('Open-XY', self.home())  # the base's own name, as it boots
         # #414: no mod building (the launch build leaves the builder out): mods.apply unsupported, nothing written

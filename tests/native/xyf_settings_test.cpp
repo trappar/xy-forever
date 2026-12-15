@@ -62,8 +62,8 @@ TEST_CASE("record, page and gate") {
     // #187: the option lists, in value order (an option's index is the value it sets), each with its line.
     CHECK((std::strcmp(option_text(row_power_on, power_play), "play held") == 0 &&
            std::strcmp(power_on_text(power_always), "always") == 0));
-    CHECK((option_counts[row_usb] == 3 && std::strcmp(option_text(row_usb, usb_mtp_serial), "mtp + serial") == 0 &&
-           std::strcmp(option_text(row_usb, usb_mtp_only), "mtp") == 0 &&
+    CHECK((option_counts[row_usb] == 3 && std::strcmp(option_text(row_usb, usb_mtp_serial), "MTP + serial") == 0 &&
+           std::strcmp(option_text(row_usb, usb_mtp_only), "MTP") == 0 &&
            std::strcmp(option_text(row_usb, usb_serial), "serial") == 0));
     CHECK((std::strcmp(option_text(row_memory, memory_expanded - memory_standard), "4 MiB") == 0 &&
            std::strcmp(option_text(row_confirm, 1), "on") == 0 && *option_text(row_confirm, 2) == 0));

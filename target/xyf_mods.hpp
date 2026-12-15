@@ -102,8 +102,10 @@ struct Progress {
     const char* head;
     uint32_t plan_now, plan_steps, ms;
     // #418: mb, the count in MiB (job_done of job_total bytes: one large file); fixed, a job that cannot stop (the
-    // uninstall's): no "stop"; bar_of: the plan step the bar belongs to (a new step's bar starts at 0)
-    uint32_t mb, fixed, bar_of;
+    // uninstall's): no "stop"; bar_of: the plan step the bar belongs to (a new step's bar starts at 0); passes, the
+    // job's byte passes by phase (bit n: phase n; an OS adoption: its hash, copy and read back over the same file),
+    // the step's bar shared among the ones still ahead when the step began (pass_from: the first one it saw)
+    uint32_t mb, fixed, bar_of, passes, pass_from;
     char job_name[16];
     char note[64];
 };
@@ -196,8 +198,9 @@ void reading_line(Page& page, uint32_t at); // "Reading mod packages: <at> of <c
 // 0, the screen puts it in the whole plan's: plan_bar). A build: stage i (0..7 the job's phases, 8 the library commit)
 // fills its share by its own done of total, and within one step by the time it has taken against the stage's typical
 // time (approaching, never reaching, the step's end). A count (files, bytes): exactly its done of total, as the screen
-// shows it (a new pass, another phase or total, starts it again). No count: t / (t + plan_step_ms). Only ever moves
-// forward within a pass. Returns progress.bar.
+// shows it; a job of several passes over one file (passes): each pass its share of the step's bar. No count: t / (t +
+// plan_step_ms). Never moves back within a step (a total that grows, a later job in the same step: the bar holds until
+// the count passes it). Returns progress.bar.
 static const uint32_t bar_full = 1000000, bar_stages = 9, plan_step_ms = 10000;
 uint32_t progress(Progress& progress, uint32_t ms);
 // #418: how the running step's bar measures it: by its count (done of total: files, or bytes in MiB; the screen shows

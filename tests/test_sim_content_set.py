@@ -130,11 +130,11 @@ class ContentSet(ConfigBase, unittest.TestCase):
     @pytest.mark.sim
     def test_a_web_installed_base_gets_its_content_set_at_the_next_start_then_builds(self):
         """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload (#289)."""
-        self.wait_log(lambda: self.lines("menu: line: OS 1.2.1's content list is in the library."), 'the set', 30.0)
+        self.wait_log(lambda: self.lines("menu: line: OP-XY 1.2.1's content list is in the library."), 'the set', 30.0)
         # #413: a line only for information goes passing_ms (5 s) after it is first drawn, by the device's clock
         self.wait_log(lambda: self.lines('menu: line gone: '), 'the line gone')
         gone = re.fullmatch(
-            r"OS 1.2.1's content list is in the library\. at (\d+) ms \(shown at (\d+) ms\)",
+            r"OP-XY 1.2.1's content list is in the library\. at (\d+) ms \(shown at (\d+) ms\)",
             self.lines('menu: line gone: ')[0],
         )
         self.assertTrue(gone, self.lines('menu: line gone: '))
@@ -149,7 +149,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         entry = self.booted()
         self.assertIn(entry, ('mods-a', 'mods-b'))
         self.saved_as(entry, ['alpha'])
-        self.assertNotIn('Reading OS 1.2.1 content', {p['title'] for p in self.progress()[shown:]})  # not again
+        self.assertNotIn('Reading OP-XY 1.2.1 content', {p['title'] for p in self.progress()[shown:]})  # not again
 
     @pytest.mark.gate  # the menu's start keeps the content set; this is the plain power-on's way to it
     def test_a_plain_power_on_writes_a_missing_content_set_then_boots(self):
@@ -175,7 +175,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
         self.assertEqual(self.set_mods(['alpha']), (0, ''))
         self.saved(['alpha'])
         self.cont()
-        self.assertEqual(self.failed(), "Build failed: mods need OS 1.2.1's own op1_factory.json.")
+        self.assertEqual(self.failed(), "Build failed: mods need OP-XY 1.2.1's own op1_factory.json.")
         self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), CATALOG + b' ')
 
     def sample_changed(self, root):
@@ -241,7 +241,7 @@ class ContentSet(ConfigBase, unittest.TestCase):
             (self.root / 'xy-forever/firmware' / self.base / name).unlink()
         (self.root / 'content/op1_factory.json').write_bytes(changed)
         self.cont()
-        self.assertEqual(self.failed(), "Build failed: mods need OS 1.2.1's own op1_factory.json.")
+        self.assertEqual(self.failed(), "Build failed: mods need OP-XY 1.2.1's own op1_factory.json.")
         self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), changed)
 
     def fresh_install(self, root):

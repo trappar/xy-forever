@@ -183,7 +183,7 @@ class FitTest(unittest.TestCase):
             (b'Settings not saved: storage link lost.', b'settings not saved: storage link lost'),
             (b'Starting storage...', b'starting storage'),
             (b"Can't read OS file", b"can't read OS file"),
-            (b'OS 1.2.1 is the default.', b'OS 1.2.1 is the default'),  # a name keeps its case
+            (b'OP-XY 1.2.1 is the default.', b'OP-XY 1.2.1 is the default'),  # a name keeps its case
             (b'Open-XY 0.0.6 boots by default.', b'Open-XY 0.0.6 boots by default'),
             (
                 b'USB: replies are not getting out: reconnect the cable.',

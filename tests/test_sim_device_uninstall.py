@@ -152,10 +152,10 @@ class DeviceUninstall(UninstallBase):
         self.hold_m4(full=False)  # let go early: nothing
         self.sim.advance(2000)
         self.until_more('menu: screen 3 ', lambda: self.press(M1))  # m1: back, nothing started
-        self.assertFalse(self.lines('menu: Checking official OS'))
+        self.assertFalse(self.lines('menu: Checking OP-XY 1.2.1'))
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2))
         self.hold_m4()
-        self.wait(lambda: self.job()[1].get('detail') == 'OS differs from stock 1.2.1', 'bad OS refusal')
+        self.wait(lambda: self.job()[1].get('detail') == 'OS differs from OP-XY 1.2.1', 'bad OS refusal')
         self.assertEqual(self.job()[1]['phase'], 9)
         self.assertEqual(self.snapshot(), before)
 
@@ -172,7 +172,7 @@ class DeviceUninstall(UninstallBase):
         self.quiet()
         self.uninstall_page()
         self.hold_m4()
-        self.wait(lambda: self.lines('menu: usb line: Checking official OS'), 'local stock read')
+        self.wait(lambda: self.lines('menu: usb line: Checking OP-XY 1.2.1'), 'local stock read')
         previous = self.sim.status()['stage2_opens']
         self.connect()  # first HELLO this boot, while Settings owns staging
         self.assertEqual(self.sim.status()['stage2_opens'], previous)
@@ -307,5 +307,5 @@ class UninstallRehearsal(UninstallBase):
             code = uninstall_rehearsal.main(['--sim', self.sim.address, '--json', str(out)])
         self.assertEqual(code, 0, out.read_text() if out.exists() else '')
         (row,) = json.loads(out.read_text())['loops']
-        self.assertEqual(row['stages'][-1][1], 'Restarting into stock OS 1.2.1')
+        self.assertEqual(row['stages'][-1][1], 'Restarting into OP-XY 1.2.1')
         self.assertEqual(settings.read_bytes(), kept)

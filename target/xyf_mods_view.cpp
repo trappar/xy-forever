@@ -147,7 +147,7 @@ void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t s
                                                                  scale(width, t, t + plan_step_ms));
     if (bar > p.bar) p.bar = bar < bar_full ? bar : bar_full;
     p.job = 0x30000u;
-    p.head = "uninstalling xy forever";
+    p.head = "uninstalling XY Forever";
     p.title = line;
     p.plan_now = step;
     p.plan_steps = steps;
@@ -181,7 +181,7 @@ void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
     f.detail_bad = false;
     f.meter_used = f.meter_total = 0;
     f.empty = p.view == View::reading ? "reading" :
-              !p.shown                ? "no mod packages on this op-xy" :
+              !p.shown                ? "no mod packages on this OP-XY" :
               p.filter == filter_on   ? "no mods are on" :
                                         "no mods of this kind";
     if (detail) {

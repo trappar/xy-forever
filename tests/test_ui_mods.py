@@ -220,7 +220,7 @@ class Base:
         self.draw(folder / 'mods-8b-slots-in-use.png')
         lib.mods_ended(9, 15, 4, 0)  # content, catalog
         self.draw(folder / 'mods-9-failed.png')
-        self.assertEqual(self.text(), "Build failed: mods need OS 1.2.1's own op1_factory.json.")
+        self.assertEqual(self.text(), "Build failed: mods need OP-XY 1.2.1's own op1_factory.json.")
 
 
 # a whole build as the page sees it: (phase, total, typical share of the time) per stage, the commit last.
@@ -397,9 +397,7 @@ class Progress(Base, unittest.TestCase):
         lower; no stop; an update draws what a full repaint draws."""
         lib, fb, size = self.lib, self.fb, 8 << 20
         lib.mods_reset()
-        bars = [
-            lib.mods_uninstall(b'Checking official OS 1.2.1', 1, 0, 1, done, size, 0) for done in (0, size // 2, size)
-        ]
+        bars = [lib.mods_uninstall(b'Checking OP-XY 1.2.1', 1, 0, 1, done, size, 0) for done in (0, size // 2, size)]
         self.assertEqual(bars, [0, 500000, 1000000])
         bars = [lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, t) for t in (0, 5000, 60000, 0)]
         self.assertEqual(bars[0], 0)  # the step's own bar
@@ -442,23 +440,42 @@ class Progress(Base, unittest.TestCase):
 
     def test_bytes_are_counted_in_mib(self):
         """#412: an adoption's bytes (an OS file, the content) in MiB, tenths under 10 MiB, the bar following the same
-        count; a new pass (the copy after the hash) starts the step's bar again."""
+        count; a total that grows (the content as it lists it) never moves the bar back."""
         lib = self.lib
         lib.mods_reset()
         lib.mods_ready(b'', b'')
         lib.mods_saving(0, 0, 0, 0)
-        lib.mods_plan(2, 4)
+        lib.mods_plan(3, 5)
         for done, total, text in (
-            (0, 125_791_215, b'0 of 120 MiB'),
-            (52 << 20, 125_791_215, b'52 of 120 MiB'),
+            (0, 2_700_000, b'0.0 of 2.6 MiB'),
             (1 << 20, 2_700_000, b'1.0 of 2.6 MiB'),
             (2_700_000, 2_700_000, b'2.5 of 2.6 MiB'),
         ):
             lib.mods_count(done, total, 1, 1)
             self.assertEqual(lib.mods_count_text(), text)
             self.assertEqual(lib.mods_progress(0), done * 1000000 // total)
-        lib.mods_count(0, 2_700_000, 1, 5)  # the copy: a new pass
-        self.assertEqual(lib.mods_progress(0), 0)
+        lib.mods_count(52 << 20, 125_791_215, 1, 1)  # more listed: the bar holds until the count passes it
+        self.assertEqual(lib.mods_count_text(), b'52 of 120 MiB')
+        self.assertEqual(lib.mods_progress(0), 1000000)
+
+    def test_passes_over_one_file_share_the_step(self):
+        """#418: an OS file copied, then read back: each pass half the step's bar, so it never goes back; a later job
+        in the same step holds it."""
+        lib = self.lib
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 0, 0, 0)
+        lib.mods_plan(2, 5)
+        lib.mods_passes(1 << 5 | 1 << 6)
+        bars = []
+        for phase in (5, 6):
+            for done in (0, 1_000_000, 2_000_000):
+                lib.mods_count(done, 2_000_000, 1, phase)
+                bars.append(lib.mods_progress(0))
+        self.assertEqual(bars, [0, 250000, 500000, 500000, 750000, 1000000])
+        lib.mods_passes(1 << 1)  # the next OS's hash, in the same step
+        lib.mods_count(1_000_000, 2_000_000, 1, 1)
+        self.assertEqual(lib.mods_progress(0), 1000000)
 
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
@@ -872,7 +889,7 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(self.text(), 'Built: Mods: 2 (content not installed yet).')
         self.assertNotIn('tmp/', self.text())
         ended = [
-            ((9, 15, 4), "Build failed: mods need OS 1.2.1's own op1_factory.json."),
+            ((9, 15, 4), "Build failed: mods need OP-XY 1.2.1's own op1_factory.json."),
             ((9, 14, 18), 'Unknown mod base: SHIFT + m1 on the Mods page allows it.'),
             ((9, 12, 18), 'Unknown mod base: SHIFT + m1 on the Mods page allows it.'),
             ((9, 17, 2), 'Build failed: writing to storage failed.'),  # a commit rename

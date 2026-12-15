@@ -12,7 +12,7 @@ const char* volatile service_foot __attribute__((section(".data"))) = "connected
 // and why the menu did not run (0: it did).
 const char* volatile starting_why __attribute__((section(".data"))) = 0;
 uint32_t boot_entry __attribute__((section(".data"))) = ~0u;
-char starting_what[64] __attribute__((section(".data"))) = "the op-xy";
+char starting_what[64] __attribute__((section(".data"))) = "the OP-XY";
 void starting_name() {
     const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
     const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;

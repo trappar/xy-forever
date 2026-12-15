@@ -144,7 +144,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
     if (code != P::s_ok) return code;
     bool found = false;
     if (!official_121(id, found)) {
-        why = "The base is not OS 1.2.1, and has no content set.";
+        why = "The base is not OP-XY 1.2.1, and has no content set.";
         return found ? P::s_refused : P::s_not_found;
     }
     char path[file_engine::max_path];
