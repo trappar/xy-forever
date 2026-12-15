@@ -437,6 +437,8 @@ struct PackJobView {
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room);
 // #418: a .tfw pack's size in bytes (its import's expected time), 0 when not known (or not a .tfw).
 uint32_t pack_bytes(const xyf::packs::Pack& p);
+// #418: an imported pack's files (its record's "files": deleting it or turning it on or off), 0 when not known.
+uint32_t pack_files(const xyf::packs::Pack& p);
 uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);

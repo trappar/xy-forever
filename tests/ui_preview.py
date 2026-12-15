@@ -260,8 +260,8 @@ def product_previews(lib, fb, out=None):
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)
     # #418: a plan's steps share the dots by their expected time (xyf_step_times.hpp): dc (226.6 MB) imported, then
-    # turned on with snaps, then the settings saved; dc's import fills nearly all of the grid
-    dc = [lib.step_import_ms(226_559_648), lib.step_ms(b'link'), lib.step_ms(b'record')]
+    # turned on with snaps, then the settings saved; dc's import fills most of the grid
+    dc = [lib.step_import_ms(226_559_648), lib.step_ms(b'link', 1733), lib.step_ms(b'record', 0)]
 
     def weights(step, times):
         lib.mods_plan_weights(sum(times[: step - 1]), times[step - 1], sum(times))
@@ -286,7 +286,7 @@ def product_previews(lib, fb, out=None):
             1,
             14,
             25,
-            [lib.step_ms(b'delete'), lib.step_ms(b'collect'), lib.step_ms(b'record')],
+            [lib.step_ms(b'delete', 25), lib.step_ms(b'collect', 25), lib.step_ms(b'record', 0)],
         ),
     ):
         lib.mods_progress_title(title)

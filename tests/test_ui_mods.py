@@ -442,10 +442,10 @@ class Progress(Base, unittest.TestCase):
 
     def test_each_step_shares_the_dots_by_its_expected_time(self):
         """#418: a plan's step gets the share of the dots its expected time is of the plan's (xyf_step_times.hpp): dc
-        (226.6 MB) imported then turned on, then the settings saved; its import fills nearly all of the grid, its
-        count's half about half of that, and the later steps only the rest; the dots never go back."""
+        (226.6 MB) imported then turned on, then the settings saved; its import fills most of the grid, its count's half
+        about half of that, and the later steps only the rest; the dots never go back."""
         lib, fb = self.lib, self.fb
-        times = [lib.step_import_ms(226_559_648), lib.step_ms(b'link'), lib.step_ms(b'record')]
+        times = [lib.step_import_ms(226_559_648), lib.step_ms(b'link', 1733), lib.step_ms(b'record', 0)]
         self.assertGreater(times[0], 300_000)  # about 5 minutes at the measured 704 bytes a ms
         lib.mods_reset()
         lib.mods_ready(b'', b'')
@@ -459,7 +459,8 @@ class Progress(Base, unittest.TestCase):
             shown.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400)))
             lit.append(400 * (sum(times[: step - 1]) + times[step - 1] * done // total) // sum(times))
         self.assertEqual(shown, lit)
-        self.assertEqual(shown[:3], [0, 199, 399])  # dc's import: nearly the whole grid
+        self.assertEqual(shown[0], 0)
+        self.assertGreater(shown[2], 350)  # dc's import: most of the grid (its 1733 files turned on: the rest)
         self.assertEqual(shown, sorted(shown))
         self.assertEqual(shown[-1], 400)
 

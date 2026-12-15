@@ -462,12 +462,12 @@ void bind_mods(nb::module_ m) {
         run.plan_total = total;
     });
     m.def("step_import_ms", [](unsigned bytes) { return unsigned(xyf::step_times::import_time(bytes)); });
-    m.def("step_ms", [](CStr name) { // the table's fixed times, by name (xyf_step_times.hpp)
+    m.def("step_ms", [](CStr name, unsigned files) { // a step's time by kind (xyf_step_times.hpp), a pack's files
         namespace st = xyf::step_times;
         const std::string n(name);
-        return unsigned(n == "link"       ? st::link_ms :
-                        n == "delete"     ? st::delete_ms :
-                        n == "collect"    ? st::collect_ms :
+        return unsigned(n == "link"       ? st::files_time(files, st::link_file_ms) :
+                        n == "delete"     ? st::files_time(files, st::delete_file_ms) :
+                        n == "collect"    ? st::collect_ms + files * st::collect_file_ms :
                         n == "tfw_delete" ? st::tfw_delete_ms :
                         n == "content"    ? st::content_ms :
                         n == "record"     ? st::record_ms :

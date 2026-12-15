@@ -458,15 +458,19 @@ uint32_t pack_scan_step() {
         namespace st = xyf::step_times;
         plan_ms = ((sv.ops & xc::op_build) ? st::build_ms : 0u) + ((sv.ops & xc::op_switch) ? st::content_ms : 0u) +
                   ((sv.ops & xc::op_record) ? st::record_ms : 0u);
+        uint32_t freed = 0; // the deleted packs' files: freeing space after them
         for (uint32_t k = 0; k != pk_plan.count; ++k) {
             const xpk::Step& s = pk_plan.steps[k];
             const xpk::Pack& pack = pk_actual.packs[s.pack];
             const bool tfw = pack.kind == xpk::k_archive;
-            uint32_t ms = s.op == xpk::op_import ?
-                              st::import_time(usb_service::pack_bytes(pack)) + (s.link ? st::link_ms : 0u) :
-                          s.op == xpk::op_delete  ? (tfw ? st::tfw_delete_ms : st::delete_ms) :
-                          s.op == xpk::op_collect ? st::collect_ms :
-                                                    st::link_ms;
+            const uint32_t files =
+                s.op == xpk::op_import || s.op == xpk::op_collect || tfw ? 0u : usb_service::pack_files(pack);
+            if (s.op == xpk::op_delete) freed += files;
+            const uint32_t ms =
+                s.op == xpk::op_import  ? st::import_time(usb_service::pack_bytes(pack)) :
+                s.op == xpk::op_delete  ? (tfw ? st::tfw_delete_ms : st::files_time(files, st::delete_file_ms)) :
+                s.op == xpk::op_collect ? st::collect_ms + freed * st::collect_file_ms :
+                                          st::files_time(files, st::link_file_ms);
             pk_ms[k] = ms;
             plan_ms += ms;
         }

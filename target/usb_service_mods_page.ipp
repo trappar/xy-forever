@@ -221,6 +221,14 @@ uint32_t pack_bytes(const xyf::packs::Pack& p) {
     const file_client::Reply st = file_client::stat(path, record);
     return st.outcome || st.value ? 0u : P::get32(record + 0x1c);
 }
+uint32_t pack_files(const xyf::packs::Pack& p) {
+    char source[xyf::packs::name_bytes];
+    uint8_t runs = 0;
+    U32 files = 0;
+    if (p.kind != xyf::packs::k_retained && p.kind != xyf::packs::k_enabled) return 0;
+    if (file_client::mount_ready(mounted) != P::s_ok) return 0;
+    return pack_record_read(p.id, source, runs, 0, &files) ? files : 0u;
+}
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     namespace xpk = xyf::packs;
     out[0] = 0;
