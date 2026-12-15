@@ -280,6 +280,10 @@ uint32_t pack_job_stop() {
         }
         return P::s_ok;
     }
+    if (j.stage == pj_count) { // a firmware not moved yet: it stays whole
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
     if (j.stage == pj_tree) { // the folders are in tmp/ already: the startup sweep goes on with them
         settle_begin();
         pack_job_end(pack_error, P::s_cancelled);

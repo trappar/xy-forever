@@ -166,6 +166,27 @@ const char* base_applied() {
     if (c && is_base(c->default_index)) return c->items[c->default_index].id;
     return ap.bytes && applied_rec.state == xg::present && applied_rec.base[0] ? applied_rec.base : 0;
 }
+// Why library entry i can't be deleted (the Firmware page's m4: its delete mark; the boot plan deletes only the others),
+// 0: it can. Every firmware the page lists is one XY Forever added; OP-XY 1.2.1 stays (uninstall and mods need it), and
+// so do the firmware that runs now, the one the next boot starts and the default.
+const char* base_kept(uint32_t i) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (!c || i >= c->count || (c->items[i].flags & (xyf::catalog::flag_mod_set | xyf::catalog::flag_invalid_record)))
+        return "Can't be deleted.";
+    const char* id = c->items[i].id;
+    const char* was = base_applied();
+    const char* next = config_base();
+    if (xg::same(id, adopt_id)) return "OP-XY 1.2.1 stays: uninstall and mods need it.";
+    if (was && xg::same(id, was)) return "Running now: it can't be deleted.";
+    if (next && xg::same(id, next)) return "Boots next: it can't be deleted.";
+    if (i == c->default_index) return "The default: it can't be deleted.";
+    return 0;
+}
+// Library entry i is marked for deletion and the next boot deletes it.
+bool base_doomed(uint32_t i) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    return c && i < c->count && pack_marked(c->items[i].id) && !base_kept(i);
+}
 // The plan the list counts: a base picked and not written yet (base_next) as written. Against the record as read, the
 // record's base alone differed, so undoing a firmware row (its base picked again) showed "other changes" until the
 // write was read back, though the next boot changes nothing.
@@ -215,6 +236,16 @@ void changes_compute(const char* base, uint32_t ops, bool unsaved) {
         *o.at = 0;
         xch::add(l, xch::k_base, true, 0, name);
     }
+    for (uint32_t i = 0; c && i != c->count;
+         ++i) // the firmwares marked for deletion, as home's firmware row names them
+        if (base_doomed(i)) {
+            char name[xch::name_bytes];
+            xg::Out o = {name, name + sizeof(name) - 1, true};
+            xg::put(o, c->items[i].name);
+            if (c->items[i].version[0]) xg::put(o, " "), xg::put(o, c->items[i].version);
+            *o.at = 0;
+            xch::add(l, xch::k_base_delete, false, i, name);
+        }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     const bool mods = xyf::mods_on(); // #393: off, no mod, Mod memory or safe mode rows
     for (uint32_t i = 0; mods && known && listed && i != p.shown; ++i) {

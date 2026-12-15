@@ -39,7 +39,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
                       screen == Screen::base;
     const uint32_t entry = s.entry, section = s.settings_section, pack = s.pack_selected, op = s.pack_op;
     const uint32_t change = s.changes_selected, base = s.base_selected, fact = s.base_fact;
+    const uint32_t base_marks = s.base_marks, base_deletable = s.base_deletable; // the caller's, until its next pass
     const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
+    const char* const base_note = s.base_note;
     const bool hold = s.hold, timed = s.hold_timed;
     const uint32_t since = s.hold_since, fill = s.hold_fill;
 #endif
@@ -85,6 +87,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.changes_note = said;
     s.base_selected = base;
     s.base_fact = fact;
+    s.base_marks = base_marks;
+    s.base_deletable = base_deletable;
+    s.base_note = base_note;
     s.hold = hold; // a held m4 (the save's rescan): a delete waits for the list
     s.hold_timed = timed;
     s.hold_since = since;
@@ -276,8 +281,9 @@ Action changes_key(State& s, uint32_t k) {
 }
 // #187: Firmware (base . running / boots next) and a base's own page (its facts): knob 1 turns the list (clamped), its
 // push opens the base's page; m1 back. #407: knob 2 (turned or pushed) on a row that can boot picks it as the base
-// the next boot starts (pick_base; m4 then boots it, its content put back). -, +, PLAY, STOP and the other knobs do
-// nothing.
+// the next boot starts (pick_base; m4 then boots it, its content put back). m4 on the list marks the selected
+// firmware for deletion, or takes the mark away (mark_base: the caller saves it, as a pack's on Content; a firmware
+// that stays says why). A marked firmware is not picked. -, +, PLAY, STOP and the other knobs do nothing.
 Action firmware_key(State& s, uint32_t k) {
     const bool list = s.screen == Screen::firmware;
     if (k == key_track1) {
@@ -291,8 +297,16 @@ Action firmware_key(State& s, uint32_t k) {
         s.base_fact = 0;
         return Action::redraw;
     }
+    if (list && s.base_selected < n && k == key_track1 + 3 && !s.shift_held) {
+        s.entry = rows[s.base_selected];
+        return Action::mark_base;
+    }
     if (list && s.base_selected < n && (k == key_knob1 + 1 || ((k & key_turn) && turn_knob(k) == 2)) &&
         (s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing))) {
+        if (s.base_marks >> rows[s.base_selected] & 1u) {
+            s.base_note = "Deleted at the next boot: m4 undoes it.";
+            return Action::redraw;
+        }
         s.entry = rows[s.base_selected];
         return Action::pick_base;
     }
@@ -494,7 +508,7 @@ Action key(State& s, uint32_t k, bool pressed) {
     s.pressed = true; // #413: a failure's line stays until a key: the caller's home line, the pages' own here
     s.settings_note = 0;
 #if defined(XYF_SETTING_OPTIONS)
-    s.pack_result = s.changes_note = 0;
+    s.pack_result = s.changes_note = s.base_note = 0;
     if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);

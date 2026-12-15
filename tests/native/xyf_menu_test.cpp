@@ -425,12 +425,19 @@ TEST_CASE("Firmware (#187): the bases, running and boots next; a base's own page
     s.running = &cat.items[0];
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && s.base_selected == 1));
     // #407: knob 2 (push or turn) picks the selected base (the caller saves it: it boots next); knob 1 turns the list
-    // (clamped); -, +, PLAY, STOP and m2-m4 do nothing.
+    // (clamped); m4 asks the caller to mark it for deletion (or to take the mark away); -, +, PLAY, STOP, m2 and m3 do
+    // nothing. A marked base is not picked: the line says why.
     REQUIRE((press(s, menu::key_knob1 + 1u) == Action::pick_base && s.entry == 2 && s.screen == Screen::firmware));
     s.entry = 0;
     REQUIRE((turn(s, 2, -1) == Action::pick_base && s.entry == 2));
+    s.entry = 0;
+    REQUIRE((press(s, m4) == Action::mark_base && s.entry == 2 && s.screen == Screen::firmware));
+    s.base_marks = 1u << 2;
+    REQUIRE((press(s, menu::key_knob1 + 1u) == Action::redraw && s.base_note));
+    REQUIRE((press(s, menu::key_track1 + 1u) == Action::none && !s.base_note));
+    s.base_marks = 0;
     for (uint32_t k : {uint32_t(menu::key_minus), uint32_t(menu::key_plus), uint32_t(menu::key_play),
-                       uint32_t(menu::key_stop), menu::key_track1 + 1u, menu::key_track1 + 2u, m4})
+                       uint32_t(menu::key_stop), menu::key_track1 + 1u, menu::key_track1 + 2u})
         REQUIRE((press(s, k) == Action::none && s.screen == Screen::firmware && !s.hold));
     REQUIRE(turn(s, 1, 1) == Action::none);
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.base_selected == 0));

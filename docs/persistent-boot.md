@@ -30,6 +30,10 @@ that the running OS is stable. Try unfamiliar firmware once before saving it.
 - To switch back, hold PLAY at power-on, open **Firmware**, highlight the previous entry with knob 1, select it
   with knob 2 and press m4. The menu reinstalls the corresponding content. The previous selection is printed
   during upload. Keep important build folders on your computer because later saves reuse older slots.
+- To delete a saved build, open **Firmware**, highlight it with knob 1 and press m4: it shows **delete**, and the
+  next boot deletes it and frees its space. Press m4 again, or m4 on its **Changes** row, to keep it. The firmware
+  that runs now, the one that boots next, the default and OP-XY 1.2.1 stay; m4 says why. The freed slot is reused by
+  a later `xyf dev --persist`.
 - To try another build once, run `xyf dev ../builds/mine-002` without `--persist`. The next plain power-on
   restores your saved build and its content.
 - With `--watch --persist` each new build becomes the saved choice. Omit both flags to test one image once.

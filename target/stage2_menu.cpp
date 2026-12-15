@@ -81,7 +81,8 @@ extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
             case menu::Action::set_setting:
             case menu::Action::undo_change:
             case menu::Action::uninstall:
-            case menu::Action::pick_base: break;   // stage 1's Settings, Changes and Firmware (no record here)
+            case menu::Action::pick_base:
+            case menu::Action::mark_base: break;   // stage 1's Settings, Changes and Firmware (no record here)
             }
         }
         if (s.now_ms() - last_key > idle_ms) return request(stage2::request_continue, 0);

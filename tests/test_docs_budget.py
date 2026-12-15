@@ -40,7 +40,8 @@ TREES = {
 # in full before device work; GUIDE is for OP-XY owners and mod writers, who read it end to end.
 CAPS = {
     'docs/SAFETY.md': 10200,  # holds host access too (first-install links to it)
-    'docs/GUIDE.md': 13500,  # for OP-XY owners and mod writers, not agents (#65: Ask before USB control; #293: Changes)
+    'docs/GUIDE.md': 13800,  # for OP-XY owners and mod writers, not agents (#65: Ask before USB control; #293: Changes;
+    # a firmware's delete mark)
     'docs/MODS-DEV.md': 5500,
 }
 

@@ -8,18 +8,23 @@
 // - delete: an archive's .tfw unlinked; a pack's folder, then its records, renamed into tmp/pkg-v1-delete-<n>
 //   (each rename is atomic: a cut leaves the pack whole, or gone with its scratch for the startup sweep), then those
 //   trees removed. The records last: until they go, the pack's blobs stay reachable.
+// - delete of a firmware (k_library: a library entry marked on the Firmware page): its files counted (the step's
+//   count), then its folder renamed into tmp/pkg-v1-delete-<n> and removed as a pack's. Never OP-XY 1.2.1 or the default.
 // - collect: the blob collector (xyf_blob_gc.hpp) run to its end in the foreground, in slices of job_slice_ms: the
 //   deleted packs' space freed.
 #if defined(XYF_TFW_CHECK)
 namespace xpk = xyf::packs;
 const U32 pack_error = 15, pack_phase_done = 8, pack_phase_failed = 9; // as a content switch's e_content, phases
-enum PackJobStage : U32 { pj_idle = 0, pj_import, pj_link, pj_tfw, pj_move, pj_tree, pj_collect, pj_ended };
+enum PackJobStage : U32 { pj_idle = 0, pj_import, pj_link, pj_tfw, pj_count, pj_move, pj_tree, pj_collect, pj_ended };
 struct PackJob {
     U32 id, op, link, stage, enable, error, code, started_ms, ended_ms, moved;
     U32 files, removed; // #418: the step's count: the pack's files (its record's; 1: unknown), the ones deleted
     char name[xpk::name_bytes], folder[xpk::name_bytes];
     char from[2][file_engine::max_path], to[2][file_engine::max_path];
-    Tree tree;
+    union {
+        Tree tree;
+        Walk walk; // a firmware's files counted (pj_count), before its tree goes (pj_tree)
+    };
 };
 PackJob pack_job __attribute__((section(".data"))) = {};
 const U32 pack_retry_ms = 30000; // a busy window (a close still out) is waited for this long
@@ -78,8 +83,8 @@ void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, 
 // an op 8 or 9 ends them; it starts again then); a call for another a starts again too, the open folder closed.
 struct PackScan {
     xpk::Actual* into; // the scan's (0: none running)
-    U32 root, epoch;   // root: the folder being read (0 the inbox, 1 retained, 2 enabled packs)
-    uint32_t dir;      // its open folder (0: not open yet)
+    U32 root, epoch; // root: the folder being read (0 the inbox, 1 retained, 2 enabled packs)
+    uint32_t dir; // its open folder (0: not open yet)
 };
 PackScan pack_scanning __attribute__((section(".data"))) = {};
 const U32 pack_scan_ms = 8;
@@ -177,6 +182,23 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     } else if (op == xpk::op_delete && p.kind == xpk::k_archive) {
         j.stage = pj_tfw;
         pack_holding = 1;
+    } else if (op == xpk::op_delete && p.kind == xpk::k_library) {
+        const xyf::catalog::Catalog* c = xyf_boot::catalog();
+        if (xpk::same(p.id, "opxy-121") || !c ||
+            (c->default_index < c->count && xpk::same(c->items[c->default_index].id, p.id)))
+            return P::s_state; // never OP-XY 1.2.1 or the default (the menu refuses them first)
+        const U32 ready = file_client::mount_ready(mounted);
+        if (ready) return ready;
+        j.files = 0; // counted first (pj_count): "0 of ..." until then
+        char suffix[16];
+        suffix[decimal_text(suffix, now())] = 0;
+        if (!join(j.from[0], "/yaffs2/xy-forever/firmware", "/", p.id) ||
+            !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix))
+            return P::s_bad_request;
+        j.from[1][0] = j.to[1][0] = 0;
+        walk_begin(j.walk, j.from[0]);
+        j.stage = pj_count;
+        pack_holding = 1;
     } else if (op == xpk::op_delete) {
         char source[xpk::name_bytes];
         uint8_t runs = 0;
@@ -218,7 +240,7 @@ void pack_job_pump() {
     case pj_import:
         if (pack_import_active) return;
         if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
-            j.stage = pj_tfw;                                            // installed, its .tfw used up, nothing else
+            j.stage = pj_tfw; // installed, its .tfw used up, nothing else
             pack_holding = 1;
             return;
         }
@@ -245,6 +267,18 @@ void pack_job_pump() {
         settle_begin();
         return code ? pack_job_end(pack_error, code) : pack_job_end(0, 0);
     }
+    case pj_count: { // a firmware's files, as the uninstall counts them; unreadable: 1 (its folder gone after a cut)
+        if (closing) return;
+        uint8_t page[one_entry];
+        const U32 start = now();
+        U32 t = tree_more;
+        do t = walk_step(j.walk, page, one_entry);
+        while (t == tree_more && now() - start < job_slice_ms);
+        if (t == tree_more) return;
+        j.files = t == tree_done && j.walk.files ? j.walk.files : 1u;
+        j.stage = pj_move;
+        return;
+    }
     case pj_move: { // the folder, then its records, into tmp/ (each one rename)
         if (closing || file_client::left_out()) return;
         const U32 window = enter_writes();
@@ -256,6 +290,10 @@ void pack_job_pump() {
         const int tmp = pack_kind(io, "/yaffs2/xy-forever", "tmp");
         if (tmp == -2 && io.mkdir(job_tmp)) return pack_job_end(pack_error, P::s_storage);
         for (; j.moved != 2; ++j.moved) {
+            if (!j.from[j.moved][0]) { // a firmware: no records
+                j.to[j.moved][0] = 0;
+                continue;
+            }
             uint8_t record[file_client::record_bytes];
             const file_client::Reply r = file_client::stat(j.from[j.moved], record);
             if (r.outcome) return pack_job_end(pack_error, P::s_link);

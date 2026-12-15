@@ -478,6 +478,16 @@ uint32_t pack_scan_step() {
         on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
     }
     const char* marks = pack_value("deleted", marks_n);
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    for (uint32_t i = 0; c && i != c->count; ++i) // the firmwares marked for deletion: steps of the same plan
+        if (base_doomed(i)) {
+            if (pk_actual.count == xpk::max_packs) return fail(prefix(), "too many content packs.");
+            xpk::Pack& f = pk_actual.packs[pk_actual.count++];
+            f.kind = xpk::k_library;
+            f.runs_official = 0;
+            copy(f.id, c->items[i].id, sizeof(f.id));
+            f.source[0] = 0;
+        }
     xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan);
     bool record = pack_dirty || marks_n != 0;
     for (uint32_t k = 0; k != pk_plan.count; ++k)
@@ -501,10 +511,13 @@ uint32_t pack_scan_step() {
                                s.op == xpk::op_delete  ? st::w_delete :
                                s.op == xpk::op_collect ? st::w_collect :
                                                          st::w_toggle;
-            const uint32_t files = w == st::w_delete && !tfw ? usb_service::pack_files(pack) : 0u;
+            const bool firmware = pack.kind == xpk::k_library;
+            const uint32_t files = w == st::w_delete && !tfw && !firmware ? usb_service::pack_files(pack) : 0u;
             freed += files;
             const uint32_t ms =
-                st::pack_step_time(w, tfw, w == st::w_import ? usb_service::pack_bytes(pack) : 0u, files, freed);
+                firmware ?
+                    st::firmware_delete_ms :
+                    st::pack_step_time(w, tfw, w == st::w_import ? usb_service::pack_bytes(pack) : 0u, files, freed);
             pk_ms[k] = ms;
             plan_ms += ms;
         }
@@ -525,8 +538,10 @@ uint32_t pack_scan_step() {
 // pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
     char known[32];
-    const bool named =
-        step.op != xpk::op_collect && usb_service::pack_title(pk_actual.packs[step.pack], known, sizeof(known));
+    const xpk::Pack& p = pk_actual.packs[step.pack];
+    const uint32_t f = step.op != xpk::op_collect && p.kind == xpk::k_library ? index_of(p.id) : ~0u;
+    if (f != ~0u) copy(known, xyf_boot::catalog()->items[f].name, sizeof(known)); // a firmware: its name
+    const bool named = f != ~0u || (step.op != xpk::op_collect && usb_service::pack_title(p, known, sizeof(known)));
     xpk::label(step, pk_actual, pk_label, named ? known : 0);
 }
 uint32_t pack_step() {
@@ -598,6 +613,7 @@ uint32_t pack_running() {
     char removed[12] = "";
     if (step.op == xpk::op_collect) m::decimal(removed, v.status); // the blobs it removed
     if (step.op == xpk::op_import) m::decimal(removed, v.members); // #413: the members it extracted this run
+    if (pack.kind == xpk::k_library) m::decimal(removed, v.total); // a firmware: its files, counted and deleted
     usb_service::menu_log_event("plan: done", pk_label, removed);
 #endif
     ++sv.pack_at;

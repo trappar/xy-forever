@@ -48,7 +48,8 @@ Content packs (#290), both optional: `desired.packs` is an array of the pack
 names turned on, one choice for every base (#413; a pack folder, or an inbox
 `.tfw` not imported yet: its import replaces the name by the folder), and
 `desired.deleted` an array of names marked for deletion (hidden; the next boot
-deletes them and clears the marks). Names are package folder names without `/`;
+deletes them and clears the marks): packs, and library entry ids marked on the Firmware page (a firmware
+XY Forever added; never OP-XY 1.2.1, the default, or the firmware that runs or boots next). Names are package folder names without `/`;
 no duplicates. The text view has them as `packs=a,b` and `deleted=a,b`. An object
 of base id to names (before #413) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/xyf_pack_plan.hpp`).

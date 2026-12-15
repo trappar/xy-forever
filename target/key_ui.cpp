@@ -613,6 +613,10 @@ extern "C" void xy_forever_key_ui() {
                         xy_forever::mods_io::base_pick(app.entry);
                         continue;
                     }
+                    if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo
+                        app.base_note = xy_forever::mods_io::base_mark(app.entry);
+                        continue;
+                    }
                     if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back (#413: its row
                         bool done = false; // goes; a line only when it cannot be)
                         const char* said = xy_forever::mods_io::undo_change(app.entry, done);
