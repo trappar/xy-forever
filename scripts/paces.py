@@ -404,9 +404,9 @@ class Paces:
         self.change_pack('enable', name)
         row = self.plan('pack import (boot plan)', name)
         lines = self.menu_lines()
-        label = ('Importing ' + name)[:30]  # the menu log keeps a label's first 31 bytes
-        began = [line_ms(x) for x in lines if ' plan: step | ' in x and '| ' + label in x]
-        ended = [line_ms(x) for x in lines if ' plan: done | ' + label in x]
+        # #418: the step's label names the pack (its name once known, else "a content pack"), never the .tfw
+        began = [line_ms(x) for x in lines if ' plan: step | ' in x and '| Importing ' in x]
+        ended = [line_ms(x) for x in lines if ' plan: done | Importing ' in x]
         if began and ended:
             row['note'] = '%s, import step %.2f s' % (name, (ended[-1] - began[-1]) / 1000.0)
             self.out('   %s' % row['note'])
