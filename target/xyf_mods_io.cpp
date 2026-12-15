@@ -557,10 +557,9 @@ bool menu_state(xyf::menu::State& a) {
                      k == xch::k_memory ? (1u << xyf::menu::item_mods | 1u << xyf::menu::item_settings) :
                                           1u << xyf::menu::item_mods; // a mod, safe mode, the saved setup
         }
-        // the base the last boot applied (the Firmware page's "running"): the applied record's, else the next one
-        const uint32_t r = ap.state == ap_present && applied_rec.state == xg::present && applied_rec.base[0] ?
-                               index_of(applied_rec.base) :
-                               b;
+        // the base the last boot applied (the Firmware page's "running"), else the next one
+        const char* was = base_applied();
+        const uint32_t r = was ? index_of(was) : b;
         const xyf::catalog::Item* running = c && r < c->count ? &c->items[r] : firmware;
         home_moved = firmware != a.firmware || known != a.mods_known || on != a.mods_on || marks != a.home_marks ||
                      running != a.running;
@@ -757,8 +756,9 @@ uint32_t pack_save(uint32_t what, const char* name) {
     return s_ok;
 }
 
-const char* undo_change(uint32_t row) {
+const char* undo_change(uint32_t row, bool& done) {
     const xch::List& l = changes_list;
+    done = false;
     if (row >= l.count || sv.stage != sv_idle) return 0;
     const xch::Row r = l.rows[row];
     m::Page& p = the_page;
@@ -796,9 +796,16 @@ const char* undo_change(uint32_t row) {
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Cannot save the pack change.";
         break;
     }
-    case xch::k_base: return "The firmware changes back from a computer.";
+    case xch::k_base: { // #413: the base the last boot started, picked again (saved once quiet, as a pick)
+        const char* was = base_applied();
+        const uint32_t i = was ? index_of(was) : ~0u;
+        if (i == ~0u) return "Cannot find the firmware it was.";
+        base_pick(i);
+        break;
+    }
     default: return "Nothing to undo: the next boot applies it.";
     }
+    done = true;
     return undo_say(r);
 }
 

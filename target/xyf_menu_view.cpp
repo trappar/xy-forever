@@ -332,7 +332,7 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.lit = s.shift_held ? 15u : 0u;
     ui::draw_frame(fb, f);
 }
-// #187: Changes (change . its new value, in accent); holding m4 on a row the band, "UNDO ACID RAIN?". Firmware (base .
+// #187: Changes (change . its new value, in accent; m4 undoes the selected one). Firmware (base .
 // running / boots next; the line: what the next base turns off) and a base's own page (boots next, version, status).
 void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t most = 40; // xyf_changes.hpp max_rows
@@ -352,7 +352,6 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.foot = !count ? "boot starts the op-xy at once." : s.safe_restore ? "mod changes wait for restore mods." : 0;
     f.labels[3] = undo ? "undo" : "";
     ui::draw_frame(fb, f);
-    if (s.hold && undo) band(fb, s, "UNDO ", s.change_titles[at], s.change_titles[at], s.change_keeps[at], 0, "undo");
 }
 // #318: the Uninstall page (About's last row): what it does, as facts; holding m4 the band, "UNINSTALL XY FOREVER?". The
 // line: why it did not start.

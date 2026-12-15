@@ -156,6 +156,15 @@ void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
     const char* marks = pack_value("deleted", marks_n);
     xpk::plan(on, on_n, marks, marks_n, a, plan);
 }
+// The base the last boot started (#407: the Firmware page's "running"; the Changes row's undo picks it again): the
+// applied record's; without one (#393: with mods off none is written) the library's default when it is a base (the
+// boot plan makes the base it boots the default), else the record read first this boot. 0: not known.
+const char* base_applied() {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (ap.state == ap_present && applied_rec.state == xg::present && applied_rec.base[0]) return applied_rec.base;
+    if (c && is_base(c->default_index)) return c->items[c->default_index].id;
+    return ap.bytes && applied_rec.state == xg::present && applied_rec.base[0] ? applied_rec.base : 0;
+}
 // Safe mode as saved (a config.set's not written yet included).
 bool safe_saved() { return pick.safe ? pick.safe == 2 : rec.state == xg::present && rec.safe; }
 // The list, from the saved inputs (the page's toggles: a flip shows at once) against the applied record and the packs.
@@ -172,11 +181,21 @@ void changes_compute(const char* base, uint32_t ops, bool unsaved) {
     uint32_t marks_n = 0;
     const char* marks = pack_value("deleted", marks_n);
     const bool known = ap.state == ap_present;
-    if (!known && (ops || unsaved)) xch::add(l, xch::k_setup, true, 0, "");
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t b = base ? index_of(base) : ~0u;
-    if (known && applied_rec.state == xg::present && applied_rec.base[0] && base && !xg::same(applied_rec.base, base))
-        xch::add(l, xch::k_base, true, 0, c && b < c->count ? c->items[b].name : base);
+    const char* was = base_applied();
+    const bool switched = was && base && !xg::same(was, base); // #413: the firmware row, whether or not known
+    if (!known && !switched && (ops || unsaved)) xch::add(l, xch::k_setup, true, 0, "");
+    if (switched) {
+        char name[xch::name_bytes]; // as home's firmware row ("Open-XY 0.0.8")
+        xg::Out o = {name, name + sizeof(name) - 1, true};
+        if (c && b < c->count) {
+            xg::put(o, c->items[b].name);
+            if (c->items[b].version[0]) xg::put(o, " "), xg::put(o, c->items[b].version);
+        } else xg::put(o, base);
+        *o.at = 0;
+        xch::add(l, xch::k_base, true, 0, name);
+    }
     if (a) xch::add_packs(l, ch_plan, *a, marks, marks_n, names, true);
     const bool mods = xyf::mods_on(); // #393: off, no mod, Mod memory or safe mode rows
     for (uint32_t i = 0; mods && known && listed && i != p.shown; ++i) {

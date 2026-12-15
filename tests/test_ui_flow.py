@@ -336,12 +336,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # the base: the caller says why
         self.assertEqual(self.lib.flow_change_state(), (0, 0, False))
         self.lib.flow_turn(1, 2)
-        self.lib.flow_hold(M4, 1)
-        self.lib.flow_hold_step(0)
-        self.assertEqual((self.lib.flow_hold_step(700), self.lib.flow_hold_fill()[0]), (REDRAW, 7))
-        save('changes-hold.png')
-        self.assertEqual(self.lib.flow_hold_step(1200), UNDO_CHANGE)
-        self.lib.flow_hold(M4, 0)
+        self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # #413: a press, no hold band
         self.assertEqual(self.lib.flow_change_state(), (2, 2, False))
         self.lib.flow_changes([])  # the last one undone: the page says so
         save('changes-empty.png')

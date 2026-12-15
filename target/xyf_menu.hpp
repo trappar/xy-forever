@@ -68,8 +68,8 @@ enum class Action : uint32_t {
                  // settings_note: why not)
     undo, // the first row while a content change's source is missing (State::undo_offer): undo it
     apply, // the first row while the saved setup is not applied (pending): converge to it, then boot
-    undo_change, // #293, #187: m4 held on a Changes row (entry; a row that can't be undone here: m4's press): the
-                 // caller puts that input back as applied, or says why not (changes_note)
+    undo_change, // #293, #413: m4 pressed on a Changes row (entry): the caller puts that input back as applied, or
+                 // says why not (changes_note)
     uninstall, // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
                // settings_note)
     pick_base  // #407: knob 2 on a Firmware row: catalog entry `entry` is saved as the base the next boot starts
@@ -160,7 +160,7 @@ struct State {
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
     // (the selected pack's size, runs on, version, by). The keys set pack_selected, pack_fact (the pack's page's row),
     // pack_reload (the page opened: read it again), pack_op (what to save: PackOp; the caller does it and clears it, its
-    // line in pack_result) and the hold band (hold: m4 held on the Changes list or the Uninstall page, hold_step fills
+    // line in pack_result) and the hold band (hold: m4 held on the Uninstall page, hold_step fills
     // it).
     const char* const* pack_names;
     const uint8_t* pack_flags;
@@ -213,7 +213,8 @@ enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes
 // set, or taken away again: keep).
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
 static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; xyf_pack_plan.hpp's
-// #187: holding m4 undoes or uninstalls (the guide's hold band): hold_ms in all, its fill in hold_steps.
+// #187: holding m4 uninstalls (the guide's hold band; Changes' undo is a press since #413): hold_ms in all, its fill in
+// hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;
 // #187: a base's facts (boots next, version, status, #407 content) and the most bases listed (a page of rows).
 static const uint32_t base_facts = 4, max_bases = 8;
@@ -221,8 +222,7 @@ inline bool pack_deletable(const State& s) {
     return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
 }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
-// (the band gone) on Changes the selected row's undo (undo_change), on the Uninstall page the uninstall (#318:
-// uninstall). redraw when the fill changed. A rescan keeps the hold; an undo then waits for the list to be read again.
+// (the band gone) the uninstall (#318: uninstall). redraw when the fill changed. A rescan keeps the hold.
 // hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
 Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);

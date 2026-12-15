@@ -247,8 +247,8 @@ Action clamp_turn(uint32_t& at, uint32_t last, uint32_t k) {
     return Action::redraw;
 }
 bool knob1_turn(uint32_t k) { return (k & key_turn) && turn_knob(k) == 1; }
-// #187: Changes (change . new value): knob 1 turns the list (clamped); holding m4 undoes the selected row (the hold
-// band; a row that can't be undone here: m4's press says why); m1 back. Rows have no page: -, +, PLAY, STOP and the
+// #187: Changes (change . new value): knob 1 turns the list (clamped); m4 undoes the selected row (a press, as on
+// Content; a row that can't be undone here: m4's press says why); m1 back. Rows have no page: -, +, PLAY, STOP and the
 // other knobs do nothing.
 Action changes_key(State& s, uint32_t k) {
     if (k == key_track1) {
@@ -259,7 +259,6 @@ Action changes_key(State& s, uint32_t k) {
     const uint32_t at = s.changes_selected;
     if (k == key_track1 + 3 && !s.shift_held && at < s.changes_shown) {
         s.changes_note = 0;
-        if (s.change_keeps && s.change_keeps[at]) return hold_begin(s);
         s.entry = at;
         return Action::undo_change;
     }
@@ -573,18 +572,8 @@ Action hold_step(State& s, uint32_t now_ms) {
     }
     const uint32_t held = now_ms - s.hold_since;
     if (held >= hold_ms) {
-        const bool changes = s.screen == Screen::changes;
-        if (s.screen == Screen::uninstall) { // #318: the caller starts it (the page stays: its line)
-            s.hold = false;
-            return Action::uninstall;
-        }
-        if (changes && !s.change_titles) return Action::none; // a rescan: once the list is back
         s.hold = false;
-        if (changes && s.changes_selected < s.changes_shown) {
-            s.entry = s.changes_selected;
-            return Action::undo_change;
-        }
-        return Action::redraw;
+        return s.screen == Screen::uninstall ? Action::uninstall : Action::redraw; // #318: the caller starts it
     }
     uint32_t fill = 0;
     while ((fill + 1) * hold_step_ms <= held) ++fill;
@@ -593,8 +582,7 @@ Action hold_step(State& s, uint32_t now_ms) {
     return Action::redraw;
 }
 uint32_t hold_due(const State& s) {
-    if (!s.hold || !s.hold_timed || (s.screen == Screen::changes && !s.change_titles))
-        return 0; // (a rescan: the list's read is the next event)
+    if (!s.hold || !s.hold_timed) return 0;
     return s.hold_since + (s.hold_fill + 1) * hold_step_ms;
 }
 #endif

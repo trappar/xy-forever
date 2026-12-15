@@ -67,12 +67,11 @@ class SafeMode(ConfigBase, unittest.TestCase):
         return rows[-1] if rows else ''
 
     def undo_first_change(self):
-        """Home's Changes row (#187: knob 1, its push), holding m4 undoes its first row; m1 back home."""
+        """Home's Changes row (#187: knob 1, its push), m4's press undoes its first row (#413); m1 back home."""
         undone = len(self.lines('menu: undo change '))
         self.home_row(3)
-        self.key(M4, 1)
+        self.press(M4)
         self.wait_log(lambda: len(self.lines('menu: undo change ')) > undone, 'the undo')
-        self.key(M4, 0)
         line = self.lines('menu: undo change ')[-1]
         self.press(M1)
         return line

@@ -128,12 +128,6 @@ def main():
         lib.flow_key(10)
         lib.flow_draw(fb, b'')
         png(out / 'flow-2g-changes.png', pixels(fb))
-        lib.flow_hold(9, 1)
-        lib.flow_hold_step(0)
-        lib.flow_hold_step(700)
-        lib.flow_draw(fb, b'')
-        png(out / 'flow-2h-changes-hold.png', pixels(fb))
-        lib.flow_hold(9, 0)
         # #25, #197: Boot without mods (SHIFT + m4, at once): the progress screen, drawn from home (never the Mods page).
         lib.mods_reset()
         lib.mods_ready(b'', b'')

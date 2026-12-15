@@ -407,11 +407,10 @@ extern "C" void xy_forever_key_ui() {
                 XYF_LAP(lap_knobs);
                 if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
 #if defined(XYF_SETTING_OPTIONS)
-                // #187: m4 held on Changes or Uninstall (#318): the band, then its undo or uninstall (as a key's)
+                // #187: m4 held on Uninstall (#318): the band, then the uninstall (as a key's)
                 {
                     const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
-                    if (held == xyf::menu::Action::undo_change || held == xyf::menu::Action::uninstall)
-                        app_action = uint32_t(held);
+                    if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
                     else if (held != xyf::menu::Action::none) dirty = 1;
                 }
 #endif
@@ -579,11 +578,12 @@ extern "C" void xy_forever_key_ui() {
                         xy_forever::mods_io::base_pick(app.entry);
                         continue;
                     }
-                    if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back, its line
-                        app.changes_note = xy_forever::mods_io::undo_change(app.entry);
+                    if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back (#413: its row
+                        bool done = false; // goes; a line only when it cannot be)
+                        const char* said = xy_forever::mods_io::undo_change(app.entry, done);
+                        app.changes_note = done ? 0 : said;
 #if defined(XYF_MENU_LOG)
-                        xy_forever::usb_service::menu_log_event("changes: undo:",
-                                                                app.changes_note ? app.changes_note : "-");
+                        xy_forever::usb_service::menu_log_event("changes: undo:", said ? said : "-");
 #endif
                         continue;
                     }

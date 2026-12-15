@@ -148,9 +148,11 @@ void pack_marks_tidy(const xyf::packs::Actual& a);
 // base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now.
 bool pack_wanted(const char* id, const char* source, bool enabled);
 // #293: the changes list (xyf_changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
-// back as applied and saved (a mod or a pack on or off again, a delete mark taken away, Mod memory, safe mode), the line
-// saying so; 0 while a sequence runs. pack_changing: pack index (of usb_service content_packs) has a row (its mark).
-const char* undo_change(uint32_t row);
+// back as applied and saved (the firmware the last boot started, a mod or a pack on or off again, a delete mark taken
+// away, Mod memory, safe mode): done, and what stays ("Acid Rain stays off.", for the menu log: the row going is what
+// the user sees, #413); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_service
+// content_packs) has a row (its mark).
+const char* undo_change(uint32_t row, bool& done);
 bool pack_changing(uint32_t index);
 #endif
 }}

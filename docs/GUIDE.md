@@ -48,7 +48,7 @@ Every page works like the OP-XY's own screens (#187).
 | Knob turn | Knob 1 moves through the rows. | Knob n turns column n: a list moves, a value changes. |
 | Knob push | Knob 1 opens the row. | On a list: goes in. On a value: the next value. |
 | m1 (first button under the screen) | Nothing. | Back. |
-| m4 (last button) | Boots. | On Content: marks a pack to delete. Held on Changes: undoes a change. |
+| m4 (last button) | Boots. | On Content: marks a pack to delete. On Changes: undoes a change. |
 | SHIFT + m4 | The safe boot, or restore mods. | |
 | − / +, PLAY, STOP | Nothing. | Nothing. |
 
@@ -144,13 +144,13 @@ Knob 1's push on the changes row opens the list: one row per change, its new val
 - **A mod or a sound pack:** "on" or "off".
 - **Mod memory:** "4 MiB" or "2 MiB".
 - **Safe mode:** "on" or "off".
+- **Other changes:** "apply", what the next boot sets up that no row names.
 
 The list compares what is saved with what the last boot applied. If a boot stopped part
 way (STOP, or a power cut), the list shows only what is still left to do.
 
-Holding m4 on a row (a band fills) undoes that one change. The input goes back to what is applied
-and is saved at once, and the bottom line says so ("Acid Rain stays off.").
-A firmware change is undone from a computer. In safe mode, mod changes wait for restore mods.
+m4 on a row undoes that one change: the input goes back to what is applied (for the firmware, the
+one the last boot started) and is saved at once. In safe mode, mod changes wait for restore mods.
 Settings' mod memory carries the orange dot while it has a change.
 
 ### Converging before boot

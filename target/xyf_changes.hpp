@@ -9,12 +9,12 @@
 // applied is the record of the last finished boot plan (xyf_converge.hpp applied_path) and, for packs, the packs on
 // the device (the boot plan's own steps: a step done is no longer a change, so a plan stopped part-way (#291) lists
 // only what is left). setup: the saved setup differs from what boots in a way the rows cannot say (no applied record
-// yet): one row, "apply". Home's count, the marks on the Mods, Content and Settings rows and the undo of one row all
+// yet): one row, "other changes" "apply"; a firmware change is its own row then too (#413). Home's count, the marks on the Mods, Content and Settings rows and the undo of one row all
 // read this list (xyf_mods_io changes()). Pure and header-only: static functions (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
 enum Kind : uint8_t { k_base = 1, k_delete, k_mod, k_pack, k_memory, k_safe, k_setup };
-static const uint32_t max_rows = 40, name_bytes = 24;
+static const uint32_t max_rows = 40, name_bytes = 32; // (a firmware row: name and version)
 struct Row {
     uint8_t kind, on;  // on: the new value (a mod, a pack, safe mode: on; Mod memory: the 4 MiB layout)
     uint16_t ref;      // a mod: its package index (the Mods page); a pack or a delete: its index in the pack scan
@@ -51,14 +51,15 @@ static inline const char* title(const Row& r) {
     case k_base: return "firmware";
     case k_memory: return "mod memory";
     case k_safe: return "safe mode";
-    case k_setup: return "saved setup";
+    case k_setup: return "other changes"; // #413: what the rows cannot name ("saved setup" named a mechanism)
     default: return r.name;
     }
 }
-// What stays when the row is undone, after its title ("Acid Rain stays off."); 0: not undone on the device (the base
-// goes back from a computer until bases can be picked, #188; the saved setup: the next boot applies it).
+// What stays when the row is undone, after its title ("Acid Rain stays off."; the menu log's line); 0: not undone on
+// the device (the saved setup: the next boot applies it).
 static inline const char* keep(const Row& r) {
     switch (r.kind) {
+    case k_base: return " goes back.";
     case k_delete: return " is kept.";
     case k_memory: return r.on ? " stays 2 MiB." : " stays 4 MiB.";
     case k_mod:
