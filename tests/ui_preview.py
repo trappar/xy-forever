@@ -216,7 +216,7 @@ def product_previews(lib, fb, out=None):
         mods_save(name)
     lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
     keep('uninstall-failed.png')
-    # A plan's progress screen (#418, the "A - Sample" design): one step (no "step n of N") early, in the middle,
+    # A plan's progress screen (#418, the "E - Dots" design): one step (no "step n of N") early, in the middle,
     # nearly done; a plan's step; the first start's; saving settings (its record: "0 of 1"), alone and as a plan's last
     # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).
     for name, title, plan, done, total in (
@@ -232,6 +232,8 @@ def product_previews(lib, fb, out=None):
         lib.mods_plan(plan, 3 if plan else 0)
         lib.mods_progress(3000)
         mods_save(name)
+    lib.mods_progress(3600)  # the dot at the position blinks: its other phase
+    mods_save('progress-4-step-2-of-3-blink.png')
     lib.mods_reset()
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)
@@ -251,22 +253,23 @@ def product_previews(lib, fb, out=None):
     lib.mods_reset()
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)
-    lib.mods_progress_title(b'Importing dc')
+    lib.mods_progress_title(b'Importing a content pack')
     lib.mods_plan_step(1, 3, 0, 0)
     lib.mods_progress(3000)
     mods_save('progress-8-import-unknown.png')
+    lib.mods_progress_title(b'Importing Douglas Carr')
     lib.mods_plan_step(1, 3, 88, 240)
     lib.mods_progress(4000)
     mods_save('progress-9-import.png')
     for name, title, done, total in (
-        ('progress-11-pack-on.png', b'Turning on dc', 0, 318),
+        ('progress-11-pack-on.png', b'Turning on Douglas Carr', 0, 318),
         ('progress-12-pack-delete.png', b'Deleting snaps', 140, 320),
     ):
         lib.mods_progress_title(title)
         lib.mods_plan_step(2, 3, done, total)
         lib.mods_progress(5000)
         mods_save(name)
-    lib.mods_progress_title(b'Importing dc')
+    lib.mods_progress_title(b'Importing Douglas Carr')
     lib.mods_plan_step(1, 3, 88, 240)
     lib.mods_progress(6000)
     lib.mods_key(M1, 1)

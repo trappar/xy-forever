@@ -2,22 +2,18 @@
 #include "ui_gfx.hpp"
 #include "ui_frame.hpp"
 #include "ui_pages.hpp"
-// Device: initialized data, not BSS (the cold link has no zero-initialization).
-#if defined(__bfin__)
-#define XYF_DATA __attribute__((section(".data")))
-#else
-#define XYF_DATA
-#endif
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
-// The progress screen (#418, the "A · Sample" design: one layout for every plan, the uninstall's too): the frame's
-// header (what runs; "step n of N" right when the plan has more than one step), the task's waveform across the screen
-// (a drum loop seeded by its title: what is done lit, an orange playhead at the edge), under it at the right the
-// step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." until its total is known), at the left the bottom line (a
-// note: "stopping"), m1 "stop".
-const int wave_x = 10, wave_w = 460, wave_mid = 100, wave_h = 62, head_y = 32, head_h = 136, count_y = 184, line_x = 10,
-          right_x = 470;
+// The progress screen (#418, the "E · Dots" design: one layout for every plan, the uninstall's too): the frame's
+// header (what runs; "step n of N" right when the plan has more than one step), a grid of dots for the whole plan
+// (plan_bar: the dots before its position lit, the one at it orange and blinking, so a frozen screen shows), under it
+// at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." until its total is known), at the left
+// the bottom line (a note: "stopping", else the USB activity), m1 "stop", the USB marks at the bottom right (where
+// m4's label would be).
+const int dots_x = 23, dots_y = 44, dot = 6, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
+          right_x = 458, marks_y = 199;
+const Color dim_accent = 0x7a61; // #7F4D0C: the blinking dot's other phase (accent at half)
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -52,6 +48,17 @@ uint32_t sum(uint32_t h, const char* t) {
     for (uint32_t i = 0; t && t[i] && i != 96; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
     return (h ^ 0xffu) * 16777619u;
 }
+void step_text(char* out, uint32_t bytes, uint32_t now, uint32_t steps) { // "step n of N" (one step: "")
+    char* at = out;
+    const char* end = out + bytes - 1;
+    if (steps > 1 && now) {
+        put(at, end, "step ");
+        put_number(at, end, now);
+        put(at, end, " of ");
+        put_number(at, end, steps);
+    }
+    *at = 0;
+}
 struct Texts {
     char title[48], step[24], count[32];
     const char* line; // the bottom line
@@ -66,99 +73,25 @@ void texts(const Progress& p, Texts& x) {
         put(at, x.title + sizeof(x.title) - 1, p.job_name);
         *at = 0;
     }
-    char* at = x.step;
-    const char* end = x.step + sizeof(x.step) - 1;
-    if (p.plan_steps > 1 && p.plan_now) {
-        put(at, end, "step ");
-        put_number(at, end, p.plan_now);
-        put(at, end, " of ");
-        put_number(at, end, p.plan_steps);
-    }
-    *at = 0;
+    step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps);
     count_text(p, x.count, sizeof(x.count));
     // #291: STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
     // end, the plan finishes first (stop_later's note)
     x.line = p.note[0] ? p.note : p.cancel ? "stopping" : 0;
     x.stop = !p.cancel && !p.fixed;
 }
-// #418: the design's waveform (its wave() and seedOf(), in fixed point: B has no FPU): a 32-step drum loop over
-// wave_w columns, kicks on 1 and 5, snares on 3 and 7, ghost notes at random, hats on the off-steps, each hit an
-// exponential decay; a column's height above and below the middle, 1..wave_h px, from the envelope and the generator.
-uint8_t wave_top[wave_w] XYF_DATA = {}, wave_bot[wave_w] XYF_DATA = {};
-uint32_t wave_seed XYF_DATA = 0, wave_made XYF_DATA = 0;
-struct Rng { // mulberry32, as the design's rnd()
-    uint32_t a;
-    uint32_t next() {
-        a += 0x6D2B79F5u;
-        uint32_t t = (a ^ (a >> 15)) * (1u | a);
-        t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
-        return t ^ (t >> 14);
-    }
-};
-// exp(-1 / d) and exp(-k / 8d) (k 0..7) for the decays d 14, 8, 5 and 2.5 px; 1 - exp(-1.6 e) at e = i / 32 (Q16).
-const uint16_t decay_step[4] = {61018, 57835, 53656, 43930};
-const uint16_t decay_part[4][8] = {{65535, 64953, 64376, 63804, 63237, 62675, 62118, 61565},
-                                   {65535, 64520, 63520, 62535, 61565, 60611, 59671, 58746},
-                                   {65535, 63918, 62340, 60801, 59299, 57835, 56407, 55015},
-                                   {65535, 62340, 59299, 56407, 53656, 51039, 48550, 46182}};
-const uint16_t level[129] = {0,     3196,  6236,  9129,  11879, 14496, 16985, 19353, 21606, 23748, 25786, 27725, 29569,
-                             31323, 32991, 34578, 36088, 37524, 38890, 40190, 41426, 42602, 43720, 44784, 45796, 46759,
-                             47675, 48546, 49374, 50162, 50912, 51625, 52304, 52949, 53563, 54147, 54702, 55230, 55733,
-                             56211, 56666, 57098, 57510, 57901, 58274, 58628, 58965, 59285, 59590, 59880, 60156, 60418,
-                             60667, 60905, 61131, 61345, 61550, 61744, 61929, 62105, 62272, 62431, 62583, 62727, 62864,
-                             62994, 63118, 63236, 63348, 63455, 63556, 63653, 63744, 63832, 63915, 63994, 64069, 64140,
-                             64208, 64273, 64335, 64393, 64449, 64502, 64552, 64600, 64646, 64689, 64730, 64770, 64807,
-                             64842, 64876, 64908, 64939, 64968, 64996, 65022, 65047, 65071, 65093, 65115, 65135, 65155,
-                             65173, 65191, 65208, 65224, 65239, 65253, 65267, 65280, 65293, 65304, 65316, 65326, 65337,
-                             65346, 65355, 65364, 65373, 65380, 65388, 65395, 65402, 65408, 65415, 65421, 65426};
-uint32_t seed_of(const char* s) { // FNV-1a, as the design's seedOf()
-    uint32_t h = 2166136261u;
-    for (uint32_t i = 0; s && s[i] && i != 96; ++i) h = (h ^ uint8_t(s[i])) * 16777619u;
-    return h;
+// Dot i of the grid (row by row, 40 across), round (6 x 6 px, its corners cut), in c.
+void draw_dot(uint16_t* fb, uint32_t i, Color c) {
+    uint32_t row = 0;
+    while (i >= uint32_t(dots_across)) i -= dots_across, ++row; // (no division: B links no libgcc)
+    const int x = dots_x + int(i) * dot_pitch, y = dots_y + int(row) * dot_pitch;
+    fill(fb, x + 1, y, dot - 2, 1, c);
+    fill(fb, x, y + 1, dot, dot - 2, c);
+    fill(fb, x + 1, y + dot - 1, dot - 2, 1, c);
 }
-uint32_t height(Rng& r, uint32_t g) { // max(1, round(g (0.45 + 0.55 rnd) wave_h)), g Q16
-    const uint32_t m = 29491u + ((36045u * (r.next() >> 16)) >> 16);
-    const uint32_t v = (((g >> 1) * (m >> 1)) >> 14) * uint32_t(wave_h);
-    const uint32_t h = (v + 32768u) >> 16;
-    return h ? h : 1u;
-}
-void make_wave(uint32_t seed) {
-    struct Hit {
-        uint32_t at8, amp, decay, v; // where (in 1/8 px), Q16 amplitude, which decay, its value now (Q16)
-    };
-    Hit hits[48];
-    uint32_t n = 0;
-    Rng r = {seed};
-    for (uint32_t s = 0; s != 32; ++s) { // a step is 460 / 32 = 14.375 px: 115 / 8
-        const uint32_t at8 = s * 115u;
-        if (s % 8 == 0) hits[n++] = {at8, 65536u, 0, 0};
-        else if (s % 8 == 4) hits[n++] = {at8, 49152u, 1, 0};
-        else if (r.next() < 1288490189u) hits[n++] = {at8, 29491u, 2, 0}; // rnd() < 0.3
-        if (s % 2 == 1) hits[n++] = {at8, 14418u, 3, 0};
-    }
-    for (uint32_t x = 0; x != uint32_t(wave_w); ++x) {
-        uint32_t e = 3932u; // 0.06
-        for (uint32_t i = 0; i != n; ++i) {
-            Hit& h = hits[i];
-            if (x * 8u < h.at8) continue;
-            if (x * 8u - h.at8 < 8u) h.v = (h.amp * decay_part[h.decay][x * 8u - h.at8]) >> 16; // its first column
-            else h.v = (h.v * decay_step[h.decay]) >> 16;
-            e += h.v;
-        }
-        const uint32_t at = e >> 11, frac = e & 2047u; // e * 32
-        const uint32_t g = at >= 128 ? level[128] : level[at] + (((level[at + 1] - level[at]) * frac) >> 11);
-        wave_top[x] = uint8_t(height(r, g));
-        wave_bot[x] = uint8_t(height(r, g));
-    }
-}
-void column(uint16_t* fb, int i, bool lit) { // column i over the black of the wave's area
-    const int x = wave_x + i;
-    fill(fb, x, head_y, 1, head_h, black);
-    fill(fb, x, wave_mid - wave_top[i], 1, wave_top[i] + wave_bot[i], lit ? ui::tone::fg : ui::tone::dark);
-}
-void playhead(uint16_t* fb, int done) { // at the edge of what is done: 2 x head_h, its 8 x 6 tab on top
-    fill(fb, wave_x + done - 1, head_y, 2, head_h, ui::tone::accent);
-    fill(fb, wave_x + done - 4, head_y, 8, 6, ui::tone::accent);
+// Dot i's colour with the plan's position at at (0..dots) and the blink's phase.
+Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
+    return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? dim_accent : ui::tone::accent;
 }
 void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;
@@ -167,14 +100,7 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
     const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
     const uint32_t detail = sum(0, x.count);
-    const uint32_t seed = seed_of(x.title);
-    if (!wave_made || wave_seed != seed) {
-        make_wave(seed);
-        wave_seed = seed;
-        wave_made = 1;
-        f.drawn = 0;
-    }
-    const int done = int(ui::scale(uint32_t(wave_w), plan_bar(p), bar_full));
+    const uint32_t at = ui::scale(uint32_t(dots), plan_bar(p), bar_full), blink = (p.ms >> 9) & 1u; // ~0.5 s
     if (!f.drawn || f.job != p.job || f.title != head) {
         ui::Frame frame; // field by field: no memset in the cold build
         frame.title = x.title;
@@ -188,34 +114,41 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
         frame.labels[0] = x.stop ? "stop" : "";
         frame.labels[1] = frame.labels[2] = frame.labels[3] = "";
         frame.lit = 1;
-        frame.chrome = chrome;
+        // #418: the marks and the activity in this screen's own places (the heading's right is the step's): the
+        // marks bottom right, in the keys' row (no m4 here), the activity as the bottom line when there is no note
+        ui::Chrome bare = {0, false, 0, false, 0};
+        if (chrome) bare.version = chrome->version, bare.image = chrome->image;
+        frame.chrome = chrome ? &bare : 0;
         frame.list_keep = 0;
         ui::draw_frame(fb, frame);
-        fill(fb, 0, 26, width, 1, black); // (no divider: the playhead's tab is the screen's top edge)
-        for (int i = 0; i != wave_w; ++i) column(fb, i, i < done);
-        playhead(fb, done);
-        if (x.line) {
+        fill(fb, 0, 26, width, 1, black); // (no divider)
+        for (uint32_t i = 0; i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
+        if (const char* line = x.line ? x.line : activity) {
             char said[80];
-            ui::font::draw(fb, line_x, count_y, ui::plain(said, sizeof(said), x.line), ui::font::small,
-                           ui::tone::accent, black, right_x - line_x - 120);
+            ui::font::draw(fb, line_x, count_y, ui::plain(said, sizeof(said), line), ui::font::small, ui::tone::accent,
+                           black, right_x - line_x - 130);
         }
+        if (usb) ui::usb_mark(fb, right_x, marks_y, (usb & 1u) != 0, (usb & 2u) != 0);
         f.drawn = 1;
         f.job = p.job;
         f.title = head;
         f.step = ~detail;
-        f.done = uint32_t(done);
+        f.done = at;
+        f.blink = blink;
     }
-    if (f.done != uint32_t(done)) { // only the columns the playhead crossed, and where it was and is
-        const int was = int(f.done), from = (was < done ? was : done) - 4, to = (was < done ? done : was) + 4;
-        fill(fb, wave_x + was - 4, head_y, 8, 6, black);
-        for (int i = from < 0 ? 0 : from; i < to && i < wave_w; ++i) column(fb, i, i < done);
-        if (from < 0) fill(fb, wave_x + from, head_y, -from, head_h, black); // the playhead left of the first column
-        playhead(fb, done);
-        f.done = uint32_t(done);
+    if (f.done != at) { // only the dots between the old position and the new one (both included)
+        const uint32_t from = f.done < at ? f.done : at, to = f.done < at ? at : f.done;
+        for (uint32_t i = from; i <= to && i != uint32_t(dots); ++i) draw_dot(fb, i, dot_tone(i, at, blink));
+        f.done = at;
+        f.blink = blink;
+    }
+    if (f.blink != blink) { // the blink: the one dot
+        if (at != uint32_t(dots)) draw_dot(fb, at, dot_tone(at, at, blink));
+        f.blink = blink;
     }
     if (f.step != detail) { // the count, over its own background: its done in white, the rest grey
         const int w = ui::font::width(x.count, ui::font::small);
-        fill(fb, right_x - 120, count_y - 13, 120, 17, black);
+        fill(fb, right_x - 130, count_y - 13, 130, 17, black);
         uint32_t split = 0;
         while (x.count[split] && x.count[split] != ' ') ++split;
         const char rest = x.count[split];

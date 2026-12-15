@@ -330,33 +330,45 @@ class Progress(Base, unittest.TestCase):
             self.assertEqual(updated, list(fb), (job, phase, done))
             self.assertEqual(self.hidden_writes(), 0)
 
-    def test_a_frame_draws_only_what_the_playhead_crossed(self):
-        """#418 (the "A - Sample" design): the waveform is drawn once; a frame whose count moved redraws only the
-        columns between the old and the new playhead (and the playhead) and the count; a frame with nothing new draws
-        nothing; m1 is labelled "stop" until it was pressed."""
+    def test_a_frame_draws_only_the_dots_that_change(self):
+        """#418 (the "E - Dots" design): the grid is drawn once; a frame whose count moved redraws only the dots between
+        the old position and the new one and the count; the dot at the position blinks (about every 0.5 s: only that
+        dot drawn); a frame with nothing new draws nothing; m1 is labelled "stop" until it was pressed."""
         lib, fb = self.lib, self.fb
+
+        def dot(i):
+            x, y = 23 + i % 40 * 11, 44 + i // 40 * 11
+            return {(a, b) for a in range(x, x + 6) for b in range(y, y + 6)}
+
+        def moved(before):
+            return {
+                (x, y)
+                for x in range(P.WIDTH)
+                for y in range(P.HEIGHT)
+                if self.pixel(x, y) != before[(P.WIDTH - 1 - x) * P.STRIDE + y]
+            }
+
         lib.mods_reset()
         lib.mods_ready(b'', b'')
         lib.mods_saving(0, 1, 100, 400)
-        lib.mods_progress(1000)
+        lib.mods_progress(1100)
         lib.mods_draw(fb)
         first = list(fb)
-        lib.mods_progress(1200)
+        self.assertEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)  # dot 100: the position
+        lib.mods_progress(1200)  # the same blink phase
         lib.mods_update(fb)
         self.assertEqual(first, list(fb))  # nothing new: nothing drawn
-        lib.mods_saving(0, 1, 200, 400)
-        lib.mods_progress(1400)
+        lib.mods_progress(1600)  # the other phase: only the dot at the position
         lib.mods_update(fb)
-        moved = {
-            (x, y)
-            for x in range(P.WIDTH)
-            for y in range(P.HEIGHT)
-            if self.pixel(x, y) != first[(P.WIDTH - 1 - x) * P.STRIDE + y]
-        }
-        was, now = 10 + 460 * 100 // 400, 10 + 460 * 200 // 400
-        count = lambda x, y: x >= 350 and 171 <= y <= 188
-        self.assertTrue(moved)
-        self.assertTrue(all(was - 5 <= x <= now + 4 or count(x, y) for x, y in moved), moved)
+        self.assertEqual(moved(first), {p for p in dot(100) if self.pixel(*p) != 0})
+        self.assertNotEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)
+        blinked = list(fb)
+        lib.mods_saving(0, 1, 200, 400)
+        lib.mods_progress(1700)
+        lib.mods_update(fb)
+        count = lambda x, y: x >= 320 and 165 <= y <= 185
+        changed = set().union(*(dot(i) for i in range(100, 201)))
+        self.assertTrue(all(p in changed or count(*p) for p in moved(blinked)), moved(blinked))
         updated = list(fb)
         lib.mods_draw(fb)
         self.assertEqual(updated, list(fb))  # as a full repaint draws it
@@ -482,7 +494,8 @@ class Progress(Base, unittest.TestCase):
 
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
-        draws it: the mark top right, the line under the bottom line."""
+        draws it: (#418) the mark bottom right, in the keys' row (the heading's right is the step's), the line bottom
+        left, where a note would be."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
         lib.mods_ready(b'', b'')
@@ -494,7 +507,8 @@ class Progress(Base, unittest.TestCase):
             for usb, line in ((1, b''), (1, b'USB: building Open-XY'), (0, b'USB: building Open-XY'), (0, b'')):
                 lib.ui_chrome(b'build 186', usb, line)
                 lib.mods_update(fb)
-                self.assertEqual(self.pixel(P.WIDTH - 10, 12) == ACCENT, bool(usb))
+                self.assertEqual(self.pixel(436, 200) == ACCENT, bool(usb))
+                self.assertNotEqual(self.pixel(P.WIDTH - 10, 12), ACCENT)  # never beside the step
                 self.assertEqual(
                     any(self.pixel(x, y) == TONE_ACCENT for x in range(8, 60) for y in range(174, 190)), bool(line)
                 )
