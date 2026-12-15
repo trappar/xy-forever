@@ -828,8 +828,10 @@ uint32_t progress(Progress& p, uint32_t ms) {
         if (!p.pass_from) p.pass_from = phase;
         const uint32_t ahead = p.passes & ~((1u << p.pass_from) - 1u), before = ahead & ((1u << phase) - 1u);
         if (!(ahead >> phase & 1)) return p.bar; // a pass of a job after the step's first one: the bar holds
-        value = ui::scale(bar_full, uint32_t(__builtin_popcount(before)) * total + done,
-                          uint32_t(__builtin_popcount(ahead)) * total);
+        uint32_t n_before = 0, n_ahead = 0; // (no popcount: B links no libgcc)
+        for (uint32_t bits = ahead; bits; bits &= bits - 1u) ++n_ahead;
+        for (uint32_t bits = before; bits; bits &= bits - 1u) ++n_before;
+        value = ui::scale(bar_full, n_before * total + done, n_ahead * total);
         break;
     }
     case measure_time: {
