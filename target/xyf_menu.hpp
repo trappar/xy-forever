@@ -238,7 +238,7 @@ uint32_t hold_due(const State& state);
 // line (the caller's home line) passes (0: none does). passing_step, each pass: the passing line's time from the pass
 // that draws it; the line once it has gone (the caller's line goes back to blank and is drawn once), else 0.
 // passing_due: when it goes (ms; the simulator's clock steps to it), 0 with none.
-static const uint32_t passing_ms = 3000;
+static const uint32_t passing_ms = 5000;
 void pass_line(State& state, const char* line);
 const char* passing_step(State& state, uint32_t now_ms);
 uint32_t passing_due(const State& state);

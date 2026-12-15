@@ -131,14 +131,14 @@ class ContentSet(ConfigBase, unittest.TestCase):
     def test_a_web_installed_base_gets_its_content_set_at_the_next_start_then_builds(self):
         """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload (#289)."""
         self.wait_log(lambda: self.lines("menu: line: OS 1.2.1's content list is in the library."), 'the set', 30.0)
-        # #413: a line only for information goes passing_ms (3 s) after it is first drawn, by the device's clock
+        # #413: a line only for information goes passing_ms (5 s) after it is first drawn, by the device's clock
         self.wait_log(lambda: self.lines('menu: line gone: '), 'the line gone')
         gone = re.fullmatch(
             r"OS 1.2.1's content list is in the library\. at (\d+) ms \(shown at (\d+) ms\)",
             self.lines('menu: line gone: ')[0],
         )
         self.assertTrue(gone, self.lines('menu: line gone: '))
-        self.assertEqual(int(gone[1]) - int(gone[2]), 3000)
+        self.assertEqual(int(gone[1]) - int(gone[2]), 5000)
         self.assertEqual(self.entry('content.sha256'), self.official_text.encode())
         self.assertEqual(self.entry('firmware.version'), b'1.2.1+0\n')
         self.assertFalse((self.root / 'xy-forever/tmp' / ('cset-' + self.base)).exists())
