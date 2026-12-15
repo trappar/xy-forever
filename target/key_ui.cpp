@@ -407,8 +407,7 @@ extern "C" void xy_forever_key_ui() {
                 XYF_LAP(lap_knobs);
                 if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
 #if defined(XYF_SETTING_OPTIONS)
-                // #187: m4 held on Content, Changes or Uninstall (#318): the band, then its delete (pack_op), undo or
-                // uninstall (as a key's)
+                // #187: m4 held on Changes or Uninstall (#318): the band, then its undo or uninstall (as a key's)
                 {
                     const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
                     if (held == xyf::menu::Action::undo_change || held == xyf::menu::Action::uninstall)
