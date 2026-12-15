@@ -100,7 +100,7 @@ bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrom
     xyf::mods::draw_progress(fb, uninstall_run, &chrome, mods_frame);
     return true;
 }
-#else
+#elif defined(XYF_MODS_PAGE)
 bool uninstall_runs() { return false; }
 #endif
 void draw_screen(uint16_t* fb) {
