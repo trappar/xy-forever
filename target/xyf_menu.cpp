@@ -42,6 +42,11 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
     const bool hold = s.hold, timed = s.hold_timed;
     const uint32_t since = s.hold_since, fill = s.hold_fill;
+#endif
+    const char* const passing = s.passing; // #413: home's passing line keeps its time
+    const uint32_t passing_since = s.passing_since;
+    const bool passing_timed = s.passing_timed;
+#if defined(XYF_SETTING_OPTIONS)
     // The packs as read (the caller's): kept on every screen, so no frame shows them gone while they are read again
     const char* const* const pack_names = s.pack_names;
     const uint8_t* const pack_flags = s.pack_flags;
@@ -55,6 +60,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
 #endif
     start(s, catalog, true);
     s.storage = storage; // 193: the view stays (the caller's loop updates it)
+    s.passing = passing;
+    s.passing_since = passing_since;
+    s.passing_timed = passing_timed;
     s.main_selected = row;
 #if defined(XYF_SETTING_OPTIONS)
     for (uint32_t i = 0; i != settings::sections; ++i) s.settings_rows[i] = rows[i];
@@ -483,7 +491,10 @@ Action key(State& s, uint32_t k, bool pressed) {
     }
 #endif
     if (!pressed) return Action::none;
+    s.pressed = true; // #413: a failure's line stays until a key: the caller's home line, the pages' own here
+    s.settings_note = 0;
 #if defined(XYF_SETTING_OPTIONS)
+    s.pack_result = s.changes_note = 0;
     if (s.screen == Screen::main || s.screen == Screen::home_empty) return home_key(s, k);
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
@@ -559,6 +570,23 @@ Action key(State& s, uint32_t k, bool pressed) {
 #endif
     return Action::none;
 }
+void pass_line(State& s, const char* line) {
+    s.passing = line;
+    s.passing_timed = false;
+}
+const char* passing_step(State& s, uint32_t now_ms) {
+    if (!s.passing) return 0;
+    if (!s.passing_timed) { // drawn from this pass
+        s.passing_timed = true;
+        s.passing_since = now_ms;
+        return 0;
+    }
+    if (now_ms - s.passing_since < passing_ms) return 0;
+    const char* gone = s.passing;
+    s.passing = 0;
+    return gone;
+}
+uint32_t passing_due(const State& s) { return s.passing && s.passing_timed ? s.passing_since + passing_ms : 0; }
 #if defined(XYF_SETTING_OPTIONS)
 namespace {
 const uint32_t hold_step_ms = hold_ms / hold_steps;

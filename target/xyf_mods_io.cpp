@@ -654,7 +654,8 @@ uint32_t converge_state() {
                                    uint32_t(converge_running);
 }
 
-const char* converge_reason() { // at sv_boot only why_adopt's line (converge_note): what it did
+const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line (converge_note): what it did
+    if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays), but "No OS found" asks for one
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.stay) return "Stopped after the last step: the changes are applied."; // #291
     if (sv.why == why_resume) return "The stopped changes are applied.";
@@ -668,7 +669,10 @@ const char* converge_reason() { // at sv_boot only why_adopt's line (converge_no
             xg::put(o, " boots by default.");
             xg::put(o, s != ~0u ? " OS 1.2.1 is on Firmware." : " No OS 1.2.1 in upgrade/.");
         } else if (s != ~0u) xg::put(o, "OS 1.2.1 is in the library and is the default.");
-        else xg::put(o, "No OS found: put OS 1.2.1 in upgrade/, then start again.");
+        else {
+            xg::put(o, "No OS found: put OS 1.2.1 in upgrade/, then start again.");
+            if (passes) *passes = false;
+        }
         *o.at = 0;
         return sv.reason;
     }

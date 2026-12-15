@@ -336,8 +336,7 @@ class PacksAtBoot(I.PackSetup):
             ]
         )
         listed = 'pack row: Fixture Pack | %%d | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked))
-        marked = [
-            'pack result: Deleted at the next boot: frees %s.' % size(kib(len(data))),
+        marked = [  # #413: no line saying so: the row and the free space after the next boot show it
             listed % 26,  # #413: still listed, marked (and its change), no longer on
             'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),
         ]
@@ -345,7 +344,7 @@ class PacksAtBoot(I.PackSetup):
         page(marked)
         saved(('test.tfw', 'test.tfw'))  # its on kept
         press(M4)  # undone on Content: on, as it was
-        page(['pack result: Kept: not deleted.', listed % 11, 'pack page: 1 rows, %s free, the list' % size(on_after)])
+        page([listed % 11, 'pack page: 1 rows, %s free, the list' % size(on_after)])
         saved(('test.tfw', None))
         press(M4)
         page(marked)

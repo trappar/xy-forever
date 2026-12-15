@@ -271,6 +271,14 @@ class FirstStart(A.AdoptBase):
                 stopped = note.startswith('No OS')  # nothing to boot: the setup stops there, the menu says why
                 self.assertEqual(self.lines('menu: save failed: '), [note] if stopped else [])
                 self.assertIn(note, self.lines('menu: save failed: ' if stopped else 'menu: line: '))  # its last line
+                # #413: what the setup did goes passing_ms after it is drawn; a line to act on stays until a key
+                self.sim.advance(3100)
+                gone = [line.split(' at ', 1)[0] for line in self.lines('menu: line gone: ')]
+                self.assertEqual(gone, [] if stopped else [note])
+                if stopped:
+                    self.key(6)  # m1: nothing on home, but a key
+                    self.wait(lambda: self.lines('menu: line gone: '), 'the key')
+                    self.assertEqual(self.lines('menu: line gone: ')[0].split(' at ', 1)[0], note + ' (a key)')
                 log = (self.dir / 'log.txt').read_text(errors='replace').lower()
                 self.assertNotIn('not official', log)
                 self.assertNotIn('not the official', log)

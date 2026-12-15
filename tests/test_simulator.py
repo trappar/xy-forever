@@ -1147,6 +1147,7 @@ class SimulatorTest(unittest.TestCase):
         )
         self.sim.advance(61000)
         self.assertEqual(log().count('saver: on at '), 4)
+        self.assertNotIn('Settings saved.', log())  # #413: a pick applies at once: nothing to confirm
 
     def test_xyf_host_cp(self):
         """Kept: Client smoke test: the xyf_host.py CLI copies a file end to end. xyf-host cp SRC DST --sim: a file; cp -r a folder with a subfolder (mkdir + file.copy per

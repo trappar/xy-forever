@@ -42,7 +42,7 @@ struct ContentPage {
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
     const char* facts[xmenu::pack_facts_count];
-    char size[16], frees[16], disk[40], refusal[56], said[48];
+    char size[16], disk[40], refusal[56];
     const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
@@ -386,15 +386,12 @@ static bool content_rows(xmenu::State& s) {
     s.pack_names = c.names;
     s.pack_flags = c.flags;
     s.pack_facts = c.facts;
-    c.frees[0] = 0;
-    if (count) { // the selected pack's facts, and the space its delete frees (a .tfw's own, else its unpacked size)
+    if (count) { // the selected pack's facts
         const U32 i = c.shown[s.pack_selected];
         const ContentRow& r = c.rows[i];
         const xpk::Pack& p = shown_packs().packs[i];
         if (r.bytes) xpk::size_text(c.size, xpk::kib(r.bytes));
         else content_copy(c.size, r.read ? "unknown" : "reading...", sizeof(c.size));
-        const U32 frees = p.kind == xpk::k_archive ? r.file : r.bytes;
-        if (frees) xpk::size_text(c.frees, xpk::kib(frees));
         c.facts[0] = c.size;
         c.facts[1] = xpk::runs(p) ? "official firmware" : "unknown";
         c.facts[2] = r.version[0] ? r.version : "-";
@@ -435,7 +432,6 @@ static bool content_save(xmenu::State& s) {
     const U32 op = s.pack_op;
     if (!op || !s.pack_ready) return false;
     U32 code = P::s_ok;
-    const char* done = 0;
     if (op == xmenu::pack_op_all) { // every pack on (that runs here), or off when all are on
         bool all = true;
         for (U32 r = 0; r != s.pack_count; ++r)
@@ -446,7 +442,6 @@ static bool content_save(xmenu::State& s) {
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
             code = mi::pack_save(all ? mi::pack_off : mi::pack_on, shown_packs().packs[c.shown[r]].id);
         }
-        done = all ? "All off from the next boot." : "All on from the next boot.";
     } else if (s.pack_selected < s.pack_count) {
         const uint8_t f = s.pack_flags[s.pack_selected];
         const xpk::Pack& p = shown_packs().packs[c.shown[s.pack_selected]];
@@ -457,15 +452,6 @@ static bool content_save(xmenu::State& s) {
         code = mi::pack_save(what, p.id);
         if (!code && what == mi::pack_keep && p.source[0] && mi::pack_marked(p.source))
             code = mi::pack_save(what, p.source);
-        if (what == mi::pack_delete) { // "Deleted at the next boot: frees 34.2 MiB."
-            const char* const parts[3] = {"Deleted at the next boot", c.frees[0] ? ": frees " : "", c.frees};
-            U32 at = 0;
-            for (U32 k = 0; k != 3; ++k)
-                for (const char* t = parts[k]; *t && at + 2 < sizeof(c.said); ++t) c.said[at++] = *t;
-            c.said[at++] = '.';
-            c.said[at] = 0;
-            done = c.said;
-        } else if (what == mi::pack_keep) done = "Kept: not deleted.";
 #if defined(XYF_MENU_LOG)
         if (!code)
             menu_log_event(what == mi::pack_delete ? "content: delete" :
@@ -478,8 +464,8 @@ static bool content_save(xmenu::State& s) {
     if (code == P::s_busy && ++c.busy_passes < 400) return false; // the record not read yet: the next passes
     c.busy_passes = 0;
     s.pack_op = xmenu::pack_op_none;
-    s.pack_result = code == P::s_ok        ? done :
-                    code == P::s_busy      ? "Busy: try again." :
+    s.pack_result = code == P::s_ok ? nullptr : // #413: the rows and the header show what changed
+                        code == P::s_busy  ? "Busy: try again." :
                     code == P::s_state     ? "No firmware to save it for." :
                     code == P::s_too_large ? "Too many packs to save." :
                                              "Cannot save the pack change.";

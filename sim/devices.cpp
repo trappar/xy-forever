@@ -192,8 +192,25 @@ int sim_pending = -1;                                               // logged on
 // frames it drew ("saver: on at T ms", "saver: off at T ms: woken by ... after N frames").
 xyf::saver::State sim_saver;
 uint32_t sim_saver_frames = 0;
-#include "settings_page.ipp"
 uint32_t device_ms() { return uint32_t(xyf_sim::device_cycles() / 400000u); }   // B's clock (advance included)
+// #413: home's line as key_ui's status ("menu: line: ..." when set): runs (a running job's), passes (pass_line);
+// "menu: line gone: ..." when a key or its time takes it away.
+const char* sim_line = " ";
+bool sim_line_runs = false;
+void sim_set_line(const char* line, bool runs = false, bool passes = false) {
+    xyf_sim::log("menu: line: %s", line);
+    sim_line = line;
+    sim_line_runs = runs;
+    xyf::menu::pass_line(sim_app, passes ? line : 0);
+}
+void sim_line_key() { // as key_ui: a key takes a failure's or a note's line away
+    if (!sim_app.pressed) return;
+    sim_app.pressed = false;
+    if (sim_line_runs || sim_app.undo_offer || (sim_line[0] == ' ' && !sim_line[1])) return;
+    xyf_sim::log("menu: line gone: %s (a key) at %u ms", sim_line, device_ms());
+    sim_line = " ";
+}
+#include "settings_page.ipp"
 #if defined(XYF_MODS_PAGE)
 void log_page() {                       // the page's state, for tests (tests/sim_mods_page.py)
     using namespace xyf::mods;
@@ -543,8 +560,9 @@ extern "C" void xy_forever_key_ui() {
 #endif
 #endif
 #if defined(XYF_CONTENT_SWITCH)
-        if (const char* line = usb_service::content_line()) {
-            xyf_sim::log("menu: line: %s", line);
+        uint32_t kind = 0;
+        if (const char* line = usb_service::content_line(kind)) {
+            sim_set_line(line, kind == usb_service::line_progress, kind == usb_service::line_passes);
             usb_service::menu_log_shown("screen:", line); // #356: as key_ui's draw
         }
         sim_app.undo_offer = usb_service::content_offer(); // as key_ui.cpp
@@ -564,7 +582,9 @@ extern "C" void xy_forever_key_ui() {
                     sim_leave = true;
                 }
             } else if (saved == mods_io::converge_note) { // #178: as key_ui.cpp (the stock entry added)
-                xyf_sim::log("menu: line: %s", mods_io::converge_reason());
+                bool passes = false;
+                const char* line = mods_io::converge_reason(&passes);
+                sim_set_line(line, false, passes);
                 mods_io::converge_done();
 #if defined(XYF_SETTINGS)
                 if (mods_io::setup_ended()) { // #289: as key_ui.cpp
@@ -574,6 +594,9 @@ extern "C" void xy_forever_key_ui() {
 #endif
             } else if (saved == mods_io::converge_failed) {
                 xyf_sim::log("menu: save failed: %s", mods_io::converge_reason());
+                sim_line = mods_io::converge_reason(); // as key_ui: it stays until a key
+                sim_line_runs = false;
+                xyf::menu::pass_line(sim_app, 0);
                 mods_io::converge_done();
             }
         }
@@ -623,7 +646,14 @@ extern "C" void xy_forever_key_ui() {
             xyf_sim::log("menu: storage link lost: %s (USB still answers)", xyf_boot::status());
         }
         // A held key's next repeat is the loop's own event: the clock's steps stop there (sim/clock.cpp).
+        // #413: as key_ui: home's passing line goes passing_ms after it is first drawn (the clock steps to it)
+        if (sim_app.passing && sim_app.passing != sim_line) xyf::menu::pass_line(sim_app, 0);
+        if (const char* gone = xyf::menu::passing_step(sim_app, device_ms())) {
+            xyf_sim::log("menu: line gone: %s at %u ms (shown at %u ms)", gone, device_ms(), sim_app.passing_since);
+            sim_line = " ";
+        }
         uint32_t due = sim_held.key != xyf::key_repeat::none ? sim_held.due_ms : 0;
+        if (const uint32_t passing = xyf::menu::passing_due(sim_app)) due = due && due < passing ? due : passing;
 #if defined(XYF_SETTING_OPTIONS)
         if (const uint32_t hold = xyf::menu::hold_due(sim_app)) due = due && due < hold ? due : hold; // #187: m4 held
 #endif

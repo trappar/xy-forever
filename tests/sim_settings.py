@@ -12,7 +12,6 @@ from xy_forever import xyf_host as host
 
 MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # xyf_menu Screen (#187)
 KNOB_TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n back, the next key forward
-SAVED = 'menu: line: Settings saved.'
 ACCESS_DENIED = 0x200F
 NEWER = 'note=settings.json is from a newer XY Forever'
 
@@ -70,11 +69,6 @@ class Rows(PageBase):
             for _ in range(n):
                 self.press(KNOB_TURN + 2 * (knob - 1))
         return int(self.lines('settings: set row ')[-1].split(' to ')[1].split(':')[0])
-
-    def saved(self, seen):
-        """Until a save's end since `seen` lines; still on the Settings page (nothing left)."""
-        self.until(lambda: self.count(SAVED) > seen, 'the save')
-        self.assertIn(self.lines('menu: screen ')[-1].split()[0], ('%d' % SETTINGS, '%d' % SETTING, '%d' % SECTION))
 
     def in_os(self):
         return self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os'

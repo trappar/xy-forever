@@ -175,6 +175,12 @@ struct State {
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
     uint32_t storage;
     const char* note;
+    // #413: home's line that passes (pass_line: something the user may like to know, not a failure), its time
+    // (passing_step), kept across a rescan; pressed: a key was pressed since the caller last looked (key(): a failure's
+    // or a refusal's line stays until then).
+    const char* passing;
+    uint32_t passing_since;
+    bool passing_timed, pressed;
     bool no_firmware; // start(): nothing to boot (Screen::home_empty is home)
     // #393: mods switched off (start(): xyf_mods_switch.hpp): home has no Mods row, Settings no mods section, SHIFT +
     // m4 no safe boot (the caller leaves the rest of the mods out: safe_label, refusal_build, the changes list's rows).
@@ -227,6 +233,15 @@ inline bool pack_deletable(const State& s) {
 Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);
 #endif
+// #413: a line that is only for information goes passing_ms after it is first drawn; a confirmation of what the user
+// just did is never shown (they see it), a failure or a line to act on stays until the next key press. pass_line:
+// line (the caller's home line) passes (0: none does). passing_step, each pass: the passing line's time from the pass
+// that draws it; the line once it has gone (the caller's line goes back to blank and is drawn once), else 0.
+// passing_due: when it goes (ms; the simulator's clock steps to it), 0 with none.
+static const uint32_t passing_ms = 3000;
+void pass_line(State& state, const char* line);
+const char* passing_step(State& state, uint32_t now_ms);
+uint32_t passing_due(const State& state);
 // 193: the row needs the library (shown dimmed, PLAY refused while storage is not ready). Settings never does
 // (its About row; a setting that needs A says so).
 bool needs_storage(const State& state, uint32_t item);

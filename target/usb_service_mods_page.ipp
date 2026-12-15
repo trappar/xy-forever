@@ -242,8 +242,9 @@ uint32_t pack_job_stop() {
     return pack_job_running() ? P::s_state : P::s_not_found; // one request each: it ends at its next pass
 }
 #endif
-const char* content_line() {
+const char* content_line(uint32_t& kind) {
     ContentSlot& c = cslot();
+    kind = line_stays;
     static U32 offer_shown __attribute__((section(".data"))) = 0;
     if (!recovery_offer) offer_shown = 0;
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {
@@ -256,6 +257,7 @@ const char* content_line() {
     }
     if (job_kind != 1 || c.line_seq == content_line_shown) return 0;
     content_line_shown = c.line_seq;
+    kind = c.stage != cs_ended ? line_progress : c.job.stage == xc::st_done ? line_passes : line_stays;
     return c.line;
 }
 #endif

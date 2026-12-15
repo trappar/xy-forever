@@ -484,3 +484,31 @@ TEST_CASE("mods off (#393): no Mods row, no mods section in Settings, no safe bo
     menu::rescan(s, &cat);
     REQUIRE((s.mods_off && menu::home_rows(s, rows) == 3));
 }
+
+TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; a failure stays until a key (#413)") {
+    cat.count = 1;
+    cat.default_index = 0;
+    strcpy(cat.items[0].id, "opxy-121");
+    strcpy(cat.items[0].name, "OP-XY 1.2.1");
+    cat.items[0].flags = 1;
+    menu::State s;
+    start_on(s, &cat, false);
+    s.storage = menu::storage_ready;
+    static const char note[] = "OS 1.2.1 is the default.";
+    menu::pass_line(s, note);
+    REQUIRE((!menu::passing_step(s, 1000) && menu::passing_due(s) == 1000 + menu::passing_ms)); // drawn from here
+    menu::rescan(s, &cat); // a library read keeps it, and its time
+    REQUIRE((!menu::passing_step(s, 1000 + menu::passing_ms - 1) && s.passing == note));
+    REQUIRE((menu::passing_step(s, 1000 + menu::passing_ms) == note && !s.passing && !menu::passing_due(s)));
+    REQUIRE(!menu::passing_step(s, 9000)); // gone once: one draw
+    menu::pass_line(s, note);
+    menu::pass_line(s, 0); // replaced (a failure, a new line): nothing passes
+    REQUIRE((!menu::passing_step(s, 1000) && !menu::passing_step(s, 9000) && !menu::passing_due(s)));
+    // A page's failure stays however long, until the next key press (its own line, if it fails again, after it).
+    s.screen = Screen::changes;
+    s.changes_note = "Busy: try again.";
+    REQUIRE((!s.pressed && s.changes_note));
+    REQUIRE((menu::key(s, menu::key_track1 + 1, true) == Action::none && !s.changes_note && s.pressed));
+    s.pressed = false;
+    REQUIRE((menu::key(s, menu::key_track1 + 1, false) == Action::none && !s.pressed)); // a release is no key press
+}

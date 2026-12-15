@@ -31,6 +31,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
     }
     if (sim_menu) {
         const xyf::menu::Action action = xyf::menu::key(sim_app, key, pressed != 0);
+        sim_line_key(); // #413: before the key's own line
         using xyf::menu::Action;
         if (action == xyf::menu::Action::open_mods) {
             sim_mods = true;
@@ -43,7 +44,7 @@ void dispatch(uint32_t key, uint32_t pressed) {
         if (boots && !mods_io::saving()) { // as key_ui (the page's own write: converge waits)
             if (const char* busy = usb_service::menu_busy()) { // key_ui: the line, back on the home rows
                 sim_app.screen = xyf::menu::Screen::main;
-                xyf_sim::log("menu: line: %s", busy);
+                sim_set_line(busy);
                 return;
             }
         }

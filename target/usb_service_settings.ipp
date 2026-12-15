@@ -173,9 +173,15 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     settings_left = on_page ? 0u : settings_left ? 2u : 1u;
     if (!settings_job) setup_finish(); // #289
     if (const char* note = settings_step(now_due)) {
-        line = note;
-        changed = true;
-        if (note != xs::note_saved && on_page) s.settings_note = note; // on the page too
+        if (note == xs::note_saved) { // #413: never shown (a pick applies at once: nothing to confirm)
+#if defined(XYF_MENU_LOG)
+            menu_log_event("settings: saved");
+#endif
+        } else {
+            line = note;
+            changed = true;
+            if (on_page) s.settings_note = note; // on the page too
+        }
     }
     const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver}; // xs::Row from row_power_on
     for (U32 i = 0; i != 4; ++i) {

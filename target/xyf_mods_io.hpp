@@ -86,7 +86,7 @@ const xyf::mods::Progress& progress();
 const xyf::mods::Progress& progress_now();
 xyf::mods::Effect progress_key(uint32_t key, bool pressed);
 uint32_t converge_state();
-const char* converge_reason();
+const char* converge_reason(bool* passes = 0); // #413: passes: a note only for information
 void converge_done();
 bool setup_ended();
 uint32_t converge_once(const char* id);

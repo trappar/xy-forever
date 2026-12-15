@@ -168,7 +168,7 @@ static inline const char* memory_text(uint32_t memory, bool pending) {
 static const uint32_t quiet_ms = 1000;
 static const char note_newer[] = "settings.json is from a newer XY Forever: kept unchanged.";
 static const char note_loading[] = "Settings are still being read.";
-static const char note_saved[] = "Settings saved.";
+static const char note_saved[] = "Settings saved."; // #413: the save's end, never shown (the menu log's line)
 static const char note_failed[] = "Settings not saved: change the value again, or leave Settings, to try again.";
 static const char note_link[] = "Settings not saved: storage link lost.";
 
