@@ -20,6 +20,7 @@ end a hang. XYF_BUDGETS=off only reports.
 import hashlib
 import os
 import struct
+import sys
 import time
 from pathlib import Path
 
@@ -142,6 +143,15 @@ def pytest_report_teststatus(report, config):
     if hasattr(report, 'context') and report.passed and config.get_verbosity() < 1:
         return 'subtests passed', '', ''
     return None
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_teardown(item):
+    """A host command run in-process with --sim (xyf_host.run) leaves device_client.SIM naming its simulator, gone
+    after the test: a later test in the same worker would pause on that dead address instead of sleeping (#422)."""
+    client = sys.modules.get('xy_forever.device_client')
+    if client is not None:
+        client.SIM = os.environ.get('XYF_SIM') or None
 
 
 def cpu_s():
