@@ -9,9 +9,9 @@ stock write itself stays covered by the simulator (tests/test_sim_device_uninsta
 release (docs/operating/at-the-device.md).
 
 Each loop: boot.uninstall_start; its stage lines followed in job.status until the restart; the first start awaited
-(onboarding.json "done"); then the checks: the library's OS 1.2.1 entry, the default a library entry (opxy-121, or
-`previous` when /yaffs2/previous-os.ldr is there: #407), the content as the default needs it (official, or installed
-for it), the rehearsal's line in the menu log. settings.json is read before the first loop and written back after each first
+(onboarding.json "done"); then the checks: the entry of the OS the uninstall restored (OS 1.2.1, or the previous OS
+when no stock copy was there: the first start adopts it back from the root os.ldr), the default a library entry, the
+content as the default needs it (official, or installed for it), the rehearsal's line in the menu log. settings.json is read before the first loop and written back after each first
 start (the first start writes the defaults, whose Ask before USB control would ask the next computer). --screens DIR
 keeps the screen at each new stage line (screen.read, PNG), for work on the uninstall's screens. Exit 1 when a loop
 failed.
@@ -41,6 +41,8 @@ SETTINGS = XYF + '/settings.json'
 SETUP_DONE = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n'  # xyf_converge.hpp
 FIRMWARE = XYF + '/firmware'
 ENTRY = FIRMWARE + '/opxy-121/manifest.json'
+RESTARTING = 'Restarting into '  # the uninstall's last line: "Restarting into stock OS 1.2.1" or into the previous OS
+STOCK = 'stock OS 1.2.1'
 CONTENT_STATE = XYF + '/content-state.json'
 MENU_LOG = XYF + '/log/menu.txt'
 SKIPPED = 'uninstall: rehearsal: | the stock boot write skipped'  # usb_service_uninstall.ipp uninstall_rehearsal
@@ -131,20 +133,23 @@ class Rehearsal:
             device_client.pause(POLL_S)
         else:
             raise Failed('the uninstall did not end within %d s' % UNINSTALL_S)
-        if stages[-1][1] != 'Restarting into stock OS 1.2.1':
+        if not stages[-1][1].startswith(RESTARTING):
             raise Failed('the device went before the uninstall ended (at "%s")' % stages[-1][1])
         self.dev.t.close()
         return stages
 
-    def checks(self):
-        """What the first start put back: [failures]."""
+    def checks(self, restored):
+        """What the first start put back after the uninstall restored `restored` (its last line's OS): [failures]."""
         failed = []
-        entry = self.read(ENTRY)
-        manifest = json.loads(entry) if entry else {}
-        if (manifest.get('kind'), manifest.get('version')) != ('official', '1.2.1'):
-            failed.append('library: no OS 1.2.1 entry (%s)' % (manifest or 'no manifest'))
         code, entries = self.dev.list_dir(FIRMWARE)
         library = sorted(name.decode('utf-8', 'replace') for _, _, name in entries) if not code else []
+        if restored == STOCK:
+            entry = self.read(ENTRY)
+            manifest = json.loads(entry) if entry else {}
+            if (manifest.get('kind'), manifest.get('version')) != ('official', '1.2.1'):
+                failed.append('library: no OS 1.2.1 entry (%s)' % (manifest or 'no manifest'))
+        elif 'previous' not in library:
+            failed.append('library: no previous entry for %s (%s)' % (restored, library))
         state = device_client.current_state({path: self.read(path) for path in device_client.SLOTS})
         self.default = state[2].get('default') if state else None
         if self.default not in library:
@@ -174,7 +179,8 @@ class Rehearsal:
         stages = self.uninstall(n)
         self.connect()  # #407: a boot that runs the first start allows its computer without asking
         setup = self.until('the first start', lambda: self.read(XYF + '/onboarding.json') == SETUP_DONE, SETUP_S)
-        failed = self.checks()
+        restored = stages[-1][1][len(RESTARTING) :]
+        failed = self.checks(restored)
         self.put_back_settings()
         row = dict(
             loop=n,
@@ -182,6 +188,7 @@ class Rehearsal:
             seconds=round(time.monotonic() - start, 1),
             uninstall_s=stages[-1][0],
             first_start_s=setup,
+            restored=restored,
             default=self.default,
             stages=stages,
             failed=failed,
