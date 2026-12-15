@@ -405,6 +405,41 @@ class Progress(Base, unittest.TestCase):
                 lib.mods_draw(fb)
                 self.assertEqual(updated, list(fb), (title, done))
 
+    def test_the_dots_show_exactly_the_count_shown(self):
+        """#418: the snaps import of 2026-12-15 (step 1 of 2: the step owns 200 dots, a file 8 of them): at every count
+        the dots read back from the screen are lit exactly up to it, the orange one at it, whatever came before (an
+        update as each file lands, or a full repaint)."""
+        lib, fb = self.lib, self.fb
+
+        def dots():
+            return ''.join(
+                'W'
+                if (v := self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3)) == TONE_FG
+                else 'O'
+                if v == TONE_ACCENT
+                else '.'
+                if v == 0x39C7
+                else '?'
+                for i in range(400)
+            )
+
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 0, 0, 0)
+        lib.mods_progress_title(b'Importing snaps')
+        lib.mods_plan_step(1, 2, 0, 0)
+        lib.mods_progress(1000)
+        lib.mods_draw(fb)
+        for done in range(26):
+            lib.mods_plan_step(1, 2, done, 25)
+            lib.mods_progress(1000 + done)  # the same blink phase: the orange one lit
+            lib.mods_update(fb)
+            self.assertEqual(lib.mods_count_text(), b'%d of 25' % done)
+            want = 'W' * (8 * done) + 'O' + '.' * (399 - 8 * done)
+            self.assertEqual(dots(), want, done)
+            lib.mods_draw(fb)
+            self.assertEqual(dots(), want, done)
+
     def test_the_uninstall_screen_counts_each_step(self):
         """#418: the uninstall's progress screen: each step's own bar, by its count (the OS file's bytes, the content's
         files), never lower; a moment between counts holds the bar and shows no count; no stop; an update draws what
