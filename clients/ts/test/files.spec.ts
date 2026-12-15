@@ -103,7 +103,11 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
 
   test('above the hello stage limit: streamed (1.18, file.write_*) and renamed onto its name', async () => {
     const data = new Uint8Array(client.info.limits.stage + 1).map((_, i) => i % 251);
-    expect(await client.writeFile(`${DIR}/huge.bin`, data)).toEqual({ written: data.length, readbackCrc: crc32(data) });
+    expect(await client.writeFile(`${DIR}/huge.bin`, data)).toEqual({
+      written: data.length,
+      readbackCrc: crc32(data),
+      hashed: true,
+    });
     const tail = await client.readRange(`${DIR}/huge.bin`, data.length - 16, 16);
     expect(tail).toEqual(data.subarray(data.length - 16));
     await client.deleteFile(`${DIR}/huge.bin`);

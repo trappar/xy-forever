@@ -530,7 +530,7 @@ export class Client {
     path: string,
     data: Uint8Array,
     options: TransferOptions = {},
-  ): Promise<{ written: number; readbackCrc: number }> {
+  ): Promise<{ written: number; readbackCrc: number; hashed: boolean }> {
     checkChange('file.write_staged', path, path);
     if (this.infoNow.hello.answers(v1.COMMANDS['file.write_begin'].type)) return writeStream(this, path, data, options);
     const staged = await this.stage(data, options);
@@ -546,7 +546,7 @@ export class Client {
         { command: 'file.write_staged' },
       );
     }
-    return { written: reply.written, readbackCrc: reply.readback_crc };
+    return { written: reply.written, readbackCrc: reply.readback_crc, hashed: false };
   }
 
   /** Every entry of a folder, in the device's order (file.list, page by page to the end). */

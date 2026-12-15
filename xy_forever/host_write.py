@@ -30,7 +30,9 @@ def timeout_of(kind):
 
 
 def write_stream(dev, path, data, progress=None):
-    """(status, written, readback_crc, error) of one streamed write; progress(done, total) after each piece."""
+    """(status, written, readback_crc, error, readback_sha256) of one streamed write; progress(done, total) after each
+    piece. readback_sha256 (1.40, #419): the SHA-256 of the file as the device read it back, which it checked against
+    the one sent; None from an earlier device."""
     crc = zlib.crc32(data) & 0xFFFFFFFF
     code, _ = dev.call(
         P.ids.WRITE_BEGIN,
@@ -38,7 +40,7 @@ def write_stream(dev, path, data, progress=None):
         timeout=timeout_of(P.ids.WRITE_BEGIN),
     )
     if code:
-        return code, 0, 0, 0
+        return code, 0, 0, 0, None
     info = getattr(dev, 'hello_info', None)
     depth = info.pipe if info is not None and hasattr(dev, 'pipeline') else 1
     step = P.ids.MAX_DATA if depth > 1 else P.ids.PUT_CHUNK  # 1.33 pipe=: max_data pieces, several in flight
@@ -60,14 +62,14 @@ def write_stream(dev, path, data, progress=None):
     try:
         for offset, (code, _) in zip(offsets, replies):
             if code:
-                return code, offset, 0, 0
+                return code, offset, 0, 0, None
             if progress:
                 progress(min(offset + step, len(data)), len(data))
     finally:
         replies.close()
     code, body = dev.call(P.ids.WRITE_END, timeout=60.0 + len(data) / 20000.0)
     written, back, error = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
-    return code, written, back, error
+    return code, written, back, error, bytes(body[12:44]) if len(body) >= 44 else None
 
 
 def streams(dev):
@@ -109,21 +111,29 @@ def write_staged(dev, path, data, progress=None):
     """Before 1.18 (the throughput table's "before" row): stage, then file.write_staged (in place, staging-sized)."""
     code = dev.stage(data, progress)
     if code:
-        return code, 0, 0, 0
+        return code, 0, 0, 0, None
     code, written, back = dev.file_write(path, hashlib.sha256(data).digest(), timeout=60.0 + len(data) / 20000.0)
-    return code, written, back, 0
+    return code, written, back, 0, None
 
 
-def put(dev, data, remote, progress=None, say=print):
-    """Write data to remote (streamed, then renamed onto it; staged on a device before 1.18); 0 only when written and
-    read back exactly."""
-    code, written, back, error = (write_stream if streams(dev) else write_staged)(dev, remote, data, progress)
+def put_checked(dev, data, remote, progress=None, say=print):
+    """(status, hashed): write data to remote (streamed, then renamed onto it; staged on a device before 1.18), status 0
+    only when written and read back exactly; hashed: that read-back gave the data's SHA-256 too (1.40, #419), so the
+    stored file needs no file.hash."""
+    code, written, back, error, sha = (write_stream if streams(dev) else write_staged)(dev, remote, data, progress)
     want = zlib.crc32(data) & 0xFFFFFFFF
     say(
         'put-file %s: %s, written %d/%d, read-back CRC %08x (expected %08x)%s'
         % (remote, P.status_name(code), written, len(data), back, want, ', error %d' % error if error else '')
     )
-    if code == 0 and (written != len(data) or back != want):
+    if code == 0 and (
+        written != len(data) or back != want or (sha is not None and sha != hashlib.sha256(data).digest())
+    ):
         say('NOT verified')
-        return 1
-    return code
+        return 1, False
+    return code, code == 0 and sha is not None
+
+
+def put(dev, data, remote, progress=None, say=print):
+    """put_checked's status alone."""
+    return put_checked(dev, data, remote, progress, say)[0]

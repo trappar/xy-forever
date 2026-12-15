@@ -229,11 +229,28 @@ describe.skipIf(!sim)(`mod packages against the simulator${sim ? '' : ` (skipped
     assertStored();
   });
 
-  test('#327: a staged file damaged after its write stops the publish, hashed on the device or read back', async () => {
+  test('#419: a publish on 1.40 hashes each staged file once, in the read-back of its write', async () => {
+    rmSync(stored, { recursive: true, force: true });
+    const client = await connect();
+    const call = vi.spyOn(client, 'call');
+    const readFile = vi.spyOn(client, 'readFile');
+    await pushPackages(client, source()).finally(() => client.close());
+    expect(call.mock.calls.filter(([name]) => name === 'file.hash')).toEqual([]);
+    expect(readFile.mock.calls.filter(([path]) => path.includes('/pkg-v1-'))).toEqual([]);
+    assertStored();
+  });
+
+  test('#327: before 1.40, a staged file damaged after its write stops the publish, hashed on the device or read back', async () => {
     rmSync(stored, { recursive: true, force: true });
     for (const hashes of [true, false])
       for (const how of ['flip', 'truncate']) {
         const client = await connect();
+        const call = client.call.bind(client) as typeof client.call;
+        vi.spyOn(client, 'call').mockImplementation((async (name: string, ...rest: unknown[]) => {
+          const reply = await (call as (...args: unknown[]) => Promise<Record<string, unknown>>)(name, ...rest);
+          if (name === 'file.write_end') delete reply['readback_sha256']; // an earlier device's reply
+          return reply;
+        }) as typeof client.call);
         if (!hashes) {
           const answers = client.info.hello.answers.bind(client.info.hello);
           vi.spyOn(client.info.hello, 'answers').mockImplementation(

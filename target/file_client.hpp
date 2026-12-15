@@ -1,6 +1,9 @@
 #ifndef XYF_FILE_CLIENT_HPP
 #define XYF_FILE_CLIENT_HPP
 #include <stdint.h>
+namespace xyf_core { namespace hash {
+class Sha256;
+}}
 // Processor B's file client (docs/architecture/link.md): B's own requests to
 // A's file engine, each one ending within a time limit. It replaced B's 12 stock posix client
 // calls, which submit through 889f869e -> 889f7b12 and spin on the request's done byte with no
@@ -242,9 +245,10 @@ uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint3
 uint32_t make_folders(const char* path, volatile uint32_t& mounted);  // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);
 uint32_t close_write(int fd, volatile uint32_t& mounted);
-// buffer: piece_max bytes for piece_max reads (0: 1 KiB reads into the stack).
+// buffer: piece_max bytes for piece_max reads (0: 1 KiB reads into the stack); sha (#419): the same bytes hashed into it
+// too (one read-back giving both).
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                  uint8_t* buffer = 0);
+                  uint8_t* buffer = 0, xyf_core::hash::Sha256* sha = 0);
 // COPY, the checks before B reads the source: op 8 when needed, then a stat of the target (as
 // file.list's; found: s_state, error eexist) and of its folder (missing: s_not_found, error enoent).
 // mounted as read_file (stale: op 9 first, in read mode).

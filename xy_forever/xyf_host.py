@@ -201,6 +201,11 @@ def put(dev, data, remote):
     return host_write.put(dev, data, remote, sent_progress)
 
 
+def put_checked(dev, data, remote):
+    """put's (status, hashed): hashed, its read-back gave the data's SHA-256 too (1.40, host_write.put_checked)."""
+    return host_write.put_checked(dev, data, remote, sent_progress)
+
+
 def main(argv=None):
     try:
         return run(argv)
@@ -746,11 +751,11 @@ def files_command(dev, hello, args):
         return 0
     data = args.local.read_bytes()  # put
     start = time.monotonic()
-    code = put(dev, data, args.remote)
+    code, hashed = put_checked(dev, data, args.remote)
     if code:
         return code
     seconds = time.monotonic() - start
-    if not args.no_verify:
+    if not args.no_verify and not hashed:  # #419: a 1.40 write's read-back hashed it already
         code, same = host_write.holds(
             dev, args.remote, data, lambda path: dev.read_all(path, limit=len(data) + READ_RANGE)
         )
@@ -770,7 +775,7 @@ def files_command(dev, hello, args):
             len(data),
             seconds,
             len(data) / 1024.0 / max(seconds, 1e-6),
-            '' if args.no_verify else '; stored SHA-256 identical',
+            '; stored SHA-256 identical' if hashed or not args.no_verify else '',
         )
     )
     return 0

@@ -157,17 +157,20 @@ class Session:
         return sha
 
     def put(self, path, data):
-        """Writes data to path. The device checks the bytes it received (CRC-32, SHA-256) and the file it read back
-        (CRC-32) before it renames the file onto path (host_write.put)."""
+        """Writes data to path. The device checks the bytes it received (CRC-32) and the file it read back (CRC-32;
+        1.40: SHA-256 too) before it renames the file onto path (host_write.put_checked). True: that read-back gave
+        the data's SHA-256."""
         self.command(1)
         if depth.refusal(path):
             raise StoreError(depth.refusal(path))
-        code = host_write.put(self.dev, data, path, say=lambda _: None)
+        code, hashed = host_write.put_checked(self.dev, data, path, say=lambda _: None)
         check(code, 'write %s' % path)
+        return hashed
 
     def write(self, path, data):
-        """put, then the stored file checked by its SHA-256."""
-        self.put(path, data)
+        """put, the stored file checked by its SHA-256: by the write's own read-back (1.40, #419), else file.hash."""
+        if self.put(path, data):
+            return
         if self.sha256(path, len(data)) != hashlib.sha256(data).digest():
             raise StoreError('read-back SHA-256 differs: %s' % path)
 

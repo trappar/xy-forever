@@ -72,9 +72,10 @@ export class PackageSession {
     await this.mkdir(path);
     return path;
   }
-  async write(path: string, data: Uint8Array): Promise<void> {
+  /** True: the write's own read-back gave data's SHA-256 (1.40, #419), so the stored file needs no holds. */
+  async write(path: string, data: Uint8Array): Promise<boolean> {
     await this.command(1);
-    await this.client.writeFile(path, data, this.options);
+    return (await this.client.writeFile(path, data, this.options)).hashed;
   }
   /** Does the file stored at path hold data? By its SHA-256: hashed on the device (1.32), else read back over USB. */
   async holds(path: string, data: Uint8Array): Promise<boolean> {
@@ -101,10 +102,11 @@ export class PackageSession {
       throw new Error('unsafe package name');
     const scratch = await this.scratch();
     const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    // Each write_end checked its bytes and their on-device read-back; then the whole staged result, as stored now,
-    // before the one publishing rename (#327: hashed on the device, not read back over USB, from 1.32).
-    for (const [name, data] of sorted) await this.write(`${scratch}/${name}`, data);
-    for (const [name, data] of sorted)
+    // Each write_end checked its bytes and their on-device read-back (1.40: by SHA-256 too, #419); a file it did not
+    // hash is checked as stored now, before the one publishing rename (#327: hashed on the device, from 1.32).
+    const unhashed: [string, Uint8Array][] = [];
+    for (const [name, data] of sorted) if (!(await this.write(`${scratch}/${name}`, data))) unhashed.push([name, data]);
+    for (const [name, data] of unhashed)
       if (!(await this.holds(`${scratch}/${name}`, data))) throw new Error(`package read-back differs: ${name}`);
     const existing = await remoteTree(this.client, target, this.options);
     await this.command(1);

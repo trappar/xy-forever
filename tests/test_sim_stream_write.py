@@ -94,6 +94,17 @@ class StreamWriteTest(unittest.TestCase):
         return data
 
     # -- the write ------------------------------------------------------------------------------
+    @pytest.mark.sim
+    def test_one_read_back_gives_the_crc_and_the_sha256(self):
+        """#419: file.write_end reads the file back once for its CRC-32 and its SHA-256 (1.40): the reply carries the
+        SHA-256, so a checked write needs no file.hash after it."""
+        dev = self.connect(startup_ready=True)
+        data = bytes(range(256)) * 40
+        code, written, back, _, sha = host_write.write_stream(dev, TARGET, data)
+        self.assertEqual((code, written, back), (0, len(data), zlib.crc32(data) & 0xFFFFFFFF))
+        self.assertEqual(sha, hashlib.sha256(data).digest())
+        self.assertEqual(host_write.put_checked(dev, data[::-1], TARGET, say=lambda _: None), (0, True))
+        self.assertEqual(self.local(TARGET).read_bytes(), data[::-1])
 
     # -- faults ---------------------------------------------------------------------------------
     @pytest.mark.sim

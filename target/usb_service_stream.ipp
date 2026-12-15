@@ -1,8 +1,9 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 // #4: streamed, replace-safe file writes (file.write_begin / write_data / write_end, protocol 1.18). The bytes go
 // straight into A's storage, a piece at a time, as /yaffs2/xy-forever/tmp/put-<size>-<crc> (file_engine::upload_name):
-// no staging, so any size fits. At the end B checks the received bytes' CRC-32 and SHA-256, reads the file back over
-// the read path and compares its CRC-32 (A gets no new stock call), then asks A to rename it onto the target with
+// no staging, so any size fits. At the end B checks the received bytes' CRC-32, reads the file back over the read path
+// and compares its CRC-32 and SHA-256 (#419: one read-back giving both, the SHA-256 in the reply, so a host needs no
+// file.hash after it; A gets no new stock call), then asks A to rename it onto the target with
 // rename_over: A checks the upload's size against its name and replaces the target in one yaffs rename
 // (storage_server_marker.ipp rename_now). A cut cable or a power cut leaves the target old or new; only the tmp file
 // can be left, and it is removed when the abandoned write is noticed (stream_turn, the next write_begin) or at the
@@ -16,6 +17,7 @@ uint32_t stream_size __attribute__((section(".data"))) = 0, stream_crc __attribu
 uint32_t stream_received __attribute__((section(".data"))) = 0, stream_running __attribute__((section(".data"))) = 0;
 uint32_t stream_back __attribute__((section(".data"))) = 0, stream_error __attribute__((section(".data"))) = 0;
 uint8_t stream_sha[32] __attribute__((section(".data"))) = {0};
+uint8_t stream_back_sha[32] __attribute__((section(".data"))) = {0}; // #419: the read-back's (zero: not read)
 char stream_tmp[file_engine::upload_bytes] __attribute__((section(".data"))) = {0};
 char stream_target[file_engine::max_path] __attribute__((section(".data"))) = {0};
 U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
@@ -65,7 +67,6 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
             stream_open = 1;
             stream_received = 0;
             stream_running = 0;
-            stream_hash().reset();
         }
         writes_due = 1;
         writes_ms = stream_ms = now();
@@ -90,10 +91,8 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
         uint32_t written = 0;
         code = file_client::write_more(stream_fd, payload + 4, n, written, mounted);
         stream_received += written;
-        if (code == P::s_ok) {
-            stream_running = xyf::crc::update(stream_running, payload + 4, n);
-            stream_hash().update(payload + 4, n);
-        } else stream_abandon();
+        if (code == P::s_ok) stream_running = xyf::crc::update(stream_running, payload + 4, n);
+        else stream_abandon();
         writes_due = 1;
         writes_ms = stream_ms = now();
     }
@@ -108,8 +107,9 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_write_data, seq, p, 8);
 }
 
-// FILE_WRITE_END: close, the received bytes' CRC-32 and SHA-256, the read-back CRC-32, then A's rename_over onto
-// the target. Any failure removes the tmp file. Reply: u32 status, u32 written, u32 read-back CRC, u32 A's error.
+// FILE_WRITE_END: close, the received bytes' CRC-32, the read-back's CRC-32 and (#419) SHA-256, then A's rename_over
+// onto the target. Any failure removes the tmp file. Reply: u32 status, u32 written, u32 read-back CRC, u32 A's error,
+// the read-back's SHA-256 (1.40).
 void write_end(uint8_t seq) {
     U32 code = P::s_ok;
     if (stream_done) {
@@ -121,15 +121,23 @@ void write_end(uint8_t seq) {
         stream_ending = 1;
         stream_back = 0;
         stream_error = 0;
+        for (U32 i = 0; i != 32; ++i) stream_back_sha[i] = 0;
         xyf_core::hash::Digest digest;
         code = file_client::close_write(stream_fd, mounted);
         if (code == P::s_ok && stream_running != stream_crc) code = P::s_crc;
-        else if (code == P::s_ok && (!stream_hash().finish(digest) || !sha_equal(digest.bytes, stream_sha)))
-            code = P::s_sha;
         uint32_t total = 0;
+        stream_hash().reset();
         if (code == P::s_ok) // 4 KiB reads into the reply buffer (free until the reply)
-            code = file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64);
+            code =
+                file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64, &stream_hash());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;
+        if (code == P::s_ok) { // #419: the stored bytes against write_begin's SHA-256
+            if (!stream_hash().finish(digest)) code = P::s_sha;
+            else {
+                for (U32 i = 0; i != 32; ++i) stream_back_sha[i] = digest.bytes[i];
+                if (!sha_equal(digest.bytes, stream_sha)) code = P::s_sha;
+            }
+        }
         if (code == P::s_ok) code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
         if (code != P::s_ok && mounted != file_client::mounted_stale) file_client::remove_partial(stream_tmp, mounted);
         stream_done = code == P::s_ok;
@@ -141,13 +149,14 @@ void write_end(uint8_t seq) {
         writes_ms = now();
         say(code == P::s_ok ? "File written and verified." : "File write FAILED.", stream_target);
     }
-    uint8_t p[16];
+    uint8_t p[48];
     P::put32(p, code);
     P::put32(p + 4, stream_received);
     P::put32(p + 8, stream_back);
     P::put32(p + 12, stream_error);
+    for (U32 i = 0; i != 32; ++i) p[16 + i] = stream_back_sha[i];
     result.last_status = code;
-    send(P::t_write_end, seq, p, 16);
+    send(P::t_write_end, seq, p, 48);
 }
 
 // FILE_HASH (#327): path NUL. The file read to its end and hashed on B, so a host checks a stored file (a package's

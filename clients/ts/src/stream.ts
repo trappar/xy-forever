@@ -12,10 +12,11 @@ export async function writeStream(
   path: string,
   data: Uint8Array,
   options: TransferOptions = {},
-): Promise<{ written: number; readbackCrc: number }> {
+): Promise<{ written: number; readbackCrc: number; hashed: boolean }> {
   const crc = v1.crc32(data);
   const call = { signal: options.signal, timeoutMs: options.timeoutMs };
-  await client.call('file.write_begin', { path, size: data.length, crc, sha256: await sha256(data) }, call);
+  const digest = await sha256(data);
+  await client.call('file.write_begin', { path, size: data.length, crc, sha256: digest }, call);
   await sendPieces(client, 'file.write_data', data, options);
   const reply = await client.call('file.write_end', undefined, {
     signal: options.signal,
@@ -29,7 +30,14 @@ export async function writeStream(
       { command: 'file.write_end' },
     );
   }
-  return { written: reply.written, readbackCrc: reply.readback_crc };
+  // #419 (1.40): the read-back's SHA-256 too, which the device checked against the one sent: no file.hash after it
+  const back = reply.readback_sha256 as Uint8Array | undefined;
+  if (back && !(back.length === digest.length && back.every((byte, index) => byte === digest[index]))) {
+    throw new XyfError('sha', `file.write_end ${path}: the read-back's SHA-256 differs`, {
+      command: 'file.write_end',
+    });
+  }
+  return { written: reply.written, readbackCrc: reply.readback_crc, hashed: back !== undefined };
 }
 
 /**

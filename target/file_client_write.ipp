@@ -91,7 +91,7 @@ uint32_t close_write(int fd, volatile uint32_t& mounted) {
 }
 
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
-                  uint8_t* buffer) {
+                  uint8_t* buffer, xyf_core::hash::Sha256* sha) {
     total = 0;
     crc = 0;
     Reply o = open(path, 0);                                             // op 0x29, read-only
@@ -110,6 +110,7 @@ uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& cr
         }
         if (!g.value) break;
         crc = xyf::crc::update(crc, into, U32(g.value));
+        if (sha) sha->update(into, U32(g.value));
         total += U32(g.value);
     }
     const Reply cl = close(o.value);

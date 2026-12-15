@@ -4,6 +4,7 @@
 #include "boot_partition_probe.hpp"
 #include "managed_blob_link.hpp"
 #include "tfw_role_probe.hpp"
+#include "../native/hash.hpp"
 #include "boot_services.hpp"
 // Processor B's file client (see file_client.hpp).
 namespace xy_forever { namespace file_client {

@@ -51,15 +51,26 @@ class HostWriteTests(unittest.TestCase):
         self.assertEqual(host_write.holds(dev, '/yaffs2/x', data, None), (0, True))
         self.assertEqual(dev.reads, 0)
 
-    def put(self, dev, data):
+    def put(self, dev, data, hashed=False):
+        """xyf-host put of data; hashed: the write's own read-back gave its SHA-256 (1.40)."""
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / 'file'
             local.write_bytes(data)
             args = argparse.Namespace(command='put', local=local, remote='/yaffs2/xy-forever/x', no_verify=False)
             out = io.StringIO()
-            with mock.patch.object(xyf_host, 'put', return_value=0), contextlib.redirect_stdout(out):
+            with mock.patch.object(xyf_host, 'put_checked', return_value=(0, hashed)), contextlib.redirect_stdout(out):
                 code = xyf_host.files_command(dev, None, args)
         return code, out.getvalue()
+
+    def test_put_hashed_by_its_read_back_is_not_hashed_again(self):
+        """#419: a 1.40 write's read-back gave the SHA-256: no file.hash, no read-back over USB."""
+        data = b'x' * 100
+        dev = Dev(b'never asked')
+        dev.call = mock.Mock(side_effect=AssertionError('file.hash sent'))
+        code, out = self.put(dev, data, hashed=True)
+        self.assertEqual(code, 0, out)
+        self.assertIn('stored SHA-256 identical', out)
+        self.assertEqual(dev.reads, 0)
 
     def test_put_of_a_large_file_reports_identical(self):
         data = b'x' * 100
