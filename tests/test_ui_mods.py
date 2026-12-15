@@ -389,6 +389,27 @@ class Progress(Base, unittest.TestCase):
         lib.mods_plan_step(3, 3, 40, 100)
         self.assertGreaterEqual(lib.mods_progress(70000), 400000)
 
+    def test_the_uninstall_screen_bar_by_step_bytes_then_time(self):
+        """#418: the uninstall's progress screen: each step's own bar, by the OS file's bytes, else by time, never
+        lower; no stop; an update draws what a full repaint draws."""
+        lib, fb, size = self.lib, self.fb, 8 << 20
+        lib.mods_reset()
+        bars = [
+            lib.mods_uninstall(b'Checking official OS 1.2.1', 1, 0, 1, done, size, 0) for done in (0, size // 2, size)
+        ]
+        self.assertEqual(bars, [0, 500000, 1000000])
+        bars = [lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, t) for t in (0, 5000, 60000, 0)]
+        self.assertEqual(bars[0], 0)  # the step's own bar
+        self.assertEqual(bars[:3], sorted(set(bars[:3])))  # moves by time
+        self.assertEqual(bars[3], bars[2])  # never lower
+        self.assertLess(bars[2], 500000)  # within its first part of two
+        self.assertEqual(lib.mods_uninstall(b'Checking stock content', 2, 1, 2, 0, 0, 0), 500000)
+        lib.mods_update(fb)
+        updated = list(fb)
+        lib.mods_draw(fb)
+        self.assertEqual(updated, list(fb))
+        self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])  # no stop
+
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
         draws it: the mark top right, the line under the bottom line."""

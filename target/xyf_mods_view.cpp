@@ -70,10 +70,11 @@ void texts(const Progress& p, Texts& x) {
     put(at, end, "%");
     if (p.job_total) {
         put(at, end, "   ");
-        put_grouped(at, end, p.reading ? p.job_done >> 20 : p.job_done); // the content read: MiB
+        const bool mb = p.reading || p.mb; // the content read, a large file: MiB
+        put_grouped(at, end, mb ? p.job_done >> 20 : p.job_done);
         put(at, end, " of ");
-        put_grouped(at, end, p.reading ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
-        if (p.reading) put(at, end, " mb");
+        put_grouped(at, end, mb ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
+        if (mb) put(at, end, " mb");
     }
     *at = 0;
     // #291: STOP (or m1) stops the running step and the next start goes on from there; the commit and the steps after
@@ -81,9 +82,10 @@ void texts(const Progress& p, Texts& x) {
     x.line_accent = p.note[0] || cancelling;
     x.line = p.note[0]                    ? p.note :
              cancelling                   ? "stopping..." :
+             p.fixed                      ? "" :
              p.job_commit || p.save_stage ? "almost done: stop waits for the end." :
                                             "a power cut resumes here.";
-    x.stop = !cancelling;
+    x.stop = !cancelling && !p.fixed;
 }
 // The plan's 16 segments: those done white, the current one blinking orange, the rest dark.
 void segments(uint16_t* fb, const Progress& p) {
@@ -135,6 +137,27 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
 
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
     building(fb, progress, chrome, frame);
+}
+
+void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t steps, uint32_t part, uint32_t parts,
+                        uint32_t done, uint32_t total, uint32_t t, uint32_t ms) {
+    using ui::scale;
+    if (p.plan_now != step) p.bar = 0; // each step's own bar
+    const uint32_t width = scale(bar_full, 1, parts);
+    const uint32_t bar = scale(bar_full, part, parts) + (part >= parts ? 0u :
+                                                         total ? scale(width, done < total ? done : total, total) :
+                                                                 scale(width, t, t + plan_step_ms));
+    if (bar > p.bar) p.bar = bar < bar_full ? bar : bar_full;
+    p.job = 0x30000u;
+    p.head = "uninstalling xy forever";
+    p.title = line;
+    p.plan_now = step;
+    p.plan_steps = steps;
+    p.steps = 1; // the label is the line
+    p.job_done = done;
+    p.job_total = total;
+    p.mb = p.fixed = 1;
+    p.ms = ms;
 }
 
 const char* bottom_line(const Page& p) {

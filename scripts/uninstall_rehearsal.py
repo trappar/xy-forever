@@ -41,7 +41,7 @@ SKIPPED = 'uninstall: rehearsal: | the stock boot write skipped'  # usb_service_
 POLL_S = 0.25
 UNINSTALL_S = 600.0  # the uninstall's bound, its content restore included
 SETUP_S = 600.0  # the first start's (it copies the OS into the library)
-PHASE_DONE, PHASE_FAILED = modsend.PHASES.index('done'), modsend.PHASES.index('failed')
+PHASE_FAILED = modsend.PHASES.index('failed')
 
 
 class Failed(Exception):

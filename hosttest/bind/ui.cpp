@@ -121,6 +121,10 @@ void bind_screens(nb::module_ m) {
         const char* const lines[3] = {a, b, c};
         ui::draw_lines(Frame(fb), title, lines, 3, foot.p && *foot.p ? foot.p : nullptr, &bridge_chrome);
     });
+    m.def("ui_render_lines_back", [](nb::handle fb, CStr title, CStr line, CStr back) { // #418: m1's label
+        const char* const lines[1] = {line};
+        ui::draw_lines(Frame(fb), title, lines, 1, nullptr, &bridge_chrome, back);
+    });
     // The menu with a long wait's code in the corner (key_ui present: the screen, then where::draw).
     m.def("ui_render_where", [](nb::handle fb, unsigned code) {
         Frame f(fb);
@@ -419,6 +423,13 @@ void bind_mods(nb::module_ m) {
         run.job_done = done;
         run.job_total = total;
     });
+    // #418: the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, bytes, t ms in
+    m.def("mods_uninstall",
+          [](CStr line, unsigned step, unsigned part, unsigned parts, unsigned done, unsigned total, unsigned t) {
+              progress_shown = true;
+              mods::uninstall_progress(run, kept(progress_title, line), step, 5, part, parts, done, total, t, t);
+              return unsigned(run.bar);
+          });
     m.def("mods_refusal", [] { return text_or_empty(mods::build_refusal(page)); });
     m.def("mods_save_refusal", [] { return text_or_empty(mods::save_refusal(page)); });
     m.def("mods_changed", [] { return unsigned(mods::changed(page)); });

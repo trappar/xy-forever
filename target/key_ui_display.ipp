@@ -78,6 +78,31 @@ void log_shown(const char* line) {
     (void)line;
 #endif
 }
+#if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS) && defined(XYF_MODS_PAGE)
+// #418: the uninstall's progress screen (xyf_mods_view.hpp uninstall_progress), in the plans' layout.
+xyf::mods::Progress uninstall_run __attribute__((section(".data"))) = {};
+uint32_t uninstall_part __attribute__((section(".data"))) = 0, uninstall_since __attribute__((section(".data"))) = 0;
+bool uninstall_runs() {
+    uint32_t part, parts, done, total;
+    return xy_forever::usb_service::uninstall_progress(part, parts, done, total) != 0;
+}
+bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrome) {
+    uint32_t part = 0, parts = 1, done = 0, total = 0;
+    const uint32_t step = xy_forever::usb_service::uninstall_progress(part, parts, done, total);
+    if (!step) return false;
+    const uint32_t ms = xyf::clock::ms();
+    if ((step << 8 | part) != uninstall_part) { // the part's time, for a part with no bytes to count
+        uninstall_part = step << 8 | part;
+        uninstall_since = ms;
+    }
+    xyf::mods::uninstall_progress(uninstall_run, line, step, xy_forever::usb_service::uninstall_steps, part, parts,
+                                  done, total, ms - uninstall_since, ms);
+    xyf::mods::draw_progress(fb, uninstall_run, &chrome, mods_frame);
+    return true;
+}
+#else
+bool uninstall_runs() { return false; }
+#endif
 void draw_screen(uint16_t* fb) {
     using namespace xyf::ui;
 #if defined(XYF_ONE_SESSION)
@@ -120,8 +145,12 @@ void draw_screen(uint16_t* fb) {
     } else if (const char* message = xy_forever::usb_service::uninstall_message()) { // #318: its step, or its end
         log_shown(message);
 #if defined(XYF_SETTING_OPTIONS)
-        const char* const lines[1] = {message};
-        draw_lines(fb, "uninstall", lines, 1, "", &chrome);
+        const Chrome quiet = {chrome.version, chrome.usb, 0, chrome.mtp, chrome.image}; // #418: its line once
+#if defined(XYF_MODS_PAGE)
+        if (draw_uninstall(fb, message, quiet)) return;
+#endif
+        const char* const lines[1] = {message}; // its end: m1 (PLAY, STOP) back
+        draw_lines(fb, "uninstall failed", lines, 1, "", &quiet, "back");
 #else
         const Message progress = {"Uninstall XY Forever", {message}, 1, "", &chrome};
         draw_message(fb, progress);

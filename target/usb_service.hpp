@@ -467,6 +467,12 @@ const char* settings_set(uint32_t row, uint32_t value);
 const char* menu_uninstall();
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
+// #418: the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps
+// (checking the official OS, restoring official content, restoring the root OS file, writing the boot partition,
+// removing XY Forever's files; 0: none runs), the step's part (part of parts done before the current one) and the
+// bytes of the OS file the part reads or writes (done of total; total 0: none, the screen moves by time).
+static const uint32_t uninstall_steps = 5;
+uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total);
 bool settings_view(xyf::menu::State& state, const char*& line);
 // #289: the setup ended (xyf_mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
 // opens at every start and the setup runs again. #407: no question: power-on stays as settings.json says (absent:

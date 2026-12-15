@@ -484,8 +484,8 @@ extern "C" void xy_forever_key_ui() {
                     (page_shown() || xy_forever::mods_io::converging()))
                     dirty = 1; // the page's reading, the progress screen
                 if (xy_forever::mods_io::menu_state(app) && !page_shown()) dirty = 1; // pending, the first row
-                if (xy_forever::mods_io::converging() && frame_due(frame_ms))
-                    dirty = 1; // #416: the progress screen moves
+                if ((xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms))
+                    dirty = 1; // #416: the progress screen moves (#418: the uninstall's too)
                 XYF_LAP(lap_mods_pump);
 #endif
 #if defined(XYF_CONTENT_SWITCH)
@@ -798,7 +798,7 @@ void job_frame() {
     }
 #endif
 #if defined(XYF_MODS_PAGE)
-    const bool moving = xy_forever::mods_io::converging() && frame_due(frame_ms);
+    const bool moving = (xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms);
 #else
     const bool moving = false;
 #endif

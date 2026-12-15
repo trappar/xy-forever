@@ -17,6 +17,37 @@ bool uninstall_key(uint32_t key, bool pressed) {
 const char* uninstall_message() {
     return uninstall_owned() && !uninstall_job.dismissed ? uninstall_job.detail : nullptr;
 }
+uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total) {
+    const auto& u = uninstall_job;
+    if (!uninstall_active()) return 0;
+    const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
+                       u.step == un_hash_stage;
+    done = bytes ? u.at : 0;
+    total = bytes ? stock_os_bytes : 0;
+    part = 0;
+    parts = 1;
+    switch (u.step) {
+    case un_root:
+    case un_tmp:
+    case un_source:
+    case un_read: return 1;
+    case un_restore:
+    case un_switching: parts = 2; return 2;
+    case un_tidy:
+    case un_tidying: part = 1, parts = 2; return 2;
+    case un_root_check:
+    case un_root_read: parts = 3; return 3;
+    case un_make:
+    case un_copy: part = 1, parts = 3; return 3;
+    case un_back: part = 2, parts = 3; return 3;
+    case un_publish: part = parts = 3; return 3;
+    case un_close:
+    case un_hash_stage: parts = 2; return 4;
+    case un_flash: part = 1, parts = 2; return 4;
+    case un_remove: return 5;
+    default: part = 1; return 5; // the close, the restart
+    }
+}
 #endif
 uint32_t presence() {
     // 1: the stock bootloader started USB (MSC). It does so only on its "wait

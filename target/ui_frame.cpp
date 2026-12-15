@@ -314,7 +314,7 @@ const char* lower_first(char* out, uint32_t bytes, const char* s) {
 }
 
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
-                const Chrome* chrome) {
+                const Chrome* chrome, const char* back) {
     char head[40];
     Frame f; // field by field: no memset in the cold build
     f.title = lower_first(head, sizeof(head), title);
@@ -325,7 +325,8 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
     f.column_count = 0;
     f.empty = f.line = 0;
     f.foot = foot;
-    f.labels[0] = f.labels[1] = f.labels[2] = f.labels[3] = "";
+    f.labels[0] = back ? back : "";
+    f.labels[1] = f.labels[2] = f.labels[3] = "";
     f.lit = 0;
     f.chrome = chrome;
     f.list_keep = 0;

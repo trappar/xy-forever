@@ -101,6 +101,9 @@ struct Progress {
     // the ms progress() last had: the screen's motion (one step about every 200 ms)
     const char* head;
     uint32_t plan_now, plan_steps, ms;
+    // #418: mb, the count in MB (job_done of job_total bytes: one large file); fixed, a job that cannot stop (the
+    // uninstall's): no "stop", no bottom line
+    uint32_t mb, fixed;
     char job_name[16];
     char note[64];
 };

@@ -18,5 +18,11 @@ void draw(uint16_t* fb, const Page& page, const ui::Chrome* chrome, Frame& frame
 // The page's bottom line (0: none): a result or the reading line, else on the list why the toggles cannot be built.
 const char* bottom_line(const Page& page);
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame);
+// #418: the uninstall's progress screen in this layout (key_ui draws it): "uninstalling xy forever, step n of N", the
+// running part's line, its MB while it reads or writes the OS file (done of total bytes), no stop. The bar is the
+// step's: part of parts done before the running one, then its bytes, else (total 0) t / (t + plan_step_ms) of it, t
+// the ms since the part began; never lower within a step. ms: the screen's motion.
+void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t steps, uint32_t part, uint32_t parts,
+                        uint32_t done, uint32_t total, uint32_t t, uint32_t ms);
 }}
 #endif
