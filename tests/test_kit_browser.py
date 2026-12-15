@@ -6,12 +6,14 @@ The synthetic kits of tests/test_modkit.py and tests/test_modpatch.py (capabilit
 the gate tier with the hosts' stand-in content and the kit taken as it is. The published Open-XY 0.0.7 kit (private
 fixtures) runs, when present with its SDK in the open-xy upstream clone, with Open-XY's builder of that release: the
 host's from the upstream commit, the script's the vendored copy (checked unchanged against that commit; the app loads
-it from Open-XY). It also shows a newer kit offering its new entry (the same code reads whatever kit it is given; the
-app fetches it at run time), and the 0.0.6 kit refused by the 0.0.7 builder (another firmware profile)."""
+it from Open-XY), and the 0.0.6 kit refused by the 0.0.7 builder (another firmware profile). A newer kit offering its
+new entry (the same code reads whatever kit it is given; the app fetches it at run time) is the synthetic kit with and
+without its last machine. The script prints each file's SHA-256 and writes nothing (thousands of files per kit)."""
 
 import base64
 import copy
 import gzip
+import hashlib
 import json
 import shutil
 import subprocess
@@ -42,10 +44,10 @@ VENDORED = {
 }
 
 
-def node_split(kits, out, assets=(), sdk_source=SOURCE, refill=(), core=None):
-    """One line per kit from the script: {generation, root} or {error}. refill: (profile, catalog) files; core:
-    another release's builder/core.mjs (the vendored one by default)."""
-    cmd = ['node', SCRIPT, '--out', str(out), '--sdk-source', sdk_source]
+def node_split(kits, assets=(), sdk_source=SOURCE, refill=(), core=None):
+    """One line per kit from the script: {generation, files: {path: SHA-256}} or {error}. refill: (profile, catalog)
+    files; core: another release's builder/core.mjs (the vendored one by default)."""
+    cmd = ['node', SCRIPT, '--sdk-source', sdk_source]
     cmd += ['--profile', str(refill[0]), '--catalog', str(refill[1])] if refill else []
     cmd += ['--core', str(core)] if core else []
     cmd += [a for kit in kits for a in ('--kit', str(kit))] + [a for f in assets for a in ('--assets', str(f))]
@@ -54,9 +56,14 @@ def node_split(kits, out, assets=(), sdk_source=SOURCE, refill=(), core=None):
     return [json.loads(line) for line in run.stdout.splitlines()]
 
 
-def tree(root):
+def digests(root):
+    """{path: SHA-256} of a generation folder's files: what the script prints for its split."""
     root = Path(root)
-    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob('*')) if p.is_file()}
+    return {
+        p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in root.rglob('*')
+        if p.is_file()
+    }
 
 
 def write_json(path, value):
@@ -107,12 +114,19 @@ def refusals():
 @unittest.skipUnless(shutil.which('node'), 'Node absent')
 class Synthetic(unittest.TestCase):
     def test_packages_and_refusals_match_the_host(self):
-        """One Node run for every kit (its start is most of the time)."""
+        """One Node run for every kit (its start is most of the time). older: the kit before its last machine came,
+        another generation without that machine's package."""
         with tempfile.TemporaryDirectory(prefix='xyf-kit-browser-') as tmp:
             work = Path(tmp)
             kits, assets, refs = [], [], []
+            newer = TK.synthetic_kit()
+            late = newer['machines'][-1]['id']
+            older = copy.deepcopy(newer)
+            older['machines'].pop()
+            older['objects'] = [o for o in older['objects'] if o.get('owner') != late]
             for name, kit, finish in (
-                ('modkit', TK.synthetic_kit(), TK.finish),
+                ('modkit', newer, TK.finish),
+                ('older', older, TK.finish),
                 ('limits', capability_kit(), TP.finish),
             ):
                 path = write_json(work / (name + '.json'), kit)
@@ -127,11 +141,14 @@ class Synthetic(unittest.TestCase):
                     M.analyse(M.load_kit(path))
                 kits.append(path)
                 assets.append(assets[0])
-            results = node_split(kits, work / 'ts', assets)
+            results = node_split(kits, assets)
             for ref, result in zip(refs, results):
                 with self.subTest(kit=ref.name):
                     self.assertEqual(result.get('generation'), ref.name, result)
-                    self.assertEqual(tree(result['root']), tree(ref))
+                    self.assertEqual(result['files'], digests(ref))
+            self.assertNotEqual(refs[0].name, refs[1].name)
+            self.assertNotIn(late, {p.name for p in refs[1].iterdir()})
+            self.assertIn(late, {p.name for p in refs[0].iterdir()})
             for (name, _kit, pattern), result in zip(cases, results[len(refs) :]):
                 with self.subTest(browser=name):
                     self.assertRegex(result.get('error', ''), pattern)
@@ -154,20 +171,17 @@ def published_kit_ready():
 )
 class PublishedKit(unittest.TestCase):
     def test_published_kit(self):
-        """The host's and the app's packages of the published kit, and a newer kit with a late entry."""
+        """The host's and the app's packages of the published kit, as published and as this site pins it."""
         paths.SESSIONS.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='kit-browser-', dir=paths.SESSIONS) as tmp:
             work = Path(tmp)
-            newer = json.loads(gzip.decompress(KIT_007.read_bytes()))
-            late = newer['machines'][-1]['id']
-            older = copy.deepcopy(newer)
-            older['machines'].pop()
-            older['objects'] = [o for o in older['objects'] if o.get('owner') != late]
-            kit = write_json(work / 'kit.json', newer)
+            raw = gzip.decompress(KIT_007.read_bytes())
+            kit = work / 'kit.json'
+            kit.write_bytes(raw)
             ref = Path(M.split_kit(kit, work / 'py', paths.OPEN_XY_UPSTREAM, SOURCE_007, sdk_commit=SDK_007)['root'])
-            kits = [KIT_007, write_json(work / 'older.json', older)]
-            kits += [paths.PUBLISHED_KIT] if paths.PUBLISHED_KIT.is_file() else []  # 0.0.6: another profile
-            result, earlier, *other = node_split(kits, work / 'ts', (), SOURCE_007)
+            expected = digests(ref)
+            kits = [KIT_007] + [k for k in (paths.PUBLISHED_KIT,) if k.is_file()]  # 0.0.6: another profile
+            result, *other = node_split(kits, (), SOURCE_007)
             for upstream, vendored in VENDORED.items():
                 with self.subTest(vendored=upstream):
                     show = ['git', '-C', str(paths.OPEN_XY_UPSTREAM), 'show', '%s:%s' % (SDK_007, upstream)]
@@ -176,27 +190,24 @@ class PublishedKit(unittest.TestCase):
                         copied = copied.split(b'\n', 1)[1]  # its "copied from" line
                     self.assertEqual(copied, subprocess.run(show, capture_output=True, check=True).stdout)
             self.assertEqual(result.get('generation'), ref.name, result)
-            self.assertEqual(tree(result['root']), tree(ref))
-            self.assertNotEqual(earlier['generation'], result['generation'])
-            self.assertNotIn(late, {p.name for p in Path(earlier['root']).iterdir()})
-            self.assertIn(late, {p.name for p in Path(result['root']).iterdir()})
+            self.assertEqual(result['files'], expected)
             for refused in other:
                 self.assertRegex(refused.get('error', ''), 'builder refused the kit: Firmware edit profile', refused)
             # #183: the site's pinned kit (teenage engineering's parts stripped), refilled as the app refills it from
             # Open-XY's repository (the published kit's own profile and catalog: the same bytes, by SHA-256)
-            published = json.loads(gzip.decompress(KIT_007.read_bytes()))
+            published = json.loads(raw)
             stripped = work / 'stripped.json'
-            stripped.write_bytes(web_open_xy.strip(gzip.decompress(KIT_007.read_bytes())))
+            stripped.write_bytes(web_open_xy.strip(raw))
             profile = work / 'profile.json'
             profile.write_bytes(base64.b64decode(published['profileSource']))
             catalog = work / 'op1_factory.json'
             catalog.write_bytes(base64.b64decode(published['stockCatalog']))
             self.assertEqual(web_open_xy.sha256(profile.read_bytes()), web_open_xy.PROFILE[1])
             self.assertEqual(web_open_xy.sha256(catalog.read_bytes()), web_open_xy.CATALOG[1])
-            (pinned,) = node_split([stripped], work / 'pinned', (), SOURCE_007, (profile, catalog))
+            (pinned,) = node_split([stripped], (), SOURCE_007, (profile, catalog))
             self.assertEqual(pinned.get('generation'), ref.name, pinned)
-            self.assertEqual(tree(pinned['root']), tree(ref))
-            self.assertEqual(len([p for p in Path(pinned['root']).iterdir() if p.is_dir()]), 102)
+            self.assertEqual(pinned['files'], expected)
+            self.assertEqual(len({path.split('/')[0] for path in pinned['files'] if '/' in path}), 102)
 
 
 KIT_008 = paths.FIXTURES / 'open-xy-kit-0.0.8-beta.json.gz'  # https://beta.open-xy.com/kit.json.gz on 2026-12-10
@@ -238,9 +249,9 @@ class NextKit(unittest.TestCase):
             ref = Path(report['root'])
             self.assertEqual(set(report['skipped']), {'cpu'})
             sdk = M.sdk_tree(paths.OPEN_XY_UPSTREAM, SDK_008, work)
-            (result,) = node_split([KIT_008], work / 'ts', (), SOURCE_008, core=sdk / 'builder/core.mjs')
+            (result,) = node_split([KIT_008], (), SOURCE_008, core=sdk / 'builder/core.mjs')
             self.assertEqual(result.get('generation'), ref.name, result)
-            self.assertEqual(tree(result['root']), tree(ref))
+            self.assertEqual(result['files'], digests(ref))
             self.assertNotIn('ext-cpu', {p.name for p in ref.iterdir()})
             # The device's whole assembly (link, edits.bin v3 patch, content) against core.mjs: a selection using the
             # shared hooks and limits, and the two core.mjs refuses (the base is not a known one until Open-XY
