@@ -9,10 +9,12 @@ stock write itself stays covered by the simulator (tests/test_sim_device_uninsta
 release (docs/operating/at-the-device.md).
 
 Each loop: boot.uninstall_start; its stage lines followed in job.status until the restart; the first start awaited
-(onboarding.json "done"); then the checks: the library's OS 1.2.1 entry, the default opxy-121, the content official,
-the rehearsal's line in the menu log. settings.json is read before the first loop and written back after each first
-start (the first start writes the defaults, whose Ask before USB control would ask the next computer). Exit 1 when a
-loop failed.
+(onboarding.json "done"); then the checks: the library's OS 1.2.1 entry, the default a library entry (opxy-121, or
+`previous` when /yaffs2/previous-os.ldr is there: #407), the content as the default needs it (official, or installed
+for it), the rehearsal's line in the menu log. settings.json is read before the first loop and written back after each first
+start (the first start writes the defaults, whose Ask before USB control would ask the next computer). --screens DIR
+keeps the screen at each new stage line (screen.read, PNG), for work on the uninstall's screens. Exit 1 when a loop
+failed.
 
   uv run -m xy_forever.device_session --name 417-rehearsal --wait 1800 --timeout 1800 -- \\
       uv run scripts/uninstall_rehearsal.py --loops 2 --json build/rehearsal.json
@@ -22,19 +24,23 @@ loop failed.
 
 import argparse
 import json
+import re
 import struct
 import sys
 import time
+from pathlib import Path
 
 from xy_forever import device_client, host_write, modsend, xyf_build
 from xy_forever import package_store as store
 from xy_forever import usb_proto as P
+from xy_forever.host_screen import SCREEN_BYTES, screen_png
 
 MODE = xyf_build.REHEARSAL_MODE[len('xyf-') :]
 XYF = '/yaffs2/xy-forever'
 SETTINGS = XYF + '/settings.json'
 SETUP_DONE = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n'  # xyf_converge.hpp
-ENTRY = XYF + '/firmware/opxy-121/manifest.json'
+FIRMWARE = XYF + '/firmware'
+ENTRY = FIRMWARE + '/opxy-121/manifest.json'
 CONTENT_STATE = XYF + '/content-state.json'
 MENU_LOG = XYF + '/log/menu.txt'
 SKIPPED = 'uninstall: rehearsal: | the stock boot write skipped'  # usb_service_uninstall.ipp uninstall_rehearsal
@@ -53,6 +59,7 @@ class Rehearsal:
         self.opts, self.out = opts, out
         self.dev = None
         self.settings = None
+        self.default = None
 
     def connect(self):
         self.dev, _, text = device_client.connect(self.opts.timeout)
@@ -86,7 +93,23 @@ class Rehearsal:
             raise Failed('the first start has not ended: not started')
         return hello
 
-    def uninstall(self):
+    def screen(self, name):
+        """The screen as a PNG in --screens (best effort: the device may be restarting)."""
+        raw = bytearray()
+        try:
+            while len(raw) < SCREEN_BYTES:
+                code, body = self.dev.call(P.SCREEN, struct.pack('<I', len(raw)))
+                if code or len(body) < 5:
+                    return
+                raw += body[4:]
+        except OSError, TimeoutError:
+            return
+        Path(self.opts.screens).mkdir(parents=True, exist_ok=True)
+        (Path(self.opts.screens) / (re.sub(r'[^a-z0-9]+', '-', name.lower()) + '.png')).write_bytes(
+            screen_png(bytes(raw[:SCREEN_BYTES]))
+        )
+
+    def uninstall(self, n=1):
         """boot.uninstall_start, then job.status until the device goes: [(seconds, stage line)]."""
         code, body = self.dev.call(P.ids.UNINSTALL_START, struct.pack('<I', 1))
         if code:
@@ -101,6 +124,8 @@ class Rehearsal:
                 raise Failed('job.status: %s' % P.status_name(code))
             if not stages or stages[-1][1] != f['detail']:
                 stages.append((round(time.monotonic() - start, 1), f['detail']))
+                if self.opts.screens:
+                    self.screen('loop%d-%02d-%s' % (n, len(stages), f['detail']))
             if f['phase'] == PHASE_FAILED:
                 raise Failed('the uninstall failed: %s' % f['detail'])
             device_client.pause(POLL_S)
@@ -118,13 +143,17 @@ class Rehearsal:
         manifest = json.loads(entry) if entry else {}
         if (manifest.get('kind'), manifest.get('version')) != ('official', '1.2.1'):
             failed.append('library: no OS 1.2.1 entry (%s)' % (manifest or 'no manifest'))
+        code, entries = self.dev.list_dir(FIRMWARE)
+        library = sorted(name.decode('utf-8', 'replace') for _, _, name in entries) if not code else []
         state = device_client.current_state({path: self.read(path) for path in device_client.SLOTS})
-        default = state[2].get('default') if state else None
-        if default != 'opxy-121':
-            failed.append('default: %s, not opxy-121' % default)
-        content = self.read(CONTENT_STATE)
-        if content is not None and b'"state":"official"' not in content.split(b'\n', 1)[0]:
-            failed.append('content: %s' % content.split(b'\n', 1)[0].decode('utf-8', 'replace'))
+        self.default = state[2].get('default') if state else None
+        if self.default not in library:
+            failed.append('default: %s, not in the library %s' % (self.default, library))
+        head = (self.read(CONTENT_STATE) or b'').split(b'\n', 1)[0]
+        official = not head or b'"state":"official"' in head
+        installed = b'"state":"installed"' in head and b'"entry":"%s"' % (self.default or '').encode() in head
+        if not (official if self.default == 'opxy-121' else installed):
+            failed.append('content for %s: %s' % (self.default, head.decode('utf-8', 'replace') or 'official'))
         try:  # the menu log's first write carries the rehearsal's boot
             self.until('menu log', lambda: SKIPPED in (self.read(MENU_LOG) or b'').decode('utf-8', 'replace'), 30)
         except Failed:
@@ -142,7 +171,7 @@ class Rehearsal:
 
     def loop(self, n):
         start = time.monotonic()
-        stages = self.uninstall()
+        stages = self.uninstall(n)
         self.connect()  # #407: a boot that runs the first start allows its computer without asking
         setup = self.until('the first start', lambda: self.read(XYF + '/onboarding.json') == SETUP_DONE, SETUP_S)
         failed = self.checks()
@@ -153,11 +182,12 @@ class Rehearsal:
             seconds=round(time.monotonic() - start, 1),
             uninstall_s=stages[-1][0],
             first_start_s=setup,
+            default=self.default,
             stages=stages,
             failed=failed,
         )
         self.out(
-            'loop %d: %s in %.1f s (uninstall %.1f s, %d stage lines; first start %.1f s)%s'
+            'loop %d: %s in %.1f s (uninstall %.1f s, %d stage lines; first start %.1f s; default %s)%s'
             % (
                 n,
                 'passed' if not failed else 'FAILED',
@@ -165,6 +195,7 @@ class Rehearsal:
                 row['uninstall_s'],
                 len(stages),
                 setup,
+                self.default,
                 ''.join('\n  ' + f for f in failed),
             )
         )
@@ -191,6 +222,7 @@ def main(argv=None):
     parser.add_argument('--sim', metavar='HOST:PORT,CONTROL', help='the device simulator instead of the USB port')
     parser.add_argument('--loops', type=int, default=1, help='uninstall and first start this often (default 1)')
     parser.add_argument('--json', help='write the results here')
+    parser.add_argument('--screens', metavar='DIR', help='keep the screen at each new stage line here (PNG)')
     parser.add_argument('--timeout', type=float, default=120.0, help='connecting, after the restart too')
     opts = parser.parse_args(argv)
     if opts.sim:
