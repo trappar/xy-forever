@@ -156,10 +156,9 @@ Settings' mod memory carries the orange dot while it has a change.
 ### Converging before boot
 
 Every action that boots (m4, SHIFT + m4) runs only the steps that
-differ, on a progress screen, then boots. The screen names what runs now and its step ("installing
-content", "step 2 of 4"), a waveform for the whole run that lights up as it goes, with an orange
-playhead at its edge, and the step's count ("120 of 400", "1.4 of 2.6 MiB"; "0 of ..." until the
-step knows its total). The steps:
+differ, on a progress screen, then boots. The screen names what runs and its step ("step 2 of 4"),
+a waveform for the whole run that lights up to an orange playhead, and the step's count ("120 of
+400", "1.4 of 2.6 MiB"; "0 of ..." until its total is known). The steps:
 
 1. **Checking.** If the same mods were already built from the same packages and that
    build is still intact, it is reused and no build runs.
