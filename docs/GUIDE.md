@@ -48,7 +48,7 @@ Every page works like the OP-XY's own screens (#187).
 | Knob turn | Knob 1 moves through the rows. | Knob n turns column n: a list moves, a value changes. |
 | Knob push | Knob 1 opens the row. | On a list: goes in. On a value: the next value. |
 | m1 (first button under the screen) | Nothing. | Back. |
-| m4 (last button) | Boots. | On Content: deletes a pack at the next boot, or undoes that. Held on Changes: undoes a change. |
+| m4 (last button) | Boots. | On Content: marks a pack to delete. Held on Changes: undoes a change. |
 | SHIFT + m4 | The safe boot, or restore mods. | |
 | − / +, PLAY, STOP | Nothing. | Nothing. |
 
@@ -130,9 +130,8 @@ or use the web app: it shows its name a moment after the page opens. A duplicate
   for this firmware is grey and cannot be turned on.
 - **On/off (knob 2):** clockwise on, anticlockwise off; a push switches it.
 - **SHIFT + m3:** every pack on, or off if they all are.
-- **m4:** marks the selected pack for deletion: it stays in the list with "delete" for its on/off, and
-  the next boot deletes it and frees its space. m4 again (or its row on Changes) undoes it: the pack
-  stays on or off as it was. Packs installed without XY Forever cannot be deleted here.
+- **m4:** marks the selected pack "delete"; the next boot deletes it and frees its space. m4 again
+  (or its row on Changes) undoes it. Packs installed without XY Forever cannot be deleted here.
 
 A change is saved at once and applied at the next boot; an orange dot marks a pack it changes.
 
@@ -149,9 +148,8 @@ Knob 1's push on the changes row opens the list: one row per change, its new val
 The list compares what is saved with what the last boot applied. If a boot stopped part
 way (STOP, or a power cut), the list shows only what is still left to do.
 
-Holding m4 on a row undoes that one change: a band fills while you hold; let go early and nothing
-happens. The input goes back
-to what is applied and is saved at once, and the bottom line says so ("Acid Rain stays off.").
+Holding m4 on a row (a band fills) undoes that one change. The input goes back to what is applied
+and is saved at once, and the bottom line says so ("Acid Rain stays off.").
 A firmware change is undone from a computer. In safe mode, mod changes wait for restore mods.
 Settings' mod memory carries the orange dot while it has a change.
 
