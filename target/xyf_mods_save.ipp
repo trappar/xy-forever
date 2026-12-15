@@ -474,11 +474,10 @@ uint32_t pack_step() {
         uint32_t marks = 0;
         pack_value("deleted", marks);
         if (marks) pack_clear_marks(); // every marked pack is gone now
-        if (pk_plan.count) { // the sequence's screen again, its bar from the start
+        if (pk_plan.count) { // the sequence's screen again (#418: the plan's dots as they are: never back)
             run.title = pk_title;
             run.steps = run.step_now = run.counted = 0;
             run.job = 0x10000u + sv.serial;
-            run.bar = 0;
             run.bar_step = ~0u;
         }
         sv.stage = sv.next;
@@ -526,6 +525,9 @@ uint32_t pack_running() {
         copy(why, sv.reason, sizeof(why));
         return fail(why);
     }
+    run.job_total = v.total ? v.total : 1u; // #418: done, if quicker than any poll of it: its dots lit whole
+    run.job_done = run.job_total;
+    moved(false);
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
     const xpk::Pack& pack = pk_actual.packs[step.pack];
     if (step.op == xpk::op_import && v.folder[0]) pack_edit(pe_rename, v.folder, pack.id); // one identity
@@ -1013,6 +1015,7 @@ uint32_t mark() {
     uint8_t stored[xc::mark_max + 1];
     if (code == s_ok && h.update(work.raw, bytes) && h.finish(d))
         n = xc::mark_text(want, sizeof(want), d.bytes, sv.target, !xyf::mods_on());
+    m::plan_complete(run); // #418: nothing left before the boot: every dot lit
     sv.stage = sv_boot;
     if (!n) return 1;
     code = fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_service::page_mount());
@@ -1171,6 +1174,9 @@ uint32_t converge_follow() {
             return moved(phase);
         }
         if (v.id == sv.job && v.state == 2 && v.phase == 8) {
+            if (!run.job_total) run.job_total = 1; // #418: its files all done
+            run.job_done = run.job_total;
+            moved(false);
             sv.stage = sv_record;
             return 1;
         }
@@ -1179,6 +1185,7 @@ uint32_t converge_follow() {
     case sv_record: // the record, then the default (the config job)
         if (usb_service::page_claim()) return moved(false);
         if (!(sv.ops & xc::op_record)) { // #204: no record: a boot once boots (no fingerprint), else the fingerprint
+            m::plan_complete(run); // #418: the plan done: every dot lit before the boot
             sv.stage = sv.why == why_once ? sv_boot : sv_mark;
             return 1;
         }
@@ -1201,6 +1208,7 @@ uint32_t converge_follow() {
         if (v.state == 1 && v.id == sv.job) return moved(false);
         if (v.id == sv.job && v.state == 2 && v.phase == 8) {
             run.job_done = 1;
+            m::plan_complete(run); // #418: the plan done: every dot lit before the boot
             sv.stage = sv_mark;
             rec.state = xg::unread; // as written: read again
             pack_dirty = 0; // #290: the record carried pack_view
@@ -1232,6 +1240,7 @@ uint32_t converge_follow() {
         usb_service::JobView v;
         usb_service::job_view(v);
         if (v.state == 1 && v.id == sv.job) return moved(false);
+        m::plan_complete(run); // #418: nothing left before the boot: every dot lit
         sv.stage = sv_boot;
         return 1;
     }

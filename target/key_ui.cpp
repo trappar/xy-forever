@@ -516,6 +516,7 @@ extern "C" void xy_forever_key_ui() {
                         if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_service::page_busy())
                             continue;
 #endif
+                        present(); // #418: the progress screen's last frame (the plan done: every dot lit) first
                         const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
                         xy_forever::mods_io::converge_done();
 #if defined(XYF_MENU_LOG)

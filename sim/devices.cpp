@@ -13,6 +13,7 @@
 #include <vector>
 #include "../native/ldr.hpp"
 #include "key_ui.hpp"
+#include "ui_pages.hpp"
 #include "usb_service.hpp"
 #include "xyf_boot.hpp"
 #include "warm_snapshot.hpp"
@@ -234,21 +235,26 @@ void log_page() {                       // the page's state, for tests (tests/si
 }
 // The progress screen (#197: the converge sequence, key_ui draws it in place of any page): a full redraw, with the
 // home row and screen under it (they never change) and the toggles that are on (never changed either).
+// #418: the dots the progress screen lights (xyf_mods_view: 400 for the whole plan's bar)
+uint32_t plan_dots(const xyf::mods::Progress& r) {
+    return xyf::ui::scale(400, xyf::mods::plan_bar(r), xyf::mods::bar_full);
+}
 void log_progress() {
     const xyf::mods::Progress& r = xy_forever::mods_io::progress();
     const xyf::mods::Page& p = xy_forever::mods_io::page();
     uint32_t on = 0;
     for (uint32_t i = 0; i != p.shown; ++i) on += p.packages[p.rows[i]].flags & xyf::mods::flag_on ? 1u : 0u;
     xyf_sim::log("progress: job=%u bar=%u phase=%u done=%u total=%u commit=%u save=%u stage=%u cancel=%u screen=%u "
-                 "row=%u mods=%d on=%u ms=%u title=%s note=%s",
+                 "row=%u mods=%d on=%u ms=%u plan=%u/%u dots=%u title=%s note=%s",
                  r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.job_commit, r.save, r.save_stage, r.cancel,
-                 uint32_t(sim_app.screen), sim_app.main_selected, sim_mods ? 1 : 0, on, device_ms(),
-                 r.title ? r.title : "", r.note);
+                 uint32_t(sim_app.screen), sim_app.main_selected, sim_mods ? 1 : 0, on, device_ms(), r.plan_now,
+                 r.plan_steps, plan_dots(r), r.title ? r.title : "", r.note);
 }
 void log_bar() {                        // a progress-only redraw (the bar and its numbers moved)
     const xyf::mods::Progress& r = xy_forever::mods_io::progress();
-    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u commit=%u ms=%u", r.job, r.bar, r.job_phase,
-                 r.job_done, r.job_total, r.job_commit, device_ms());
+    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u commit=%u ms=%u plan=%u/%u dots=%u", r.job, r.bar,
+                 r.job_phase, r.job_done, r.job_total, r.job_commit, device_ms(), r.plan_now, r.plan_steps,
+                 plan_dots(r));
 }
 #endif
 // The USB mark and the activity line key_ui draws (draw_screen), logged on each change ("menu: usb mark on",

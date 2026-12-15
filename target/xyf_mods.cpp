@@ -804,6 +804,11 @@ uint32_t plan_bar(const Progress& p) {
     return ui::scale(bar_full, (now - 1) * bar_full + p.bar, steps * bar_full);
 }
 
+void plan_complete(Progress& p) {
+    p.plan_now = p.bar_of = p.plan_steps;
+    p.bar = bar_full;
+}
+
 uint32_t progress(Progress& p, uint32_t ms) {
     p.ms = ms;
     if (p.bar_of != p.plan_now) { // #418: a new plan step, its own bar from 0

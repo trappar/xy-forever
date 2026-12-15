@@ -5,6 +5,7 @@ without them). No device access."""
 import contextlib
 import hashlib
 import io
+import itertools
 import json
 import random
 import tempfile
@@ -112,6 +113,16 @@ class PackSetup(unittest.TestCase):
         stored = (self.root / 'xy-forever/log/menu.txt').read_text()
         return [line.split(' ', 2)[2] for line in stored.splitlines() if ' plan: ' in line]
 
+    def dots(self, logged):
+        """#418: the progress screen's dots (of 400) at each redraw the simulator logged after line `logged`: lit
+        whole by the time the plan boots, never fewer than before."""
+        lines = self.sim.log.read_text(errors='replace').splitlines()[logged:]
+        dots = [int(x.split(' dots=', 1)[1].split()[0]) for x in lines if ' dots=' in x]
+        if not dots or dots[-1] != 400:
+            return 'not all lit at the end: %s' % dots[-12:]
+        back = [(a, b) for a, b in itertools.pairwise(dots) if b < a]
+        return 'back: %s in %s' % (back, dots) if back else 'the plan done, its dots never back'
+
     def boot(self, filed=None, shown=True):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
@@ -119,6 +130,7 @@ class PackSetup(unittest.TestCase):
         while the menu log's file already had their line (#376)."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
         self.counts = []  # #413: job.status while it ran: (step, done, total, steps)
+        logged = len(self.sim.log.read_text(errors='replace').splitlines())
         while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
@@ -143,6 +155,7 @@ class PackSetup(unittest.TestCase):
                 except FileNotFoundError:  # between its unlink and the .part's rename
                     pass
             self.sim.advance(20)
+        self.assertEqual(self.dots(logged), 'the plan done, its dots never back')
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = self.connect()

@@ -209,6 +209,8 @@ enum Measure : uint32_t { measure_count = 1, measure_stages };
 Measure measure(const Progress& progress);
 // The bar of the whole plan (0..bar_full): the steps before the running one, then its own bar's share.
 uint32_t plan_bar(const Progress& progress);
+// #418: every step of the plan done (its last step's work ended): the whole bar, kept until the next sequence.
+void plan_complete(Progress& progress);
 // Stage i's share of the bar (of bar_full) and its typical time on the device (ms): the one table.
 uint32_t stage_share(uint32_t stage);
 uint32_t stage_ms(uint32_t stage);
