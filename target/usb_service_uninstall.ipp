@@ -28,6 +28,7 @@ enum UninstallStep : U32 {
 struct UninstallJob {
     UninstallStep step;
     U32 id, started, ended, at, crc, code, skip;
+    U32 from, differs; // #417: the stock copy read (uninstall_sources); one was there and not stock 1.2.1
     int fd;
     bool manager, root_image, content, dismissed;
     const char* detail;
@@ -37,6 +38,11 @@ struct UninstallJob {
 };
 UninstallJob uninstall_job __attribute__((section(".data"))) = {};
 constexpr char root_image_path[] = "/yaffs2/os.ldr";
+// #417: the stock OS's copies, in order: upgrade/'s, then the library's OS 1.2.1 entry's (the first start adopted it
+// hash-checked), for when upgrade/firmware/blackfin/bin/os.ldr is missing. The first whose bytes are stock 1.2.1 is
+// written.
+const char* const uninstall_sources[2] = {xa::source, "/yaffs2/xy-forever/firmware/opxy-121/os.ldr"};
+const U32 uninstall_source_count = 2;
 bool uninstall_active() { return uninstall_job.step != un_idle && uninstall_job.step != un_failed; }
 bool uninstall_owned() { return uninstall_active() || (uninstall_job.step == un_failed && job_kind == uninstall_kind); }
 void uninstall_stage(UninstallStep next, const char* detail) {
@@ -68,7 +74,7 @@ U32 uninstall_begin() {
     auto& u = uninstall_job;
     u.id = ++job_counter;
     u.started = now();
-    u.ended = u.code = u.crc = u.skip = u.io.link = 0;
+    u.ended = u.code = u.crc = u.skip = u.io.link = u.from = u.differs = 0;
     u.manager = u.root_image = u.content = u.dismissed = false;
     uninstall_close_failed = false;
     u.fd = -1;
@@ -208,13 +214,24 @@ const U32 uninstall_restart = reboot_menu;
 #else
 const U32 uninstall_restart = reboot_os; // stock OS 1.2.1, from the boot partition just written
 #endif
+// #417: the next copy of the stock OS (un_source), after one missing or not stock 1.2.1; none left: the uninstall fails,
+// "OS differs from stock 1.2.1" when a copy was there.
+void uninstall_next_source(UninstallJob& u, bool differs) {
+    u.differs |= differs;
+    if (++u.from == uninstall_source_count)
+        return uninstall_fail(u.differs ? P::s_sha : P::s_not_found,
+                              u.differs ? "OS differs from stock 1.2.1" : "Missing official OS 1.2.1");
+    u.step = un_source;
+}
 void uninstall_step(UninstallJob& u) {
     switch (u.step) {
     case un_root:
     case un_tmp: return uninstall_list(u);
     case un_source:
-        u.fd = u.io.open(xa::source, false);
-        if (u.fd < 0) return uninstall_fail(P::s_not_found, "Missing official OS 1.2.1");
+        u.fd = u.io.open(uninstall_sources[u.from], false);
+        if (u.fd < 0 && u.fd != -2) return uninstall_fail(P::s_storage, "Cannot read OS file");
+        if (u.fd < 0) return uninstall_next_source(u, false);
+        u.crc = 0;
         put_hash().reset();
         uninstall_stage(un_read, "Checking official OS 1.2.1");
         return;
@@ -246,8 +263,8 @@ void uninstall_step(UninstallJob& u) {
         if (!uninstall_close()) return uninstall_fail(P::s_storage, "Cannot close OS file");
         if (source) {
             xyf_core::hash::Digest d;
-            if (!match || !put_hash().finish(d) || !sha_equal(d.bytes, stock_os_sha256))
-                return uninstall_fail(P::s_sha, "OS differs from stock 1.2.1");
+            if (!put_hash().finish(d) || !match || !sha_equal(d.bytes, stock_os_sha256))
+                return uninstall_next_source(u, true);
             for (U32 i = 0; i < 32; ++i) put_sha[i] = d.bytes[i];
             if (validate_image(stock_os_bytes, true)) return uninstall_fail(P::s_image, "Invalid stock OS image");
             uninstall_stage(un_restore, "Restoring official content");

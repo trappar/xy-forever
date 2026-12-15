@@ -51,6 +51,11 @@
 // itself, nor a folder that was empty). Its detail is "tidy ID".
 namespace xa {
 const char source[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.ldr";
+// #417: the OS 1.2.1 entry's copies, in order: the first whose bytes are stock 1.2.1 is adopted, so the entry is made
+// when upgrade/firmware/blackfin/bin/os.ldr is missing (an uninstall, or its rehearsal, leaves stock 1.2.1 as the root
+// os.ldr).
+const char* const stock_sources[3] = {source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
+const U32 stock_count = 3;
 const char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous";
 const char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp", firmware[] = "/yaffs2/xy-forever/firmware";
 const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
@@ -128,6 +133,7 @@ struct AdoptSlot {
     U32 image_bytes, mark_xyf, mark_open, label_n, label_on, kept_at, stock, record, live, differ, plan_n, plan_at;
     U32 leg; // #407: what ad_copy copies: 0 os.ldr, 1 the previous entry's kept file kept_at
     U32 moved; // #407: the previous os.ldr is in tmp/adopt-previous/ already (a cut first start moved it)
+    U32 from, differs; // #417: the stock copy checked (xa::stock_sources); upgrade/'s was there and not stock 1.2.1
     U32 plan[10];
     uint8_t image[32], got[32];
     char label[24], version[16];
@@ -343,7 +349,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     a.in = a.out = -1;
     a.at = a.error = a.code = a.bytes = a.crc = a.sub = a.debris = a.half = a.ahead = a.removed = a.restored = 0;
     a.image_bytes = a.mark_xyf = a.mark_open = a.label_n = a.label_on = a.kept_at = a.stock = a.record = 0;
-    a.live = a.differ = a.plan_n = a.plan_at = 0;
+    a.live = a.differ = a.plan_n = a.plan_at = a.from = a.differs = 0;
     a.version[0] = 0;
     a.copy = mode;
     a.total = 0;
@@ -716,6 +722,21 @@ U32 adopt_read(AdoptSlot& a, U32 error) {
     }
     return U32(r.value);
 }
+// #417: the OS 1.2.1 entry's next copy to check (ad_open), after one missing or not stock 1.2.1. None left: it fails
+// as upgrade/'s did (missing: "No OS 1.2.1 in upgrade/.", else not OS 1.2.1).
+void adopt_next_stock(AdoptSlot& a, bool differs) {
+    if (a.in >= 0) {
+        const int fd = a.in;
+        a.in = -1;
+        if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
+    }
+    if (a.from == 0) a.differs = differs;
+    if (++a.from != xa::stock_count) {
+        a.step = ad_open;
+        return;
+    }
+    adopt_fail(a, a.differs ? xc::e_sha256 : xc::e_open, a.differs ? P::s_sha : P::s_not_found);
+}
 void adopt_step(AdoptSlot& a) {
     namespace us = usb_service;
     const bool previous = a.copy == us::adopt_previous;
@@ -737,10 +758,11 @@ void adopt_step(AdoptSlot& a) {
         return;
     }
     case ad_open:
-        a.in = a.io.open(previous ? xa::previous_source : xa::source, false);
+        a.in = a.io.open(previous ? xa::previous_source : xa::stock_sources[a.from], false);
         join(a.path, a.folder, "/os.ldr");
         a.moved = previous && a.in == -2;
         if (a.moved) a.in = a.io.open(a.path, false);
+        if (a.in == -2 && !previous) return adopt_next_stock(a, false);
         if (a.in == -2) return adopt_fail(a, xc::e_open, P::s_not_found);
         if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
         a.sha.reset();
@@ -755,7 +777,7 @@ void adopt_step(AdoptSlot& a) {
         if (previous) adopt_scan(a, a.piece, n);
         a.bytes += n;
         if (a.bytes > (previous ? xa::max_image : stock_bytes()))
-            return adopt_fail(a, previous ? xc::e_size : xc::e_sha256, previous ? P::s_refused : P::s_sha);
+            return previous ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next_stock(a, true);
         if (n) return;
         const int fd = a.in;
         a.in = -1;
@@ -765,7 +787,7 @@ void adopt_step(AdoptSlot& a) {
         for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
         a.image_bytes = a.bytes;
         if (!previous) {
-            if (!stock) return adopt_fail(a, xc::e_sha256, P::s_sha);
+            if (!stock) return adopt_next_stock(a, true);
             a.step = ad_window;
             return;
         }
@@ -885,7 +907,7 @@ void adopt_step(AdoptSlot& a) {
             a.step = ad_back;
             return;
         }
-        a.in = a.io.open(xa::source, false);
+        a.in = a.io.open(xa::stock_sources[a.from], false); // #417: the copy found stock 1.2.1
         a.out = a.in >= 0 ? a.io.open(a.path, true) : -1;
         if (a.in < 0 || a.out < 0) return adopt_fail(a, a.in < 0 ? xc::e_read : xc::e_write, P::s_storage);
         a.sha.reset();

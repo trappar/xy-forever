@@ -145,6 +145,7 @@ class DeviceUninstall(UninstallBase):
     def test_settings_confirms_then_refuses_bad_stock(self):
         # #187: About's uninstall row opens its page; only m4 held to the band's end starts the same job.
         (self.root / sim.STOCK_UPGRADE).write_bytes(b'wrong')
+        (self.root / 'xy-forever/firmware/opxy-121/os.ldr').write_bytes(b'wrong too')  # #417: no copy matches
         before = self.snapshot()
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)
         self.uninstall_page()
@@ -177,6 +178,17 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual(self.sim.status()['stage2_opens'], previous)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'stock writer and cleanup')
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+
+    @pytest.mark.gate
+    def test_upgrade_os_missing_uses_the_library_copy(self):
+        """#417: with upgrade/firmware/blackfin/bin/os.ldr missing, the library's OS 1.2.1 (hash-checked as stock
+        1.2.1 again) is written."""
+        (self.root / sim.STOCK_UPGRADE).unlink()
+        self.start_job()
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'stock writer and cleanup')
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        raw = (self.dir / 'bootpart.bin').read_bytes()
+        self.assertEqual(struct.unpack_from('<3I', raw), (3, len(self.image), zlib.crc32(self.image)))
 
     @pytest.mark.gate
     def test_failed_checkpoint_stops_before_writing_boot(self):

@@ -320,6 +320,23 @@ class FirstStart(A.AdoptBase):
                         self.sim.set('space', -1)  # its files into the blob store: a copy each, as every switch
                     self.assertEqual(self.boot_once(entry, entry != want[-1]), expected[entry], entry)
 
+    @pytest.mark.gate
+    def test_upgrade_os_missing_adopts_a_stock_root_os(self):
+        """#417: upgrade/firmware/blackfin/bin/os.ldr missing, the root os.ldr stock 1.2.1 (as an uninstall leaves it):
+        the OS 1.2.1 entry is made from it, byte-exact, and is the default."""
+        seed = self.seed(upgrade=None)
+
+        def stock_root(root):
+            seed(root)
+            (root / 'os.ldr').write_bytes(self.image)
+
+        self.first_start(stock_root)
+        self.assertEqual(self.library(), [STOCK])
+        self.assertEqual(self.default(), STOCK)
+        entry = self.root / 'xy-forever/firmware' / STOCK
+        self.assertEqual((entry / 'os.ldr').read_bytes(), self.image)
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)  # copied, the root left as it was
+
     # -- the menu --------------------------------------------------------------------------------------
     def key(self, code, presses=(1, 0)):
         for pressed in presses:
