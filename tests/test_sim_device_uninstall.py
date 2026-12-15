@@ -1,5 +1,6 @@
 """Confirmed device and web uninstall through the shipping B writer using the actual 1.2.1 image."""
 
+import json
 import os
 import shutil
 import struct
@@ -278,3 +279,21 @@ class UninstallRehearsal(UninstallBase):
         self.assertEqual(self.entry(), entry)  # the first start put the library's OS 1.2.1 back as it was
         log = (self.root / 'xy-forever/log/menu.txt').read_text()  # the rehearsal's boot carried into the new tree
         self.assertIn(' uninstall: rehearsal: | the stock boot write skipped\n', log)
+
+    @pytest.mark.gate
+    def test_host_loop_rehearses_checks_and_puts_settings_back(self):
+        """scripts/uninstall_rehearsal.py over USB: the uninstall, the first start, its checks; settings.json back."""
+        import uninstall_rehearsal
+
+        settings = self.root / 'xy-forever/settings.json'
+        settings.write_bytes(native_json.record('xy-forever.settings', {'confirm': False, 'saver': '5'}))
+        kept = settings.read_bytes()
+        self.dev.t.close()
+        self.dev = None
+        out = self.dir / 'loops.json'
+        with patch.object(uninstall_rehearsal.device_client, 'SIM', None):
+            code = uninstall_rehearsal.main(['--sim', self.sim.address, '--json', str(out)])
+        self.assertEqual(code, 0, out.read_text() if out.exists() else '')
+        (row,) = json.loads(out.read_text())['loops']
+        self.assertEqual(row['stages'][-1][1], 'Restarting into stock OS 1.2.1')
+        self.assertEqual(settings.read_bytes(), kept)
