@@ -1,6 +1,7 @@
 #include "xyf_mods_io.hpp"
 #if defined(__bfin__) && defined(XYF_MODS_PAGE)
 #include "xyf_clock.hpp"
+#include "xyf_step_times.hpp" // #418: the steps' expected times
 #include "xyf_boot.hpp"
 #include "xyf_store.hpp"
 #include "file_client.hpp"
@@ -594,6 +595,7 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     r.cancel = 0;
     r.reading = r.mb = r.fixed = 0;
     r.step_now = r.steps = r.counted = r.plan_now = r.plan_steps = 0;
+    r.plan_before = r.plan_weight = r.plan_total = 0;
     r.title = why == why_safe     ? "Booting without mods" :
               why == why_restore  ? "Restoring Open-XY" :
               why == why_power_on ? "Checking the saved setup" :

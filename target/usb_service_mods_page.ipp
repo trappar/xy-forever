@@ -208,6 +208,14 @@ uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) {
 #if defined(XYF_CONTENT_SWITCH)
 bool inbox_name(const char* tfw, char* out, U32 room); // usb_service_pack_list.ipp
 #endif
+uint32_t pack_bytes(const xyf::packs::Pack& p) {
+    char path[file_engine::max_path];
+    uint8_t record[file_client::record_bytes];
+    if (p.kind != xyf::packs::k_archive || !join(path, inbox_packs, "/", p.id)) return 0;
+    if (file_client::mount_ready(mounted) != P::s_ok) return 0; // (stat is a raw request)
+    const file_client::Reply st = file_client::stat(path, record);
+    return st.outcome || st.value ? 0u : P::get32(record + 0x1c);
+}
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
     namespace xpk = xyf::packs;
     out[0] = 0;

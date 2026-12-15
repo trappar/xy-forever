@@ -440,6 +440,48 @@ class Progress(Base, unittest.TestCase):
             lib.mods_draw(fb)
             self.assertEqual(dots(), want, done)
 
+    def test_each_step_shares_the_dots_by_its_expected_time(self):
+        """#418: a plan's step gets the share of the dots its expected time is of the plan's (xyf_step_times.hpp): dc
+        (226.6 MB) imported then turned on, then the settings saved; its import fills nearly all of the grid, its
+        count's half about half of that, and the later steps only the rest; the dots never go back."""
+        lib, fb = self.lib, self.fb
+        times = [lib.step_import_ms(226_559_648), lib.step_ms(b'link'), lib.step_ms(b'record')]
+        self.assertGreater(times[0], 300_000)  # about 5 minutes at the measured 704 bytes a ms
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 0, 0, 0)
+        lit, shown = [], []
+        for step, done, total in ((1, 0, 240), (1, 120, 240), (1, 240, 240), (2, 0, 318), (2, 318, 318), (3, 1, 1)):
+            lib.mods_plan_step(step, 3, done, total)
+            lib.mods_plan_weights(sum(times[: step - 1]), times[step - 1], sum(times))
+            lib.mods_progress(1000 * len(lit))
+            lib.mods_draw(fb)
+            shown.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400)))
+            lit.append(400 * (sum(times[: step - 1]) + times[step - 1] * done // total) // sum(times))
+        self.assertEqual(shown, lit)
+        self.assertEqual(shown[:3], [0, 199, 399])  # dc's import: nearly the whole grid
+        self.assertEqual(shown, sorted(shown))
+        self.assertEqual(shown[-1], 400)
+
+    def test_the_first_start_steps_share_the_dots_by_their_expected_time(self):
+        """#418: the first start's 5 steps: reading the content (about 36 s) takes most of the grid, reading the packs
+        (0.2 s) almost none."""
+        lib, fb = self.lib, self.fb
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 0, 0, 0)
+        starts = []
+        for step in range(1, 6):
+            lib.mods_plan(step, 5)
+            lib.mods_setup_weights(step)
+            lib.mods_count(0, 100, 0, 0)
+            lib.mods_progress(1000 * step)
+            lib.mods_draw(fb)
+            starts.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400)))
+        self.assertEqual(starts, sorted(starts))
+        self.assertGreater(starts[3] - starts[2], 300)  # reading the content
+        self.assertLess(starts[4] - starts[3], 3)  # reading the packs
+
     def test_the_uninstall_screen_counts_each_step(self):
         """#418: the uninstall's progress screen: each step's own bar, by its count (the OS file's bytes, the content's
         files), never lower; a moment between counts holds the bar and shows no count; no stop; an update draws what

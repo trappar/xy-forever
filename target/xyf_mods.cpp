@@ -798,6 +798,11 @@ Measure measure(const Progress& p) {
 }
 
 uint32_t plan_bar(const Progress& p) {
+    if (p.plan_total) {
+        const uint32_t bar = p.bar < bar_full ? p.bar : bar_full;
+        const uint32_t at = p.plan_before + ui::scale(p.plan_weight, bar, bar_full);
+        return at < p.plan_total ? ui::scale(bar_full, at, p.plan_total) : bar_full;
+    }
     const uint32_t steps = p.plan_steps > 1000 ? 1000u : p.plan_steps;
     if (steps < 2 || !p.plan_now) return p.bar;
     const uint32_t now = p.plan_now > steps ? steps : p.plan_now;
@@ -807,6 +812,8 @@ uint32_t plan_bar(const Progress& p) {
 void plan_complete(Progress& p) {
     p.plan_now = p.bar_of = p.plan_steps;
     p.bar = bar_full;
+    p.plan_before = p.plan_total;
+    p.plan_weight = 0;
 }
 
 uint32_t progress(Progress& p, uint32_t ms) {

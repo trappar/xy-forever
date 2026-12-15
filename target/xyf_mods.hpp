@@ -106,6 +106,9 @@ struct Progress {
     // job's byte passes by phase (bit n: phase n; an OS adoption: its hash, copy and read back over the same file),
     // the step's bar shared among the ones still ahead when the step began (pass_from: the first one it saw)
     uint32_t mb, fixed, bar_of, passes, pass_from;
+    // #418: the plan's steps by their expected time (xyf_step_times.hpp, ms): the steps before this one, this one's,
+    // the whole plan's (0: every step an equal share)
+    uint32_t plan_before, plan_weight, plan_total;
     char job_name[16];
     char note[64];
 };
@@ -207,7 +210,8 @@ uint32_t progress(Progress& progress, uint32_t ms);
 // it and the bar follows it), else (a build) by the build's stages. #418: nothing by time: every step has a count.
 enum Measure : uint32_t { measure_count = 1, measure_stages };
 Measure measure(const Progress& progress);
-// The bar of the whole plan (0..bar_full): the steps before the running one, then its own bar's share.
+// The bar of the whole plan (0..bar_full): the steps before the running one, then its own bar's share (#418: each
+// step's share its expected time's, plan_weight of plan_total, when they are known).
 uint32_t plan_bar(const Progress& progress);
 // #418: every step of the plan done (its last step's work ended): the whole bar, kept until the next sequence.
 void plan_complete(Progress& progress);

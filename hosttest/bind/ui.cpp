@@ -14,6 +14,7 @@
 #include "target/ui_screens.hpp"
 #include "target/xyf_menu_view.hpp"
 #include "target/xyf_mods_view.hpp"
+#include "target/xyf_step_times.hpp"
 #include "target/xyf_saver.hpp"
 #include "target/xyf_settings.hpp"
 
@@ -453,6 +454,32 @@ void bind_mods(nb::module_ m) {
         run.job_done = done;
         run.job_total = total;
         run.counted = 1; // #418: every plan step counts
+    });
+    // #418: the plan's steps by expected time (xyf_mods_save plan_step): before this one, this one's, the plan's
+    m.def("mods_plan_weights", [](unsigned before, unsigned weight, unsigned total) {
+        run.plan_before = before;
+        run.plan_weight = weight;
+        run.plan_total = total;
+    });
+    m.def("step_import_ms", [](unsigned bytes) { return unsigned(xyf::step_times::import_time(bytes)); });
+    m.def("step_ms", [](CStr name) { // the table's fixed times, by name (xyf_step_times.hpp)
+        namespace st = xyf::step_times;
+        const std::string n(name);
+        return unsigned(n == "link"       ? st::link_ms :
+                        n == "delete"     ? st::delete_ms :
+                        n == "collect"    ? st::collect_ms :
+                        n == "tfw_delete" ? st::tfw_delete_ms :
+                        n == "content"    ? st::content_ms :
+                        n == "record"     ? st::record_ms :
+                        n == "build"      ? st::build_ms :
+                                            0u);
+    });
+    // the first start's step i of 5 by its expected time (xyf_mods_save setup_step)
+    m.def("mods_setup_weights", [](unsigned i) {
+        namespace st = xyf::step_times;
+        run.plan_before = st::before(st::setup_ms, i - 1, 5);
+        run.plan_weight = st::setup_ms[i - 1];
+        run.plan_total = st::before(st::setup_ms, 5, 5);
     });
     // #418: a plan's step now of steps (xyf_mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
     // the running job's done of total (mb: bytes, as an adoption's; phase: its pass)

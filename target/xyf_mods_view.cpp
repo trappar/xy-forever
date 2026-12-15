@@ -2,6 +2,7 @@
 #include "ui_gfx.hpp"
 #include "ui_frame.hpp"
 #include "ui_pages.hpp"
+#include "xyf_step_times.hpp"
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
@@ -195,6 +196,11 @@ void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t s
     p.title = line;
     p.plan_now = step;
     p.plan_steps = steps;
+    if (steps == 5) { // #418: each step's share its expected time's
+        p.plan_before = step_times::before(step_times::uninstall_ms, step - 1, 5);
+        p.plan_weight = step_times::uninstall_ms[step - 1 < 5 ? step - 1 : 4];
+        p.plan_total = step_times::before(step_times::uninstall_ms, 5, 5);
+    }
     p.steps = 1; // the label is the line
     p.job_done = done;
     p.job_total = unit ? total : 0;

@@ -73,6 +73,8 @@ Pick pick XYF_DATA = {};
 #include "xyf_mods_packs.ipp" // #290: the saved pack inputs
 xpk::Actual pk_actual XYF_DATA = {}; // the packs on the device (the plan's scan)
 xpk::Plan pk_plan XYF_DATA = {};
+uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // #418: each pack step's expected time (xyf_step_times.hpp)
+uint32_t plan_ms XYF_DATA = 0;                // and the whole plan's
 char pk_label[xpk::label_bytes] XYF_DATA = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
 static const char firmware[] = "/yaffs2/xy-forever/firmware/";
@@ -166,9 +168,12 @@ uint32_t stopped() {
 // #290: the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
 // screen's title (titled: the mods' steps keep their screens' own titles); #375: and the step has the screen, drawn
 // whole, its own bar from the start (pack_steps_end gives it back).
-void plan_step(const char* label, bool titled = false) {
+void plan_step(const char* label, uint32_t ms, bool titled = false) {
     if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
     ++sv.step_now;
+    run.plan_before += run.plan_weight; // #418: the steps done, by their expected time
+    run.plan_weight = ms;
+    run.plan_total = plan_ms;
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
     run.title = label; // #187: the screen's heading, the step of the plan beside it
     run.mb = run.passes = 0;
@@ -202,6 +207,9 @@ void setup_step(uint32_t i, const char* label) {
     run.title = label; // (an adoption's job keeps its MiB count and passes: check() ends them)
     run.plan_now = i;
     run.plan_steps = setup_steps;
+    run.plan_before = xyf::step_times::before(xyf::step_times::setup_ms, i - 1, setup_steps); // #418: by time
+    run.plan_weight = xyf::step_times::setup_ms[i - 1];
+    run.plan_total = xyf::step_times::before(xyf::step_times::setup_ms, setup_steps, setup_steps);
 #if defined(XYF_MENU_LOG)
     char n[24];
     xg::Out o = {n, n + sizeof(n) - 1, true};
@@ -268,7 +276,7 @@ uint32_t start_build(uint8_t which) {
     }
     sv.job = job;
     sv.stage = sv_build;
-    plan_step("Building mods");
+    plan_step("Building mods", xyf::step_times::build_ms);
     run.save |= m::save_build;
     run.job_phase = run.job_done = run.job_total = run.job_commit = 0;
     return 1;
@@ -446,6 +454,23 @@ uint32_t pack_scan_step() {
     }
     sv.plan_steps = pk_plan.count + ((sv.ops & xc::op_build) ? 1u : 0u) + ((sv.ops & xc::op_switch) ? 1u : 0u) +
                     ((sv.ops & xc::op_record) ? 1u : 0u);
+    { // #418: each step's expected time (xyf_step_times.hpp): its share of the dots
+        namespace st = xyf::step_times;
+        plan_ms = ((sv.ops & xc::op_build) ? st::build_ms : 0u) + ((sv.ops & xc::op_switch) ? st::content_ms : 0u) +
+                  ((sv.ops & xc::op_record) ? st::record_ms : 0u);
+        for (uint32_t k = 0; k != pk_plan.count; ++k) {
+            const xpk::Step& s = pk_plan.steps[k];
+            const xpk::Pack& pack = pk_actual.packs[s.pack];
+            const bool tfw = pack.kind == xpk::k_archive;
+            uint32_t ms = s.op == xpk::op_import ?
+                              st::import_time(usb_service::pack_bytes(pack)) + (s.link ? st::link_ms : 0u) :
+                          s.op == xpk::op_delete  ? (tfw ? st::tfw_delete_ms : st::delete_ms) :
+                          s.op == xpk::op_collect ? st::collect_ms :
+                                                    st::link_ms;
+            pk_ms[k] = ms;
+            plan_ms += ms;
+        }
+    }
     sv.step_now = 0;
     sv.pack_at = 0;
     // #291: a step STOP can stop at once (a pack step, a build) makes the plan resumable: its record first
@@ -494,7 +519,7 @@ uint32_t pack_step() {
         m::decimal(d, code);
         return fail("Failed: ", pk_label, d[0] ? " could not start." : "");
     }
-    plan_step(pk_label, true);
+    plan_step(pk_label, pk_ms[sv.pack_at], true);
     run.job_phase = run.job_done = run.job_total = 0;
     run.counted = 1; // #413, #418: its files (an import's: "0 of ..." until it knows them)
     sv.stage = sv_pack_running;
@@ -1154,7 +1179,7 @@ uint32_t converge_follow() {
         usb_service::job_view(v);
         sv.job = v.id;
         sv.stage = sv_switching;
-        plan_step("Installing content");
+        plan_step("Installing content", xyf::step_times::content_ms);
         run.save_stage = 1;
         run.job_done = run.job_total = 0;
         run.counted = 1; // its files
@@ -1197,7 +1222,7 @@ uint32_t converge_follow() {
             sv.job = v.id;
         }
         sv.stage = sv_recording;
-        plan_step("Saving settings");
+        plan_step("Saving settings", xyf::step_times::record_ms);
         run.save_stage = 2;
         run.job_done = 0; // #418: the record, one write
         run.job_total = run.counted = 1;

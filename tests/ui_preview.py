@@ -259,24 +259,44 @@ def product_previews(lib, fb, out=None):
     lib.mods_reset()
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)
+    # #418: a plan's steps share the dots by their expected time (xyf_step_times.hpp): dc (226.6 MB) imported, then
+    # turned on with snaps, then the settings saved; dc's import fills nearly all of the grid
+    dc = [lib.step_import_ms(226_559_648), lib.step_ms(b'link'), lib.step_ms(b'record')]
+
+    def weights(step, times):
+        lib.mods_plan_weights(sum(times[: step - 1]), times[step - 1], sum(times))
+
     lib.mods_progress_title(b'Importing a content pack')
     lib.mods_plan_step(1, 3, 0, 0)
+    weights(1, dc)
     lib.mods_progress(3000)
     mods_save('progress-8-import-unknown.png')
     lib.mods_progress_title(b'Importing Douglas Carr')
     lib.mods_plan_step(1, 3, 88, 240)
     lib.mods_progress(4000)
     mods_save('progress-9-import.png')
-    for name, title, done, total in (
-        ('progress-11-pack-on.png', b'Turning on Douglas Carr', 0, 318),
-        ('progress-12-pack-delete.png', b'Deleting snaps', 140, 320),
+    lib.mods_plan_step(1, 3, 240, 240)
+    lib.mods_progress(4500)
+    mods_save('progress-9-import-done.png')
+    for name, title, step, done, total, times in (
+        ('progress-11-pack-on.png', b'Turning on Douglas Carr', 2, 0, 318, dc),
+        (
+            'progress-12-pack-delete.png',
+            b'Deleting snaps',
+            1,
+            14,
+            25,
+            [lib.step_ms(b'delete'), lib.step_ms(b'collect'), lib.step_ms(b'record')],
+        ),
     ):
         lib.mods_progress_title(title)
-        lib.mods_plan_step(2, 3, done, total)
+        lib.mods_plan_step(step, 3, done, total)
+        weights(step, times)
         lib.mods_progress(5000)
         mods_save(name)
     lib.mods_progress_title(b'Importing Douglas Carr')
     lib.mods_plan_step(1, 3, 88, 240)
+    weights(1, dc)
     lib.mods_progress(6000)
     lib.mods_key(M1, 1)
     mods_save('progress-10-stopping.png')
@@ -293,6 +313,7 @@ def product_previews(lib, fb, out=None):
     ):
         lib.mods_progress_title(title)
         lib.mods_plan(step, 5)
+        lib.mods_setup_weights(step)  # #418: each step's share its expected time's
         lib.mods_count(done, total, mb, phase)
         lib.mods_counted(0)
         lib.mods_progress(1000 * step)
@@ -300,6 +321,7 @@ def product_previews(lib, fb, out=None):
     lib.mods_saving(0, 2, 0, 1)
     lib.mods_progress_title(b'Saving settings')
     lib.mods_plan(5, 5)
+    lib.mods_setup_weights(5)
     lib.mods_progress(6000)
     mods_save('first-start-5.png')
     # The full-screen states: starting the OS, the question (#65), a fault no menu follows, the USB service's lines, B's
