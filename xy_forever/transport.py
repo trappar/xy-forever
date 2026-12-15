@@ -236,6 +236,16 @@ def sim_address(address):
 _SIM_CONTROL = {}  # (host, control port) -> [socket, lock]: one kept connection each (no TIME_WAIT per pause)
 
 
+def close_sim_control(address):
+    """Release a simulator's kept clock connection at the end of its session."""
+    host, _, control = sim_address(address)
+    entry = _SIM_CONTROL.pop((host, control), None)
+    if entry is not None:
+        with entry[1]:
+            if entry[0] is not None:
+                entry[0].close()
+
+
 def sim_pause(address, seconds):
     """A host's pause against the simulator: its device clock moves on that long (control "advance MS" on the control
     port address names, answered once it is there), in no host time. The device sees the pause as on the OP-XY
@@ -246,25 +256,34 @@ def sim_pause(address, seconds):
     entry = _SIM_CONTROL.setdefault((host, control), [None, threading.Lock()])
     line = b'advance %d\n' % max(1, round(seconds * 1000))
     with entry[1]:
+        if _SIM_CONTROL.get((host, control)) is not entry:
+            raise ConnectionAbortedError('the simulator session ended')
         for attempt in (0, 1):
+            sent = False
             try:
                 if entry[0] is None:
                     entry[0] = socket.create_connection((host, control), timeout=10.0)
                 entry[0].sendall(line)
+                sent = True
                 reply = b''
                 while not reply.endswith(b'\n'):
                     chunk = entry[0].recv(256)
                     if not chunk:
                         raise OSError('the simulator closed its control port')
                     reply += chunk
+                    if len(reply) > 4096:
+                        raise OSError('oversized simulator clock reply')
                 return
-            except OSError as error:
+            except BaseException as error:
+                # A late reply after cancellation must not satisfy the next pause.
                 if entry[0] is not None:
                     entry[0].close()
                 entry[0] = None
                 if isinstance(error, ConnectionRefusedError):
                     raise ConnectionRefusedError('no simulator control port at %s:%d' % (host, control)) from error
-                if attempt or isinstance(error, socket.timeout):  # sent: never advance twice
+                # Retry a stale socket only before sending a complete line. Even a lost
+                # or oversized reply may be for an advance the board already applied.
+                if sent or attempt or not isinstance(error, OSError) or isinstance(error, socket.timeout):
                     raise
 
 

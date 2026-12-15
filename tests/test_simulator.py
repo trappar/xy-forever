@@ -4,7 +4,6 @@ Covers every command the product build answers, the HELLO, a device pass and eac
 Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import contextlib
-import gc
 import hashlib
 import io
 import json
@@ -14,7 +13,6 @@ import tempfile
 import threading
 import time
 import unittest
-import warnings
 import zlib
 from pathlib import Path
 
@@ -24,7 +22,6 @@ from xy_forever import bounds, census, release, sim, xyf_build
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
-from xy_forever.startup_ready import wait_startup_ready
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -102,12 +99,10 @@ class SimulatorTest(unittest.TestCase):
         dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.links.append(dev)
         if hello:
-            code, text = dev.hello()
+            code, _ = dev.hello()
             self.assertEqual(code, 0)
             if startup_ready:
-                wait_startup_ready(
-                    text, lambda remaining: dev.call(ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0]
-                )
+                self.sim.wait_storage(dev)
         return dev
 
     def file(self, path):
@@ -216,6 +211,7 @@ class SimulatorTest(unittest.TestCase):
         boots = self.sim.status()['b_boots']
         self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
         self.restarted(boots)
+        self.sim.settle()  # as start(): the endpoint listens before the storage link is idle
         dev = self.connect()
         usb = host.decode_status(dev.call(P.STATUS)[1])['usb_service']
         self.assertEqual((usb['present'], usb['crash_restarts']), (3 | 1 << 4, 0))  # marker: home
@@ -434,6 +430,7 @@ class SimulatorTest(unittest.TestCase):
                     lambda s: s['listening'] and s['a'] == 'running' and s['b'] == 'running',
                     what='menu with USB after the power cycle',
                 )
+                self.sim.settle()  # finish the startup file operations before injecting raw requests
                 dev = self.connect()
                 self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
         self.assertFalse(any(bootpart.read_bytes()) if bootpart.exists() else False)
@@ -656,6 +653,7 @@ class SimulatorTest(unittest.TestCase):
             st = self.storage_start(dev)
             if st['phase'] == phase:
                 return st
+            self.assertNotEqual(st['phase'], 'lost', st)  # terminal until the next boot
             if advance:
                 self.sim.advance(advance)
             else:
@@ -719,9 +717,12 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(status['needs_repair'], 0)
         self.assertTrue(self.menu_catalog(dev)['items'])
         self.assertEqual(dev.read_file(BASE + 'state-a.json')[0], 0)
-        dev = self.reboot_home(dev)  # repaired: the next boot is clean
-        st = self.storage_phase(dev, 'up')
-        self.assertEqual((st['a_mount']['attempts'], st['a_mount']['repair']), (1, {'state': 'not needed'}))
+        # Repeated clean releases: B can start before A's bootloader finishes tearing down its slave.
+        for _ in range(3):
+            dev = self.reboot_home(dev)
+            st = self.storage_phase(dev, 'up')
+            self.assertEqual((st['a_mount']['attempts'], st['a_mount']['repair']), (1, {'state': 'not needed'}))
+            self.assertTrue(self.menu_catalog(dev)['items'])
 
     @pytest.mark.sim
     def test_power_cut_during_the_repair_repairs_again(self):
@@ -1162,10 +1163,8 @@ class SimulatorTest(unittest.TestCase):
 
         def cp(*argv):
             out = io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), warnings.catch_warnings():
-                warnings.simplefilter('ignore', ResourceWarning)  # the tool leaves its port to the process exit
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 code = host.main(['--sim', self.sim.address, 'cp'] + list(argv))
-                gc.collect()
             return code, out.getvalue()
 
         code, out = cp(BASE + 'cli/a.txt', BASE + 'cli/z.txt')
@@ -1229,10 +1228,8 @@ class SimulatorTest(unittest.TestCase):
 
         def run(*argv):
             out = io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), warnings.catch_warnings():
-                warnings.simplefilter('ignore', ResourceWarning)
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
                 code = host.main(['--sim', self.sim.address] + list(argv))
-                gc.collect()
             return code, out.getvalue()
 
         text = 'is more than 6 folders below /yaffs2'

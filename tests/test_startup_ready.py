@@ -1,6 +1,7 @@
 """Clean-startup readiness is bounded, retries only busy, and preserves older peers."""
 
 import unittest
+from unittest import mock
 
 from xy_forever import usb_proto_ids as ids
 from xy_forever.startup_ready import StartupNotReady, wait_startup_ready
@@ -53,6 +54,22 @@ class StartupReadyTest(unittest.TestCase):
 
         with self.assertRaisesRegex(OSError, 'disconnected'):
             wait_startup_ready(hello(), broken)
+
+    def test_simulator_advances_only_on_busy_with_the_remaining_time(self):
+        from xy_forever import sim
+
+        board, dev = mock.Mock(), mock.Mock()
+        dev.hello_info.text = hello()
+        dev.call.side_effect = [(ids.S_BUSY, b''), (ids.S_OK, b'')]
+        with mock.patch.object(sim.time, 'monotonic', side_effect=[1.0, 3.0, 4.0]):
+            sim.Simulator.wait_storage(board, dev)
+        self.assertEqual(dev.call.call_count, 2)
+        board.advance.assert_called_once_with(10, timeout=dev.call.call_args_list[0].kwargs['timeout'] - 2)
+        board.reset_mock()
+        dev.call.side_effect = [(ids.S_STORAGE, b'')]
+        with self.assertRaises(StartupNotReady):
+            sim.Simulator.wait_storage(board, dev)
+        board.advance.assert_not_called()
 
     def test_older_peers_send_no_probe(self):
         def forbidden(remaining):

@@ -232,7 +232,7 @@ void next_candidate() {
     }
     io.step = s_store;
 }
-uint32_t read_record(bool toggles, uint32_t& bytes);
+uint32_t read_record(bool toggles, uint32_t& bytes, bool require_applied = false);
 const char* config_base();                       // xyf_mods_save.ipp
 void entry_stamp(const char* id, char* out);
 // One step of the reading.
@@ -602,6 +602,7 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
               why == why_adopt    ? "First start" :
               why == why_tidy     ? "Checking OP-XY 1.2.1 content" :
               why == why_once     ? "Booting once" :
+              why == why_persist  ? "Saving startup firmware" :
               why == why_resume   ? "Finishing stopped changes" :
                                     "Applying changes";
     r.head = r.title;
@@ -613,10 +614,13 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
 }
 
 bool converging() { return sv.stage != sv_idle && sv.stage != sv_failed; }
+bool saving_startup() { return sv.why == why_persist && converging(); }
 
 // At sv_boot: the menu stays (converge_note), no boot: the setup, the start's checks, a resumed plan (#291), a STOP
 // in a step that went on to the end.
-bool stays() { return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.stay; }
+bool stays() {
+    return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist || sv.stay;
+}
 
 // #204: entry id booted once with its own content: the switch (always: a rebuilt entry keeps its id), then the boot.
 // #284: the stock base's content set first (#183's job, as before a build; at once when it is there): a switch from
@@ -661,6 +665,7 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
     if (sv.stage != sv_boot) return sv.reason;
     if (sv.stay) return "Stopped after the changes."; // #291
     if (sv.why == why_resume) return "Stopped changes applied.";
+    if (sv.why == why_persist) return ""; // #413: nothing to confirm (the host boots it next)
     if (sv.why == why_adopt) { // #407: what boots now, and where OS 1.2.1 is
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);
@@ -685,6 +690,14 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
 }
 
 void converge_done() {
+    // Change only the startup preference, through the normal settings writer, after commit.
+    if (sv.stage == sv_boot && sv.why == why_persist) {
+        if (sv.stay) { // STOP after commit: report the note instead of letting the host continue
+            sv.failed = 1;
+            copy(sv.reason, "Stopped after saving. Check Firmware before booting.", sizeof(sv.reason));
+        } else if (usb_service::settings().power_on == xyf::settings::power_always)
+            usb_service::settings_set(xyf::settings::row_power_on, xyf::settings::power_play);
+    }
     sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // #289: the setup ended: its record "done" next
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
     usb_service::plan_progress(0, 0, ""); // #290: no plan runs
@@ -704,6 +717,16 @@ uint32_t converge_request(uint32_t mode, const char* id) {
         return s_ok;
     }
     if (usb_service::content_unfinished()) return xyf::usbp::s_busy; // the menu's replay first
+    if (mode == 3) {
+        if (pick.flipped || pick.stage || ppick.stage || ppick.written != ppick.flips || !usb_service::settings_load())
+            return xyf::usbp::s_busy;
+        const uint32_t i = index_of(id);
+        if (i == ~0u) return xyf::usbp::s_not_found;
+        if (!is_base(i) || xg::same(id, "xyf-dev") || usb_service::settings().newer) return xyf::usbp::s_state;
+        converge_begin(why_persist);
+        copy(sv.target, id, sizeof(sv.target));
+        return s_ok;
+    }
     return converge_once(id);
 }
 

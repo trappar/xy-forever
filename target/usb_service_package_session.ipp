@@ -17,11 +17,18 @@ void package_session(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (P::get32(payload) != 1) code = P::s_unsupported;
     else if (action > 2) code = P::s_bad_request;
     else if (action == 0) {
+#if defined(XYF_MODS_PAGE)
+        if (xy_forever::mods_io::converging()) {
+            status_only(P::t_package_session, seq, P::s_busy);
+            return;
+        }
+#endif
         stop_idle_gc();
         if (recovery_pending || job_running() || closing || uploading() XYF_OR_MTP_BUSY) code = P::s_busy;
         else if (!a_serving()) code = P::s_link;
         else {
             for (U32 i = 0; i != 32; ++i) package_token[i] = payload[8 + i];
+            package_closed = 0;
             package_active = 1;
             package_ms = now();
             boot_sweep = 2;
@@ -32,6 +39,7 @@ void package_session(uint8_t seq, const uint8_t* payload, U32 length) {
         if (uploading()) code = P::s_busy;
         else {
             package_active = 0;
+            package_closed = 1;
             boot_sweep = 0;
             settle_begin();
         }

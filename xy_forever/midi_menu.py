@@ -14,15 +14,16 @@ modes, one of them the bootloader's upgrade mode: no other payload is ever sent,
 head (F0 00 20 76 21) and its 7-bit packing, not its te-serial stream (byte 5 = 0x66: COBS + CRC-8), which the OS
 reads elsewhere (tests/test_midi_menu.py derives the bytes).
 
-Only macOS for now, through CoreMIDI (ctypes: the system's own MIDI API; no MIDI package on PyPI has wheels for every
-Python this repository and the developer package run). Elsewhere, or with no OP-XY MIDI port, request() says so and
-the caller falls back to the power-cycle line."""
+macOS uses CoreMIDI. Windows uses WinMM through python-rtmidi, with one matching input/output pair and a successful
+greeting from the OS required. Elsewhere, or with no OP-XY MIDI port, the caller falls back to the power-cycle line."""
 
 import ctypes
 import ctypes.util
 import re
 import sys
 import threading
+import time
+from contextlib import ExitStack
 
 from . import no_device
 
@@ -49,7 +50,7 @@ class CoreMidi:
     def __init__(self):
         no_device.refuse('USB MIDI (CoreMIDI)')
         if sys.platform != 'darwin':
-            raise OSError('USB MIDI is used on macOS only')
+            raise OSError('automatic restart requires macOS or Windows')
         self.midi = ctypes.CDLL(ctypes.util.find_library('CoreMIDI'))
         self.cf = ctypes.CDLL(ctypes.util.find_library('CoreFoundation'))
         m, cf, u32, vp = self.midi, self.cf, ctypes.c_uint32, ctypes.c_void_p
@@ -186,12 +187,95 @@ def shared_midi():
     return _shared[0]
 
 
+def _os_greeting(message):
+    """WinMM delivers complete SysEx messages. Require a successful reply to our greeting from a running OP-XY."""
+    if len(message) > 4096:
+        return False
+    data = bytes(byte for byte in message if byte < 0xF8)
+    if not data.startswith(GREET[:6] + b'\x00\x00\x01\x00') or not data.endswith(b'\xf7'):
+        return False
+    # The 7-bit packing inserts a zero before each seven ASCII bytes. Also accept a single leading zero.
+    payload = data[10:-1]
+    if not payload.startswith(b'\0') or any(byte >= 0x80 for byte in payload):
+        return False
+    text = payload[1:] if any(payload[::8]) else bytes(b for i, b in enumerate(payload) if i % 8)
+    fields = text.rstrip(b'\0').split(b';')
+    identity = [field for field in fields if field.startswith((b'mode:', b'product:'))]
+    return sorted(identity) == [b'mode:normal', b'product:OP-XY']
+
+
+def _windows_backend():
+    no_device.refuse('USB MIDI (WinMM)')
+    import rtmidi
+
+    if not hasattr(rtmidi, 'API_WINDOWS_MM') or not hasattr(rtmidi, 'RtMidiError'):
+        raise ImportError('python-rtmidi with WinMM required')
+    return rtmidi
+
+
+def _windows_request(log, rt):
+    """Each attempt owns both clients, including on a busy port, disconnect or Ctrl-C. No Python callback thread."""
+
+    def pair():
+        def one(port, direction):
+            found = [(i, name) for i, name in enumerate(port.get_ports()) if NAME.search(name)]
+            if len(found) != 1:
+                raise OSError('expected one OP-XY MIDI %s, found %d' % (direction, len(found)))
+            return found[0]
+
+        return one(inp, 'input'), one(out, 'output')
+
+    sent = False
+    try:
+        with ExitStack() as ports:
+            inp = rt.MidiIn(rt.API_WINDOWS_MM, queue_size_limit=32)
+            ports.callback(inp.close_port)
+            out = rt.MidiOut(rt.API_WINDOWS_MM)
+            ports.callback(out.close_port)
+            source, dest = pair()
+            inp.ignore_types(sysex=False, timing=True, active_sense=True)
+            inp.open_port(source[0])
+            out.open_port(dest[0])
+            if pair() != (source, dest):
+                raise OSError('OP-XY MIDI ports changed while opening')
+            out.send_message(list(GREET))
+            deadline = time.monotonic() + GREET_ANSWER_S
+            while time.monotonic() < deadline:
+                got = inp.get_message()
+                if got is None:
+                    time.sleep(0.005)
+                elif _os_greeting(got[0]):
+                    out.send_message(list(REBOOT))
+                    sent = True
+                    break
+            if not sent:
+                log('USB MIDI: no OP-XY OS greeting yet')
+                return False
+    except (rt.RtMidiError, OSError, ValueError, OverflowError) as error:
+        log('USB MIDI: %s' % error)
+        if not sent:  # A close error after the send must not trigger another restart.
+            return False
+    log('USB MIDI: the greet answered, then the reboot request sent to %s' % dest[1])
+    return True
+
+
 def request(log=lambda line: None, midi=None, last=True):
     """Sends GREET, waits for the OS's answer (at most GREET_ANSWER_S: the OS takes one message at a time, and a
     reboot that came while it answered the greet was lost on the device), then REBOOT, to the one OP-XY MIDI port: True
-    once sent; False (log says why) when there is none, more than one, or no CoreMIDI. With no answer the reboot goes
+    once sent; False (log says why) when there is none, more than one, or no MIDI backend. On macOS with no answer the reboot goes
     alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always), unless last is False: the
     OS may still be starting, so nothing is sent but the greet and False comes back for the caller to try again (#357)."""
+    from . import device_client
+
+    if midi is None and device_client.SIM:
+        return False  # a simulator that has not answered must never restart an attached OP-XY
+    if midi is None and sys.platform == 'win32':
+        try:
+            rt = _windows_backend()
+        except (ImportError, OSError):
+            log('USB MIDI: install python-rtmidi for automatic restart on Windows')
+            return False
+        return _windows_request(log, rt)
     try:
         midi = midi or shared_midi()
         midi.refresh()

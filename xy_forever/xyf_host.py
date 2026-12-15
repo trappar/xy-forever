@@ -64,6 +64,7 @@ answers; the tool refuses to send any other. A device without `cmds` (pre-v1, bu
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -84,6 +85,7 @@ from xy_forever import (
     library_add,
     menu_log,
     pack_change,
+    transport,
 )
 from xy_forever import usb_proto as P
 from xy_forever.device_client import (  # noqa: F401 (re-exported: scripts and tests use host.Device, host.connect, ...)
@@ -181,7 +183,14 @@ def sent_progress(done, total):
         print('\rsent %d/%d' % (done, total), end='\n' if done == total else '', flush=True)
 
 
-def fresh(dev, timeout):
+def _connect(timeout, ports):
+    dev, port, text = connect(timeout)
+    if isinstance(getattr(dev, 't', None), TcpPort):
+        ports.callback(dev.t.close)
+    return dev, port, text
+
+
+def fresh(dev, timeout, ports):
     """REBOOT (proven path) and reconnect: a fresh boot has no storage use yet, which
     FILE_WRITE and CONTINUE need (Tests 046/049)."""
     code, _ = dev.call(P.REBOOT)
@@ -190,7 +199,7 @@ def fresh(dev, timeout):
         return None
     dev.t.close()
     pause(1.0)
-    dev, port, text = connect(timeout)
+    dev, port, text = _connect(timeout, ports)
     print('connected %s: %s' % (port, text))
     return dev
 
@@ -217,7 +226,24 @@ def main(argv=None):
         return error.status
 
 
+@contextlib.contextmanager
+def simulator_scope():
+    """Restore the caller's target and clock after a nested CLI invocation, even on interruption."""
+    previous = device_client.SIM
+    try:
+        yield
+    finally:
+        current, device_client.SIM = device_client.SIM, previous
+        if current and current != previous:
+            transport.close_sim_control(current)
+
+
 def run(argv):
+    with simulator_scope(), contextlib.ExitStack() as ports:
+        return _run(argv, ports)
+
+
+def _run(argv, ports):
     parser = argparse.ArgumentParser(
         prog='uv run xyf-host', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -471,7 +497,7 @@ def run(argv):
         if not 1 <= args.deadline_ms <= 120000:
             raise ValueError('deadline must be 1..120000 ms')
 
-    dev, port, text = connect(args.timeout)
+    dev, port, text = _connect(args.timeout, ports)
     print('connected %s: %s' % (port, text))
     hello = P.Hello(text)
     if hello.major != '1':
@@ -582,7 +608,7 @@ def run(argv):
         print('screenshot: framebuffer %08x -> %s' % (struct.unpack_from('<I', body)[0], args.out))
         return 0
     if args.command.startswith('library-'):
-        return library_add.write(dev, args, files, lambda d: fresh(d, args.timeout), put)
+        return library_add.write(dev, args, files, lambda d: fresh(d, args.timeout, ports), put)
     if args.command == 'set-default':
         code, sent_hash = dev.set_default(args.id)
         print('set-default sent: %s (id hash %08x)' % (P.status_name(code), sent_hash))
@@ -629,7 +655,7 @@ def run(argv):
             # Test 046 (v2 service builds; boot model v3 never answers state here): a file was read
             # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
             print('continue: storage was read this boot; rebooting first')
-            dev = fresh(dev, args.timeout)
+            dev = fresh(dev, args.timeout, ports)
             if dev is None:
                 return 11
             code, _ = dev.call(P.CONTINUE, payload)

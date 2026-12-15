@@ -240,5 +240,37 @@ void mark() {
 } // namespace
 
 TEST_CASE("converge: the plan table") { table(); }
+
+TEST_CASE("converge: persistent development image, interrupted save, trial and rollback") {
+    const xc::Inputs old = {"xyf-keep-a", "", 0, 0, 0, 0}, next = {"xyf-keep-b", "", 0, 0, 0, 0};
+    // After the content journal has settled, these are the possible boundaries of a base save.
+    // The selected record determines which image and content the next ordinary start reconciles.
+    const uint32_t committed[] = {0, S, S | R, S | R | D};
+    for (uint32_t done : committed) {
+        World w = world(1, 0, 2, "", 0, 0, 0, old.base, old.base, old.base);
+        run(xc::Plan{done, next.base}, next, w);
+        const xc::Inputs& saved = (done & R) ? next : old;
+        CHECK(std::string(w.rec.base) == saved.base);
+        run(xc::plan(saved, actual_for(w, saved)), saved, w);
+        CHECK(std::string(w.def) == saved.base);
+        CHECK(std::string(w.installed) == saved.base);
+        CHECK(ops(w, saved) == 0);
+
+        // A trial installs its own assets without changing the saved setup.
+        set(w.installed, sizeof(w.installed), "xyf-dev");
+        CHECK(ops(w, saved) == (S | R | D));
+        run(xc::plan(saved, actual_for(w, saved)), saved, w);
+        CHECK(std::string(w.def) == saved.base);
+        CHECK(std::string(w.installed) == saved.base);
+        CHECK(ops(w, saved) == 0);
+
+        run(xc::plan(old, actual_for(w, old)), old, w);
+        CHECK(std::string(w.def) == old.base);
+        CHECK(std::string(w.installed) == old.base);
+        CHECK(ops(w, old) == 0);
+        CHECK(w.builds == 100);
+    }
+}
+
 TEST_CASE("converge: every combination, planned again, gives nothing") { every(); }
 TEST_CASE("converge: the fingerprint") { mark(); }

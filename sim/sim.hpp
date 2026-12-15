@@ -29,9 +29,13 @@ uint32_t mods(uint32_t build);                // #393: --mods on|off, else build
 uint64_t stock_call(uint32_t address, const uint64_t* args, unsigned count);
 
 template<class To, class From> inline To cast(From from) {
-    if constexpr (std::is_pointer<To>::value && std::is_integral<From>::value)
+    if constexpr (std::is_pointer<To>::value && std::is_integral<From>::value) {
+        // scan_direct and read_update_key align scratch space through uintptr_t.
+        // Preserve the host pointer on the return trip, just as the inverse cast does.
+        if constexpr (std::is_same<From, uintptr_t>::value && sizeof(From) > sizeof(uint32_t))
+            return reinterpret_cast<To>(from);
         return reinterpret_cast<To>(reinterpret_cast<uintptr_t>(host(uint32_t(from))));
-    else if constexpr (std::is_integral<To>::value && std::is_pointer<From>::value) {
+    } else if constexpr (std::is_integral<To>::value && std::is_pointer<From>::value) {
         if constexpr (sizeof(To) >= sizeof(uintptr_t)) return reinterpret_cast<To>(from);
         else return To(device(reinterpret_cast<uintptr_t>(from)));
     } else return reinterpret_cast<To>(from);

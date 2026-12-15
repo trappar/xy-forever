@@ -34,6 +34,7 @@ volatile U32 mtp_on __attribute__((section(".data"))) = 0; // the session is ena
 volatile U32 mtp_piece __attribute__((section(".data"))) = mr::default_piece; // #144: the transfer piece (op 7)
 U32 units_since(uint64_t start) { return U32((xyf::clock::cycles() - start) >> 10); } // #144: 1024 cycles
 uint32_t mtp_window() { // the first change: A's write window
+    if (external_change_blocked()) return P::s_busy;
     U32 code = enter_writes();
     if (code == P::s_ok) {
         storage_used = 1;
@@ -62,9 +63,12 @@ xyf_core::U32 mtp_wait(ms::Session& m) {
 xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the files
     ms::Session& m = mslot();
     stop_idle_gc();
-    if (boot_probe_active() || rehearsal_active() || recovery_pending || job_running() || closing || put_running())
+    if (boot_probe_active() || rehearsal_active() || recovery_pending || job_running() || closing || put_running() ||
+        startup_busy())
         return mtp_wait(m);
-    if (!writes_due) m.files.window = 0; // the settle closed A's window
+    // A settle closed A's window, or a new confirmation must see the next change even
+    // when a previous MTP operation already opened it. Reads leave the confirmation intact.
+    if (!writes_due || package_closed) m.files.window = 0;
     // Speed (2026-11-15): A's check at most once per mtp_serving_ms (a request each; the open window
     // already skipped it).
     // #3: a stale request means op 9 goes out next (mount_ready): A is asked first, whatever the cache says.

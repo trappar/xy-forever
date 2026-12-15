@@ -76,11 +76,22 @@ uint32_t longest_ms();
 // stays. STOP in any plan leaves the record (stopped(): the next start goes on); STOP in a step that goes on to the
 // end (the library commit, installing content, saving) ends the plan there, then converge_note, no boot. A failure
 // replaces the record (plan_failed_text): a failing plan does not run again by itself.
-enum Why : uint32_t { why_apply = 0, why_safe, why_restore, why_power_on, why_adopt, why_once, why_tidy, why_resume };
+enum Why : uint32_t {
+    why_apply = 0,
+    why_safe,
+    why_restore,
+    why_power_on,
+    why_adopt,
+    why_once,
+    why_tidy,
+    why_resume,
+    why_persist
+};
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why);
 bool converging();
+bool saving_startup();
 const xyf::mods::Progress& progress();
 // #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
 const xyf::mods::Progress& progress_now();
@@ -92,7 +103,7 @@ bool setup_ended();
 uint32_t converge_once(const char* id);
 uint32_t converge_entry();
 // #204, usb_service's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
-// mode 2: converge_once(id)): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
+// mode 2: converge_once(id), mode 3: save the base and stay for USB readback): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
 // serving; converge_once's statuses. converge_report: state (0 idle, 1 running, 2 it ended without booting: reason,
 // 3 booting: the menu closes on its next pass), job (the job running now, or the last: job.status), reason.
 struct ConvergeView {

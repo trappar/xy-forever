@@ -96,7 +96,32 @@ volatile U32 blob_collecting __attribute__((section(".data"))) = 0;
 volatile U32 package_active __attribute__((section(".data"))) = 0;
 volatile U32 package_file __attribute__((section(".data"))) = 0;
 volatile U32 package_ms __attribute__((section(".data"))) = 0;
+// Only a completed package window can authorize a startup change, once. Opening another
+// window invalidates the previous confirmation even if it publishes to the same slot.
+volatile U32 package_closed __attribute__((section(".data"))) = 0;
 uint8_t package_token[32] __attribute__((section(".data"))) = {0};
+// Keep the verified upload stable until the choice is committed. Only external writers
+// participate: the menu's own log and the save's content and config jobs also use enter_writes.
+bool startup_busy() {
+#if defined(XYF_MODS_PAGE)
+    return xy_forever::mods_io::saving_startup();
+#else
+    return false;
+#endif
+}
+bool external_change_blocked() {
+    if (startup_busy()) return true;
+    package_closed = 0;
+    return false;
+}
+bool serial_change_blocked(U32 type) {
+    if (type == P::t_file_write || type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir ||
+        type == P::t_rename_file || type == P::t_copy_file || type == P::t_write_begin || type == P::t_write_data ||
+        type == P::t_write_end || type == P::t_set_default || type == P::t_config_set || type == P::t_mods_apply ||
+        type == P::t_install || type == P::t_uninstall || type == P::t_uninstall_start)
+        return external_change_blocked();
+    return false;
+}
 volatile U32 recovery_pending __attribute__((section(".data"))) = 1;
 volatile U32 journal_present __attribute__((section(".data"))) = 0;
 volatile U32 reporting __attribute__((section(".data"))) = 0;

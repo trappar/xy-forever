@@ -141,7 +141,7 @@ void a_bootloader() {
         if (r8(primary)) break;
         idle_pause(0);
     }
-    w32(0x20057004u, r32(0x20057004u) & ~0x2000u);     // teardown: slave closed
+    // The simulated slave closes on release, before its ISR acknowledges op 7 (link.cpp).
     log("stock bootloader (A): released: reads its own os.ldr and boots it");
 }
 }

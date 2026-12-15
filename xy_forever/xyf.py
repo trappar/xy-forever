@@ -4,6 +4,7 @@
   xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, or any other): checked as
                                the device checks library images, pushed as library entry xyf-dev with its content
                                (if any), booted once (dev_entry.py)
+  xyf dev --persist BUILD      save the image and its content as the startup choice, verify it, then boot
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
                                OS's newest log (its last OS start), and whether that start was the last xyf dev boot;
@@ -32,7 +33,7 @@ from xy_forever import usb_proto as P
 MAJOR = 1  # every later 1.x answers what an earlier one did
 # The oldest protocol each command needs: dev, menu.converge mode 2 making the base's content set first (1.31, #284);
 # logs and stock-os, file.list (1.5) and file.read.
-NEEDS = {'dev': (1, 31), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
+NEEDS = {'dev': (1, 31), 'persist': (1, 41), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
 SITE = 'https://xy-forever.trappar.com'
 UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  # ASCII: a Windows pipe is cp1252
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
@@ -110,7 +111,7 @@ def session(name, args, work, out=print, connect=None, menu=None):
     """Connects (when the OP-XY is not at its menu: menu(detail) -> True once it asked the OS to restart into it, else
     the power line, once), waits for the menu's storage, says [wait] when it waited, then work(dev, detail) -> the exit
     code. Every way out ends in one line."""
-    from xy_forever import dev_entry, midi_menu, moddev
+    from xy_forever import dev_entry, dev_persist, device_client, midi_menu, moddev
     from xy_forever.startup_ready import StartupNotReady
 
     waited, told = [], []
@@ -124,7 +125,16 @@ def session(name, args, work, out=print, connect=None, menu=None):
         if not menu:
             out(moddev.POWER)
             return True
-        if menu(detail, start + args.wait - time.monotonic() <= midi_menu.GREET_ANSWER_S + 1):
+        # A silent CDC menu and another running OS must not lead to rebooting the other OP-XY.
+        can_restart = True
+        if getattr(args, 'persist', False):
+            try:
+                can_restart = (
+                    not device_client.SIM and not device_client.device_ports() and dev_persist.single_usb_unit()
+                )
+            except OSError:
+                can_restart = False
+        if can_restart and menu(detail, start + args.wait - time.monotonic() <= midi_menu.GREET_ANSWER_S + 1):
             out(midi_menu.SENT)
             return True
         if not told:
@@ -157,6 +167,8 @@ def session(name, args, work, out=print, connect=None, menu=None):
         return STOPPED
     detail('connected %s: %s' % (port, text))
     try:
+        if getattr(args, 'persist', False):
+            dev_persist.check_target(port)
         moddev.ready(dev, text)
         if waited:
             out('[wait] %.2f s' % (time.monotonic() - start))
@@ -241,27 +253,35 @@ def stock_os(args, out=print, connect=None):
 
 # -- xyf dev --------------------------------------------------------------------------------------------
 def dev_build(args, folder, out=print, connect=None, menu=None):
-    """One build: checked here as the device checks a library image, then pushed and booted once. The exit code."""
-    from xy_forever import dev_entry
+    """Check one build, then try it once or save it as the startup choice."""
+    from xy_forever import dev_entry, dev_persist
 
+    persist = getattr(args, 'persist', False)
     try:
-        image, content = dev_entry.read_build(folder)
+        image, content = dev_entry.read_build(folder, persist=persist, watch=getattr(args, 'watch', False))
         dev_entry.check_image(image)
         kind = dev_entry.which(image, args.stock_os or default_stock(), args.sdk or Path.cwd())
+        if persist and content and 'op1_factory.json' not in content:
+            raise dev_entry.Refused('a persistent build with content requires content/op1_factory.json')
         files = dev_entry.entry_files(image, content, kind)
-    except dev_entry.Refused as error:
+    except (dev_entry.Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
 
     def work(dev, detail):
-        first = dev_entry.preflight(dev)
         before = os_log_names(dev)
-        code = dev_entry.run(dev, files, out, detail, kind, content_first=first)
+        if persist:
+            code = dev_persist.run(dev, image, content, kind, out, detail)
+        else:
+            first = dev_entry.preflight(dev)
+            code = dev_entry.run(dev, files, out, detail, kind, content_first=first)
         if code == 0:
             remember_dev(folder, before)
         return code
 
-    return session('xyf dev', args, work, out, connect or connector('dev'), menu or midi_request)
+    return session(
+        'xyf dev', args, work, out, connect or connector('persist' if persist else 'dev'), menu or midi_request
+    )
 
 
 def builds(folder):
@@ -269,8 +289,12 @@ def builds(folder):
     found = {}
     for candidate in [folder, *sorted(p for p in folder.iterdir() if p.is_dir())]:
         image, done = candidate / 'candidate' / 'os.ldr', candidate / DONE
-        if image.is_file() and done.is_file():
-            found[candidate] = (image.stat().st_mtime_ns, done.stat().st_mtime_ns)
+        try:
+            if image.is_file() and done.is_file():
+                stamp = done.stat()
+                found[candidate] = (stamp.st_mtime_ns, stamp.st_size, image.stat().st_mtime_ns)
+        except FileNotFoundError:
+            continue  # replaced between listing and stat
     return found
 
 
@@ -506,16 +530,17 @@ def logs(args, out=print, connect=None):
 def parser():
     p = argparse.ArgumentParser(
         prog='xyf',
-        description='Try your Open-XY build on an OP-XY running XY Forever: it boots once, your saved setup stays.',
+        description='Try a build once or save it as the startup firmware with dev --persist.',
         epilog='Each command that talks to the OP-XY waits for the XY Forever menu; when the OP-XY is off or running '
         'its OS it says once: "Power the OP-XY off, then on holding PLAY (let go at the logo)" (dev and menu first ask '
-        'its OS over USB MIDI to restart into the menu, on macOS). Exit codes: 0 done '
+        'its OS over USB MIDI to restart into the menu, on macOS or Windows with python-rtmidi). Exit codes: 0 done '
         '(dev: the build booted), 1 failed, 2 refused, 130 stopped. More: https://pypi.org/project/xy-forever/',
     )
     p.add_argument(
         '--version',
         action='version',
-        version='xyf %s (XY Forever protocol %s; logs and stock-os: %s)' % (version(), speaks(), speaks(NEEDS['logs'])),
+        version='xyf %s (XY Forever protocol %s for dev, %s for dev --persist, %s for menu, logs and stock-os)'
+        % (version(), speaks(), speaks(NEEDS['persist']), speaks(NEEDS['logs'])),
     )
     sub = p.add_subparsers(dest='command', required=True, metavar='COMMAND')
     s = sub.add_parser(
@@ -527,16 +552,20 @@ def parser():
     s.add_argument('out', nargs='?', type=Path, help='the file or folder to write it to')
     d = sub.add_parser(
         'dev',
-        help="push Open-XY's build to the OP-XY and boot it once (nothing saved changes)",
-        description='Push the firmware `sdk.py build --out BUILD` made to the OP-XY as library entry xyf-dev, with '
-        'its content, and boot it once. Lines: [wait] (only after a power cycle), [push], [boot], each with its '
-        'time, then total. The next plain start goes back to your saved setup.',
+        help='boot a build once, or save it with --persist',
+        description='Upload the firmware and content from sdk.py build. By default the next plain start returns '
+        'to the saved setup. With --persist the OP-XY starts this build until you select another in Firmware.',
     )
     d.add_argument(
         'folder',
         type=Path,
         help='the build folder (sdk.py build --out BUILD; it holds candidate/os.ldr); with --watch, the folder new '
         'builds appear in',
+    )
+    d.add_argument(
+        '--persist',
+        action='store_true',
+        help='save this build and content for normal startup, opening the menu only with PLAY held (protocol 1.41+)',
     )
     d.add_argument('--watch', action='store_true', help='repeat for every new build in FOLDER, until Ctrl-C')
     d.add_argument(
@@ -559,9 +588,9 @@ def parser():
     m = sub.add_parser(
         'menu',
         help='back to the XY Forever menu with no hands, after xyf dev booted a build',
-        description="When the OP-XY runs its OS, ask it over USB MIDI to restart (the stock OS's own reboot "
-        'message, nothing else); after xyf dev booted a build, XY Forever then opens its menu. Then it waits for the '
-        'menu. With no OP-XY MIDI port (or not on macOS), it says to power the OP-XY off, then on holding PLAY.',
+        description='Ask the running OS to restart into XY Forever over USB MIDI on macOS or Windows '
+        '(python-rtmidi required on Windows). With no matching port or OS response, follow the power-on '
+        'instructions. Use --verbose to see the reason.',
     )
     for command in (s, d, lg, m):
         command.add_argument(

@@ -1,9 +1,9 @@
 # xy-forever
 
 Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other full firmware image, on an OP-XY running
-[XY Forever](https://xy-forever.trappar.com), without cloning XY Forever. `xyf` checks the image as XY Forever checks
-the firmware in its library, puts it on the OP-XY with its content (if it has any) and boots it once. Your own setup
-stays as it is: the next plain start goes back to it, and holding PLAY at power-on always opens the XY Forever menu.
+[XY Forever](https://xy-forever.trappar.com), without cloning XY Forever. `xyf` checks the image for the
+library, uploads it with its content and boots it once by default. Use `xyf dev --persist BUILD` (protocol 1.41+)
+to keep it across restarts. Hold PLAY at power-on and pick the previous build in Firmware to switch back.
 
 ## Needs
 
@@ -51,9 +51,8 @@ last 40 lines of the OS's newest log (`--all`: every line) and says whether that
 (noted on this computer). Lines read `seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other
 processor). After `xyf menu` it ends with `[close log file]` (the OS's restart; its last seconds' lines can be
 missing); your machine's lines appear there when it calls the OS's logger. Then the XY Forever menu's log (its boot decision,
-screen, jobs, restarts). `xyf menu` brings the OP-XY from its OS back to the menu with no hands: on macOS it sends the
-stock OS's own greet and reboot over USB MIDI. This works on stock 1.2.1 and Open-XY builds on it; another firmware
-(1.2.5) just restarts: power off, then on holding PLAY. `xyf dev` does this by itself when the OP-XY is in its OS.
+screen, jobs, restarts). On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1
+and Open-XY builds into the menu over USB MIDI. See [automatic restart](https://github.com/trappar/xy-forever/blob/main/docs/operating/menu-restart.md).
 
 ## For AI agents
 
@@ -100,6 +99,6 @@ again.
 
 ## Compatibility
 
-`xyf` checks the protocol the OP-XY reports when it connects: `xyf dev` needs XY Forever protocol 1.31 or a later 1.x,
-`xyf logs`, `xyf menu` and `xyf stock-os` 1.5 or later; `xyf --version` says so. The package has its own version numbers, separate from XY Forever's: `pip install
-xy-forever` gets the latest normal version, `pip install --pre xy-forever` also the newest development version.
+`xyf --version` lists the minimum XY Forever protocol within the 1.x series. Use 1.31 or later for a one-time
+boot, 1.41 or later for `xyf dev --persist` and 1.5 or later for the other commands. The package has separate
+versions. Use `pip install xy-forever` for a release or `pip install --pre xy-forever` for a development build.

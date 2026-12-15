@@ -727,4 +727,33 @@ TEST_CASE("content: a fault, a cut or silence at every request") {
 TEST_CASE("content: refusals before any change") { refusals(); }
 TEST_CASE("content: by difference") { by_difference(); }
 TEST_CASE("content: native package records") { native_records(); }
+
+TEST_CASE("content: a standalone development base survives a trial and rolls back") {
+    FakeIo io;
+    io.t = seed();
+    const char* id = "xyf-keep-a";
+    // Only metadata and assets. A standalone image has content and no generation.
+    const std::string base = F + id + "/";
+    const std::string meta =
+        R"({"schema":"xy-forever.package","schema_version":1,"type":"firmware","name":"Development A",)"
+        R"("source":"xyf-persist","kind":"open-xy","version":"0123456789ab","content":"development",)"
+        R"("bytes":3,"crc32":"00000000","sha256":")" +
+        std::string(64, '0') + R"("})";
+    io.t.dirs.insert(F + id);
+    io.t.dirs.insert(base + "content");
+    io.t.dirs.insert(base + "content/display");
+    const std::string asset = "development icon";
+    const std::string blob = std::string(xyf::blob::root) + "/" + hex(asset);
+    io.t.files[blob] = asset;
+    Files listed = {{"manifest.json", meta}, {"content/op1_factory.json", "{}"}, {"content/display/mine.svg", asset}};
+    for (const auto& entry : listed) io.t.files[base + entry.first] = entry.second;
+    io.t.objects[base + "content/display/mine.svg"] = io.t.objects[blob] = io.t.object(blob) | Tree::sealed;
+    io.t.files[base + "files.sha256"] = list_text(listed);
+    const Tree before = io.t;
+    for (const char* target : {id, "mods-b", id, "opxy-121"}) {
+        REQUIRE(run(io, target) == st_done);
+        REQUIRE(io.t == expected(before, target));
+        REQUIRE(only_allowed_writes(io));
+    }
+}
 TEST_CASE("content: the previous entry's files, kept in content/ only (#407)") { previous_kept(); }

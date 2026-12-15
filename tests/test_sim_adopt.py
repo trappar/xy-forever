@@ -242,8 +242,14 @@ class AdoptBase(unittest.TestCase):
         settings.json written (power-on: PLAY held for the menu)."""
         self.wait(lambda: len(self.lines('setup: ended')) > seen, 'the setup ended')
         self.connect()
-        self.wait(lambda: self.setup_record() == SETUP_DONE and self.plan() == (0, 0, ''), 'the setup done')
-        self.assertIn('setup: done', self.menu_log())
+        # The rename publishes the record before setup_finish observes job completion
+        # and logs it. Require all three observations within the same deadline.
+        self.wait(
+            lambda: (
+                self.setup_record() == SETUP_DONE and self.plan() == (0, 0, '') and 'setup: done' in self.menu_log()
+            ),
+            'the setup done and logged',
+        )
         self.assertFalse((self.root / 'xy-forever/settings.json').exists())
 
     def refused(self, stock, error, line):

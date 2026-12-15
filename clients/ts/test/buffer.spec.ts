@@ -11,7 +11,7 @@ import {
   connectWebSerial,
 } from '../src/index.ts';
 import type { Opener, Transport, TransportSink } from '../src/index.ts';
-import { expire, fakeTime, timersUntil } from './clock.ts';
+import { advanceWhile, fakeTime } from './clock.ts';
 import { FakeSerial } from './fake-serial.ts';
 import { simWrite } from './gesture.ts';
 import type { FakePort } from './fake-serial.ts';
@@ -78,8 +78,9 @@ describe.skipIf(!sim)(`the port's receive buffer${sim ? '' : ` (skipped: ${sims.
     await simWrite(sim!.root, PATH, data);
     const serial = new FakeSerial(sim!.relay, { identity: stock, stale: 'granted' });
     const connecting = connectWebSerial({ serial, filters: RELEASE_FILTERS, probeMs: 800 });
-    await timersUntil(() => serial.stale!.opens === 1 && !serial.stale!.isOpen); // probed, then passed over
-    client = await connecting;
+    client = await advanceWhile(connecting, () => serial.stale!.isOpen);
+    expect(serial.stale!.opens).toBe(1);
+    expect(serial.stale!.isOpen).toBe(false);
     expect(client.info.limits.read).toBe(1024);
     expect(await client.readRange(PATH, 0, 1024)).toEqual(data.subarray(0, 1024));
     expect(await client.readFile(PATH)).toEqual(data);
@@ -97,7 +98,7 @@ describe.skipIf(!sim)(`the port's receive buffer${sim ? '' : ` (skipped: ${sims.
         const before = live.dropped;
         const read = c.readRange(PATH, 0, 1024, { timeoutMs: 1500 });
         const lost = (): boolean => live.dropped > before; // the reply came, and did not fit
-        return expire(read, lost).then(
+        return advanceWhile(read, lost).then(
           () => null,
           (e: unknown) => e,
         );
@@ -146,7 +147,7 @@ describe.skipIf(!sim)(`the port's receive buffer${sim ? '' : ` (skipped: ${sims.
         () => 'ok',
         (e: { code?: string }) => e.code,
       );
-    const results = [await expire(read(), () => stolen > 0), await read()]; // the first reply went to the thief
+    const results = [await advanceWhile(read(), () => stolen > 0), await read()]; // the first reply went to the thief
     expect(results).toEqual(['timeout', 'ok']); // the bursts take turns: one reply lost, the next one read
     expect(stolen).toBeGreaterThan(0);
     await thief.cancel();

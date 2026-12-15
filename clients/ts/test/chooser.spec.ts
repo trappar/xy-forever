@@ -4,16 +4,13 @@
 import { afterEach, beforeEach, describe, expect, inject, test, vi } from 'vitest';
 import { CHOOSE_TEXT, RELEASE_FILTERS, USB_FILTERS, connectWebSerial } from '../src/index.ts';
 import type { Client } from '../src/index.ts';
-import { expire, fakeTime, timersUntil } from './clock.ts';
+import { advanceWhile, fakeTime } from './clock.ts';
 import { FakeSerial } from './fake-serial.ts';
-import type { FakePort } from './fake-serial.ts';
 import { fromClick } from './gesture.ts';
 import { countSim } from './cpu-setup.ts';
 
 const sims = inject('sims');
 const sim = countSim(sims.chooser);
-/** The stale entry probed, then closed (its probeMs ran out). */
-const passedOver = (stale: FakePort, times = 1): boolean => stale.opens === times && !stale.isOpen;
 
 describe.skipIf(!sim)(`choosing the port${sim ? '' : ` (skipped: ${sims.why})`}`, () => {
   const stock = USB_FILTERS[1];
@@ -28,32 +25,38 @@ describe.skipIf(!sim)(`choosing the port${sim ? '' : ` (skipped: ${sims.why})`}`
   test('two granted entries: the stale one is passed over, the live one used, no chooser', async () => {
     const serial = new FakeSerial(sim!.relay, { identity: stock, stale: 'granted' });
     expect((await serial.getPorts()).filter((p) => p.getInfo().usbVendorId === stock.usbVendorId)).toHaveLength(2);
-    const connecting = connectWebSerial({ serial, filters: RELEASE_FILTERS, probeMs: 800 }); // no click: a chooser would throw
-    await timersUntil(() => passedOver(serial.stale!));
-    client = await connecting;
+    // A timer already queued during getPorts() must not run out the handshake before the stale port opens.
+    const unrelated = vi.fn();
+    const timer = setTimeout(unrelated, 10_000);
+    try {
+      const connecting = connectWebSerial({ serial, filters: RELEASE_FILTERS, probeMs: 800 }); // no click
+      client = await advanceWhile(connecting, () => serial.stale!.isOpen);
+    } finally {
+      clearTimeout(timer);
+    }
+    expect(unrelated).not.toHaveBeenCalled();
     expect(client.info.proto).toMatch(/^1\./);
     expect(serial.chooser).toBe(0);
     expect(serial.stale!.opens).toBe(1); // probed once, then passed over
+    expect(serial.stale!.isOpen).toBe(false);
     expect(serial.xyfPorts.at(-1)!.isOpen).toBe(true);
   });
 
   test('found among granted entries, then a restart: reconnect finds it again (probing ends with the first connect)', async () => {
     const serial = new FakeSerial(sim!.relay, { identity: stock, stale: 'granted' });
     const connecting = connectWebSerial({ serial, filters: RELEASE_FILTERS, probeMs: 800 });
-    await timersUntil(() => passedOver(serial.stale!));
-    client = await connecting;
+    client = await advanceWhile(connecting, () => serial.stale!.isOpen);
+    expect(serial.stale!.opens).toBe(1);
+    expect(serial.stale!.isOpen).toBe(false);
     const before = serial.xyfPorts.at(-1)!;
     await client.reboot('menu');
     expect(client.connected).toBe(false);
     const back = client.reconnect({ timeoutMs: 20_000 });
-    // while the simulator restarts, its port is not listed and the stale entry is probed again: fake time runs only
-    // once it is back, until its new port opens (its hello is then answered in real time)
-    await timersUntil(
-      () => serial.xyfPorts.at(-1) !== before && serial.xyfPorts.at(-1)!.isOpen,
-      () => serial.attached(),
-    );
-    expect((await back).proto).toMatch(/^1\./);
+    // A stale probe during restart must wait for the simulator to return before using up its fake time.
+    const info = await advanceWhile(back, () => serial.stale!.isOpen && serial.attached());
+    expect(info.proto).toMatch(/^1\./);
     expect(serial.xyfPorts.at(-1)).not.toBe(before);
+    expect(serial.xyfPorts.at(-1)!.isOpen).toBe(true);
     expect(serial.chooser).toBe(0);
   });
 
@@ -67,8 +70,9 @@ describe.skipIf(!sim)(`choosing the port${sim ? '' : ` (skipped: ${sims.why})`}`
 
   test('the stale entry chosen: it says what to choose', async () => {
     const serial = new FakeSerial(sim!.relay, { identity: stock, stale: 'attached', pick: 'stale' });
-    const error = await expire(
+    const error = await advanceWhile(
       fromClick(() => connectWebSerial({ serial, filters: RELEASE_FILTERS, timeoutMs: 1500, probeMs: 500 })),
+      () => serial.stale!.isOpen,
     ).catch((e: unknown) => e as Error);
     expect(error).toMatchObject({ code: 'timeout' });
     expect((error as Error).message).toContain(CHOOSE_TEXT);

@@ -925,7 +925,7 @@ class Link:
         try:
             data = self.t.read(timeout)
         except OSError:
-            self.closed = True
+            self.close()
             raise
         frames = self.parser.feed(data) if data else []
         for kind, seq, payload in frames:

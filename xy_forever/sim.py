@@ -25,10 +25,12 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-from xy_forever import bounds, paths, procgroup
+from xy_forever import bounds, paths, procgroup, usb_proto_ids
 from xy_forever.sim_sources import DEVICE_PARTS, TARGET_SOURCES
+from xy_forever.startup_ready import wait_startup_ready
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / 'sim'
@@ -562,12 +564,28 @@ class Simulator:
         if not reply.get('ok'):
             raise ValueError('simulator: no fault %r' % name)
 
-    def advance(self, ms):
+    def wait_storage(self, dev):
+        """Allow the startup scan an idle turn between busy replies, inside the same host deadline."""
+
+        def probe(remaining):
+            start = time.monotonic()
+            code = dev.call(usb_proto_ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0]
+            if code == usb_proto_ids.S_BUSY:
+                # The recovery scan waits for an idle link. A stream of USB probes
+                # can starve it, and sleeping on the host cannot move a resting board.
+                left = remaining - (time.monotonic() - start)
+                if left > 0:
+                    self.advance(10, timeout=min(left, bounds.WAIT_S))
+            return code
+
+        wait_startup_ready(dev.hello_info.text, probe)
+
+    def advance(self, ms, *, timeout=bounds.WAIT_S):
         """Moves device time ms ahead (both processors' cycle counters and the board's clock) in the simulator's own
         steps, the link kept alive as on the device; returns once the clock is there and both processors are idle."""
         if ms <= 0:
             return
-        if not self.control('advance %d' % ms, timeout=bounds.WAIT_S).get('ok'):
+        if not self.control('advance %d' % ms, timeout=timeout).get('ok'):
             raise ValueError('simulator: advance %r refused' % ms)
 
     def settle(self, limit_ms=2000):
@@ -653,6 +671,10 @@ class Simulator:
             procgroup.kill_group(self.process, grace=1.0)  # whatever is left of its group: SIGKILL
             self._close_control()
             self.process = None
+            if self.port and self.control_port:
+                from xy_forever import transport  # setup doctor imports sim before pyserial is installed
+
+                transport.close_sim_control(self.address)
 
     def __enter__(self):
         return self.start()

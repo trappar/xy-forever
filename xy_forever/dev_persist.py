@@ -1,0 +1,240 @@
+"""xyf dev --persist. A verified package in a spare slot, then a device-owned save and readback.
+
+The menu saves the base and installs its content through its own journal. The host never writes a state slot,
+configuration, settings or content directory. A lost connection before confirmation is an error, even after commit.
+"""
+
+import ctypes
+import hashlib
+import plistlib
+import subprocess
+import sys
+import time
+from pathlib import Path
+from xml.parsers.expat import ExpatError
+
+from . import dev_entry, device_client, moddev, native_json, no_device, package_records, package_store
+from . import usb_proto as P
+from .device_client import SLOTS, current_state
+from .xyf_entry import read_files_sha256
+
+SAVE = 3  # menu.converge mode 3, protocol 1.41
+BUILDS = ('xyf-keep-a', 'xyf-keep-b', 'xyf-keep-c')
+ROOT = package_store.ROOT
+CONFIG = ROOT + '/config.json'
+SETTINGS = ROOT + '/settings.json'
+MARK = ROOT + '/converged.json'
+
+
+def windows_units(ids):
+    # Count physical devices, not the CDC, MTP or audio interfaces (&MI_*) of a composite.
+    return sum(item.upper().startswith(('USB\\VID_2367&PID_0021\\', 'USB\\VID_2367&PID_8021\\')) for item in ids)
+
+
+def mac_units(data):
+    # The IOUSB plane lists physical devices, including those below hubs, without their separate interfaces.
+    pending = plistlib.loads(data)
+    count = 0
+    while pending:
+        node = pending.pop()
+        if node.get('idVendor') == 0x2367 and node.get('idProduct') in (0x0021, 0x8021):
+            count += 1
+        pending.extend(node.get('IORegistryEntryChildren', []))
+    return count
+
+
+def single_usb_unit():
+    """Another OP-XY in the OS may have no serial port. See docs/hardware/usb-identity.md."""
+    no_device.refuse('OP-XY device inventory')
+    if sys.platform == 'win32':
+        # Config Manager's present USB devices. No MIDI backend required for manual menu access.
+        ids = ctypes.create_unicode_buffer(65536)
+        flags = 0x001 | 0x100  # CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT
+        if ctypes.WinDLL('cfgmgr32').CM_Get_Device_ID_ListW('USB', ids, len(ids), flags):
+            return False
+        return windows_units(ids[:].rstrip('\0').split('\0')) == 1
+    if sys.platform == 'darwin':
+        # As in scripts/usb_timeline.py, count USB devices independently of user-editable MIDI names.
+        try:
+            result = subprocess.run(['/usr/sbin/ioreg', '-p', 'IOUSB', '-l', '-a'], capture_output=True, timeout=2)
+            return result.returncode == 0 and mac_units(result.stdout) == 1
+        except (subprocess.TimeoutExpired, plistlib.InvalidFileException, ExpatError, ValueError):
+            return False
+    if sys.platform.startswith('linux'):
+        units = 0
+        for path in Path('/sys/bus/usb/devices').iterdir():
+            if ':' not in path.name and (path / 'idVendor').read_text().strip() == '2367':
+                units += (path / 'idProduct').read_text().strip() in ('0021', '8021')
+        return units == 1
+    return False
+
+
+def check_target(port):
+    if device_client.SIM:
+        return
+    try:
+        if device_client.device_ports() == [port] and single_usb_unit():
+            return
+    except OSError as error:
+        raise dev_entry.Refused('could not check for other OP-XY devices (%s)' % error) from None
+    raise dev_entry.Refused('connect only the intended OP-XY before using --persist')
+
+
+def default(session):
+    state = current_state({path: session.read(path, optional=True) for path in SLOTS})
+    if not state or not state[2].get('default'):
+        raise dev_entry.Refused('no valid default firmware. Finish setup first')
+    return state[2]['default']
+
+
+def spare(session):
+    """Rotate A, B, C. The saved and installed entries are protected even during a one-shot trial."""
+    active = default(session)
+    config = session.read(CONFIG, optional=True)
+    if config is None:
+        config = session.read(CONFIG + '.old', optional=True)
+    if config is not None:
+        native_json.config_text(config)
+        desired = native_json.parse(config, native_json.CONFIG_SCHEMA)['desired']
+        if desired['base'] != active or desired.get('deleted'):
+            raise dev_entry.Refused('apply or undo pending firmware and pack changes before --persist')
+    mark_data = session.read(MARK, optional=True)
+    if config is not None or mark_data is not None:
+        mark = native_json.parse(mark_data, native_json.CONVERGED_SCHEMA) if mark_data is not None else {}
+        if mark.get('inputs') != dev_entry.sha256(config or b'') or mark.get('default') != active:
+            raise dev_entry.Refused('boot the saved setup to apply pending changes before --persist')
+    for path in (ROOT + '/job.json', ROOT + '/job.json.old', dev_entry.CONTENT_STATE + '.old'):
+        if session.read(path, optional=True) is not None:
+            raise dev_entry.Refused('finish the interrupted content change before --persist')
+    state = session.read(dev_entry.CONTENT_STATE, optional=True)
+    head = native_json.content_state_head(state) if state is not None else {'state': 'official'}
+    if not head or head.get('state') not in ('installed', 'official'):
+        raise dev_entry.Refused('content needs repair before --persist')
+    slot = BUILDS[(BUILDS.index(active) + 1) % len(BUILDS)] if active in BUILDS else BUILDS[0]
+    if head.get('entry') == slot:
+        raise dev_entry.Refused('the spare build is in use. Boot the saved firmware first')
+    entries = session.entries(package_store.LIBRARY)
+    matches = [(kind, raw) for kind, _, raw in entries if raw.lower() == slot.encode()]
+    if matches and matches != [(1, slot.encode())]:
+        raise dev_entry.Refused('the spare library name is already in use')
+    if matches:
+        # Never reuse an unrelated library entry just because its directory has the same name.
+        record = session.read(package_store.LIBRARY + '/' + slot + '/' + package_records.NATIVE)
+        if package_records.parse(record).get('source') != 'xyf-persist':
+            raise dev_entry.Refused('%s is already used by another firmware' % slot)
+    elif sum(kind == 1 for kind, _, _ in entries) >= 16:  # xyf_library.hpp max_entries
+        raise dev_entry.Refused('the firmware library is full')
+    return active, slot
+
+
+def stage(dev, image, content, kind):
+    """Keep the current selection intact. Fully stage and verify every file, even on a repeated push."""
+    with package_store.Session(dev) as session:
+        active, slot = spare(session)
+        files = dev_entry.entry_files(image, content, kind, slot=slot)
+        refs = [(dev_entry.sha256(data), path) for path, data in content.items()]
+        session.retain(refs, content)
+        session.publish(package_store.LIBRARY + '/' + slot, files)
+        session.collect()
+    return (slot, session.token), '%s staged and verified. Previous firmware: %s' % (slot, active)
+
+
+def startup_ready(dev):
+    """Wait for the settings writer. Between renames the previous record is still authoritative."""
+    for path in (SETTINGS, SETTINGS + '.old'):
+        code, data = dev.read_file(path)
+        if code == P.ids.S_NOT_FOUND:
+            continue
+        if code == P.ids.S_BUSY:
+            return False
+        package_store.check(code, 'read startup setting')
+        return native_json.parse(data, native_json.SETTINGS_SCHEMA).get('power_on', 'play') == 'play'
+    return True
+
+
+def save(dev, slot, token, detail):
+    code, _ = moddev.patient(dev, lambda: moddev.converge(dev, SAVE, slot, token=token))
+    if code:
+        return False, 'refused: ' + moddev.plain(code)
+    last = None
+    deadline = time.monotonic() + 600
+    for _ in range(2400):  # bound both elapsed time and polls (including simulated device time)
+        if time.monotonic() >= deadline:
+            break
+        code, report = moddev.converge(dev, moddev.REPORT)
+        if not code:
+            if report['state'] == moddev.ENDED:
+                return False, report['reason'] or 'the startup change failed'
+            if report['state'] == 0 and startup_ready(dev):
+                return True, 'startup change finished'
+            if report['state'] == moddev.BOOTING:
+                return False, 'unexpected boot before verification'
+            if report['job'] != last:
+                last = report['job']
+                detail('saving startup firmware (job %d)' % last)
+        elif code != P.ids.S_BUSY:
+            return False, moddev.plain(code)
+        moddev.transport.pause(dev.t, 0.25)
+    return False, 'save or startup preference unconfirmed. Inspect Firmware and Settings before retrying'
+
+
+def verify(dev, slot, image, content):
+    """The default alone is insufficient. A cold start checks the configuration and its fingerprint too."""
+    with package_store.Session(dev, sweep=False) as session:
+        config = session.read(CONFIG)
+        native_json.config_text(config)
+        base = native_json.parse(config, native_json.CONFIG_SCHEMA)['desired']['base']
+        mark = native_json.parse(session.read(MARK), native_json.CONVERGED_SCHEMA)
+        if (
+            base != slot
+            or default(session) != slot
+            or mark.get('default') != slot
+            or mark.get('inputs') != dev_entry.sha256(config)
+        ):
+            return False, 'the saved setup and default do not match the uploaded build'
+        # The catalog is hashed live below. The installed record lists every other asset, in order.
+        assets = [(name, dev_entry.sha256(content[name])) for name in sorted(content) if name != 'op1_factory.json']
+        expected = (
+            native_json.content_state('installed', slot, assets) if content else native_json.content_state('official')
+        )
+        if (
+            session.read(dev_entry.CONTENT_STATE) != expected
+            or session.read(dev_entry.CONTENT_STATE + '.old', optional=True) is not None
+        ):
+            return False, 'installed content does not match the saved build'
+        folder = package_store.LIBRARY + '/' + slot + '/'
+        manifest = session.read(folder + package_records.NATIVE)
+        fields = package_records.parse(manifest)
+        if fields.get('source') != 'xyf-persist' or fields.get('sha256') != dev_entry.sha256(image):
+            return False, 'the saved firmware manifest changed'
+        listed = {path: sha for sha, path in read_files_sha256(session.read(folder + 'files.sha256'))}
+        if listed.get(package_records.NATIVE) != dev_entry.sha256(manifest):
+            return False, 'the saved manifest failed readback'
+        want = {'os.ldr': image, **{'content/' + name: data for name, data in content.items()}}
+        if set(listed) != set(want) | {package_records.NATIVE}:
+            return False, 'the published file list changed'
+        for path, data in want.items():
+            location = '/yaffs2/' if path.startswith('content/') else folder
+            digest = hashlib.sha256(data).digest()
+            if listed[path] != digest.hex() or session.sha256(location + path, len(data)) != digest:
+                return False, 'readback differs: ' + path
+    return True, '%s selected for startup with verified content' % slot
+
+
+def boot(dev):
+    code, _ = dev.call(P.CONTINUE)
+    return (False, moddev.plain(code)) if code else (True, 'boot requested. Hold PLAY at power-on for Firmware')
+
+
+def run(dev, image, content, kind, out=print, detail=lambda line: None):
+    phases = moddev.Phases(out)
+    try:
+        slot, token = phases.run('push', lambda: stage(dev, image, content, kind))
+        saved = phases.run('save', lambda: save(dev, slot, token, detail))
+        checked = saved and phases.run('verify', lambda: verify(dev, slot, image, content))
+        return 0 if checked and phases.run('boot', lambda: boot(dev)) else 1
+    except (OSError, ValueError) as error:
+        out('xyf dev --persist: startup not confirmed (%s). Check Firmware before retrying' % error)
+        return 1
+    finally:
+        phases.total()

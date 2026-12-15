@@ -8,6 +8,7 @@ simulator: test_sim_xyf_dev.py."""
 
 import json
 import os
+import plistlib
 import shutil
 import tempfile
 import unittest
@@ -71,7 +72,21 @@ class Synthetic:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         if done:
-            (folder / 'verification.json').write_text('{}')
+            files = {
+                path.relative_to(folder).as_posix(): dev_entry.sha256(path.read_bytes())
+                for path in (folder / 'candidate').rglob('*')
+                if path.is_file()
+            }
+            files['analysis/module.bin'] = dev_entry.sha256(b'not uploaded')
+            manifest = dict(schema=1, target=dev_entry.PROFILE, files=files)
+            verified = dict(
+                target=dev_entry.PROFILE,
+                fresh_source_rebuild_matches=True,
+                original_entry_preserved=True,
+                os_sha256=files['candidate/os.ldr'],
+            )
+            (folder / 'manifest.json').write_text(json.dumps(manifest))
+            (folder / 'verification.json').write_text(json.dumps(verified))
         return folder
 
 
@@ -191,6 +206,183 @@ class DevTest(Synthetic, unittest.TestCase):
             (2, ['xyf dev: refused: the os.ldr is not an OS image (Invalid header/checksum at 0x0)']),
         )
 
+    def test_persist_refuses_mixed_sdk_inputs_before_connecting(self):
+        for problem in ('image', 'catalog', 'extra', 'missing', 'empty', 'manifest', 'receipt', 'stale', 'unfinished'):
+            with self.subTest(problem=problem):
+                build = self.build(problem)
+                candidate = build / 'candidate'
+                content = candidate / 'content'
+                record = build / 'verification.json'
+                if problem == 'image':
+                    (candidate / 'os.ldr').write_bytes(self.stock)  # valid, but not this build
+                elif problem == 'catalog':
+                    (content / 'op1_factory.json').write_bytes(b'{}')
+                elif problem == 'extra':
+                    (content / 'extra.svg').write_bytes(b'extra')
+                elif problem == 'missing':
+                    (content / 'display/mine.svg').unlink()
+                elif problem == 'empty':
+                    shutil.rmtree(content)
+                elif problem == 'manifest':
+                    (build / 'manifest.json').unlink()
+                elif problem == 'receipt':
+                    record.unlink()
+                elif problem == 'stale':
+                    record.write_text(
+                        json.dumps({**json.loads(record.read_bytes()), 'fresh_source_rebuild_matches': False})
+                    )
+                else:
+                    record.write_text('{')
+                for path in (build, candidate):
+                    code, lines = self.dev(path, persist=True)
+                    self.assertEqual(code, 2)
+                    self.assertIn('Open-XY', lines[0])
+
+    def test_persist_accepts_standalone_inputs_and_complete_sdk_builds(self):
+        build = self.build()
+        standalone = self.build('standalone', done=False) / 'candidate'
+        reached = mock.Mock(side_effect=xyf.Incompatible('connection reached'))
+        for path in (build, build / 'candidate', standalone, standalone / 'os.ldr'):
+            with self.subTest(path=path):
+                self.assertEqual(self.dev(path, reached, persist=True)[1], ['xyf dev: connection reached'])
+        self.assertEqual(reached.call_count, 4)
+
+    def test_persist_refuses_sdk_candidate_before_either_record_is_written(self):
+        build = self.build(done=False)
+        (build / 'analysis').mkdir()
+        code, lines = self.dev(build / 'candidate', persist=True)
+        self.assertEqual(code, 2)
+        self.assertIn('incomplete Open-XY build', lines[0])
+
+    @staticmethod
+    def link_folder(alias, target):
+        if os.name == 'nt':
+            import _winapi
+
+            _winapi.CreateJunction(str(target), str(alias))
+        else:
+            alias.symlink_to(target, target_is_directory=True)
+
+    def test_candidate_alias_still_checks_the_sdk_records(self):
+        build = self.build()
+        alias = self.tmp / 'latest'
+        self.link_folder(alias, build / 'candidate')
+        self.assertEqual(dev_entry.read_build(alias, persist=True)[0], self.image)
+        root_alias = self.tmp / 'current'
+        self.link_folder(root_alias, build)
+        self.assertEqual(dev_entry.read_build(root_alias, persist=True)[0], self.image)
+        (build / 'candidate/content/op1_factory.json').write_bytes(b'{}')
+        code, lines = self.dev(alias, persist=True)
+        self.assertEqual(code, 2)
+        self.assertIn('manifest does not match', lines[0])
+
+    def test_chained_alias_cannot_hide_a_builds_modified_catalog(self):
+        candidate = self.build() / 'candidate'
+        partial = candidate.rename(self.tmp / 'partial')
+        alias = self.tmp / 'latest'
+        self.link_folder(candidate, partial)
+        self.link_folder(alias, candidate)
+        (partial / 'content/op1_factory.json').write_bytes(b'{}')
+        code, lines = self.dev(alias, persist=True)
+        self.assertEqual(code, 2)
+        self.assertIn('chained directory links', lines[0])
+        self.assertEqual(dev_entry.read_build(alias)[1]['op1_factory.json'], b'{}')
+        self.assertEqual(dev_entry.read_build(alias / 'os.ldr', persist=True), (self.image, {}))
+
+    def test_candidate_link_to_plain_folder_keeps_the_supplied_build_checks(self):
+        build = self.build()
+        candidate = build / 'candidate'
+        partial = candidate.rename(self.tmp / 'partial')
+        self.link_folder(candidate, partial)
+        (partial / 'content/op1_factory.json').write_bytes(b'{}')
+        for path in (build, candidate):
+            code, lines = self.dev(path, persist=True)
+            self.assertEqual(code, 2)
+            self.assertIn('manifest does not match', lines[0])
+
+    def test_candidate_link_between_builds_checks_both_record_sets(self):
+        build = self.build()
+        other = self.build('other', content={'op1_factory.json': b'{}', 'display/mine.svg': b'<svg/>'})
+        candidate = build / 'candidate'
+        original = candidate.rename(self.tmp / 'original')
+        self.link_folder(candidate, other / 'candidate')
+        for catalog in (b'{}', (original / 'content/op1_factory.json').read_bytes()):
+            # First only the destination's records match. Then only the source's records match.
+            (other / 'candidate/content/op1_factory.json').write_bytes(catalog)
+            for path in (build, candidate):
+                code, lines = self.dev(path, persist=True)
+                self.assertEqual(code, 2)
+                self.assertIn('manifest does not match', lines[0])
+
+    def test_persist_refuses_ambiguous_targets_before_startup_or_any_write(self):
+        build = self.build()
+        for ports, alone in ((['COM1', 'COM2'], True), (['COM1'], False), (['COM2'], True), ([], True)):
+            dev = mock.Mock()
+            with (
+                self.subTest(ports=ports, alone=alone),
+                mock.patch.object(device_client, 'SIM', None),
+                mock.patch.object(device_client, 'device_ports', return_value=ports),
+                mock.patch('xy_forever.dev_persist.single_usb_unit', return_value=alone),
+                mock.patch.object(moddev, 'ready') as ready,
+            ):
+                connect = mock.Mock(return_value=(dev, 'COM1', HELLO % '1.41'))
+                code, lines = self.dev(build, connect, persist=True)
+                self.assertEqual(code, 2)
+                self.assertIn('connect only', lines[0])
+                ready.assert_not_called()
+                dev.call.assert_not_called()
+                dev.t.close.assert_called_once_with()
+
+    def test_sim_persist_never_looks_for_physical_targets(self):
+        from xy_forever import dev_persist
+
+        with mock.patch.object(device_client, 'SIM', '127.0.0.1:1,2'):
+            dev_persist.check_target('sim:127.0.0.1:1,2')  # no_device refuses either enumeration
+
+    def test_persist_does_not_restart_an_os_beside_a_silent_menu(self):
+        def connect(timeout, log, waiting):
+            self.assertFalse(waiting())
+            raise SystemExit('no reply')
+
+        menu = mock.Mock()
+        with (
+            mock.patch.object(device_client, 'SIM', None),
+            mock.patch.object(device_client, 'device_ports', return_value=['COM1']),
+        ):
+            self.assertEqual(self.dev(self.build(), connect, menu, persist=True)[0], 1)
+        menu.assert_not_called()
+
+    def test_persist_does_not_restart_two_units_without_serial_ports(self):
+        def connect(timeout, log, waiting):
+            self.assertFalse(waiting())
+            raise SystemExit('no reply')
+
+        menu = mock.Mock()
+        with (
+            mock.patch.object(device_client, 'SIM', None),
+            mock.patch.object(device_client, 'device_ports', return_value=[]),
+            mock.patch('xy_forever.dev_persist.single_usb_unit', return_value=False) as census,
+        ):
+            self.assertEqual(self.dev(self.build(), connect, menu, persist=True)[0], 1)
+        census.assert_called_once()
+        menu.assert_not_called()
+
+    def test_mac_counts_physical_devices_behind_a_hub_regardless_of_midi_name(self):
+        from xy_forever import dev_persist
+
+        units = [dict(idVendor=0x2367, idProduct=0x0021), dict(idVendor=0x2367, idProduct=0x1234)]
+        registry = [{'IORegistryEntryChildren': [{'IORegistryEntryChildren': units}]}]
+        self.assertEqual(dev_persist.mac_units(plistlib.dumps(registry)), 1)
+        units.append(dict(idVendor=0x2367, idProduct=0x8021, name='Custom name'))
+        self.assertEqual(dev_persist.mac_units(plistlib.dumps(registry)), 2)
+
+    def test_windows_counts_devices_not_interfaces(self):
+        from xy_forever import dev_persist
+
+        menu = [r'USB\VID_2367&PID_0021\fake', r'USB\VID_2367&PID_0021&MI_00\fake', r'USB\VID_2367&PID_1234\fake']
+        self.assertEqual(dev_persist.windows_units(menu), 1)
+        self.assertEqual(dev_persist.windows_units([*menu, r'usb\vid_2367&pid_8021\other']), 2)
+
     def test_any_image_reaches_the_connection(self):
         def connect(timeout, log, waiting):
             waiting()
@@ -218,6 +410,52 @@ class DevTest(Synthetic, unittest.TestCase):
         self.assertEqual(xyf.menu(args, lines.append, connect, menu), 2)
         self.assertEqual((lines, len(asked)), ([midi_menu.SENT, 'xyf menu: ...'], 2))
 
+    def test_windows_restart_then_persist(self):
+        """The installed command's menu handoff, protocol gate and save use one synthetic build and fake device."""
+        from test_dev_persist import Memory
+        from test_midi_menu import GREET_ANSWER
+
+        from xy_forever import dev_persist, package_store
+
+        dev = Memory()
+        dev.t = mock.Mock()
+        dev.list_dir = lambda folder: (0, [])
+        rt = mock.Mock(API_WINDOWS_MM=4, RtMidiError=RuntimeError)
+        inp, out = rt.MidiIn.return_value, rt.MidiOut.return_value
+        inp.get_ports.return_value = out.get_ports.return_value = ['OP-XY 1']
+        inp.get_message.return_value = (list(GREET_ANSWER), 0)
+
+        def connect(timeout, log, waiting):
+            self.assertTrue(waiting())
+            self.assertEqual(out.send_message.call_args_list, [mock.call(list(msg)) for msg in midi_menu.MESSAGES])
+            inp.close_port.assert_called_once_with()
+            out.close_port.assert_called_once_with()
+            return dev, 'sim', HELLO % '1.41'
+
+        build, lines = self.build(), []
+        args = xyf.parser().parse_args(
+            ['dev', '--persist', str(build), '--stock-os', str(self.stock_path), '--sdk', str(self.sdk)]
+        )
+        with (
+            mock.patch.object(midi_menu.sys, 'platform', 'win32'),
+            mock.patch.object(midi_menu, '_windows_backend', return_value=rt),
+            mock.patch.object(device_client, 'connect', connect),
+            mock.patch.object(device_client, 'SIM', None),
+            mock.patch.object(device_client, 'device_ports', side_effect=[[], ['sim']]),
+            mock.patch('xy_forever.dev_persist.single_usb_unit', side_effect=[True, True]) as census,
+            mock.patch.object(package_store, 'Session', return_value=dev),
+            mock.patch.object(moddev, 'ready'),
+            mock.patch.object(xyf, 'remember_dev') as remembered,
+        ):
+            self.assertEqual(xyf.dev(args, lines.append), 0, lines)
+        self.assertEqual(census.call_count, 2)
+        self.assertEqual(lines[0], midi_menu.SENT)
+        self.assertEqual(dev_persist.default(dev), dev_persist.BUILDS[0])
+        self.assertEqual(dev.data['/yaffs2/content/display/mine.svg'], b'<svg/>')
+        self.assertEqual(dev.calls[-1], P.CONTINUE)
+        dev.t.close.assert_called_once_with()
+        remembered.assert_called_once_with(build, [])
+
     def test_the_midi_port_or_its_answer_comes_late(self):
         """#357: right after xyf dev the OS's MIDI port is not up (then does not answer the greet yet): looked for
         again within --wait, no sleeps; the menu's own port coming first ends it too."""
@@ -244,6 +482,28 @@ class DevTest(Synthetic, unittest.TestCase):
 
 
 class WatchTest(Synthetic, unittest.TestCase):
+    def test_persist_watch_refuses_stale_marker_and_uses_completed_rebuild(self):
+        build = self.build()
+        lines = []
+        image = build / 'candidate/os.ldr'
+
+        def replace_image():
+            image.write_bytes(self.stock)
+            os.utime(image, ns=(1 << 62, 1 << 62))  # distinct even on a coarse filesystem clock
+
+        steps = [replace_image, lambda: self.build(image=self.stock)]
+
+        def sleep(seconds):
+            if not steps:
+                raise KeyboardInterrupt
+            steps.pop(0)()
+
+        args = dev_args(folder=build, persist=True, watch=True, stock_os=self.stock_path, sdk=self.sdk)
+        with mock.patch.object(device_client, 'connect', side_effect=xyf.Incompatible('connection reached')) as connect:
+            self.assertEqual(xyf.watch(args, lines.append, sleep), xyf.STOPPED)
+        self.assertTrue(any('verification does not match' in line for line in lines), lines)
+        connect.assert_called_once()
+
     def test_new_and_rebuilt_builds_only(self):
         old = self.build('mine-001')
         root, ran, lines = old.parent, [], []
@@ -316,10 +576,12 @@ class StockOsTest(Synthetic, unittest.TestCase):
             self.assertEqual(xyf.stock_os(args, lines.append, lambda *a, **k: (dev, 'sim', HELLO % '1.30')), 0)
         self.assertEqual(target.read_bytes(), self.stock)
         self.assertEqual(len(lines), 1)
-        self.assertRegex(
+        self.assertTrue(
+            lines[0].startswith(
+                'xyf stock-os: %s (%d bytes, SHA-256 checked, from library entry opxy-121) in '
+                % (target, len(self.stock))
+            ),
             lines[0],
-            r'^xyf stock-os: %s \(%d bytes, SHA-256 checked, from library entry opxy-121\) in '
-            % (target, len(self.stock)),
         )
         lines.clear()
         self.assertEqual(xyf.stock_os(args, lines.append, lambda *a, **k: self.fail('connected')), 0)
@@ -341,6 +603,17 @@ class StockOsTest(Synthetic, unittest.TestCase):
 
 
 class WindowsPortTest(unittest.TestCase):
+    def test_waiting_for_a_simulator_never_restarts_a_device(self):
+        with (
+            mock.patch.object(device_client, 'SIM', '127.0.0.1:7341,7342'),
+            mock.patch.object(midi_menu, '_windows_backend') as windows,
+            mock.patch.object(midi_menu, 'shared_midi') as mac,
+        ):
+            self.assertFalse(xyf.midi_request(self.fail))
+            self.assertFalse(midi_menu.request(self.fail))
+            windows.assert_not_called()
+            mac.assert_not_called()
+
     def test_reads_and_writes_through_pyserial(self):
         import serial
 

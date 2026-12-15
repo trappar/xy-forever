@@ -173,5 +173,92 @@ class RequestTest(unittest.TestCase):
             M.request()
 
 
+class WindowsMenuTest(unittest.TestCase):
+    def setUp(self):
+        self.rt = mock.Mock(API_WINDOWS_MM=4, RtMidiError=RuntimeError)
+        self.inp, self.out = self.rt.MidiIn.return_value, self.rt.MidiOut.return_value
+        self.inp.get_ports.return_value = ['unrelated', 'OP-XY 1']
+        self.out.get_ports.return_value = ['OP XY 0', 'other']
+        self.inp.get_message.return_value = list(GREET_ANSWER), 0
+        self.enterContext(mock.patch.object(M.sys, 'platform', 'win32'))
+        self.backend = self.enterContext(mock.patch.object(M, '_windows_backend', return_value=self.rt))
+        self.clock = self.enterContext(mock.patch.object(M, 'time'))
+        self.clock.monotonic.side_effect = [0, 1, 2, 3]  # end after two messages, even on a busy input
+        self.lines = []
+
+    def check_sent(self, *messages):
+        self.assertEqual(self.out.send_message.call_args_list, [mock.call(list(m)) for m in messages])
+        for port in (self.inp, self.out):
+            port.close_port.assert_called_once_with()
+
+    def test_greeting_then_reboot(self):
+        # A channel message before a packed identity. MIDI clock can arrive inside a SysEx.
+        identity = pack7(b'mode:normal;product:OP-XY;sw_version:1.2.1+0')
+        reply = GREET_ANSWER[:10] + b'\xf8' + identity + b'\xf7'
+        self.inp.get_message.side_effect = [([0x90, 60, 100], 0), (list(reply), 0)]
+        self.assertTrue(M.request(self.lines.append, last=False))
+        self.inp.open_port.assert_called_once_with(1)
+        self.out.open_port.assert_called_once_with(0)
+        self.inp.ignore_types.assert_called_once_with(sysex=False, timing=True, active_sense=True)
+        self.check_sent(M.GREET, M.REBOOT)
+
+    def test_no_restart_for_wrong_or_incomplete_reply(self):
+        for message in (
+            M.GREET,
+            REBOOT_ANSWER,
+            GREET_ANSWER[:-1],
+            GREET_ANSWER.replace(b'normal', b'bootloader'),
+            GREET_ANSWER.replace(b'normal', b'normal;mode:bootloader'),
+            GREET_ANSWER.replace(b'OP-XY', b'OP-XYZ'),
+            GREET_ANSWER[:9] + b'\x01' + GREET_ANSWER[10:],
+            GREET_ANSWER.replace(b'\x21', b'\x20'),
+            GREET_ANSWER[:-1] + b'A' * 4096 + b'\xf7',
+        ):
+            self.assertFalse(M._os_greeting(message))
+        self.inp.get_message.return_value = list(M.GREET), 0
+        self.assertFalse(M.request(self.lines.append, last=True))
+        self.assertEqual(self.inp.get_message.call_count, 2)
+        self.check_sent(M.GREET)
+
+    def test_no_answer_even_on_last_try(self):
+        self.inp.get_message.return_value = None
+        self.assertFalse(M.request(self.lines.append))
+        self.assertEqual(self.clock.sleep.call_count, 2)
+        self.check_sent(M.GREET)
+
+    def test_missing_backend(self):
+        self.backend.side_effect = ImportError
+        self.assertFalse(M.request(self.lines.append))
+        self.assertIn('python-rtmidi', self.lines[0])
+
+    def test_ambiguous_input(self):
+        self.inp.get_ports.return_value = ['OP-XY', 'OP-XY 2']
+        self.assertFalse(M.request(self.lines.append))
+        self.inp.open_port.assert_not_called()
+        self.check_sent()
+
+    def test_output_disappears(self):
+        self.out.get_ports.side_effect = [['OP-XY'], []]
+        self.assertFalse(M.request(self.lines.append))
+        self.check_sent()
+
+    def test_busy_output_releases_input(self):
+        self.out.open_port.side_effect = RuntimeError('busy')
+        self.assertFalse(M.request(self.lines.append))
+        self.inp.open_port.assert_called_once_with(1)
+        self.check_sent()
+
+    def test_cancel_releases_both_ports(self):
+        self.inp.get_message.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            M.request(self.lines.append)
+        self.check_sent(M.GREET)
+
+    def test_disconnect_after_request_must_not_retry(self):
+        self.out.close_port.side_effect = RuntimeError('gone')
+        self.assertTrue(M.request(self.lines.append))
+        self.check_sent(M.GREET, M.REBOOT)
+
+
 if __name__ == '__main__':
     unittest.main()

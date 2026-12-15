@@ -326,7 +326,7 @@ uint32_t check() {
     usb_service::save_log_lap(xyf::save_log::p_check);
     run.mb = run.passes = run.counted = 0; // an adoption's bytes ended
     uint32_t bytes = 0;
-    const uint32_t code = read_record(false, bytes);
+    const uint32_t code = read_record(false, bytes, sv.why == why_persist);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (io.config_error) return fail(io.config_error);
     if (code != s_ok) {
@@ -351,7 +351,34 @@ uint32_t check() {
         sv.stage = sv_boot;
         return 1;
     }
+    if (sv.why == why_persist && (!base || !c || c->default_index >= c->count))
+        return fail("Complete setup before saving startup firmware.");
     if (!base || (!have && !(c && c->default_index < c->count))) return adopt(base); // #178: nothing to boot yet
+    // Keep the requested base in RAM until the switch succeeds. Do not use base_pick:
+    // its quiet write would change the saved setup before checking the new content.
+    if (sv.why == why_persist) {
+        if (!is_base(index_of(sv.target))) return fail("The startup firmware is not available.");
+        if (rec.count && xyf::mods_on() && !rec.safe) return fail("Turn off the selected mods first.");
+        const char* stock = base_entry();
+        if (stock && cset_due(stock)) {
+            copy(sv.base, stock, sizeof(sv.base));
+            sv.cset = 1;
+            return content_set();
+        }
+        saved_inputs(sv.target);
+        copy(sv.base, sv.target, sizeof(sv.base));
+        copy(sv.slot, have ? rec.slot : "", sizeof(sv.slot));
+        copy(sv.stamp, have ? rec.stamp : "", sizeof(sv.stamp));
+        // The same id can hold a different build. Always reconcile its files, then publish
+        // configuration, default and fingerprint. No pack imports, deletions or mod builds.
+        sv.ops = xc::op_switch | xc::op_record | xc::op_default;
+        sv.step_now = 0;
+        sv.plan_steps = 2;
+        plan_ms = xyf::step_times::content_ms + xyf::step_times::record_ms; // #418: the two steps' shares
+        sv.next = sv_switch;
+        sv.stage = sv_pack_scan;
+        return 1;
+    }
     setup_step(2, "Adding firmware to the library");
     if (cset_due(base)) { // #289: the base's content set, before anything reads it
         copy(sv.base, base, sizeof(sv.base));
@@ -420,6 +447,13 @@ uint32_t pack_scan_step() {
         return fail("Failed: the content packs could not be read (", d, ").");
     }
     if (pk_actual.overflow) return fail(prefix(), "too many content packs.");
+    if (sv.why == why_persist) {
+        // Packs are shared across all bases. Never acknowledge a pending change without applying it.
+        saved_pack_plan(pk_actual, pk_plan);
+        if (pack_dirty || *pack_deleted() || pk_plan.count) return fail("Apply pending pack changes first.");
+        sv.stage = sv.next;
+        return 1;
+    }
     uint32_t on_n = 0, marks_n = 0;
     // #291: a name saved by its .tfw that is imported already (a plan stopped or cut after its import, before the
     // record): its folder from now on, as the import's own step does (pack_running: one identity)

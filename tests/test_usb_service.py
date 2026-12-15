@@ -13,6 +13,7 @@ import time
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import xyf_hosttest
@@ -351,6 +352,43 @@ class FakeDevice:
 class ReadThenContinueTest(unittest.TestCase):
     """Test 046: a READ_FILE left a's storage unable to mount fresh in the v2 service, which
     refused CONTINUE (state); the host REBOOTs, reconnects and continues (still supported)."""
+
+    def test_nested_cli_restores_simulator_and_closes_both_sockets_on_interrupt(self):
+        from xy_forever import device_client, transport
+        from xy_forever import xyf_host as host
+
+        outer, inner = '127.0.0.1:101,102', '127.0.0.1:103,104'
+        sockets = [mock.Mock() for _ in range(4)]
+        for sock in sockets:
+            sock.recv.return_value = b'{"ok":true}\n'
+
+        def connect(timeout):
+            target = device_client.SIM
+
+            def command(kind, payload):
+                device_client.pause(0.01)
+                if target == inner:
+                    raise KeyboardInterrupt
+                with self.assertRaises(KeyboardInterrupt):
+                    host.main(['--sim', inner, 'continue'])
+                self.assertEqual(device_client.SIM, outer)
+                self.assertEqual(list(transport._SIM_CONTROL), [('127.0.0.1', 102)])
+                return 0, b''
+
+            dev = mock.Mock(t=host.TcpPort(target), call=command)
+            return dev, 'simulator', 'XYF1;proto=1'
+
+        with (
+            mock.patch.dict(transport._SIM_CONTROL, clear=True),
+            mock.patch.object(transport.socket, 'create_connection', side_effect=sockets),
+            mock.patch.object(device_client, 'SIM', None),
+            mock.patch.object(host, 'connect', connect),
+        ):
+            self.assertEqual(host.main(['--sim', outer, 'continue']), 0)
+            self.assertIsNone(device_client.SIM)
+            self.assertFalse(transport._SIM_CONTROL)
+        for sock in sockets:
+            sock.close.assert_called_once()
 
     def test_host_reboots_then_continues(self):
         from xy_forever import xyf_host as host

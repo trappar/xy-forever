@@ -12,6 +12,9 @@ license-files = ["LICENSE"]
 requires-python = ">=3.11"   # Open-XY's sdk.py's
 dependencies = [
     "pyserial>=3.5",   # the OP-XY's serial port: finding it, and on Windows opening it (transport.py)
+    # Install the Windows MIDI backend where PyPI has wheels. Other Windows builds can supply it separately.
+    # uv's Windows x64 Python 3.11 can report an empty platform_machine.
+    "python-rtmidi>=1.5.8; sys_platform == 'win32' and (platform_machine == 'AMD64' or platform_machine == '') and implementation_name == 'cpython' and python_version < '3.13'",
 ]
 keywords = ["op-xy", "open-xy", "xy-forever", "teenage engineering"]
 classifiers = [
@@ -50,6 +53,7 @@ modules = [
     "bounds",
     "depth",
     "dev_entry",
+    "dev_persist",
     "device_client",
     "device_lock",
     "host_trust",

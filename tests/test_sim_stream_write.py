@@ -16,7 +16,6 @@ import pytest
 from xy_forever import bounds, host_write, sim
 from xy_forever import usb_proto_ids as P
 from xy_forever import xyf_host as host
-from xy_forever.startup_ready import wait_startup_ready
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TARGET = '/yaffs2/user/stream/song.bin'
@@ -54,10 +53,7 @@ class StreamWriteTest(unittest.TestCase):
         self.links.append(dev)
         self.assertEqual(dev.hello()[0], 0)
         if startup_ready:
-            wait_startup_ready(
-                dev.hello_info.text,
-                lambda remaining: dev.call(P.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0],
-            )
+            self.sim.wait_storage(dev)
         return dev
 
     def local(self, path):

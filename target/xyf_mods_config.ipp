@@ -1,11 +1,34 @@
 void restart_config_lookup() { io.config_scan.skip = io.config_scan.choice = 0; }
 
-uint32_t read_record(bool toggles, uint32_t& bytes) {
+// Saving a standalone image must not stamp unapplied choices as complete. Compare the same
+// configuration bytes, default and mods switch as a cold start, before decoding the text view.
+bool startup_applied(const uint8_t* raw, uint32_t length) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (!c || c->default_index >= c->count) return false;
+    xyf_core::hash::Sha256 h;
+    xyf_core::hash::Digest digest;
+    char want[xc::mark_max];
+    uint8_t stored[xc::mark_max + 1];
+    uint32_t got = 0;
+    if (!h.update(raw, length) || !h.finish(digest)) return false;
+    const uint32_t n = xc::mark_text(want, sizeof(want), digest.bytes, c->items[c->default_index].id, !xyf::mods_on());
+    const uint32_t code =
+        fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_service::page_mount());
+    if (!length && code == xyf::usbp::s_not_found) return true;
+    return n && code == s_ok && xc::mark_same(want, n, stored, got);
+}
+
+uint32_t read_record(bool toggles, uint32_t& bytes, bool require_applied) {
     namespace P = xyf::usbp;
     auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
     const uint32_t code = config_io::read(io.config_scan, work.raw, bytes, usb_service::page_mount());
     if (code == P::s_busy) return code;
     io.config_error = nullptr;
+    if (require_applied && (code == s_ok || code == P::s_not_found) &&
+        !startup_applied(work.raw, code == s_ok ? bytes : 0)) {
+        io.config_error = "Boot the saved setup to apply pending changes first.";
+        return P::s_refused;
+    }
     if (code == P::s_not_found) {
         xg::clear(rec, xg::none);
         bytes = 0;

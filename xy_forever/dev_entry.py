@@ -1,4 +1,4 @@
-"""`xyf dev` (#284): a full firmware image, booted once on the OP-XY as a development library entry.
+"""`xyf dev` (#284): a full firmware image, booted once by default. For --persist see dev_persist.py.
 
 Any os.ldr the device would boot from its library: usually Open-XY's own build (`python sdk.py build --stock-os STOCK
 --out BUILD` writes BUILD/candidate/os.ldr and BUILD/candidate/content/: the catalog it extends and the machines' new
@@ -25,6 +25,7 @@ Every entry goes through the device's own checks too (the content switch's rules
 
 import hashlib
 import json
+import stat
 import zlib
 from pathlib import Path
 
@@ -77,11 +78,88 @@ def candidate(folder):
     )
 
 
-def read_build(folder):
+def check_sdk_build(folder, image, content):
+    """Check the bytes we will upload, not a second read of a possibly changing build directory.
+
+    Open-XY tooling/native.py (a92299c) lists candidate files in manifest.json and writes verification.json
+    after rebuilding. The local records detect incomplete or mixed builds, not the origin of an image.
+    """
+
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError('duplicate field')
+        return fields
+
+    def record(name):
+        try:
+            data = json.loads((folder / name).read_bytes(), object_pairs_hook=unique)
+            if not isinstance(data, dict):
+                raise ValueError('expected an object')
+            return data
+        except (OSError, ValueError, RecursionError) as error:
+            raise Refused('incomplete Open-XY build: cannot read %s (%s)' % (name, error)) from None
+
+    manifest, verified = record('manifest.json'), record('verification.json')
+    image_sha = sha256(image)
+    files = manifest.get('files')
+    target = manifest.get('target')
+    if (
+        type(manifest.get('schema')) is not int
+        or manifest['schema'] != 1
+        or not isinstance(files, dict)
+        or not isinstance(target, str)
+        or not target
+        or verified.get('target') != target
+        or verified.get('fresh_source_rebuild_matches') is not True
+        or verified.get('original_entry_preserved') is not True
+        or verified.get('os_sha256') != image_sha
+    ):
+        raise Refused('Open-XY verification does not match this build')
+    expected = {'candidate/os.ldr': image_sha}
+    expected.update(('candidate/content/' + name, sha256(data)) for name, data in content.items())
+    if {key: digest for key, digest in files.items() if key.startswith('candidate/')} != expected:
+        raise Refused('Open-XY manifest does not match the candidate image and content')
+
+
+def refuse_chained_folder(path):
+    """One shortcut has two visible ends. A second can hide an intermediate SDK candidate and its records."""
+
+    def linked(directory):
+        info = directory.lstat()
+        return stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', None) == getattr(
+            stat, 'IO_REPARSE_TAG_MOUNT_POINT', -1
+        )
+
+    if linked(path) and linked(path.parent / path.readlink()):
+        raise Refused('chained directory links: pass the build folder directly for --persist')
+
+
+def read_build(folder, *, persist=False, watch=False):
     """(os.ldr bytes, {path under content/: bytes}) of a build's candidate folder, or of an os.ldr file (no content)."""
-    if Path(folder).is_file():
-        return Path(folder).read_bytes(), {}
+    supplied = Path(folder).absolute()
+    folder = supplied.resolve(strict=True) if persist else supplied
+    if not (watch and persist) and folder.is_file():
+        return folder.read_bytes(), {}
     found = candidate(folder)
+    if watch and persist and found == folder:
+        raise Refused('the watched build no longer holds candidate/os.ldr')
+    builds = []
+    if persist:
+        refuse_chained_folder(supplied)
+        if found != folder:
+            refuse_chained_folder(found)
+            builds.append(folder)
+        # Both latest -> BUILD/candidate and BUILD/candidate -> elsewhere belong to BUILD.
+        # If one build links into another, the same upload must agree with both sets of records.
+        found = found.resolve(strict=True)
+        for path in (supplied, found):
+            if path == path.parent / 'candidate' and any(
+                (path.parent / name).exists() for name in ('analysis', 'manifest.json', 'verification.json')
+            ):
+                parent = path.parent.resolve(strict=True)
+                if parent not in builds:
+                    builds.append(parent)
     content = found / 'content'
     others = sorted(p.name for p in found.iterdir() if p.name not in ('os.ldr', 'content'))
     if others:
@@ -89,7 +167,10 @@ def read_build(folder):
     files = {}
     if content.is_dir():
         files = {p.relative_to(content).as_posix(): p.read_bytes() for p in sorted(content.rglob('*')) if p.is_file()}
-    return (found / 'os.ldr').read_bytes(), files
+    image = (found / 'os.ldr').read_bytes()
+    for build in builds:
+        check_sdk_build(build, image, files)
+    return image, files
 
 
 def read_profile(sdk):
@@ -165,7 +246,7 @@ def which(image, stock_path, sdk):
         return CUSTOM
 
 
-def entry_files(image, content, kind=CUSTOM, needs_os=None):
+def entry_files(image, content, kind=CUSTOM, needs_os=None, *, slot=None):
     """The library entry: os.ldr, content/..., manifest.json and files.sha256. With content, an assembled set (its
     content/ files go over the official set); without, a plain firmware entry (the official content)."""
     digest = sha256(image)
@@ -178,7 +259,12 @@ def entry_files(image, content, kind=CUSTOM, needs_os=None):
         crc32='%08x' % (zlib.crc32(image) & 0xFFFFFFFF),
         sha256=digest,
     )
-    if content:
+    if slot:
+        # A standalone base with its own content (#407) can be picked again from Firmware.
+        fields.update(name='Development ' + slot[-1].upper(), source='xyf-persist', version=digest[:12])
+        if content:
+            fields.update(content='development')
+    elif content:
         fields.update(needs_os=needs_os or STOCK_SHA256, generation='dev-' + digest[:12], profile=PROFILE)
     files[package_records.NATIVE] = package_records.document(fields)
     try:
@@ -208,7 +294,11 @@ def stock_entries(dev, needs_os=None):
                 fields = package_records.parse(data, record)
             except ValueError:
                 fields = {}
-            if fields.get('sha256') == (needs_os or STOCK_SHA256) and 'generation' not in fields:
+            if (
+                fields.get('sha256') == (needs_os or STOCK_SHA256)
+                and 'generation' not in fields
+                and 'content' not in fields
+            ):
                 found.append(name)
             break
     if not found:

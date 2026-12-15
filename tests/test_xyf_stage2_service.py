@@ -104,6 +104,9 @@ class Stage2ServiceTest(unittest.TestCase):
         self.assertTrue(P.Hello(text).answers(ids.STAGE2_INFO) and text.endswith(';stage2=7'))
         turns = []
         for _ in range(2):
+            if turns:
+                # One USB pass can answer several requests. The turn hook runs once per pass.
+                self.sim.advance(1)
             code, body = dev.call(ids.STAGE2_INFO)
             self.assertEqual((code, len(body)), (0, 20))
             version, prefix, services, seen = struct.unpack('<I8sII', body)

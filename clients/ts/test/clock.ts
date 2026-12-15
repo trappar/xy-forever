@@ -8,24 +8,18 @@ export function fakeTime(): void {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 }
 
-/** Runs fake time forward one timer at a time, real I/O running between, until done() holds; only while ready(). */
-export async function timersUntil(
-  done: () => boolean,
-  ready: () => boolean | Promise<boolean> = () => true,
-): Promise<void> {
-  while (!done()) {
-    if (vi.getTimerCount() > 0 && (await ready())) await vi.advanceTimersToNextTimerAsync();
-    else await new Promise((ok) => setImmediate(ok));
-  }
-}
-
-/** Runs fake time forward until work settles (work that ends in a timeout), once ready() holds. */
-export async function expire<T>(work: Promise<T>, ready?: () => boolean | Promise<boolean>): Promise<T> {
+/** Observe failures immediately. Only a known silent probe or dropped reply lets us advance the clock:
+ * unrelated timers can already be pending while getPorts() waits for real loopback I/O. */
+export async function advanceWhile<T>(work: Promise<T>, ready: () => boolean | Promise<boolean>): Promise<T> {
   let settled = false;
   work.then(
     () => (settled = true),
     () => (settled = true),
   );
-  await timersUntil(() => settled, ready);
+  while (!settled && vi.isFakeTimers()) {
+    // Let streams and promise continuations finish before checking which port owns the wait.
+    await new Promise((ok) => setImmediate(ok));
+    if (!settled && vi.getTimerCount() > 0 && (await ready())) vi.advanceTimersToNextTimer();
+  }
   return work;
 }

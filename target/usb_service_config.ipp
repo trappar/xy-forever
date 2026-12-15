@@ -93,36 +93,41 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; reason[i] && i != 80; ++i) p[at++] = uint8_t(reason[i]);
     send(P::t_config_set, seq, p, at);
 }
-// #204 MENU_CONVERGE: u32 version, u32 mode (0 report, 1 converge to the saved inputs then boot, 2 boot library entry
-// id once with its own content), id NUL (mode 2; else empty), SHA-256 of every byte before it. Reply: u32 status,
-// u32 version, state, job, the reason (state 2). Modes 1 and 2 answer at once; the sequence runs on the menu's progress
-// screen, its jobs followed with job.status, and the boot ends USB.
+// MENU_CONVERGE: version, mode (0 report, 1 boot saved, 2 try once, 3 save base and stay), id NUL
+// (modes 2 and 3), SHA-256 confirmation. Mode 3 keeps USB available for readback before menu.continue.
 void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = length < 41 || length > 72 ? P::s_bad_request :
                P::get32(payload) != 1     ? P::s_unsupported :
-               P::get32(payload + 4) > 2  ? P::s_bad_request :
+               P::get32(payload + 4) > 3  ? P::s_bad_request :
                                             P::s_ok;
     U32 end = 8;
     const char* id = reinterpret_cast<const char*>(payload + 8);
     if (code == P::s_ok) {
         while (end < length && payload[end]) ++end;
         const bool named = end != 8;
-        if (end + 1 + 32 != length || named != (P::get32(payload + 4) == 2) ||
+        if (end + 1 + 32 != length || named != (P::get32(payload + 4) >= 2) ||
             (named && (end - 8 > xyf::store::max_id || !xyf::store::valid_id(id))))
             code = P::s_bad_request;
     }
     if (code == P::s_ok) {
         xyf_core::hash::Sha256 h;
         xyf_core::hash::Digest d;
-        if (!h.update(payload, end + 1) || !h.finish(d) || !sha_equal(d.bytes, payload + end + 1)) code = P::s_sha;
+        // The commit binds the name to the last closed session. An intervening transaction,
+        // an expired session or a repeated request cannot select a stale upload.
+        const bool save = P::get32(payload + 4) == 3;
+        if (save && !package_closed) code = P::s_state;
+        else if (!h.update(payload, end + 1) || (save && !h.update(package_token, sizeof(package_token))) ||
+                 !h.finish(d) || !sha_equal(d.bytes, payload + end + 1))
+            code = P::s_sha;
     }
 #if defined(XYF_MODS_PAGE)
     if (code == P::s_ok && P::get32(payload + 4)) {
         if (!menu_link::usb_link_up()) code = P::s_link;
         else if (page_busy()) code = P::s_busy;
         else {
-            if (P::get32(payload + 4) == 2) settle_writes(); // A's window closed, the catalog fetched again
+            if (P::get32(payload + 4) >= 2) settle_writes(); // A's window closed, the catalog fetched again
             code = xy_forever::mods_io::converge_request(P::get32(payload + 4), id);
+            if (code == P::s_ok && P::get32(payload + 4) == 3) package_closed = 0;
         }
     }
 #else

@@ -137,13 +137,14 @@ install(TARGETS doctest RUNTIME DESTINATION xyf_hosttest)
 set(EXTRACTED ${CMAKE_CURRENT_BINARY_DIR}/extracted)
 set(EXTRACT_OUT ${EXTRACTED}/role_a_dispatch.inc ${EXTRACTED}/lifecycle.inc ${EXTRACTED}/fake_fs.inc
                 ${EXTRACTED}/default.inc ${EXTRACTED}/install_verify.inc ${EXTRACTED}/content_row.inc
-                ${EXTRACTED}/content_carry.inc)
+                ${EXTRACTED}/content_carry.inc ${EXTRACTED}/persist.inc)
 file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/usb_service*.ipp ${ROOT}/target/file_boot*.ipp)
 add_custom_command(OUTPUT ${EXTRACT_OUT}
   COMMAND ${Python_EXECUTABLE} ${ROOT}/tests/native/extract.py ${ROOT} ${EXTRACTED}
   DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/xy_forever/source_text.py ${ROOT}/target/peer_services.cpp
           ${ROOT}/target/cold_storage.cpp ${ROOT}/target/storage_server.cpp ${ROOT}/target/storage_server_engine.ipp
           ${ROOT}/target/usb_service.cpp ${ROOT}/target/file_boot.cpp ${ROOT}/target/key_ui.cpp
+          ${ROOT}/target/xyf_mods_io.cpp ${ROOT}/target/xyf_mods_save.ipp ${ROOT}/target/xyf_mods_config.ipp
           ${ROOT}/tests/native/xyf_library_test.cpp ${EXTRACT_PARTS}
   VERBATIM)
 target_sources(doctest PRIVATE ${EXTRACT_OUT})

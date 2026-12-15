@@ -90,7 +90,16 @@ class DevBuild(ConfigBase, unittest.TestCase):
             phases[2].group(2), '%s started once; the next plain start goes back to the saved setup' % slot
         )
         self.assertRegex(lines[-1], r'^total \d+\.\d\d s$')
-        self.wait_log(lambda: self.sim.status()['a'] == 'os' and self.sim.status()['b'] == 'os', 'the OS')
+
+        def both_in_os():
+            status = self.sim.status()
+            states = status['a'], status['b']
+            # A missed release reply leaves A in the OS and B halted. Keep the link counts
+            # in the failure report instead of advancing a stopped board until the timeout.
+            self.assertFalse({'halted', 'crashed'}.intersection(states), status)
+            return states == ('os', 'os')
+
+        self.wait_log(both_in_os, 'the OS')
         self.assertEqual(self.lines(ONCE)[booted:], [slot])
         # #345: the reboot marker says "menu" (0x401, no crash restarts): the OS's own restart opens the menu
         self.assertEqual(self.sim.control('peek b %d' % 0x8BFFF000)['words'], DEV_MARKER)

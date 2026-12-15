@@ -220,8 +220,14 @@ void generic(const Message& m) {                            // the stock slave I
         answer(m, ~m.a0);
         return;
     case 7:
-        w8(primary, 1);
+        // Model the bootloader's slave teardown at release. After the ACK, even if B runs
+        // before A's main loop, the next handshake must wait for the application to open it.
+        if (shared->in_bootloader[0]) w32(0x20057004u, r32(0x20057004u) & ~0x2000u);
+        // The stock ISR completes the reply before A's main loop can resume. In the simulator
+        // that loop is another thread: publishing release lets it exit the whole process.
+        // Queue the ACK first so the board can drain it even if A exits immediately.
         answer(m, 0);
+        w8(primary, 1);
         return;           // release: the ISR acknowledges it itself
     case 5: answer(m, shared->capacity); return;            // boot partition capacity (88a086c0)
     default: answer(m, 0xffffffffu); return;

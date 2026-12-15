@@ -1,6 +1,7 @@
 // XY Forever device simulator: emulated memory, the board (power, processors, the link
 // relay with fault injection, the control port) and each processor's run.
 #include "runtime.hpp"
+#include "placement.hpp"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -634,6 +635,15 @@ int main(int argc, char** argv) {
         }
     }
     read_stock();
+#if defined(__linux__)
+    // Each link message and virtual clock step wakes the board and its processors in turn.
+    // With parallel tests on Linux (especially WSL), moving these short turns across cores
+    // costs more than the work. Keep each worker's boards and their forked processors on
+    // one CPU. The host worker, interactive runs and hosts denying affinity are unaffected.
+    cpu_set_t allowed;
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && worker_cpu(allowed, getenv("PYTEST_XDIST_WORKER")))
+        (void)sched_setaffinity(0, sizeof(allowed), &allowed);
+#endif
     power_cycle(play, "start");
     int code = 0;
     if (deadline_us) {

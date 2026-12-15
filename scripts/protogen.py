@@ -2050,7 +2050,7 @@ def generate(spec, cases=None):
 
 def stale(out, root=ROOT):
     """Paths of generated files whose text on disk differs from out, then files in DOC_DIR that out does not hold."""
-    extra = sorted(str(path.relative_to(root)) for path in (root / DOC_DIR).glob('*') if path.is_file())
+    extra = sorted(path.relative_to(root).as_posix() for path in (root / DOC_DIR).glob('*') if path.is_file())
     return [
         rel
         for rel, text in out.items()

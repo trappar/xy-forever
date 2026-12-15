@@ -91,15 +91,17 @@ def resolve(package_dir, only=None):
 
 
 # -- the device -----------------------------------------------------------------------------------------
-def converge_request(mode, entry=''):
-    """menu.converge's payload: version 1, mode, the entry id NUL, the SHA-256 of all of it."""
+def converge_request(mode, entry='', *, token=b''):
+    """Mode 3 confirms the request and the most recently closed package session together."""
     body = struct.pack('<II', 1, mode) + entry.encode('ascii') + b'\0'
-    return body + hashlib.sha256(body).digest()
+    return body + hashlib.sha256(body + token).digest()
 
 
-def converge(dev, mode, entry=''):
+def converge(dev, mode, entry='', *, token=b''):
     """(status, {version, state, job, reason} or None) of one menu.converge."""
-    code, body = dev.call(P.ids.MENU_CONVERGE, converge_request(mode, entry), timeout=CONVERGE['timeout_ms'] / 1000.0)
+    code, body = dev.call(
+        P.ids.MENU_CONVERGE, converge_request(mode, entry, token=token), timeout=CONVERGE['timeout_ms'] / 1000.0
+    )
     _, fields = P.decode_reply(P.ids.MENU_CONVERGE, struct.pack('<I', code) + body)
     return code, fields
 

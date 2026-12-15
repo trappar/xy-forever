@@ -1,4 +1,4 @@
-"""Build time (hosttest/CMakeLists.txt): the production code four C++ tests run, cut from the sources as they are.
+"""Build time (hosttest/CMakeLists.txt): the production code the C++ tests run, cut from the sources as they are.
 
 usage: extract.py ROOT OUT. Writes into OUT:
 - role_a_dispatch.inc: role A's request dispatch in Stock121PeerSession::poll (peer_dispatch_test.cpp);
@@ -10,6 +10,7 @@ usage: extract.py ROOT OUT. Writes into OUT:
   (sim_stock_writer_test.cpp);
 - content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan (#416,
   content_carry_test.cpp).
+- persist.inc: the session-bound save request, startup preference and fingerprint (persist_usb_test.cpp).
 """
 
 import sys
@@ -68,6 +69,37 @@ def default_refresh():
     return fs, bodies
 
 
+def persist():
+    usb = unit_text(ROOT / 'target/usb_service.cpp')
+    mods = unit_text(ROOT / 'target/xyf_mods_io.cpp')
+    config = (ROOT / 'target/xyf_mods_config.ipp').read_text()
+    return '\n'.join(
+        [
+            function(usb, 'bool sha_equal(const uint8_t* a, const uint8_t* b) {'),
+            'namespace usb_service {',
+            function(usb, 'const char* settings_set(uint32_t row, uint32_t value) {'),
+            '}',
+            'namespace xy_forever { namespace mods_io {',
+            function(mods, 'void copy(char* out,'),
+            function(mods, 'uint32_t index_of(const char* id) {'),
+            function(mods, 'bool is_base(uint32_t i) {'),
+            function(config, 'bool startup_applied('),
+            function(mods, 'uint32_t mark() {'),
+            # converging() and saving_startup() are single lines, followed by stays().
+            function(mods, 'bool converging() {'),
+            function(mods, 'void converge_done() {'),
+            function(mods, 'uint32_t converge_request(uint32_t mode,'),
+            function(mods, 'void converge_report(ConvergeView& v) {'),
+            '}}',
+            function(usb, 'bool startup_busy() {'),
+            function(usb, 'bool external_change_blocked() {'),
+            function(usb, 'bool serial_change_blocked(U32 type) {'),
+            function(usb, 'uint32_t mtp_window() {'),
+            function(usb, 'void menu_converge(uint8_t seq,'),
+        ]
+    )
+
+
 def install_verify():
     usb = unit_text(ROOT / 'target/usb_service.cpp')
     return function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {') + function(
@@ -94,5 +126,6 @@ for name, text in (
     ('install_verify.inc', install_verify()),
     ('content_row.inc', row),
     ('content_carry.inc', carry),
+    ('persist.inc', persist()),
 ):
     (OUT / name).write_text(text)

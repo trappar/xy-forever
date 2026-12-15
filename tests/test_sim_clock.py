@@ -3,20 +3,51 @@ rest it stands still (blocking, no CPU) until something is due; advance moves it
 moves it at once. --idle-wall (interactive runs only) lets idle device time follow the host's clock. Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import contextlib
 import struct
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
-from xy_forever import bounds, sim
+from xy_forever import bounds, sim, transport
 from xy_forever import usb_proto as P
 from xy_forever import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 PATH = '/yaffs2/xy-forever/state-a.json'
+
+
+class HostClock(unittest.TestCase):
+    def test_failed_reply_never_repeats_an_advance_or_leaks_into_the_next_pause(self):
+        address = '127.0.0.1:101,102'
+        for reply, failure in (
+            ([b'x' * 256] * 17, OSError),
+            ([b'{"ok":', b''], OSError),
+            ([TimeoutError()], TimeoutError),
+            ([KeyboardInterrupt()], KeyboardInterrupt),
+        ):
+            broken, fresh = mock.Mock(), mock.Mock()
+            broken.recv.side_effect = reply
+            fresh.recv.return_value = b'{"ok":true}\n'
+            with (
+                self.subTest(failure=failure, chunks=len(reply)),
+                mock.patch.dict(transport._SIM_CONTROL, clear=True),
+                mock.patch.object(transport.socket, 'create_connection', side_effect=[broken, fresh]),
+            ):
+                with self.assertRaises(failure):
+                    transport.sim_pause(address, 0.1)
+                broken.sendall.assert_called_once_with(b'advance 100\n')
+                broken.close.assert_called_once()
+                fresh.sendall.assert_not_called()
+                transport.sim_pause(address, 0.2)
+                fresh.sendall.assert_called_once_with(b'advance 200\n')
+                transport.close_sim_control(address)
+                fresh.close.assert_called_once()
+                self.assertFalse(transport._SIM_CONTROL)
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -94,14 +125,17 @@ class EventClock(unittest.TestCase):
         sim.seed(self.dir / 'other')
         other = sim.Simulator(self.dir / 'other', self.dir / 'other.bin', binary=self.sim.binary).start()
         try:
-            them = host.Device(host.TcpPort(other.address), on_log=None)
-            self.sim.settle()
-            mine, theirs = self.clock(), other.status()['clock_ms']
-            self.dev.t.pause(5.0)
-            self.assertGreaterEqual(self.clock() - mine, 5000)
-            self.assertEqual(other.status()['clock_ms'], theirs)
-            self.assertEqual(them.hello()[0], 0)
-            them.t.close()
+            with contextlib.closing(host.TcpPort(other.address)) as port:
+                them = host.Device(port, on_log=None)
+                # Accepting this new client is work after start() settled the board.
+                self.assertEqual(them.hello()[0], 0)
+                other.settle()
+                self.sim.settle()
+                mine, theirs = self.clock(), other.status()['clock_ms']
+                self.dev.t.pause(5.0)
+                self.assertGreaterEqual(self.clock() - mine, 5000)
+                self.assertEqual(other.status()['clock_ms'], theirs)
+                self.assertEqual(them.hello()[0], 0)
         finally:
             other.stop()
 

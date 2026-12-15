@@ -32,7 +32,6 @@ from xy_forever import pack_change as packs
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_host as host
-from xy_forever.startup_ready import wait_startup_ready
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -99,10 +98,7 @@ class Base:
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)
         # These fixtures begin with an admitted job; boot/recovery observations use later reconnects.
-        wait_startup_ready(
-            self.dev.hello_info.text,
-            lambda remaining: self.dev.call(ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0],
-        )
+        self.sim.wait_storage(self.dev)
 
     def tearDown(self):
         self.dev.t.close()
@@ -303,10 +299,7 @@ class SyntheticJob(Base, unittest.TestCase):
         self.wait_sim(lambda s: s['b_boots'] > boots and s['listening'], 'power cycle after assembly')
         self.reconnect()
         self.assertEqual(self.dev.hello()[0], 0)
-        wait_startup_ready(
-            self.dev.hello_info.text,
-            lambda remaining: self.dev.call(ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0],
-        )
+        self.sim.wait_storage(self.dev)
         job = self.finished(self.start(['alpha']))
         self.assertEqual((job['phase'], job['detail']), (MS.DONE, 'mods-b'), job)
 
@@ -318,10 +311,7 @@ class SyntheticJob(Base, unittest.TestCase):
         self.sim.wait_listening(30)
         self.reconnect()
         self.assertEqual(self.dev.hello()[0], 0)
-        wait_startup_ready(
-            self.dev.hello_info.text,
-            lambda remaining: self.dev.call(ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=remaining)[0],
-        )
+        self.sim.wait_storage(self.dev)
         item = self.listed('opxy-121-stock')
         self.assertFalse(item['usable'])
         self.assertFalse(item['content_missing'])  # B sends the default commit to A

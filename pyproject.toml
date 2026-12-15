@@ -91,6 +91,7 @@ extend-exclude = [
 "xy_forever/bounds.py" = "py311"
 "xy_forever/depth.py" = "py311"
 "xy_forever/dev_entry.py" = "py311"
+"xy_forever/dev_persist.py" = "py311"
 "xy_forever/device_client.py" = "py311"
 "xy_forever/device_lock.py" = "py311"
 "xy_forever/host_trust.py" = "py311"

@@ -30,6 +30,8 @@ docs keep it, then prints that path: `xyf stock-os: STOCK (2373336 bytes, SHA-25
 opxy-121) in 24.00 s`. `STOCK` below is that path: on macOS `~/Library/Application Support/OPXY-SDK/private/stock-1.2.1/os.ldr`,
 on Linux the same under `~/.local/share/`, on Windows under `%LOCALAPPDATA%`. Quote it (it may hold spaces).
 
+To keep a build across restarts, use [`xyf dev --persist BUILD`](persistent-boot.md) with protocol 1.41 or newer.
+
 ## Each edit
 
 From the Open-XY checkout, in that environment:
@@ -45,17 +47,19 @@ xyf dev ../builds/mine-002
 Each build needs a new `--out` folder (or `--overwrite`). `xyf dev` also takes any folder holding an `os.ldr` (and
 optionally `content/`), or an `os.ldr` itself. It checks what XY Forever checks before it boots a library image and
 says which it is (`Open-XY build on 1.2.1` or `custom image`). Then one timed line per step: the power line (or, on
-macOS with the OP-XY in its OS, the restart line: `xyf dev` asks the OS over USB MIDI to restart, and after a build
+macOS or Windows with the OP-XY in its OS, the restart line: `xyf dev` asks the OS over USB MIDI to restart, and after a build
 it booted XY Forever opens its menu again, no hands) and `[wait]` only when the OP-XY is off or in its OS; `[content]` once on an OP-XY that never saved mods; `[push]`;
 `[boot]`; `total`. Exit code 0 only when it booted; a refusal says why (exit 2). What each line means:
 [pypi/README.md](../pypi/README.md).
 
-Nothing saved changes: the next plain power-on goes back to your own setup. If an image does not start or crashes,
+By default the next plain power-on returns to your saved setup. If an image does not start or crashes,
 power on holding PLAY: the XY Forever menu opens, ready for the next `xyf dev`. `xyf logs` (after `xyf menu` or that
 power-on) copies the OS's logs (one per OS start, `/yaffs2/logs`) and XY Forever's reports that are new into
 `./xyf-logs` and prints the tail of the OS's newest log, saying whether it is the last `xyf dev` boot's, then the
 menu's own log. `xyf dev --watch ../builds` repeats for each new build
 in that folder, until Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
+
+See [automatic restart](operating/menu-restart.md) for Windows setup and troubleshooting.
 
 ## Limits
 
@@ -69,8 +73,8 @@ in that folder, until Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
 ## Not yet
 
 - No CPU or stability checks before a build boots. One that crashes or hangs the OS needs a power-on holding PLAY to
-  get back to the menu (not verified for every crash); so does any OS start on Linux and Windows (`xyf menu`, the
-  restart over USB MIDI, is macOS only). B's own crash records do not survive a power cycle yet (#295).
+  get back to the menu (not verified for every crash). Linux needs a power cycle after any OS start.
+  B's own crash records do not survive a power cycle yet (#295).
 - Only the stock 1.2.1 base. Choosing another base firmware is planned.
 
 ## For XY Forever contributors

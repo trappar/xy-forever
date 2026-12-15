@@ -39,12 +39,13 @@ class ConformanceConnection:
                 return link
             try:
                 self.greet(link, hello, max(deadline, time.monotonic() + self.cap('hello')))
-            except (Fail, OSError) as error:
+            except BaseException as error:
                 # A port found while it was still going down (the restart had not reached it yet) drops
                 # during the greeting: connect again within the same time limit.
-                if not (link.closed or isinstance(error, OSError)) or time.monotonic() > deadline:
-                    raise
+                dropped = isinstance(error, OSError) or (isinstance(error, Fail) and link.closed)
                 link.close()
+                if not dropped or time.monotonic() > deadline:
+                    raise
                 self.log('# the connection dropped during the greeting: connecting again')
                 pause(self.target, 0.1)
                 continue
@@ -56,7 +57,7 @@ class ConformanceConnection:
 
                 try:
                     wait_startup_ready(self.hello_text, probe, self.reply_cap)
-                except Exception as error:
+                except BaseException as error:
                     link.close()
                     if isinstance(error, StartupNotReady):
                         raise Fail(str(error)) from error

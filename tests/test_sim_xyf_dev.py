@@ -13,6 +13,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from test_modpatch import profile_for, stock
@@ -22,7 +23,7 @@ from test_sim_content_switch import Switch, content
 from test_sim_mod_job import LIB, UNAVAILABLE
 from test_xyf import assemble
 
-from xy_forever import dev_entry, sim
+from xy_forever import dev_entry, dev_persist, moddev, native_json, package_store, sim
 from xy_forever import xyf_host as host
 
 BUILD = {'op1_factory.json': b'{"catalog": "with mine"}\n', 'display/mine.svg': b'<svg id="mine"/>'}
@@ -73,11 +74,134 @@ class DevEntry(Switch, unittest.TestCase):
 
     def menu_again(self):
         """PLAY at power-on: the menu again, as for the next xyf dev."""
+        self.dev.t.close()
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)
         self.sim.settle()
+
+    def journal_defaults(self):
+        """([(menu.converge mode, its content journal's "default")] of each save (mode 3) or boot once (mode 2) from
+        now on, the journal read as the content switch that request started writes it (#438); the patch, to stop)."""
+        seen, converge, journal = [], moddev.converge, self.root / 'xy-forever/job.json'
+
+        def spy(dev, mode, *args, **kwargs):
+            answer = converge(dev, mode, *args, **kwargs)
+            if mode in (dev_persist.SAVE, moddev.ONCE) and answer[0] == 0:
+                data = self.sim.until(lambda: journal.exists() and journal.read_bytes(), 'the content journal')
+                seen.append((mode, native_json.parse(data, native_json.JOB_SCHEMA)['default']))
+            return answer
+
+        patch = mock.patch.object(moddev, 'converge', spy)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return seen, patch
+
+    def wait_os(self, previous=-1):
+        def running():
+            status = self.sim.status()
+            return status['power_ons'] > previous and status['a'] == status['b'] == 'os'
+
+        self.sim.until(running, 'both processors in the OS')
+
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_persist_then_trial_then_plain_start_and_rollback(self):
+        saved = dev_persist.BUILDS[0]
+        lines = []
+        journals, spying = self.journal_defaults()
+        self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, dev_entry.OPEN_XY, lines.append), 0, lines)
+        self.assertEqual(journals, [(dev_persist.SAVE, True)])  # #438: a save's content journal sets the default
+        self.wait_os()
+        self.assertIn('"entry":"%s"' % saved, self.record())
+        self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
+
+        def cold_start():
+            previous = self.sim.status()['power_ons']
+            self.sim.control('power plain')
+            self.wait_os(previous)
+            self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
+            self.assertIn('"entry":"%s"' % saved, self.record())
+            config = (self.root / 'xy-forever/config.json').read_bytes()
+            self.assertIn(('base=%s\n' % saved).encode(), native_json.config_text(config))
+
+        cold_start()
+        self.menu_again()
+        self.assertEqual(self.default(), saved)
+        self.assertEqual(self.xyf_dev(dev_entry.entry_files(self.stock, {}))[0], 0)
+        self.assertEqual(journals[1:], [(moddev.ONCE, False)])  # a trial's (a boot once) never does
+        spying.stop()
+        self.wait_os()
+        self.assertEqual(content(self.root), self.official)
+        cold_start()
+        self.menu_again()
+        self.assertEqual(self.default(), saved)
+        # Select the retained stock image again by id, using the same saved-base operation.
+        with package_store.Session(self.dev, sweep=False) as session:
+            self.assertEqual(dev_persist.default(session), saved)
+        self.assertEqual(
+            dev_persist.save(self.dev, self.base, session.token, lines.append), (True, 'startup change finished')
+        )
+        self.assertEqual(self.default(), self.base)
+        self.assertEqual(content(self.root), self.official)
+        self.assertEqual((self.root / LIB / saved / 'os.ldr').read_bytes(), self.image)
+
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_saved_firmware_with_mods_off_has_no_pending_undo(self):
+        lines = []
+        self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, dev_entry.OPEN_XY, lines.append), 0, lines)
+        self.wait_os()
+        applied = self.root / 'xy-forever/applied.json'
+        prior = applied.read_bytes()
+        self.assertIn(('base=%s\n' % dev_persist.BUILDS[0]).encode(), native_json.config_text(prior))
+
+        # A mods-off update preserves the old mod setup. Save a different firmware on that build.
+        self.sim.set('mods', 1)
+        previous = self.sim.status()['power_ons']
+        self.sim.control('power plain')
+        self.wait_os(previous)
+        self.menu_again()
+        self.assertEqual(dev_persist.run(self.dev, self.stock, {}, dev_entry.CUSTOM, lines.append), 0, lines)
+        self.wait_os()
+        start = len(self.sim.log.read_bytes())
+        self.menu_again()
+        self.assertEqual(self.default(), dev_persist.BUILDS[1])
+        self.assertEqual(applied.read_bytes(), prior)
+        self.sim.advance(1000)
+        log = self.sim.log.read_bytes()[start:].decode(errors='replace')
+        changes = [line.split('] menu: changes ', 1)[1] for line in log.splitlines() if '] menu: changes ' in line]
+        self.assertEqual(changes[-1], 'No changes:')
+
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_stage_replaced_before_save_is_refused(self):
+        (slot, token), _ = dev_persist.stage(self.dev, self.image, BUILD, dev_entry.OPEN_XY)
+        (other, latest), _ = dev_persist.stage(self.dev, self.stock, {}, dev_entry.CUSTOM)
+        self.assertEqual(slot, other)
+        self.assertFalse(dev_persist.save(self.dev, slot, token, lambda line: None)[0])
+        # A raw file RPC can replace a verified image without opening a package session.
+        path = package_store.LIBRARY + '/' + slot + '/os.ldr'
+        self.assertEqual(self.dev.stage(self.image), 0)
+        self.assertEqual(self.dev.file_write(path, hashlib.sha256(self.image).digest(), 60.0)[0], 0)
+        self.assertFalse(dev_persist.save(self.dev, slot, latest, lambda line: None)[0])
+        self.assertEqual(self.default(), self.base)
+        self.assertEqual(content(self.root), self.official)
+
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_interrupted_staging_keeps_the_selection(self):
+        from unittest import mock
+
+        saved = (self.root / 'xy-forever/state-a.json').read_bytes()
+        with mock.patch.object(package_store.Session, 'rename', side_effect=OSError('cut during staging')):
+            lines = []
+            self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, dev_entry.OPEN_XY, lines.append), 1)
+        self.assertEqual((self.root / 'xy-forever/state-a.json').read_bytes(), saved)
+        self.assertEqual(self.default(), self.base)
+        self.assertEqual(content(self.root), self.official)
+        self.assertFalse((self.root / LIB / dev_persist.BUILDS[0]).exists())
 
     @pytest.mark.gate  # a simulator chain: a push, a content switch, a boot, a second push
     @pytest.mark.uses('sim/')

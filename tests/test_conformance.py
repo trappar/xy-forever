@@ -15,12 +15,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import conformance as script  # (scripts/conformance.py)
 import pytest
 
 from xy_forever import conformance as C
-from xy_forever import paths, sim
+from xy_forever import paths, sim, transport
 from xy_forever import usb_proto as P
 from xy_forever import xyf_host as host
 from xy_forever.device_guard import UNSAFE_TOKEN, device_guard
@@ -261,6 +262,41 @@ class RealDevicePathTest(unittest.TestCase):
     """The real-device code path without a device: HELLO retried as xyf_host.connect does, and
     the guard stopping a frame a case should never send (nothing reaches the port)."""
 
+    def test_read_failure_closes_the_failed_transport_once(self):
+        port = mock.Mock()
+        port.read.side_effect = ConnectionResetError
+        link = C.Link(port, C.Spec(spec()), lambda line: None)
+        with self.assertRaises(ConnectionResetError):
+            link.read_frames(0.1)
+        self.assertTrue(link.closed)
+        link.close()
+        port.close.assert_called_once()
+
+    def test_open_closes_on_rejected_or_interrupted_greeting(self):
+        for error in (C.Fail('rejected'), KeyboardInterrupt()):
+            with self.subTest(error=type(error).__name__):
+                target = FakeTarget()
+                runner = C.Runner(spec(), data(), target, real=False)
+                with (
+                    mock.patch.object(target.device, 'close') as close,
+                    mock.patch.object(runner, 'greet', side_effect=error),
+                    self.assertRaises(type(error)),
+                ):
+                    runner.open()
+                close.assert_called_once()
+
+    def test_sim_target_restored_when_conformance_is_interrupted(self):
+        caller, nested = '127.0.0.1:301,302', '127.0.0.1:303,304'
+        with (
+            mock.patch.object(host.device_client, 'SIM', caller),
+            mock.patch.object(transport, 'close_sim_control') as release,
+            mock.patch.object(C.Runner, 'start', side_effect=KeyboardInterrupt),
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                script.main(['--sim', nested])
+            self.assertEqual(host.device_client.SIM, caller)
+            release.assert_called_once_with(nested)
+
     def test_hello_retry_and_runtime_guard(self):
         target = FakeTarget()
         runner = C.Runner(spec(), data(), target, real=True, reply_cap=1.0)
@@ -289,7 +325,6 @@ def run_script(argv):
         folders = list(Path(sessions.name).iterdir())
         summary = json.loads((folders[0] / 'summary.json').read_text()) if folders else None
     finally:
-        host.device_client.SIM = None
         sessions.cleanup()
     return code, out.getvalue(), summary
 

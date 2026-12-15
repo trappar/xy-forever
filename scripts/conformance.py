@@ -142,6 +142,7 @@ def fixtures_of(opts):
     return found
 
 
+@host.simulator_scope()
 def main(argv=None, sessions=None):
     opts = parse_args(argv)
     try:

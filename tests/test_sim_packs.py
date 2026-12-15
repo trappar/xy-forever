@@ -26,17 +26,15 @@ class PackChanges(Rows, unittest.TestCase):
         return folder
 
     def packs(self, *args):
-        with (
-            patch.object(host, 'connect', return_value=(self.dev, 'sim', self.dev.hello_info.text)),
-            contextlib.redirect_stdout(io.StringIO()) as out,
-        ):
-            code = host.main(['packs', *args])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = host.main(['--sim', self.sim.address, 'packs', *args])
         return code, out.getvalue()
 
     @pytest.mark.gate  # a simulator sweep
     @pytest.mark.uses('sim/')
     def test_renamed_away_before_interrupted_cleanup(self):
         self.seed_pack()
+        self.dev.t.close()  # Each CLI invocation opens and closes its own simulator connection.
         self.assertEqual(self.packs('install', 'fixture', '--yes')[0], 0)
         with patch.object(package_store.Session, 'erase', side_effect=OSError('interrupted')):
             code, out = self.packs('remove', 'fixture', '--yes')

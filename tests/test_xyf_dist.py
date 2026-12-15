@@ -63,7 +63,7 @@ class ContentsTest(unittest.TestCase):
     def test_the_staged_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = D.stage(Path(tmp) / 'pkg', '0.2.0.dev7')
-            files = sorted(str(p.relative_to(out)) for p in out.rglob('*') if p.is_file())
+            files = sorted(p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file())
             self.assertEqual(
                 files,
                 sorted(['pyproject.toml', 'README.md', 'LICENSE'] + ['xy_forever/%s.py' % m for m in D.modules()]),
