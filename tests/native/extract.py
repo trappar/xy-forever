@@ -7,7 +7,9 @@ usage: extract.py ROOT OUT. Writes into OUT:
 - fake_fs.inc, default.inc: xyf_library_test.cpp's in-memory file system, and the USB set-default command with the
   A/B cache updates it drives (v3_default_refresh_test.cpp);
 - install_verify.inc: B's INSTALL read-back of the boot partition, verify and header_matches
-  (sim_stock_writer_test.cpp).
+  (sim_stock_writer_test.cpp);
+- content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan (#416,
+  content_carry_test.cpp).
 """
 
 import sys
@@ -73,13 +75,24 @@ def install_verify():
     )
 
 
+def content_carry():
+    source = (ROOT / 'target/usb_service_pack_list.ipp').read_text()
+    start = source.index('struct ContentRow {')
+    row = source[start : source.index('};\n', start) + 3]
+    names = ('static void content_copy(', 'static bool content_same(', 'static void content_carry(')
+    return row, ''.join(function(source, name) for name in names)
+
+
 OUT.mkdir(parents=True, exist_ok=True)
 fake_fs, default = default_refresh()
+row, carry = content_carry()
 for name, text in (
     ('role_a_dispatch.inc', peer_dispatch()),
     ('lifecycle.inc', lifecycle()),
     ('fake_fs.inc', fake_fs),
     ('default.inc', default),
     ('install_verify.inc', install_verify()),
+    ('content_row.inc', row),
+    ('content_carry.inc', carry),
 ):
     (OUT / name).write_text(text)

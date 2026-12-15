@@ -69,6 +69,42 @@ static bool key_same(const uint8_t* a, const uint8_t* b) {
         if (a[i] != b[i]) return false;
     return true;
 }
+// #416: a rescan (after any write on the device) keeps what each row showed of a pack still listed, its name rather
+// than its file's, while its facts are read again (one row each 500 ms): the rows of the last reading moved to where
+// their packs are now. The last reading's rows on the stack (as inbox_load's text): not inlined, so the frame is gone
+// before the scan's next request. Byte by byte: no memcpy in the module.
+__attribute__((noinline)) static void content_carry(const xpk::Actual& was, const xpk::Actual& now) {
+    ContentPage& c = content;
+    ContentRow old[xpk::max_packs];
+    const U32 n = was.count < xpk::max_packs ? was.count : xpk::max_packs;
+    for (U32 j = 0; j != n; ++j) {
+        const uint8_t* from = reinterpret_cast<const uint8_t*>(&c.rows[j]);
+        uint8_t* to = reinterpret_cast<uint8_t*>(&old[j]);
+        for (U32 b = 0; b != sizeof(ContentRow); ++b) to[b] = from[b];
+    }
+    for (U32 i = 0; i != now.count; ++i) {
+        const xpk::Pack& p = now.packs[i];
+        ContentRow& r = c.rows[i];
+        // The same file, or the same folder (a pack turned on or off moves between retained and enabled).
+        const bool file = p.kind == xpk::k_archive || p.kind == xpk::k_firmware;
+        U32 j = 0;
+        while (j != n && !(file == (was.packs[j].kind == xpk::k_archive || was.packs[j].kind == xpk::k_firmware) &&
+                           content_same(was.packs[j].id, p.id)))
+            ++j;
+        if (j != n && old[j].read == 1) {
+            const uint8_t* from = reinterpret_cast<const uint8_t*>(&old[j]);
+            uint8_t* to = reinterpret_cast<uint8_t*>(&r);
+            for (U32 b = 0; b != sizeof(ContentRow); ++b) to[b] = from[b];
+        } else {
+            content_copy(r.name, p.id, sizeof(r.name));
+            r.version[0] = r.author[0] = r.folder[0] = 0;
+            r.bytes = r.file = 0;
+        }
+        r.keyed = 0;
+        // never listed: a firmware; #425 a .tfw imported already (a duplicate: nothing to read)
+        r.read = p.kind == xpk::k_firmware || (p.kind == xpk::k_archive && xpk::imported(now, p.id)) ? 1 : 0;
+    }
+}
 // The packs read (pack_scan, a step a pass: false until it ends; the last reading stays shown until then), the rows set.
 static bool content_scan(xmenu::State& s) {
     ContentPage& c = content;
@@ -86,18 +122,7 @@ static bool content_scan(xmenu::State& s) {
         c.by_pack[i] = c.rows[i].name;
         c.folders[i] = c.rows[i].folder;
     }
-    for (U32 i = 0; i != actual.count; ++i) {
-        ContentRow& r = c.rows[i];
-        content_copy(r.name, actual.packs[i].id, sizeof(r.name));
-        r.version[0] = r.author[0] = r.folder[0] = 0;
-        r.bytes = r.file = 0;
-        r.keyed = 0;
-        // never listed: a firmware; #425 a .tfw imported already (a duplicate: nothing to read)
-        r.read = actual.packs[i].kind == xpk::k_firmware ||
-                         (actual.packs[i].kind == xpk::k_archive && xpk::imported(actual, actual.packs[i].id)) ?
-                     1 :
-                     0;
-    }
+    content_carry(c.lists[c.front ^ 1u], actual);
     uint8_t space[file_client::space_bytes]; // the free disk now (storage.space's figure)
     const auto r = file_client::statfs("/yaffs2", space);
     c.free_known = !r.outcome && !r.value && P::get32(space);
