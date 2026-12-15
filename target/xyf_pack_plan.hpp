@@ -26,7 +26,7 @@
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
 static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32,
-                      heading_chars = 26; // #418: what the progress screen's heading shows whole (test_ui_mods)
+                      heading_chars = 26; // #418: about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign };
 struct Pack {
     uint8_t kind, runs_official;        // runs_official: its record says runs_on=official

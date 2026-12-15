@@ -57,10 +57,10 @@ TEST_CASE("pack plan: each input's steps, in order") {
     put(a, xp::k_firmware, "opxy_firmware_1_2_5.tfw");
     CHECK(planned("", "", a) == "Turning off kick");
     CHECK(planned("kick", "", a) == "");
-    CHECK(planned("kick,snaps.tfw", "", a) == "Importing snaps.tfw (link)");
+    CHECK(planned("kick,snaps.tfw", "", a) == "Importing a content pack (link)");
     CHECK(planned("kick,dc.tfw", "", a) == "Turning on dc");                    // named by its .tfw
     CHECK(planned("kick,dc", "dc", a) == "Deleting dc; Freeing space");
-    CHECK(planned("", "snaps.tfw,kick.tfw", a) == "Removing snaps.tfw; Deleting kick; Freeing space");
+    CHECK(planned("", "snaps.tfw,kick.tfw", a) == "Removing a content pack; Deleting kick; Freeing space");
     CHECK(planned("opxy_firmware_1_2_5.tfw", "opxy_firmware_1_2_5.tfw", a) == "Turning off kick"); // never a pack
 }
 
@@ -84,7 +84,8 @@ TEST_CASE("pack plan: a .tfw left after its import is no step (the menu removes 
     put(a, xp::k_enabled, "snaps", "snaps.tfw");
     CHECK(planned("snaps.tfw", "", a) == "");
     CHECK(planned("", "", a) == "Turning off snaps");
-    CHECK(planned("", "snaps.tfw", a) == "Removing snaps.tfw; Deleting snaps; Freeing space"); // a delete asked for
+    CHECK(planned("", "snaps.tfw", a) ==
+          "Removing a content pack; Deleting snaps; Freeing space"); // a delete asked for
 }
 
 TEST_CASE("pack plan: one pack, one row: a .tfw of a pack on the device is a duplicate") {
@@ -127,6 +128,7 @@ TEST_CASE("pack plan: a .tfw's identity is the ciphertext SHA-256 its header dec
 }
 
 TEST_CASE("pack plan: a label fits the progress screen") {
+    // #418: a .tfw's file name is never its label; a pack's name is, when it fits beside "step n of N" whole
     xp::Actual a = {};
     put(a, xp::k_archive, "opxy_content_snaps_1_0_0_with_a_long_name.tfw");
     xp::Plan p;
@@ -135,7 +137,13 @@ TEST_CASE("pack plan: a label fits the progress screen") {
     REQUIRE(p.count == 1);
     char label[xp::label_bytes];
     xp::label(p.steps[0], a, label);
-    CHECK(std::string(label) == "Importing opxy_content_snaps_1_");
+    CHECK(std::string(label) == "Importing a content pack");
+    xp::label(p.steps[0], a, label, "Douglas Carr");
+    CHECK(std::string(label) == "Importing Douglas Carr");
+    xp::label(p.steps[0], a, label, "A pack whose name is far too long");
+    CHECK(std::string(label) == "Importing a content pack");
+    xp::label(p.steps[0], a, label, "");
+    CHECK(std::string(label) == "Importing a content pack");
 }
 
 TEST_CASE("pack plan: running the plan leaves nothing to do") {
