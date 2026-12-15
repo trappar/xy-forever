@@ -341,7 +341,10 @@ void bind_flow(nb::module_ m) {
     });
     // #417: what the Uninstall page says it restores, for flow_start(1)'s library with its OS 1.2.1 entry named version
     // 1.2.1 (official 1), or replaced by a previous entry "Open-XY 0.0.8" (0)
-    m.def("flow_uninstall_restores", [](unsigned official) {
+    // #417: and as the uninstall's check found it (State::uninstall_os: 0 not known, 1 checking, 2 OS 1.2.1, 3 previous,
+    // 4 none)
+    m.def("flow_uninstall_restores", [](unsigned official, unsigned check) {
+        flow_state.uninstall_os = check;
         catalog::Item saved = cat.items[1];
         if (official) std::strcpy(cat.items[1].version, "1.2.1");
         else {
@@ -353,6 +356,7 @@ void bind_flow(nb::module_ m) {
         char out[96];
         const std::string text = menu::uninstall_restores(out, sizeof(out), flow_state);
         cat.items[1] = saved;
+        flow_state.uninstall_os = 0;
         return nb::bytes(text.data(), text.size());
     });
     m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });

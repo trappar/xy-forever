@@ -45,12 +45,11 @@ struct UninstallJob {
 };
 UninstallJob uninstall_job __attribute__((section(".data"))) = {};
 constexpr char root_image_path[] = "/yaffs2/os.ldr";
-// #417: the OS's copies, in order: upgrade/'s, the library's OS 1.2.1 entry's (the first start adopted it hash-checked),
-// for when upgrade/firmware/blackfin/bin/os.ldr is missing, then the previous entry's. The first that checks is written.
-const char previous_manifest[] = "/yaffs2/xy-forever/firmware/previous/manifest.json";
-const char* const uninstall_sources[3] = {xa::source, "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
-                                          "/yaffs2/xy-forever/firmware/previous/os.ldr"};
-const U32 uninstall_source_count = 3, uninstall_previous = 2;
+// #417: the OS's copies, in order (xa::check_sources: the Uninstall page's check takes the same): upgrade/'s, the
+// library's OS 1.2.1 entry's (the first start adopted it hash-checked), for when upgrade/firmware/blackfin/bin/os.ldr is
+// missing, then the previous entry's. The first that checks is written.
+const char* const* const uninstall_sources = xa::check_sources;
+const U32 uninstall_source_count = xa::check_count, uninstall_previous = xa::check_previous;
 bool uninstall_active() { return uninstall_job.step != un_idle && uninstall_job.step != un_failed; }
 bool uninstall_owned() { return uninstall_active() || (uninstall_job.step == un_failed && job_kind == uninstall_kind); }
 void uninstall_stage(UninstallStep next, const char* detail) {
@@ -73,6 +72,7 @@ void uninstall_fail(U32 code, const char* detail) {
 U32 uninstall_begin() {
     if (!menu_usb) return P::s_refused; // the stock service identity gate did not open
     stop_idle_gc();
+    check_stop(); // #417: the Uninstall page's check: the uninstall checks again
     if (uninstall_active() || boot_probe_active() || rehearsal_active() || recovery_pending || job_running() ||
         closing || uploading() || file_client::left_out() XYF_OR_MTP_BUSY || xy_forever::mods_io::converging())
         return P::s_busy;
@@ -270,20 +270,7 @@ bool uninstall_previous_entry(UninstallJob& u) {
     line_of(u.line[0], "Checking ", u.name);
     line_of(u.line[1], "Restarting into ", u.name);
     line_of(u.line[2], "Restoring ", u.name);
-    // its manifest's "sha256":"<64 hex>" (a native record: the key once, its value 64 hex)
-    uint32_t got = 0;
-    if (file_client::read_file(previous_manifest, 0, true, files, 4096, got, mounted) != P::s_ok) return false;
-    static const char key[] = "\"sha256\":\"";
-    for (U32 i = 0; i + sizeof(key) - 1 + 64 <= got; ++i) {
-        U32 k = 0;
-        while (key[k] && files[i + k] == uint8_t(key[k])) ++k;
-        if (key[k]) continue;
-        char hex[65];
-        for (U32 j = 0; j != 64; ++j) hex[j] = char(files[i + k + j]);
-        hex[64] = 0;
-        return hex_digest(hex, u.sha);
-    }
-    return false;
+    return previous_record_sha(u.sha);
 }
 void uninstall_step(UninstallJob& u) {
     switch (u.step) {

@@ -289,10 +289,15 @@ class UiFlowTest(unittest.TestCase):
         self.assertNotEqual(values(), wide)
 
     def test_uninstall_page_names_the_os_it_restores(self):
-        """#417: OS 1.2.1 when the library has it, else the previous entry by name."""
+        """#417: as the uninstall's own check found it (a damaged OS 1.2.1 entry: the previous one); before it ends,
+        OS 1.2.1 when the library has it, else the previous entry by name."""
         self.lib.flow_start(1)
-        self.assertEqual(self.lib.flow_uninstall_restores(1), b'os 1.2.1')
-        self.assertEqual(self.lib.flow_uninstall_restores(0), b'Open-XY 0.0.8')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 0), b'os 1.2.1')
+        self.assertEqual(self.lib.flow_uninstall_restores(0, 0), b'Open-XY 0.0.8')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 1), b'...')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 3), b'previous os')
+        self.assertEqual(self.lib.flow_uninstall_restores(0, 2), b'os 1.2.1')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 4), b'no os found')
 
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its

@@ -367,19 +367,24 @@ const char* joined(char* out, uint32_t bytes, const char* a, const char* b, cons
     out[at] = 0;
     return out;
 }
-// #417: the OS the uninstall restores, as its job picks it: OS 1.2.1 when the library has it (or no previous entry
-// either: upgrade/'s copy may still be there), else the previous entry ("Open-XY 0.0.8").
+// #417: the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
+// entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
+// the previous entry ("Open-XY 0.0.8").
 const char* restores_text(char* out, uint32_t bytes, const State& s) {
+    if (s.uninstall_os == 1) return "...";
+    if (s.uninstall_os == 2) return "os 1.2.1";
+    if (s.uninstall_os == 4) return "no os found";
     const catalog::Item* previous = 0;
+    bool stock = false;
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
         const catalog::Item& item = s.catalog->items[i];
-        if (item.kind == store::kind_official && item.version[0] == '1' && item.version[1] == '.' &&
-            item.version[2] == '2' && item.version[3] == '.' && item.version[4] == '1' &&
-            (!item.version[5] || item.version[5] == '+'))
-            return "os 1.2.1";
+        stock = stock || (item.kind == store::kind_official && item.version[0] == '1' && item.version[1] == '.' &&
+                          item.version[2] == '2' && item.version[3] == '.' && item.version[4] == '1' &&
+                          (!item.version[5] || item.version[5] == '+'));
         if (same_id(item.id, "previous")) previous = &item;
     }
-    return previous ? firmware_text(out, bytes, *previous) : "os 1.2.1";
+    if (s.uninstall_os == 3) return previous ? firmware_text(out, bytes, *previous) : "previous os";
+    return previous && !stock ? firmware_text(out, bytes, *previous) : "os 1.2.1";
 }
 // #318: the Uninstall page (About's last row): what it does, as facts; holding m4 the band, "UNINSTALL XY FOREVER?". The
 // line: why it did not start.

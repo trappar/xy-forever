@@ -18,6 +18,7 @@ import zlib
 
 import pytest
 import test_sim_adopt as A
+import test_sim_device_uninstall as U
 from test_modpatch import CATALOG, profile_for, stock
 from test_sim_content_set import open_xy
 from test_sim_mod_job import UNAVAILABLE
@@ -430,6 +431,31 @@ class FirstStart(A.AdoptBase):
         lines = [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
         self.assertIn('Restoring Open-XY 0.0.6', lines)
         self.assertEqual(lines[-1], 'Restarting into Open-XY 0.0.6')
+
+    @pytest.mark.gate
+    def test_uninstall_page_names_the_os_its_check_finds(self):
+        """#417: the Uninstall page checks the OS copies as the uninstall does (nothing written): OS 1.2.1 from
+        upgrade/; with upgrade/'s copy gone and the library's damaged, the previous entry."""
+        for damaged, found in ((False, 'os 1.2.1'), (True, 'previous')):
+            with self.subTest(damaged=damaged):
+                if self.sim:
+                    self.tearDown()
+                    self.setUp()
+                self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
+                self.assertEqual(self.library(), [STOCK, PREVIOUS])
+                if damaged:
+                    (self.root / sim.STOCK_UPGRADE).unlink()
+                    image = self.root / 'xy-forever/firmware' / STOCK / 'os.ldr'
+                    data = image.read_bytes()
+                    image.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+                before = sorted(p for p in self.root.rglob('*'))
+                U.UninstallBase.uninstall_page(self)
+                self.wait(lambda: len(self.lines('menu: uninstall restores: ')) > 1, 'the check')
+                self.assertEqual(self.lines('menu: uninstall restores: '), ['1', '3' if damaged else '2'], found)
+                self.assertEqual(sorted(p for p in self.root.rglob('*')), before)  # nothing written
+
+    press = U.UninstallBase.press
+    until_more = U.UninstallBase.until_more
 
     # -- the menu --------------------------------------------------------------------------------------
     def key(self, code, presses=(1, 0)):

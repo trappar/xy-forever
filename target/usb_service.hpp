@@ -389,7 +389,8 @@ enum AdoptMode : uint32_t {
     adopt_previous = 3,
     adopt_uninstall_tidy = 4,
     adopt_found = 5,
-    adopt_upgrade = 6
+    adopt_upgrade = 6,
+    adopt_check = 7 // #417: the uninstall's OS, checked as the uninstall checks it; nothing written (uninstall_check)
 };
 uint32_t adopt_start(const char* id, uint32_t mode);
 // #291: STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);
@@ -470,6 +471,11 @@ const char* settings_set(uint32_t row, uint32_t value);
 // job runs or its end shows, uninstall_key takes every key (m1, PLAY or STOP dismisses the end) and uninstall_message is the
 // line on screen (0: none).
 const char* menu_uninstall();
+// #417: what the Uninstall page says it restores, checked as the uninstall checks it (an adopt_check job, nothing
+// written), each menu pass with shown: the page is open (the check starts once a visit, when no other job runs; it
+// ends when the page closes). xyf::menu::State::uninstall_os's values: 0 not known, 1 checking, 2 stock OS 1.2.1,
+// 3 the previous entry, 4 none.
+uint32_t uninstall_check(bool shown);
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
 // #418: the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps

@@ -480,6 +480,13 @@ extern "C" void xy_forever_key_ui() {
             }
 #endif
         }
+#if defined(XYF_SETTINGS)
+        { // #417: as key_ui
+            const uint32_t os = usb_service::uninstall_check(sim_app.screen == xyf::menu::Screen::uninstall);
+            if (os != sim_app.uninstall_os) xyf_sim::log("menu: uninstall restores: %u", os);
+            sim_app.uninstall_os = os;
+        }
+#endif
 #endif
         if (xyf::key_repeat::due(sim_held, device_ms())) {
             xyf_sim::log("menu: repeat key %u at %u ms", sim_held.key, device_ms()); // as key_ui.cpp

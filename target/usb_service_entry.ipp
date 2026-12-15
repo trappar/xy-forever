@@ -2,9 +2,29 @@
 #if defined(XYF_CONTENT_SWITCH)
 const char* menu_uninstall() {
     const U32 code = uninstall_begin();
-    return code == P::s_ok   ? "Checking official OS 1.2.1..." :
+    return code == P::s_ok   ? "Checking the OS to restore..." :
            code == P::s_busy ? "Busy. Try Uninstall again." :
                                "Cannot start uninstall. Check storage.";
+}
+// #417: the page's check: 0 not started this visit, else what the page says (1 while its job, id, runs)
+U32 check_state __attribute__((section(".data"))) = 0, check_id __attribute__((section(".data"))) = 0;
+uint32_t uninstall_check(bool shown) {
+    U32 &state = check_state, &id = check_id;
+    AdoptSlot& a = aslot();
+    const bool mine = job_kind == 3 && a.copy == adopt_check && a.id == id;
+    if (!shown) {
+        if (state == 1 && mine) check_stop();
+        return state = 0;
+    }
+    if (state == 0) {
+        if (job_running() || uninstall_active() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return 1;
+        if (adopt_begin("uninstall", adopt_check) != P::s_ok) return 1;
+        id = a.id;
+        return state = 1;
+    }
+    if (state == 1 && !mine) state = 0; // another job took the slot: checked again once it ends
+    else if (state == 1 && job_state != job_busy) state = a.error ? 4u : a.from == xa::check_previous ? 3u : 2u;
+    return state ? state : 1u;
 }
 bool uninstall_key(uint32_t key, bool pressed) {
     if (uninstall_active()) return true;

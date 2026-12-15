@@ -415,6 +415,14 @@ extern "C" void xy_forever_key_ui() {
                     if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
                     else if (held != xyf::menu::Action::none) dirty = 1;
                 }
+#if defined(XYF_SETTINGS)
+                { // #417: the OS the Uninstall page names, checked as the uninstall checks it
+                    const uint32_t os =
+                        xy_forever::usb_service::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
+                    if (os != app.uninstall_os) dirty = 1;
+                    app.uninstall_os = os;
+                }
+#endif
 #endif
 #if defined(XYF_ONE_SESSION)
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
