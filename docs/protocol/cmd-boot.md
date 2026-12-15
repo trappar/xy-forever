@@ -51,14 +51,14 @@ that reason. Mode 1 is the first row's Continue: the converge before every boot 
 but installs its content first (always: an entry rebuilt into the same slot keeps its id; before it, when the stock base has no content set, as on an OP-XY that
 never saved mods, the content-set job makes it, #284), and changes nothing saved: the next plain power-on finds the default's content missing and converges back
 to the saved inputs (xyf dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, default and
-fingerprint. It leaves USB open. On idle (0), verify the saved base, default, content and power-on setting before menu.continue. A disconnect is inconclusive.
-`busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`,
-no image or an invalid base; `link`, processor A does not serve.
+fingerprint. It leaves USB open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, default and content before
+menu.continue. A disconnect is inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it
+first); `not_found`, no such entry; `state`, no image or an invalid base; `link`, processor A does not serve.
 
 | Request field (41 to 72 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 1; newer is unsupported |
-| `mode` | u32 | 0 = report the sequence's state only; 1 = converge to the saved inputs, then boot the default (as PLAY on the menu's first row); 2 = boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay; 3 = save base id with its content and select PLAY-held startup, staying in the menu for verification (since 1.41). What to do |
+| `mode` | u32 | 0 = report the sequence's state only; 1 = converge to the saved inputs, then boot the default (as PLAY on the menu's first row); 2 = boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay; 3 = save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41). What to do |
 | `id` | cstr ASCII, 1..32 B | modes 2 and 3: the library entry id (1-31 of `a-z 0-9 _ -`); empty for modes 0 and 1 |
 | `sha256` | bytes[32] | confirmation: SHA-256 of all preceding request bytes. For mode 3 append the 32-byte token of the last successfully closed package.session to the hash input only. Another session or a successful request invalidates this confirmation |
 

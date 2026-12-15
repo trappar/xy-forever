@@ -147,6 +147,25 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.official)
         self.assertEqual((self.root / LIB / saved / 'os.ldr').read_bytes(), self.image)
 
+    ALWAYS = native_json.record(native_json.SETTINGS_SCHEMA, {'power_on': 'always'})
+
+    def prepare(self, root):
+        """settings.json as the test names it, in place at power-on (the menu reads it once)."""
+        if self._testMethodName == 'test_persist_leaves_menu_at_power_on':
+            (root / 'xy-forever/settings.json').write_bytes(self.ALWAYS)
+
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_persist_leaves_menu_at_power_on(self):
+        """A save never changes settings: Menu at power-on set to Always stays Always, saved or not."""
+        (slot, token), _ = dev_persist.stage(self.dev, self.image, BUILD, dev_entry.OPEN_XY)
+        self.assertEqual(dev_persist.save(self.dev, slot, token, lambda line: None), (True, 'startup change finished'))
+        self.sim.advance(2000)  # past settings' quiet_ms: a change would be written now
+        self.sim.settle()
+        self.assertEqual((self.root / 'xy-forever/settings.json').read_bytes(), self.ALWAYS)
+        self.assertTrue(dev_persist.menu_always(self.dev))
+        self.assertEqual(self.default(), slot)
+
     @pytest.mark.gate
     @pytest.mark.uses('sim/')
     def test_saved_firmware_with_mods_off_has_no_pending_undo(self):

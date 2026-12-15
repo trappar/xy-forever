@@ -7,7 +7,6 @@
 #include "xyf_catalog.hpp"
 #include "xyf_converge.hpp"
 #include "xyf_mods_switch.hpp"
-#include "xyf_settings.hpp"
 #include <cstring>
 #include <string>
 
@@ -16,7 +15,6 @@ using U32 = uint32_t;
 namespace P = xyf::usbp;
 namespace xg = xyf::config;
 namespace xc = xyf::converge;
-namespace xs = xyf::settings;
 constexpr U32 s_ok = P::s_ok;
 U32 ticks, reply, reply_state, package_active, package_closed, package_ms, boot_sweep, job_usb;
 U32 storage_used, writes_due, writes_ms, mounted;
@@ -90,11 +88,6 @@ U32 mark_store(const char* text, U32 n) {
     fingerprint.assign(text, n);
     return s_ok;
 }
-bool settings_loaded = true, key_from_host = true;
-U32 settings_due, settings_since;
-xs::Record settings_record = {1, xs::power_always, xs::usb_serial, 0, xs::saver_5};
-bool settings_load() { return settings_loaded; }
-const xs::Record& settings() { return settings_record; }
 }
 namespace xy_forever { namespace mods_io {
 enum { sv_idle, sv_check, sv_marking, sv_boot, sv_failed };
@@ -192,9 +185,6 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE_FALSE(serial_change_blocked(P::t_list_dir));
     REQUIRE_FALSE(serial_change_blocked(P::t_hash_file));
     REQUIRE(request(3, "missing") == P::s_not_found);
-    usb_service::settings_record.newer = 1;
-    REQUIRE(request(3) == P::s_state);
-    usb_service::settings_record.newer = 0;
     m::ppick.flips = 1;
     REQUIRE(request(3) == P::s_busy);
     m::ppick.written = 1;
@@ -202,7 +192,6 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE(request(3) == P::s_state);
     catalog.items[1].flags = xyf::catalog::flag_content_missing;
     REQUIRE(m::sv.stage == m::sv_idle);
-    REQUIRE(usb_service::settings_due == 0);
     REQUIRE(request(3) == s_ok);
     REQUIRE(reply_state == 1);
     REQUIRE(m::sv.why == m::why_persist);
@@ -214,7 +203,7 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     REQUIRE(request(3) == P::s_state);
 
     // The content switch and config job have completed. Exercise the product mark,
-    // its cold-start comparison, the end of the menu sequence and settings serialization.
+    // its cold-start comparison and the end of the menu sequence.
     catalog.default_index = 1;
     catalog.items[1].flags = xyf::catalog::flag_usable;
     REQUIRE(m::mark() == 1);
@@ -231,23 +220,11 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     m::sv.stage = m::sv_boot;
     REQUIRE(m::stays());
     m::converge_done();
-    REQUIRE(usb_service::settings_due == 1);
-    char text[xs::max_text + 1];
-    const U32 n = xs::format(text, xs::max_text, usb_service::settings());
-    REQUIRE(n > 0);
-    xs::Record loaded;
-    xs::parse(text, n, loaded);
-    CHECK(loaded.power_on == xs::power_play);
-    CHECK(loaded.usb == xs::usb_serial);
-    CHECK(loaded.confirm == 1);
-    CHECK(loaded.saver == xs::saver_5);
     CHECK(request(3) == P::s_state);
     REQUIRE(session(0, 4) == s_ok);
     REQUIRE(session(2, 4) == s_ok);
 
     // STOP after the durable commit still leaves the boot decision with the user.
-    usb_service::settings_due = 0;
-    usb_service::settings_record.power_on = xs::power_always;
     REQUIRE(request(4) == s_ok);
     m::sv.stage = m::sv_boot;
     m::sv.stay = 1;
@@ -255,7 +232,5 @@ TEST_CASE("USB: save only the latest completed package once and verify the start
     m::ConvergeView report;
     m::converge_report(report);
     CHECK(report.state == 2);
-    CHECK(usb_service::settings_due == 0);
-    CHECK(usb_service::settings().power_on == xs::power_always);
 }
 }
