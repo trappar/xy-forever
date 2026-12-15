@@ -81,6 +81,12 @@ void sim_act(xyf::menu::Action action) {
         xyf_sim::log("menu: base picked: %s", sim_app.catalog->items[sim_app.entry].id);
         return;
     }
+    if (action == xyf::menu::Action::mark_base) { // as key_ui (the Firmware page's m4)
+        sim_app.base_note = xy_forever::mods_io::base_mark(sim_app.entry);
+        xyf_sim::log("menu: firmware mark: %s: note=%s", sim_app.catalog->items[sim_app.entry].id,
+                     sim_app.base_note ? sim_app.base_note : "");
+        return;
+    }
 #endif
     if (action == xyf::menu::Action::redraw) info_drawn();
     if (action == xyf::menu::Action::redraw && sim_app.note) // 193: a row refused while storage starts

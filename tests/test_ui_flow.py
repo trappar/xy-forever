@@ -6,7 +6,9 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, _, _, UNDO_CHANGE = range(10)
+NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(
+    13
+)
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # xyf_menu PackOp
@@ -322,6 +324,27 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(0, 2), b'OP-XY 1.2.1')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 4), b'no OS found')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'official firmware')
+
+    def test_firmware_delete_mark(self):
+        """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware
+        stays); a marked row shows "delete" with its dot and m4 "undo", and knob 2 does not pick it."""
+        self.lib.flow_start(1)
+        self.lib.flow_bases(1, 1, 0)  # OP-XY 1.2.1 runs and boots next
+        self.assertEqual(self.open_row(FIRMWARE), REDRAW)
+        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 1))  # the caller refuses it
+        self.lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall and mods need it.')
+        self.drawn()
+        self.lib.flow_turn(1, 1)  # OP-XY 1.2.5: m4 can mark it
+        self.assertEqual(self.lib.flow_base_note_now(), b'')  # a key: the line goes
+        self.lib.flow_base_marks(0, 1 << 2)
+        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 2))
+        self.lib.flow_base_marks(1 << 2, 0)  # marked: the next boot deletes it
+        self.drawn()
+        self.assertEqual(self.lib.flow_key(KNOB2), REDRAW)  # not picked
+        self.assertEqual(self.lib.flow_base_note_now(), b'Deleted at the next boot: m4 undoes it.')
+        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 2))  # the undo
+        self.lib.flow_base_marks(0, 1 << 2)
+        self.assertEqual(self.lib.flow_key(KNOB2), PICK_BASE)
 
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its

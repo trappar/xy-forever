@@ -409,13 +409,15 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         const catalog::Item& b = s.catalog->items[rows[own ? s.base_selected : i]];
         // ready as mods_io's base_entry(): an official image whose content a mod set replaced boots too
         const bool here = &b == running, boots = &b == next,
-                   ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing);
+                   ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing),
+                   marked = !own && (s.base_marks >> rows[i] & 1u); // the next boot deletes it
         names[i].count = values[i].count = 0;
         names[i].text = own ? facts[i] : firmware_text(texts[i], sizeof(texts[i]), b);
-        names[i].flags = own ? 0u : (boots && !here ? ui::cell_dot : 0u) | (ready ? 0u : ui::cell_dim);
-        values[i].text = !own   ? (here  ? "running" :
-                                   boots ? "boots next" :
-                                           "-") :
+        names[i].flags = own ? 0u : ((boots && !here) || marked ? ui::cell_dot : 0u) | (ready ? 0u : ui::cell_dim);
+        values[i].text = !own   ? (marked ? "delete" :
+                                   here   ? "running" :
+                                   boots  ? "boots next" :
+                                            "-") :
                          i == 0 ? (boots ? "yes" : "no") :
                          i == 1 ? (b.version[0] ? b.version : "-") :
                          i == 3 ? (same_id(b.id, "previous") ? "as found" : // #407: what the first start found
@@ -424,7 +426,10 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                                                                                     "official") :
                          ready  ? "ready" :
                                   "can't boot";
-        values[i].flags = own ? (i == 2 && !ready ? ui::cell_accent : 0u) : here || boots ? 0u : ui::cell_dim;
+        values[i].flags = own           ? (i == 2 && !ready ? ui::cell_accent : 0u) :
+                          marked        ? ui::cell_accent :
+                          here || boots ? 0u :
+                                          ui::cell_dim;
     }
     ui::Column columns[2];
     ui::Frame f; // field by field: no memset in the cold build
@@ -433,7 +438,11 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             "no firmware yet", s, chrome);
     if (!own && next != running && s.base_off)
         f.line = count_text(line, s.base_off, s.base_off == 1 ? " content pack turns off" : " content packs turn off");
+    if (s.base_note) f.line = s.base_note;
     if (!n) f.foot = copy_tfw;
+    const uint32_t at = !own && s.base_selected < n ? rows[s.base_selected] : 32u;
+    f.labels[3] = at == 32u ? "" : s.base_marks >> at & 1u ? "undo" : s.base_deletable >> at & 1u ? "delete" : "";
+    f.lit = 8u;
     ui::draw_frame(fb, f);
 }
 #endif

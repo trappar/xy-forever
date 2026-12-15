@@ -244,3 +244,18 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
     xp::size_text(text, 2194921);
     CHECK(std::string(text) == "2143.4 MiB");
 }
+
+TEST_CASE("pack plan: a firmware marked for deletion is deleted, then its space freed, and nothing else") {
+    xp::Actual a = {};
+    put(a, xp::k_enabled, "kick", "kick.tfw");
+    put(a, xp::k_library, "xyf-keep-a");
+    CHECK(planned("kick", "xyf-keep-a", a) == "Deleting xyf-keep-a; Freeing space");
+    CHECK(planned("kick,xyf-keep-a", "", a) == ""); // never linked, imported or turned off
+    xp::Plan p;
+    xp::plan("kick", 4, "xyf-keep-a", 10, a, p);
+    char label[xp::label_bytes];
+    xp::label(p.steps[0], a, label, "Development A");
+    CHECK(std::string(label) == "Deleting Development A");
+    xp::label(p.steps[0], a, label, "A firmware with a name far too long");
+    CHECK(std::string(label) == "Deleting a firmware");
+}

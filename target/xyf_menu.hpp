@@ -72,7 +72,9 @@ enum class Action : uint32_t {
                  // says why not (changes_note)
     uninstall, // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
                // settings_note)
-    pick_base  // #407: knob 2 on a Firmware row: catalog entry `entry` is saved as the base the next boot starts
+    pick_base, // #407: knob 2 on a Firmware row: catalog entry `entry` is saved as the base the next boot starts
+    mark_base // m4 on a Firmware row: catalog entry `entry` marked for deletion, or its mark taken away (the caller's;
+    // base_note: why not)
 };
 // Main menu rows, in order. 188: no MTP mode row (MTP is always on with the composite USB device). #21: no Info
 // row (Settings' About). #197: no Uninstall row on home (#318: it is About's last row, and the web app's).
@@ -206,8 +208,11 @@ struct State {
     // facts). running: the base the last boot applied (the caller's; 0: firmware). base_off: the add-ons on that the
     // next base turns off (the caller's; 0 until bases can be picked, #188). The keys set base_selected (of bases())
     // and base_fact.
+    // base_marks, base_deletable (the caller's, every pass): a bit per catalog entry marked for deletion (the next boot
+    // deletes it), and one per entry m4 can mark; base_note: the page's line (why m4 or knob 2 did nothing).
     const catalog::Item* running;
-    uint32_t base_off, base_selected, base_fact;
+    uint32_t base_off, base_selected, base_fact, base_marks, base_deletable;
+    const char* base_note;
     uint32_t
         differ; // #407: 1 when the OS 1.2.1 content the first start found differs from official, 0 not (~0u: not known)
 #endif

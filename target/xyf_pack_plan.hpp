@@ -23,11 +23,13 @@
 // engineering's sound packs). A sound pack is only data the OS reads from content/dlc/, so it runs on any base (the
 // previous OS, Open-XY: all 1.2.1); content/dlc/ is the same on every base (a base switch never moves it). Unknown means
 // unavailable: such a pack is never linked. runs() is the one rule (the Content page and the plan).
+// A firmware in the library marked for deletion (the Firmware page's m4: its id among the delete marks) is k_library:
+// the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
 static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32,
                       heading_chars = 26; // #418: about what the progress heading shows whole (300 px of body text)
-enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign };
+enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
     uint8_t kind, runs_official;        // runs_official: its record says runs_on=official
     char id[name_bytes];                // its folder (retained, enabled) or its .tfw file name (archive, firmware)
@@ -115,7 +117,8 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
     for (uint32_t pass = 0; pass != 3; ++pass)
         for (uint32_t i = 0; i != a.count; ++i) {
             const Pack& k = a.packs[i];
-            if (k.kind == k_firmware || k.kind == k_foreign || named(deleted, deleted_n, k)) continue;
+            if (k.kind == k_firmware || k.kind == k_foreign || k.kind == k_library || named(deleted, deleted_n, k))
+                continue;
             const bool want = named(on, on_n, k);
             if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
             if (pass == 1 && k.kind == k_retained && want && runs(k)) add(p, op_link, i);
@@ -135,11 +138,12 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
     uint32_t n = 0;
     while (*verb && n + 1 < label_bytes) out[n++] = *verb++;
     if (!name && s.op != op_collect && a.packs[s.pack].kind != k_archive) name = a.packs[s.pack].id;
+    const char* some = a.packs[s.pack].kind == k_library ? "a firmware" : "a content pack";
     if (s.op == op_collect) name = "";
-    else if (!name || !*name) name = "a content pack";
+    else if (!name || !*name) name = some;
     uint32_t k = 0;
     while (name[k]) ++k;
-    if (n + k > heading_chars) name = "a content pack";
+    if (n + k > heading_chars) name = some;
     while (*name && n + 1 < label_bytes) out[n++] = *name++;
     out[n] = 0;
 }

@@ -48,7 +48,7 @@ Every page works like the OP-XY's own screens (#187).
 | Knob turn | Knob 1 moves through the rows. | Knob n turns column n: a list moves, a value changes. |
 | Knob push | Knob 1 opens the row. | On a list: goes in. On a value: the next value. |
 | m1 (first button under the screen) | Nothing. | Back. |
-| m4 (last button) | Boots. | On Content: marks a pack to delete. On Changes: undoes a change. |
+| m4 (last button) | Boots. | On Content and Firmware: marks a pack or a firmware to delete. On Changes: undoes a change. |
 | SHIFT + m4 | The safe boot, or restore mods. | |
 | − / +, PLAY, STOP | Nothing. | Nothing. |
 
@@ -65,6 +65,8 @@ something there. Nothing asks for confirmation: a change takes effect as soon as
 The base firmwares in the library, in two columns: firmware and "running" or "boots next". Knob 1's push opens a
 firmware's page: boots next, version, status, content. Knob 2 picks the selected one: it boots next (m4), with its
 own content. On home, knob 2 on the firmware row steps through them. Add-on compatibility per base comes with #188.
+m4 marks the selected firmware "delete" (an orange dot, a Changes row): the next boot deletes it and frees its space;
+m4 again keeps it. The one that runs or boots next, the default and OP-XY 1.2.1 stay; m4 says why.
 
 ### Booting (m4)
 

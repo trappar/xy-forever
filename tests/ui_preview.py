@@ -139,6 +139,18 @@ def product_previews(lib, fb, out=None):
     lib.flow_turn(1, -1)
     lib.flow_key(KNOB1)
     save('firmware-base.png')
+    # A firmware marked for deletion (its dot, "delete"; m4 "undo"), and why the one that runs stays.
+    start()
+    lib.flow_bases(1, 1, 0)
+    lib.flow_base_marks(1 << 2, 1 << 2)
+    row(0)
+    lib.flow_turn(1, 1)
+    save('firmware-marked.png')
+    lib.flow_turn(1, -1)
+    lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall and mods need it.')
+    save('firmware-stays.png')
+    lib.flow_base_note(b'')
+    lib.flow_base_marks(0, 0)
     # Content: reading, empty, its packs (a pack waiting for the next boot, a file not read yet, one not made for this
     # firmware), a pack's page, SHIFT's labels, a pack marked for deletion.
     start()

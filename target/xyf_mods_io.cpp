@@ -553,8 +553,8 @@ bool menu_state(xyf::menu::State& a) {
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {
             const uint32_t k = l.rows[i].kind;
-            marks |= k == xch::k_base                       ? 1u << xyf::menu::item_firmware :
-                     k == xch::k_delete || k == xch::k_pack ? 1u << xyf::menu::item_content :
+            marks |= k == xch::k_base || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
+                     k == xch::k_delete || k == xch::k_pack      ? 1u << xyf::menu::item_content :
                      k == xch::k_memory ? (1u << xyf::menu::item_mods | 1u << xyf::menu::item_settings) :
                                           1u << xyf::menu::item_mods; // a mod, safe mode, the saved setup
         }
@@ -562,8 +562,15 @@ bool menu_state(xyf::menu::State& a) {
         const char* was = base_applied();
         const uint32_t r = was ? index_of(was) : b;
         const xyf::catalog::Item* running = c && r < c->count ? &c->items[r] : firmware;
+        uint32_t doomed = 0, deletable = 0; // the Firmware page's delete marks, and the rows m4 can mark
+        for (uint32_t i = 0; c && i != c->count && i != 32; ++i) {
+            if (pack_marked(c->items[i].id)) doomed |= 1u << i;
+            if (!base_kept(i)) deletable |= 1u << i;
+        }
         home_moved = firmware != a.firmware || known != a.mods_known || on != a.mods_on || marks != a.home_marks ||
-                     running != a.running;
+                     running != a.running || doomed != a.base_marks || deletable != a.base_deletable;
+        a.base_marks = doomed;
+        a.base_deletable = deletable;
         a.firmware = firmware;
         a.differ = found_differ;
         a.running = running;
@@ -744,6 +751,26 @@ void base_pick(uint32_t index) {
     ppick.since = units();
 }
 
+const char* base_mark(uint32_t index) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (sv.stage != sv_idle || !c || index >= c->count) return 0;
+    const char* id = c->items[index].id;
+    const bool marked = pack_marked(id);
+    if (!marked)
+        if (const char* why = base_kept(index)) {
+#if defined(XYF_MENU_LOG)
+            usb_service::menu_log_event("firmware: stays", id, why);
+#endif
+            return why;
+        }
+    const uint32_t code = pack_save(marked ? pack_keep : pack_delete, id);
+    if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
+#if defined(XYF_MENU_LOG)
+    usb_service::menu_log_event(marked ? "firmware: keep" : "firmware: delete", id);
+#endif
+    return 0;
+}
+
 uint32_t pack_save(uint32_t what, const char* name) {
     uint32_t n = 0;
     while (name[n] && n != 64) ++n;
@@ -821,6 +848,12 @@ const char* undo_change(uint32_t row, bool& done) {
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the pack change.";
         break;
     }
+    case xch::k_base_delete: { // the delete mark taken away: the firmware stays
+        const xyf::catalog::Catalog* c = xyf_boot::catalog();
+        const uint32_t code = c && r.ref < c->count ? pack_save(pack_keep, c->items[r.ref].id) : xyf::usbp::s_not_found;
+        if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
+        break;
+    }
     case xch::k_base: { // #413: the base the last boot started, picked again (saved once quiet, as a pick)
         const char* was = base_applied();
         const uint32_t i = was ? index_of(was) : ~0u;
@@ -853,7 +886,7 @@ void pack_unmark(const char* name) {
 }
 
 void pack_marks_tidy(const xpk::Actual& a) {
-    if (a.overflow) return;
+    if (a.overflow || !xyf_boot::catalog()) return; // (a firmware's mark: its library read first)
     uint32_t n = 0;
     const char* marks = pack_value("deleted", n);
     char* const list = pack_marks; // (pack_unmark rewrites pack_view)
@@ -863,7 +896,7 @@ void pack_marks_tidy(const xpk::Actual& a) {
         uint32_t e = at;
         while (e < n && list[e] != ',') ++e;
         list[e] = 0;
-        bool there = false;
+        bool there = index_of(list + at) != ~0u; // a firmware's mark (the Firmware page's)
         for (uint32_t k = 0; k != a.count && !there; ++k)
             there =
                 xg::same(a.packs[k].id, list + at) || (a.packs[k].source[0] && xg::same(a.packs[k].source, list + at));

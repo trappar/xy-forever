@@ -371,6 +371,21 @@ void bind_flow(nb::module_ m) {
         flow_state.uninstall_os = 0;
         return nb::bytes(text.data(), text.size());
     });
+    // The Firmware page's delete marks and the rows m4 can mark (bits by catalog index), as menu_state sets them; the
+    // page's line (a refusal's).
+    m.def("flow_base_marks", [](unsigned marks, unsigned deletable) {
+        flow_state.base_marks = marks;
+        flow_state.base_deletable = deletable;
+    });
+    m.def("flow_base_note", [](CStr note) {
+        static std::string text;
+        flow_state.base_note = kept(text, note, false);
+    });
+    m.def("flow_base_note_now", [] {
+        const char* n = flow_state.base_note;
+        return nb::bytes(n ? n : "", n ? std::strlen(n) : 0);
+    });
+    m.def("flow_entry", [] { return unsigned(flow_state.entry); });
     m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
     m.def("flow_differ", [](unsigned differ) { flow_state.differ = differ; }); // #407: found.json's differs (~0u: none)
     m.def("flow_base_state",

@@ -147,6 +147,10 @@ uint32_t pack_save(uint32_t what, const char* name);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void base_pick(uint32_t index);
+// The Firmware page's m4: catalog entry index marked for deletion (saved as a pack's delete mark: its id among
+// config.json's desired.deleted; the next boot's plan deletes it and frees its space), or the mark taken away again.
+// 0 done; else why not (the firmware that runs, boots next, the default and OP-XY 1.2.1 stay; busy).
+const char* base_mark(uint32_t index);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page shows it marked at once.
 bool pack_marked(const char* name);
 // A delete mark taken away (saved as pack_save does) where it no longer means the pack marked: pack_unmark, a file of
