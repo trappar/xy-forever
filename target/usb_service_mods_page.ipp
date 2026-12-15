@@ -205,6 +205,28 @@ uint32_t pack_scan_now(xyf::packs::Actual& a) {
     return code;
 }
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link) { return ::pack_job_start(op, p, link); }
+#if defined(XYF_CONTENT_SWITCH)
+bool inbox_name(const char* tfw, char* out, U32 room); // usb_service_pack_list.ipp
+#endif
+bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
+    namespace xpk = xyf::packs;
+    out[0] = 0;
+    if (p.kind == xpk::k_archive) {
+#if defined(XYF_CONTENT_SWITCH)
+        return inbox_name(p.id, out, room);
+#else
+        return false;
+#endif
+    }
+    if (p.kind != xpk::k_retained && p.kind != xpk::k_enabled) return false;
+    char path[file_engine::max_path], json[512];
+    uint32_t got = 0;
+    return join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&
+           join(path, path, "/", "manifest.json") &&
+           file_client::read_file(path, 0, false, reinterpret_cast<uint8_t*>(json), sizeof(json), got, mounted) ==
+               P::s_ok &&
+           xpk::manifest_text(json, got, "name", out, room) && out[0];
+}
 void pack_job_view(PackJobView& v) {
     const PackJob& j = pack_job;
     v.state = j.stage == pj_idle ? 0u : j.stage == pj_ended ? 2u : 1u;

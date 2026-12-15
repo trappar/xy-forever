@@ -208,6 +208,27 @@ static InboxFact* inbox_find(const uint8_t* key, U32 file) {
         if (c.kept_facts[k].file == file && key_same(c.kept_facts[k].key, key)) return &c.kept_facts[k];
     return 0;
 }
+// #418: a .tfw's pack name from its kept facts (inbox-packs.json, read first if the page has not), for the boot plan's
+// step label (usb_service.hpp pack_title): its size and identity read as content_read_tfw reads them. False: no kept
+// name (not peeked yet, or unreadable), out "".
+bool inbox_name(const char* tfw, char* out, U32 room) {
+    ContentPage& c = content;
+    out[0] = 0;
+    if (!c.inbox && inbox_load() != P::s_ok) return false;
+    char path[file_engine::max_path];
+    uint8_t record[file_client::record_bytes], head[xpk::identity_head], digest[32];
+    uint32_t got = 0;
+    if (!join(path, inbox_packs, "/", tfw)) return false;
+    if (file_client::mount_ready(mounted) != P::s_ok) return false; // (stat is a raw request)
+    const file_client::Reply st = file_client::stat(path, record);
+    if (st.outcome || st.value || file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok ||
+        !xpk::tfw_identity(head, got, digest))
+        return false;
+    const InboxFact* f = inbox_find(digest, P::get32(record + 0x1c));
+    if (!f || !f->name[0]) return false;
+    content_copy(out, f->name, room);
+    return true;
+}
 // #425: the kept facts written (the config job: inbox-packs.json whole, .part and .old as every record), only those of
 // the .tfw files the page lists now (the others are gone). s_busy: a job runs, again later.
 static U32 inbox_store() {

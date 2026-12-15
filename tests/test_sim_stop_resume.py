@@ -169,7 +169,7 @@ class ImportStopResume(unittest.TestCase):
         self.until(lambda: self.report().get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.imported(tfw_left)
-        done = [line for line in menu_log.live(self.dev)[3] if ' plan: done | Importing test.tfw | ' in line]
+        done = [line for line in menu_log.live(self.dev)[3] if ' plan: done | Importing a content pack | ' in line]
         return int(done[-1].rsplit(' | ', 1)[1]) if done else 0  # #413: the members this run extracted
 
     def imported(self, tfw_left=False):
@@ -229,12 +229,12 @@ class ImportStopResume(unittest.TestCase):
         self.until(lambda: 'a.tfw' in (self.saved()[0] or '').split(','), 'a.tfw saved on')
         stopped_at = self.stop_in_the_extraction()
         self.assertTrue((self.root / 'content/dlc/first').exists())
-        self.assertEqual(self.steps(), ['1/3 | Importing a.tfw', '2/3 | Importing test.tfw'])
+        self.assertEqual(self.steps(), ['1/3 | Importing first', '2/3 | Importing a content pack'])
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = self.connect()
         self.assertIn(self.goes_on(), (MEMBERS + 1 - stopped_at, MEMBERS + 2 - stopped_at))
-        self.assertEqual(self.steps(), ['1/2 | Importing test.tfw', '2/2 | Saving settings'])
+        self.assertEqual(self.steps(), ['1/2 | Importing a content pack', '2/2 | Saving settings'])
         self.assertEqual(sorted(self.saved()[0].split(',')), ['first', 'fixture'])
 
     def steps(self):

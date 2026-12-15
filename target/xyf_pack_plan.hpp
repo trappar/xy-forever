@@ -25,7 +25,8 @@
 // unavailable: such a pack is never linked. runs() is the one rule (the Content page and the plan).
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
-static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32;
+static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32,
+                      heading_chars = 26; // #418: what the progress screen's heading shows whole (test_ui_mods)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign };
 struct Pack {
     uint8_t kind, runs_official;        // runs_official: its record says runs_on=official
@@ -121,8 +122,11 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id)) add(p, op_import, i, 1);
         }
 }
-// The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes.
-static inline void label(const Step& s, const Actual& a, char* out) {
+// The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. #418: name, the
+// pack's name as the Content page shows it (its manifest's, a .tfw's from its peek); 0: a folder's own name, a .tfw's
+// not known ("a content pack": a .tfw's file name is not the pack's); "": "a content pack". A label over heading_chars
+// would be cut beside "step n of N" (the screen's heading): "a content pack" then too.
+static inline void label(const Step& s, const Actual& a, char* out, const char* name = 0) {
     const char* verb = s.op == op_delete  ? (a.packs[s.pack].kind == k_archive ? "Removing " : "Deleting ") :
                        s.op == op_collect ? "Freeing space" :
                        s.op == op_unlink  ? "Turning off " :
@@ -130,7 +134,12 @@ static inline void label(const Step& s, const Actual& a, char* out) {
                                             "Importing ";
     uint32_t n = 0;
     while (*verb && n + 1 < label_bytes) out[n++] = *verb++;
-    const char* name = s.op == op_collect ? "" : a.packs[s.pack].id;
+    if (!name && s.op != op_collect && a.packs[s.pack].kind != k_archive) name = a.packs[s.pack].id;
+    if (s.op == op_collect) name = "";
+    else if (!name || !*name) name = "a content pack";
+    uint32_t k = 0;
+    while (name[k]) ++k;
+    if (n + k > heading_chars) name = "a content pack";
     while (*name && n + 1 < label_bytes) out[n++] = *name++;
     out[n] = 0;
 }

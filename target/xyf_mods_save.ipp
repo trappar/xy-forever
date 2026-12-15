@@ -215,8 +215,8 @@ void setup_step(uint32_t i, const char* label) {
 const char* again() {
     return sv.why == why_safe ? "Safe boot" : sv.why == why_restore ? "Restore mods" : "Boot"; // #187: m4's labels
 }
-// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the playhead's moves between
-// changes are key_ui's frame every frame_ms).
+// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the dots' moves between
+// changes are key_ui's frame every frame_ms, #418: the blink's too).
 uint32_t moved(bool phase) {
     m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
     return phase ? 1u : 0u;
@@ -458,6 +458,14 @@ uint32_t pack_scan_step() {
 #endif
     return 1;
 }
+// #418: the step's label (pk_label, the screen's heading): the pack's name as the Content page shows it (usb_service
+// pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
+void pack_heading(const xpk::Step& step) {
+    char known[32];
+    const bool named =
+        step.op != xpk::op_collect && usb_service::pack_title(pk_actual.packs[step.pack], known, sizeof(known));
+    xpk::label(step, pk_actual, pk_label, named ? known : 0);
+}
 uint32_t pack_step() {
     if (sv.pack_at == pk_plan.count) {
         // A still XY Forever before the record is read again (a catalog fetch between: file_client's claim, #281)
@@ -479,7 +487,7 @@ uint32_t pack_step() {
     }
     if (run.cancel) return stopped();
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
-    xpk::label(step, pk_actual, pk_label);
+    pack_heading(step);
     const uint32_t code = usb_service::pack_job_start(step.op, pk_actual.packs[step.pack], step.link);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) {

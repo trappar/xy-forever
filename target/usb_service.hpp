@@ -428,6 +428,9 @@ struct PackJobView {
     uint32_t state, id, error, status, done, total, members; // members: an import's, extracted this run
     const char* folder;
 };
+// #418: pack p's name as the Content page shows it into out (room bytes): an imported pack's manifest name, a .tfw's
+// from its kept peek (inbox-packs.json). False: not known (out "").
+bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room);
 uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
