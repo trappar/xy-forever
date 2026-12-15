@@ -56,7 +56,8 @@ class PowerOn(ConfigBase, unittest.TestCase):
 
     @pytest.mark.sim
     def test_an_open_job_converges_through_the_journal_replay(self):
-        """Kept: Power-on with an open job converges through the replay."""
+        """Kept: Power-on with an open job converges through the replay; a boot once's journal goes back to the
+        previous entry and never becomes the default (#406)."""
         a = self.first_save()
         (self.root / JOURNAL).write_bytes(intent(self.root, a, self.base))  # a switch to a, cut before its cleanup
         before, _ = self.plain()
@@ -65,6 +66,14 @@ class PowerOn(ConfigBase, unittest.TestCase):
         self.assertFalse((self.root / 'xy-forever/job.json.old').exists())
         self.saved_as(a, ['alpha'])
         self.plain_boots_without_writing(a)
+        # a boot once of the base that outlived its switch (its journal not ended): the slots stay as they are
+        slots = {p.name: p.read_bytes() for p in (self.root / 'xy-forever').glob('state-?.json')}
+        (self.root / JOURNAL).write_bytes(intent(self.root, self.base, a, default=False))
+        before, _ = self.plain()
+        self.assertEqual(self.converged(before, 2), a)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / 'xy-forever').glob('state-?.json')}, slots)
+        self.assertFalse((self.root / JOURNAL).exists())
+        self.saved_as(a, ['alpha'])
 
 
 if __name__ == '__main__':

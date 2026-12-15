@@ -116,7 +116,8 @@ bool content_offer() { return recovery_offer == 1; }
 const char* content_undo() {                                             // the menu's PLAY on the first row
     if (recovery_offer != 1) return 0;
     if (!menu_usb) return "Content switch: needs USB on in the menu.";
-    const U32 code = content_begin(recovery_record.previous, true);    // the previous entry back, as the default
+    // the previous entry back, as the default (a boot once's journal: no default, #406)
+    const U32 code = content_begin(recovery_record.previous, true, recovery_record.write_default != 0);
     return code == P::s_ok   ? "Installing content..." :
            code == P::s_busy ? "Busy: a job is running." :
            code == P::s_link ? "Storage link lost." :

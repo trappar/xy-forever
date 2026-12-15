@@ -89,8 +89,13 @@ void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
     if (c.stage == cs_ended) {
         if (c.job.stage == xc::st_done) {
-            say("Default firmware set.", c.job.target, "Its content is installed.");
-            content_text(c, "Default: ", c.job.target, " (content installed)");
+            if (c.write_default) { // #406: not a boot once's switch, nor Save's (its config job sets the default)
+                say("Default firmware set.", c.job.target, "Its content is installed.");
+                content_text(c, "Default: ", c.job.target, " (content installed)");
+            } else {
+                say("Content installed.", c.job.target);
+                content_text(c, "Content installed: ", c.job.target);
+            }
         } else {
             say("Content switch FAILED.", c.job.detail, "Set the default again to repair.");
             content_text(c, "Content switch failed: ", c.job.detail);
@@ -152,7 +157,7 @@ U32 content_start(const char* id, bool menu, bool write_default, bool replay) {
     c.said_ms = 0;
     c.said_phase = ~0u;
     c.write_default = write_default ? 1u : 0u;
-    c.once = 0;
+    c.once = replay && !recovery_record.write_default ? 1u : 0u; // #406: a boot once's journal ends at its replay
     if (save_active) save_lap(xl::p_switch);
     else xl::begin(save_times, xl::k_switch, now(), xl::p_switch);
     job_kind = 1;

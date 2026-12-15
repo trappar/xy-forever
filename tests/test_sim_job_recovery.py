@@ -26,9 +26,10 @@ def identity(root, entry):
     )
 
 
-def intent(root, target, previous, undo=False):
+def intent(root, target, previous, undo=False, default=True):
+    """A journal (job.json); default=False: a boot once's (#204), which never sets the default."""
     a, b = identity(root, target), identity(root, previous)
-    fields = {'target': target, 'previous': previous, 'default': True, 'undo': bool(undo)}
+    fields = {'target': target, 'previous': previous, 'default': bool(default), 'undo': bool(undo)}
     fields.update(target_info=a[0], target_list=a[1], previous_info=b[0], previous_list=b[1])
     return native_json.record(native_json.JOB_SCHEMA, fields)
 

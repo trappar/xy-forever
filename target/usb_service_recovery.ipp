@@ -48,7 +48,8 @@ void intent_pump(ContentSlot& c) {
             return;
         }
         xj::copy(c.intent.previous, previous);
-        c.intent.write_default = 1; // Save also commits this default after its configuration record
+        // Save also commits this default after its configuration record; a boot once never does (#406)
+        c.intent.write_default = c.once ? 0u : 1u;
         c.intent.undo = 0;
         xj::source_begin(c.source, c.intent.target);
         c.prepare_step = 1;
@@ -94,7 +95,8 @@ U32 content_begin(const char* id, bool menu, bool write_default) {
     if (!xj::same(id, recovery_record.previous) && !xj::same(id, recovery_record.target)) return P::s_state;
     // Persist the undo direction before its first live change. Interrupted undo replays undo.
     const bool undo = xj::same(id, recovery_record.previous);
-    const U32 code = content_start(id, menu, undo ? true : recovery_record.write_default != 0, true);
+    // A Save's journal commits the default either way; a boot once's (#406) only when the caller sets one.
+    const U32 code = content_start(id, menu, recovery_record.write_default || write_default, true);
     if (code != P::s_ok) return code;
     ContentSlot& c = cslot();
     c.intent.undo = undo ? 1u : 0u;
@@ -143,12 +145,16 @@ void recovery_turn() {
             parsed == -2 ? "Newer journal version" : "Invalid journal; kept unchanged");
         return;
     }
-    const char* id = recovery_record.undo ? recovery_record.previous : recovery_record.target;
-    const U32 code = content_start(id, true, recovery_record.undo || recovery_record.write_default, true);
+    // #406: a boot once's journal (no default) that outlived its switch goes back to the previous entry, never to a
+    // new default; its replay ends the journal (content_start).
+    const bool once = !recovery_record.write_default;
+    const char* id = recovery_record.undo || once ? recovery_record.previous : recovery_record.target;
+    const U32 code = content_start(id, true, !once, true);
     if (code != P::s_ok) {
         recovery_offer = 1;
         return;
     }
+    if (once) cslot().intent.undo = 1; // the source checked is the previous entry's
 }
 #else
 void recovery_turn() { recovery_pending = 0; }

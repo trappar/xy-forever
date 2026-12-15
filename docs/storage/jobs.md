@@ -26,7 +26,8 @@ screen, then boots; the content-state rule still rejects an unusable default.
 A missing or changed source, including a file that disappears during replay, leaves the journal and
 shows `Source missing. PLAY on the first row undoes: <previous>`. PLAY on the menu's first row then
 makes that previous entry the default (`content_undo`), as `library.set_default` of it does; the undo direction is published before its first
-content change. A cut during replay or undo replays that direction again. Unrelated defaults cannot
+content change. A cut during replay or undo replays that direction again. A boot once's journal (#204) has
+`default` false: it never writes the default, and one left at a later start (#406) replays back to `previous` and ends. Unrelated defaults cannot
 replace unresolved intent. Neither `job.cancel` nor a new repair command is used for content jobs.
 
 The journal remains through default commit and is removed only after success (`job.json.old`, `.part`,
