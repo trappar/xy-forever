@@ -155,7 +155,7 @@ void uninstall_list(UninstallJob& u) {
     uint32_t kind = 0;
     const bool root = u.step == un_root;
     const int found = u.io.list_one(root ? "/yaffs2" : xa::root, u.skip++, name, kind);
-    if (found < 0) return uninstall_fail(P::s_storage, "Cannot list device files");
+    if (found < 0) return uninstall_fail(P::s_storage, "Can't list device files");
     if (found) {
         if (root && same_text(name, "os.ldr")) {
             if (kind != 0) return uninstall_fail(P::s_refused, "Root OS is not a regular file");
@@ -191,7 +191,7 @@ void uninstall_restore(UninstallJob& u) {
         code = file_client::read_file(xc::record_old, 0, true, files, xc::head_bytes, got, mounted);
         official = code == P::s_not_found;
     }
-    if (code != P::s_ok && code != P::s_not_found) return uninstall_fail(code, "Cannot read content state");
+    if (code != P::s_ok && code != P::s_not_found) return uninstall_fail(code, "Can't read content state");
     if (u.from == uninstall_upgrade) { // #417: the upgrade entry has no content of its own: the content stays as it is
         uninstall_stage(un_root_check, "Checking root OS file");
         return;
@@ -204,7 +204,7 @@ void uninstall_restore(UninstallJob& u) {
         }
         job_state = job_ended;
         code = content_begin(xa::previous_id, true, true);
-        if (code) return uninstall_fail(code, "Cannot restore the previous OS's content");
+        if (code) return uninstall_fail(code, "Can't restore the previous OS's content");
         u.step = un_switching;
         return;
     }
@@ -218,7 +218,7 @@ void uninstall_restore(UninstallJob& u) {
         if (!official_121(id, found)) continue;
         job_state = job_ended; // only in this call, to hand the slot to the content job
         code = content_begin(id, true, true);
-        if (code) return uninstall_fail(code, "Cannot restore official content");
+        if (code) return uninstall_fail(code, "Can't restore official content");
         u.step = un_switching;
         return;
     }
@@ -286,7 +286,7 @@ void uninstall_step(UninstallJob& u) {
         u.stock = u.from < uninstall_previous;
         if (!u.stock && !uninstall_previous_entry(u)) return uninstall_next_source(u, false);
         u.fd = u.io.open(uninstall_sources[u.from], false);
-        if (u.fd < 0 && u.fd != -2) return uninstall_fail(P::s_storage, "Cannot read OS file");
+        if (u.fd < 0 && u.fd != -2) return uninstall_fail(P::s_storage, "Can't read OS file");
         if (u.fd < 0) return uninstall_next_source(u, false);
         u.crc = 0;
         u.bytes = u.stock ? stock_os_bytes : image_capacity; // the previous image: as many bytes as it has, up to it
@@ -308,7 +308,7 @@ void uninstall_step(UninstallJob& u) {
             return uninstall_fail(P::s_link, "Lost storage link reading OS");
         }
         if (r.value < 0 || U32(r.value) > file_client::piece_max)
-            return uninstall_fail(P::s_storage, "Cannot read OS file");
+            return uninstall_fail(P::s_storage, "Can't read OS file");
         const U32 n = U32(r.value);
         bool match = n <= u.bytes - u.at;
         if (match && source) {
@@ -323,7 +323,7 @@ void uninstall_step(UninstallJob& u) {
         }
         if (source && !u.stock) u.bytes = u.at; // #417: the previous image, all of it: its hash says if it is
         match = match && u.at == u.bytes;
-        if (!uninstall_close()) return uninstall_fail(P::s_storage, "Cannot close OS file");
+        if (!uninstall_close()) return uninstall_fail(P::s_storage, "Can't close OS file");
         if (source) {
             xyf_core::hash::Digest d;
             const bool same = put_hash().finish(d) && match && sha_equal(d.bytes, u.sha);
@@ -353,7 +353,7 @@ void uninstall_step(UninstallJob& u) {
     case un_tidy: {
         job_state = job_ended;
         const U32 code = adopt_begin("opxy-121", adopt_uninstall_tidy);
-        if (code) return uninstall_fail(code, "Cannot check official content");
+        if (code) return uninstall_fail(code, "Can't check official content");
         uninstall_stage(un_tidying, "Checking stock content");
         return;
     }
@@ -373,19 +373,19 @@ void uninstall_step(UninstallJob& u) {
         }
         if (!a_serving() || file_client::mount_ready(mounted) != P::s_ok ||
             (u.fd = u.io.open(root_image_path, false)) < 0)
-            return uninstall_fail(P::s_storage, "Cannot open root OS file");
+            return uninstall_fail(P::s_storage, "Can't open root OS file");
         u.step = un_root_read;
         return;
     case un_make: {
         file_engine::upload_name(u.upload, u.bytes, u.crc);
         U32 code = enter_writes();
         if (!code) code = file_client::mount_ready(mounted);
-        if (code) return uninstall_fail(code, "Cannot open storage for writes");
+        if (code) return uninstall_fail(code, "Can't open storage for writes");
         storage_used = writes_due = 1;
         writes_ms = now();
         if (file_client::make_folders(u.upload, mounted) != P::s_ok || u.io.unlink(u.upload) < 0 ||
             (u.fd = u.io.open(u.upload, true)) < 0)
-            return uninstall_fail(P::s_storage, "Cannot create temporary OS");
+            return uninstall_fail(P::s_storage, "Can't create temporary OS");
         u.manager = true;
         uninstall_stage(un_copy, "Restoring root OS file");
         return;
@@ -399,13 +399,13 @@ void uninstall_step(UninstallJob& u) {
             return;
         }
         if (!uninstall_close() || (u.fd = u.io.open(u.upload, false)) < 0)
-            return uninstall_fail(P::s_storage, "Cannot verify restored OS");
+            return uninstall_fail(P::s_storage, "Can't verify restored OS");
         uninstall_stage(un_back, "Verifying restored OS file");
         return;
     }
     case un_publish:
         if (u.io.rename(u.upload, root_image_path, true) < 0)
-            return uninstall_fail(P::s_storage, "Cannot publish root OS file");
+            return uninstall_fail(P::s_storage, "Can't publish root OS file");
         u.step = un_close;
         return;
     case un_close:

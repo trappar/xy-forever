@@ -116,7 +116,7 @@ static bool content_scan(xmenu::State& s) {
     c.scanned = true;
     c.failed = code != 0;
     s.pack_ready = true;
-    s.pack_note = code ? "Cannot read content packs." : 0;
+    s.pack_note = code ? "Can't read content packs." : 0;
     if (code) actual.count = 0;
     else xy_forever::mods_io::pack_marks_tidy(actual); // a mark whose pack is gone goes
     for (U32 i = 0; i != xpk::max_packs; ++i) {
@@ -468,7 +468,7 @@ static bool content_save(xmenu::State& s) {
                         code == P::s_busy  ? "Busy: try again." :
                     code == P::s_state     ? "No firmware to save it for." :
                     code == P::s_too_large ? "Too many packs to save." :
-                                             "Cannot save the pack change.";
+                                             "Can't save the pack change.";
     return true;
 }
 // #425: a .tfw whose pack is on the device already (xpk::duplicate) removed, one per call, as the reading's requests

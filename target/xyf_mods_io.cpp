@@ -666,8 +666,8 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
         if (p != ~0u) {
             xg::put(o, c->items[p].name);
             if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
-            xg::put(o, " boots by default.");
-            xg::put(o, s != ~0u ? " OS 1.2.1 is on Firmware." : " No OS 1.2.1 in upgrade/.");
+            xg::put(o, " boots by default; ");
+            xg::put(o, s != ~0u ? "OS 1.2.1 is on Firmware." : "no OS 1.2.1 in upgrade/.");
         } else if (s != ~0u) xg::put(o, "OS 1.2.1 is in the library and is the default.");
         else {
             xg::put(o, "No OS found: put OS 1.2.1 in upgrade/, then start again.");
@@ -797,13 +797,13 @@ const char* undo_change(uint32_t row, bool& done) {
             code = pack_save(pack_off, k.id);
             if (!code && k.source[0]) code = pack_save(pack_off, k.source);
         } else code = pack_save(pack_on, k.id);
-        if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Cannot save the pack change.";
+        if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the pack change.";
         break;
     }
     case xch::k_base: { // #413: the base the last boot started, picked again (saved once quiet, as a pick)
         const char* was = base_applied();
         const uint32_t i = was ? index_of(was) : ~0u;
-        if (i == ~0u) return "Cannot find the firmware it was.";
+        if (i == ~0u) return "Can't find the firmware it was.";
         base_pick(i);
         break;
     }

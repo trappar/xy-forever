@@ -341,7 +341,7 @@ const char* plain(char* out, uint32_t bytes, const char* s) {
     for (; s && s[n] && n + 1 < bytes; ++n) out[n] = s[n];
     out[n] = 0;
     uint32_t w = 1; // the first word: a capital, then small letters only (one at least: "A" is a name), up to a space,
-    while (w < n && out[w] >= 'a' && out[w] <= 'z') ++w; // ':' or ','
+    while (w < n && ((out[w] >= 'a' && out[w] <= 'z') || out[w] == '\'')) ++w; // ':' or ','
     if (out[0] >= 'A' && out[0] <= 'Z' && w > 1 && (w == n || out[w] == ' ' || out[w] == ':' || out[w] == ','))
         out[0] = char(out[0] + 32);
     while (n && out[n - 1] == '.') out[--n] = 0;

@@ -210,7 +210,7 @@ class FirstStart(A.AdoptBase):
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 boots by default; OS 1.2.1 is on Firmware.',
             ),
             'stock file changed and deleted; root os.ldr stock': (  # previous-os.ldr: stock 1.2.1, not kept
                 self.seed(
@@ -228,42 +228,42 @@ class FirstStart(A.AdoptBase):
                 ('Previous OS', None, 'custom'),
                 True,
                 False,
-                'Previous OS boots by default. OS 1.2.1 is on Firmware.',
+                'Previous OS boots by default; OS 1.2.1 is on Firmware.',
             ),
             'cut after moving the previous os.ldr in': (
                 self.seed('open-xy', extras=OPEN_XY, catalog=open_xy(), moved=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 boots by default; OS 1.2.1 is on Firmware.',
             ),
             "nearly full: no room for a copy of the previous OS's files": (
                 self.seed('open-xy', extras={**OPEN_XY, **BIG}, catalog=open_xy()),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 boots by default. OS 1.2.1 is on Firmware.',
+                'Open-XY 0.0.6 boots by default; OS 1.2.1 is on Firmware.',
             ),
             'upgrade os.ldr changed': (
                 self.seed('open-xy', upgrade=self.image[:-1] + bytes([self.image[-1] ^ 1]), extras=OPEN_XY),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 False,
                 None,
-                'Open-XY 0.0.6 boots by default. No OS 1.2.1 in upgrade/.',
+                'Open-XY 0.0.6 boots by default; no OS 1.2.1 in upgrade/.',
             ),
             'upgrade os.ldr missing': (
                 self.seed('open-xy', upgrade=None, extras=OPEN_XY),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 False,
                 None,
-                'Open-XY 0.0.6 boots by default. No OS 1.2.1 in upgrade/.',
+                'Open-XY 0.0.6 boots by default; no OS 1.2.1 in upgrade/.',
             ),
             'official 1.2.5': (
                 self.seed('1.2.5', upgrade='1.2.5', catalog=CATALOG.replace(b'"f1"', b'"f5"')),
                 ('Previous OS', None, 'custom'),
                 False,
                 None,
-                'Previous OS boots by default. No OS 1.2.1 in upgrade/.',
+                'Previous OS boots by default; no OS 1.2.1 in upgrade/.',
             ),
             'no OS at all; root os.ldr an older XY Forever': (
                 self.seed('xyf', upgrade=None),
@@ -420,7 +420,7 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.lines('menu: save failed: '), [])
         self.assertEqual(self.library(), [PREVIOUS])
         self.assertEqual(self.default(), PREVIOUS)
-        self.assertIn('OP-XY 1.2.5 boots by default. No OS 1.2.1 in upgrade/.', self.lines('menu: line: '))
+        self.assertIn('OP-XY 1.2.5 boots by default; no OS 1.2.1 in upgrade/.', self.lines('menu: line: '))
         entry = self.root / 'xy-forever/firmware' / PREVIOUS
         fields = {'type': 'firmware', 'name': 'OP-XY', 'version': '1.2.5', 'kind': 'custom', 'bytes': str(len(image))}
         fields['crc32'] = '%08x' % (zlib.crc32(image) & 0xFFFFFFFF)

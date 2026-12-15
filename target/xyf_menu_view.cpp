@@ -162,7 +162,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     const bool can = !s.no_firmware && !down;
     f.labels[0] = "";
     if (s.shift_held) f.labels[3] = can && s.safe_label ? (s.safe_restore ? "restore mods" : "safe boot") : "";
-    else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "boot safe" : "boot";
+    else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "safe boot" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
     if (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)
