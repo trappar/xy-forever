@@ -5,7 +5,8 @@
 // sequence (xyf_mods_io check) asks for it. The stock updater's own os.ldr (/yaffs2/upgrade/..., only read) is
 // hashed first, before anything is written: it must be the exact stock 1.2.1 image (stock_os_bytes, stock_os_sha256,
 // as boot.uninstall admits). Then, in A's write window: tmp/adopt-ID/ swept and made, os.ldr copied and read back
-// (its SHA-256 the one hashed first; #419: the copy itself is not hashed), manifest.json and files.sha256 written and read back (as `xyf_host.py library-add` and a package
+// (its SHA-256 the one hashed first; #419: the copy itself is not hashed), manifest.json and files.sha256 written and
+// read back (as `xyf_host.py library-add` and a package
 // publish write them), the folder renamed in as firmware/ID (one rename: a cut leaves only tmp/, which the next
 // adoption sweeps), A's window closed (A rescans), then the default (default_commit). copy 0: the entry is there,
 // only the default. The same single-job rule as every job (job_blocks answers busy); job.status reports it: phase 1
