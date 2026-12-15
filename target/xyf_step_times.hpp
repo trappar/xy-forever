@@ -11,14 +11,14 @@
 // - installing a base's content 1.7-2.1 s with its record (it links the files the library holds: the same for any
 //   size), saving settings about 0.3 s; a mods build 9-12 s (xyf_mods.cpp's stage table);
 // - the first start: checking the OS 1.1 s, adding it 3 s, reading content 36 s, the packs 0.1 s, saving 0.8 s;
-// - a firmware deleted from the library (Development A, an Open-XY build with its content): not timed yet;
+// - a firmware deleted from the library: Development A (an Open-XY build, its 6 files) 0.48 s;
 // - the uninstall: checking 3.1-3.5 s, removing XY Forever's files 0.5 s (its rehearsal); the content (a switch, as
 //   above), publishing and the boot write not timed: estimates.
 #include <stdint.h>
 namespace xyf { namespace step_times {
 static const uint32_t import_bytes_per_ms = 704, import_ms = 500, import_unknown_ms = 40000, unknown_ms = 500,
                       delete_file_ms = 24, collect_ms = 300, collect_file_ms = 7, toggle_ms = 500, tfw_delete_ms = 200,
-                      content_ms = 1700, record_ms = 300, build_ms = 10000, firmware_delete_ms = 1000;
+                      content_ms = 1700, record_ms = 300, build_ms = 10000, firmware_delete_ms = 500;
 static const uint32_t setup_ms[5] = {1100, 3000, 36000, 200, 800};
 static const uint32_t uninstall_ms[5] = {3300, 1700, 500, 3000, 500};
 // An import of a .tfw of bytes (0: its size not known).
