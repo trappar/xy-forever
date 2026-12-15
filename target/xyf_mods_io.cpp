@@ -211,7 +211,7 @@ void finish(const char* error) {              // the list is final
         m::say(the_page, m::line_info,
                io.newer ? "Some packages need a newer XY Forever." : "Some packages have invalid manifest.json.");
     else if (const char* once = booted_once())
-        m::say(the_page, m::line_info, "Booted once: ", once, ". The next start returns to the saved mods.");
+        m::say(the_page, m::line_info, "Booted once: ", once, "; the next start returns to the saved mods.");
     else the_page.line = m::line_none;
     io.dirty = 1;
 }
@@ -657,8 +657,8 @@ uint32_t converge_state() {
 const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line (converge_note): what it did
     if (passes) *passes = sv.stage == sv_boot; // a note (a failure stays), but "No OS found" asks for one
     if (sv.stage != sv_boot) return sv.reason;
-    if (sv.stay) return "Stopped after the last step: the changes are applied."; // #291
-    if (sv.why == why_resume) return "The stopped changes are applied.";
+    if (sv.stay) return "Stopped after the changes."; // #291
+    if (sv.why == why_resume) return "Stopped changes applied.";
     if (sv.why == why_adopt) { // #407: what boots now, and where OS 1.2.1 is
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);

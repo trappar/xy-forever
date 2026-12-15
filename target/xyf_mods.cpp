@@ -690,7 +690,7 @@ Effect progress_key(Progress& r, uint32_t k, bool pressed) {
 void stop_later(Progress& r) {
     r.cancel = 1;
     char* at = r.note;
-    put(at, r.note + sizeof(r.note) - 1, "Finishing the changes, then the menu: no boot.");
+    put(at, r.note + sizeof(r.note) - 1, "Stopping after the changes.");
     *at = 0;
 }
 
@@ -741,7 +741,7 @@ void job_ended(Page& p, const char* name, uint32_t phase, uint32_t error, uint32
         return;
     }
     if (phase == uint32_t(mj::Phase::cancelled)) {
-        say(p, line_info, debris ? "Cancelled. Leftovers stay in tmp/." : "Cancelled. Nothing was kept.");
+        say(p, line_info, debris ? "Stopped: leftovers stay in tmp/." : "Stopped: nothing kept.");
         return;
     }
     using E = mj::Error;
@@ -791,59 +791,69 @@ const uint16_t times[bar_stages] = {100, 2400, 1600, 200, 100, 2900, 2700, 200, 
 uint32_t stage_share(uint32_t i) { return i < bar_stages ? shares[i] : 0; }
 uint32_t stage_ms(uint32_t i) { return i < bar_stages ? times[i] : 0; }
 
+Measure measure(const Progress& p) {
+    if (p.reading || p.mb) return measure_count;
+    if (p.steps) return p.job_total || p.counted ? measure_count : measure_time; // counted: its count not known yet
+    if (!p.save || ((p.save & save_build) && !p.save_stage)) return measure_stages; // a build (the Mods page's alone)
+    return p.save_stage == 2 || !p.job_total ? measure_time : measure_count;
+}
+
+uint32_t plan_bar(const Progress& p) {
+    const uint32_t steps = p.plan_steps > 1000 ? 1000u : p.plan_steps;
+    if (steps < 2 || !p.plan_now) return p.bar;
+    const uint32_t now = p.plan_now > steps ? steps : p.plan_now;
+    return ui::scale(bar_full, (now - 1) * bar_full + p.bar, steps * bar_full);
+}
+
 uint32_t progress(Progress& p, uint32_t ms) {
     p.ms = ms;
-    if (p.reading) {                            // #183: the bytes read of the content, the whole bar
-        const uint32_t value = p.job_total ? ui::scale(bar_full, p.job_done, p.job_total) : 0u;
-        if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
-        return p.bar;
+    if (p.bar_of != p.plan_now) { // #418: a new plan step, its own bar from 0
+        p.bar_of = p.plan_now;
+        p.bar = 0;
+        p.bar_step = ~0u;
     }
-    if (p.steps) { // #375: a plan's pack step, the whole bar: its done of total (#413: an import's files, the count
-                   // the screen shows), else (a delete, a link: no count) by its time
-        if (p.bar_step == ~0u) { // the step's first frame
-            p.bar_step = 0;
+    const uint32_t total = p.job_total ? p.job_total : 1u, done = p.job_done > total ? total : p.job_done;
+    uint32_t value;
+    switch (measure(p)) {
+    case measure_count: {
+        const uint32_t pass = (p.job_phase & 0xffu) << 24 ^ p.job_total; // #412: a new pass starts the bar again
+        if (p.job_total && pass != p.bar_step) {
+            p.bar_step = pass;
+            p.bar = 0;
+        }
+        if (!p.job_total) return p.bar; // its count not known yet: the bar waits for it, never ahead
+        value = ui::scale(bar_full, done, total); // exactly the count the screen shows
+        break;
+    }
+    case measure_time: {
+        const uint32_t key = 0xff000000u | (p.job_phase & 0xffu);
+        if (p.bar_step != key) {
+            p.bar_step = key;
             p.bar_since = ms;
         }
         const uint32_t t = ms - p.bar_since;
-        const uint32_t done = p.job_done > p.job_total ? p.job_total : p.job_done;
-        const uint32_t value = p.job_total ? ui::scale(bar_full, done, p.job_total) :
-                               p.counted   ? 0u : // its count not known yet: the bar waits for it, never ahead
-                                             ui::scale(bar_full, t, t + plan_step_ms);
-        if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
-        return p.bar;
+        value = ui::scale(bar_full, t, t + plan_step_ms);
+        break;
     }
-    const bool building = !p.save || !p.save_stage;
-    const uint32_t stage = !building ? 8u + p.save_stage : p.job_commit ? 8u : p.job_phase > 7 ? 7u : p.job_phase;
-    const uint32_t total = p.job_total ? p.job_total : 1u, done = p.job_done > total ? total : p.job_done;
-    const uint32_t step = stage << 16 | (done > 0xffffu ? 0xffffu : done);
-    if (step != p.bar_step) {
-        p.bar_step = step;
-        p.bar_since = ms;
-    }
-    uint32_t base = 0, share, typical_ms;
-    if (building) {
-        for (uint32_t i = 0; i != stage; ++i) base += shares[i];
-        share = shares[stage];
-        typical_ms = times[stage];
-        if (p.save) {                           // the build's part of a save's bar
-            const uint32_t span = p.save & save_build ? save_build_part : 0u;
-            base = ui::scale(span, base, bar_full);
-            share = ui::scale(span, share, bar_full);
+    default: { // a build's stages
+        const uint32_t stage = p.job_commit ? 8u : p.job_phase > 7 ? 7u : p.job_phase;
+        const uint32_t step = stage << 16 | (done > 0xffffu ? 0xffffu : done);
+        if (step != p.bar_step) {
+            p.bar_step = step;
+            p.bar_since = ms;
         }
-    } else {                                    // installing content (files), then saving
-        const uint32_t from = p.save & save_build ? save_build_part : 0u;
-        const uint32_t mid = p.save & save_build ? save_content_end : save_content_only;
-        base = p.save_stage == 1 ? from : mid;
-        share = p.save_stage == 1 ? mid - from : bar_full - mid;
-        typical_ms = p.save_stage == 1 ? 3000u : 1500u;
+        uint32_t base = 0;
+        for (uint32_t i = 0; i != stage; ++i) base += shares[i];
+        const uint32_t share = shares[stage];
+        const uint32_t from = base + ui::scale(share, done, total);
+        const uint32_t to = done < total ? base + ui::scale(share, done + 1, total) : from;
+        // Within the step: t / (t + typical step time, at least 0.5 s) of its width, which keeps moving and stays
+        // below its end.
+        const uint32_t step_ms = ui::scale(times[stage], 1, total), t = ms - p.bar_since;
+        const uint32_t typical = step_ms < 500 ? 500 : step_ms;
+        value = from + ui::scale(to - from, t, t + typical);
     }
-    const uint32_t from = base + ui::scale(share, done, total);
-    const uint32_t to = done < total ? base + ui::scale(share, done + 1, total) : from;
-    // Within the step: t / (t + typical step time, at least 0.5 s) of its width, which keeps moving and stays
-    // below its end.
-    const uint32_t step_ms = ui::scale(typical_ms, 1, total), t = ms - p.bar_since;
-    const uint32_t typical = step_ms < 500 ? 500 : step_ms;
-    const uint32_t value = from + ui::scale(to - from, t, t + typical);
+    }
     if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
     return p.bar;
 }

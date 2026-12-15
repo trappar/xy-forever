@@ -5,10 +5,11 @@
 namespace xyf { namespace mods {
 namespace {
 using namespace gfx;
-// The progress screen (#187: the prototype's applying screen): the caption (the sequence, its step n of N), the
-// spinner, the label (what runs), the detail (how far it is in that: its phase, its percent and count), the striped bar,
-// the 16 segments of the whole plan (the step keys' look), the bottom line, the activity, m1 "stop".
-const int left = 8, bar_y = 110, bar_w = 464, bar_h = 8, seg_y = 132, spin_x = 464, spin_y = 54;
+// The progress screen (#418: one layout for every plan, the uninstall's too): the frame's header (what runs; "step n of
+// N" right when the plan has more than one step), one striped bar for the whole plan, under its right end the step's
+// count ("120 of 400", "1.4 of 2.7 MiB") or, while the step can't measure its progress, the spinner; the bottom line (a
+// note: "stopping"), m1 "stop".
+const int left = 8, bar_y = 92, bar_w = 464, bar_h = 8, count_y = 122, spin_x = 462, spin_y = 117;
 
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
@@ -27,112 +28,109 @@ void put_grouped(char*& at, const char* end, uint32_t v) {
         *at++ = d[i];
     }
 }
+// #418: bytes in MiB, tenths when the total is under 10 MiB (up: the total, else down).
+void put_mib(char*& at, const char* end, uint32_t bytes, bool tenths, bool up) {
+    const uint32_t mib = 1u << 20;
+    if (!tenths) return put_grouped(at, end, (bytes >> 20) + (up && (bytes & (mib - 1u)) ? 1u : 0u));
+    uint32_t t = ui::scale(10, bytes, mib);
+    if (up && ui::scale(mib, t, 10) < bytes) ++t;
+    uint32_t whole = 0;
+    while (t >= 10) t -= 10, ++whole;
+    put_number(at, end, whole);
+    if (at < end) *at++ = '.';
+    put_number(at, end, t);
+}
 // Text as one word (FNV-1a), to tell what the framebuffer holds from what a frame would draw.
 uint32_t sum(uint32_t h, const char* t) {
     for (uint32_t i = 0; t && t[i] && i != 96; ++i) h = (h ^ uint8_t(t[i])) * 16777619u;
     return (h ^ 0xffu) * 16777619u;
 }
 struct Texts {
-    char caption[64], label[48], detail[48], count[32];
-    const char* line;   // the bottom line
-    bool line_accent, stop;
+    char title[48], step[24], count[32];
+    const char* line; // the bottom line
+    bool stop;
 };
 void texts(const Progress& p, Texts& x) {
-    char* at = x.caption;
-    const char* end = x.caption + sizeof(x.caption) - 1;
-    char word[48];
-    put(at, end, ui::lower_first(word, sizeof(word), p.head ? p.head : p.title ? p.title : "applying changes"));
-    if (p.plan_steps) {
-        put(at, end, ", step ");
+    if (p.save || p.steps || p.reading || p.mb) // what runs: the plan's step, else the sequence
+        ui::lower_first(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
+    else { // a build alone (the Mods page's)
+        char* at = x.title;
+        put(at, x.title + sizeof(x.title) - 1, "building ");
+        put(at, x.title + sizeof(x.title) - 1, p.job_name);
+        *at = 0;
+    }
+    char* at = x.step;
+    const char* end = x.step + sizeof(x.step) - 1;
+    if (p.plan_steps > 1 && p.plan_now) {
+        put(at, end, "step ");
         put_number(at, end, p.plan_now);
         put(at, end, " of ");
         put_number(at, end, p.plan_steps);
     }
     *at = 0;
-    if (p.save || p.steps) ui::lower_first(x.label, sizeof(x.label), p.title ? p.title : "");
-    else { // a build alone (the Mods page's)
-        at = x.label;
-        put(at, x.label + sizeof(x.label) - 1, "building ");
-        put(at, x.label + sizeof(x.label) - 1, p.job_name);
-        *at = 0;
-    }
-    const bool cancelling = p.cancel != 0;
-    const uint32_t phase = p.job_phase > 7 ? 7 : p.job_phase;
-    const char* what = p.reading                        ? "once, before the first build" :
-                       p.steps || p.save_stage          ? "" :
-                       p.save && !(p.save & save_build) ? "checking" :
-                       p.job_commit                     ? "adding to the library" :
-                                                          phase_text(phase);
-    ui::lower_first(x.detail, sizeof(x.detail), what);
-    at = x.count;
-    end = x.count + sizeof(x.count) - 1;
-    put_number(at, end, ui::scale(100, p.bar, bar_full));
-    put(at, end, "%");
-    if (p.job_total) {
-        put(at, end, "   ");
-        const bool mb = p.reading || p.mb; // the content read, a large file: MiB
-        put_grouped(at, end, mb ? p.job_done >> 20 : p.job_done);
-        put(at, end, " of ");
-        put_grouped(at, end, mb ? (p.job_total + 0xfffffu) >> 20 : p.job_total);
-        if (mb) put(at, end, " mb");
-    }
-    *at = 0;
-    // #291: STOP (or m1) stops the running step and the next start goes on from there; the commit and the steps after
-    // it go on to the end: STOP there gets the note (stop_later).
-    x.line_accent = p.note[0] || cancelling;
-    x.line = p.note[0]                    ? p.note :
-             cancelling                   ? "stopping..." :
-             p.fixed                      ? "" :
-             p.job_commit || p.save_stage ? "almost done: stop waits for the end." :
-                                            "a power cut resumes here.";
-    x.stop = !cancelling && !p.fixed;
-}
-// The plan's 16 segments: those done white, the current one blinking orange, the rest dark.
-void segments(uint16_t* fb, const Progress& p) {
-    const uint32_t steps = p.plan_steps ? p.plan_steps : 1u, now = p.plan_steps && p.plan_now ? p.plan_now - 1u : 0u;
-    const uint32_t lit = ui::scale(16, now * bar_full + p.bar, steps * bar_full), phase = p.ms >> 8;
-    for (uint32_t k = 0; k != 16; ++k)
-        fill(fb, left + int(k) * 29 + int(k >> 2), seg_y, 25, 4,
-             k < lit  ? ui::tone::fg :
-             k == lit ? (phase & 1u ? ui::tone::accent : Color(0x59c0)) :
-                        ui::tone::track);
+    count_text(p, x.count, sizeof(x.count));
+    // #291: STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
+    // end, the plan finishes first (stop_later's note)
+    x.line = p.note[0] ? p.note : p.cancel ? "stopping" : 0;
+    x.stop = !p.cancel && !p.fixed;
 }
 void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u); // 188: both marks
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
-    const uint32_t head = sum(sum(sum(sum(usb, x.caption), x.label), x.line), activity) ^ (x.stop ? 1u : 0u);
-    const uint32_t detail = sum(sum(0, x.detail), x.count);
-    const uint32_t phase = (p.ms * 41u) >> 13; // about one step every 200 ms
+    const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
+    const bool spin = measure(p) == measure_time || (measure(p) == measure_count && !p.job_total);
+    const uint32_t detail = sum(spin ? 1u : 0u, x.count);
     if (!f.drawn || f.job != p.job || f.title != head) {
-        clear(fb, black);
-        ui::font::draw(fb, left, 20, x.caption, ui::font::tiny, ui::tone::dim, black, 440);
-        ui::font::draw(fb, left, 66, x.label, ui::font::body, ui::tone::fg, black, 440);
-        if (usb) ui::usb_mark(fb, 476, 8, usb & 1u, usb & 2u);
-        ui::font::draw(fb, left, 166, x.line, x.line_accent ? ui::font::body : ui::font::small,
-                       x.line_accent ? ui::tone::accent : ui::tone::dim, black, 464);
-        if (activity) ui::font::draw(fb, left, 186, activity, ui::font::small, ui::tone::accent, black, 464);
-        if (x.stop)
-            ui::font::draw(fb, 49 - (ui::font::width("stop", ui::font::body) >> 1), 210, "stop", ui::font::body,
-                           ui::tone::fg, black);
+        ui::Frame frame; // field by field: no memset in the cold build
+        frame.title = x.title;
+        frame.detail = x.step;
+        frame.meter_used = frame.meter_total = 0;
+        frame.detail_bad = frame.shift = false;
+        frame.columns = 0;
+        frame.column_count = 0;
+        frame.empty = frame.foot = 0;
+        frame.line = x.line;
+        frame.labels[0] = x.stop ? "stop" : "";
+        frame.labels[1] = frame.labels[2] = frame.labels[3] = "";
+        frame.lit = 1;
+        frame.chrome = chrome;
+        frame.list_keep = 0;
+        ui::draw_frame(fb, frame);
         f.drawn = 1;
         f.job = p.job;
         f.title = head;
         f.step = ~detail;
     }
-    if (f.step != detail) { // the detail line, over its own background
-        fill(fb, 0, 80, width, 19, black);
-        ui::font::draw(fb, left, 94, x.detail, ui::font::small, ui::tone::dim, black, 300);
-        ui::font::draw(fb, left + bar_w - ui::font::width(x.count, ui::font::small), 94, x.count, ui::font::small,
+    if (f.step != detail) { // the count, over its own background
+        fill(fb, 0, count_y - 16, width, 22, black);
+        ui::font::draw(fb, left + bar_w - ui::font::width(x.count, ui::font::small), count_y, x.count, ui::font::small,
                        ui::tone::dim, black);
         f.step = detail;
     }
-    ui::spinner(fb, spin_x, spin_y, phase);
+    if (spin) ui::spinner(fb, spin_x, spin_y, (p.ms * 41u) >> 13); // about one step every 200 ms
     // #416: the stripes at 15 px a second, a pixel at a time (each frame: key_ui's frame_ms)
-    ui::stripes(fb, left, bar_y, bar_w, bar_h, int(ui::scale(uint32_t(bar_w), p.bar, bar_full)), (p.ms * 123u) >> 13);
-    segments(fb, p);
+    ui::stripes(fb, left, bar_y, bar_w, bar_h, int(ui::scale(uint32_t(bar_w), plan_bar(p), bar_full)),
+                (p.ms * 123u) >> 13);
 }
+}
+
+const char* count_text(const Progress& p, char* out, uint32_t bytes) {
+    char* at = out;
+    const char* end = out + bytes - 1;
+    if (measure(p) == measure_count && p.job_total) {
+        const bool mib = p.reading || p.mb, tenths = p.job_total < (10u << 20);
+        const uint32_t done = p.job_done < p.job_total ? p.job_done : p.job_total;
+        if (mib) put_mib(at, end, done, tenths, false);
+        else put_grouped(at, end, done);
+        put(at, end, " of ");
+        if (mib) put_mib(at, end, p.job_total, tenths, true);
+        else put_grouped(at, end, p.job_total);
+        if (mib) put(at, end, " MiB");
+    }
+    *at = 0;
+    return out;
 }
 
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {

@@ -101,9 +101,9 @@ struct Progress {
     // the ms progress() last had: the screen's motion (one step about every 200 ms)
     const char* head;
     uint32_t plan_now, plan_steps, ms;
-    // #418: mb, the count in MB (job_done of job_total bytes: one large file); fixed, a job that cannot stop (the
-    // uninstall's): no "stop", no bottom line
-    uint32_t mb, fixed;
+    // #418: mb, the count in MiB (job_done of job_total bytes: one large file); fixed, a job that cannot stop (the
+    // uninstall's): no "stop"; bar_of: the plan step the bar belongs to (a new step's bar starts at 0)
+    uint32_t mb, fixed, bar_of;
     char job_name[16];
     char note[64];
 };
@@ -192,15 +192,20 @@ void stop_later(Progress& progress);
 void job_ended(Page& page, const char* name, uint32_t phase, uint32_t error, uint32_t status, uint32_t debris);
 void say(Page& page, Line line, const char* a, const char* b = "", const char* c = "");
 void reading_line(Page& page, uint32_t at); // "Reading mod packages: <at> of <count>..."
-// The building bar for the job fields above at ms (since the job started): stage i (0..7 the job's
-// phases, 8 the library commit) fills its share of the bar by its own done of total, and within one step
-// by the time it has taken against the stage's typical time (approaching, never reaching, the step's end),
-// so the bar moves on during a long step. Only ever moves forward. Returns progress.bar. In a save (progress.save)
-// the build fills the first save_build_part of the bar (none without save_build), installing content
-// (done of total files) up to save_content_end, saving the rest.
-static const uint32_t save_build_part = 800000, save_content_end = 970000, save_content_only = 900000;
+// The running step's bar for the fields above at ms (since the sequence started; #418: each plan step its own bar, from
+// 0, the screen puts it in the whole plan's: plan_bar). A build: stage i (0..7 the job's phases, 8 the library commit)
+// fills its share by its own done of total, and within one step by the time it has taken against the stage's typical
+// time (approaching, never reaching, the step's end). A count (files, bytes): exactly its done of total, as the screen
+// shows it (a new pass, another phase or total, starts it again). No count: t / (t + plan_step_ms). Only ever moves
+// forward within a pass. Returns progress.bar.
 static const uint32_t bar_full = 1000000, bar_stages = 9, plan_step_ms = 10000;
 uint32_t progress(Progress& progress, uint32_t ms);
+// #418: how the running step's bar measures it: by its count (done of total: files, or bytes in MiB; the screen shows
+// it and the bar follows it), by the build's stages, else by time (the screen's spinner says it can't measure).
+enum Measure : uint32_t { measure_time = 0, measure_count, measure_stages };
+Measure measure(const Progress& progress);
+// The bar of the whole plan (0..bar_full): the steps before the running one, then its own bar's share.
+uint32_t plan_bar(const Progress& progress);
 // Stage i's share of the bar (of bar_full) and its typical time on the device (ms): the one table.
 uint32_t stage_share(uint32_t stage);
 uint32_t stage_ms(uint32_t stage);

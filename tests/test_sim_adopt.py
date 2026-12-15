@@ -52,7 +52,7 @@ STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
     'setup: step | 1/4 | Checking the OS',
     'setup: step | 2/4 | Adding firmware to the library',
     'setup: step | 3/4 | Reading add-ons',
-    'setup: step | 4/4 | Saving the base',
+    'setup: step | 4/4 | Saving settings',
 ]
 OFFICIAL = {  # the simulator's official content (XYF_SIM_OFFICIAL_CONTENT: test_sim_content_set)
     'op1_factory.json': CATALOG,

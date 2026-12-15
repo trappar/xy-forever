@@ -331,32 +331,35 @@ class Progress(Base, unittest.TestCase):
             self.assertEqual(self.hidden_writes(), 0)
 
     def test_screen_moves_every_frame(self):
-        """#187 (progress always shows movement): two frames 200 ms apart differ in the spinner and in the bar's stripes
-        even when the bar and the texts do not move; m1 is labelled "stop" until it was pressed."""
+        """#187 (progress always shows movement): two frames 200 ms apart differ in the bar's stripes even when the bar
+        and the texts do not move, and (#418) in the spinner only while the step has no count; m1 is labelled "stop"
+        until it was pressed."""
         lib, fb = self.lib, self.fb
-        lib.mods_reset()
-        lib.mods_ready(b'', b'')
-        lib.mods_job(1, 5, 60, 120, b'Mods: 7', 0, 0)
-        lib.mods_progress(5000)
-        lib.mods_set_bar(500000)
-        lib.mods_draw(fb)
-        first = list(fb)
-        lib.mods_progress(5200)
-        lib.mods_set_bar(500000)
-        lib.mods_update(fb)
-        moved = {
-            (x, y)
-            for x in range(P.WIDTH)
-            for y in range(P.HEIGHT)
-            if self.pixel(x, y) != first[(P.WIDTH - 1 - x) * P.STRIDE + y]
-        }
-        self.assertTrue(any(450 <= x <= 476 and 40 <= y <= 68 for x, y in moved))  # the spinner
-        self.assertTrue(any(8 <= x < 472 and 110 <= y < 118 for x, y in moved))  # the stripes
-        self.assertTrue(all((450 <= x <= 476 and 40 <= y <= 68) or 100 <= y < 140 for x, y in moved), moved)
+        spinner = lambda x, y: 450 <= x <= 474 and 105 <= y <= 129
+        stripes = lambda x, y: 8 <= x < 472 and 92 <= y < 100
+        for stage, done, total, spins in ((2, 0, 0, True), (1, 60, 120, False)):  # saving (by time), files (counted)
+            lib.mods_reset()
+            lib.mods_ready(b'', b'')
+            lib.mods_saving(0, stage, done, total)
+            lib.mods_progress(5000)
+            lib.mods_set_bar(500000)
+            lib.mods_draw(fb)
+            first = list(fb)
+            lib.mods_progress(5200)
+            lib.mods_set_bar(500000)
+            lib.mods_update(fb)
+            moved = {
+                (x, y)
+                for x in range(P.WIDTH)
+                for y in range(P.HEIGHT)
+                if self.pixel(x, y) != first[(P.WIDTH - 1 - x) * P.STRIDE + y]
+            }
+            self.assertEqual(any(spinner(x, y) for x, y in moved), spins, stage)
+            self.assertTrue(any(stripes(x, y) for x, y in moved), stage)
+            self.assertTrue(all(spinner(x, y) or stripes(x, y) for x, y in moved), moved)
         stop = [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)]
         self.assertIn(TONE_FG, stop)  # "stop", lit
         self.assertEqual(press(lib, M1), REDRAW)
-        lib.mods_job(1, 5, 60, 120, b'Mods: 7', 1, 0)
         lib.mods_update(fb)
         self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
 
@@ -409,6 +412,53 @@ class Progress(Base, unittest.TestCase):
         lib.mods_draw(fb)
         self.assertEqual(updated, list(fb))
         self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])  # no stop
+
+    def test_one_bar_for_the_plan_each_step_its_count(self):
+        """#418: the screen's bar is the whole plan's: the steps before the running one, then the running step's own
+        bar, which starts at 0 and, where the step counts, is exactly its count (the content switch's files: the bar
+        and "X of Y" agree); saving, by time, never reaches its step's end."""
+        lib = self.lib
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 1, 0, 0)
+        lib.mods_plan(2, 3)  # installing content: step 2 of 3
+        self.assertEqual(lib.mods_progress(1000), 0)
+        for done in (0, 100, 250, 400):
+            lib.mods_count(done, 400, 0, 0)
+            self.assertEqual(lib.mods_progress(1000 + done), done * 1000000 // 400)  # its files, exactly
+            self.assertEqual(lib.mods_count_text(), b'%d of 400' % done)
+            self.assertEqual(lib.mods_plan_bar(), (1000000 + done * 1000000 // 400) // 3)
+        lib.mods_saving(0, 2, 0, 0)
+        lib.mods_plan(3, 3)  # saving settings: its own bar from 0, by time
+        bars = [lib.mods_progress(ms) for ms in (5000, 6000, 20000, 90000)]
+        self.assertEqual(bars[0], 0)
+        self.assertEqual(bars, sorted(set(bars)))
+        self.assertLess(bars[-1], 1000000)
+        self.assertEqual(lib.mods_count_text(), b'')  # no count: the spinner
+        self.assertGreaterEqual(lib.mods_plan_bar(), 2000000 // 3)  # never back into the step before
+        lib.mods_plan(0, 0)  # one step (no plan): the step's bar is the screen's
+        bar = lib.mods_progress(90000)
+        self.assertEqual(lib.mods_plan_bar(), bar)
+
+    def test_bytes_are_counted_in_mib(self):
+        """#412: an adoption's bytes (an OS file, the content) in MiB, tenths under 10 MiB, the bar following the same
+        count; a new pass (the copy after the hash) starts the step's bar again."""
+        lib = self.lib
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 0, 0, 0)
+        lib.mods_plan(2, 4)
+        for done, total, text in (
+            (0, 125_791_215, b'0 of 120 MiB'),
+            (52 << 20, 125_791_215, b'52 of 120 MiB'),
+            (1 << 20, 2_700_000, b'1.0 of 2.6 MiB'),
+            (2_700_000, 2_700_000, b'2.5 of 2.6 MiB'),
+        ):
+            lib.mods_count(done, total, 1, 1)
+            self.assertEqual(lib.mods_count_text(), text)
+            self.assertEqual(lib.mods_progress(0), done * 1000000 // total)
+        lib.mods_count(0, 2_700_000, 1, 5)  # the copy: a new pass
+        self.assertEqual(lib.mods_progress(0), 0)
 
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
@@ -701,7 +751,7 @@ class SyntheticPage(Base, unittest.TestCase):
         self.assertEqual(press(lib, STOP), REDRAW)  # asked and said
         self.assertEqual(
             (lib.mods_request(), lib.mods_note()),
-            (REQUEST_CANCEL, b'Finishing the changes, then the menu: no boot.'),
+            (REQUEST_CANCEL, b'Stopping after the changes.'),
         )  # its footer
         self.assertEqual(press(lib, STOP), NONE)  # said once
         lib.mods_ended(8, 0, 0, 0)
@@ -829,7 +879,7 @@ class SyntheticPage(Base, unittest.TestCase):
             ((9, 13, 45), 'Build failed: the mods do not fit in the mods memory.'),
             ((9, 21, 0), 'Build failed: the storage side stopped answering.'),
             ((9, 12, 3), 'Build failed: base 3.'),
-            ((10, 19, 0), 'Cancelled. Nothing was kept.'),
+            ((10, 19, 0), 'Stopped: nothing kept.'),
         ]
         for (phase, error, status), want in ended:
             lib.mods_ended(phase, error, status, 0)

@@ -79,6 +79,16 @@ void bind_screens(nb::module_ m) {
         gfx::logo(f, x, y, gfx::accent, gfx::white);
     });
     m.def("ui_framebuffer_halfwords", [] { return unsigned(gfx::framebuffer_halfwords); });
+    m.def("ui_plain", [](CStr s) { // #418: a line as the screen shows it
+        char out[128];
+        return nb::bytes(ui::plain(out, sizeof(out), s));
+    });
+    // #418: the texts the frame cut to fit since the last call (the previews' fit check)
+    m.def("ui_cuts", [] {
+        const unsigned n = ui::font::cuts;
+        ui::font::cuts = 0;
+        return n;
+    });
     m.def("ui_render_menu", [](nb::handle fb, unsigned selected, CStr status) {
         ui::Menu menu = {{"Continue: OP-XY 1.2.1", "Boot without mods", "Mods", "Settings"},
                          4,
@@ -113,9 +123,8 @@ void bind_screens(nb::module_ m) {
     m.def("ui_render_starting",
           [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });
     m.def("ui_render_ask", [](nb::handle fb) {
-        ui::draw_ask(Frame(fb), "ALLOW THIS COMPUTER?",
-                     "it can then control your op-xy until you unplug it or restart.",
-                     "settings > usb > ask before control turns this question off.", "don't allow", "allow");
+        namespace st = xyf::settings;
+        ui::draw_ask(Frame(fb), st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);
     });
     m.def("ui_render_lines", [](nb::handle fb, CStr title, CStr a, CStr b, CStr c, CStr foot) {
         const char* const lines[3] = {a, b, c};
@@ -442,6 +451,23 @@ void bind_mods(nb::module_ m) {
         run.steps = run.plan_steps = steps;
         run.job_done = done;
         run.job_total = total;
+    });
+    // #418: a plan's step now of steps (xyf_mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
+    // the running job's done of total (mb: bytes, as an adoption's; phase: its pass)
+    m.def("mods_plan", [](unsigned now, unsigned steps) {
+        run.plan_now = now;
+        run.plan_steps = steps;
+    });
+    m.def("mods_count", [](unsigned done, unsigned total, unsigned mb, unsigned phase) {
+        run.job_done = done;
+        run.job_total = total;
+        run.mb = mb;
+        run.job_phase = phase;
+    });
+    m.def("mods_plan_bar", [] { return unsigned(mods::plan_bar(run)); });
+    m.def("mods_count_text", [] {
+        char out[32];
+        return nb::bytes(mods::count_text(run, out, sizeof(out)));
     });
     // #418: the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, bytes, t ms in
     m.def("mods_uninstall",

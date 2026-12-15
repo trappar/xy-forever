@@ -159,9 +159,9 @@ const char* prefix() { return "Failed: "; }
 // #291: STOP stopped the running step at once: the plan stays unfinished (its record), what is done stays done, and
 // the next start goes on from there (PLAY on the first row does it now). Before the plan began: nothing changed.
 uint32_t stopped() {
-    if (!sv.marked) return fail("Cancelled. Nothing changed.");
+    if (!sv.marked) return fail("Stopped: nothing changed.");
     sv.stopping = 1;
-    return fail("Stopped. The next start goes on from here.");
+    return fail("Stopped: the next start goes on from here.");
 }
 // #290: the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
 // screen's title (titled: the mods' steps keep their screens' own titles); #375: and the step has the screen, drawn
@@ -170,7 +170,8 @@ void plan_step(const char* label, bool titled = false) {
     if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
     ++sv.step_now;
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
-    run.title = label; // #187: the screen's label, the step of the plan in its caption
+    run.title = label; // #187: the screen's heading, the step of the plan beside it
+    run.mb = 0;
     run.plan_now = sv.step_now;
     run.plan_steps = sv.plan_steps;
     if (titled) {
@@ -198,6 +199,7 @@ void setup_step(uint32_t i, const char* label) {
     sv.setup_at = i;
     usb_service::plan_progress(i, setup_steps, label);
     run.title = label;
+    run.mb = 0; // (the adoption's jobs set it: their bytes)
     run.plan_now = i;
     run.plan_steps = setup_steps;
 #if defined(XYF_MENU_LOG)
@@ -314,6 +316,7 @@ bool setup_due() {
 // The inputs (the saved record, with safe= as asked), the actual state, the plan.
 uint32_t check() {
     usb_service::save_log_lap(xyf::save_log::p_check);
+    run.mb = 0; // an adoption's bytes ended
     uint32_t bytes = 0;
     const uint32_t code = read_record(false, bytes);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -471,7 +474,7 @@ uint32_t pack_step() {
             run.bar_step = ~0u;
         }
         sv.stage = sv.next;
-        setup_step(4, "Saving the base");
+        setup_step(4, "Saving settings");
         return 1;
     }
     if (run.cancel) return stopped();
@@ -554,6 +557,7 @@ uint32_t adopt(const char* base) {
     sv.stage = sv_adopting;
     if (sv.why != why_adopt) run.title = "Adding OS 1.2.1";
     run.job_done = run.job_total = 0;
+    run.mb = 1; // #412: its bytes, in MiB
     return 1;
 }
 uint32_t adopting() {
@@ -599,6 +603,7 @@ uint32_t adopt_previous() {
     sv.previous = 1;
     sv.stage = sv_previous;
     run.job_done = run.job_total = 0;
+    run.mb = 1;
     return 1;
 }
 // #417: upgrade/'s os.ldr, when it is not OS 1.2.1, added as library entry "upgrade" (usb_service adopt_upgrade): the
@@ -614,6 +619,7 @@ uint32_t adopt_upgrade() {
     sv.upgrade = 1;
     sv.stage = sv_upgrade;
     run.job_done = run.job_total = 0;
+    run.mb = 1;
     return 1;
 }
 // The previous entry's job (sv_previous), or the upgrade entry's (sv_upgrade).
@@ -674,6 +680,7 @@ uint32_t found() {
     sv.found = 1;
     sv.stage = sv_finding;
     run.job_phase = run.job_done = run.job_total = 0;
+    run.mb = 1;
     return 1;
 }
 uint32_t finding() {
@@ -689,6 +696,7 @@ uint32_t finding() {
         run.job_done = v.done;
         run.job_total = v.total;
         if (phase) setup_step(2, "Adding firmware to the library");
+        run.title = "Reading content"; // #412: its MiB count is the content's, and the heading says so
         return moved(phase);
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
