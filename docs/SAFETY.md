@@ -89,7 +89,8 @@ these routes and rules, installs through the USB service included.
 
 ## Recovery ladder
 
-1. **XY Forever's USB service:** reinstall a build, or `uninstall` to stock 1.2.1.
+1. **XY Forever's USB service:** reinstall a build, or `uninstall`: it writes a verified library image
+   (stock 1.2.1, or the previous OS when no stock copy exists).
 2. **Dev menu.** The developer holds COM at power-on, then Track 5 installs `/os.ldr`.
    Kits (`RECOVERY` in `xy_forever/paths.py`):
    - `known-good-<image>/os.ldr` (your current known-good build, by its image; keep a few older kits)
