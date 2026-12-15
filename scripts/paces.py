@@ -154,7 +154,10 @@ class Paces:
             self.pause(0.05)
 
     def converge_state(self):
+        """menu.converge's report; busy (#413: a plan's pack import holds the menu's answers) counts as running."""
         code, f = moddev.converge(self.dev, 0)
+        if code == P.ids.S_BUSY:
+            return dict(state=1, reason='')
         if code or f is None:
             raise Failed('menu.converge: %s' % P.status_name(code))
         return f
@@ -401,8 +404,9 @@ class Paces:
         self.change_pack('enable', name)
         row = self.plan('pack import (boot plan)', name)
         lines = self.menu_lines()
-        began = [line_ms(x) for x in lines if ' plan: step | ' in x and x.endswith('| Importing ' + name)]
-        ended = [line_ms(x) for x in lines if ' plan: done | Importing %s | ' % name in x]
+        label = ('Importing ' + name)[:30]  # the menu log keeps a label's first 31 bytes
+        began = [line_ms(x) for x in lines if ' plan: step | ' in x and '| ' + label in x]
+        ended = [line_ms(x) for x in lines if ' plan: done | ' + label in x]
         if began and ended:
             row['note'] = '%s, import step %.2f s' % (name, (ended[-1] - began[-1]) / 1000.0)
             self.out('   %s' % row['note'])
