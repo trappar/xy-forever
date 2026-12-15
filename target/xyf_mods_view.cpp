@@ -100,7 +100,9 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
     const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
     const uint32_t detail = sum(0, x.count);
-    const uint32_t at = ui::scale(uint32_t(dots), plan_bar(p), bar_full), blink = (p.ms >> 9) & 1u; // ~0.5 s
+    const uint32_t at = ui::scale(uint32_t(dots), plan_bar(p), bar_full);
+    if (!f.drawn || f.job != p.job || f.title != head || f.done != at) f.moved = p.ms; // lit when it moves, then blinks
+    const uint32_t blink = p.ms > f.moved ? ((p.ms - f.moved) >> 9) & 1u : 0u; // about every 0.5 s
     if (!f.drawn || f.job != p.job || f.title != head) {
         ui::Frame frame; // field by field: no memset in the cold build
         frame.title = x.title;

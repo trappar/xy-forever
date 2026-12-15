@@ -13,8 +13,9 @@
 // chrome: the USB marks top right, the activity under the bottom line.
 namespace xyf { namespace mods {
 struct Frame {
-    uint32_t drawn, job, title, step, done, blink; // what the framebuffer holds: the job's screen, its texts, its
-                                                   // count, the dots' position, the blinking dot's phase
+    uint32_t drawn, job, title, step, done, blink, moved; // what the framebuffer holds: the job's screen, its texts,
+    // its count, the dots' position, the blinking dot's phase
+    // (moved: the ms the position last moved)
 };
 void draw(uint16_t* fb, const Page& page, const ui::Chrome* chrome, Frame& frame);
 // The page's bottom line (0: none): a result or the reading line, else on the list why the toggles cannot be built.

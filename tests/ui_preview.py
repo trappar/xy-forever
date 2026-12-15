@@ -232,8 +232,11 @@ def product_previews(lib, fb, out=None):
         lib.mods_plan(plan, 3 if plan else 0)
         lib.mods_progress(3000)
         mods_save(name)
-    lib.mods_progress(3600)  # the dot at the position blinks: its other phase
-    mods_save('progress-4-step-2-of-3-blink.png')
+    lib.mods_progress(3600)  # the dot at the position blinks: its other phase 0.5 s on
+    lib.mods_draw(fb)
+    lib.mods_progress(4200)
+    lib.mods_update(fb)
+    keep('progress-4-step-2-of-3-blink.png')
     lib.mods_reset()
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)

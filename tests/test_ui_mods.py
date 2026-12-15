@@ -332,8 +332,8 @@ class Progress(Base, unittest.TestCase):
 
     def test_a_frame_draws_only_the_dots_that_change(self):
         """#418 (the "E - Dots" design): the grid is drawn once; a frame whose count moved redraws only the dots between
-        the old position and the new one and the count; the dot at the position blinks (about every 0.5 s: only that
-        dot drawn); a frame with nothing new draws nothing; m1 is labelled "stop" until it was pressed."""
+        the old position and the new one and the count; the dot at the position blinks (orange when it moves, then
+        about every 0.5 s: only that dot drawn); a frame with nothing new draws nothing; m1 is labelled "stop" until it was pressed."""
         lib, fb = self.lib, self.fb
 
         def dot(i):
@@ -358,14 +358,15 @@ class Progress(Base, unittest.TestCase):
         lib.mods_progress(1200)  # the same blink phase
         lib.mods_update(fb)
         self.assertEqual(first, list(fb))  # nothing new: nothing drawn
-        lib.mods_progress(1600)  # the other phase: only the dot at the position
+        lib.mods_progress(1700)  # the other phase: only the dot at the position
         lib.mods_update(fb)
         self.assertEqual(moved(first), {p for p in dot(100) if self.pixel(*p) != 0})
         self.assertNotEqual(self.pixel(23 + 20 * 11 + 2, 44 + 2 * 11 + 2), TONE_ACCENT)
         blinked = list(fb)
         lib.mods_saving(0, 1, 200, 400)
-        lib.mods_progress(1700)
+        lib.mods_progress(1800)
         lib.mods_update(fb)
+        self.assertEqual(self.pixel(23 + 2, 44 + 5 * 11 + 2), TONE_ACCENT)  # dot 200: lit when it moves
         count = lambda x, y: x >= 320 and 165 <= y <= 185
         changed = set().union(*(dot(i) for i in range(100, 201)))
         self.assertTrue(all(p in changed or count(*p) for p in moved(blinked)), moved(blinked))
