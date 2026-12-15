@@ -10,7 +10,7 @@ usage: extract.py ROOT OUT. Writes into OUT:
   (sim_stock_writer_test.cpp);
 - content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan (#416,
   content_carry_test.cpp).
-- persist.inc: the session-bound save request, startup preference and fingerprint (persist_usb_test.cpp).
+- persist.inc: the session-bound save request and fingerprint (persist_usb_test.cpp).
 """
 
 import sys
@@ -76,9 +76,6 @@ def persist():
     return '\n'.join(
         [
             function(usb, 'bool sha_equal(const uint8_t* a, const uint8_t* b) {'),
-            'namespace usb_service {',
-            function(usb, 'const char* settings_set(uint32_t row, uint32_t value) {'),
-            '}',
             'namespace xy_forever { namespace mods_io {',
             function(mods, 'void copy(char* out,'),
             function(mods, 'uint32_t index_of(const char* id) {'),

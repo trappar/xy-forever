@@ -194,9 +194,19 @@ class Persist(unittest.TestCase):
         self.assertIsNone(self.device.selected)
         self.assertEqual(self.device.calls, [P.ids.MENU_CONVERGE])
 
-    def test_settings_old_record_and_missing_file(self):
-        self.assertTrue(keep.startup_ready(self.device))
+    def test_menu_at_power_on_always_is_reported_never_changed(self):
+        always = records.record(records.SETTINGS_SCHEMA, {'power_on': 'always'})
+        self.device.data[keep.SETTINGS] = always
+        self.assertEqual(self.install(), 0, self.lines)
+        self.assertEqual(self.device.data[keep.SETTINGS], always)
+        self.assertEqual(self.lines[-2], keep.ALWAYS)
+        self.assertEqual(self.lines[-3][: len('[boot]')], '[boot]')
+
+    def test_menu_at_power_on_play_held_or_unreadable_says_nothing_more(self):
+        self.assertFalse(keep.menu_always(self.device))  # no settings.json: the default, Play held
         self.device.data[keep.SETTINGS + '.old'] = records.record(records.SETTINGS_SCHEMA, {'power_on': 'always'})
-        self.assertFalse(keep.startup_ready(self.device))
+        self.assertTrue(keep.menu_always(self.device))  # between renames the .old record holds it
         self.device.data[keep.SETTINGS] = records.record(records.SETTINGS_SCHEMA, {'power_on': 'play'})
-        self.assertTrue(keep.startup_ready(self.device))
+        self.assertFalse(keep.menu_always(self.device))
+        self.assertEqual(self.install(), 0, self.lines)
+        self.assertNotIn(keep.ALWAYS, self.lines)

@@ -690,13 +690,10 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
 }
 
 void converge_done() {
-    // Change only the startup preference, through the normal settings writer, after commit.
-    if (sv.stage == sv_boot && sv.why == why_persist) {
-        if (sv.stay) { // STOP after commit: report the note instead of letting the host continue
-            sv.failed = 1;
-            copy(sv.reason, "Stopped after saving. Check Firmware before booting.", sizeof(sv.reason));
-        } else if (usb_service::settings().power_on == xyf::settings::power_always)
-            usb_service::settings_set(xyf::settings::row_power_on, xyf::settings::power_play);
+    // A save never changes settings: Menu at power-on stays as the user set it.
+    if (sv.stage == sv_boot && sv.why == why_persist && sv.stay) { // STOP after commit: a note, the host stops
+        sv.failed = 1;
+        copy(sv.reason, "Stopped after saving. Check Firmware before booting.", sizeof(sv.reason));
     }
     sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // #289: the setup ended: its record "done" next
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
@@ -718,11 +715,10 @@ uint32_t converge_request(uint32_t mode, const char* id) {
     }
     if (usb_service::content_unfinished()) return xyf::usbp::s_busy; // the menu's replay first
     if (mode == 3) {
-        if (pick.flipped || pick.stage || ppick.stage || ppick.written != ppick.flips || !usb_service::settings_load())
-            return xyf::usbp::s_busy;
+        if (pick.flipped || pick.stage || ppick.stage || ppick.written != ppick.flips) return xyf::usbp::s_busy;
         const uint32_t i = index_of(id);
         if (i == ~0u) return xyf::usbp::s_not_found;
-        if (!is_base(i) || xg::same(id, "xyf-dev") || usb_service::settings().newer) return xyf::usbp::s_state;
+        if (!is_base(i) || xg::same(id, "xyf-dev")) return xyf::usbp::s_state;
         converge_begin(why_persist);
         copy(sv.target, id, sizeof(sv.target));
         return s_ok;

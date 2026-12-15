@@ -33,7 +33,8 @@ def windows_units(ids):
 
 def mac_units(data):
     # The IOUSB plane lists physical devices, including those below hubs, without their separate interfaces.
-    pending = plistlib.loads(data)
+    root = plistlib.loads(data)  # ioreg -a: one dict at the root (the plane), or a list of them
+    pending = [root] if isinstance(root, dict) else list(root)
     count = 0
     while pending:
         node = pending.pop()
@@ -139,17 +140,20 @@ def stage(dev, image, content, kind):
     return (slot, session.token), '%s staged and verified. Previous firmware: %s' % (slot, active)
 
 
-def startup_ready(dev):
-    """Wait for the settings writer. Between renames the previous record is still authoritative."""
+ALWAYS = (
+    'Menu at power-on is Always: the menu opens at power-on, and boot (m4) starts the saved build. '
+    'Set "Play held" in Settings to start it without the menu.'
+)
+
+
+def menu_always(dev):
+    """Whether Menu at power-on is Always. A save never changes it. Between renames the .old record holds it."""
     for path in (SETTINGS, SETTINGS + '.old'):
         code, data = dev.read_file(path)
         if code == P.ids.S_NOT_FOUND:
             continue
-        if code == P.ids.S_BUSY:
-            return False
-        package_store.check(code, 'read startup setting')
-        return native_json.parse(data, native_json.SETTINGS_SCHEMA).get('power_on', 'play') == 'play'
-    return True
+        return not code and native_json.parse(data, native_json.SETTINGS_SCHEMA).get('power_on') == 'always'
+    return False
 
 
 def save(dev, slot, token, detail):
@@ -165,7 +169,7 @@ def save(dev, slot, token, detail):
         if not code:
             if report['state'] == moddev.ENDED:
                 return False, report['reason'] or 'the startup change failed'
-            if report['state'] == 0 and startup_ready(dev):
+            if report['state'] == 0:
                 return True, 'startup change finished'
             if report['state'] == moddev.BOOTING:
                 return False, 'unexpected boot before verification'
@@ -175,7 +179,7 @@ def save(dev, slot, token, detail):
         elif code != P.ids.S_BUSY:
             return False, moddev.plain(code)
         moddev.transport.pause(dev.t, 0.25)
-    return False, 'save or startup preference unconfirmed. Inspect Firmware and Settings before retrying'
+    return False, 'save unconfirmed. Inspect Firmware before retrying'
 
 
 def verify(dev, slot, image, content):
@@ -221,9 +225,11 @@ def verify(dev, slot, image, content):
     return True, '%s selected for startup with verified content' % slot
 
 
-def boot(dev):
+def boot(dev, always):
     code, _ = dev.call(P.CONTINUE)
-    return (False, moddev.plain(code)) if code else (True, 'boot requested. Hold PLAY at power-on for Firmware')
+    if code:
+        return False, moddev.plain(code)
+    return True, 'boot requested' if always else 'boot requested. Hold PLAY at power-on for Firmware'
 
 
 def run(dev, image, content, kind, out=print, detail=lambda line: None):
@@ -231,8 +237,14 @@ def run(dev, image, content, kind, out=print, detail=lambda line: None):
     try:
         slot, token = phases.run('push', lambda: stage(dev, image, content, kind))
         saved = phases.run('save', lambda: save(dev, slot, token, detail))
-        checked = saved and phases.run('verify', lambda: verify(dev, slot, image, content))
-        return 0 if checked and phases.run('boot', lambda: boot(dev)) else 1
+        if not (saved and phases.run('verify', lambda: verify(dev, slot, image, content))):
+            return 1
+        always = menu_always(dev)
+        if not phases.run('boot', lambda: boot(dev, always)):
+            return 1
+        if always:
+            out(ALWAYS)
+        return 0
     except (OSError, ValueError) as error:
         out('xyf dev --persist: startup not confirmed (%s). Check Firmware before retrying' % error)
         return 1

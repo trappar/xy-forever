@@ -11,17 +11,18 @@ Connect only the intended OP-XY. `--persist` checks for other units before an au
 Pass the whole Open-XY build folder so the catalog, display assets and presets travel with the image. The CLI
 checks the image and content against the SDK manifest and verification record, even when you point it at the
 build's `candidate/` folder. Wait for the build to finish. A standalone folder can supply its own content.
-A single `os.ldr` uses official content. The command changes **Menu at power-on** to **Play held**.
-An ordinary start boots the selected image without a computer. Holding PLAY opens the menu. A deliberate
-[`xyf menu` request](operating/menu-restart.md) also opens it on supported operating systems.
+A single `os.ldr` uses official content. The command never changes settings. With **Menu at power-on** set to
+**Play held** (the default), an ordinary start boots the saved image without a computer, and holding PLAY opens the
+menu. With **Always**, the menu opens at every power-on and boot (m4) starts the saved build; the CLI says so after
+the save. A deliberate [`xyf menu` request](operating/menu-restart.md) also opens the menu on supported operating systems.
 
 The CLI rotates three library entries, **Development A**, **B** and **C**. It stages and verifies the next entry
 before asking the device to save it. A second package session or an intervening USB or MTP file change
 invalidates the upload's save request. Repeat the upload to verify the files again.
 XY Forever refuses to save while configuration or pack changes are pending. Packs apply to every base.
 Boot the saved setup first to finish applying your changes. XY Forever uses its content journal, saves the base, sets the default and
-records the configuration fingerprint. It remains in the menu while the CLI checks the saved selection, startup
-setting, image and live content. Only then does the CLI request a boot. A successful request cannot establish
+records the configuration fingerprint. It remains in the menu while the CLI checks the saved selection, image and
+live content. Only then does the CLI request a boot. A successful request cannot establish
 that the running OS is stable. Try unfamiliar firmware once before saving it.
 
 ## Roll back or try something else
@@ -34,7 +35,7 @@ that the running OS is stable. Try unfamiliar firmware once before saving it.
 - With `--watch --persist` each new build becomes the saved choice. Omit both flags to test one image once.
 
 If an upload fails, the previously selected entry remains intact. If a connection drops during the save, the
-device may finish independently. Check **Firmware** and **Settings** before retrying. Allow unfinished content
+device may finish independently. Check **Firmware** before retrying. Allow unfinished content
 recovery to complete. Apply or undo pending changes first. A full library, an unrelated entry occupying the
 spare slot or an invalid saved configuration can prevent a save. On builds with on-device mod building enabled,
 turn off selected mods before saving a complete firmware image.

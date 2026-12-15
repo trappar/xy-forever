@@ -375,6 +375,8 @@ class DevTest(Synthetic, unittest.TestCase):
         self.assertEqual(dev_persist.mac_units(plistlib.dumps(registry)), 1)
         units.append(dict(idVendor=0x2367, idProduct=0x8021, name='Custom name'))
         self.assertEqual(dev_persist.mac_units(plistlib.dumps(registry)), 2)
+        # ioreg -a puts one dict at the root (the IOUSB plane), as on a real Mac
+        self.assertEqual(dev_persist.mac_units(plistlib.dumps(registry[0])), 2)
 
     def test_windows_counts_devices_not_interfaces(self):
         from xy_forever import dev_persist
