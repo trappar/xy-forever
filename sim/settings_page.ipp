@@ -29,6 +29,9 @@ void sim_settings_pass(bool& settings_logged) {
     const bool on_packs = sim_app.screen == Screen::content || sim_app.screen == Screen::pack;
     const bool turned = on_packs && sim_app.screen != pack_screen;
     pack_screen = sim_app.screen;
+    static bool pack_reading = false; // the page says "reading" (no rows): logged as it starts to
+    if (on_packs && !sim_app.pack_ready && !pack_reading) xyf_sim::log("pack page: reading");
+    pack_reading = on_packs && !sim_app.pack_ready;
     if ((settings_moved || turned) && on_packs && sim_app.pack_ready) {
         if (sim_app.pack_result) xyf_sim::log("pack result: %s", sim_app.pack_result);
         for (uint32_t i = 0; i < sim_app.pack_count; ++i)

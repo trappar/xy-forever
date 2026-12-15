@@ -313,15 +313,11 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     REQUIRE(menu::hold_step(s, 3000) == Action::none);
     menu::key(s, m4, true);
     menu::hold_step(s, 4000);
-    menu::rescan(s, &cat); // a rescan keeps the hold: the delete waits for the list
-    REQUIRE((s.screen == Screen::content && s.pack_reload && !s.pack_ready));
-    REQUIRE((menu::hold_step(s, 4000 + menu::hold_ms) == Action::none && s.hold && !menu::hold_due(s)));
-    s.pack_names = names; // read again (the caller)
-    s.pack_flags = flags;
-    s.pack_count = 3;
-    s.pack_ready = true;
+    menu::rescan(s, &cat); // a rescan keeps the hold and the rows (read again meanwhile: no frame without them)
+    REQUIRE((s.screen == Screen::content && s.pack_reload && s.pack_ready && s.pack_count == 3 &&
+             s.pack_names == names && s.pack_flags == flags));
     REQUIRE(
-        (menu::hold_step(s, 4100 + menu::hold_ms) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete));
+        (menu::hold_step(s, 4000 + menu::hold_ms) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete));
     menu::key(s, m4, false);
     s.pack_op = menu::pack_op_none;
     // A flip made as a job ends (its rescan before the caller's save): kept, saved once the list is read again.
@@ -329,12 +325,13 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     s.pack_result = "Deleted at the next boot.";
     menu::rescan(s, &cat);
     REQUIRE((s.screen == Screen::content && s.pack_op == menu::pack_op_toggle && s.pack_selected == 0 &&
-             s.pack_reload && !s.pack_ready && !strcmp(s.pack_result, "Deleted at the next boot.")));
+             s.pack_reload && s.pack_ready && !strcmp(s.pack_result, "Deleted at the next boot.")));
     s.pack_op = menu::pack_op_none;
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
     s.main_selected = menu::item_mods; // home: a rescan keeps its row, never another page
     menu::rescan(s, &cat);
-    REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_mods && !s.pack_reload));
+    REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_mods && !s.pack_reload && s.pack_ready &&
+             s.pack_count == 3)); // home's content count stays too
 }
 
 TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row, refusals before anything starts") {

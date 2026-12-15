@@ -42,6 +42,13 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
     const bool hold = s.hold, timed = s.hold_timed;
     const uint32_t since = s.hold_since, fill = s.hold_fill;
+    // The packs as read (the caller's): kept on every screen, so no frame shows them gone while they are read again
+    const char* const* const pack_names = s.pack_names;
+    const uint8_t* const pack_flags = s.pack_flags;
+    const char* const* const pack_facts = s.pack_facts;
+    const char *const pack_note = s.pack_note, *const disk_text = s.disk_text, *const pack_frees = s.pack_frees;
+    const uint32_t pack_count = s.pack_count, pack_fact = s.pack_fact;
+    const bool pack_ready = s.pack_ready, disk_short = s.disk_short;
     uint8_t rows[settings::sections + settings::rows];
     for (uint32_t i = 0; i != settings::sections; ++i) rows[i] = s.settings_rows[i];
     for (uint32_t i = 0; i != settings::rows; ++i) rows[settings::sections + i] = s.setting_value[i];
@@ -52,6 +59,15 @@ void rescan(State& s, const catalog::Catalog* catalog) {
 #if defined(XYF_SETTING_OPTIONS)
     for (uint32_t i = 0; i != settings::sections; ++i) s.settings_rows[i] = rows[i];
     for (uint32_t i = 0; i != settings::rows; ++i) s.setting_value[i] = rows[settings::sections + i];
+    s.pack_names = pack_names;
+    s.pack_flags = pack_flags;
+    s.pack_facts = pack_facts;
+    s.pack_note = pack_note;
+    s.disk_text = disk_text;
+    s.pack_frees = pack_frees;
+    s.pack_count = pack_count;
+    s.pack_ready = pack_ready;
+    s.disk_short = disk_short;
     if (!keep) return;
     s.screen = screen;
     s.entry = entry;
@@ -67,8 +83,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.hold_since = since;
     s.hold_fill = fill;
     if (!packs) return;
-    s.pack_reload = true; // read again (a rescan can follow any change on the device)
+    s.pack_reload = true; // read again (a rescan can follow any change on the device), the last reading shown meanwhile
     s.pack_selected = pack;
+    s.pack_fact = pack_fact;
     s.pack_result = result;
     s.pack_op = op; // a flip made as a job ended: saved once the list is read again
 #endif
@@ -83,7 +100,7 @@ const char* boot_label(const State& s) {
     if (s.catalog && s.catalog->default_index < s.catalog->count)
         return s.catalog->items[s.catalog->default_index].name;
     if (s.storage == storage_ready) return "Continue (no default firmware set)";
-    return "Continue (built-in OP-XY)";                                    // offline modes: the embedded stock OS
+    return "Continue (built-in OP-XY)"; // offline modes: the embedded stock OS
 }
 
 #if defined(XYF_SETTING_OPTIONS)
@@ -98,7 +115,7 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     if (!s.no_firmware) {
         rows[n++] = item_content;
         if (!s.mods_off) rows[n++] = item_mods;
-        if (s.changes_count) rows[n++] = item_changes;   // only while the next boot changes something
+        if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     }
     rows[n++] = item_settings;
     return n;
@@ -125,7 +142,7 @@ uint32_t bases(const State& s, uint32_t* rows) { // #407: every firmware that bo
     return n;
 }
 
-const char* main_note(const State& s) {     // a refused key's line; the saved selection's while it stands
+const char* main_note(const State& s) { // a refused key's line; the saved selection's while it stands
     if (s.note) return s.note;
     if (storage_down(s)) return 0;
     return s.continue_note ? s.continue_note : s.refusal_disk;

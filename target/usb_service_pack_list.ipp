@@ -580,9 +580,12 @@ static bool content_step(xmenu::State& s) {
         return changed || (c.scanned && content_rows(s));
     if (s.pack_reload) {
         s.pack_reload = false;
-        c.scanned = s.pack_ready = false;
-        s.pack_note = 0; // the page says "reading"
-        changed = true;
+        if (s.pack_ready && c.scanned) c.stale = true; // a rescan: its rows stay until they are read again
+        else { // the page opened: it says "reading"
+            c.scanned = s.pack_ready = false;
+            s.pack_note = 0;
+            changed = true;
+        }
     }
     // stale: a plan or a host save (content_stale) changed the packs: read them again, the last reading kept until then
     if (!c.scanned || c.stale) {

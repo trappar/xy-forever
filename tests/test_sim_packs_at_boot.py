@@ -318,6 +318,8 @@ class PacksAtBoot(I.PackImport):
             ]
         )
         self.assertIn('content: read | test.tfw', '\n'.join(menu_log.live(self.dev)[3]))
+        reading = sum('] pack page: reading' in line for line in log())
+        reads = sum('] menu: the library read again' in line for line in log())
         press(CLICK2)  # on: saved by its .tfw name, imported at the next boot
         on_after = free - kib(unpacked) + kib(len(data))
         page(
@@ -327,9 +329,14 @@ class PacksAtBoot(I.PackImport):
             ]
         )
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while self.saved() != ('test.tfw', None):
+        while (
+            self.saved() != ('test.tfw', None)
+            or sum('] menu: the library read again' in line for line in log()) == reads
+        ):
             self.assertLess(time.monotonic(), hang_deadline, self.saved())
             self.sim.advance(100)
+        self.sim.advance(500)  # the packs read again after the save's write: the rows stay meanwhile (#413)
+        self.assertEqual(sum('] pack page: reading' in line for line in log()), reading)
         press(KNOB1)
         page(
             [
