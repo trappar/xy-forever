@@ -2,8 +2,9 @@
 #define XYF_PACK_PLAN_HPP
 #include <stdint.h>
 // Content packs at boot (#290). Turning a pack on or off, or deleting it, only saves an input (config.json, desired
-// packs per base and the delete marks: xyf_config.hpp's text view, `packs:<base>=` and `deleted=`); the boot plan
-// does the work, one step at a time, as the mods' converge does (xyf_converge.hpp). plan() compares the inputs with
+// packs and the delete marks: xyf_config.hpp's text view, `packs=` and `deleted=`; #413: one choice for every base);
+// the boot plan does the work, one step at a time, as the mods' converge does (xyf_converge.hpp). plan() compares the
+// inputs with
 // the packs on the device and returns only the steps still needed, always in this order: deletes, then freeing space
 // (the blob collector) when anything was deleted, then unlinks, links and imports. Running the plan and planning
 // again returns nothing (tests/native/pack_plan_test.cpp). usb_service_pack_plan.ipp runs the steps.
@@ -96,7 +97,7 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     p.steps[p.count].link = link;
     ++p.count;
 }
-// on, on_n: the base's packs turned on; deleted, deleted_n: the delete marks.
+// on, on_n: the packs turned on; deleted, deleted_n: the delete marks.
 static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
                         Plan& p) {
     p.count = 0;
@@ -142,39 +143,24 @@ static inline bool name_ok(const char* s, uint32_t n) {
             return false;
     return true;
 }
-// The saved pack inputs as config.set version 2 sends them (n bytes, the record's text view lines): `packs:<base>=`
-// lines, each base once (1..31 bytes of a-z 0-9 _ -, a library id), then at most one `deleted=` line; each line ends
+// The saved pack inputs as config.set version 2 sends them (n bytes, the record's text view lines): at most one
+// `packs=` line (#413: the packs turned on, the same for every base), then at most one `deleted=` line; each line ends
 // in LF and lists names (name_ok) comma-separated, none twice; a list may be empty.
 static inline bool inputs_ok(const char* t, uint32_t n) {
-    bool marks = false;
+    uint32_t lines = 0; // 1: packs= seen; 2: deleted= seen
     for (uint32_t at = 0; at < n;) {
         uint32_t end = at;
         while (end < n && t[end] != '\n') ++end;
-        if (end == n || marks) return false;                   // a line without its LF; a line after deleted=
+        if (end == n) return false;                            // a line without its LF
         uint32_t eq = at;
         while (eq < end && t[eq] != '=') ++eq;
         if (eq == end) return false;
-        if (eq - at == 7 && t[at] == 'd' && t[at + 1] == 'e' && t[at + 2] == 'l' && t[at + 3] == 'e' &&
-            t[at + 4] == 't' && t[at + 5] == 'e' && t[at + 6] == 'd')
-            marks = true;
-        else {
-            const uint32_t b = at + 6;
-            if (eq - at < 7 || eq - b > 31 || t[at] != 'p' || t[at + 1] != 'a' || t[at + 2] != 'c' ||
-                t[at + 3] != 'k' || t[at + 4] != 's' || t[at + 5] != ':')
-                return false;
-            for (uint32_t i = b; i != eq; ++i)
-                if (!((t[i] >= 'a' && t[i] <= 'z') || (t[i] >= '0' && t[i] <= '9') || t[i] == '_' || t[i] == '-'))
-                    return false;
-            for (uint32_t prev = 0; prev < at;) {                  // each base once
-                uint32_t e = prev, q = prev;
-                while (t[e] != '\n') ++e;
-                while (t[q] != '=') ++q;
-                uint32_t k = 0;
-                while (q - prev == eq - at && k != eq - at && t[prev + k] == t[at + k]) ++k;
-                if (q - prev == eq - at && k == eq - at) return false;
-                prev = e + 1;
-            }
-        }
+        const bool packs = eq - at == 5 && t[at] == 'p' && t[at + 1] == 'a' && t[at + 2] == 'c' && t[at + 3] == 'k' &&
+                           t[at + 4] == 's';
+        const bool marks = eq - at == 7 && t[at] == 'd' && t[at + 1] == 'e' && t[at + 2] == 'l' && t[at + 3] == 'e' &&
+                           t[at + 4] == 't' && t[at + 5] == 'e' && t[at + 6] == 'd';
+        if (packs ? lines != 0 : !marks || lines == 2) return false; // packs= first, each line once
+        lines = packs ? 1u : 2u;
         for (uint32_t s = eq + 1; s < end;) {
             uint32_t e = s;
             while (e < end && t[e] != ',') ++e;

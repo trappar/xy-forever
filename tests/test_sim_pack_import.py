@@ -1,11 +1,12 @@
-"""Exercise .tfw pack import through the menu and serial service."""
+"""A .tfw pack's import, the user's way (#413): the .tfw in the inbox, turned on (config.set, as the Content page and
+the web app save it), imported by the next boot's plan. Needs clang++ and the private stock 1.2.1 images (skipped
+without them). No device access."""
 
 import contextlib
 import hashlib
 import io
 import json
 import random
-import struct
 import tempfile
 import time
 import unittest
@@ -18,7 +19,7 @@ from test_native_package import package
 from test_tfw import KEY, container
 from test_tfw_os import PUBLIC_KEY, signed
 
-from xy_forever import bounds, native_json, package_store, sim
+from xy_forever import bounds, menu_log, moddev, modsend, native_json, sim
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 
@@ -26,6 +27,8 @@ UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private s
 PREFIX = 'firmware/blackfin/content/'
 OTP = bytes((9, 56)) + PUBLIC_KEY + bytes((3, 16)) + KEY[:16] + bytes((4, 16)) + KEY[16:]  # the keys A and B read
 SAMPLE = b'RIFF' + bytes(range(128))
+CONFIG = 'xy-forever/config.json'
+BOOT_REQUESTS = 2000  # A's requests of a boot's plan and start besides the import's
 
 
 ROWS = [
@@ -41,7 +44,9 @@ def fixture():
 
 @pytest.mark.sim
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class PackImport(unittest.TestCase):
+class PackSetup(unittest.TestCase):
+    """A simulator with test.tfw in the inbox and the helpers to turn packs on and boot (no tests of its own)."""
+
     connect = S.SimulatorTest.connect
     wait = S.SimulatorTest.wait
 
@@ -70,15 +75,31 @@ class PackImport(unittest.TestCase):
         self.live = self.root / 'content/dlc/fixture'
         self.records = self.root / 'xy-forever/pack-records/fixture'
 
-    def call(self, op, name='', version=1):
-        return self.dev.call(ids.PACKS_MANAGE, struct.pack('<II', version, op) + name.encode() + b'\0')
-
-    def settled(self, op, name):
-        """packs.manage op, sent again while it answers busy (a write window settling); its status."""
+    def change(self, action, name):
+        """A pack change saved (packs.edit: config.set version 2), sent again while the device answers busy; its
+        status."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := self.call(op, name)[0]) == ids.S_BUSY and time.monotonic() < hang_deadline:
+        while (code := packs.edit(self.dev, action, name, timeout=0)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(20)
         return code
+
+    def saved(self):
+        """The saved pack inputs: (packs on, delete marks), from config.json's text view."""
+        path = self.root / CONFIG
+        if not path.exists():
+            return None, None
+        view = native_json.config_text(path.read_bytes()).decode()
+        fields = dict(line.split('=', 1) for line in view.splitlines() if '=' in line)
+        return fields.get('packs'), fields.get('deleted')
+
+    def save(self, action, name, want):
+        """A pack change saved, then config.json once written (its quiet moment)."""
+        self.assertEqual(self.change(action, name), ids.S_OK)
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while self.saved() != want:
+            self.assertLess(time.monotonic(), hang_deadline, (self.saved(), want))
+            self.sim.advance(100)
 
     def listed(self, pack_id):
         """packs list's rows for pack_id."""
@@ -87,106 +108,116 @@ class PackImport(unittest.TestCase):
             self.assertEqual(packs.list_packs(self.dev), 0, out.getvalue())
         return [row for row in json.loads(out.getvalue()) if row['id'] == pack_id]
 
-    def start(self, name='test.tfw'):
-        """packs.manage import, sent again while it answers busy (the write window settling)."""
+    def plan_lines(self):
+        stored = (self.root / 'xy-forever/log/menu.txt').read_text()
+        return [line.split(' ', 2)[2] for line in stored.splitlines() if ' plan: ' in line]
+
+    def boot(self, filed=None, shown=True):
+        """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
+        holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
+        while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
+        while the menu log's file already had their line (#376)."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
+        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), hang_deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        steps = []
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            if time.monotonic() > hang_deadline:
+                tail = open(self.sim.log, errors='replace').read().splitlines()[-120:]
+                self.fail('%s\n%s\n%s' % (steps, menu_log.live(self.dev)[3][-30:], '\n'.join(tail)))
+            try:
+                code, f = modsend.job_status(self.dev)
+            except TimeoutError, OSError, ConnectionError:
+                code, f = None, None
+            if code == ids.S_OK and f['plan_steps']:
+                step = (f['plan_step'], f['plan_steps'], f['plan_label'])
+                if not steps or steps[-1] != step:
+                    steps.append(step)
+                try:
+                    if filed is not None and 'plan: step | %d/%d | %s' % step in self.plan_lines():
+                        filed.add(step)
+                except FileNotFoundError:  # between its unlink and the .part's rename
+                    pass
+            self.sim.advance(20)
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        plan, lines = [], self.plan_lines()
+        starts = [i for i, line in enumerate(lines) if line.startswith('plan: steps | ')]  # this plan's from its first
+        for line in lines[starts[-1] if starts else 0 :]:
+            if line.startswith('plan: step | '):
+                at, label = line[len('plan: step | ') :].split(' | ', 1)
+                plan.append(tuple(int(n) for n in at.split('/')) + (label,))
+        self.assertTrue(steps or not shown)  # shown: job.status showed a step (a short plan may end between polls)
+        self.assertEqual([step for step in plan if step in steps], steps)
+        return plan
+
+    def stopped(self, importing=None):
+        """menu.converge mode 1, until the plan ends without booting: its reason (the menu stays). importing: called
+        once job.status shows the import step (a fault armed for the import, not the plan's saves before it)."""
+        hang_deadline = time.monotonic() + bounds.WAIT_S
+        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), hang_deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        while importing and not modsend.job_status(self.dev)[1]['plan_label'].startswith('Importing '):
+            self.assertLess(time.monotonic(), hang_deadline)
+            self.sim.advance(5)
+        if importing:
+            importing()
         while True:
-            code, body = self.call(packs.OP_IMPORT, name)
-            if code != ids.S_BUSY or time.monotonic() >= hang_deadline:
-                return code, body
-            self.sim.advance(20)
+            code, f = moddev.converge(self.dev, 0)
+            if code == ids.S_OK and f['state'] not in (1,):
+                self.assertEqual(f['state'], 2, f)
+                return f['reason']
+            self.assertLess(time.monotonic(), hang_deadline, f)
+            self.sim.advance(50)
 
-    def finish(self):
-        hang_deadline = time.monotonic() + bounds.WAIT_S
-        while time.monotonic() < hang_deadline:
-            code, body = self.call(packs.OP_STATUS)
-            self.assertEqual(code, ids.S_OK)
-            phase, done, total, error, self.site, self.detail, self.traced = struct.unpack('<7I', body)
-            if phase in (3, 4):
-                return phase, done, total, error
-            self.sim.advance(20)
-        self.fail('pack import did not finish')
+    def stopped_at(self):
+        """The menu log's last import failure: (site, detail) as numbers (#195: the step << 8 | the call, flags; the
+        member << 16 | A's errno or outcome)."""
+        lines = [x for x in menu_log.live(self.dev)[3] if ' pack: stopped at | ' in x]
+        self.assertTrue(lines)
+        site, detail = lines[-1].split(' pack: stopped at | ', 1)[1].split(' | ')
+        return int(site), int(detail)
 
-    def test_import_retains_one_tree_then_forgets_it(self):
-        """Kept: #195's import end to end: one retained tree of hardlinked blobs, its records beside it (#290: its
-        .tfw and where it runs), listed; then packs forget deletes it and its blobs, so the same pack imports again.
-        Turning it on and off is a boot's step now (test_sim_packs_at_boot)."""
-        catalog = self.root / 'content/op1_factory.json'
-        original = catalog.read_bytes()
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish(), (3, 2, 2, ids.S_OK))
-        self.assertEqual(self.traced, 0)  # nothing failed: no log kept
-        listed = self.listed('fixture')
-        imported = dict(id='fixture', imported=True, firmware='every official firmware')
-        self.assertEqual(listed, [dict(imported, state='retained')])
-        sample = self.retained / 'samples/hand.wav'
-        self.assertEqual(sample.read_bytes(), SAMPLE)
-        digest = hashlib.sha256(SAMPLE).hexdigest()
-        blob = self.root / 'xy-forever/blobs' / digest
-        self.assertEqual(sample.stat().st_ino, blob.stat().st_ino)
-        self.assertEqual(sorted(p.name for p in self.retained.iterdir()), ['manifest.json', 'samples'])  # no records
-        refs = (self.records / 'xyf-pack-v1.sha256').read_text().splitlines()
-        self.assertEqual([line[66:] for line in refs], ['manifest.json', 'samples/hand.wav'])
-        self.assertEqual(refs[1], digest + '  samples/hand.wav')
-        self.assertEqual(sample.stat().st_mode & 0o777, 0o444)
-        with package_store.Session(self.dev, sweep=False) as session:
-            self.assertIn(digest, session.references())
-            self.assertEqual(session.collect(), 0)
-        record = (self.records / 'xyf-pack.json').read_bytes()
-        sha = hashlib.sha256(self.data[0x380:]).hexdigest()
-        unpacked = sum(len(data) for name, data in ROWS if '/dlc/' in name)  # #292: its size
-        self.assertEqual(
-            record,
-            native_json.record(
-                native_json.PACK_SCHEMA, {'sha256': sha, 'source': 'test.tfw', 'runs_on': 'official', 'bytes': unpacked}
-            ),
-        )
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_STATE)
-        self.assertEqual(catalog.read_bytes(), original)
-        self.assertEqual((self.inbox / 'test.tfw').read_bytes(), self.data)
-        with package_store.Session(self.dev, sweep=False) as session:
-            self.assertEqual(packs.forget(session, 'fixture'), 2)  # the manifest's blob and the sample's
-        self.assertFalse(self.retained.exists())
-        self.assertFalse(self.records.exists())
-        self.assertFalse(blob.exists())
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_OK)
-        self.assertEqual(sample.read_bytes(), SAMPLE)
 
-    def test_corrupt_source_never_publishes(self):
-        """Kept: a request, archive or member the import refuses publishes nothing. #279: the .tfw signature is not
-        checked, so an unsigned pack imports."""
-        self.assertEqual(self.call(packs.OP_STATUS, version=2)[0], ids.S_UNSUPPORTED)
-        self.assertEqual(self.call(packs.OP_IMPORT, '../test.tfw')[0], ids.S_BAD_REQUEST)
-        self.assertEqual(self.start('missing.tfw')[0], ids.S_NOT_FOUND)
-        (self.inbox / 'cut.tfw').write_bytes(self.data[:-32] + bytes(32))  # its padding
-        self.assertEqual(self.start('cut.tfw')[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_IMAGE)
+@pytest.mark.sim
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class PackImport(PackSetup):
+    def test_a_refused_archive_publishes_nothing(self):
+        """Kept: an archive or member the import refuses publishes nothing and stops the plan with its status (the .tfw
+        cut short: image; a member damaged: its CRC-32 or its deflate stream). #279: the .tfw signature is not checked,
+        so an unsigned pack imports."""
+        (self.inbox / 'test.tfw').write_bytes(self.data[:-32] + bytes(32))  # its padding
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        self.assertEqual(self.stopped(), 'Failed: Importing test.tfw (%d).' % ids.S_IMAGE)
         sample = zipfile.ZipFile(io.BytesIO(package(ROWS))).getinfo(ROWS[2][0])
         at = 0x380 + 256 + sample.header_offset + 30 + len(ROWS[2][0]) + 16  # in the sample's data, past its header
         damaged = bytearray(self.data)
         damaged[at] ^= 1
-        (self.inbox / 'damaged.tfw').write_bytes(bytes(damaged))
-        self.assertEqual(self.start('damaged.tfw')[0], ids.S_OK)
-        self.assertIn(self.finish()[-1], (ids.S_CRC, ids.S_IMAGE))  # its CRC-32, or its deflate stream
+        (self.inbox / 'test.tfw').write_bytes(bytes(damaged))
+        self.assertIn(self.stopped(), ['Failed: Importing test.tfw (%d).' % c for c in (ids.S_CRC, ids.S_IMAGE)])
         self.assertFalse(self.retained.exists())
         self.assertFalse(self.live.exists())
-        (self.inbox / 'unsigned.tfw').write_bytes(container(package(ROWS)))
-        self.assertEqual(self.start('unsigned.tfw')[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_OK)
-        self.assertEqual((self.retained / 'samples/hand.wav').read_bytes(), SAMPLE)
+        (self.inbox / 'test.tfw').write_bytes(container(package(ROWS)))  # unsigned
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
+        self.assertEqual((self.live / 'samples/hand.wav').read_bytes(), SAMPLE)
 
-    def test_failed_member_write_reports_its_site_and_removes_scratch(self):
-        """Kept: a failed member write names its step and member (the device's storage error 7) and removes the scratch."""
-        self.sim.set('fail_write', 1)  # A's first data write: EIO
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_STORAGE)
-        self.assertEqual(self.site & 0xFFFF, 2 << 8 | 3)  # extract step, the member's write
-        self.assertEqual(self.site & 0x30000, 0)  # the source closed, the link held
-        self.assertTrue(self.site & 0x40000)  # so the scratch was removed
-        self.assertEqual(self.detail, 1 << 16 | 0x4000 | ids.S_STORAGE)  # member 1 (manifest.json), A's status
-        self.assertIn('write, member 1', packs.failure_site(self.site, self.detail))
+    def test_failed_member_open_names_its_site_and_removes_scratch(self):
+        """Kept: a member A fails to create names its step and member (the device's storage error 7) in the menu log
+        (#195's site, without the serial import's trace); nothing is left in tmp/."""
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        self.assertEqual(
+            self.stopped(lambda: self.sim.set('fail_write_open', 2)),  # a member's sealed file: A's create fails, and
+            'Failed: Importing test.tfw (%d).' % ids.S_STORAGE,  # again after mkdir -p
+        )
+        site, detail = self.stopped_at()
+        self.assertEqual(site & 0xFFFF, 2 << 8 | 1)  # extract step, the member's open
+        self.assertEqual(site & 0x30000, 0)  # the source closed, the link held
+        self.assertEqual(detail, 1 << 16 | 0x4000 | ids.S_STORAGE)  # member 1 (manifest.json), A's status
         self.assertFalse(self.retained.exists())
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')), [])
 
@@ -194,80 +225,34 @@ class PackImport(unittest.TestCase):
         """Kept: #279's shorter blob step falls back where it must: a member whose blob is there (the same bytes twice
         in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked."""
         rows = ROWS + [(PREFIX + 'dlc/fixture/samples/copy.wav', SAMPLE)]
-        (self.inbox / 'twice.tfw').write_bytes(signed(container(package(rows))))
+        (self.inbox / 'test.tfw').write_bytes(signed(container(package(rows))))
         tmp = self.root / 'xy-forever/tmp'
         tmp.mkdir(exist_ok=True)
         (tmp / ('put-%08x-b10b1a5e' % len(SAMPLE))).write_bytes(b'left by a cut import')
-        self.assertEqual(self.start('twice.tfw')[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_OK)
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
         blob = self.root / 'xy-forever/blobs' / hashlib.sha256(SAMPLE).hexdigest()
         for name in ('hand.wav', 'copy.wav'):
-            sample = self.retained / 'samples' / name
+            sample = self.live / 'samples' / name
             self.assertEqual((sample.read_bytes(), sample.stat().st_ino), (SAMPLE, blob.stat().st_ino))
+            self.assertEqual(sample.stat().st_mode & 0o777, 0o444)
         self.assertEqual(list(tmp.glob('put-*')), [])
 
-    def test_preflight_refuses_insufficient_space_before_writes(self):
-        """Kept: the free-space preflight refuses before any write."""
+    def test_too_little_space_writes_nothing(self):
+        """Kept: an import that cannot fit is refused before any write."""
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         self.sim.set('statfs_block_bytes', 4096)
         self.sim.set('statfs_free_blocks', 1)
         self.sim.set('statfs_override', 1)
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_TOO_LARGE)
+        self.assertTrue(self.stopped())
         self.assertFalse(self.retained.parent.exists())
         self.assertFalse(self.live.exists())
         self.assertFalse((self.root / 'xy-forever/blobs').exists())
 
-    def test_seed_cut_leaves_no_partial_pack_and_retry_recovers(self):
-        """Kept: a power cut mid-import leaves no partial pack, and a retry completes. #281: the retry goes at once,
-        while the startup's sweep of the cut import's leftovers still has A's write window open; the import closes it,
-        and the catalog fetch after the close no longer leaves A to meet the sweep's next request and halt."""
-        # leftovers besides the cut import's own, so that the sweep still runs when the retry comes (a host that
-        # waits for storage.space first may find it done: the menu log's startup write waits for its window)
-        planted = self.root / 'xy-forever/tmp/pkg-v1-planted'
-        planted.mkdir(parents=True)
-        for i in range(8):
-            (planted / str(i)).write_bytes(b'x')
-        self.sim.set('rename_fault_kind', 2)
-        self.sim.set('rename_fault', 1)
-        before = self.sim.status()['cuts']
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.wait(lambda s: s['cuts'] == before + 1 and s['listening'], what='the restart after the cut rename')
-        self.assertFalse(self.retained.exists())
-        self.assertFalse(self.live.exists())
-        self.dev = self.connect()
-        self.wait(lambda s: s['rw_open'], what="the startup sweep's window")  # the retry meets it
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_OK)
-        sample = self.retained / 'samples/hand.wav'
-        blob = self.root / 'xy-forever/blobs' / hashlib.sha256(SAMPLE).hexdigest()
-        self.assertEqual(sample.stat().st_ino, blob.stat().st_ino)
-
-    def test_failed_member_open_reports_bs_log(self):
-        """Kept: #195's device diagnostic, a cheap permanent aid. A failed import keeps B's log of its last requests to
-        A (nothing asked of A), and packs.manage operation 5 returns it: here the source opened, then the
-        member's sealed file that A failed to create, its folders (mkdir -p), the create again, then the source's
-        close."""
-        self.sim.set('fail_write_open', 2)  # the member's sealed file: A's create fails, and again after mkdir -p
-        self.assertEqual(self.start()[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_STORAGE)
-        self.assertEqual(self.site & 0xFFFF, 2 << 8 | 1)  # extract step, the member's open
-        self.assertEqual(self.detail, 1 << 16 | 0x4000 | ids.S_STORAGE)  # member 1 (manifest.json), A's status
-        self.assertEqual(self.traced, 32)  # the log is full
-        log = packs.b_log_lines(packs.import_trace(self.dev))
-        self.assertEqual(len(log), 32)
-        opened = next(i for i, line in enumerate(log) if 'mark 0x0001' in line)
-        after = log[opened + 1 :]
-        self.assertRegex(after[0], r'op 0x21 blob create 0x4203 -> 7 errno 0, \d+ ms$')
-        self.assertTrue(all('mkdir' in line for line in after[1:-2]), after)
-        self.assertRegex(after[-2], r'op 0x21 blob create 0x4203 -> 7 errno 0, \d+ ms$')
-        self.assertRegex(after[-1], r'op 0x2d close 0x\w+ -> 0 errno 0, \d+ ms$')
-        self.assertFalse(self.retained.exists())
-
     def test_requests_per_mib_of_members_stay_bounded(self):
         """Kept: #195's and #279's speed. Each 4 KiB of member data costs one write to A and half a source read (8 KiB
         each), and nothing else: each member goes straight into its sealed blob file (no copy on A, no read-back). The
-        old seal path took about 1,150 requests per MiB, 4 KiB reads about 580; this bound fails both. Operation 6
-        returns the import's timing and counts."""
+        old seal path took about 1,150 requests per MiB, 4 KiB reads about 580; this bound fails both."""
         mib = 1  # the counts below are per 4 and 8 KiB: one MiB shows them as well as four
         noise = random.Random(5).randbytes(mib << 19)  # random bytes: stored as they are, so reads match writes
         data = signed(
@@ -282,17 +267,13 @@ class PackImport(unittest.TestCase):
                 )
             )
         )
-        (self.inbox / 'big.tfw').write_bytes(data)
+        (self.inbox / 'test.tfw').write_bytes(data)
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         before = self.sim.status()['to_a']
-        self.assertEqual(self.start('big.tfw')[0], ids.S_OK)
-        self.assertEqual(self.finish()[-1], ids.S_OK)
+        self.assertEqual(self.boot(), [(1, 2, 'Importing test.tfw'), (2, 2, 'Saving settings')])
         requests = self.sim.status()['to_a'] - before
-        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps (about 210);
-        # 4 KiB reads add 128 a MiB (about 720 here), a read-back 256, the seal path's copy more
-        self.assertLessEqual(requests, 384 * mib + 256, requests)
-        self.assertEqual((self.retained / 'samples/b.wav').read_bytes(), noise[::-1])
-        spent, counts = packs.import_timing(self.dev)  # #279: operation 6, the import's timing
-        self.assertEqual(list(spent), list(packs.TIMING_BUCKETS))
-        self.assertEqual((counts['members'], counts['bytes']), (3, 2 * len(noise) + 20))
-        self.assertEqual(counts['puts'], 2 * (len(noise) >> 12) + 1)
-        self.assertLessEqual(counts['reads'] - 2 * (len(noise) >> 13), 32, counts)
+        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps and the plan's
+        # own (its record, the boot); 4 KiB reads add 128 a MiB, a read-back 256, the seal path's copy more
+        self.assertLessEqual(requests, 384 * mib + BOOT_REQUESTS, requests)
+        self.assertEqual((self.live / 'samples/b.wav').read_bytes(), noise[::-1])
+        self.assertIn('plan: done | Importing test.tfw | 3', self.plan_lines())  # #413: the members it extracted

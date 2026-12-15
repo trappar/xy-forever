@@ -414,19 +414,15 @@ Status pack_list(Out& o, const json_t* list) {
     }
     return ok;
 }
-// #290: desired.packs (per base, the packs turned on) and desired.deleted (delete marks), both optional, as the text
-// view's packs:<base>= lines and its deleted= line (only when not empty).
+// #290: desired.packs (the packs turned on; #413: the same for every base) and desired.deleted (delete marks), both
+// optional, as the text view's packs= line and its deleted= line (only when not empty). A packs object (before #413:
+// a list per base) is left out: nothing saved.
 Status pack_text(Out& o, const json_t* desired) {
     if (const json_t* packs = get(desired, "packs")) {
-        if (packs->type != JSON_OBJ) return type;
-        for (const json_t* base = packs->u.c.child; base; base = base->sibling) {
-            uint32_t n = 0;
-            while (base->name[n]) ++n;
-            if (n > 31 || !identifier(base->name, true, false)) return value;
-            o.text("packs:");
-            o.text(base->name);
-            o.text("=");
-            const Status status = pack_list(o, base);
+        if (packs->type != JSON_ARRAY && packs->type != JSON_OBJ) return type;
+        if (packs->type == JSON_ARRAY) {
+            o.text("packs=");
+            const Status status = pack_list(o, packs);
             if (status != ok) return status;
             o.text("\n");
         }
@@ -578,33 +574,19 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
         }
     }
     o.text("]");
-    // #290: the pack lines of a text view (packs:<base>=a,b), then the delete marks
-    bool any = false;
+    // #290: the pack line of a text view (#413: packs=a,b), then the delete marks
     for (const char* line = c.packs; line && *line;) {
         const char* end = line;
         while (*end && *end != '\n') ++end;
-        const char* eq = line;
-        while (eq != end && *eq != '=') ++eq;
-        const char prefix[] = "packs:";
-        uint32_t k = 0;
-        while (k != 6 && line + k != eq && line[k] == prefix[k]) ++k;
-        if (k == 6 && eq != end) {
-            char base[32];
-            const uint32_t n = uint32_t(eq - line) - 6;
-            if (n > 31) return value;
-            for (uint32_t i = 0; i != n; ++i) base[i] = line[6 + i];
-            base[n] = 0;
-            if (!identifier(base, true, false)) return value;
-            o.text(any ? ",\"" : ",\"packs\":{\"");
-            any = true;
-            o.text(base);
-            o.text("\":");
-            const Status status = pack_array(o, eq + 1, uint32_t(end - eq - 1));
+        if (end - line >= 6 && line[0] == 'p' && line[1] == 'a' && line[2] == 'c' && line[3] == 'k' && line[4] == 's' &&
+            line[5] == '=') {
+            o.text(",\"packs\":");
+            const Status status = pack_array(o, line + 6, uint32_t(end - line - 6));
             if (status != ok) return status;
+            break;
         }
         line = *end ? end + 1 : end;
     }
-    if (any) o.byte('}');
     if (c.deleted && *c.deleted) {
         uint32_t n = 0;
         while (c.deleted[n] && c.deleted[n] != '\n') ++n;

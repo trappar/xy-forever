@@ -137,14 +137,12 @@ void applied_pump() {
 }
 // The pack steps the saved pack inputs plan against the packs on the device (as the boot plan's pack_scan_step, without
 // its renames: a name saved by its .tfw still finds the pack it was imported to).
-void saved_pack_plan(const xpk::Actual& a, const char* base, xpk::Plan& plan) {
+void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
     plan.count = 0;
-    if (!base || a.overflow) return;
-    char key[40];
-    pack_key(key, base);
+    if (a.overflow) return;
     uint32_t on_n = 0, marks_n = 0;
-    const char* on = xg::value(pack_view, text_length(pack_view), key, on_n);
-    if (!on) { // nothing saved for this base yet: its packs stay as they are
+    const char* on = pack_on_list(on_n);
+    if (!on) { // nothing saved yet: the packs stay as they are
         xg::Out o = {pack_next, pack_next + pack_view_bytes - 1, true};
         for (uint32_t k = 0; k != a.count; ++k)
             if (a.packs[k].kind == xpk::k_enabled) {
@@ -169,7 +167,7 @@ void changes_compute(const char* base, uint32_t ops, bool unsaved) {
     const bool listed = io.step == s_done && p.view == m::View::list;
     const char* const* names = 0;
     const xpk::Actual* a = usb_service::content_packs(names);
-    if (a) saved_pack_plan(*a, base, ch_plan);
+    if (a) saved_pack_plan(*a, ch_plan);
     else ch_plan.count = 0;
     uint32_t marks_n = 0;
     const char* marks = pack_value("deleted", marks_n);

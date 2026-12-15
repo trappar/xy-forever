@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.38",
+    "version": "1.39",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -707,7 +707,7 @@
         {"name": "error", "type": "u32", "range": [0, 22], "values": {"0": "none", "1": "argument", "2": "path", "3": "region", "4": "open", "5": "read", "6": "truncated", "7": "size", "8": "list", "9": "unlisted", "10": "sha256", "11": "info", "12": "base", "13": "linker", "14": "patch", "15": "content", "16": "write", "17": "rename", "18": "verify", "19": "cancelled", "20": "image", "21": "link", "22": "catalog"}, "doc": "why it failed (`native/mod_job.hpp`; 12 with code 18: a base that is not a known one, not confirmed; 17: also the library commit; 21: processor A did not answer; 22: an op1_factory.json not put back to the official one, #331)"},
         {"name": "code", "type": "u32", "doc": "the refusing step's own status number"},
         {"name": "elapsed_ms", "type": "u32", "doc": "since the start (to the end once final)"},
-        {"name": "steps", "type": "u32", "doc": "steps run"},
+        {"name": "steps", "type": "u32", "doc": "steps run (a boot plan's pack import, since 1.39: the members it extracted this run)"},
         {"name": "longest_ms", "type": "u32", "doc": "the longest menu-loop pass the job took"},
         {"name": "peak", "type": "u32", "doc": "work-region bytes used at most"},
         {"name": "debris", "type": "u32", "range": [0, 1], "values": {"0": "nothing left behind", "1": "a failed job's files or folders may remain in its output folder"}, "doc": "after a failed or cancelled job"},
@@ -1171,7 +1171,7 @@
       "versions": [
         {
           "version": 2, "since": "1.36",
-          "doc": "Version 2 (#290) adds the content packs: the choices saved for each base and the delete marks. The same request with `version` 2; the selection ends in a NUL, and `saving` covers a pack change too (one saved on the Content page or by `packs.manage`).",
+          "doc": "Version 2 (#290) adds the content packs: the packs turned on (since 1.39 one list for every base) and the delete marks. The same request with `version` 2; the selection ends in a NUL, and `saving` covers a pack change too (one saved on the Content page or by `config.set`).",
           "request": {"size": [4, 4], "fields": [
             {"name": "version", "type": "u32", "doc": "API version: 2"}
           ]},
@@ -1184,7 +1184,7 @@
             {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the stock library entry the setup is built on (empty: none in the library)"},
             {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the mod package set the selection is from (empty: none saved)"},
             {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection as saved: machine folders, then `ext-<id>`, comma-separated (empty: none)"},
-            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs:<base>=<names>` for each base with a saved choice (the packs turned on for that base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none), then `deleted=<names>`, the packs marked for deletion (hidden; the next boot deletes them), each line ending in LF (empty: nothing saved: every base keeps its packs as they are)"}
+            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on)"}
           ]}
         }
       ],
@@ -1223,13 +1223,13 @@
       "versions": [
         {
           "version": 2, "since": "1.36",
-          "doc": "Version 2 (#290) saves the content packs with the selection, both or neither: every base's choice and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Content page). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not a base and pack names is `bad_request`, lists over 1023 bytes `refused`.",
+          "doc": "Version 2 (#290) saves the content packs with the selection, both or neither: the packs turned on and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Content page; since 1.39 one choice for every base: a base switch never changes the packs). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not `packs=` or `deleted=` with pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over 1023 bytes `refused`.",
           "request": {"size": [43, 3144], "fields": [
             {"name": "version", "type": "u32", "doc": "API version: 2"},
             {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
             {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the base `config.get` reported (empty: none in the library)"},
             {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection, as version 1"},
-            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 1024, "doc": "the content packs in `config.get` version 2's form: `packs:<base>=<names>` lines, then `deleted=<names>`, each ending in LF (empty: nothing saved)"},
+            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 1024, "doc": "the content packs in `config.get` version 2's form: a `packs=<names>` line, then `deleted=<names>`, each ending in LF (empty: nothing saved)"},
             {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
           ]},
           "reply": {"size": [4, 84], "extensible": false, "on_error": "full", "fields": [
@@ -1268,37 +1268,6 @@
       },
       "errors": ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state"],
       "doc": "Modes 1 and 2 answer at once with the state after the start (1); the menu then runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a build, a content switch, the record, the fingerprint) and mode 0 says how it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its content first (always: an entry rebuilt into the same slot keeps its id; before it, when the stock base has no content set, as on an OP-XY that never saved mods, the content-set job makes it, #284), and changes nothing saved: the next plain power-on finds the default's content missing and converges back to the saved inputs (xyf dev, #204). `busy` while a sequence or a job runs, and for mode 2 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, it has no `os.ldr`; `link`, processor A does not serve."
-    },
-    {
-      "type": "0x4f", "name": "packs.manage", "symbol": "packs_manage", "class": "product",
-      "since": "1.27", "switch": "XYF_TFW_CHECK", "switch_optional": true,
-      "summary": "import or toggle a .tfw sound pack and inspect progress",
-      "timeout_ms": 60000, "destructive": true,
-      "request": {
-        "size": [9, 136],
-        "fields": [
-          {"name": "version", "type": "u32", "doc": "API version 1"},
-          {"name": "operation", "type": "u32", "range": [0, 7], "doc": "0 status, 1 import, 2 cancel, 3 enable, 4 disable, 5 status with B's request log, 6 status with the last import's timing (since 1.28), 7 delete (since 1.35). Since 1.35 enable, disable and delete only save the choice (config.json; the next boot applies it)"},
-          {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 128,
-           "doc": "Inbox .tfw basename to import, pack ID (or its .tfw) to enable, disable or delete, empty for status or cancel"}
-        ]
-      },
-      "reply": {
-        "size": [32, 544], "extensible": false, "on_error": "status",
-        "fields": [
-          {"name": "status", "type": "u32", "doc": "Whether the request was accepted"},
-          {"name": "phase", "type": "u32", "doc": "0 idle, 1 opening (reading the archive's directory; before 1.29 authenticating the .tfw), 2 staging, 3 complete, 4 failed"},
-          {"name": "done", "type": "u32", "doc": "Pack files staged (0 while opening)"},
-          {"name": "total", "type": "u32", "doc": "Pack files to stage (0 while opening)"},
-          {"name": "error", "type": "u32", "doc": "Final import status when phase is failed"},
-          {"name": "site", "type": "u32", "doc": "Where a failed import stopped: the job step << 8 | the call (1 open, 2 extract, 3 write, 4 close), plus 0x10000 source close failed, 0x20000 link lost, 0x40000 scratch cleanup started; 0 otherwise"},
-          {"name": "detail", "type": "u32", "doc": "For a failure: the archive member << 16 | A's errno, 0x8000 | a link outcome, or the blob step"},
-          {"name": "traced", "type": "u32", "doc": "Entries of B's request log kept when the last import failed (0: none), operation 5 returns them"},
-          {"name": "trace", "type": "rest", "max_bytes": 512, "doc": "Operation 5: `traced` entries of B's log of its last requests to A, 4 u32 each (`file_client::log_add`, target/file_client.hpp), oldest first. Operation 6: the last import's timing on B, u32 each: the bucket count n, n sums in units of 1024 cycles of the 400 MHz clock, then the source reads, pieces put, members written and member bytes (`PackClock`, target/usb_service_pack_import.ipp; 1.29 dropped the first bucket, A's hash). Decoder: `xy_forever/pack_change.py`"}
-        ]
-      },
-      "errors": ["bad_request", "unsupported", "busy", "link", "storage", "state", "not_found", "refused"],
-      "doc": "Import decrypts the .tfw with the device's key, checks every member's CRC-32 and SHA-256 (not the .tfw signature, since 1.29) and publishes one complete kept pack. Poll status until completion. Cancel while opening or staging leaves the current packs intact. Since 1.35 (#290) enable, disable and delete save the choice for the saved base (delete: a mark; since #413 the pack keeps its on or off, so taking the mark away puts it back) and answer at once (`busy` while the saved settings are read or a boot plan runs); the next boot's plan imports, links, unlinks or deletes, one job.status step each. Before 1.35, enable moved a retained pack into the live packs at once. While an import runs, every other request but `status`, `screen` and (#291) `key` answers `busy`: a host can press STOP during the boot plan's import."
     }
   ],
   "events": [
@@ -1351,7 +1320,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.38;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=000000200000fffb003700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33383b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303066666662303033373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d304b188960"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.39;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffb003700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e33393b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666662303033373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30f26b6a71"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1421,6 +1390,7 @@
     "types": [
       {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
+      {"first": "0x4f", "last": "0x4f", "kind": "retired", "item": "#413", "doc": "retired, never reused: `packs.manage` until 1.38 (a pack's import over serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in `/yaffs2/xy-forever/inbox` (MTP, or a file write), saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports, links and deletes them (`job.status` follows each step)"},
       {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
       {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 log, 0xD1 progress)"}
     ]

@@ -213,6 +213,7 @@ void pack_job_view(PackJobView& v) {
     v.status = j.code;
     v.done = j.stage == pj_import ? pack_import_done : 0u;
     v.total = j.stage == pj_import ? pack_import_total : 0u;
+    v.members = j.op == xyf::packs::op_import ? pack_import_members : 0u;
     v.folder = j.folder;
 }
 uint32_t pack_job_stop() {

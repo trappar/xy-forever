@@ -44,12 +44,13 @@ extensions). The list has no duplicates. Readers and format conversion retain
 missing names. An explicit Save records the selection shown in the menu and
 drops missing names.
 
-Content packs (#290), both optional: `desired.packs` is an object of base id to
-an array of the pack names turned on for that base (a pack folder, or an inbox
+Content packs (#290), both optional: `desired.packs` is an array of the pack
+names turned on, one choice for every base (#413; a pack folder, or an inbox
 `.tfw` not imported yet: its import replaces the name by the folder), and
 `desired.deleted` an array of names marked for deletion (hidden; the next boot
 deletes them and clears the marks). Names are package folder names without `/`;
-no duplicates. The text view has them as `packs:<base>=a,b` and `deleted=a,b`.
+no duplicates. The text view has them as `packs=a,b` and `deleted=a,b`. An object
+of base id to names (before #413) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/xyf_pack_plan.hpp`).
 
 `built` is `null` before the first build, or an object with `base`, `generation`,

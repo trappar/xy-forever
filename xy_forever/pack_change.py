@@ -15,78 +15,29 @@ INBOX = store.ROOT + '/inbox'
 RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not active
 RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.json), outside the folder the OS reads
 PACK_RECORD = b'xyf-pack.json'
-OP_STATUS, OP_IMPORT, OP_CANCEL, OP_ENABLE, OP_DISABLE, OP_TRACE, OP_TIMING, OP_DELETE = range(8)
-# #290 (protocol 1.35): enable, disable and delete save the choice; the next boot from the menu applies it
-# #279: the last import's time on B by bucket (target/usb_service_pack_import.ipp PackClock), in units of 1024 cycles
-# of the 400 MHz clock; then its counts.
-TIMING_BUCKETS = (
-    'admit',
-    'source',
-    'aes',
-    'inflate',
-    'sha',
-    'put',
-    'member',
-    'service',
-    'loop',
-    'other',
-    'finish',
-)
-TIMING_COUNTS = ('reads', 'puts', 'members', 'bytes')
-UNIT_S = 1024 / 400e6
-# B's log of its requests to A (target/file_client.hpp log_add): outcomes, flags, the ops it names
-B_OUTCOMES = {0: 'answered', 1: 'refused', 2: 'no answer in its bound', 3: 'busy', 4: 'link lost', 15: 'pending'}
-B_FLAGS = ((1, 'left out'), (2, 'kept for its owner'), (4, 'answered late'), (8, 'not sent'))
-B_OPS = {
-    0x08: 'mount',
-    0x09: 'unmount',
-    0x11: 'sector',
-    0x18: 'select/command',
-    0x21: 'access',
-    0x22: 'stat',
-    0x23: 'statfs',
-    0x25: 'unlink',
-    0x26: 'mkdir',
-    0x27: 'rmdir',
-    0x29: 'open',
-    0x2A: 'read',
-    0x2B: 'write',
-    0x2C: 'seek',
-    0x2D: 'close',
-    0x2E: 'opendir',
-    0x2F: 'readdir',
-    0x30: 'closedir',
-    0x31: 'free space',
-    0xA0: 'mark',
-    0xC0: 'command item',
-    0xC1: 'transfer item',
-}
-# A's managed blob requests (target/managed_blob_link.hpp): op 0x21 or 0x2b, argument 0x42 << 8 | the operation
-B_BLOB_OPS = {0: 'blob link', 1: 'blob seal', 2: 'blob close', 3: 'blob create', 4: 'blob put'}
-IMPORT_OPERATIONS = {'import': OP_IMPORT, 'enable': OP_ENABLE, 'disable': OP_DISABLE, 'delete': OP_DELETE}
+# #290: turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 2, as the web
+# app and the Content page do); the next boot from the menu applies them. #413: one list for every base.
+SAVE_ACTIONS = ('enable', 'disable', 'delete', 'keep')
 
 
 def configure(sub):
     packs = sub.add_parser('packs', help='manage installed and inbox sound packs')
     actions = packs.add_subparsers(dest='pack_command', required=True)
     actions.add_parser('list', help='list installed pack IDs and vendor metadata')
-    actions.add_parser('saved', help='the packs saved for each base and the delete marks (applied at the next boot)')
+    actions.add_parser('saved', help='the packs saved on and the delete marks (applied at the next boot)')
     for action, help_text in (
-        ('import', 'import an inbox .tfw and retain it'),
         ('enable', 'turn a pack (or an inbox .tfw) on at the next boot'),
         ('disable', 'turn a pack off at the next boot (its files stay)'),
         ('delete', 'delete a pack (or an inbox .tfw) at the next boot'),
+        ('keep', "take a pack's delete mark away"),
     ):
         parser = actions.add_parser(action, help=help_text)
-        parser.add_argument('id', help='inbox .tfw filename' if action == 'import' else 'exact pack ID or inbox .tfw')
+        parser.add_argument('id', help='exact pack ID or inbox .tfw')
         parser.add_argument('--yes', action='store_true', help='apply the change')
     for name in ('install', 'remove'):
         parser = actions.add_parser(name, help=name + ' one plain-folder pack')
         parser.add_argument('id', help='exact pack folder name')
         parser.add_argument('--yes', action='store_true', help='apply the change')
-    parser = actions.add_parser('forget', help='delete a retained pack and the blobs only it used')
-    parser.add_argument('id', help='exact pack ID')
-    parser.add_argument('--yes', action='store_true', help='apply the change')
 
 
 def plan(args):
@@ -94,9 +45,6 @@ def plan(args):
         return None
     if not valid_name(args.id):
         print('refused: invalid pack folder ID')
-        return 2
-    if args.pack_command == 'import' and not args.id.lower().endswith('.tfw'):
-        print('refused: expected an inbox .tfw filename')
         return 2
     print('Plan: %s pack %s.' % (args.pack_command, args.id))
     if not args.yes:
@@ -198,7 +146,7 @@ def change(session, action, pack_id):
     else:
         folder(session, DLC, pack_id)
         if imported(session, pack_id):
-            raise store.StoreError('imported pack: use packs disable to retain it')
+            raise store.StoreError('imported pack: use packs disable or delete')
         manifest(session, installed, pack_id)
         folder(session, store.ROOT, 'tmp', optional=True)
         scratch = store.TMP + '/pkg-v1-' + secrets.token_hex(8)
@@ -216,37 +164,10 @@ def imported(session, pack_id):
     return kind_at(session, RECORDS + '/' + pack_id, PACK_RECORD.decode('ascii')) == 0
 
 
-def detach(session, path):
-    """Move path into a scratch folder of tmp/ by one rename, then erase it there."""
-    folder(session, store.ROOT, 'tmp', optional=True)
-    scratch = store.TMP + '/pkg-v1-' + secrets.token_hex(8)
-    check_tree(session, path, scratch)
-    session.change(P.ids.MAKE_DIR, store.TMP)
-    session.rename(path, scratch)
-    session.erase(scratch)
-
-
-def forget(session, pack_id):
-    """A retained pack deleted, then its records, then every blob nothing else references (the pack's own
-    unless another pack or firmware shares them); the number of blobs removed. An active pack is refused."""
-    if not valid_name(pack_id):
-        raise store.StoreError('invalid pack ID')
-    retained = kind_at(session, RETAINED, pack_id) == 1
-    records = kind_at(session, RECORDS, pack_id) == 1
-    if records and kind_at(session, DLC, pack_id) is not None:
-        raise store.StoreError('active imported pack: use packs disable first')
-    if not retained and not records:
-        raise store.StoreError('no retained pack %s' % pack_id)
-    if retained:
-        detach(session, RETAINED + '/' + pack_id)  # first: records without their pack list nothing
-    if records:
-        detach(session, RECORDS + '/' + pack_id)
-    return session.collect()
-
-
 def saved(dev):
-    """(status, fields or None): config.get version 2 (protocol 1.36), with `on` ({base: [names turned on]}) and
-    `deleted` ([names marked]) from its `packs`, and `mods` as a list."""
+    """(status, fields or None): config.get version 2 (protocol 1.36), with `on` ([names turned on], the same for every
+    base; None: none saved, the enabled packs stay on) and `deleted` ([names marked]) from its `packs`, and `mods` as
+    a list."""
     code, body = dev.call(
         P.ids.CONFIG_GET, struct.pack('<I', 2), timeout=P.ids.COMMANDS[P.ids.CONFIG_GET]['timeout_ms'] / 1000.0
     )
@@ -268,8 +189,8 @@ def save_request(f, on, deleted):
 
 
 def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.READ_S):
-    """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ({base: [names]}) and
-    deleted ([names]); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
+    """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ([names]) and deleted
+    ([names]); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
     while the device reads its package list (busy). The next boot applies it; modconfig.written follows the write."""
     sleep = sleep or (lambda s: transport.pause(dev.t, s))
     code, f = saved(dev)
@@ -280,7 +201,7 @@ def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.R
         code, body = dev.call(
             P.ids.CONFIG_SET, payload, timeout=P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
         )
-        if code != P.ids.S_BUSY or clock() - start > timeout:
+        if code != P.ids.S_BUSY or clock() - start >= timeout:
             return code, body[4:].decode('ascii', 'replace') if len(body) > 4 else ''
         sleep(0.2)
 
@@ -291,155 +212,44 @@ def print_saved(dev):
         print('packs saved: %s' % P.status_name(code))
         return 1
     print('base: %s' % (f['base'] or 'none'))
-    for base, names in f['on'].items():
-        print('on for %s: %s' % (base, ', '.join(names) or 'none'))
-    if not f['on']:
-        print('on: nothing saved (every base keeps its packs as they are)')
+    if f['on'] is None:
+        print('on: nothing saved (the packs stay as they are)')
+    else:
+        print('on: %s' % (', '.join(f['on']) or 'none'))
     print('marked for deletion: %s' % (', '.join(f['deleted']) or 'none'))
     print('saving: %s' % modconfig.SAVING[f['saving']])
     return 0
 
 
-def manage_request(dev, operation, name='', busy_s=0.0):
-    """busy_s: how long a busy device is asked again (an import right after a change waits for the
-    write window to settle, about 8 s)."""
-    payload = struct.pack('<II', 1, operation) + name.encode('utf-8') + b'\0'
-    code, body = store.unless_busy(dev, lambda: dev.call(P.ids.PACKS_MANAGE, payload, timeout=60.0), busy_s, 0.5)
-    if code == P.ids.S_REFUSED and operation == OP_ENABLE:
-        raise store.StoreError('pack path refused')
-    store.check(code, 'pack import')
-    if len(body) < 28 or (len(body) - 28) % 4 or (operation not in (OP_TRACE, OP_TIMING) and len(body) != 28):
-        raise store.StoreError('pack import reply of %d bytes' % len(body))
-    return struct.unpack_from('<7I', body)
+def enabled(dev):
+    """The pack folders in content/dlc (each on until a save says otherwise)."""
+    code, children = store.unless_busy(dev, lambda: dev.list_dir(DLC))
+    if code == P.ids.S_NOT_FOUND:
+        return []
+    store.check(code, 'list %s' % DLC)
+    return [raw.decode('utf-8') for kind, _, raw in children if kind == 1 and raw not in (b'.', b'..')]
 
 
-def import_trace(dev):
-    """B's log words kept by the last failed import (packs.manage operation 5)."""
-    payload = struct.pack('<II', 1, OP_TRACE) + b'\0'
-    code, body = dev.call(P.ids.PACKS_MANAGE, payload, timeout=60.0)
-    store.check(code, 'pack import trace')
-    count = struct.unpack_from('<7I', body)[6]
-    if len(body) != 28 + 16 * count:
-        raise store.StoreError('pack import trace of %d bytes for %d entries' % (len(body), count))
-    return struct.unpack_from('<%dI' % (4 * count), body, 28)
-
-
-def import_timing(dev):
-    """The last import's timing (packs.manage operation 6): {bucket: seconds} and {count: value}."""
-    payload = struct.pack('<II', 1, OP_TIMING) + b'\0'
-    code, body = dev.call(P.ids.PACKS_MANAGE, payload, timeout=60.0)
-    store.check(code, 'pack import timing')
-    words = struct.unpack_from('<%dI' % ((len(body) - 28) // 4), body, 28)
-    if not words or words[0] != len(TIMING_BUCKETS) or len(words) != 1 + len(TIMING_BUCKETS) + len(TIMING_COUNTS):
-        raise store.StoreError('pack import timing of %d words' % len(words))
-    spent = dict(zip(TIMING_BUCKETS, (units * UNIT_S for units in words[1:])))
-    return spent, dict(zip(TIMING_COUNTS, words[1 + len(TIMING_BUCKETS) :]))
-
-
-def timing_lines(spent, counts):
-    """The timing as lines: the phases, then extraction by what B did."""
-    phases = ('admit', 'finish')
-    extraction = sum(seconds for name, seconds in spent.items() if name not in phases)
-    return [
-        'Time on B: admit %.1f s, extract %.1f s, finish %.1f s' % (spent['admit'], extraction, spent['finish']),
-        'Extract: ' + ', '.join('%s %.1f s' % (name, seconds) for name, seconds in spent.items() if name not in phases),
-        'Extract: %(members)d members, %(bytes)d bytes, %(reads)d source reads, %(puts)d pieces put' % counts,
-    ]
-
-
-def print_timing(dev):
-    try:
-        lines = timing_lines(*import_timing(dev))
-    except (OSError, store.StoreError) as error:  # an older device: no timing
-        print('No import timing: %s' % error)
-        return
-    for line in lines:
-        print(line)
-
-
-def failure_site(site, detail):
-    """The device's record of where a failed import stopped (#195), as one line."""
-    steps = ('admit', 'window', 'extract', 'blob setup', 'blobs', 'record', 'publish', 'cleanup', 'close', 'list')
-    calls = {1: 'open', 2: 'extract', 3: 'write', 4: 'close'}
-    step = (site >> 8) & 0xFF
-    text = 'step %s' % (steps[step] if step < len(steps) else step)
-    if site & 0xFF:
-        text += ', %s' % calls.get(site & 0xFF, site & 0xFF)
-    text += ', member %d, detail 0x%04x' % (detail >> 16, detail & 0xFFFF)
-    flags = [
-        name
-        for bit, name in ((0x10000, 'source close failed'), (0x20000, 'link lost'), (0x40000, 'cleanup started'))
-        if site & bit
-    ]
-    return text + ('; ' + ', '.join(flags) if flags else '')
-
-
-def b_log_lines(words):
-    """B's log of its last requests to A (packs.manage operation 5, 4 words per entry), oldest first, one per line;
-    times in ms from the first."""
-    lines = []
-    first = words[1] if words else 0
-    for head, sent, value, tail in zip(words[0::4], words[1::4], words[2::4], words[3::4]):
-        op, outcome, flags, argument = head & 0xFF, head >> 8 & 0xF, head >> 12 & 0xF, head >> 16
-        took = tail >> 16
-        name = B_OPS.get(op, '?')
-        if op in (0x21, 0x2B) and argument >> 8 == 0x42:
-            name = B_BLOB_OPS.get(argument & 0xFF, name)
-        text = '%+7d ms op 0x%02x %s 0x%04x' % ((sent - first) & 0xFFFFFFFF, op, name, argument)
-        if outcome == 0 and op < 0xA0:
-            shown = '0x%08x' % value if op in (0x2E, 0x2F) else value - (1 << 32) if value & 0x80000000 else value
-            text += ' -> %s errno %d' % (shown, tail & 0xFFFF)
-        elif outcome:
-            text += ' -> %s' % B_OUTCOMES.get(outcome, outcome)
-        if op < 0xA0 or op == 0xC0:
-            text += ', %s ms' % ('>65534' if took == 0xFFFF else took)
-        named = [name for bit, name in B_FLAGS if flags & bit]
-        lines.append(text + ('; ' + ', '.join(named) if named else ''))
-    return lines
-
-
-def import_change(dev, action, pack_id):
-    operation = IMPORT_OPERATIONS[action]
-    manage_request(dev, operation, pack_id, busy_s=20.0 if operation == OP_IMPORT else 0.0)
-    if operation != OP_IMPORT:
-        what = {OP_ENABLE: 'turns on', OP_DISABLE: 'turns off', OP_DELETE: 'is deleted'}[operation]
-        print('Saved: pack %s %s at the next boot from the menu.' % (pack_id, what))
-        return 0
-    previous = None
-    started = time.monotonic()
-    try:
-        while True:
-            phase, done, total, error, site, detail, traced = manage_request(dev, OP_STATUS)
-            if phase == 3:
-                print('Imported %s in %.0f s. The pack is retained.' % (pack_id, time.monotonic() - started))
-                print_timing(dev)
-                return 0
-            if phase == 4:
-                print_timing(dev)
-                if site:
-                    print('Stopped at %s.' % failure_site(site, detail))
-                if traced:
-                    print("B's last requests to A (ms from the first):")
-                    for line in b_log_lines(import_trace(dev)):
-                        print('  ' + line)
-                store.check(error or P.ids.S_STATE, 'pack import')
-            if phase not in (1, 2):
-                raise store.StoreError('pack import stopped unexpectedly')
-            percent = done * 100 // max(total, 1)
-            mark = (phase, percent // 10)
-            if mark != previous:
-                if phase == 1:
-                    print('Opening (%.0f s)' % (time.monotonic() - started), flush=True)
-                else:
-                    print('Staging %d%% (%.0f s)' % (percent, time.monotonic() - started), flush=True)
-                previous = mark
-            time.sleep(0.25)
-    except KeyboardInterrupt:
-        manage_request(dev, OP_CANCEL)
-        while manage_request(dev, OP_STATUS)[0] in (1, 2):
-            time.sleep(0.25)
-        print('Pack import stopped.')
-        return 130
+def edit(dev, action, name, timeout=modconfig.READ_S):
+    """Destructive: (status, reason) of saving one pack change as the Content page does (applied at the next boot):
+    enable or disable, name on or off (its delete mark kept); delete, name marked (on or off as it was, so keep puts
+    it back); keep, the mark taken away. Before the first on or off the enabled packs count as on (a mark alone
+    saves no on list: they stay as they are)."""
+    hang = time.monotonic() + timeout
+    while (got := saved(dev))[0] == P.ids.S_BUSY and time.monotonic() < hang:
+        transport.pause(dev.t, 0.2)
+    code, f = got
+    if code:
+        return code, ''
+    on = None if f['on'] is None else list(f['on'])
+    deleted = list(f['deleted'])
+    if action in ('enable', 'disable'):
+        on = [n for n in (enabled(dev) if on is None else on) if n != name] + ([name] if action == 'enable' else [])
+    elif action == 'delete' and name not in deleted:
+        deleted.append(name)
+    elif action == 'keep':
+        deleted = [n for n in deleted if n != name]
+    return save(dev, on, deleted, timeout=timeout)
 
 
 def command(dev, args):
@@ -449,13 +259,15 @@ def command(dev, args):
         return print_saved(dev)
     action, pack_id = args.pack_command, args.id
     try:
-        if action in IMPORT_OPERATIONS:
-            return import_change(dev, action, pack_id)
+        if action in SAVE_ACTIONS:
+            code, reason = edit(dev, action, pack_id)
+            if code:
+                print('pack %s failed: %s%s' % (action, P.status_name(code), ': ' + reason if reason else ''))
+                return 1
+            what = {'enable': 'turns on', 'disable': 'turns off', 'delete': 'is deleted', 'keep': 'is kept'}[action]
+            print('Saved: pack %s %s at the next boot from the menu.' % (pack_id, what))
+            return 0
         with store.Session(dev, sweep=False) as session:
-            if action == 'forget':
-                removed = forget(session, pack_id)
-                print('Forgot pack %s; removed %d unshared blobs.' % (pack_id, removed))
-                return 0
             change(session, action, pack_id)
     except (OSError, ValueError, RecursionError) as error:
         print('pack %s failed: %s' % (action, error))

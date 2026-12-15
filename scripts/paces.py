@@ -126,7 +126,7 @@ class Paces:
         self.opts, self.out = opts, out
         self.dev = None
         self.results = []
-        self.pack, self.pack_on = None, False  # the pack this run imported, whether it is on
+        self.pack = None  # the pack this run imported (deleted at the end, on or off)
 
     # -- the device ------------------------------------------------------------------------------------------------
     def connect(self):
@@ -377,23 +377,36 @@ class Paces:
         row = self.measure('usb transfer (read)', get)
         row['note'] = '%.1f MiB at %.0f KiB/s' % (READ_BYTES / 2**20, READ_BYTES / 1024 / max(row['seconds'], 0.01))
 
+    def packs_now(self):
+        """The packs on the device: kept off (xy-forever/packs) or on (content/dlc)."""
+        return self.pack_ids() | set(pack_change.enabled(self.dev))
+
+    def change_pack(self, action, name):
+        """A pack change saved the user's way (config.set, as the Content page and the web app save it)."""
+        code, why = pack_change.edit(self.dev, action, name)
+        if code:
+            raise Failed('pack %s %s: %s %s' % (action, name, P.status_name(code), why))
+
     def op_pack_import(self):
+        """#413: the user's way: the .tfw in the inbox (a serial write standing in for MTP, unless the transfer put it
+        there), turned on (a save), then the boot plan imports and links it; the row's note has the import step's time."""
         name = self.opts.pack.name
-        before = self.pack_ids()
-
-        def run(poll):
-            pack_change.manage_request(self.dev, pack_change.OP_IMPORT, name, busy_s=20.0)
-            while True:
-                phase, done, total, error, *_ = pack_change.manage_request(self.dev, pack_change.OP_STATUS)
-                poll()
-                if phase == 3:
-                    return
-                if phase not in (1, 2):
-                    raise Failed('the import stopped: error %d' % error)
-                self.pause(POLL_S)
-
-        self.measure('pack import (inbox)', run, note=name)
-        new = self.pack_ids() - before
+        code, entries = self.dev.list_dir(pack_change.INBOX)
+        if code or name.encode() not in {raw for _, _, raw in entries}:
+            if host_write.put(
+                self.dev, self.opts.pack.read_bytes(), pack_change.INBOX + '/' + name, say=lambda _: None
+            ):
+                raise Failed('the .tfw write failed')
+        before = self.packs_now()
+        self.change_pack('enable', name)
+        row = self.plan('pack import (boot plan)', name)
+        lines = self.menu_lines()
+        began = [line_ms(x) for x in lines if ' plan: step | ' in x and x.endswith('| Importing ' + name)]
+        ended = [line_ms(x) for x in lines if ' plan: done | Importing %s | ' % name in x]
+        if began and ended:
+            row['note'] = '%s, import step %.2f s' % (name, (ended[-1] - began[-1]) / 1000.0)
+            self.out('   %s' % row['note'])
+        new = self.packs_now() - before
         if len(new) != 1:
             raise Failed('the import left %s' % (sorted(new) or 'no pack'))
         self.pack = new.pop()
@@ -401,18 +414,16 @@ class Paces:
     def op_pack(self, on):
         if not self.pack:
             raise Skip('no imported pack (pack-import first)')
-        pack_change.manage_request(self.dev, pack_change.OP_ENABLE if on else pack_change.OP_DISABLE, self.pack)
-        self.pack_on = on  # saved: the next boot applies it whatever happens here
+        self.change_pack('enable' if on else 'disable', self.pack)
         self.plan('boot plan: pack %s' % ('on' if on else 'off'), self.pack)
 
     def cleanup_pack(self):
-        """The imported pack off (a plan, if it is on), then forgotten with its blobs; the .tfw out of the inbox."""
+        """The imported pack deleted (a mark, then a plan: its folder, records and blobs go); the .tfw out of the
+        inbox if the import did not use it up."""
         if self.pack:
-            if self.pack_on:
-                self.op_pack(False)
-            with store.Session(self.dev, sweep=False) as session:
-                pack_change.forget(session, self.pack)
-            self.out('cleanup: pack %s forgotten' % self.pack)
+            self.change_pack('delete', self.pack)
+            self.plan('cleanup: pack delete', self.pack)
+            self.out('cleanup: pack %s deleted' % self.pack)
         if self.opts.pack:
             self.dev.change(P.ids.DELETE_FILE, pack_change.INBOX + '/' + self.opts.pack.name)
 

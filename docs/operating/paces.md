@@ -44,8 +44,9 @@ uv run scripts/paces.py --sim 127.0.0.1:7341,7342 --ops page-firmware,setting   
 - **Boot plans** (the base's content switch, a pack on, off) never boot: after the change is written, the plan's
   record (`converged.json`) says "running" and the device restarts into the menu, which finishes the plan as a
   resumed one (#291) and stays. Duration: from the menu log's `plan: unfinished` line to the read that saw it end.
-- **Transfer and import:** the pack's `.tfw` written to the inbox (write speed), 4 MiB read back, then imported
-  (`packs.manage`). Everything it changes it puts back: the base, the pack off and forgotten, the `.tfw` deleted.
+- **Transfer and import:** the pack's `.tfw` written to the inbox (write speed), 4 MiB read back, then imported the
+  user's way (#413): turned on (a `config.set` save), then a boot plan imports and links it (its note: the import
+  step's time). Everything it changes it puts back: the base, the pack deleted (a mark and a plan), the `.tfw` gone.
   `--base opxy-121` picks and switches to that base first, and back at the end. A pack whose folder is in
   `content/dlc/` already counts as installed: the import only removes its `.tfw`.
 - **First start:** `--ops first-start` times this boot's own setup: the simulator started with `--fresh stock`, or a

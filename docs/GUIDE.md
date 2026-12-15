@@ -124,16 +124,16 @@ its kind, means the next boot turns it on or off (it is on the Changes page).
 
 The sound packs, in two columns: pack and on/off. The header shows the disk free after the next boot,
 in orange when the packs to unpack do not fit. To add one, copy its `.tfw` to `xy-forever/inbox/` over USB,
-or use the web app: it shows its name a moment after the page opens. A duplicate `.tfw` is removed.
+or use the web app: its name shows a moment after the page opens. A duplicate `.tfw` is removed.
 
 - **Pack (knob 1):** its push opens the pack's page: on/off, size, runs on, version, by. A pack not made
   for this firmware is grey and cannot be turned on.
-- **On/off (knob 2):** clockwise on, anticlockwise off; a push switches it.
+- **On/off (knob 2):** clockwise on, anticlockwise off; a push flips it.
 - **SHIFT + m3:** every pack on, or off if they all are.
 - **m4:** marks the selected pack "delete"; the next boot deletes it and frees its space. m4 again
   (or its row on Changes) undoes it. Packs installed without XY Forever cannot be deleted here.
 
-A change is saved at once and applied at the next boot; an orange dot marks a pack it changes.
+Packs are the same on every base. A change is saved at once and applied at the next boot (orange dot).
 
 ### Changes
 

@@ -29,16 +29,11 @@ Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on on the menu'
 imports it as a step of its plan (decrypts the archive, checks every file's CRC-32 and SHA-256, not the `.tfw`
 signature), turns it on and deletes the `.tfw`; from then on its folder is its name. `packs disable ID --yes` and
 `packs delete ID --yes` save too: the next boot unlinks it (its files stay), or deletes its folder and records and
-frees the blobs no other pack or firmware uses. A pack marked for deletion keeps its on or off for each base (taking
-the mark away puts it back as it was); on the device, m4 on the Content page marks one the same way, or takes the
-mark away. `packs saved` shows what is saved for each base and the delete marks
-(`config.get` version 2; `pack_change.save` sets them all at once with `config.set` version 2). `packs import NAME.tfw --yes`
-still imports at once (retained, not turned on), and `packs forget ID --yes` deletes a retained pack at once.
-
-When an import ends, `packs import` prints where its time went on B (`packs.manage` operation 6): the phases
-(admit, extract, finish), then extraction by what B did: `source` and `put` are B waiting for A's
-reads and writes, `member` A's creates and closes, `aes`, `inflate` and `sha` B's own work, `service` its link and
-USB turns, `loop` the menu loop between steps.
+frees the blobs no other pack or firmware uses. Packs are one choice for every base (#413): a base switch never turns
+one on or off. A pack marked for deletion keeps its on or off (taking the mark away puts it back as it was); on the
+device, m4 on the Content page marks one the same way, or takes the mark away. `packs keep ID --yes` takes it away
+here. `packs saved` shows the packs turned on and the delete marks (`config.get` version 2); each change above is a
+`config.set` version 2 save, as the Content page and the web app make (`pack_change.save` sets them all at once).
 
 `uv run xyf-host packs list` lists the sound packs in `/yaffs2/content/dlc/` (state `active`) and the retained
 imported packs in `/yaffs2/xy-forever/packs/` (state `retained`); an enabled one is `active`. An imported pack's

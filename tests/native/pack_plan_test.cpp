@@ -179,20 +179,19 @@ TEST_CASE("pack plan: official firmware .tfw by its header") {
 TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
     auto ok = [](const char* t) { return xp::inputs_ok(t, uint32_t(strlen(t))); };
     CHECK(ok(""));
-    CHECK(ok("packs:opxy-121=snaps,opxy_content_dc_1_0_0.tfw\n"));
-    CHECK(ok("packs:opxy-121=\npacks:mods-a=snaps\ndeleted=old,older.tfw\n"));
+    CHECK(ok("packs=snaps,opxy_content_dc_1_0_0.tfw\n"));
+    CHECK(ok("packs=\ndeleted=old,older.tfw\n"));
     CHECK(ok("deleted=\n"));
-    CHECK(!ok("packs:opxy-121=snaps"));                     // no LF
-    CHECK(!ok("deleted=a\npacks:opxy-121=b\n"));            // deleted= comes last
-    CHECK(!ok("packs:opxy-121=a\npacks:opxy-121=b\n"));     // a base twice
-    CHECK(!ok("packs:OPXY=a\n"));                           // not a library id
-    CHECK(!ok("packs:=a\n"));
-    CHECK(!ok("packs:opxy-121=a,a\n"));                     // a name twice
-    CHECK(!ok("packs:opxy-121=a,\n"));
-    CHECK(!ok("packs:opxy-121=a/b\n"));
-    CHECK(!ok("packs:opxy-121=trailing.\n"));
+    CHECK(!ok("packs=snaps"));                      // no LF
+    CHECK(!ok("deleted=a\npacks=b\n"));             // deleted= comes last
+    CHECK(!ok("packs=a\npacks=b\n"));               // twice
+    CHECK(!ok("deleted=a\ndeleted=b\n"));
+    CHECK(!ok("packs:opxy-121=a\n"));               // #413: one list for every base, no base's own
+    CHECK(!ok("packs=a,a\n"));                      // a name twice
+    CHECK(!ok("packs=a,\n"));
+    CHECK(!ok("packs=a/b\n"));
+    CHECK(!ok("packs=trailing.\n"));
     CHECK(!ok("mods=a\n"));
-    CHECK(!ok("packs:0123456789012345678901234567890123=a\n")); // a base over 31 bytes
 }
 
 TEST_CASE("the Content page's figures: a manifest's text, the disk after the next boot, a size (#292)") {

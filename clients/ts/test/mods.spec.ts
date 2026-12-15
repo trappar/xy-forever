@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -534,10 +535,11 @@ describe.skipIf(!sim)(`building mod firmware on the device${sim ? '' : ` (skippe
     expect((await configGet(client)).mods).toEqual(['alpha', 'ext-cap']);
   });
 
-  test('the saved inputs version 2 (#290): the content packs per base and the delete marks, with the selection', async () => {
+  test('the saved inputs version 2 (#290): the content packs (#413: one list) and the delete marks, with the selection', async () => {
     const config = join(sim!.root, 'xy-forever', 'config.json');
-    const { base } = await configGet(client);
-    const packs = { on: { [base]: ['snaps', 'opxy_content_dc_1_0_0.tfw'] }, deleted: ['old.tfw'] };
+    const packs = { on: ['snaps', 'opxy_content_dc_1_0_0.tfw'], deleted: ['old.tfw'] };
+    mkdirSync(join(sim!.root, 'xy-forever', 'inbox'), { recursive: true });
+    writeFileSync(join(sim!.root, 'xy-forever', 'inbox', 'old.tfw'), 'old'); // a mark names a pack there (else it goes)
     const saved = await configSet(client, { mods: ['alpha'], unverified: true, packs }, { pollMs: 20 });
     expect(saved).toMatchObject({ mods: ['alpha'], write: 'saved', packs });
     expect(await configGet(client)).toEqual(saved);
@@ -550,9 +552,9 @@ describe.skipIf(!sim)(`building mod firmware on the device${sim ? '' : ` (skippe
     );
     const cleared = await configSet(
       client,
-      { mods: ['alpha', 'ext-cap'], unverified: true, packs: { on: {}, deleted: [] } },
+      { mods: ['alpha', 'ext-cap'], unverified: true, packs: { on: [], deleted: [] } },
       { pollMs: 20 },
     );
-    expect(cleared.packs).toEqual({ on: {}, deleted: [] });
+    expect(cleared.packs).toEqual({ on: [], deleted: [] });
   });
 });

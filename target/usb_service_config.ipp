@@ -3,7 +3,7 @@
 // unsupported. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
 // generation NUL, the mods= line. CONFIG_SET: u32 version, u32 flags, mods NUL, SHA-256 of every byte before it.
 // Reply: u32 status, u32 version, the reason (refused). Version 2 (#290, protocol 1.36): CONFIG_GET's mods line ends
-// in NUL and the pack inputs follow (the record's packs:<base>= and deleted= lines); CONFIG_SET has base NUL before
+// in NUL and the pack inputs follow (the record's packs= and deleted= lines); CONFIG_SET has base NUL before
 // mods and packs NUL after it (config_set_packs).
 void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 version = length == 4 ? P::get32(payload) : 0;

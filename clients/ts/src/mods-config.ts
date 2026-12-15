@@ -35,15 +35,17 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
   }
 }
 
-/** #290: the content packs saved as inputs: the names turned on for each base, and those marked for deletion. */
+/** #290: the content packs saved as inputs: the names turned on (#413: the same for every base; null: none saved, the
+ * enabled packs stay on), and those marked for deletion. */
 export interface PackInputs {
-  readonly on: Readonly<Record<string, readonly string[]>>;
+  readonly on: readonly string[] | null;
   readonly deleted: readonly string[];
 }
 
-/** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). */
+/** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). A `packs:<base>=`
+ * line (a list per base, before #413) is ignored. */
 export function packInputs(text: string): PackInputs {
-  const on: Record<string, string[]> = {};
+  let on: string[] | null = null;
   let deleted: string[] = [];
   for (const line of text.split('\n')) {
     const at = line.indexOf('=');
@@ -51,15 +53,15 @@ export function packInputs(text: string): PackInputs {
     const key = line.slice(0, at),
       value = line.slice(at + 1);
     const names = value ? value.split(',') : [];
-    if (key.startsWith('packs:')) on[key.slice('packs:'.length)] = names;
+    if (key === 'packs') on = names;
     else if (key === 'deleted') deleted = names;
   }
   return { on, deleted };
 }
 
-/** The text view config.set version 2 sends: a `packs:<base>=` line per base, then `deleted=` when any is marked. */
+/** The text view config.set version 2 sends: the `packs=` line (when saved), then `deleted=` when any is marked. */
 export function packText(inputs: PackInputs): string {
-  const lines = Object.entries(inputs.on).map(([base, names]) => `packs:${base}=${names.join(',')}`);
+  const lines = inputs.on === null ? [] : [`packs=${inputs.on.join(',')}`];
   if (inputs.deleted.length) lines.push(`deleted=${inputs.deleted.join(',')}`);
   return lines.map((line) => line + '\n').join('');
 }

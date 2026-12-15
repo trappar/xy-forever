@@ -243,14 +243,14 @@ def _pack_names(names):
 
 
 def _pack_lines(desired):
-    """#290: desired.packs (per base: the packs turned on) and desired.deleted (delete marks) as the text view's
-    packs:<base>= and deleted= lines; none when absent or empty."""
+    """#290: desired.packs (the packs turned on; #413: one list for every base) and desired.deleted (delete marks) as
+    the text view's packs= and deleted= lines; none when absent or empty. A packs object (a list per base, before
+    #413) is left out: nothing saved."""
     lines = []
-    packs = desired.get('packs', {})
-    _need(isinstance(packs, dict), 'JSON packs object')
-    for base, names in packs.items():
-        _need(re.fullmatch(r'[a-z0-9_-]{1,31}', base), 'JSON configuration identifier')
-        lines.append('packs:%s=%s\n' % (base, ','.join(_pack_names(names))))
+    packs = desired.get('packs')
+    _need(packs is None or isinstance(packs, (list, dict)), 'JSON packs list')
+    if isinstance(packs, list):
+        lines.append('packs=%s\n' % ','.join(_pack_names(packs)))
     deleted = _pack_names(desired.get('deleted', []))
     if deleted:
         lines.append('deleted=%s\n' % ','.join(deleted))
@@ -264,9 +264,8 @@ def config_document(fields):
     if str(fields.get('safe', '0')) == '1':
         desired['safe'] = True
     desired['mods'] = fields['mods'].split(',') if fields.get('mods') else []
-    packs = {key[6:]: value.split(',') if value else [] for key, value in fields.items() if key.startswith('packs:')}
-    if packs:
-        desired['packs'] = packs
+    if 'packs' in fields:
+        desired['packs'] = fields['packs'].split(',') if fields['packs'] else []
     if fields.get('deleted'):
         desired['deleted'] = fields['deleted'].split(',')
     built = None

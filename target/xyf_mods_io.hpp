@@ -109,9 +109,9 @@ void converge_report(ConvergeView& v);
 // config_view's; mods a comma list of the record's mods= names). It reads the package list again first (s_busy until
 // it is, for the request whose CRC-32 is crc: the same request again), checks the selection can be built (s_refused,
 // reason as the page says it) and sets it (s_ok): written at the next quiet moment (pick_step). Never a build.
-// Version 2 (#290): packs, the saved pack inputs as the record's text view has them (packs:<base>= lines, then
+// Version 2 (#290): packs, the saved pack inputs as the record's text view has them (packs=, then
 // deleted=; xyf_pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written).
-// config_set_packs: config_set, then (s_ok only) packs replace every base's choice and the delete marks, written at a
+// config_set_packs: config_set, then (s_ok only) packs replace the choice and the delete marks, written at a
 // quiet moment as pack_save's; base must be config_view's (s_refused: another base is saved now), packs inputs_ok
 // (s_bad_request), under pack_view's size (s_refused).
 struct ConfigView {

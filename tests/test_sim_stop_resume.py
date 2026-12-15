@@ -15,11 +15,9 @@ import pytest
 import test_sim_config as C
 import test_sim_mod_job as J
 import test_sim_pack_import as I
-import test_sim_packs_at_boot as B
 from sim_mods_page import PLAY, STOP, synthetic_setup
 
-from xy_forever import bounds, menu_log, moddev, native_json
-from xy_forever import pack_change as packs
+from xy_forever import bounds, menu_log, moddev, modsend, native_json
 from xy_forever.usb_proto import ids
 
 MARK = 'xy-forever/converged.json'
@@ -51,19 +49,18 @@ def rows(folder='fixture', count=MEMBERS):
 class ImportStopResume(unittest.TestCase):
     """A pack import in the boot plan, stopped or cut in each of its phases."""
 
-    sim_setup = I.PackImport.setUp
-    connect = I.PackImport.connect
-    wait = I.PackImport.wait
-    call = I.PackImport.call
-    settled = I.PackImport.settled
-    saved = B.PacksAtBoot.saved
-    save = B.PacksAtBoot.save
+    sim_setup = I.PackSetup.setUp
+    connect = I.PackSetup.connect
+    wait = I.PackSetup.wait
+    change = I.PackSetup.change
+    saved = I.PackSetup.saved
+    save = I.PackSetup.save
 
     def setUp(self):
         self.sim_setup()
         self.rows = rows()
         (self.inbox / 'test.tfw').write_bytes(I.signed(I.container(I.package(self.rows))))
-        self.save(packs.OP_ENABLE, 'test.tfw', ('test.tfw', None))
+        self.save('enable', 'test.tfw', ('test.tfw', None))
 
     def small(self):
         """The pack turned on is a small one (the phases after the extraction)."""
@@ -97,13 +94,17 @@ class ImportStopResume(unittest.TestCase):
             self.sim.advance(20)
         return got
 
+    def pack_step(self):
+        """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (done: members linked to their
+        blobs while it runs, steps: members extracted this run), (0, 0) while another job is the latest."""
+        code, f = modsend.job_status(self.dev)
+        if code != ids.S_OK or f['detail'] not in ('test.tfw', 'fixture'):
+            return 0, 0
+        return f['done'], f['steps']
+
     def extracted(self):
-        """Members the running import extracted so far (packs.manage timing), 0 before it stages."""
-        code, body = self.call(packs.OP_STATUS)
-        self.assertEqual(code, ids.S_OK)
-        if struct.unpack('<7I', body)[0] != 2:  # pack_staging
-            return 0
-        return packs.import_timing(self.dev)[1]['members']
+        """Members the running import extracted so far (job.status steps)."""
+        return self.pack_step()[1]
 
     def extracting(self, at_least):
         """Waits (A slowed: each member about 30 ms of device time) until at_least members are extracted."""
@@ -116,11 +117,8 @@ class ImportStopResume(unittest.TestCase):
         return n
 
     def linked(self):
-        """Members the running import linked to their blobs (packs.manage status: done)."""
-        code, body = self.call(packs.OP_STATUS)
-        self.assertEqual(code, ids.S_OK)
-        phase, done = struct.unpack('<7I', body)[:2]
-        return done if phase == 2 else 0
+        """Members the running import linked to their blobs (job.status done)."""
+        return self.pack_step()[0]
 
     def mark(self):
         path = self.root / MARK
@@ -138,7 +136,7 @@ class ImportStopResume(unittest.TestCase):
         self.sim.set('a_slow_ms', 0)
         f = self.until(lambda: (r := self.report()).get('state') == 2 and r, 'stopped')
         self.assertEqual(f['reason'], STOPPED)
-        stopped_at = packs.import_timing(self.dev)[1]['members']
+        stopped_at = self.extracted()
         self.assertLess(stopped_at, MEMBERS + 1)  # in the extraction
         self.assertEqual(self.mark(), PLAN_RUNNING)
         kept = self.resumable()
@@ -170,7 +168,8 @@ class ImportStopResume(unittest.TestCase):
         self.until(lambda: self.report().get('state') == 0, 'the menu')
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.imported(tfw_left)
-        return packs.import_timing(self.dev)[1]['members']
+        done = [line for line in menu_log.live(self.dev)[3] if ' plan: done | Importing test.tfw | ' in line]
+        return int(done[-1].rsplit(' | ', 1)[1]) if done else 0  # #413: the members this run extracted
 
     def imported(self, tfw_left=False):
         """As an uninterrupted run leaves it: the pack on, its records, its .tfw gone, nothing left in tmp/. tfw_left: a
@@ -225,7 +224,7 @@ class ImportStopResume(unittest.TestCase):
         pack again (a finished step) and extracts only the members after the STOP (the one it cut short again)."""
         small = [(I.PREFIX + 'partial_upgrade', b''), (I.PREFIX + 'dlc/first/manifest.json', b'{"folder":"first"}')]
         (self.inbox / 'a.tfw').write_bytes(I.signed(I.container(I.package(small))))
-        self.assertEqual(self.settled(packs.OP_ENABLE, 'a.tfw'), ids.S_OK)
+        self.assertEqual(self.change('enable', 'a.tfw'), ids.S_OK)
         self.until(lambda: 'a.tfw' in (self.saved()[0] or '').split(','), 'a.tfw saved on')
         stopped_at = self.stop_in_the_extraction()
         self.assertTrue((self.root / 'content/dlc/first').exists())

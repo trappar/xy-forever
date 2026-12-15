@@ -288,7 +288,7 @@ void pack_job_pump() {
     }
 }
 // job.status of the pack step (want: its id, or 0): phase 4 (content) while it runs, then done (8) or failed (9);
-// done and total: the import's files; detail: the pack.
+// done and total: the import's files; steps: the members an import extracted this run (#413); detail: the pack.
 void pack_job_status(uint8_t seq, U32 want) {
     PackJob& j = pack_job;
     uint8_t* p = files;
@@ -308,7 +308,7 @@ void pack_job_status(uint8_t seq, U32 want) {
                             j.error,
                             j.code,
                             (ended ? j.ended_ms : now()) - j.started_ms,
-                            j.stage,
+                            j.op == xpk::op_import ? pack_import_members : 0u,
                             0,
                             0,
                             0};

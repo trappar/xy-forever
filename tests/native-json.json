@@ -182,29 +182,36 @@
     "text": null
   },
   {
-    "name": "packs turned on per base and delete marks (#290)",
+    "name": "packs turned on (#413: one list for every base) and delete marks (#290)",
     "kind": "config",
-    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"opxy-121\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"opxy-121\":[\"snaps\",\"opxy_content_dc_1_0_0.tfw\"],\"opxy-125\":[]},\"deleted\":[\"old pack\"]},\"built\":null}",
-    "text": "format=1\nbase=opxy-121\nprofile=\ngeneration=\nmemory=standard\nunverified=0\npacks:opxy-121=snaps,opxy_content_dc_1_0_0.tfw\npacks:opxy-125=\ndeleted=old pack\nmods=\n",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"opxy-121\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"snaps\",\"opxy_content_dc_1_0_0.tfw\"],\"deleted\":[\"old pack\"]},\"built\":null}",
+    "text": "format=1\nbase=opxy-121\nprofile=\ngeneration=\nmemory=standard\nunverified=0\npacks=snaps,opxy_content_dc_1_0_0.tfw\ndeleted=old pack\nmods=\n",
     "canonical": true
   },
   {
     "name": "a pack named twice is refused",
     "kind": "config",
-    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"stock\":[\"snaps\",\"snaps\"]}},\"built\":null}",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"snaps\",\"snaps\"]},\"built\":null}",
     "text": null
   },
   {
     "name": "a pack name with a slash is refused",
     "kind": "config",
-    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"stock\":[\"a/b\"]}},\"built\":null}",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"a/b\"]},\"built\":null}",
     "text": null
   },
   {
-    "name": "packs that are not an object are refused",
+    "name": "packs that are not a list are refused",
     "kind": "config",
-    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"snaps\"]},\"built\":null}",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":\"snaps\"},\"built\":null}",
     "text": null
+  },
+  {
+    "name": "packs per base (before #413) are left out: nothing saved",
+    "kind": "config",
+    "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"stock\":[\"snaps\"]}},\"built\":null}",
+    "text": "format=1\nbase=stock\nprofile=\ngeneration=\nmemory=standard\nunverified=0\nmods=\n",
+    "canonical": false
   },
   {
     "name": "a delete mark ending in a dot is refused",

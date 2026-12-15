@@ -191,15 +191,14 @@ function packNames(names: unknown): string[] {
   need(new Set(names as string[]).size === (names as string[]).length, 'duplicate JSON pack');
   return names as string[];
 }
-/** #290: desired.packs (per base: the packs turned on) and desired.deleted (delete marks) as the text view's
- * packs:<base>= and deleted= lines; none when absent or empty. */
+/** #290: desired.packs (the packs turned on; #413: one list for every base) and desired.deleted (delete marks) as the
+ * text view's packs= and deleted= lines; none when absent or empty. A packs object (a list per base, before #413) is
+ * left out: nothing saved. */
 function packLines(desired: ObjectValue): string[] {
   const lines: string[] = [];
-  if (desired['packs'] !== undefined)
-    for (const [base, names] of Object.entries(object(desired['packs']))) {
-      need(/^[a-z0-9_-]{1,31}$/.test(base), 'JSON configuration identifier');
-      lines.push(`packs:${base}=${packNames(names).join(',')}\n`);
-    }
+  const packs = desired['packs'];
+  if (Array.isArray(packs)) lines.push(`packs=${packNames(packs).join(',')}\n`);
+  else if (packs !== undefined) object(packs);
   const deleted = packNames(desired['deleted'] ?? []);
   if (deleted.length) lines.push(`deleted=${deleted.join(',')}\n`);
   return lines;
@@ -269,13 +268,9 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
     ...(fields['safe'] === '1' ? { safe: true } : {}),
     mods: fields['mods'] ? fields['mods'].split(',') : [],
   };
-  const packs = Object.fromEntries(
-    Object.entries(fields)
-      .filter(([key]) => key.startsWith('packs:'))
-      .map(([key, value]) => [key.slice(6), value ? value.split(',') : []]),
-  );
+  const packs = fields['packs'];
   const extra = {
-    ...(Object.keys(packs).length ? { packs } : {}),
+    ...(packs !== undefined ? { packs: packs ? packs.split(',') : [] } : {}),
     ...(fields['deleted'] ? { deleted: fields['deleted'].split(',') } : {}),
   };
   let built: ObjectValue | null = null;

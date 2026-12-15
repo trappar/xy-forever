@@ -3,7 +3,8 @@
 // refuses, saying why). Nothing is built then: the next boot of XY Forever converges to what is saved (#197). Safe mode
 // (Boot without mods) is a recovery action on the device only: config.set carries it, and configSet sends it back as
 // saved, never changing it. Version 2 of both (protocol 1.36, #290) carries the content packs too: the names turned on
-// for each base and the delete marks, saved with the selection (the next boot applies them).
+// (one choice for every base since 1.39, #413) and the delete marks, saved with the selection (the next boot applies
+// them).
 import { sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';

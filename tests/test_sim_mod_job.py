@@ -24,7 +24,7 @@ import test_modkit as TK
 import test_sim_pack_import as SP
 from test_modpatch import CATALOG, OFFICIAL, PACKAGES, finish, kit_for, official_text, profile_for, stock
 
-from xy_forever import bounds, census, modstore, package_records, sim
+from xy_forever import bounds, census, menu_log, moddev, modstore, package_records, sim
 from xy_forever import modkit as M
 from xy_forever import modpatch as MP
 from xy_forever import modsend as MS
@@ -342,7 +342,7 @@ class SyntheticJob(Base, unittest.TestCase):
 
     @pytest.mark.sim
     def test_pack_import_after_a_job(self):
-        """Kept: #195 on the device. A pack import after a mod job this boot: the job's slot still held its
+        """Kept: #195 on the device. A pack import (#413: the boot plan's) after a mod job this boot: the job's slot still held its
         last stage, and B's job pump ran it again while the import was active (both count as a running job). That
         stale commit step closed A's window with op 9 right after the source was authenticated, so the first member
         open answered EBADF and the source's close failed."""
@@ -351,20 +351,20 @@ class SyntheticJob(Base, unittest.TestCase):
         inbox = self.root / 'xy-forever/inbox'
         inbox.mkdir(exist_ok=True)
         (inbox / 'test.tfw').write_bytes(SP.fixture())
-        payload = struct.pack('<II', 1, packs.OP_IMPORT) + b'test.tfw\0'
         deadline = time.monotonic() + bounds.WAIT_S
-        while (code := self.dev.call(ids.PACKS_MANAGE, payload)[0]) == ids.S_BUSY:  # the window settling
+        while (code := packs.edit(self.dev, 'enable', 'test.tfw', timeout=0)[0]) == ids.S_BUSY:  # #413: the user's way
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(20)
-        self.assertEqual(code, 0)
-        while True:
-            phase, done, total, error, site, detail, _ = packs.manage_request(self.dev, packs.OP_STATUS)
-            if phase in (3, 4):
-                break
+        self.assertEqual(code, ids.S_OK)
+        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:  # the boot plan imports it
             self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(20)
-        self.assertEqual((phase, error), (3, 0), packs.failure_site(site, detail))
-        self.assertTrue((self.root / 'xy-forever/pack-records/fixture/xyf-pack.json').is_file())
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        record = self.root / 'xy-forever/pack-records/fixture/xyf-pack.json'
+        while not record.is_file():
+            self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-20:])
+            self.sim.advance(50)
+        self.assertNotIn('pack: stopped at', '\n'.join(menu_log.live(self.dev)[3]))
 
     @pytest.mark.gate  # a simulator sweep
     @pytest.mark.uses('sim/')

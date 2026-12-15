@@ -405,21 +405,19 @@ uint32_t pack_scan_step() {
         return fail("Failed: the content packs could not be read (", d, ").");
     }
     if (pk_actual.overflow) return fail(prefix(), "too many content packs.");
-    char key[40];
-    pack_key(key, sv.base);
     uint32_t on_n = 0, marks_n = 0;
     // #291: a name saved by its .tfw that is imported already (a plan stopped or cut after its import, before the
     // record): its folder from now on, as the import's own step does (pack_running: one identity)
     for (uint32_t k = 0; k != pk_actual.count; ++k) {
         const xpk::Pack& p = pk_actual.packs[k];
         if ((p.kind != xpk::k_retained && p.kind != xpk::k_enabled) || !p.source[0]) continue;
-        const char* listed = xg::value(pack_view, text_length(pack_view), key, on_n);
+        const char* listed = pack_on_list(on_n);
         const char* marks = pack_value("deleted", marks_n);
         if (xpk::listed(listed, listed ? on_n : 0, p.source) || xpk::listed(marks, marks_n, p.source))
-            pack_edit(pe_rename, sv.base, p.id, p.source);
+            pack_edit(pe_rename, p.id, p.source);
     }
-    const char* on = xg::value(pack_view, text_length(pack_view), key, on_n);
-    if (!on) { // nothing saved for this base yet: its packs stay as they are (the enabled ones on)
+    const char* on = pack_on_list(on_n);
+    if (!on) { // nothing saved yet: the packs stay as they are (the enabled ones on)
         xg::Out o = {pack_next, pack_next + pack_view_bytes - 1, true};
         for (uint32_t k = 0; k != pk_actual.count; ++k)
             if (pk_actual.packs[k].kind == xpk::k_enabled) {
@@ -514,10 +512,11 @@ uint32_t pack_running() {
     }
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
     const xpk::Pack& pack = pk_actual.packs[step.pack];
-    if (step.op == xpk::op_import && v.folder[0]) pack_edit(pe_rename, sv.base, v.folder, pack.id); // one identity
+    if (step.op == xpk::op_import && v.folder[0]) pack_edit(pe_rename, v.folder, pack.id); // one identity
 #if defined(XYF_MENU_LOG)
     char removed[12] = "";
     if (step.op == xpk::op_collect) m::decimal(removed, v.status); // the blobs it removed
+    if (step.op == xpk::op_import) m::decimal(removed, v.members); // #413: the members it extracted this run
     usb_service::menu_log_event("plan: done", pk_label, removed);
 #endif
     ++sv.pack_at;

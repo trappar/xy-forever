@@ -417,7 +417,7 @@ uint32_t setup_store(bool done);
 void plan_progress(uint32_t step, uint32_t steps, const char* label);
 #if defined(XYF_TFW_CHECK)
 struct PackJobView {
-    uint32_t state, id, error, status, done, total;
+    uint32_t state, id, error, status, done, total, members; // members: an import's, extracted this run
     const char* folder;
 };
 uint32_t pack_scan(xyf::packs::Actual& a);
@@ -434,7 +434,7 @@ uint32_t pack_job_stop();
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
 const char* disk_refusal();
-// The packs read again at the next chance (a host's packs.manage save may name a .tfw it put in the inbox after
+// The packs read again at the next chance (a host's config.set save may name a .tfw it put in the inbox after
 // the last reading; its change and Home's pending state follow once read).
 void content_stale();
 // A file put in the inbox (an MTP copy, a streamed write; path: its full path): a delete mark on its name goes (the
