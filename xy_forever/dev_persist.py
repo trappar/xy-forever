@@ -33,7 +33,8 @@ def windows_units(ids):
 
 def mac_units(data):
     # The IOUSB plane lists physical devices, including those below hubs, without their separate interfaces.
-    pending = plistlib.loads(data)
+    root = plistlib.loads(data)  # ioreg -a: one dict at the root (the plane), or a list of them
+    pending = [root] if isinstance(root, dict) else list(root)
     count = 0
     while pending:
         node = pending.pop()
