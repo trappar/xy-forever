@@ -264,6 +264,29 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_pack_done()
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
 
+    def test_content_values_stay_put_as_names_are_read(self):
+        """#416: a .tfw shows its file's name until read, then its pack's: the on/off column keeps the list's widest
+        width (no jump left as names shorten) until the page reads the packs again."""
+
+        def values():  # the values column's pixels, right of the widest list (220 px)
+            self.drawn()
+            return [row[3 * 230 : 3 * 330] for row in P.pixels(self.fb)[28:90]]
+
+        long = [(b'opxy_content_douglas_carr_1_0_0.tfw', PF_OURS), (b'snaps', PF_OURS | PF_ON)]
+        short = [(b'Douglas Carr', PF_OURS), (b'snaps', PF_OURS | PF_ON)]
+        facts = [b'34.2 MiB', b'official firmware', b'1.0.0', b'TE']
+        self.lib.flow_start(1)
+        self.assertEqual(self.open_row(CONTENT_ROW), REDRAW)
+        self.lib.flow_packs(long, facts, b'1856.0 MiB free', b'')
+        wide = values()
+        self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
+        self.assertEqual(values(), wide)  # read: the names shorter, the values where they were
+        self.lib.flow_key(M1)
+        self.assertEqual(self.open_row(CONTENT_ROW), REDRAW)  # opened again: read again, packed to the names
+        self.drawn()
+        self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
+        self.assertNotEqual(values(), wide)
+
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its
         facts; Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says

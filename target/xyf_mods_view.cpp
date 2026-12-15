@@ -257,6 +257,7 @@ void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
     f.labels[2] = p.shift && all ? (all_on(p) ? "all off" : "all on") : "";
     f.lit = p.shift ? 15u : 0u;
     f.chrome = chrome;
+    f.list_keep = 0;
     ui::draw_frame(fb, f);
 }
 }}

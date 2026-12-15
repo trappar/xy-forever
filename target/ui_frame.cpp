@@ -112,6 +112,10 @@ int column_width(const Frame& f, uint32_t c, uint32_t rows) {
     }
     if (col.list) m = m < 40 ? 40 : m > 220 ? 220 : m;
     else if (m < 40) m = 40;
+    if (col.list && f.list_keep) {
+        if (m < *f.list_keep) m = *f.list_keep;
+        else *f.list_keep = m;
+    }
     return m + (col.list && col.count > rows ? 5 : 0);
 }
 void draw_list(uint16_t* fb, const Column& col, uint32_t c, int x, int w, int top, uint32_t rows) {
@@ -326,6 +330,7 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
     f.labels[0] = f.labels[1] = f.labels[2] = f.labels[3] = "";
     f.lit = 0;
     f.chrome = chrome;
+    f.list_keep = 0;
     draw_frame(fb, f);
     int row = 0;
     for (uint32_t i = 0; i != count && row != 7; ++i) { // empty lines take no row

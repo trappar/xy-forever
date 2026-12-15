@@ -97,6 +97,7 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
     f.labels[1] = f.labels[2] = f.labels[3] = "";
     f.lit = 0;
     f.chrome = chrome;
+    f.list_keep = 0;
 }
 // #187: home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots, SHIFT + m4 the safe boot (or Restore, in safe mode).
@@ -255,6 +256,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.labels[3] = "";
     f.lit = 0;
     f.chrome = chrome;
+    f.list_keep = 0;
     ui::draw_frame(fb, f);
 }
 // #187: Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
@@ -278,6 +280,7 @@ void band(uint16_t* fb, const State& s, const char* verb, const char* name, cons
     *put(put(put(put(sub, end, a), end, b), end, c), end, " keep holding.") = 0;
     ui::draw_hold(fb, title, sub, label, s.hold_fill, hold_steps);
 }
+int content_list_w XYF_DATA = 0; // the Content list's width kept (ui::Frame list_keep)
 void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
     static const char* const facts[pack_facts_count + 1] = {"on/off", "size", "runs on", "version", "by"};
@@ -313,6 +316,9 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             chrome);
     f.detail = page ? 0 : s.disk_text;
     f.detail_bad = s.disk_short;
+    // #416: the list keeps its widest width until read again: no jump as file names give way to the packs' names
+    if (!s.pack_ready) content_list_w = 0;
+    f.list_keep = page ? 0 : &content_list_w;
     f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
     f.foot = s.pack_ready && !count ? "copy a pack's .tfw to xy-forever/inbox/ over usb, or use the web app." : 0;
     const bool list = !page && count;

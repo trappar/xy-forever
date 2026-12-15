@@ -56,6 +56,8 @@ struct Frame {
     const char* labels[4];        // m1-m4
     uint32_t lit;                 // bit i: labels[i] is an action (white), else grey
     const Chrome* chrome;         // the USB and MTP marks; the activity takes the bottom line
+    int* list_keep; // 0, or the list column's width kept between frames: it never narrows (#416: the Content page's
+                    // values stay put while file names give way to pack names)
 };
 static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 20, frame_rows_end = 190;
 // The rows a list shows at once (7 on home, under its logo, 8 on a page).
