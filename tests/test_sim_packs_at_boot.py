@@ -160,7 +160,7 @@ class PacksAtBoot(I.PackImport):
         # deleted: a mark, then the folder, its records and its blobs go at the next boot (and blobs nothing keeps)
         for i in range(2000):
             (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
-        self.save(packs.OP_DELETE, 'fixture', ('', 'fixture'))
+        self.save(packs.OP_DELETE, 'fixture', ('fixture', 'fixture'))  # #413: its on kept until the plan deletes it
         filed = set()
         self.assertEqual(
             self.boot(filed), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')]
@@ -229,10 +229,11 @@ class PacksAtBoot(I.PackImport):
         """The Content page (#292), beside Mods: a .tfw shows its pack's name, size, version and author a moment after
         the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
         boot in the header; knob 2's push saves it on (the figure counts its import, less the .tfw the import
-        deletes), knob 1's push opens its page, holding m4 (#187: the hold band) saves the mark (#290) and hides it. A
-        rescan (the save's write ends in one) keeps the page and its result. #293: home's Changes row lists the pack
-        turned on, then its delete, PLAY there undoes each; with too little disk to unpack it, m4 on home is refused,
-        nothing started."""
+        deletes), knob 1's push opens its page. A rescan (the save's write ends in one) keeps the page, its rows and its
+        result. #293: home's Changes row lists the pack turned on, holding m4 there undoes it; with too little disk to
+        unpack it, m4 on home is refused, nothing started. #413: m4 on Content saves the delete mark (#290) at once, the
+        pack listed as marked with its on kept; m4 again, or holding m4 on its Changes row, takes the mark away (the pack
+        on, as it was); marked again, the next boot's plan removes it."""
         rows = [
             (I.PREFIX + 'partial_upgrade', b''),
             (I.PREFIX + 'dlc/fixture/manifest.json', MANIFEST),
@@ -406,25 +407,38 @@ class PacksAtBoot(I.PackImport):
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
-        hold_m4()  # the band fills, then the delete
-        page(
-            [
-                'pack result: Deleted at the next boot.',
-                'pack page: 0 rows, %s free, the list' % size(free + kib(len(data))),
-            ]
-        )
-        until = time.monotonic() + bounds.WAIT_S
-        while self.saved()[1] != 'test.tfw':
-            self.assertLess(time.monotonic(), until, self.saved())
-            self.sim.advance(100)
-        # #293: the delete's row; its undo keeps the pack (off, as it is now)
+        listed = 'pack row: Fixture Pack | %%d | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked))
+        marked = [
+            'pack result: Deleted at the next boot: frees %s.' % size(kib(len(data))),
+            listed % 26,  # #413: still listed, marked (and its change), no longer on
+            'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),
+        ]
+        press(M4)  # #413: marked at once, no hold
+        page(marked)
+        saved(('test.tfw', 'test.tfw'))  # its on kept
+        press(M4)  # undone on Content: on, as it was
+        page(['pack result: Kept: not deleted.', listed % 11, 'pack page: 1 rows, %s free, the list' % size(on_after)])
+        saved(('test.tfw', None))
+        press(M4)
+        page(marked)
+        saved(('test.tfw', 'test.tfw'))
+        # #293: the delete's row; its undo keeps the pack (on, as it was before the mark)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
         for k in home_row('changes'):
             press(k)
         hold_m4()  # its first row undone
-        changes('No changes:')
-        saved(('', None))
+        changes('Changes: 1: Fixture Pack=on')
+        saved(('test.tfw', None))
+        # marked again: the next boot removes it (the plan's step), the mark and its on go with it
+        for k in [M1] + home_row('content'):
+            press(k)
+        page([listed % 11, 'pack page: 1 rows, %s free, the list' % size(on_after)])
+        press(M4)
+        saved(('test.tfw', 'test.tfw'))
+        self.assertEqual(self.boot(), [(1, 2, 'Removing test.tfw'), (2, 2, 'Saving settings')])
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertEqual(self.saved(), ('', None))
 
     def test_a_pack_on_a_base_that_is_not_official_reaches_the_os_and_stays_across_switches(self):
         """A sound pack is only data the OS reads from content/dlc/: turned on with the previous OS (or Open-XY) as the

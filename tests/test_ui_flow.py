@@ -8,8 +8,8 @@ from ui_preview import shot
 
 NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, _, _, UNDO_CHANGE = range(10)
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
-PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES = 1, 2, 4, 8  # xyf_menu PackFlag
-OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE = range(4)  # xyf_menu PackOp
+PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
+OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # xyf_menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
 M1, M3, M4 = 6, 8, 9  # #187: the buttons under the screen
 FIRMWARE, CONTENT_ROW, MODS, CHANGES, SETTINGS_ROW = range(5)  # xyf_menu MainItem (#187)
@@ -207,7 +207,8 @@ class UiFlowTest(unittest.TestCase):
     def test_content_page_and_a_packs_page(self):
         """#187: Content is pack . on/off (a pack not made for the base grey, "-"; an orange dot where the next boot
         changes it), the disk free after the next boot in the header; knob 1's push opens a pack's page (its facts),
-        knob 2 its on/off, SHIFT + m3 every pack, holding m4 the band, then the delete; m1 back. The keys as
+        knob 2 its on/off, SHIFT + m3 every pack, m4 the delete mark (#413: the row then "delete", m4 its undo); m1
+        back. The keys as
         tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the visible rows. Previews into
         XYF_CONTENT_PREVIEW when set."""
         import os
@@ -254,13 +255,13 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_pack_state()[1], OP_ALL)
         self.lib.flow_pack_done()
         self.lib.flow_hold(SHIFT, 0)
-        self.lib.flow_hold(M4, 1)  # held: the band fills, then the delete
-        self.lib.flow_hold_step(0)
-        self.assertEqual((self.lib.flow_hold_step(700), self.lib.flow_hold_fill()[0]), (REDRAW, 7))
-        save('content-hold.png')
-        self.assertEqual(self.lib.flow_hold_step(1200), REDRAW)
-        self.lib.flow_hold(M4, 0)
+        self.assertEqual(self.lib.flow_key(M4), REDRAW)  # #413: the mark at once, no band
         self.assertEqual(self.lib.flow_pack_state()[1:3], (OP_DELETE, False))
+        self.lib.flow_pack_done()
+        rows[3] = (rows[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)  # saved: listed as marked
+        self.lib.flow_packs(rows, facts, b'1890.2 MiB free', b'')
+        save('content-marked.png')
+        self.assertEqual((self.lib.flow_key(M4), self.lib.flow_pack_state()[1]), (REDRAW, OP_KEEP))
         self.lib.flow_pack_done()
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
 

@@ -63,7 +63,7 @@ static const int frame_rows_top_home = 49, frame_rows_top = 28, frame_row_h = 20
 // The rows a list shows at once (7 on home, under its logo, 8 on a page).
 uint32_t frame_rows(const Frame& f);
 void draw_frame(uint16_t* fb, const Frame& f);
-// #187: holding m4 (the guide's delete prompt) over the page drawn: the page dimmed, a dark band with the title filling
+// #187: holding m4 (the guide's undo or uninstall prompt) over the page drawn: the page dimmed, a dark band with the title filling
 // from the left (done of steps), an orange x, the line under it (sub) and m4's label.
 void draw_hold(uint16_t* fb, const char* title, const char* sub, const char* label, uint32_t done, uint32_t steps);
 // #187: a question (#65's "ALLOW THIS COMPUTER?"): the screen black, the same band with its title, two grey lines under

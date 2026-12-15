@@ -261,7 +261,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 }
 // #187: Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
 // list, only on/off turnable). A pack not made for this firmware is grey and shows "-"; an orange dot where the next boot
-// changes it. Holding m4 on the list shows the hold band over the page.
+// changes it; one marked for deletion shows "delete" in accent (#413), m4 then undoes it.
 char* put(char* at, const char* end, const char* s) {
     while (s && *s && at < end) *at++ = *s++;
     return at;
@@ -292,8 +292,8 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     bool all = count != 0; // every pack that runs here is on: SHIFT + m3 turns them off
     for (uint32_t i = 0; i != count; ++i) {
         const uint8_t pf = s.pack_flags[page ? s.pack_selected : i];
-        const bool on = (pf & pf_on) != 0, here = on || !(pf & pf_unavailable);
-        if (!on && here) all = false;
+        const bool on = (pf & pf_on) != 0, here = on || !(pf & pf_unavailable), marked = (pf & pf_marked) != 0;
+        if (!on && here && !marked) all = false;
         names[i].text = page ? facts[i] : s.pack_names[i];
         names[i].flags = (pf & pf_changes) && (!page || !i) ? ui::cell_dot : 0u;
         if (!page && !here) names[i].flags |= ui::cell_dim;
@@ -301,11 +301,13 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         const bool ours = (pf & pf_ours) != 0; // #425: else installed without our records: always on
         values[i].text = page && i ? (s.pack_facts ? s.pack_facts[i - 1] : "") :
                          !ours     ? "installed" :
+                         marked    ? "delete" :
                          on        ? "on" :
                          here      ? "off" :
                                      "-";
         values[i].flags = page && i ? (i == 2 && !here ? ui::cell_accent : 0u) :
                           !ours     ? 0u :
+                          marked    ? ui::cell_accent :
                           here      ? ui::cell_turnable :
                                       ui::cell_dim;
     }
@@ -324,12 +326,11 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const bool list = !page && count;
     if (s.shift_held) f.labels[0] = "";
     f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
-    f.labels[3] = !s.shift_held && list && pack_deletable(s) ? "delete" : "";
+    f.labels[3] = !s.shift_held && list && pack_deletable(s) ?
+                      (s.pack_flags[s.pack_selected] & pf_marked ? "undo" : "delete") :
+                      "";
     f.lit = s.shift_held ? 15u : 0u;
     ui::draw_frame(fb, f);
-    if (!s.hold || !list || s.pack_selected >= s.pack_count) return; // (a rescan: no rows yet)
-    band(fb, s, "DELETE ", s.pack_names[s.pack_selected], s.pack_frees ? "frees " : "its space is freed", s.pack_frees,
-         " at the next boot.", "delete");
 }
 // #187: Changes (change . its new value, in accent); holding m4 on a row the band, "UNDO ACID RAIN?". Firmware (base .
 // running / boots next; the line: what the next base turns off) and a base's own page (boots next, version, status).

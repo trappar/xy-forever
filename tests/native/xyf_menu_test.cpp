@@ -258,9 +258,10 @@ TEST_CASE("the Content page (#425): a pack installed without our records says so
     REQUIRE((turn(s, 2, -1) == Action::redraw && !s.pack_op && s.pack_result &&
              !strcmp(s.pack_result, "Installed: always on.")));
     CHECK(!menu::pack_deletable(s));
+    CHECK((press(s, menu::key_track1 + 3) == Action::none && !s.pack_op)); // m4: not ours to delete
 }
 
-TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4 deletes one of ours") {
+TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks one of ours for deletion") {
     menu::State s;
     start_on(s, &cat, true);
     s.storage = menu::storage_ready;
@@ -304,21 +305,20 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, holding m4
     REQUIRE((turn(s, 1, menu::pack_facts_count) == Action::redraw && s.pack_fact == menu::pack_facts_count));
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::none && !s.pack_op));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::content));
-    // Holding m4: the band fills over hold_ms (from the pass after the press), then the delete; let go first: nothing.
-    REQUIRE((menu::key(s, m4, true) == Action::redraw && s.hold));
-    REQUIRE(press(s, menu::key_knob1) == Action::none); // the band has the keys
-    REQUIRE((menu::hold_step(s, 1000) == Action::none && menu::hold_due(s) == 1000 + menu::hold_ms / menu::hold_steps));
-    REQUIRE((menu::hold_step(s, 1600) == Action::redraw && s.hold_fill == 6));
-    REQUIRE((menu::key(s, m4, false) == Action::redraw && !s.hold && !s.pack_op && !menu::hold_due(s)));
-    REQUIRE(menu::hold_step(s, 3000) == Action::none);
-    menu::key(s, m4, true);
-    menu::hold_step(s, 4000);
-    menu::rescan(s, &cat); // a rescan keeps the hold and the rows (read again meanwhile: no frame without them)
+    // #413: m4 marks the pack for deletion at once (no hold); a marked one's m4 takes the mark away, its knob 2 says why
+    // it does not turn.
+    REQUIRE((press(s, m4) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete && !menu::hold_due(s)));
+    s.pack_op = menu::pack_op_none;
+    static const uint8_t marked[3] = {menu::pf_marked | menu::pf_ours | menu::pf_changes, menu::pf_ours,
+                                      menu::pf_ours | menu::pf_unavailable};
+    s.pack_flags = marked; // the caller: saved, listed as marked
+    REQUIRE((turn(s, 2, 1) == Action::redraw && !s.pack_op &&
+             !strcmp(s.pack_result, "Deleted at the next boot: m4 undoes it.")));
+    REQUIRE((press(s, m4) == Action::redraw && s.pack_op == menu::pack_op_keep));
+    menu::rescan(s, &cat); // a rescan keeps the rows (read again meanwhile: no frame without them) and the save
     REQUIRE((s.screen == Screen::content && s.pack_reload && s.pack_ready && s.pack_count == 3 &&
-             s.pack_names == names && s.pack_flags == flags));
-    REQUIRE(
-        (menu::hold_step(s, 4000 + menu::hold_ms) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete));
-    menu::key(s, m4, false);
+             s.pack_names == names && s.pack_flags == marked && s.pack_op == menu::pack_op_keep));
+    s.pack_flags = flags;
     s.pack_op = menu::pack_op_none;
     // A flip made as a job ends (its rescan before the caller's save): kept, saved once the list is read again.
     REQUIRE((turn(s, 2, -1) == Action::redraw && s.pack_op == menu::pack_op_toggle));

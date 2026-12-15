@@ -5,7 +5,8 @@
 // disk (statfs); then, one pack per pass, its facts: an imported pack's manifest.json (name, version, author) and
 // record (bytes=, runs_on=); a .tfw's from the import's admission alone (pack_import_start's peek: the ZIP directory
 // at its tail and the manifest member), in the background. A key's change is a save (mods_io pack_save: on, off or
-// the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once.
+// the delete mark), applied by the next boot's plan; the row's on/off and the disk figure follow at once. #413: a pack
+// marked for deletion stays listed, marked, until the next boot deletes it; m4 again (or its Changes row) undoes it.
 // #425: one pack is one row, by its folder (the manifest's). A .tfw whose pack is on the device already (imported,
 // unrecorded in content/dlc, or another .tfw's: xpk::duplicate) has no row: the menu removes it quietly when idle.
 // What a .tfw holds is read once: its peek's facts are kept on the device (inbox-packs.json, by the identity its
@@ -37,11 +38,11 @@ struct ContentPage {
     ContentRow rows[xpk::max_packs];
     const char* folders[xpk::max_packs]; // #425: rows[i].folder by the scan's index (xpk::duplicate)
     bool gone[xpk::max_packs];           // marked for deletion, by the scan's index (content_rows)
-    U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (not marked for deletion, no duplicate)
+    U32 shown[xmenu::max_packs]; // the menu's row i: actual.packs[shown[i]] (no duplicate)
     const char* names[xmenu::max_packs];
     uint8_t flags[xmenu::max_packs];
     const char* facts[xmenu::pack_facts_count];
-    char size[16], frees[16], disk[40], refusal[56];
+    char size[16], frees[16], disk[40], refusal[56], said[48];
     const char* by_pack[xpk::max_packs]; // #293: rows[i].name by the scan's index (the changes list's names)
     U32 free_kib, peek_row, peek_ms, busy_passes, peek_file, kept, kept_next, drops;
     bool scanned, free_known, peeking, failed, stale;
@@ -358,18 +359,20 @@ static bool content_rows(xmenu::State& s) {
         if (p.kind == xpk::k_firmware) continue;
         const bool ours = p.kind != xpk::k_foreign; // installed without our records: always on
         // #425: a .tfw whose pack is here already: no row, and its file goes (content_drop: the disk figure frees it)
-        const bool marked = c.gone[i] || xpk::duplicate(shown_packs(), i, c.folders, c.gone);
+        const bool duplicate = xpk::duplicate(shown_packs(), i, c.folders, c.gone);
         const bool on = !ours || mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
         costs[n].kind = p.kind;
         costs[n].on = on;
-        costs[n].marked = marked;
+        costs[n].marked = c.gone[i] || duplicate;
         costs[n].bytes = c.rows[i].bytes;
         costs[n].file = c.rows[i].file;
         ++n;
-        if (marked || count == xmenu::max_packs) continue;
-        const uint8_t f =
-            uint8_t((on ? xmenu::pf_on : 0) | (ours ? xmenu::pf_ours : 0) | (xpk::runs(p) ? 0 : xmenu::pf_unavailable) |
-                    (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
+        if (duplicate || count == xmenu::max_packs) continue;
+        const uint8_t f = uint8_t((c.gone[i] ? xmenu::pf_marked :
+                                   on        ? xmenu::pf_on :
+                                               0) |
+                                  (ours ? xmenu::pf_ours : 0) | (xpk::runs(p) ? 0 : xmenu::pf_unavailable) |
+                                  (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
         if (c.shown[count] != i || c.flags[count] != f) changed = true;
         c.shown[count] = i;
         c.flags[count] = f;
@@ -383,7 +386,7 @@ static bool content_rows(xmenu::State& s) {
     s.pack_names = c.names;
     s.pack_flags = c.flags;
     s.pack_facts = c.facts;
-    s.pack_frees = 0;
+    c.frees[0] = 0;
     if (count) { // the selected pack's facts, and the space its delete frees (a .tfw's own, else its unpacked size)
         const U32 i = c.shown[s.pack_selected];
         const ContentRow& r = c.rows[i];
@@ -391,10 +394,7 @@ static bool content_rows(xmenu::State& s) {
         if (r.bytes) xpk::size_text(c.size, xpk::kib(r.bytes));
         else content_copy(c.size, r.read ? "unknown" : "reading...", sizeof(c.size));
         const U32 frees = p.kind == xpk::k_archive ? r.file : r.bytes;
-        if (frees) {
-            xpk::size_text(c.frees, xpk::kib(frees));
-            s.pack_frees = c.frees;
-        }
+        if (frees) xpk::size_text(c.frees, xpk::kib(frees));
         c.facts[0] = c.size;
         c.facts[1] = xpk::runs(p) ? "official firmware" : "unknown";
         c.facts[2] = r.version[0] ? r.version : "-";
@@ -427,7 +427,8 @@ static bool content_rows(xmenu::State& s) {
     s.disk_short = c.refusal[0] != 0;
     return changed;
 }
-// A key's save (State::pack_op): knob 2's on/off, SHIFT + m3's every pack, a hold's delete mark.
+// A key's save (State::pack_op): knob 2's on/off, SHIFT + m3's every pack, m4's delete mark (or its undo: keep, by
+// either name, as the Changes row's undo).
 static bool content_save(xmenu::State& s) {
     namespace mi = xy_forever::mods_io;
     ContentPage& c = content;
@@ -438,28 +439,40 @@ static bool content_save(xmenu::State& s) {
     if (op == xmenu::pack_op_all) { // every pack on (that runs here), or off when all are on
         bool all = true;
         for (U32 r = 0; r != s.pack_count; ++r)
-            if (!(s.pack_flags[r] & (xmenu::pf_on | xmenu::pf_unavailable))) all = false;
+            if (!(s.pack_flags[r] & (xmenu::pf_on | xmenu::pf_unavailable | xmenu::pf_marked))) all = false;
         for (U32 r = 0; r != s.pack_count && !code; ++r) {
             const uint8_t f = s.pack_flags[r];
-            if (!(f & xmenu::pf_ours)) continue; // installed without our records: always on
+            if (!(f & xmenu::pf_ours) || (f & xmenu::pf_marked)) continue; // always on; deleted at the next boot
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
             code = mi::pack_save(all ? mi::pack_off : mi::pack_on, shown_packs().packs[c.shown[r]].id);
         }
         done = all ? "All off from the next boot." : "All on from the next boot.";
     } else if (s.pack_selected < s.pack_count) {
         const uint8_t f = s.pack_flags[s.pack_selected];
-        const char* id = shown_packs().packs[c.shown[s.pack_selected]].id;
+        const xpk::Pack& p = shown_packs().packs[c.shown[s.pack_selected]];
         const U32 what = op == xmenu::pack_op_delete ? U32(mi::pack_delete) :
+                         op == xmenu::pack_op_keep   ? U32(mi::pack_keep) :
                          (f & xmenu::pf_on)          ? U32(mi::pack_off) :
                                                        U32(mi::pack_on);
-        code = mi::pack_save(what, id);
-        done = what == mi::pack_delete ? "Deleted at the next boot." : 0;
+        code = mi::pack_save(what, p.id);
+        if (!code && what == mi::pack_keep && p.source[0] && mi::pack_marked(p.source))
+            code = mi::pack_save(what, p.source);
+        if (what == mi::pack_delete) { // "Deleted at the next boot: frees 34.2 MiB."
+            const char* const parts[3] = {"Deleted at the next boot", c.frees[0] ? ": frees " : "", c.frees};
+            U32 at = 0;
+            for (U32 k = 0; k != 3; ++k)
+                for (const char* t = parts[k]; *t && at + 2 < sizeof(c.said); ++t) c.said[at++] = *t;
+            c.said[at++] = '.';
+            c.said[at] = 0;
+            done = c.said;
+        } else if (what == mi::pack_keep) done = "Kept: not deleted.";
 #if defined(XYF_MENU_LOG)
         if (!code)
             menu_log_event(what == mi::pack_delete ? "content: delete" :
+                           what == mi::pack_keep   ? "content: keep" :
                            what == mi::pack_on     ? "content: on" :
                                                      "content: off",
-                           id);
+                           p.id);
 #endif
     }
     if (code == P::s_busy && ++c.busy_passes < 400) return false; // the record not read yet: the next passes

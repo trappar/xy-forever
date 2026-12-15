@@ -300,7 +300,6 @@ void bind_flow(nb::module_ m) {
         flow_state.pack_note = note_text.empty() ? nullptr : note_text.c_str();
         flow_state.pack_ready = true;
         flow_state.pack_reload = false;
-        flow_state.pack_frees = flow_state.pack_facts[0]; // (the previews: the size)
         flow_state.disk_short = false;
     });
     m.def("flow_pack_state", [] {

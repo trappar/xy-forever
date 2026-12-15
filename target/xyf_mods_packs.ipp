@@ -53,9 +53,10 @@ void pack_key(char* out, const char* base) {
     xg::put(o, base);
     *o.at = 0;
 }
-// pack_view rewritten: from every list (or only base's on-list when only is set) name removed, then: on, name added to
-// base's list; mark, name added to deleted; rename, every old name replaced by name; unmark_only: name removed from
-// deleted alone. False: it does not fit (unchanged).
+// pack_view rewritten: on and off, name removed from base's list, then (on) added to it; mark, name added to deleted
+// (#413: every list kept, so the mark's undo, unmark_only, puts the pack back as it was; the plan skips a marked pack);
+// unmark: name removed from every list and deleted (a deleted pack, at the plan's end); rename, every old name replaced
+// by name; unmark_only: name removed from deleted alone. False: it does not fit (unchanged).
 enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only };
 bool pack_edit(uint32_t edit, const char* base, const char* name, const char* old = "") {
     char* const next = pack_next;
@@ -89,7 +90,7 @@ bool pack_edit(uint32_t edit, const char* base, const char* name, const char* ol
             const char* keep = item;
             if (edit == pe_rename && xg::same(item, old)) keep = name;
             else if (xg::same(item, name)) {
-                const bool drop = edit == pe_mark        ? !marks :
+                const bool drop = edit == pe_mark        ? false :
                                   edit == pe_unmark      ? true :
                                   edit == pe_unmark_only ? marks :
                                                            mine || edit == pe_rename;

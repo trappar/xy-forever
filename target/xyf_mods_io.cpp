@@ -751,7 +751,7 @@ uint32_t pack_save(uint32_t what, const char* name) {
 #endif
     if (!pack_edit(what == pack_on   ? pe_on :
                    what == pack_off  ? pe_off :
-                   what == pack_keep ? pe_unmark :
+                   what == pack_keep ? pe_unmark_only :
                                        pe_mark,
                    base, name))
         return xyf::usbp::s_too_large;
@@ -790,10 +790,9 @@ const char* undo_change(uint32_t row) {
         if (!a || r.ref >= a->count) return "Content packs: not read yet.";
         const xpk::Pack& k = a->packs[r.ref];
         uint32_t code = s_ok;
-        if (r.kind == xch::k_delete) { // unmarked (by either name), and on again when it is on now
+        if (r.kind == xch::k_delete) { // unmarked (by either name): its on or off as saved before (#413)
             code = pack_save(pack_keep, k.id);
-            if (!code && k.source[0]) code = pack_save(pack_keep, k.source);
-            if (!code && k.kind == xpk::k_enabled) code = pack_save(pack_on, k.id);
+            if (!code && k.source[0] && pack_marked(k.source)) code = pack_save(pack_keep, k.source);
         } else if (r.on) { // off again, by either name
             code = pack_save(pack_off, k.id);
             if (!code && k.source[0]) code = pack_save(pack_off, k.source);

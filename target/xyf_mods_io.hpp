@@ -126,7 +126,8 @@ uint32_t config_set(uint32_t flags, const char* mods, uint32_t crc, const char*&
 uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, uint32_t crc,
                           const char*& reason);
 // #290: content packs as saved inputs (xyf_pack_plan.hpp). pack_save: a pack turned on or off for the saved base, or
-// marked for deletion (a mark hides it; the boot plan deletes it), by its name (its folder, or its .tfw in the inbox).
+// marked for deletion (the boot plan deletes it; #413: its on or off stays saved, so taking the mark away, keep, puts
+// it back as it was), by its name (its folder, or its .tfw in the inbox).
 // Saved to config.json at a quiet moment, quiet_ms after the last change, as a Mods page flip is; the boot plan does
 // the work (converge_begin, a power-on that doubts). s_ok; s_busy: the record is not read yet or a sequence runs (ask
 // again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
@@ -135,7 +136,7 @@ uint32_t pack_save(uint32_t what, const char* name);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void base_pick(uint32_t index);
-// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page hides it at once.
+// Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page shows it marked at once.
 bool pack_marked(const char* name);
 // A delete mark taken away (saved as pack_save does) where it no longer means the pack marked: pack_unmark, a file of
 // that name put in the inbox again (a new copy); pack_marks_tidy, every mark that names nothing in a (the packs read:

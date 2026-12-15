@@ -158,17 +158,16 @@ struct State {
     // the Mods page works. The caller (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows),
     // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
-    // (the selected pack's size, runs on, version, by) and pack_frees (the space its delete frees; 0: unknown). The keys
-    // set pack_selected, pack_fact (the pack's page's row), pack_reload (the page opened: read it again), pack_op (what
-    // to save: PackOp; the caller does it and clears it, its line in pack_result) and the hold band (hold: m4 held on
-    // the Content or the Changes list or the Uninstall page, hold_step fills it).
+    // (the selected pack's size, runs on, version, by). The keys set pack_selected, pack_fact (the pack's page's row),
+    // pack_reload (the page opened: read it again), pack_op (what to save: PackOp; the caller does it and clears it, its
+    // line in pack_result) and the hold band (hold: m4 held on the Changes list or the Uninstall page, hold_step fills
+    // it).
     const char* const* pack_names;
     const uint8_t* pack_flags;
     const char* const* pack_facts;
     const char* pack_note;
     const char* pack_result;
     const char* disk_text;
-    const char* pack_frees;
     uint32_t pack_count, pack_selected, pack_fact, pack_op;
     uint32_t hold_since, hold_fill;
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
@@ -208,12 +207,13 @@ struct State {
 // A row's flags (pack_flags): on (saved on for the current base), ours (#290: a pack XY Forever imported, or a .tfw in
 // the inbox: it can be turned on or off and deleted; else #425 installed without our records: always on),
 // unavailable (not made for the current base: it cannot be turned on), changes (the next boot changes it: the row is
-// marked).
-enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes = 8 };
-// pack_op: knob 2 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), a hold's delete.
-enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete };
+// marked), marked (#413: marked for deletion: the next boot deletes it; listed until then, "delete" for its on/off).
+enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes = 8, pf_marked = 16 };
+// pack_op: knob 2 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), m4 (#413: the delete mark
+// set, or taken away again: keep).
+enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
 static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, version, by; xyf_pack_plan.hpp's
-// #187: holding m4 deletes or undoes (the guide's hold band): hold_ms in all, its fill in hold_steps.
+// #187: holding m4 undoes or uninstalls (the guide's hold band): hold_ms in all, its fill in hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;
 // #187: a base's facts (boots next, version, status, #407 content) and the most bases listed (a page of rows).
 static const uint32_t base_facts = 4, max_bases = 8;
@@ -221,9 +221,8 @@ inline bool pack_deletable(const State& s) {
     return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
 }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
-// (the band gone) on Content the selected pack's delete (pack_op_delete; redraw), on Changes the selected row's undo
-// (undo_change), on the Uninstall page the uninstall (#318: uninstall). redraw when the fill changed. A rescan keeps the hold; a delete then waits for the list to be read
-// again.
+// (the band gone) on Changes the selected row's undo (undo_change), on the Uninstall page the uninstall (#318:
+// uninstall). redraw when the fill changed. A rescan keeps the hold; an undo then waits for the list to be read again.
 // hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.
 Action hold_step(State& state, uint32_t now_ms);
 uint32_t hold_due(const State& state);
