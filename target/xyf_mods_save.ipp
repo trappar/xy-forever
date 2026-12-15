@@ -463,14 +463,14 @@ uint32_t pack_scan_step() {
             const xpk::Step& s = pk_plan.steps[k];
             const xpk::Pack& pack = pk_actual.packs[s.pack];
             const bool tfw = pack.kind == xpk::k_archive;
-            const uint32_t files =
-                s.op == xpk::op_import || s.op == xpk::op_collect || tfw ? 0u : usb_service::pack_files(pack);
-            if (s.op == xpk::op_delete) freed += files;
+            const st::Work w = s.op == xpk::op_import  ? st::w_import :
+                               s.op == xpk::op_delete  ? st::w_delete :
+                               s.op == xpk::op_collect ? st::w_collect :
+                                                         st::w_toggle;
+            const uint32_t files = w == st::w_delete && !tfw ? usb_service::pack_files(pack) : 0u;
+            freed += files;
             const uint32_t ms =
-                s.op == xpk::op_import  ? st::import_time(usb_service::pack_bytes(pack)) :
-                s.op == xpk::op_delete  ? (tfw ? st::tfw_delete_ms : st::files_time(files, st::delete_file_ms)) :
-                s.op == xpk::op_collect ? st::collect_ms + freed * st::collect_file_ms :
-                                          st::files_time(files, st::link_file_ms);
+                st::pack_step_time(w, tfw, w == st::w_import ? usb_service::pack_bytes(pack) : 0u, files, freed);
             pk_ms[k] = ms;
             plan_ms += ms;
         }

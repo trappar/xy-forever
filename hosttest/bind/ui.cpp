@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/vector.h>
 #include "hosttest/bind/glue.hpp"
 #include "target/crash_screen.hpp"
 #include "target/ui_gfx.hpp"
@@ -462,17 +463,26 @@ void bind_mods(nb::module_ m) {
         run.plan_total = total;
     });
     m.def("step_import_ms", [](unsigned bytes) { return unsigned(xyf::step_times::import_time(bytes)); });
-    m.def("step_ms", [](CStr name, unsigned files) { // a step's time by kind (xyf_step_times.hpp), a pack's files
+    // a plan's pack steps' times as the plan has them (xyf_mods_save: pack_step_time): (work, tfw, bytes, files) each,
+    // work 0 import, 1 delete, 2 freeing space, 3 on/off
+    m.def("pack_steps_ms", [](const std::vector<std::vector<unsigned>>& steps) {
+        namespace st = xyf::step_times;
+        std::vector<unsigned> out;
+        uint32_t freed = 0;
+        for (const auto& s : steps) {
+            const auto w = st::Work(s[0]);
+            if (w == st::w_delete && !s[1]) freed += s[3];
+            out.push_back(st::pack_step_time(w, s[1] != 0, s[2], s[3], freed));
+        }
+        return out;
+    });
+    m.def("step_ms", [](CStr name) { // the table's other steps (xyf_step_times.hpp)
         namespace st = xyf::step_times;
         const std::string n(name);
-        return unsigned(n == "link"       ? st::files_time(files, st::link_file_ms) :
-                        n == "delete"     ? st::files_time(files, st::delete_file_ms) :
-                        n == "collect"    ? st::collect_ms + files * st::collect_file_ms :
-                        n == "tfw_delete" ? st::tfw_delete_ms :
-                        n == "content"    ? st::content_ms :
-                        n == "record"     ? st::record_ms :
-                        n == "build"      ? st::build_ms :
-                                            0u);
+        return unsigned(n == "content" ? st::content_ms :
+                        n == "record"  ? st::record_ms :
+                        n == "build"   ? st::build_ms :
+                                         0u);
     });
     // the first start's step i of 5 by its expected time (xyf_mods_save setup_step)
     m.def("mods_setup_weights", [](unsigned i) {

@@ -442,10 +442,10 @@ class Progress(Base, unittest.TestCase):
 
     def test_each_step_shares_the_dots_by_its_expected_time(self):
         """#418: a plan's step gets the share of the dots its expected time is of the plan's (xyf_step_times.hpp): dc
-        (226.6 MB) imported then turned on, then the settings saved; its import fills most of the grid, its count's half
-        about half of that, and the later steps only the rest; the dots never go back."""
+        (226.6 MB) imported then turned on, then the settings saved; its import fills nearly all of the grid, its count's
+        half about half of that, and the later steps only the rest; the dots never go back."""
         lib, fb = self.lib, self.fb
-        times = [lib.step_import_ms(226_559_648), lib.step_ms(b'link', 1733), lib.step_ms(b'record', 0)]
+        times = [*lib.pack_steps_ms([[0, 1, 226_559_648, 0], [3, 0, 0, 1733]]), lib.step_ms(b'record')]
         self.assertGreater(times[0], 300_000)  # about 5 minutes at the measured 704 bytes a ms
         lib.mods_reset()
         lib.mods_ready(b'', b'')
@@ -459,10 +459,32 @@ class Progress(Base, unittest.TestCase):
             shown.append(sum(self.pixel(23 + i % 40 * 11 + 3, 44 + i // 40 * 11 + 3) == TONE_FG for i in range(400)))
             lit.append(400 * (sum(times[: step - 1]) + times[step - 1] * done // total) // sum(times))
         self.assertEqual(shown, lit)
-        self.assertEqual(shown[0], 0)
-        self.assertGreater(shown[2], 350)  # dc's import: most of the grid (its 1733 files turned on: the rest)
+        self.assertEqual(shown[:3], [0, 199, 399])  # dc's import: nearly the whole grid
         self.assertEqual(shown, sorted(shown))
         self.assertEqual(shown[-1], 400)
+
+    def test_a_steps_share_is_its_work_not_its_packs_size(self):
+        """#418: a step's time is the work it does: turning Douglas Carr (1733 files) off is as quick as turning snaps
+        (25) off, so beside snaps' import (28.4 MB) it gets almost none of the dots; deleting it removes every file, so
+        there it takes its measured share (41.2 s deleting, 12 s freeing space, 40.4 s importing snaps)."""
+        lib = self.lib
+        snaps, miike, record = [0, 1, 28_424_544, 0], [0, 1, 10_137_872, 0], lib.step_ms(b'record')
+
+        def dots(steps):  # each step's dots: its time's share of the plan's 400
+            times = [*lib.pack_steps_ms(steps), record]
+            ends = [400 * sum(times[: k + 1]) // sum(times) for k in range(len(times))]
+            return [b - a for a, b in itertools.pairwise([0, *ends])]
+
+        self.assertEqual(lib.pack_steps_ms([[3, 0, 0, 1733]]), lib.pack_steps_ms([[3, 0, 0, 25]]))  # on/off: any size
+        off_dc = dots([[3, 0, 0, 1733], snaps])  # dc off, snaps imported
+        self.assertLess(off_dc[0], 8)
+        self.assertGreater(off_dc[1], 385)
+        on_snaps = dots([[3, 0, 0, 25], miike])  # snaps on, a small import
+        self.assertLess(on_snaps[0], 16)
+        self.assertGreater(on_snaps[1], 375)
+        delete_dc = dots([[1, 0, 0, 1733], [2, 0, 0, 0], snaps])  # dc deleted, space freed, snaps imported
+        for got, measured in zip(delete_dc, (41.2, 12.0, 40.4), strict=False):
+            self.assertAlmostEqual(got, 400 * measured / 93.9, delta=20)
 
     def test_the_first_start_steps_share_the_dots_by_their_expected_time(self):
         """#418: the first start's 5 steps: reading the content (about 36 s) takes most of the grid, reading the packs
