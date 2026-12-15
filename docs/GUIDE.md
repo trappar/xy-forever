@@ -156,9 +156,10 @@ Settings' mod memory carries the orange dot while it has a change.
 ### Converging before boot
 
 Every action that boots (m4, SHIFT + m4) runs only the steps that
-differ, on a progress screen, then boots. The screen names what runs and its step ("step 2 of 4"),
-a grid of dots for the whole run, lit up to a blinking orange dot, and the step's count ("120 of
-400", "1.4 of 2.6 MiB"; "0 of ..." until its total is known). The steps:
+differ, on a progress screen, then boots. It names what runs and its step ("step 2 of 4"),
+a grid of dots for the run, lit up to a blinking orange dot, and the step's count ("120 of
+400", "1.4 of 2.6 MiB"; "0 of ..." until its total is known). Steps get dots by expected
+time (a big import: most). A boot waits for a save. The steps:
 
 1. **Checking.** If the same mods were already built from the same packages and that
    build is still intact, it is reused and no build runs.
@@ -173,20 +174,19 @@ With all mods off it skips the build and puts the official content back. Content
 turned on, off or deleted on the Content page are applied first, before the build.
 
 STOP (or m1, "stop") stops the running step at once (a pack import, the build) and the menu stays: "Stopped.
-The next start goes on from here." What is done stays done. At the next start, held PLAY or
-not, the OP-XY finishes the changes first. An import or a build goes on from where it
-stopped, and a power cut is handled the same way. From "adding to the library" on, the
+The next start goes on from here." What is done stays done. The next start, held PLAY or
+not, finishes the changes first. An import or a build goes on from where it
+stopped, as after a power cut. From "adding to the library" on, the
 bottom line says "almost done: stop waits for the end": STOP there lets the changes finish, then
 the menu stays and nothing boots. The last screen before the OS reads "starting" and its name.
 
 ### After a failure or a power cut
 
-- A failed build leaves the old setup as it was. The Mods page says "Build failed:"
-  and a reason.
+- A failed build keeps the old setup. The Mods page says "Build failed:" and a reason.
 - "Installing content failed: Boot again repairs it." Do that (m4, or the safe boot
   or restore mods again, as it says): the same install repairs it.
 - After a power cut while content was being changed, nothing boots until it is
-  repaired. The menu opens and says "content needs repair". Do the same again. If the line says "Source missing. m4
+  repaired. The menu says "content needs repair". Do the same again. If the line says "Source missing. m4
   undoes: ...", m4 (it reads "undo" then) puts that entry back. The repair path was tested
   in the simulator; on a real power cut it is not verified.
 - "Saving the settings failed: the previous setup is kept."
