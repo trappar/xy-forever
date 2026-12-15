@@ -2,8 +2,9 @@
 // with the vendored Open-XY v0.0.7 builder (src/vendor/open-xy/: the tests' and offline reference; the app loads the
 // kit's own release at run time). Each --kit N (the Nth, from 0) prints one JSON line: {"generation", "files"} (the
 // SHA-256 of each file `modkit split` writes, by its path in the generation folder; nothing is written), or {"error"}
-// when the kit is refused. With the Nth --assets JSON file ({machine id: {path: base64}}) a stand-in builder takes the kit as it is
-// (its objects read by readObject) and finishes each machine with those files: the synthetic kits of the host tests.
+// when the kit is refused. With the Nth --assets JSON file ({machine id: {path: base64}}) a stand-in builder takes the
+// kit as it is (its objects read by readObject) and finishes each machine with those files: the synthetic kits of the
+// host tests.
 // With --profile and --catalog, every kit is the stripped pinned one, refilled with them first (src/kit/pinned.ts).
 // With --core, Open-XY's builder of another release (its builder/core.mjs in a checkout of that release) splits the
 // kits instead of the vendored one, as the app loads the kit's own release.
