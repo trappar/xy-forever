@@ -283,7 +283,8 @@ bool home_usb();
 static const uint32_t host_seen_ms = 5000, host_activity_ms = 2000;
 bool host_seen();
 #if defined(XYF_MTP_USB)
-// The screen's MTP mark: the composite is up and a transfer runs or an MTP command arrived within mtp_seen_ms (5 s).
+// The screen's MTP mark: the composite is up and a transfer runs, or an MTP command arrived or an operation ended within
+// mtp_seen_ms (5 s).
 bool mtp_seen();
 #endif
 // 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite).

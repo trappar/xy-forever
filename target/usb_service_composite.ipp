@@ -48,7 +48,7 @@ enum : U32 {
     p_mark_total
 };
 U32 last_commands __attribute__((section(".data"))) = 0;
-U32 mtp_ms __attribute__((section(".data"))) = 0;                     // now() at the last MTP command
+U32 mtp_ms __attribute__((section(".data"))) = 0;                     // now() at the last MTP command or operation
 uint8_t probe_digest[32] __attribute__((section(".data"))) = {0};
 U32 probe_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
 xyf_core::hash::Sha256& probe_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(probe_hash_storage); }
@@ -312,6 +312,15 @@ void timed_pump() {
         t.pump_units += units_since(start);
     }
 }
+// The MTP mark's clock (mtp_ms): a new command, or (#413) an operation still in flight. A long one (a 226 MB
+// SendObject: 55 s) counts from its end, not from its command: else, once it answered, the mark and "MTP: transfer"
+// were off (mtp_seen: no command for 5 s) until the host's next command, a frame or two later.
+void mtp_clock() {
+    if (mu::stats().mtp_commands != last_commands) {
+        last_commands = mu::stats().mtp_commands;
+        mtp_ms = now();
+    } else if (last_commands && mtp_busy()) mtp_ms = now();
+}
 // Every pass of home_pump with the composite up: the driver's pass, the MTP mark's clock, the HELLO bound.
 void composite_turn() {
     if (!composite_on) return;
@@ -322,10 +331,7 @@ void composite_turn() {
     probe[p_last] = t;
     ++probe[p_passes];
     timed_pump();
-    if (mu::stats().mtp_commands != last_commands) {
-        last_commands = mu::stats().mtp_commands;
-        mtp_ms = now();
-    }
+    mtp_clock();
 #if defined(XYF_MTP_USB_TRIAL)
     if (!probe[p_hello] && now() - probe[p_started] >= composite_hello_ms) fallback_restart();
 #endif
@@ -350,10 +356,7 @@ void mtp_burst() {
     while (now() - start < mtp_burst_ms) {
         const U32 before = m.bytes_in + m.bytes_out + m.steps;
         timed_pump();
-        if (mu::stats().mtp_commands != last_commands) {
-            last_commands = mu::stats().mtp_commands;
-            mtp_ms = now();
-        }
+        mtp_clock();
         mtp_pump();
         if (m.bytes_in + m.bytes_out + m.steps != before) moved = now();
         else if (now() - moved >= mtp_quiet_ms) break;
