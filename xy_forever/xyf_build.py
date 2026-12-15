@@ -5,7 +5,8 @@
     uv run xyf-build --verify --out DIR         re-check a build (its mode from the manifest)
 
 Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-mods-check (#414: the product with mods
-on, compiled and linked only); --xyf-frames (#415: the measuring build, the product plus the frame log); the device
+on, compiled and linked only); --xyf-frames (#415: the measuring build, the product plus the frame log);
+--xyf-uninstall-rehearsal (#417: the product whose uninstall skips the stock boot write); the device
 tests --xyf-mtp-usb and --xyf-crash-trigger; the offline stage-2 demos --xyf-stage2 (ABI 1 "hello") and --xyf-stage2-menu (ABI 2 menu).
 """
 
@@ -90,6 +91,8 @@ MODES = {
     'xyf-crash-trigger': 'crash-#.bin',
     # #415: the measuring build: the product plus the frame log (FRAMES_MODE).
     'xyf-frames': 'frame-#.bin',
+    # #417: the uninstall rehearsal: the product whose uninstall skips the stock boot write (REHEARSAL_MODE).
+    'xyf-uninstall-rehearsal': 'unreh-#.bin',
     # #414: the product with mods on, compiled and linked only (MODS_MODE): never packaged.
     'xyf-mods-check': 'mcheck-#.bin',
 }
@@ -104,13 +107,16 @@ FILE_VARIANT_REPORTS = {
     'xyf-mtp-usb': 'fmtpu-#.bin',
     'xyf-crash-trigger': 'fcrash-#.bin',
     'xyf-frames': 'fframe-#.bin',
+    'xyf-uninstall-rehearsal': 'funreh-#.bin',
     'xyf-mods-check': 'fmcheck-#.bin',
 }
 
 
 def product_kind(mode):
     """The mode whose feature sets a build mode uses: each device test build is the product plus its test."""
-    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, MODS_MODE, FRAMES_MODE) else mode
+    return (
+        'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, MODS_MODE, FRAMES_MODE, REHEARSAL_MODE) else mode
+    )
 
 
 def hello_defines(mode):
@@ -295,6 +301,7 @@ MTP_USB_MODES = (
     'xyf-crash-trigger',
     'xyf-mods-check',
     'xyf-frames',
+    'xyf-uninstall-rehearsal',
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1', '-DXYF_MTP_USB_KICK=1')
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
@@ -318,6 +325,13 @@ MODS_MODE, MODS_DEFINES = 'xyf-mods-check', ('-DXYF_MODS=1',)
 # counts the log's bytes (about 0.7 KB). The verifier refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE, MODS_MODE)
+# #417: the uninstall rehearsal (target/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
+# every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
+# where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
+# XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/uninstall_rehearsal.py); the mods check
+# compiles it too (REHEARSAL_IN). The verifier refuses it in every other mode: the product's uninstall always writes.
+REHEARSAL_MODE, REHEARSAL_DEFINES = 'xyf-uninstall-rehearsal', ('-DXYF_UNINSTALL_REHEARSAL=1',)
+REHEARSAL_IN = (REHEARSAL_MODE, MODS_MODE)
 MOD_CONTENT_ONLY = ('mod_content',)
 MODS_SWITCH = re.compile(r'^#define XYF_MODS ([01])$', re.M)
 
@@ -1078,6 +1092,10 @@ def verify(out, stock, boot):
         'Mod builder linked' + (' outside ' + MODS_MODE if not mods else ': missing'),
     )
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
+    require(
+        has('uninstall_rehearsal') == (mode_name in REHEARSAL_IN),
+        'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
+    )
     trigger = mode_name == CRASH_TRIGGER_MODE
     require(
         has('crash_command') == trigger and has('xyf_crash_fault') == trigger and has('crash_fault') == trigger,
@@ -1372,6 +1390,8 @@ def build(out, stock, boot, mode):
         flags = [*flags, *MODS_DEFINES]
     if mode_name in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
+    if mode_name in REHEARSAL_IN:
+        flags = [*flags, *REHEARSAL_DEFINES]
     if mode in WIDE_MODES:
         flags = [*flags, '-DXYF_CENSUS_REGIONS=24']
     if mode in USB_SET_DEFAULT_MODES:
@@ -1846,6 +1866,13 @@ def main():
         action='store_const',
         const=FRAMES_MODE,
         help='Measuring build (#415): the product plus the frame log (xyf-host frames, scripts/paces.py); never the product',
+    )
+    modes.add_argument(
+        '--xyf-uninstall-rehearsal',
+        dest='mode',
+        action='store_const',
+        const=REHEARSAL_MODE,
+        help='Uninstall rehearsal (#417): the product whose uninstall skips the stock boot write; never the product',
     )
     modes.add_argument(
         '--xyf-mtp-usb',

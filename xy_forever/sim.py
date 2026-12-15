@@ -148,6 +148,8 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
     flags += ['-D%s=1' % s for s in sorted(switches)]
     if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; sim/devices.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
+    if mode == xyf_build.REHEARSAL_MODE:  # #417: the uninstall rehearsal
+        flags += xyf_build.REHEARSAL_DEFINES
     if hello is not None:
         flags.append('-DXYF_SIM_HELLO_TEXT="%s"' % hello)
     return flags
@@ -226,7 +228,11 @@ def available():
 PRE_V1_HELLO = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'  # builds 153 and earlier (--pre-v1)
 # The variants `uv sync` builds (hosttest/CMakeLists.txt): name -> product_defines() options. Another one (--version,
 # --crash-trigger) is built on first use (build()).
-VARIANTS = {'default': {}, 'pre-v1': {'hello': PRE_V1_HELLO}}
+VARIANTS = {
+    'default': {},
+    'pre-v1': {'hello': PRE_V1_HELLO},
+    'uninstall-rehearsal': {'mode': 'xyf-uninstall-rehearsal'},
+}
 
 
 def build(**options):

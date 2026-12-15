@@ -191,6 +191,23 @@ void uninstall_restore(UninstallJob& u) {
     }
     uninstall_fail(P::s_not_found, "Missing official library entry");
 }
+#if defined(XYF_UNINSTALL_REHEARSAL)
+// #417: the uninstall rehearsal (xyf-build --xyf-uninstall-rehearsal; the product's verifier refuses it): un_flash
+// skips the stock boot write, and only it, with the staged stock OS checked as the write would have it. The tree is
+// then removed and the restart (uninstall_restart) opens the menu: XY Forever, still in the boot partition, runs the
+// first start there. Strictly less than the uninstall: no stock call of its own.
+__attribute__((noinline)) void uninstall_rehearsal() {
+#if defined(XYF_MENU_LOG)
+    menu_log_event("uninstall: rehearsal:", "the stock boot write skipped");
+#endif
+#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
+    ::xyf_sim::log("uninstall: rehearsal: the stock boot write skipped");
+#endif
+}
+const U32 uninstall_restart = reboot_menu;
+#else
+const U32 uninstall_restart = reboot_os; // stock OS 1.2.1, from the boot partition just written
+#endif
 void uninstall_step(UninstallJob& u) {
     switch (u.step) {
     case un_root:
@@ -332,6 +349,9 @@ void uninstall_step(UninstallJob& u) {
         return;
     }
     case un_flash: {
+#if defined(XYF_UNINSTALL_REHEARSAL)
+        uninstall_rehearsal();
+#else
         result.put_received = result.put_size = put_expected = stock_os_bytes;
         result.put_crc = u.crc;
         result.put_ok = 1;
@@ -339,6 +359,7 @@ void uninstall_step(UninstallJob& u) {
         if (code || result.install_written != stock_os_bytes || !result.verify_partition ||
             result.verify_sectors != stock_os_bytes / 512 + 1)
             return uninstall_fail(code ? code : U32(P::s_install), "Stock boot verification failed");
+#endif
         // The stock writer switches partitions; reopen the user filesystem afterwards.
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, "Stock written; link lost");
@@ -374,6 +395,9 @@ bool uninstall_turn() {
         if (now() - u.ended < 3000u) return false; // the host can read the final job result
         u.step = un_idle; // no repeated restart on a lost link
         job_state = job_ended;
+#if defined(XYF_UNINSTALL_REHEARSAL) && defined(XYF_MENU_LOG)
+        menu_log_restart("restart: uninstall rehearsal", "to the menu"); // the next boot's log carries this one's
+#endif
         return true;
     }
     const U32 start = now();

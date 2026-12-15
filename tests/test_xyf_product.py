@@ -128,7 +128,14 @@ class HostInstallTest(unittest.TestCase):
 
         self.assertEqual(
             host.USB_MODES,
-            ('xyf-usb', *builder.PRODUCT_MODES, builder.MTP_USB_MODE, builder.CRASH_TRIGGER_MODE, builder.FRAMES_MODE),
+            (
+                'xyf-usb',
+                *builder.PRODUCT_MODES,
+                builder.MTP_USB_MODE,
+                builder.CRASH_TRIGGER_MODE,
+                builder.FRAMES_MODE,
+                builder.REHEARSAL_MODE,
+            ),
         )
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

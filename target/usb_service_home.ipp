@@ -242,7 +242,7 @@ uint32_t home_pump() {
         job_pump(); // a slice of the mod job
         XYF_LAP(lap_job);
 #if defined(XYF_CONTENT_SWITCH)
-        if (uninstall_turn()) home_reboot(reboot_os);
+        if (uninstall_turn()) home_reboot(uninstall_restart);
         XYF_LAP(lap_uninstall);
 #endif
         boot_sweep_turn(); // #3: leftover tmp/job-* folders, a step per pass

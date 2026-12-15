@@ -50,6 +50,11 @@ def main(argv=None):
         help='the crash trigger test build (#102): diag.crash halts B (no fault, no screen)',
     )
     parser.add_argument(
+        '--uninstall-rehearsal',
+        action='store_true',
+        help='the uninstall rehearsal build (#417): the uninstall skips the stock boot write, then opens the menu',
+    )
+    parser.add_argument(
         '--ask', action='store_true', help='#65: Ask before USB control as settings.json says (default: it reads Off)'
     )
     parser.add_argument(
@@ -86,7 +91,11 @@ def main(argv=None):
     out = build(
         version=args.version,
         hello=PRE_V1_HELLO if args.pre_v1 else None,
-        mode='xyf-crash-trigger' if args.crash_trigger else 'xyf-product',
+        mode='xyf-crash-trigger'
+        if args.crash_trigger
+        else 'xyf-uninstall-rehearsal'
+        if args.uninstall_rehearsal
+        else 'xyf-product',
     )
     otp = None if args.no_otp else otp_fields()
     print('OTP: %s' % ('the private keys' if otp else 'answers nothing (tfw.check: reason no_otp)'), file=sys.stderr)

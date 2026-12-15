@@ -119,6 +119,13 @@ uv run -m xy_forever.container run xyf-build --xyf-frames --out build/frames
 uv run -m xy_forever.container run xyf-build --verify --out build/frames
 """
 
+[tasks.build-rehearsal]
+description = "#417: the uninstall rehearsal build (the product whose uninstall skips the stock boot write) into build/rehearsal, verified; never the product"
+run = """
+rm -rf build/rehearsal
+uv run -m xy_forever.container run xyf-build --xyf-uninstall-rehearsal --out build/rehearsal
+uv run -m xy_forever.container run xyf-build --verify --out build/rehearsal
+"""
 [tasks.firmware-cache-proof]
 description = "Prove the firmware cache's hit and miss cases on a scratch worktree (under 2 min); after changing turbo.json or firmware_cache.py"
 run = 'uv run scripts/firmware_cache_proof.py'

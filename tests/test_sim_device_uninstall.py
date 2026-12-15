@@ -15,7 +15,7 @@ from test_sim_mod_job import UNAVAILABLE
 from test_sim_stock_writer import represented
 from test_xyf_stage2_service import stage2_file
 
-from xy_forever import native_json, sim
+from xy_forever import native_json, sim, xyf_build
 from xy_forever import usb_proto_ids as ids
 
 M1, M4, KNOB1, KNOB2 = 6, 9, 10, 11  # xyf_menu Key: m1, m4, knob 1's and knob 2's push
@@ -51,8 +51,9 @@ SOURCE_EXTRAS = {  # its seven files: an aux preset and its machines' screens
 }
 
 
-@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class DeviceUninstall(AdoptBase):
+class UninstallBase(AdoptBase):
+    """A simulator after the first start (official content, OS 1.2.1 in the library), the uninstall's helpers."""
+
     def setUp(self):
         super().setUp()
         official = official_env({**OFFICIAL, 'op1_factory.json': STOCK}, STOCK, STOCK_LISTS)
@@ -108,6 +109,9 @@ class DeviceUninstall(AdoptBase):
         self.wait(lambda: self.lines('menu: hold 1 of '), 'the band started')
         self.until_more(f'menu: screen {UNINSTALL_PAGE} ', lambda: self.sim.control(f'realkey {M4} 0'))
 
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class DeviceUninstall(UninstallBase):
     @pytest.mark.sim
     def test_web_trigger_keeps_running_after_disconnect(self):
         """Kept: disconnect after acceptance, restore the root image and finish boot cleanup without the browser, after
@@ -245,3 +249,32 @@ class DeviceUninstall(AdoptBase):
                 self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image if at >= publish else manager)
                 for path, expected in KEPT.items():
                     self.assertEqual((self.root / 'content' / path).read_bytes(), expected)
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class UninstallRehearsal(UninstallBase):
+    """#417: the rehearsal build (xyf-uninstall-rehearsal) runs the uninstall but the stock boot write, then the first
+    start: no hands, nothing in the boot partition."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.binary = sim.build(mode=xyf_build.REHEARSAL_MODE)
+
+    @pytest.mark.gate
+    def test_menu_rehearsal_skips_the_boot_write_and_ends_in_the_first_start(self):
+        entry = self.entry()
+        (self.root / 'os.ldr').write_bytes(b'installer')
+        self.uninstall_page()
+        self.hold_m4()  # from the menu: the USB start is the same job
+        self.wait(lambda: self.lines('uninstall: rehearsal: the stock boot write skipped'), 'the write skipped')
+        self.wait(lambda: len(self.lines('setup: ended')) == 2, 'the first start again')
+        media = self.dir / 'bootpart.bin'  # the boot partition never written (the uninstall writes stock 1.2.1 there)
+        self.assertFalse(media.exists() and any(media.read_bytes()))
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)  # the uninstall's root OS
+        self.assertFalse(self.in_os())
+        self.connect()
+        self.wait(lambda: self.settled() == 'opxy-121', 'OS 1.2.1 the default')
+        self.assertEqual(self.entry(), entry)  # the first start put the library's OS 1.2.1 back as it was
+        log = (self.root / 'xy-forever/log/menu.txt').read_text()  # the rehearsal's boot carried into the new tree
+        self.assertIn(' uninstall: rehearsal: | the stock boot write skipped\n', log)
