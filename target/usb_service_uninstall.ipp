@@ -2,7 +2,8 @@
 // pumps it without a host. Up to the verified stock boot write the boot partition is untouched
 // and the manager tree remains available. Only after read-back may that tree be removed.
 // #417: it restores the best OS there is: stock OS 1.2.1 (upgrade/'s copy, else the library's), else the library's
-// `previous` entry (the OS the device ran when XY Forever was installed) with that entry's content. That image must
+// `previous` entry (the OS the device ran when XY Forever was installed) with that entry's content, else the `upgrade`
+// entry (upgrade/'s other OS; the content as it is). That image must
 // hash as its manifest records and pass the same structure check; the official content's tidy is for OS 1.2.1 only.
 enum UninstallStep : U32 {
     un_idle,
@@ -49,7 +50,8 @@ constexpr char root_image_path[] = "/yaffs2/os.ldr";
 // library's OS 1.2.1 entry's (the first start adopted it hash-checked), for when upgrade/firmware/blackfin/bin/os.ldr is
 // missing, then the previous entry's. The first that checks is written.
 const char* const* const uninstall_sources = xa::check_sources;
-const U32 uninstall_source_count = xa::check_count, uninstall_previous = xa::check_previous;
+const U32 uninstall_source_count = xa::check_count, uninstall_previous = xa::check_previous,
+          uninstall_upgrade = xa::check_upgrade;
 bool uninstall_active() { return uninstall_job.step != un_idle && uninstall_job.step != un_failed; }
 bool uninstall_owned() { return uninstall_active() || (uninstall_job.step == un_failed && job_kind == uninstall_kind); }
 void uninstall_stage(UninstallStep next, const char* detail) {
@@ -190,6 +192,10 @@ void uninstall_restore(UninstallJob& u) {
         official = code == P::s_not_found;
     }
     if (code != P::s_ok && code != P::s_not_found) return uninstall_fail(code, "Cannot read content state");
+    if (u.from == uninstall_upgrade) { // #417: the upgrade entry has no content of its own: the content stays as it is
+        uninstall_stage(un_root_check, "Checking root OS file");
+        return;
+    }
     if (!u.stock) { // #417: the previous entry's content, as a switch to it puts it back
         if (code == P::s_ok && state.kind == xc::installed && same_text(state.entry, xa::previous_id) &&
             !journal_present) {
@@ -256,7 +262,7 @@ bool uninstall_previous_entry(UninstallJob& u) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const xyf::catalog::Item* item = 0;
     for (U32 i = 0; c && i != c->count && !item; ++i)
-        if (same_text(c->items[i].id, xa::previous_id)) item = &c->items[i];
+        if (same_text(c->items[i].id, xa::check_ids[u.from - uninstall_previous])) item = &c->items[i];
     if (!item) return false;
     U32 at = 0;
     for (U32 i = 0; i != sizeof(item->name) && item->name[i] && at + 1 < sizeof(u.name); ++i)
@@ -270,14 +276,14 @@ bool uninstall_previous_entry(UninstallJob& u) {
     line_of(u.line[0], "Checking ", u.name);
     line_of(u.line[1], "Restarting into ", u.name);
     line_of(u.line[2], "Restoring ", u.name);
-    return previous_record_sha(u.sha);
+    return record_sha(xa::check_manifests[u.from - uninstall_previous], u.sha);
 }
 void uninstall_step(UninstallJob& u) {
     switch (u.step) {
     case un_root:
     case un_tmp: return uninstall_list(u);
     case un_source:
-        u.stock = u.from != uninstall_previous;
+        u.stock = u.from < uninstall_previous;
         if (!u.stock && !uninstall_previous_entry(u)) return uninstall_next_source(u, false);
         u.fd = u.io.open(uninstall_sources[u.from], false);
         if (u.fd < 0 && u.fd != -2) return uninstall_fail(P::s_storage, "Cannot read OS file");
@@ -321,8 +327,7 @@ void uninstall_step(UninstallJob& u) {
         if (source) {
             xyf_core::hash::Digest d;
             const bool same = put_hash().finish(d) && match && sha_equal(d.bytes, u.sha);
-            if (!same && !u.stock) return uninstall_fail(P::s_sha, "Previous OS differs from its record");
-            if (!same) return uninstall_next_source(u, true);
+            if (!same) return uninstall_next_source(u, true); // #417: the next copy (a library entry's too)
             for (U32 i = 0; i < 32; ++i) put_sha[i] = d.bytes[i];
             if (validate_image(u.bytes, true, u.stock ? nullptr : u.sha))
                 return uninstall_fail(P::s_image, u.stock ? "Invalid stock OS image" : "Invalid previous OS image");

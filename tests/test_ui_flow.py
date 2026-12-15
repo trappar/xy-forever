@@ -298,6 +298,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(1, 3), b'previous os')
         self.assertEqual(self.lib.flow_uninstall_restores(0, 2), b'os 1.2.1')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 4), b'no os found')
+        self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'official firmware')
 
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its

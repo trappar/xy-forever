@@ -374,7 +374,7 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 1) return "...";
     if (s.uninstall_os == 2) return "os 1.2.1";
     if (s.uninstall_os == 4) return "no os found";
-    const catalog::Item* previous = 0;
+    const catalog::Item *previous = 0, *upgrade = 0;
     bool stock = false;
     for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
         const catalog::Item& item = s.catalog->items[i];
@@ -382,7 +382,9 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
                           item.version[2] == '2' && item.version[3] == '.' && item.version[4] == '1' &&
                           (!item.version[5] || item.version[5] == '+'));
         if (same_id(item.id, "previous")) previous = &item;
+        if (same_id(item.id, "upgrade")) upgrade = &item;
     }
+    if (s.uninstall_os == 5) return upgrade ? firmware_text(out, bytes, *upgrade) : "official firmware";
     if (s.uninstall_os == 3) return previous ? firmware_text(out, bytes, *previous) : "previous os";
     return previous && !stock ? firmware_text(out, bytes, *previous) : "os 1.2.1";
 }

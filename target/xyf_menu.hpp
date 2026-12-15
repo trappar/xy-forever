@@ -173,7 +173,7 @@ struct State {
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
     // #417: what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
     // usb_service uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
-    // entry, 4 none.
+    // entry, 4 none, 5 the upgrade entry (upgrade/'s other OS).
     uint32_t uninstall_os;
 #endif
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).

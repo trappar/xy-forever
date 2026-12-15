@@ -23,7 +23,8 @@ uint32_t uninstall_check(bool shown) {
         return state = 1;
     }
     if (state == 1 && !mine) state = 0; // another job took the slot: checked again once it ends
-    else if (state == 1 && job_state != job_busy) state = a.error ? 4u : a.from == xa::check_previous ? 3u : 2u;
+    else if (state == 1 && job_state != job_busy)
+        state = a.error ? 4u : a.from == xa::check_upgrade ? 5u : a.from == xa::check_previous ? 3u : 2u;
     return state ? state : 1u;
 }
 bool uninstall_key(uint32_t key, bool pressed) {

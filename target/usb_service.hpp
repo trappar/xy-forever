@@ -474,7 +474,7 @@ const char* menu_uninstall();
 // #417: what the Uninstall page says it restores, checked as the uninstall checks it (an adopt_check job, nothing
 // written), each menu pass with shown: the page is open (the check starts once a visit, when no other job runs; it
 // ends when the page closes). xyf::menu::State::uninstall_os's values: 0 not known, 1 checking, 2 stock OS 1.2.1,
-// 3 the previous entry, 4 none.
+// 3 the previous entry, 4 none, 5 the upgrade entry.
 uint32_t uninstall_check(bool shown);
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();

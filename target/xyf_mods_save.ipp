@@ -330,8 +330,8 @@ uint32_t check() {
     setup_step(1, "Checking the OS");
     if (sv.why == why_adopt) { // #407: OS 1.2.1 from upgrade/, the OS the device ran before, then what it found
         if (!sv.adopted && index_of(adopt_id) == ~0u) return adopt(0);
-        if (!sv.upgrade && index_of(upgrade_id) == ~0u) return adopt_upgrade();
         if (!sv.previous && index_of(previous_id) == ~0u) return adopt_previous();
+        if (!sv.upgrade && index_of(upgrade_id) == ~0u) return adopt_upgrade();
         if (!sv.found) return found();
     }
     const char* base = config_base();
@@ -602,8 +602,9 @@ uint32_t adopt_previous() {
     return 1;
 }
 // #417: upgrade/'s os.ldr, when it is not OS 1.2.1, added as library entry "upgrade" (usb_service adopt_upgrade): the
-// developer's rule takes every OS file there is. Never the default: with no OS 1.2.1 entry, no content set lets a switch
-// to it start (xyf_content_job.hpp st_candidate). None there, or it is OS 1.2.1: no entry, the setup goes on.
+// developer's rule takes every OS file there is. After the previous OS: with no OS 1.2.1 entry and no other OS, that
+// adoption took upgrade/'s os.ldr as the previous entry (its content as found, the default), and this one finds it held.
+// Never the default. None there, OS 1.2.1, or held: no entry, the setup goes on.
 uint32_t adopt_upgrade() {
     if (usb_service::adopt_start(upgrade_id, usb_service::adopt_upgrade) != s_ok)
         return fail(prefix(), "upgrade/'s OS could not be added.");
@@ -635,7 +636,8 @@ uint32_t previous_adding() {
         sv.stage = sv_check;
         return 1;
     }
-    if (v.error == 4 || v.error == 9) { // none, or not another OS: with no OS 1.2.1 either, nothing boots
+    if (v.error == 4 ||
+        v.error == 9) { // none, or not another OS (nor upgrade/'s): with no OS 1.2.1 either, nothing boots
         if (!upgrade && sv.no_stock) return fail("No OS found: put OS 1.2.1 in upgrade/, then start again.");
         done = 3;
         sv.stage = sv_check;
