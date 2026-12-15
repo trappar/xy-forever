@@ -111,6 +111,9 @@ struct Shared {
     // Opens of anything under /yaffs2/xy-forever/stage2/ on A (a plain boot makes none), and
     // stage-2 calls through the trampoline stand-in (sim/stage2.cpp).
     std::atomic<int32_t> stage2_opens, stage2_calls;
+    // #419: bytes A read from the files XYF_SIM_WATCH_READS names ("PATH,PATH,...", at most 4, exact paths), each its
+    // own count: a test sees how often a flow reads the same bytes.
+    std::atomic<uint32_t> watched_reads[4];
     // set unmount_ms MS: every read-write yaffs unmount on A (the window close; the device's
     // checkpoint after megabytes of writes took 0.3 s to about 17 s) takes MS ms more of device time (set 0:
     // a checkpoint in progress ends).

@@ -3,6 +3,7 @@
 struct Handle {
     bool used = false, directory = false, written = false, library = false;
     int fd = -1;
+    int watch = -1; // #419: its index in XYF_SIM_WATCH_READS (-1: not watched)
     DIR* dir = 0;
 };
 const unsigned max_handles = 64;
@@ -83,6 +84,19 @@ bool write_fault(uint32_t bytes, int& error, bool data = true) {
 }
 bool provider();
 int handle_of(int fd) { return fd >= 0 && unsigned(fd) < max_handles && handles[fd].used ? fd : -1; }
+// #419: path's index in XYF_SIM_WATCH_READS, else -1.
+int watched(const char* path) {
+    const char* list = getenv("XYF_SIM_WATCH_READS");
+    const size_t n = path ? strlen(path) : 0;
+    for (int i = 0; list && n && i != 4; ++i) {
+        const char* end = strchr(list, ',');
+        const size_t k = end ? size_t(end - list) : strlen(list);
+        if (k == n && !strncmp(list, path, n)) return i;
+        if (!end) break;
+        list = end + 1;
+    }
+    return -1;
+}
 int open_file(const char* path, bool write, bool create, bool truncate, bool exclusive, uint32_t mode = 0644) {
     std::string where;
     if (path && strstr(path, "/xy-forever/stage2/")) ++shared->stage2_opens;          // test count
@@ -103,6 +117,7 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
             handles[i].used = true;
             handles[i].fd = fd;
             handles[i].written = create || truncate;
+            handles[i].watch = watched(path);
             if (create || truncate) storage_op_done();
             return int(i);
         }
@@ -112,6 +127,7 @@ int open_file(const char* path, bool write, bool create, bool truncate, bool exc
 int read_file(int h, uint8_t* out, uint32_t count) {
     if (handle_of(h) < 0 || handles[h].directory) return fail(9);
     const ssize_t n = read(handles[h].fd, out, count);
+    if (n > 0 && handles[h].watch >= 0) shared->watched_reads[handles[h].watch] += uint32_t(n);
     return n < 0 ? fail(errno) : int(n);
 }
 int write_file(int h, const uint8_t* data, uint32_t count) {
