@@ -414,7 +414,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     // The fake MTP endpoint has no stock-OS grant. Wait for the device job before confirming the screen.
     const failure = page.locator('[data-testid=notice][data-type=error]');
     await Promise.race([
-      press(page, 'Stock OS is running'),
+      press(page, 'Its OS is running'),
       failure.waitFor().then(async () => {
         throw new Error(`uninstall failed: ${await failure.textContent()}`);
       }),

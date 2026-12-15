@@ -12,8 +12,9 @@ interface Connection {
   firstStart: string | null;
   /** An uninstall runs: the app stays on the Device page. */
   uninstalling: boolean;
-  /** An uninstall restored stock OS 1.2.1: the app says so until the next connection. */
-  stockRestored: boolean;
+  /** The OS an uninstall restored (#417: stock OS 1.2.1, or the previous OS without a verified stock copy): the app says
+   * so until the next connection. null: none. */
+  restoredOs: string | null;
   /** The owner disconnected: no look without a click (detect.ts) until the next connection or a reload. */
   held: boolean;
 }
@@ -24,7 +25,7 @@ const store = () =>
     installed: false,
     firstStart: null,
     uninstalling: false,
-    stockRestored: false,
+    restoredOs: null,
     held: false,
   }));
 export const useConnection: ReturnType<typeof store> = import.meta.hot?.data.connection ?? store();

@@ -124,11 +124,11 @@ function DisconnectButton() {
 
 /** After an uninstall, until the next connection. */
 function StockRestoredNotice() {
-  const restored = useConnection((s) => s.stockRestored);
-  if (!restored) return null;
+  const restored = useConnection((s) => s.restoredOs);
+  if (restored === null) return null;
   return (
     <p data-testid="stock-restored" role="status" className="mb-4 rounded-lg border bg-card px-3.5 py-2.5">
-      Your OP-XY is running stock OS 1.2.1.
+      Your OP-XY is running {restored}.
     </p>
   );
 }

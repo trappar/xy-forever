@@ -516,7 +516,7 @@ export function installFlow(deps: InstallDeps) {
         void detect();
       }
     },
-    /** Resets: an uninstall restored stock OS 1.2.1, so the install starts over. */
+    /** Resets: an uninstall restored the OS, so the install starts over. */
     reset: (): void => {
       handed = false;
       startOver();

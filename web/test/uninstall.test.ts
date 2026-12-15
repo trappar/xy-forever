@@ -38,11 +38,18 @@ it('starts one device job, displays its progress and waits for stock boot confir
     .mockResolvedValueOnce(receipt)
     .mockResolvedValueOnce(status(1, 'Reading official OS'))
     .mockResolvedValueOnce(status(8, 'Complete'));
-  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true });
+  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: null });
   expect(call.mock.calls.map(([name]) => name)).toEqual(['boot.uninstall_start', 'job.status', 'job.status']);
   expect(call.mock.calls[0]?.[1]).toEqual({ confirm: 1 });
   expect(call.mock.calls[1]?.[1]).toEqual({ job: 15 });
   expect(step).toHaveBeenCalledWith('Reading official OS', 0.25);
+});
+
+it('names the OS the device restored, from its last line (#417)', async () => {
+  const { call, step, run } = fixture();
+  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into Open-XY 0.0.6'));
+  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: 'Open-XY 0.0.6' });
+  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to start Open-XY 0.0.6…', null);
 });
 
 it('surfaces a refusal or job failure without retrying the uninstall', async () => {
@@ -64,7 +71,7 @@ it('sends no second start when the acknowledgement is lost', async () => {
 it('does not treat losing USB while the job runs as a successful uninstall', async () => {
   const { call, run } = fixture();
   call.mockResolvedValueOnce(receipt).mockRejectedValueOnce(new XyfError('disconnected', 'gone'));
-  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: false });
+  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: false, os: null });
   expect(call).toHaveBeenCalledTimes(2);
 });
 

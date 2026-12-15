@@ -95,7 +95,7 @@ let flow: InstallFlow | null = null;
 const theFlow = (): InstallFlow => (flow ??= installFlow(appDeps()));
 // Uninstalled: the install starts over. Connected: this browser has the grant.
 useConnection.subscribe((now, before) => {
-  if (now.stockRestored && !before.stockRestored) flow?.reset();
+  if (now.restoredOs !== null && before.restoredOs === null) flow?.reset();
   if (now.client?.connected && !remembered()) remember();
 });
 
@@ -270,18 +270,19 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           </p>
           {v.sendsDirectly ? (
             <p className="text-[13px] text-muted-foreground">
-              Your OP–XY shows “mtp mode active”. The page keeps the OS in the top folder (another OS than OS 1.2.1
-              becomes previous-os.ldr, and XY Forever keeps it as your default), checks the official OS file and the
-              free storage, copies XY Forever to the top folder and reads it back. Your other files stay.
+              Your OP–XY shows “mtp mode active”. The page keeps the OS in the top folder when it is another OS than OS
+              1.2.1, or OS 1.2.1 while upgrade has no copy of it: it becomes previous-os.ldr, and XY Forever adds it to
+              its library (another OS as your default). Then it checks the free storage, copies XY Forever to the top
+              folder and reads it back. Your other files stay.
             </p>
           ) : (
             <p className="text-[13px] text-muted-foreground">
               In File Explorer, open your OP–XY and check that {STOCK_PATH.split('/').join(' › ')} is there, about{' '}
-              {STOCK_KB}; change nothing there. Running another OS than OS 1.2.1 (Open-XY, for example)? Rename the
-              os.ldr in the top folder to previous-os.ldr first: XY Forever keeps it and starts it by default. Then drag
-              the downloaded os.ldr to the top folder (not into upgrade), replace the old one if there is one, and check
-              that it shows about {v.release ? Math.ceil(v.release.bytes / 1024).toLocaleString('en-US') : '?'} KB, not
-              0 KB.{' '}
+              {STOCK_KB}; change nothing there. Running another OS than OS 1.2.1 (Open-XY, for example), or is that file
+              missing? Rename the os.ldr in the top folder to previous-os.ldr first: XY Forever adds it to its library
+              (another OS as your default). Then drag the downloaded os.ldr to the top folder (not into upgrade),
+              replace the old one if there is one, and check that it shows about{' '}
+              {v.release ? Math.ceil(v.release.bytes / 1024).toLocaleString('en-US') : '?'} KB, not 0 KB.{' '}
               {v.current === 1 && (
                 <button type="button" className="text-primary underline" onClick={f.stockMissing}>
                   The official file is missing or another size

@@ -115,7 +115,7 @@ export const askNotice = (asking: boolean): void =>
 export function adopt(found: Client): void {
   bugReport.updateStatus(found.info);
   found.onAsk(askNotice); // #65
-  useConnection.setState({ client: found, stockRestored: false, held: false });
+  useConnection.setState({ client: found, restoredOs: null, held: false });
   if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // #191: hello serial=off
 }
 

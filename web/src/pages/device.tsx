@@ -1,6 +1,6 @@
 // Device: build, what is running, what boots next, the saved mods, the content state; Update when a newer pinned
 // release exists, or the site's canary (#301: the owner's channel choice, kept in this browser), and Uninstall
-// (restores stock OS 1.2.1, then the app goes to Install).
+// (restores stock OS 1.2.1, or the previous OS without a verified stock copy, then the app goes to Install).
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -234,37 +234,40 @@ function UninstallCard({ info }: { info: DeviceInfo }) {
     if (
       !(await confirmAction(
         'Uninstall XY Forever?',
-        'This restores official OS 1.2.1 and its content, removes your XY Forever library, mods and settings, then restarts your OP-XY.',
+        'This restores official OS 1.2.1 and its content (without a verified copy of it, the OS your OP-XY ran before XY Forever, with its content), removes your XY Forever library, mods and settings, then restarts your OP-XY. Your OP-XY names the OS it restores.',
         'Uninstall',
         true,
       ))
     )
       return;
     useConnection.setState({ uninstalling: true });
-    let stockRestored: boolean;
+    let restoredOs: string | null;
     try {
       const client = device();
-      const { serial, completed } = await uninstallXyf(client, (label, fraction) => setProgress({ label, fraction }));
-      stockRestored = await confirmStockBoot(serial, () =>
+      const { serial, completed, os } = await uninstallXyf(client, (label, fraction) =>
+        setProgress({ label, fraction }),
+      );
+      const restarted = await confirmStockBoot(serial, () =>
         confirmAction(
-          'Has your OP-XY returned to stock OS 1.2.1?',
+          `Has your OP-XY restarted into ${os ?? 'the OS it restored'}?`,
           completed
             ? 'The device finished restoring its firmware. Confirm when its usual instrument screen appears.'
             : 'The browser lost contact during uninstall. Follow the OP-XY’s progress and confirm once it finishes, restarts, and shows its usual instrument screen.',
-          'Stock OS is running',
+          'Its OS is running',
         ),
       );
+      restoredOs = restarted ? (os ?? 'the OS it restored') : null;
       await client.close();
     } finally {
       useConnection.setState({ uninstalling: false });
       setProgress(null);
     }
-    useConnection.setState({ client: null, installed: false, stockRestored });
+    useConnection.setState({ client: null, installed: false, restoredOs });
     navigatePath('/install', { replace: true });
   });
   return (
     <Card>
-      <CardTitle>Restore stock OS 1.2.1</CardTitle>
+      <CardTitle>Uninstall</CardTitle>
       {uninstallAvailable(info) ? (
         <>
           <div>
