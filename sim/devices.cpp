@@ -245,16 +245,16 @@ void log_progress() {
     uint32_t on = 0;
     for (uint32_t i = 0; i != p.shown; ++i) on += p.packages[p.rows[i]].flags & xyf::mods::flag_on ? 1u : 0u;
     xyf_sim::log("progress: job=%u bar=%u phase=%u done=%u total=%u commit=%u save=%u stage=%u cancel=%u screen=%u "
-                 "row=%u mods=%d on=%u ms=%u plan=%u/%u dots=%u title=%s note=%s",
+                 "row=%u mods=%d on=%u ms=%u plan_now=%u plan_steps=%u dots=%u title=%s note=%s",
                  r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.job_commit, r.save, r.save_stage, r.cancel,
                  uint32_t(sim_app.screen), sim_app.main_selected, sim_mods ? 1 : 0, on, device_ms(), r.plan_now,
                  r.plan_steps, plan_dots(r), r.title ? r.title : "", r.note);
 }
 void log_bar() {                        // a progress-only redraw (the bar and its numbers moved)
     const xyf::mods::Progress& r = xy_forever::mods_io::progress();
-    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u commit=%u ms=%u plan=%u/%u dots=%u", r.job, r.bar,
-                 r.job_phase, r.job_done, r.job_total, r.job_commit, device_ms(), r.plan_now, r.plan_steps,
-                 plan_dots(r));
+    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u commit=%u ms=%u plan_now=%u plan_steps=%u dots=%u",
+                 r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.job_commit, device_ms(), r.plan_now,
+                 r.plan_steps, plan_dots(r));
 }
 #endif
 // The USB mark and the activity line key_ui draws (draw_screen), logged on each change ("menu: usb mark on",
