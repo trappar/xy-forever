@@ -422,13 +422,20 @@ class PacksAtBoot(I.PackSetup):
             got = [line.split('] menu: changes ', 1)[1] for line in log() if '] menu: changes ' in line]
             return got[-1] if got else None
 
+        def saved():  # the saved base, once written and read back (None: busy)
+            f = packs.saved(self.dev)[1]
+            return f and (f['base'], f['record'], f['saving'])
+
         until(changes, 'No changes:')
         press(*[KNOB1_BACK] * 5, xyf_host.KEYS['knob2+'])  # home's firmware row: knob 2 picks the next base
-        until(lambda: packs.saved(self.dev)[1]['base'], 'opxy-121-stock')
+        until(saved, ('opxy-121-stock', 1, 0))
         until(changes, 'Changes: 1: firmware=OP-XY 1.2.1 (stock copy) 1.2.1')
         press(*row(2), M4)  # the Changes row, its one row undone at once
         until(changes, 'No changes:')
-        until(lambda: packs.saved(self.dev)[1]['base'], BASE)
+        until(saved, (BASE, 1, 0))
+        after = '\n'.join(log()).split('] menu: undo change 0: ', 1)[1]
+        drawn = [line.split('] menu: changes ', 1)[1] for line in after.splitlines() if '] menu: changes ' in line]
+        self.assertEqual(drawn, ['No changes:'])  # straight there: no "other changes" while the pick is saved
         self.assertEqual(self.boot(shown=False), [])  # the base the last boot started: nothing to do
 
     def test_a_pack_teenage_engineering_installed_counts_as_installed(self):

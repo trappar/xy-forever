@@ -462,7 +462,7 @@ bool menu_state(xyf::menu::State& a) {
     if (ch_due || units() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
         ch_due = 0;
         ch_units = units();
-        changes_compute(base, ops, unsaved);
+        changes_compute(base, pick_planned(in, act, read, ops), unsaved);
         changes_marks();
     }
     const xch::List& l = changes_list;
