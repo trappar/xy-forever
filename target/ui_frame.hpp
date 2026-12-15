@@ -24,7 +24,8 @@ extern uint32_t cuts; // #418 (host only): the texts draw() cut to fit, for the 
 namespace tone {
 static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, accent = 0xfcc3, outline = 0xdedb,
                         dark = 0x39c7, mid = 0x5aec, light = 0xef5d, divider = 0x39e8, rail = 0x39c7, track = 0x2945,
-                        band = 0x2104, band_fill = 0x4a49;
+                        band = 0x2104, band_fill = 0x4a49,
+                        dim_accent = 0x7a61; // #418: the blinking dot's other phase (accent at half)
 }
 // A cell: a row's name in a list column, or its value in a value column.
 enum CellFlag : uint32_t {
@@ -83,9 +84,10 @@ void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* 
                 const char* const* lines, uint32_t count, const char* foot, const Chrome* chrome);
 // #187: the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
 void draw_starting(uint16_t* fb, const char* what, const char* why);
-// #187: what keeps moving while the menu waits. The prototype's bar: w x h, filled px from the left in fg, the rest a
-// dark track, diagonal stripes over both, moved right by offset px (#416: the caller's motion, a pixel at a time).
-void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t offset);
+// #418: the Dots design's dot, 6 x 6 px with its corners cut, top left at x, y: the progress screen's grid, and what
+// blinks while the menu waits (tone::accent and tone::dim_accent, about every 0.5 s).
+static const int dot_px = 6;
+void dot(uint16_t* fb, int x, int y, gfx::Color c);
 // s into out (bytes) with its first letter lowercased (not "OS ...": a capital after it), the redesign's text.
 const char* lower_first(char* out, uint32_t bytes, const char* s);
 // #418: a message as the screen shows it (one case rule): s into out (bytes, cut) with its first word lowercased when

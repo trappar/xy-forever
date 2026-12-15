@@ -118,6 +118,9 @@ def product_previews(lib, fb, out=None):
     start()
     lib.flow_storage(4)  # 193: checking (a full scan)
     save('home-storage-checking.png')
+    lib.flow_wait_phase(1)  # #418: its dot's other phase
+    save('home-storage-checking-blink.png')
+    lib.flow_wait_phase(0)
     lib.flow_storage(5)
     save('home-storage-repairing.png', b'After an unclean shutdown')
     lib.flow_storage(6)

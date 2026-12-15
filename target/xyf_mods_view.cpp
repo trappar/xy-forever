@@ -11,9 +11,8 @@ using namespace gfx;
 // at the right the step's count ("120 of 400", "1.4 of 2.7 MiB"; "0 of ..." until its total is known), at the left
 // the bottom line (a note: "stopping", else the USB activity), m1 "stop", the USB marks at the bottom right (where
 // m4's label would be).
-const int dots_x = 23, dots_y = 44, dot = 6, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
+const int dots_x = 23, dots_y = 44, dot_pitch = 11, dots_across = 40, dots = 400, count_y = 180, line_x = 23,
           right_x = 458, marks_y = 199;
-const Color dim_accent = 0x7a61; // #7F4D0C: the blinking dot's other phase (accent at half)
 void put(char*& at, const char* end, const char* s) {
     while (*s && at < end) *at++ = *s++;
 }
@@ -84,14 +83,11 @@ void texts(const Progress& p, Texts& x) {
 void draw_dot(uint16_t* fb, uint32_t i, Color c) {
     uint32_t row = 0;
     while (i >= uint32_t(dots_across)) i -= dots_across, ++row; // (no division: B links no libgcc)
-    const int x = dots_x + int(i) * dot_pitch, y = dots_y + int(row) * dot_pitch;
-    fill(fb, x + 1, y, dot - 2, 1, c);
-    fill(fb, x, y + 1, dot, dot - 2, c);
-    fill(fb, x + 1, y + dot - 1, dot - 2, 1, c);
+    ui::dot(fb, dots_x + int(i) * dot_pitch, dots_y + int(row) * dot_pitch, c);
 }
 // Dot i's colour with the plan's position at at (0..dots) and the blink's phase.
 Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
-    return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? dim_accent : ui::tone::accent;
+    return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? ui::tone::dim_accent : ui::tone::accent;
 }
 void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;

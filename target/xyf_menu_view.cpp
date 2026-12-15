@@ -165,8 +165,12 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "safe boot" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
-    if (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)
-        ui::stripes(fb, 8, 156, 464, 6, 0, s.wait_phase * 3u); // #187: a wait always moves
+    if (f.detail &&
+        (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)) {
+        // #418: a storage wait blinks one dot (the Dots design's) 8 px left of the header's text (draw_frame's right)
+        const int right = f.shift ? 480 - 52 : 474, w = ui::font::width(f.detail, ui::font::small);
+        ui::dot(fb, right - w - 8 - ui::dot_px, 22, s.wait_phase & 1u ? ui::tone::dim_accent : ui::tone::accent);
+    }
 }
 // #187: the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
 // own (every value; the line under them says what the selected one does). Mod memory's dot while the next boot builds

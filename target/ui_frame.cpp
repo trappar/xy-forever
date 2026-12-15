@@ -404,14 +404,9 @@ void draw_starting(uint16_t* fb, const char* what, const char* why) {
     if (why && *why) centred_tiny(fb, 166, why);
 }
 
-void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t off) {
-    for (int i = 0; i != w; ++i) {
-        uint16_t* col = fb + (width - 1 - (x + i)) * column_stride + y;
-        const bool on = i < filled;
-        for (int r = 0; r != h; ++r) // "/" stripes, 6 px of every 16, the top row furthest right
-            col[r] = ((uint32_t(i + r) + 32u - (off & 15u)) & 15u) < 6u ? (on ? tone::ro : tone::dark) :
-                     on                                                 ? tone::fg :
-                                                                          tone::band;
-    }
+void dot(uint16_t* fb, int x, int y, Color c) {
+    fill(fb, x + 1, y, dot_px - 2, 1, c);
+    fill(fb, x, y + 1, dot_px, dot_px - 2, c);
+    fill(fb, x + 1, y + dot_px - 1, dot_px - 2, 1, c);
 }
 }}

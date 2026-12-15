@@ -446,13 +446,13 @@ extern "C" void xy_forever_key_ui() {
                     }
                 }
 #if defined(XYF_SETTING_OPTIONS)
-                { // #187: home's storage wait moves (its bar a step about every 200 ms)
+                { // #187: home's storage wait moves (#418: its dot blinks about every 0.5 s)
                     using xyf::menu::Screen;
                     const uint32_t v = app.storage;
                     if (app.screen == Screen::main &&
                         (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking ||
                          v == xyf::menu::storage_repairing)) {
-                        const uint32_t step = (ms_since(r.start_cycles) * 41u) >> 13;
+                        const uint32_t step = ms_since(r.start_cycles) >> 9;
                         if (step != app.wait_phase) {
                             app.wait_phase = step;
                             dirty = 1;
