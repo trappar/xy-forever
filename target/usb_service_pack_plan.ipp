@@ -16,6 +16,7 @@ const U32 pack_error = 15, pack_phase_done = 8, pack_phase_failed = 9; // as a c
 enum PackJobStage : U32 { pj_idle = 0, pj_import, pj_link, pj_tfw, pj_move, pj_tree, pj_collect, pj_ended };
 struct PackJob {
     U32 id, op, link, stage, enable, error, code, started_ms, ended_ms, moved;
+    U32 files, removed; // #418: the step's count: the pack's files (its record's; 1: unknown), the ones deleted
     char name[xpk::name_bytes], folder[xpk::name_bytes];
     char from[2][file_engine::max_path], to[2][file_engine::max_path];
     Tree tree;
@@ -33,8 +34,8 @@ void pack_job_end(U32 error, U32 code) {
     pack_holding = 0;
 }
 // The record of pack id (xyf-pack.json, schema xy-forever.pack): its "runs_on" is "official", and its "source" into
-// source; (#292) its "bytes" into bytes (0 unknown).
-bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0) {
+// source; (#292) its "bytes" into bytes, (#418) its "files" into files (0 unknown).
+bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 0, U32* files = 0) {
     namespace json = xyf_core::json;
     char path[file_engine::max_path];
     uint8_t record[192 + file_client::max_name];
@@ -52,6 +53,7 @@ bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes = 
     runs = json::same(json::text_field(d.root, "runs_on"), "official") ? 1 : 0;
     uint32_t size_ = 0;
     if (bytes) *bytes = json::unsigned_value(json::get(d.root, "bytes"), size_) ? U32(size_) : 0u;
+    if (files) *files = json::unsigned_value(json::get(d.root, "files"), size_) ? U32(size_) : 0u;
     return true;
 }
 void pack_add(xpk::Actual& a, uint8_t kind, const char* id, const char* source, uint8_t runs) {
@@ -156,7 +158,8 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     PackJob& j = pack_job;
     j.op = op;
     j.link = link;
-    j.error = j.code = j.moved = 0;
+    j.error = j.code = j.moved = j.removed = 0;
+    j.files = 1;
     xj::copy(j.name, p.id);
     xj::copy(j.folder, p.kind == xpk::k_archive ? "" : p.id);
     if (op == xpk::op_import) {
@@ -164,12 +167,22 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         if (code) return code;
         j.stage = pj_import;
     } else if (op == xpk::op_link || op == xpk::op_unlink) {
+        char source[xpk::name_bytes];
+        uint8_t runs = 0;
+        U32 files = 0;
+        pack_record_read(p.id, source, runs, 0, &files);
+        if (files) j.files = files;
         j.enable = op == xpk::op_link ? 1 : 0;
         j.stage = pj_link;
     } else if (op == xpk::op_delete && p.kind == xpk::k_archive) {
         j.stage = pj_tfw;
         pack_holding = 1;
     } else if (op == xpk::op_delete) {
+        char source[xpk::name_bytes];
+        uint8_t runs = 0;
+        U32 files = 0;
+        pack_record_read(p.id, source, runs, 0, &files);
+        j.files = files + 2; // its files, then its records (the refs, the record)
         char suffix[16];
         suffix[decimal_text(suffix, now())] = 0;
         if (!join(j.from[0], p.kind == xpk::k_enabled ? live_packs : kept_packs, "/", p.id) ||
@@ -265,7 +278,7 @@ void pack_job_pump() {
         }
         if (closing) return;
         uint8_t page[one_entry];
-        const U32 t = tree_step(j.tree, page);
+        const U32 t = tree_step(j.tree, page, false, &j.removed);
         if (t == tree_failed) return pack_job_end(pack_error, P::s_storage);
         if (t == tree_done && ++j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
         return;

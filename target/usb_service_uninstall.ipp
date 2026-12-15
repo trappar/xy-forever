@@ -24,6 +24,7 @@ enum UninstallStep : U32 {
     un_close,
     un_hash_stage,
     un_flash,
+    un_count,
     un_remove,
     un_sync,
     un_done,
@@ -41,11 +42,13 @@ struct UninstallJob {
     // for the screen's change checks)
     char name[96], said[2][128];
     U32 said_at;
+    U32 removed; // #418: XY Forever's files unlinked (of walk.files, counted first)
     int fd;
     bool manager, root_image, content, dismissed;
     const char* detail;
     char upload[file_engine::upload_bytes];
     Tree tree;
+    Walk walk;
     ContentIo io;
 };
 UninstallJob uninstall_job __attribute__((section(".data"))) = {};
@@ -440,7 +443,7 @@ void uninstall_step(UninstallJob& u) {
         }
         if (!put_hash().finish(d) || !sha_equal(d.bytes, u.sha))
             return uninstall_fail(P::s_sha, "Staged OS verification failed");
-        uninstall_stage(un_flash, named(u, "Writing ", " to the boot partition"));
+        uninstall_stage(un_flash, named(u, "Installing "));
         return;
     }
     case un_flash: {
@@ -460,11 +463,19 @@ void uninstall_step(UninstallJob& u) {
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
         join(u.tree.path, xa::root, "");
         u.tree.root = text_bytes(xa::root);
-        uninstall_stage(u.manager ? un_remove : un_sync, "Removing XY Forever files");
+        walk_begin(u.walk, xa::root);
+        u.removed = 0;
+        uninstall_stage(u.manager ? un_count : un_sync, "Removing XY Forever files");
+        return;
+    }
+    case un_count: { // #418: the files listed first, for the count (a list that fails: removed without one)
+        const U32 step = walk_step(u.walk, files, 0x4000u);
+        if (step == tree_failed) u.walk.files = 0;
+        if (step != tree_more) u.step = un_remove;
         return;
     }
     case un_remove: {
-        const U32 step = tree_step(u.tree, files, true);
+        const U32 step = tree_step(u.tree, files, true, &u.removed);
         if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
         if (step == tree_done) {
             settle_quiet = 1;

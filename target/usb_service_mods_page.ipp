@@ -211,8 +211,19 @@ void pack_job_view(PackJobView& v) {
     v.id = j.id;
     v.error = j.error;
     v.status = j.code;
-    v.done = j.stage == pj_import ? pack_import_count() : 0u; // #413
-    v.total = j.stage == pj_import ? pack_import_total : 0u;
+    // #413: an import's files (then, linked and its .tfw removed, all of them); #418: a pack turned on or off its files
+    // (one rename), a deleted one's as removed, a .tfw deleted one file, freeing space the blobs found and removed
+    if (j.op == xyf::packs::op_import) {
+        v.total = pack_import_total;
+        v.done = j.stage == pj_import ? pack_import_count() : v.total;
+    } else if (j.op == xyf::packs::op_collect) {
+        const xyf::blob::Collect& g = slot().garbage;
+        v.done = g.removed;
+        v.total = j.stage == pj_collect && g.stage == 8 ? g.removed - g.cursor + g.found : g.removed;
+    } else {
+        v.total = j.files;
+        v.done = j.stage == pj_ended ? j.files : j.removed < j.files ? j.removed : j.files;
+    }
     v.members = j.op == xyf::packs::op_import ? pack_import_members : 0u;
     v.folder = j.folder;
 }

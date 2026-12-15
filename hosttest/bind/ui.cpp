@@ -451,6 +451,7 @@ void bind_mods(nb::module_ m) {
         run.steps = run.plan_steps = steps;
         run.job_done = done;
         run.job_total = total;
+        run.counted = 1; // #418: every plan step counts
     });
     // #418: a plan's step now of steps (xyf_mods_save plan_step, setup_step: the sequence's own steps, not a pack's), and
     // the running job's done of total (mb: bytes, as an adoption's; phase: its pass)
@@ -465,18 +466,20 @@ void bind_mods(nb::module_ m) {
         run.job_phase = phase;
     });
     m.def("mods_passes", [](unsigned passes) { run.passes = passes; });
+    m.def("mods_counted", [](unsigned counted) { run.counted = counted; }); // #418: 0 a moment between counts
     m.def("mods_plan_bar", [] { return unsigned(mods::plan_bar(run)); });
     m.def("mods_count_text", [] {
         char out[32];
         return nb::bytes(mods::count_text(run, out, sizeof(out)));
     });
-    // #418: the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, bytes, t ms in
-    m.def("mods_uninstall",
-          [](CStr line, unsigned step, unsigned part, unsigned parts, unsigned done, unsigned total, unsigned t) {
-              progress_shown = true;
-              mods::uninstall_progress(run, kept(progress_title, line), step, 5, part, parts, done, total, t, t);
-              return unsigned(run.bar);
-          });
+    // #418: the uninstall's progress screen (key_ui draw_uninstall): its step of 5, part of parts, its count done of
+    // total in unit (2 bytes, 1 files, 0 none), the frame's ms
+    m.def("mods_uninstall", [](CStr line, unsigned step, unsigned part, unsigned parts, unsigned done, unsigned total,
+                               unsigned unit, unsigned ms) {
+        progress_shown = true;
+        mods::uninstall_progress(run, kept(progress_title, line), step, 5, part, parts, done, total, unit, ms);
+        return unsigned(run.bar);
+    });
     m.def("mods_refusal", [] { return text_or_empty(mods::build_refusal(page)); });
     m.def("mods_save_refusal", [] { return text_or_empty(mods::save_refusal(page)); });
     m.def("mods_changed", [] { return unsigned(mods::changed(page)); });
@@ -500,6 +503,7 @@ void bind_mods(nb::module_ m) {
             run.job_done = done;
             run.job_total = total;
             run.job_commit = 0;
+            run.counted = 1; // #418: installing content its files, saving its record
         }
     });
     // #183: the base's content read before a build (xyf_mods_save.ipp reading_screen)

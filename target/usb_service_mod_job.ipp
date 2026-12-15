@@ -362,7 +362,7 @@ U32 tree_change(U32 op, const char* path) {
     writes_ms = now();
     return code;
 }
-U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false) {
+U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0) { // files: one more per file unlinked
     uint32_t count = 0, more = 0, bytes = 0;
     if (file_client::list(t.path, 0, page, one_entry, count, more, bytes, mounted) != P::s_ok) return tree_failed;
     U32 n = text_bytes(t.path);
@@ -384,7 +384,47 @@ U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false) {
     if (page[0] == 1) return tree_more; // a folder: into it
     const U32 code = tree_change(0x25u, t.path); // unlink
     t.path[n] = 0;
+    if (code == P::s_ok && files) ++*files;
     return code == P::s_ok ? tree_more : tree_failed;
+}
+// #418: a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
+// page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
+// tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).
+const U32 walk_depth = 16;
+struct Walk {
+    char path[file_engine::max_path];
+    U32 root, depth, files, skip[walk_depth];
+};
+void walk_begin(Walk& w, const char* root) {
+    join(w.path, root, "");
+    w.root = text_bytes(w.path);
+    w.depth = w.files = w.skip[0] = 0;
+}
+U32 walk_step(Walk& w, uint8_t* page, U32 room) {
+    uint32_t count = 0, more = 0, bytes = 0;
+    if (file_client::list(w.path, w.skip[w.depth], page, room, count, more, bytes, mounted) != P::s_ok)
+        return tree_failed;
+    for (U32 i = 0, at = 0; i != count; ++i, at += 6 + page[at + 5]) {
+        ++w.skip[w.depth];
+        if (page[at] != 1) { // a file (or a link: tree_step unlinks it as one)
+            ++w.files;
+            continue;
+        }
+        const U32 n = text_bytes(w.path), name = page[at + 5];
+        if (w.depth + 1 == walk_depth || n + 1 + name + 1 > file_engine::max_path) return tree_failed;
+        w.path[n] = '/';
+        for (U32 k = 0; k != name; ++k) w.path[n + 1 + k] = char(page[at + 6 + k]);
+        w.path[n + 1 + name] = 0;
+        w.skip[++w.depth] = 0;
+        return tree_more;
+    }
+    if (more) return tree_more;
+    if (!w.depth) return tree_done;
+    U32 n = text_bytes(w.path);
+    while (n > w.root && w.path[n] != '/') --n;
+    w.path[n] = 0;
+    --w.depth;
+    return tree_more;
 }
 // #291: the boot plan's resumable work in tmp/: a menu build's output job-r-<16 hex> (usb_service_mods_apply.ipp) and an
 // import's staging pkg-r-<16 hex> (usb_service_pack_import.ipp), folders; the import's progress records pkg-r-<16

@@ -187,8 +187,8 @@ def product_previews(lib, fb, out=None):
     lib.flow_key(KNOB1)
     lib.flow_key(KNOB1)
     save('settings-screen-saver.png')
-    # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (a step that reads the OS
-    # file: MiB; a step by time: the spinner), its failed end.
+    # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (#418: each step's count;
+    # a moment between counts holds the bar, no count), its failed end.
     start()
     row(2)
     lib.flow_turn(1, 3)
@@ -201,58 +201,98 @@ def product_previews(lib, fb, out=None):
     save('uninstall-hold.png')
     lib.flow_hold(M4, 0)
     lib.mods_reset()
-    lib.mods_uninstall(b'Checking OP-XY 1.2.1', 1, 0, 1, 3 * MIB, 8 * MIB, 0)
-    mods_save('uninstall-running.png')
-    lib.mods_uninstall(b'Restoring OP-XY 1.2.1 content', 2, 0, 2, 0, 0, 4000)
-    mods_save('uninstall-running-time.png')
+    for name, line, step, part, parts, done, total, unit in (
+        ('uninstall-1-check.png', b'Checking OP-XY 1.2.1', 1, 0, 1, 1 * MIB, 2_700_000, 2),
+        ('uninstall-2-content.png', b'Restoring OP-XY 1.2.1 content', 2, 0, 2, 120, 400, 1),
+        ('uninstall-2-check-content.png', b'Checking OP-XY 1.2.1 content', 2, 1, 2, 40 * MIB, 125_791_215, 2),
+        ('uninstall-3-restore.png', b'Restoring OP-XY 1.2.1', 3, 1, 3, 2 * MIB, 2_700_000, 2),
+        ('uninstall-3-publish.png', b'Publishing OP-XY 1.2.1', 3, 3, 3, 0, 0, 0),
+        ('uninstall-4-write.png', b'Installing OP-XY 1.2.1', 4, 1, 2, 0, 2_700_000, 2),
+        ('uninstall-5-list.png', b'Removing XY Forever files', 5, 0, 1, 0, 0, 1),
+        ('uninstall-5-remove.png', b'Removing XY Forever files', 5, 0, 1, 84, 212, 1),
+        ('uninstall-5-restart.png', b'Restarting into OP-XY 1.2.1', 5, 1, 1, 0, 0, 0),
+    ):
+        lib.mods_uninstall(line, step, part, parts, done, total, unit, 0)
+        mods_save(name)
     lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
     keep('uninstall-failed.png')
-    # A plan's progress screen (#418): one step (no "step n of N"), the steps of a plan (a pack's import: its files; the
-    # content switch: its files; saving: by time, the spinner), STOP pressed.
-    lib.mods_reset()
-    lib.mods_ready(b'', b'')
-    lib.mods_saving(0, 1, 0, 0)
-    lib.mods_progress_title(b'Booting once')
-    lib.mods_count(120, 400, 0, 0)
-    lib.mods_progress(3000)
-    mods_save('plan-one-step.png')
+    # A plan's progress screen (#418, the "A - Sample" design): one step (no "step n of N") early, in the middle,
+    # nearly done; a plan's step; the first start's; saving settings (its record: "0 of 1"), alone and as a plan's last
+    # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).
+    for name, title, plan, done, total in (
+        ('progress-1-early.png', b'Installing content', 0, 48, 400),
+        ('progress-2-middle.png', b'Installing content', 0, 200, 400),
+        ('progress-3-nearly-done.png', b'Installing content', 0, 372, 400),
+        ('progress-4-step-2-of-3.png', b'Installing content', 2, 120, 400),
+    ):
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 1, done, total)
+        lib.mods_progress_title(title)
+        lib.mods_plan(plan, 3 if plan else 0)
+        lib.mods_progress(3000)
+        mods_save(name)
     lib.mods_reset()
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)
-    lib.mods_progress_title(b'Importing Douglas Carr')
-    lib.mods_plan_step(1, 3, 640, 1816)
-    lib.mods_progress(3000)
-    mods_save('plan-1-import.png')
+    lib.mods_progress_title(b'Checking the OS')
+    lib.mods_plan(1, 5)
+    lib.mods_count(1 * MIB, 2_700_000, 1, 1)
+    lib.mods_progress(1000)
+    mods_save('progress-5-first-start.png')
+    for name, plan in (('progress-6-saving.png', 0), ('progress-7-saving-step-3-of-3.png', 3)):
+        lib.mods_reset()
+        lib.mods_ready(b'', b'')
+        lib.mods_saving(0, 2, 0, 1)
+        lib.mods_progress_title(b'Saving settings')
+        lib.mods_plan(plan, 3 if plan else 0)
+        lib.mods_progress(3000)
+        mods_save(name)
     lib.mods_reset()
     lib.mods_ready(b'', b'')
-    lib.mods_saving(0, 1, 120, 400)
-    lib.mods_progress_title(b'Installing content')
-    lib.mods_plan(2, 3)
+    lib.mods_saving(0, 0, 0, 0)
+    lib.mods_progress_title(b'Importing dc')
+    lib.mods_plan_step(1, 3, 0, 0)
     lib.mods_progress(3000)
-    mods_save('plan-2-content.png')
-    lib.mods_saving(0, 2, 0, 0)
-    lib.mods_progress_title(b'Saving settings')
-    lib.mods_plan(3, 3)
-    lib.mods_progress(3000)
+    mods_save('progress-8-import-unknown.png')
+    lib.mods_plan_step(1, 3, 88, 240)
     lib.mods_progress(4000)
-    mods_save('plan-3-saving.png')
+    mods_save('progress-9-import.png')
+    for name, title, done, total in (
+        ('progress-11-pack-on.png', b'Turning on dc', 0, 318),
+        ('progress-12-pack-delete.png', b'Deleting snaps', 140, 320),
+    ):
+        lib.mods_progress_title(title)
+        lib.mods_plan_step(2, 3, done, total)
+        lib.mods_progress(5000)
+        mods_save(name)
+    lib.mods_progress_title(b'Importing dc')
+    lib.mods_plan_step(1, 3, 88, 240)
+    lib.mods_progress(6000)
     lib.mods_key(M1, 1)
-    mods_save('plan-stopping.png')
-    # The first start's setup (#412: an OS file's and the content's bytes in MiB).
+    mods_save('progress-10-stopping.png')
+    # The first start's setup (#412: an OS file's and the content's bytes in MiB; its content packs read: a moment
+    # between counts).
     lib.mods_reset()
     lib.mods_ready(b'', b'')
     lib.mods_saving(0, 0, 0, 0)
-    for step, title, (done, total, phase), name in (
-        (1, b'Checking the OS', (1 * MIB, 2_700_000, 1), 'first-start-1.png'),
-        (2, b'Adding firmware to the library', (2 * MIB, 2_700_000, 5), 'first-start-2.png'),
-        (3, b'Reading content', (52 * MIB, 125_791_215, 1), 'first-start-3.png'),
-        (4, b'Reading content packs', (0, 0, 0), 'first-start-4.png'),
+    for step, title, (done, total, mb, phase), name in (
+        (1, b'Checking the OS', (1 * MIB, 2_700_000, 1, 1), 'first-start-1.png'),
+        (2, b'Adding firmware to the library', (2 * MIB, 2_700_000, 1, 5), 'first-start-2.png'),
+        (3, b'Reading content', (52 * MIB, 125_791_215, 1, 1), 'first-start-3.png'),
+        (4, b'Reading content packs', (0, 0, 0, 0), 'first-start-4.png'),
     ):
         lib.mods_progress_title(title)
         lib.mods_plan(step, 5)
-        lib.mods_count(done, total, 1, phase)
+        lib.mods_count(done, total, mb, phase)
+        lib.mods_counted(0)
         lib.mods_progress(1000 * step)
         mods_save(name)
+    lib.mods_saving(0, 2, 0, 1)
+    lib.mods_progress_title(b'Saving settings')
+    lib.mods_plan(5, 5)
+    lib.mods_progress(6000)
+    mods_save('first-start-5.png')
     # The full-screen states: starting the OS, the question (#65), a fault no menu follows, the USB service's lines, B's
     # crash, the screen saver.
     lib.ui_render_starting(fb, b'OP-XY 1.2.1', b'')

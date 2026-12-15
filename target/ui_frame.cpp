@@ -414,14 +414,4 @@ void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t off)
                                                                           tone::band;
     }
 }
-
-void spinner(uint16_t* fb, int cx, int cy, uint32_t phase) {
-    static const int8_t ring[8][2] = {{0, -8}, {6, -6}, {8, 0}, {6, 6}, {0, 8}, {-6, 6}, {-8, 0}, {-6, -6}};
-    fill(fb, cx - 10, cy - 10, 21, 21, black);
-    for (uint32_t i = 0; i != 8; ++i) {
-        const uint32_t behind = (phase - i) & 7u; // 0: the lit dot, then its tail
-        const Color c = behind == 0 ? tone::fg : behind == 1 ? tone::ro : behind == 2 ? tone::mid : tone::dark;
-        fill(fb, cx + ring[i][0] - 1, cy + ring[i][1] - 1, 3, 3, c);
-    }
-}
 }}

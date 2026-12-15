@@ -84,11 +84,8 @@ void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* 
 // #187: the screen B leaves for the OS: the logo, "starting <what>" centred under it, a grey line under that (why).
 void draw_starting(uint16_t* fb, const char* what, const char* why);
 // #187: what keeps moving while the menu waits. The prototype's bar: w x h, filled px from the left in fg, the rest a
-// dark track, diagonal stripes over both, moved right by offset px (#416: the caller's motion, a pixel at a time). The
-// spinner (phase: one step a frame): eight dots on a ring of radius 8 around (cx, cy), the lit one going round
-// clockwise; it clears its 21 x 21 box first.
+// dark track, diagonal stripes over both, moved right by offset px (#416: the caller's motion, a pixel at a time).
 void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t offset);
-void spinner(uint16_t* fb, int cx, int cy, uint32_t phase);
 // s into out (bytes) with its first letter lowercased (not "OS ...": a capital after it), the redesign's text.
 const char* lower_first(char* out, uint32_t bytes, const char* s);
 // #418: a message as the screen shows it (one case rule): s into out (bytes, cut) with its first word lowercased when

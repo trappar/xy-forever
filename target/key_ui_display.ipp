@@ -81,22 +81,16 @@ void log_shown(const char* line) {
 #if defined(XYF_SETTINGS) && defined(XYF_SETTING_OPTIONS) && defined(XYF_MODS_PAGE)
 // #418: the uninstall's progress screen (xyf_mods_view.hpp uninstall_progress), in the plans' layout.
 xyf::mods::Progress uninstall_run __attribute__((section(".data"))) = {};
-uint32_t uninstall_part __attribute__((section(".data"))) = 0, uninstall_since __attribute__((section(".data"))) = 0;
 bool uninstall_runs() {
-    uint32_t part, parts, done, total;
-    return xy_forever::usb_service::uninstall_progress(part, parts, done, total) != 0;
+    uint32_t part, parts, done, total, unit;
+    return xy_forever::usb_service::uninstall_progress(part, parts, done, total, unit) != 0;
 }
 bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrome) {
-    uint32_t part = 0, parts = 1, done = 0, total = 0;
-    const uint32_t step = xy_forever::usb_service::uninstall_progress(part, parts, done, total);
+    uint32_t part = 0, parts = 1, done = 0, total = 0, unit = 0;
+    const uint32_t step = xy_forever::usb_service::uninstall_progress(part, parts, done, total, unit);
     if (!step) return false;
-    const uint32_t ms = xyf::clock::ms();
-    if ((step << 8 | part) != uninstall_part) { // the part's time, for a part with no bytes to count
-        uninstall_part = step << 8 | part;
-        uninstall_since = ms;
-    }
     xyf::mods::uninstall_progress(uninstall_run, line, step, xy_forever::usb_service::uninstall_steps, part, parts,
-                                  done, total, ms - uninstall_since, ms);
+                                  done, total, unit, xyf::clock::ms());
     xyf::mods::draw_progress(fb, uninstall_run, &chrome, mods_frame);
     return true;
 }

@@ -657,6 +657,7 @@ U32 pack_import_record(PackImportJob& j) {
     w.text("source", j.source_name);
     w.text("runs_on", "official");
     w.number("bytes", j.layout.bytes); // #292: its unpacked size, for the Content page's disk figure
+    w.number("files", j.layout.files); // #418: its files, the count turning it on, off or deleting it shows
     const U32 size = w.end();
     if (!size) return P::s_refused;
     const auto bytes = reinterpret_cast<const uint8_t*>(record);

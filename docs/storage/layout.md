@@ -19,7 +19,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   inbox/                    MTP drop folder for sound packs
   inbox-packs.json          what each .tfw in inbox/ holds, as the Content page read it: kept, so each is read once (#425)
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
-  pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes), xyf-pack-v1.sha256
+  pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
   tmp/job-<id>/             mods.apply's output until the commit; -old: the replaced entry; swept (below)
   tmp/job-r-<hex>/          the boot plan's build output (#291: kept for the resume while converged.json says plan running)
   tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept

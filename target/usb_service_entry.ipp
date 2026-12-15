@@ -38,13 +38,30 @@ bool uninstall_key(uint32_t key, bool pressed) {
 const char* uninstall_message() {
     return uninstall_owned() && !uninstall_job.dismissed ? uninstall_job.detail : nullptr;
 }
-uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total) {
+uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit) {
     const auto& u = uninstall_job;
     if (!uninstall_active()) return 0;
     const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
-                       u.step == un_hash_stage;
-    done = bytes ? u.at : 0;
+                       u.step == un_hash_stage || u.step == un_flash;
+    done = bytes && u.step != un_flash ? u.at : 0; // (the boot partition's write: one call, its bytes known after it)
     total = bytes && (u.stock || u.step != un_read) ? u.bytes : 0; // #417: a previous image's size: known once read
+    unit = bytes ? 2u : 0u;
+    if (u.step == un_switching) { // the content restored: its files
+        const ContentSlot& c = cslot();
+        done = c.job.done;
+        total = c.job.total;
+        unit = 1;
+    } else if (u.step == un_tidying) { // the official content checked: its bytes
+        JobView v;
+        adopt_view(v);
+        done = v.done;
+        total = v.total;
+        unit = 2;
+    } else if (u.step == un_count || u.step == un_remove) { // XY Forever's files: listed, then removed
+        done = u.step == un_remove ? u.removed : 0;
+        total = u.step == un_remove ? u.walk.files : 0;
+        unit = 1;
+    }
     part = 0;
     parts = 1;
     switch (u.step) {
@@ -65,6 +82,7 @@ uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uin
     case un_close:
     case un_hash_stage: parts = 2; return 4;
     case un_flash: part = 1, parts = 2; return 4;
+    case un_count:
     case un_remove: return 5;
     default: part = 1; return 5; // the close, the restart
     }

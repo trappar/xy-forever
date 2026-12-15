@@ -172,6 +172,7 @@ void plan_step(const char* label, bool titled = false) {
     usb_service::plan_progress(sv.step_now, sv.plan_steps, label);
     run.title = label; // #187: the screen's heading, the step of the plan beside it
     run.mb = run.passes = 0;
+    run.counted = 1; // #418: every plan step counts
     run.plan_now = sv.step_now;
     run.plan_steps = sv.plan_steps;
     if (titled) {
@@ -214,8 +215,8 @@ void setup_step(uint32_t i, const char* label) {
 const char* again() {
     return sv.why == why_safe ? "Safe boot" : sv.why == why_restore ? "Restore mods" : "Boot"; // #187: m4's labels
 }
-// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: its motion, the spinner and the
-// bar between changes, is key_ui's frame every frame_ms).
+// The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the playhead's moves between
+// changes are key_ui's frame every frame_ms).
 uint32_t moved(bool phase) {
     m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
     return phase ? 1u : 0u;
@@ -315,7 +316,7 @@ bool setup_due() {
 // The inputs (the saved record, with safe= as asked), the actual state, the plan.
 uint32_t check() {
     usb_service::save_log_lap(xyf::save_log::p_check);
-    run.mb = run.passes = 0; // an adoption's bytes ended
+    run.mb = run.passes = run.counted = 0; // an adoption's bytes ended
     uint32_t bytes = 0;
     const uint32_t code = read_record(false, bytes);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -467,7 +468,7 @@ uint32_t pack_step() {
         if (marks) pack_clear_marks(); // every marked pack is gone now
         if (pk_plan.count) { // the sequence's screen again, its bar from the start
             run.title = pk_title;
-            run.steps = run.step_now = 0;
+            run.steps = run.step_now = run.counted = 0;
             run.job = 0x10000u + sv.serial;
             run.bar = 0;
             run.bar_step = ~0u;
@@ -488,7 +489,7 @@ uint32_t pack_step() {
     }
     plan_step(pk_label, true);
     run.job_phase = run.job_done = run.job_total = 0;
-    run.counted = step.op == xpk::op_import ? 1u : 0u; // #413: its files
+    run.counted = 1; // #413, #418: its files (an import's: "0 of ..." until it knows them)
     sv.stage = sv_pack_running;
     return 1;
 }
@@ -1145,6 +1146,7 @@ uint32_t converge_follow() {
         plan_step("Installing content");
         run.save_stage = 1;
         run.job_done = run.job_total = 0;
+        run.counted = 1; // its files
         if (run.cancel && !sv.stay) { // #291: STOP since the build: the switch and the record go on, then the menu
             m::stop_later(run);
             sv.stay = 1;
@@ -1182,13 +1184,15 @@ uint32_t converge_follow() {
         sv.stage = sv_recording;
         plan_step("Saving settings");
         run.save_stage = 2;
-        run.job_done = run.job_total = 0;
+        run.job_done = 0; // #418: the record, one write
+        run.job_total = run.counted = 1;
         return 1;
     case sv_recording: {
         usb_service::JobView v;
         usb_service::job_view(v);
         if (v.state == 1 && v.id == sv.job) return moved(false);
         if (v.id == sv.job && v.state == 2 && v.phase == 8) {
+            run.job_done = 1;
             sv.stage = sv_mark;
             rec.state = xg::unread; // as written: read again
             pack_dirty = 0; // #290: the record carried pack_view

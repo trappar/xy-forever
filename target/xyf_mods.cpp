@@ -792,10 +792,9 @@ uint32_t stage_share(uint32_t i) { return i < bar_stages ? shares[i] : 0; }
 uint32_t stage_ms(uint32_t i) { return i < bar_stages ? times[i] : 0; }
 
 Measure measure(const Progress& p) {
-    if (p.reading || p.mb) return measure_count;
-    if (p.steps) return p.job_total || p.counted ? measure_count : measure_time; // counted: its count not known yet
+    if (p.reading || p.mb || p.steps) return measure_count;
     if (!p.save || ((p.save & save_build) && !p.save_stage)) return measure_stages; // a build (the Mods page's alone)
-    return p.save_stage == 2 || !p.job_total ? measure_time : measure_count;
+    return measure_count;
 }
 
 uint32_t plan_bar(const Progress& p) {
@@ -832,16 +831,6 @@ uint32_t progress(Progress& p, uint32_t ms) {
         for (uint32_t bits = ahead; bits; bits &= bits - 1u) ++n_ahead;
         for (uint32_t bits = before; bits; bits &= bits - 1u) ++n_before;
         value = ui::scale(bar_full, n_before * total + done, n_ahead * total);
-        break;
-    }
-    case measure_time: {
-        const uint32_t key = 0xff000000u | (p.job_phase & 0xffu);
-        if (p.bar_step != key) {
-            p.bar_step = key;
-            p.bar_since = ms;
-        }
-        const uint32_t t = ms - p.bar_since;
-        value = ui::scale(bar_full, t, t + plan_step_ms);
         break;
     }
     default: { // a build's stages
