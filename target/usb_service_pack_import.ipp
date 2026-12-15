@@ -683,6 +683,18 @@ U32 pack_import_publish(PackImportJob& j) {
 }
 
 U32 pack_import_member_index(const PackImportJob& j) { return j.member << 16 | U32(j.blob_step); }
+// #413: the import's count, as the progress screen (its bar, percent and "X of Y") and job.status show it: its files,
+// each seven eighths done when extracted (its reference: a resumed import's too) and whole when linked (dc, 1 816
+// files: extracting took 345 s, linking 63 s; eighths: no division on B), so it rises from the first member to the
+// end with no pause at the total while linking runs. Before, it read 0 until linking began while the bar moved by time.
+U32 pack_import_count() {
+    if (!pack_import_active) return pack_import_done;
+    const PackImportJob& j = import_job();
+    const bool linking = j.step >= ps_blob_begin && j.step != ps_list;
+    const U32 extracted = linking ? pack_import_total : j.refs;
+    const U32 linked = j.step == ps_blobs ? pack_import_done : linking && j.step > ps_blobs ? pack_import_total : 0u;
+    return (extracted * 7 + linked) >> 3;
+}
 
 void pack_import_step(PackImportJob& j);
 // One pass of the menu loop's: the job's steps, then the menu loop (loop while extracting) until the next one.

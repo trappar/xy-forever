@@ -92,8 +92,9 @@ struct Progress {
     uint32_t save, save_stage, cancel;
     uint32_t reading; // #183: the base's content read (job_done of job_total bytes): its own bar
     // #375: a boot plan's pack step has the screen (its label the title): step_now of steps (0: none), its own bar:
-    // t / (t + plan_step_ms) of it after t ms, or its done of total (an import's files) when that is further
-    uint32_t step_now, steps;
+    // its done of total (#413: an import's files, as counted; counted: the step has a count, 0 until it is known),
+    // else (no count) t / (t + plan_step_ms) after t ms
+    uint32_t step_now, steps, counted;
     const char*
         title; // what runs now: the plan's step ("Building mods", a pack's), else the sequence's ("Saving changes")
     // #187: the sequence ("Applying changes", "First start"), its plan's step plan_now of plan_steps (0: no plan), and

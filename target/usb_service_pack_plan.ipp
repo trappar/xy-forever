@@ -303,7 +303,7 @@ void pack_job_status(uint8_t seq, U32 want) {
     const bool importing = j.stage == pj_import;
     const U32 values[11] = {j.id,
                             ended ? (j.error ? pack_phase_failed : pack_phase_done) : 4u,
-                            importing ? pack_import_done : 0u,
+                            importing ? pack_import_count() : 0u, // #413: its files, extracted and linked
                             importing ? pack_import_total : 0u,
                             j.error,
                             j.code,

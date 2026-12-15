@@ -211,7 +211,7 @@ void pack_job_view(PackJobView& v) {
     v.id = j.id;
     v.error = j.error;
     v.status = j.code;
-    v.done = j.stage == pj_import ? pack_import_done : 0u;
+    v.done = j.stage == pj_import ? pack_import_count() : 0u; // #413
     v.total = j.stage == pj_import ? pack_import_total : 0u;
     v.members = j.op == xyf::packs::op_import ? pack_import_members : 0u;
     v.folder = j.folder;

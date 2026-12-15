@@ -95,12 +95,13 @@ class ImportStopResume(unittest.TestCase):
         return got
 
     def pack_step(self):
-        """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (done: members linked to their
-        blobs while it runs, steps: members extracted this run), (0, 0) while another job is the latest."""
+        """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (linked: members linked to
+        their blobs while it runs, at least, steps: members extracted this run), (0, 0) while another job is the latest.
+        #413: its done counts a file seven eighths when extracted, whole when linked: done * 8 - total * 7 linked."""
         code, f = modsend.job_status(self.dev)
         if code != ids.S_OK or f['detail'] not in ('test.tfw', 'fixture'):
             return 0, 0
-        return f['done'], f['steps']
+        return max(0, f['done'] * 8 - f['total'] * 7), f['steps']
 
     def extracted(self):
         """Members the running import extracted so far (job.status steps)."""

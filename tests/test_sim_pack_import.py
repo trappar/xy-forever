@@ -118,6 +118,7 @@ class PackSetup(unittest.TestCase):
         while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
         while the menu log's file already had their line (#376)."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
+        self.counts = []  # #413: job.status while it ran: (step, done, total, steps)
         while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
@@ -133,6 +134,7 @@ class PackSetup(unittest.TestCase):
                 code, f = None, None
             if code == ids.S_OK and f['plan_steps']:
                 step = (f['plan_step'], f['plan_steps'], f['plan_label'])
+                self.counts.append((step, f['done'], f['total'], f['steps']))
                 if not steps or steps[-1] != step:
                     steps.append(step)
                 try:
@@ -274,3 +276,9 @@ class PackImport(PackSetup):
         self.assertLessEqual(requests, 384 * mib + BOOT_REQUESTS, requests)
         self.assertEqual((self.live / 'samples/b.wav').read_bytes(), noise[::-1])
         self.assertIn('plan: done | Importing test.tfw | 3', self.plan_lines())  # #413: the members it extracted
+        # #413: the import's count is its files from the first member on (seven eighths each when extracted, whole when
+        # linked): it rises while they are extracted (it read 0 until linking began) and never goes back
+        counts = [(d, t, n) for step, d, t, n in self.counts if step[2] == 'Importing test.tfw' and t]  # (its end: 0)
+        self.assertTrue(any(0 < done < 3 for done, _, _ in counts), counts)
+        self.assertTrue(all(done >= (steps - 1) * 7 // 8 and total == 3 for done, total, steps in counts), counts)
+        self.assertEqual([done for done, _, _ in counts], sorted(done for done, _, _ in counts))

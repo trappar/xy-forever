@@ -482,6 +482,7 @@ uint32_t pack_step() {
     }
     plan_step(pk_label, true);
     run.job_phase = run.job_done = run.job_total = 0;
+    run.counted = step.op == xpk::op_import ? 1u : 0u; // #413: its files
     sv.stage = sv_pack_running;
     return 1;
 }

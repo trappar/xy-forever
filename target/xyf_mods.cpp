@@ -798,16 +798,17 @@ uint32_t progress(Progress& p, uint32_t ms) {
         if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
         return p.bar;
     }
-    if (p.steps) { // #375: a plan's pack step, the whole bar: by its time or by its done of total, the further
+    if (p.steps) { // #375: a plan's pack step, the whole bar: its done of total (#413: an import's files, the count
+                   // the screen shows), else (a delete, a link: no count) by its time
         if (p.bar_step == ~0u) { // the step's first frame
             p.bar_step = 0;
             p.bar_since = ms;
         }
         const uint32_t t = ms - p.bar_since;
-        const uint32_t by_time = ui::scale(bar_full, t, t + plan_step_ms);
         const uint32_t done = p.job_done > p.job_total ? p.job_total : p.job_done;
-        const uint32_t by_count = p.job_total ? ui::scale(bar_full, done, p.job_total) : 0u;
-        const uint32_t value = by_time > by_count ? by_time : by_count;
+        const uint32_t value = p.job_total ? ui::scale(bar_full, done, p.job_total) :
+                               p.counted   ? 0u : // its count not known yet: the bar waits for it, never ahead
+                                             ui::scale(bar_full, t, t + plan_step_ms);
         if (value > p.bar) p.bar = value > bar_full ? bar_full : value;
         return p.bar;
     }
