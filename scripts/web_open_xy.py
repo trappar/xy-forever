@@ -48,6 +48,7 @@ VENDOR = ROOT / 'web/src/vendor/open-xy'
 MODULES = ('builder/core.mjs', 'sdk/browser/graphics.mjs', 'tooling/default_preset.json')
 BEFORE = re.compile(rb'("before"\s*:\s*")([0-9A-Fa-f]*)(")')
 HEX = re.compile(rb'"([0-9A-Fa-f]{2,})"')
+HEX_RUN = re.compile(rb'[0-9A-Fa-f]+')
 
 
 def sha256(data):
@@ -92,8 +93,12 @@ def te_material(profile, catalog):
 
 
 def scan(folder, material):
-    """[(file, what)] for every file of folder (a .gz also decompressed) holding one of material."""
+    """[(file, what)] for every file of folder (a .gz also decompressed) holding one of material. A hex item can only
+    occur inside a run of hex digits at least as long as it, so those are searched in the body's hex runs alone (a
+    few percent of a kit) instead of the whole body: the same hits."""
     hits = []
+    hexed = {item for item in material if HEX_RUN.fullmatch(item)}
+    runs = re.compile(rb'[0-9A-Fa-f]{%d,}' % min(map(len, hexed), default=1))
     for path in sorted(Path(folder).rglob('*')):
         if not path.is_file():
             continue
@@ -105,8 +110,9 @@ def scan(folder, material):
             except OSError, EOFError:
                 pass
         for body in bodies:
+            hexes = b'\n'.join(runs.findall(body)) if hexed else b''
             for item in material:
-                if item in body:
+                if item in (hexes if item in hexed else body):
                     hits.append((path.relative_to(folder).as_posix(), item[:24]))
     return hits
 
