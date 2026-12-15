@@ -73,12 +73,11 @@ inline void describe(const Record& r, uint32_t where, Text& t) {
 // The old 5x7 screen (the offline stage-2 modes): one line a field.
 inline ui::Message message(const Text& t, const ui::Chrome* chrome) {
     const char* image = chrome && chrome->image ? chrome->image : "";   // whose build the addresses belong to
-    const ui::Message m = {
-        "Crashed",
-        {t.cause, t.name, t.at, t.from, t.seqstat, t.where, image, "Turn the OP-XY off and on again."},
-        8,
-        "The addresses map to this image's build (module.asm).",
-        chrome};
+    const ui::Message m = {"Crashed",
+                           {t.cause, t.name, t.at, t.from, t.seqstat, t.where, image, "Turn the OP-XY off and on."},
+                           8,
+                           "The addresses map to this image's build (module.asm).",
+                           chrome};
     return m;
 }
 // The product's screen (#387): the cause and the fault address in the largest type, the rest below.
@@ -87,7 +86,7 @@ inline void draw(uint16_t* fb, const Text& t, const ui::Chrome* chrome) {
     const uint32_t n = put(image, 0, chrome && chrome->image ? chrome->image : "");   // "image <id>"
     put(image, n, " (addresses: its module.asm)");
     const char* const lines[4] = {t.from, t.seqstat, t.where, image};
-    ui::draw_crash(fb, "Crashed", t.cause, t.name, t.at, lines, 4, "Turn the OP-XY off and on again.", chrome);
+    ui::draw_crash(fb, "Crashed", t.cause, t.name, t.at, lines, 4, "Turn the OP-XY off and on.", chrome);
 }
 }}
 #endif

@@ -928,7 +928,7 @@ class SimulatorTest(unittest.TestCase):
         """Kept: #314: a USB link that stops answering while the menu runs is never silent. Replies that cannot be
         written (an IN urb that never completes) put a line on the menu until one gets out; the next STATUS counts it."""
         dev = self.connect()
-        line = 'menu: usb line: USB: replies are not getting out. Reconnect the cable.'
+        line = 'menu: usb line: USB: replies are not getting out: reconnect the cable.'
 
         def log():
             return (self.dir / 'log.txt').read_text(errors='replace')

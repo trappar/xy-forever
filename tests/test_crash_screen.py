@@ -37,7 +37,7 @@ class CrashScreenTest(unittest.TestCase):
                 'SEQSTAT 0x00000026',
                 'Waiting in W1',
                 'image f458e3cc',
-                'Turn the OP-XY off and on again.',
+                'Turn the OP-XY off and on.',
             ],
         )
         self.assertEqual(undefined[:2], ['Cause 0x21', 'undefined instruction'])  # EXCAUSE is bits 0-5 only

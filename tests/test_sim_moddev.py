@@ -127,7 +127,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         self.wait_log(lambda: 'pending=1' in self.home(), 'the first row: (to apply)')
         self.open_page()  # the Mods page lists the saved set only
         self.assertEqual(self.page()['count'], len(self.folders))
-        self.assertTrue(self.page()['text'].startswith('Booted once: alpha (development).'), self.page())
+        self.assertTrue(self.page()['text'].startswith('Booted once: alpha (development);'), self.page())
         # a changed package (its name): only its changed files are sent, the rest moves over on the device
         self.assertRegex(self.once(self.dev_sets[1], b), r'^base: up to date; alpha: sent [1-3] of %d files' % listed)
         # a new generation: the old development set removed, everything sent, built again

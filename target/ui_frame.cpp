@@ -23,8 +23,16 @@ inline const uint8_t* glyph(const FaceData& d, uint32_t c) {
 }
 inline int advance(const uint8_t* g) { return g[4] & 63; }
 
+#if !defined(__bfin__)
+uint32_t off_screen = 0; // (host only: a glyph's pixel past the screen, counted as a cut)
+#endif
 inline void put(uint16_t* fb, int x, int y, Color color) {
-    if (x < 0 || x >= width || y < 0 || y >= height) return;
+    if (x < 0 || x >= width || y < 0 || y >= height) {
+#if !defined(__bfin__)
+        ++off_screen;
+#endif
+        return;
+    }
     fb[(width - 1 - x) * column_stride + y] = color;
 }
 // fg over bg at coverage a / 7 (weights out of 256: no divide).
@@ -166,6 +174,9 @@ void draw_values(uint16_t* fb, const Column& col, const Column& list, uint32_t c
 }
 
 namespace font {
+#if !defined(__bfin__)
+uint32_t cuts = 0;
+#endif
 int width(const char* s, Face face) {
     if (!s) return 0;
     const FaceData d = face_data(face);
@@ -180,6 +191,10 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
     Color shade[8];
     for (uint32_t a = 0; a != 8; ++a) shade[a] = blend(bg, fg, a);
     const bool cut = max > 0 && width(s, face) > max;
+#if !defined(__bfin__)
+    cuts += cut ? 1u : 0u;
+    const uint32_t outside = off_screen;
+#endif
     const uint8_t* dots = glyph(d, ellipsis);
     const int end = x + max - (cut ? advance(dots) : 0);
     for (; *s; ++s) {
@@ -188,6 +203,9 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
         x += draw_glyph(fb, x, y, d, g, shade);
     }
     if (cut) x += draw_glyph(fb, x, y, d, dots, shade);
+#if !defined(__bfin__)
+    cuts += off_screen != outside ? 1u : 0u;
+#endif
     return x;
 }
 }
@@ -242,13 +260,16 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     }
     // The bottom line: the activity or a note in accent (over a black band: it covers a full list's last row, as the
     // prototype's note), else the foot in grey (where the rows leave room).
-    const char* note = ch && ch->activity && *ch->activity ? ch->activity : f.line;
+    char said[128];
+    const char* note = ch && ch->activity && *ch->activity ? ch->activity :
+                       f.line                              ? plain(said, sizeof(said), f.line) :
+                                                             0;
     if (note && *note) {                         // a long one in the small face (no wrap: one line)
         fill(fb, 0, 167, frame_w, 21, black);
         const font::Face face = font::width(note, font::body) > x1 - 12 ? font::small : font::body;
         font::draw(fb, 8, 182, note, face, tone::accent, black, x1 - 12);
     } else if (f.foot && *f.foot && top + int(used < rows ? used : rows) * frame_row_h <= 168)
-        font::draw(fb, 8, 184, f.foot, font::small, tone::dim, black, x1 - 12);
+        font::draw(fb, 8, 184, plain(said, sizeof(said), f.foot), font::small, tone::dim, black, x1 - 12);
     // The labels under the screen's m1-m4.
     for (uint32_t i = 0; i != 4; ++i) {
         const char* t = f.labels[i];
@@ -270,7 +291,9 @@ void band_title(uint16_t* fb, const char* title, int filled) {
                x1 - 20);
 }
 // A grey line centred at y in the tiny face (a long one from the left, cut).
-void centred_tiny(uint16_t* fb, int y, const char* s) {
+void centred_tiny(uint16_t* fb, int y, const char* line) {
+    char said[128];
+    const char* s = plain(said, sizeof(said), line);
     const int w = font::width(s, font::tiny);
     font::draw(fb, w > x1 - 20 ? 10 : (frame_w - w) >> 1, y, s, font::tiny, tone::ro, black, x1 - 20);
 }
@@ -313,6 +336,18 @@ const char* lower_first(char* out, uint32_t bytes, const char* s) {
     return out;
 }
 
+const char* plain(char* out, uint32_t bytes, const char* s) {
+    uint32_t n = 0;
+    for (; s && s[n] && n + 1 < bytes; ++n) out[n] = s[n];
+    out[n] = 0;
+    uint32_t w = 1; // the first word: a capital, then small letters only (one at least: "A" is a name), up to a space,
+    while (w < n && out[w] >= 'a' && out[w] <= 'z') ++w; // ':' or ','
+    if (out[0] >= 'A' && out[0] <= 'Z' && w > 1 && (w == n || out[w] == ' ' || out[w] == ':' || out[w] == ','))
+        out[0] = char(out[0] + 32);
+    while (n && out[n - 1] == '.') out[--n] = 0;
+    return out;
+}
+
 void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint32_t count, const char* foot,
                 const Chrome* chrome, const char* back) {
     char head[40];
@@ -333,8 +368,9 @@ void draw_lines(uint16_t* fb, const char* title, const char* const* lines, uint3
     draw_frame(fb, f);
     int row = 0;
     for (uint32_t i = 0; i != count && row != 7; ++i) { // empty lines take no row
-        const char* s = lines[i];
-        if (!s || !*s) continue;
+        if (!lines[i] || !*lines[i]) continue;
+        char said[128];
+        const char* s = plain(said, sizeof(said), lines[i]);
         const font::Face face = font::width(s, font::body) > x1 - 12 ? font::small : font::body;
         font::draw(fb, 8, frame_rows_top + 15 + row++ * frame_row_h, s, face, tone::fg, black, x1 - 12);
     }
@@ -351,7 +387,8 @@ void draw_crash(uint16_t* fb, const char* title, const char* cause, const char* 
     gfx::text(fb, 8, 82, at, tone::fg, big);
     for (uint32_t i = 0; i != count; ++i)
         font::draw(fb, 8, 126 + int(i) * 18, lines[i], font::body, tone::fg, black, x1 - 12);
-    if (foot && *foot) font::draw(fb, 8, 206, foot, font::small, tone::dim, black, x1 - 12);
+    char said[128];
+    if (foot && *foot) font::draw(fb, 8, 206, plain(said, sizeof(said), foot), font::small, tone::dim, black, x1 - 12);
 }
 
 void draw_starting(uint16_t* fb, const char* what, const char* why) {

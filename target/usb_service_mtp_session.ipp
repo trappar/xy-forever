@@ -112,7 +112,7 @@ void mtp_say(bool force) {
     ::xyf_sim::log("mtp screen: stage=%u in=%s out=%s link=%u", m.stage, mtp_numbers[0], mtp_numbers[1], m.files.link);
     if (m.stage == ms::st_ended) say("MTP mode ended.", m.files.link ? "Processor A did not answer." : "", "", "");
     else if (m.stage != ms::st_running) say("MTP mode", "Leaving...", "", "");
-    else say("MTP mode", mtp_numbers[0], mtp_numbers[1], m.files.link ? "A lost. STOP to leave" : "STOP to leave");
+    else say("MTP mode", mtp_numbers[0], mtp_numbers[1], m.files.link ? "A lost: STOP to leave" : "STOP to leave");
 #else
     (void)force;                                                         // the device: the menu stays (the MTP mark)
 #endif

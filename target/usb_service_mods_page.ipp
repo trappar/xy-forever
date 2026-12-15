@@ -250,7 +250,7 @@ const char* content_line(uint32_t& kind) {
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {
         const char* message = recovery_offer == 3 ? "Content journal: newer version; kept unchanged." :
                               recovery_offer == 2 ? "Content journal invalid; kept unchanged." :
-                                                    "Source missing. m4 undoes: ";
+                                                    "Source missing: m4 undoes ";
         content_text(c, message, recovery_offer == 1 ? recovery_record.previous : "");
         offer_shown = recovery_offer;
         return c.line;

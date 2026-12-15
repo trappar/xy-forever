@@ -137,7 +137,7 @@ static const char* const* const options[rows] = {memory_options, power_on_option
 static const uint8_t option_counts[rows] = {2, 2, usb_modes, 2, saver_modes};
 static const char* const effects[rows][saver_modes] = {
     {"mods get 2 MiB, from the next boot.", "mods get 4 MiB (experimental), from the next boot."},
-    {"the os starts. hold play at power-on for this menu.", "this menu opens at every power-on."},
+    {"the os starts; hold play at power-on for this menu.", "this menu opens at every power-on."},
     {"files and control over usb.", "files only: no web app or host tools.", "control only: no file transfers."},
     {"a computer takes control without asking.", "the op-xy asks before a computer takes control."},
     {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
@@ -177,6 +177,9 @@ static const char note_link[] = "Settings not saved: storage link lost.";
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // xyf_menu.hpp Key (key_track1, key_track1 + 3)
 static const char note_on_device[] = "Ask before control changes only with the OP-XY's own keys.";
+// #418: the question band's texts: only what the answer needs (Settings > USB turns the question off)
+static const char ask_title[] = "allow this computer?", ask_line[] = "it can control your op-xy until you unplug it",
+                  ask_no[] = "don't allow", ask_yes[] = "allow";
 enum Answer : uint32_t { pending = 0, yes = 1, no = 2, idle = 4 };
 struct Gate {
     uint32_t state;

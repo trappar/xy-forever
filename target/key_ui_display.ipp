@@ -140,8 +140,8 @@ void draw_screen(uint16_t* fb) {
 #if defined(XYF_SETTINGS)
     } else if (asked) { // #65: Ask before USB control; #187: the question band, m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
-        draw_ask(fb, "ALLOW THIS COMPUTER?", "it can then control your op-xy until you unplug it or restart.",
-                 "settings > usb > ask before control turns this question off.", "don't allow", "allow");
+        namespace st = xyf::settings;
+        draw_ask(fb, st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);
     } else if (const char* message = xy_forever::usb_service::uninstall_message()) { // #318: its step, or its end
         log_shown(message);
 #if defined(XYF_SETTING_OPTIONS)

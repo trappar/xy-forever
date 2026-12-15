@@ -135,17 +135,17 @@ const char* status() {
     if (!b_lost && b_notice[0]) return b_notice;      // Test 059: why the menu opened
 #endif
 #if defined(XYF_ONE_SESSION)
-    if (b_lost) return "Internal link lost. Turn the OP-XY off and on.";   // the menu (USB) stays
-    // 193: the first row says "Starting storage..." (xyf_menu); this line says why it takes long.
+    if (b_lost) return "Internal link lost: turn the OP-XY off and on.";   // the menu (USB) stays
+    // 193: the header says what storage is doing (xyf_menu_view storage_detail); this line only why, when it adds that.
     switch (storage_view()) {
-    case xyf::menu::storage_checking: return "Checking storage";   // 191: a full scan (#425: whatever its cause)
-    case xyf::menu::storage_repairing: return "Repairing storage after an unclean shutdown";   // 192
+    case xyf::menu::storage_checking: return ""; // 191: a full scan (#425: whatever its cause)
+    case xyf::menu::storage_repairing: return "After an unclean shutdown"; // 192
     case xyf::menu::storage_starting: return storage_start.phase == 3 ? "Storage did not mount: trying again" : "";
-    case xyf::menu::storage_unavailable: return "The firmware library can't be read, so nothing can boot.";
+    case xyf::menu::storage_unavailable: return ""; // #418: the header says it, the foot what to do
     default: return "";
     }
 #endif
-    return b_lost ? "Storage link lost: starting the built-in OP-XY." :   // nothing when storage is OK
+    return b_lost ? "Storage link lost: starting the built-in OP-XY." : // nothing when storage is OK
                b_catalog_ok ? "" :
                               "Storage link: OK (library unavailable)";
 }

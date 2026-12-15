@@ -15,7 +15,10 @@ namespace {
 #if !defined(XYF_SETTING_OPTIONS)
 const char* const hint_main = "- / +  choose      PLAY  select";
 #endif
-const char* const hint_unavailable = "Turn the OP-XY off and on. If it stays, hold COM at power-on.";   // 193
+const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";   // 193
+#if defined(XYF_SETTING_OPTIONS)
+const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over usb"; // #418: one wording (firmware or a pack)
+#endif
 #if !defined(XYF_SETTING_OPTIONS)
 // A large list drawn: its fields assigned one by one (an aggregate of ui::List's size is zeroed with memset first,
 // which the cold build has not).
@@ -155,9 +158,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     f.detail_bad = s.no_firmware || s.storage == storage_unavailable;
     const char* note = main_note(s);
     f.line = s.note ? s.note : status && *status ? status : note;
-    f.foot = s.no_firmware                    ? "copy an official op-xy .tfw to xy-forever/inbox/ over usb." :
-             s.storage == storage_unavailable ? hint_unavailable :
-                                                0;
+    f.foot = s.no_firmware ? copy_tfw : s.storage == storage_unavailable ? hint_unavailable : 0;
     const bool can = !s.no_firmware && !down;
     f.labels[0] = "";
     if (s.shift_held) f.labels[3] = can && s.safe_label ? (s.safe_restore ? "restore mods" : "safe boot") : "";
@@ -260,27 +261,14 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.list_keep = 0;
     ui::draw_frame(fb, f);
 }
+// Holding m4 (hold): the band over the page drawn, its title and "keep holding" under it (#418: what it does is on the
+// page already), m4's label.
+void band(uint16_t* fb, const State& s, const char* title, const char* label) {
+    ui::draw_hold(fb, title, "keep holding", label, s.hold_fill, hold_steps);
+}
 // #187: Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
 // list, only on/off turnable). A pack not made for this firmware is grey and shows "-"; an orange dot where the next boot
 // changes it; one marked for deletion shows "delete" in accent (#413), m4 then undoes it.
-char* put(char* at, const char* end, const char* s) {
-    while (s && *s && at < end) *at++ = *s++;
-    return at;
-}
-// Holding m4 (hold): the band over the page drawn, "<verb><NAME>?", the line under it (a, b, c, then "keep holding.")
-// and m4's label.
-void band(uint16_t* fb, const State& s, const char* verb, const char* name, const char* a, const char* b, const char* c,
-          const char* label) {
-    char title[48], sub[96];
-    char* at = put(title, title + sizeof(title) - 2, verb);
-    for (; name && *name && at < title + sizeof(title) - 2; ++name)
-        *at++ = *name >= 'a' && *name <= 'z' ? char(*name - 32) : *name;
-    *at++ = '?';
-    *at = 0;
-    const char* const end = sub + sizeof(sub) - 1;
-    *put(put(put(put(sub, end, a), end, b), end, c), end, " keep holding.") = 0;
-    ui::draw_hold(fb, title, sub, label, s.hold_fill, hold_steps);
-}
 int content_list_w XYF_DATA = 0; // the Content list's width kept (ui::Frame list_keep)
 void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
@@ -323,14 +311,14 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     if (!s.pack_ready) content_list_w = 0;
     f.list_keep = page ? 0 : &content_list_w;
     f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
-    f.foot = s.pack_ready && !count ? "copy a pack's .tfw to xy-forever/inbox/ over usb, or use the web app." : 0;
+    f.foot = s.pack_ready && !count ? copy_tfw : 0;
     const bool list = !page && count;
     if (s.shift_held) f.labels[0] = "";
     f.labels[2] = s.shift_held && list ? (all ? "all off" : "all on") : "";
     f.labels[3] = !s.shift_held && list && pack_deletable(s) ?
                       (s.pack_flags[s.pack_selected] & pf_marked ? "undo" : "delete") :
                       "";
-    f.lit = s.shift_held ? 15u : 0u;
+    f.lit = s.shift_held ? 15u : 8u; // #418: an action's label white, back grey (as every page)
     ui::draw_frame(fb, f);
 }
 // #187: Changes (change . its new value, in accent; m4 undoes the selected one). Firmware (base .
@@ -352,20 +340,12 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.line = s.changes_note;
     f.foot = !count ? "boot starts the op-xy at once." : s.safe_restore ? "mod changes wait for restore mods." : 0;
     f.labels[3] = undo ? "undo" : "";
+    f.lit = 8;
     ui::draw_frame(fb, f);
 }
 static bool same_id(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
-}
-// #417: a, b and c in out (cut at its end).
-const char* joined(char* out, uint32_t bytes, const char* a, const char* b, const char* c) {
-    const char* const parts[3] = {a, b, c};
-    uint32_t at = 0;
-    for (uint32_t i = 0; i != 3; ++i)
-        for (const char* t = parts[i]; *t && at + 1 < bytes; ++t) out[at++] = *t;
-    out[at] = 0;
-    return out;
 }
 // #417: the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
 // entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
@@ -388,10 +368,10 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 3) return previous ? firmware_text(out, bytes, *previous) : "previous os";
     return previous && !stock ? firmware_text(out, bytes, *previous) : "os 1.2.1";
 }
-// #318: the Uninstall page (About's last row): what it does, as facts; holding m4 the band, "UNINSTALL XY FOREVER?". The
-// line: why it did not start.
+// #318: the Uninstall page (About's last row): what it does, as facts (#418: what it restores once); holding m4 the
+// band, "uninstall xy forever?". The line: why it did not start.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    char os[48], foot[80], says[80];
+    char os[48];
     const char* restores = restores_text(os, sizeof(os), s);
     const char* const facts[3][2] = {
         {"restores", restores}, {"removes", "xy forever"}, {"keeps", "projects, sound packs"}};
@@ -405,12 +385,11 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Frame f; // field by field: no memset in the cold build
     page_of(f, columns, names, values, 3, 3, "uninstall", "", s, chrome); // (no row selected)
     f.line = s.settings_note;
-    f.foot = joined(foot, sizeof(foot), "hold m4: the op-xy restarts into ", restores, ".");
+    f.foot = "hold m4 to uninstall";
     f.labels[3] = "uninstall";
+    f.lit = 8;
     ui::draw_frame(fb, f);
-    if (s.hold)
-        band(fb, s, "UNINSTALL ", "xy forever", joined(says, sizeof(says), "restores ", restores, " and restarts."), 0,
-             0, "uninstall");
+    if (s.hold) band(fb, s, "uninstall xy forever?", "uninstall");
 }
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     static const char* const facts[base_facts] = {"boots next", "version", "status", "content"};
@@ -450,7 +429,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             "no firmware yet", s, chrome);
     if (!own && next != running && s.base_off)
         f.line = count_text(line, s.base_off, s.base_off == 1 ? " add-on turns off" : " add-ons turn off");
-    if (!n) f.foot = "copy an official op-xy .tfw to xy-forever/inbox/ over usb.";
+    if (!n) f.foot = copy_tfw;
     ui::draw_frame(fb, f);
 }
 #endif

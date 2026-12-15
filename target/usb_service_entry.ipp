@@ -3,8 +3,8 @@
 const char* menu_uninstall() {
     const U32 code = uninstall_begin();
     return code == P::s_ok   ? "Checking the OS to restore..." :
-           code == P::s_busy ? "Busy. Try Uninstall again." :
-                               "Cannot start uninstall. Check storage.";
+           code == P::s_busy ? "Busy: try again." :
+                               "Uninstall can't start: check storage.";
 }
 // #417: the page's check: 0 not started this visit, else what the page says (1 while its job, id, runs)
 U32 check_state __attribute__((section(".data"))) = 0, check_id __attribute__((section(".data"))) = 0;

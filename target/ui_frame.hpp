@@ -16,6 +16,9 @@ int width(const char* s, Face face);
 // s with its baseline at y from x, in fg over bg (the pixels under the text must be bg: the edges blend into it).
 // max > 0: cut to fit max px, with an ellipsis. Returns the end x.
 int draw(uint16_t* fb, int x, int y, const char* s, Face face, gfx::Color fg, gfx::Color bg, int max = 0);
+#if !defined(__bfin__)
+extern uint32_t cuts; // #418 (host only): the texts draw() cut to fit, for the previews' fit check
+#endif
 }
 // The prototype's colours (RGB565).
 namespace tone {
@@ -88,5 +91,10 @@ void stripes(uint16_t* fb, int x, int y, int w, int h, int filled, uint32_t offs
 void spinner(uint16_t* fb, int cx, int cy, uint32_t phase);
 // s into out (bytes) with its first letter lowercased (not "OS ...": a capital after it), the redesign's text.
 const char* lower_first(char* out, uint32_t bytes, const char* s);
+// #418: a message as the screen shows it (one case rule): s into out (bytes, cut) with its first word lowercased when
+// it is a plain capitalised word ("Failed:", "Settings"; not "OS", "Open-XY", "USB:"), and without its trailing
+// periods ("." and "..."). The frame's bottom line and foot, the message lines, the bands' lines and the starting
+// screen's line go through it.
+const char* plain(char* out, uint32_t bytes, const char* s);
 }}
 #endif
