@@ -56,6 +56,13 @@ const char source[] = "/yaffs2/upgrade/firmware/blackfin/bin/os.ldr";
 // os.ldr).
 const char* const stock_sources[3] = {source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
 const U32 stock_count = 3;
+// #417: the previous entry's: previous-os.ldr (the install page moved the OS there), its copy a cut first start moved
+// into tmp/adopt-previous/ already, then the root os.ldr itself (an uninstall rehearsal leaves the OS it restored
+// there, with XY Forever still in the boot partition). The first that is another OS (not stock 1.2.1, not an XY Forever
+// image) is moved in.
+const char* const previous_sources[3] = {"/yaffs2/previous-os.ldr", "/yaffs2/xy-forever/tmp/adopt-previous/os.ldr",
+                                         "/yaffs2/os.ldr"};
+const U32 previous_count = 3, previous_moved = 1;
 const char previous_source[] = "/yaffs2/previous-os.ldr", previous_id[] = "previous";
 const char root[] = "/yaffs2/xy-forever", tmp[] = "/yaffs2/xy-forever/tmp", firmware[] = "/yaffs2/xy-forever/firmware";
 const char* const names[3] = {"os.ldr", "manifest.json", "files.sha256"};
@@ -133,7 +140,8 @@ struct AdoptSlot {
     U32 image_bytes, mark_xyf, mark_open, label_n, label_on, kept_at, stock, record, live, differ, plan_n, plan_at;
     U32 leg; // #407: what ad_copy copies: 0 os.ldr, 1 the previous entry's kept file kept_at
     U32 moved; // #407: the previous os.ldr is in tmp/adopt-previous/ already (a cut first start moved it)
-    U32 from, differs; // #417: the stock copy checked (xa::stock_sources); upgrade/'s was there and not stock 1.2.1
+    U32 from, differs; // #417: the copy checked (xa::stock_sources, xa::previous_sources); upgrade/'s was there and not
+    // stock 1.2.1 (the previous entry: one was there and not another OS)
     U32 plan[10];
     uint8_t image[32], got[32];
     char label[24], version[16];
@@ -173,9 +181,7 @@ static_assert(content_set_work + sizeof(ContentSetWork) <= job_work_end - mods_m
 static_assert(content_set_work + sizeof(ContentSetWork) <= file_client::stream_buffer, "the read-ahead buffer is free");
 #endif
 ContentSetWork& cwork() { return *reinterpret_cast<ContentSetWork*>(content_set_work); }
-// The official set's digests: in the simulator, XYF_SIM_OFFICIAL_CONTENT="<list hex> <catalog hex>" (its tests'
-// synthetic content) replaces them.
-#if defined(XYF_SIM)
+// 64 lowercase hex digits as 32 bytes (#417: the uninstall's previous entry; the simulator's digests below).
 bool hex_digest(const char* t, uint8_t* out) {
     for (U32 i = 0; i != 64; ++i) {
         const char c = t[i];
@@ -185,7 +191,8 @@ bool hex_digest(const char* t, uint8_t* out) {
     }
     return true;
 }
-#endif
+// The official set's digests: in the simulator, XYF_SIM_OFFICIAL_CONTENT="<list hex> <catalog hex>" (its tests'
+// synthetic content) replaces them.
 // The stock image the adoption takes (usb_service.hpp stock_os_bytes, stock_os_sha256): in the simulator,
 // XYF_SIM_STOCK_OS="<sha256 hex> <bytes>" replaces it, so a test's synthetic stock, which its synthetic mod packages
 // need, can be set up from the stock updater's place (#289).
@@ -722,19 +729,22 @@ U32 adopt_read(AdoptSlot& a, U32 error) {
     }
     return U32(r.value);
 }
-// #417: the OS 1.2.1 entry's next copy to check (ad_open), after one missing or not stock 1.2.1. None left: it fails
-// as upgrade/'s did (missing: "No OS 1.2.1 in upgrade/.", else not OS 1.2.1).
-void adopt_next_stock(AdoptSlot& a, bool differs) {
+// #417: the entry's next copy to check (ad_open), after one missing or not what the entry takes. None left: it fails as
+// before: the OS 1.2.1 entry as upgrade/'s copy did (missing: "No OS 1.2.1 in upgrade/.", else not OS 1.2.1), the
+// previous entry missing, or not another OS.
+void adopt_next(AdoptSlot& a, bool differs) {
     if (a.in >= 0) {
         const int fd = a.in;
         a.in = -1;
         if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
     }
-    if (a.from == 0) a.differs = differs;
-    if (++a.from != xa::stock_count) {
+    const bool previous = a.copy == usb_service::adopt_previous;
+    if (a.from == 0 || previous) a.differs |= differs;
+    if (++a.from != (previous ? xa::previous_count : xa::stock_count)) {
         a.step = ad_open;
         return;
     }
+    if (previous) return adopt_fail(a, a.differs ? xc::e_info : xc::e_open, a.differs ? P::s_refused : P::s_not_found);
     adopt_fail(a, a.differs ? xc::e_sha256 : xc::e_open, a.differs ? P::s_sha : P::s_not_found);
 }
 void adopt_step(AdoptSlot& a) {
@@ -758,15 +768,14 @@ void adopt_step(AdoptSlot& a) {
         return;
     }
     case ad_open:
-        a.in = a.io.open(previous ? xa::previous_source : xa::stock_sources[a.from], false);
+        a.in = a.io.open(previous ? xa::previous_sources[a.from] : xa::stock_sources[a.from], false);
         join(a.path, a.folder, "/os.ldr");
-        a.moved = previous && a.in == -2;
-        if (a.moved) a.in = a.io.open(a.path, false);
-        if (a.in == -2 && !previous) return adopt_next_stock(a, false);
-        if (a.in == -2) return adopt_fail(a, xc::e_open, P::s_not_found);
+        a.moved = previous && a.from == xa::previous_moved;
+        if (a.in == -2) return adopt_next(a, false);
         if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
         a.sha.reset();
-        a.bytes = a.crc = 0;
+        a.bytes = a.crc = a.mark_xyf = a.mark_open = a.label_n = a.label_on = 0; // #417: each copy's own marks
+        a.version[0] = 0;
         a.step = ad_hash;
         return;
     case ad_hash: { // one piece hashed (#407: the previous os.ldr's marks found)
@@ -777,7 +786,7 @@ void adopt_step(AdoptSlot& a) {
         if (previous) adopt_scan(a, a.piece, n);
         a.bytes += n;
         if (a.bytes > (previous ? xa::max_image : stock_bytes()))
-            return previous ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next_stock(a, true);
+            return previous ? adopt_fail(a, xc::e_size, P::s_refused) : adopt_next(a, true);
         if (n) return;
         const int fd = a.in;
         a.in = -1;
@@ -787,12 +796,12 @@ void adopt_step(AdoptSlot& a) {
         for (U32 i = 0; i != 32; ++i) a.image[i] = d.bytes[i];
         a.image_bytes = a.bytes;
         if (!previous) {
-            if (!stock) return adopt_next_stock(a, true);
+            if (!stock) return adopt_next(a, true);
             a.step = ad_window;
             return;
         }
         // #407: the stock image or an XY Forever one is no previous OS (no entry); else its content listed
-        if (stock || a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1) return adopt_fail(a, xc::e_info, P::s_refused);
+        if (stock || a.mark_xyf == sizeof("/yaffs2/xy-forever/") - 1) return adopt_next(a, true);
         cs_begin(a);
         return;
     }
@@ -896,7 +905,7 @@ void adopt_step(AdoptSlot& a) {
         join(a.path, a.folder, "/os.ldr");
         if (!a.moved && a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         if (previous) { // #407: moved in, not copied (no second copy, no room for one), then read back
-            if (!a.moved && a.io.rename(xa::previous_source, a.path) < 0)
+            if (!a.moved && a.io.rename(xa::previous_sources[a.from], a.path) < 0)
                 return adopt_fail(a, a.io.lost() ? xc::e_link : xc::e_rename, P::s_storage);
             a.in = a.io.open(a.path, false);
             if (a.in < 0) return adopt_fail(a, xc::e_verify, P::s_storage);

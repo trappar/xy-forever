@@ -322,9 +322,12 @@ void put_end(uint8_t seq) {
     status_only(P::t_put_end, seq, code);
 }
 
-// Structural checks before anything is written (refuse on any doubt).
-U32 validate_image(U32 size, bool uninstall) {
-    if (!accept_image(uninstall, has_descriptor(staged, size), size, put_sha)) return P::s_image;
+// Structural checks before anything is written (refuse on any doubt). previous (#417, the uninstall job only): the
+// SHA-256 of the library's previous entry, accepted instead of stock 1.2.1; never an XY Forever image.
+U32 validate_image(U32 size, bool uninstall, const uint8_t* previous = nullptr) {
+    const bool descriptor = has_descriptor(staged, size);
+    if (previous ? descriptor || !sha_equal(put_sha, previous) : !accept_image(uninstall, descriptor, size, put_sha))
+        return P::s_image;
     static const xyf_core::Range allowed[] = {
         {0x08000000u, 0x08100000u}, {0x11800000u, 0x11c00000u}, {0x80000000u, 0x90000000u}};
     const xyf_core::Policy policy = {allowed, 3, 0, 0};

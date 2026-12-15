@@ -116,14 +116,15 @@ void tfw_check_role(uint8_t seq, const uint8_t* payload, U32 length) {
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
 // staged image. UNINSTALL differs only in the image acceptance (the exact
 // stock 1.2.1 os.ldr instead of an XY Forever build) and the reply type.
-U32 write_staged(const uint8_t* payload, U32 length, bool uninstall) {
+// previous (#417): validate_image's, from the uninstall job when it restores the library's previous entry.
+U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous = nullptr) {
     U32 code = P::s_ok;
     result.install_written = result.install_ms = 0;
     result.verify_partition = result.verify_sectors = result.verify_mismatch = 0;
     log_open = 1;                                   // step lines and the writer's log go to the host
     if (length != 32 || !result.put_ok) code = P::s_state;
     else if (!sha_equal(payload, put_sha)) code = P::s_sha;
-    else code = validate_image(put_expected, uninstall);
+    else code = validate_image(put_expected, uninstall, previous);
     if (code == P::s_ok) beacon(step_checked, put_expected);
     if (code == P::s_ok) settle_writes();                 // A's window closed before install mode
     if (code == P::s_ok && !menu_link::usb_command(storage_server::install_item)) code = P::s_link;
@@ -138,7 +139,10 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall) {
     if (code == P::s_ok) {
         const U32 start = now();
         lines(image, put_expected, false);          // the stock writer moves data by SPI DMA
-        say(uninstall ? "Restoring stock OS 1.2.1..." : "Installing XY Forever...", "Do not unplug or power off.");
+        say(previous  ? "Restoring your previous OS..." :
+            uninstall ? "Restoring stock OS 1.2.1..." :
+                        "Installing XY Forever...",
+            "Do not unplug or power off.");
         beacon(step_writer, put_expected);
         progress_total = (put_expected >> 9) + 1;   // the sectors the writer writes and verify reads (88a07240)
         install_progress(1, 0, progress_total);

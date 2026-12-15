@@ -52,9 +52,11 @@ A doubts for a missing default, or PLAY at power-on with no record and no defaul
 (`usb_service_adopt.ipp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact
 stock 1.2.1 image (the size and SHA-256 `boot.uninstall` admits) goes on. #417: when that file is missing or other, the
-root `os.ldr` and then `previous-os.ldr` are checked the same way (an uninstall leaves stock 1.2.1 as the root
-`os.ldr`), and the first that matches is copied. The uninstall likewise reads upgrade/'s copy, else the library's
-`opxy-121/os.ldr`, and writes only bytes that hash as stock 1.2.1. No match ends it with
+root `os.ldr` and then `previous-os.ldr` are checked the same way, and the first that matches is copied. The previous
+entry takes `previous-os.ldr`, else the root `os.ldr` itself (as an uninstall rehearsal leaves it), whichever is another
+OS (not stock 1.2.1, not an XY Forever), moved in. The uninstall restores stock 1.2.1 from upgrade/'s copy or the
+library's `opxy-121/os.ldr`, else the `previous` entry (its image as its manifest's SHA-256, with its content), and says
+which ("Restoring Open-XY 0.0.8"); with neither it stops: "No OS to restore". No match ends the adoption with
 nothing written (#407: no OS 1.2.1 entry; the setup goes on to the previous OS, [content-set.md](content-set.md#what-the-first-start-keeps-407),
 and the menu says "No OS 1.2.1 in upgrade/." or "upgrade/'s OS is not OS 1.2.1: no OS 1.2.1 entry."). In A's write window it sweeps `tmp/adopt-opxy-121/`, copies
 `os.ldr` there and reads it back (SHA-256), writes `manifest.json` and `files.sha256` (as `uv run xyf-host library-add`

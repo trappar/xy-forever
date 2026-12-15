@@ -25,6 +25,7 @@ from test_xyf import assemble
 
 from xy_forever import moddev, native_json, sim
 from xy_forever import usb_proto as P
+from xy_forever import usb_proto_ids as ids
 
 STOCK = 'opxy-121'
 PREVIOUS = 'previous'
@@ -44,8 +45,8 @@ BIG = {'samples/open-xy/big%d.wav' % i: bytes([i]) * 0x40000 for i in range(4)}
 ROOM = 0x40000
 
 
-def module(text):
-    return text + b'\x11' * (64 - len(text))
+def module(text, size=64):
+    return text + b'\x11' * (size - len(text))
 
 
 @pytest.mark.skipif(bool(UNAVAILABLE), reason=UNAVAILABLE or '-')
@@ -57,6 +58,8 @@ class FirstStart(A.AdoptBase):
         profile = profile_for(cls.image)
         cls.images = {
             'open-xy': assemble(cls.image, profile, module(b'OPEN 0.0.6-1.2.1\0')),
+            # #417: as large as the simulator's stock writer takes (10 KB and more): one the uninstall restores
+            'open-xy-large': assemble(cls.image, profile, module(b'OPEN 0.0.6-1.2.1\0', 12288)),
             'unknown': assemble(cls.image, profile),
             'xyf': assemble(cls.image, profile, module(b'/yaffs2/xy-forever/firmware/')),
             '1.2.5': assemble(cls.image, profile, module(b'OP-XY 1.2.5')),
@@ -336,6 +339,40 @@ class FirstStart(A.AdoptBase):
         entry = self.root / 'xy-forever/firmware' / STOCK
         self.assertEqual((entry / 'os.ldr').read_bytes(), self.image)
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)  # copied, the root left as it was
+
+    @pytest.mark.gate
+    def test_a_root_os_alone_becomes_the_previous_entry(self):
+        """#417: no upgrade/firmware/blackfin/bin/os.ldr, no previous-os.ldr, the root os.ldr Open-XY (as an uninstall
+        rehearsal leaves it): it is moved in as the previous entry, the default."""
+        seed = self.seed(upgrade=None, extras=OPEN_XY, catalog=open_xy())
+
+        def open_xy_root(root):
+            seed(root)
+            (root / 'os.ldr').write_bytes(self.images['open-xy'])
+
+        self.first_start(open_xy_root)
+        self.assertEqual(self.library(), [PREVIOUS])
+        self.assertEqual(self.default(), PREVIOUS)
+        own = self.root / 'xy-forever/firmware/previous/os.ldr'
+        self.assertEqual(own.read_bytes(), self.images['open-xy'])
+        self.assertFalse((self.root / 'os.ldr').exists())  # moved in, not copied
+
+    @pytest.mark.gate
+    def test_uninstall_restores_the_previous_os_when_no_stock_copy(self):
+        """#417: no OS 1.2.1 anywhere: the uninstall restores the previous entry (Open-XY), its content as found, and
+        says so."""
+        found = self.first_start(self.seed('open-xy-large', upgrade=None, extras=OPEN_XY, catalog=open_xy()))
+        self.assertEqual(self.library(), [PREVIOUS])
+        self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))[0], 0)
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the previous OS restored')
+        image = self.images['open-xy-large']
+        self.assertEqual((self.root / 'os.ldr').read_bytes(), image)
+        raw = (self.dir / 'bootpart.bin').read_bytes()
+        self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
+        self.assertEqual(self.content(), found)
+        lines = [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
+        self.assertIn('Restoring Open-XY 0.0.6', lines)
+        self.assertEqual(lines[-1], 'Restarting into Open-XY 0.0.6')
 
     # -- the menu --------------------------------------------------------------------------------------
     def key(self, code, presses=(1, 0)):

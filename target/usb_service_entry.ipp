@@ -23,7 +23,7 @@ uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uin
     const bool bytes = u.step == un_read || u.step == un_root_read || u.step == un_copy || u.step == un_back ||
                        u.step == un_hash_stage;
     done = bytes ? u.at : 0;
-    total = bytes ? stock_os_bytes : 0;
+    total = bytes && (u.stock || u.step != un_read) ? u.bytes : 0; // #417: a previous image's size: known once read
     part = 0;
     parts = 1;
     switch (u.step) {

@@ -3,6 +3,7 @@
 #include "ui_pages.hpp"
 #include "ui_screens.hpp"
 #include "xyf_settings.hpp"
+#include "xyf_store.hpp"
 // Device: initialized data, not BSS (the cold link has no zero-initialization).
 #if defined(__bfin__)
 #define XYF_DATA __attribute__((section(".data")))
@@ -353,11 +354,40 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.labels[3] = undo ? "undo" : "";
     ui::draw_frame(fb, f);
 }
+static bool same_id(const char* a, const char* b) {
+    while (*a && *a == *b) ++a, ++b;
+    return *a == *b;
+}
+// #417: a, b and c in out (cut at its end).
+const char* joined(char* out, uint32_t bytes, const char* a, const char* b, const char* c) {
+    const char* const parts[3] = {a, b, c};
+    uint32_t at = 0;
+    for (uint32_t i = 0; i != 3; ++i)
+        for (const char* t = parts[i]; *t && at + 1 < bytes; ++t) out[at++] = *t;
+    out[at] = 0;
+    return out;
+}
+// #417: the OS the uninstall restores, as its job picks it: OS 1.2.1 when the library has it (or no previous entry
+// either: upgrade/'s copy may still be there), else the previous entry ("Open-XY 0.0.8").
+const char* restores_text(char* out, uint32_t bytes, const State& s) {
+    const catalog::Item* previous = 0;
+    for (uint32_t i = 0; s.catalog && i != s.catalog->count; ++i) {
+        const catalog::Item& item = s.catalog->items[i];
+        if (item.kind == store::kind_official && item.version[0] == '1' && item.version[1] == '.' &&
+            item.version[2] == '2' && item.version[3] == '.' && item.version[4] == '1' &&
+            (!item.version[5] || item.version[5] == '+'))
+            return "os 1.2.1";
+        if (same_id(item.id, "previous")) previous = &item;
+    }
+    return previous ? firmware_text(out, bytes, *previous) : "os 1.2.1";
+}
 // #318: the Uninstall page (About's last row): what it does, as facts; holding m4 the band, "UNINSTALL XY FOREVER?". The
 // line: why it did not start.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
-    static const char* const facts[3][2] = {
-        {"restores", "os 1.2.1"}, {"removes", "xy forever"}, {"keeps", "projects, sound packs"}};
+    char os[48], foot[80], says[80];
+    const char* restores = restores_text(os, sizeof(os), s);
+    const char* const facts[3][2] = {
+        {"restores", restores}, {"removes", "xy forever"}, {"keeps", "projects, sound packs"}};
     ui::Cell names[3], values[3];
     for (uint32_t i = 0; i != 3; ++i) {
         names[i].text = facts[i][0];
@@ -368,14 +398,12 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Frame f; // field by field: no memset in the cold build
     page_of(f, columns, names, values, 3, 3, "uninstall", "", s, chrome); // (no row selected)
     f.line = s.settings_note;
-    f.foot = "hold m4: the op-xy restarts into os 1.2.1.";
+    f.foot = joined(foot, sizeof(foot), "hold m4: the op-xy restarts into ", restores, ".");
     f.labels[3] = "uninstall";
     ui::draw_frame(fb, f);
-    if (s.hold) band(fb, s, "UNINSTALL ", "xy forever", "restores os 1.2.1 and restarts.", 0, 0, "uninstall");
-}
-static bool same_id(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
+    if (s.hold)
+        band(fb, s, "UNINSTALL ", "xy forever", joined(says, sizeof(says), "restores ", restores, " and restarts."), 0,
+             0, "uninstall");
 }
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     static const char* const facts[base_facts] = {"boots next", "version", "status", "content"};
@@ -421,6 +449,9 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 #endif
 }
 
+#if defined(XYF_SETTING_OPTIONS)
+const char* uninstall_restores(char* out, uint32_t bytes, const State& s) { return restores_text(out, bytes, s); }
+#endif
 void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     switch (s.screen) {
 #if defined(XYF_SETTING_OPTIONS)

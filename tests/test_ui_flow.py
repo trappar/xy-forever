@@ -288,6 +288,12 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_packs(short, facts, b'1856.0 MiB free', b'')
         self.assertNotEqual(values(), wide)
 
+    def test_uninstall_page_names_the_os_it_restores(self):
+        """#417: OS 1.2.1 when the library has it, else the previous entry by name."""
+        self.lib.flow_start(1)
+        self.assertEqual(self.lib.flow_uninstall_restores(1), b'os 1.2.1')
+        self.assertEqual(self.lib.flow_uninstall_restores(0), b'Open-XY 0.0.8')
+
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its
         facts; Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
