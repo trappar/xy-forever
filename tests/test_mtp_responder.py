@@ -274,7 +274,7 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(c.transaction(0x100B, handle)[0], OK)
         self.assertFalse((self.folder / 'xy-forever/new.bin').exists())
         self.assertEqual(c.info(handle), INVALID_HANDLE)
-        # folders: create, fill, refuse to delete while not empty, empty it, delete it
+        # folders: create, fill, delete the empty one, delete a full one (what is inside goes with it)
         code, params, _ = c.transaction(0x100C, STORAGE, root['content'], data=object_info('kits', fmt=FOLDER))
         self.assertEqual(code, OK)
         kits = params[2]
@@ -283,10 +283,15 @@ class MtpResponderTests(unittest.TestCase):
         code, inner = self.upload(kits, 'kit 1.txt', b'abc')
         self.assertEqual(code, OK)
         self.assertEqual((self.folder / 'content/kits/kit 1.txt').read_bytes(), b'abc')
-        self.assertEqual(c.transaction(0x100B, kits)[0], PARTIAL_DELETION)
         self.assertEqual(c.transaction(0x100B, inner)[0], OK)
         self.assertEqual(c.transaction(0x100B, kits)[0], OK)
         self.assertFalse((self.folder / 'content/kits').exists())
+        code, params, _ = c.transaction(0x100C, STORAGE, root['content'], data=object_info('kits', fmt=FOLDER))
+        kits = params[2]
+        code, inner = self.upload(kits, 'kit 1.txt', b'abc')
+        self.assertEqual(c.transaction(0x100B, kits)[0], OK)
+        self.assertFalse((self.folder / 'content/kits').exists())
+        self.assertEqual((c.info(kits), c.info(inner)), (INVALID_HANDLE, INVALID_HANDLE))
         self.assertEqual(c.transaction(0x100D, data=b'x')[0], NO_OBJECT_INFO)
 
     def test_refused_writes_outside_the_write_area(self):
@@ -559,6 +564,47 @@ class MtpResponderTests(unittest.TestCase):
         c = self.client
         self.assertNotIn('blobs', c.named(c.named()['xy-forever']))
         self.assertIn('blobs', c.named(c.named()['content']))  # only that one
+
+    def test_deleting_a_folder_deletes_everything_inside(self):
+        """A folder's DeleteObject removes what is inside it first (PTP: an association's objects go with it).
+        OpenMTP (go-mtpx DeleteFile) sends one DeleteObject for the folder and shows any error as "An error occurred
+        while reading the MTP file object!". Also what no listing shows: a link (removed, never followed) and a name
+        with a control byte."""
+        tree = self.folder / 'open-xy'
+        for name in ('logs', 'modules', 'empty', 'probe/open-xy/machines/audio'):
+            (tree / name).mkdir(parents=True)
+        for name in ('settings.json', 'logs/gui.log', 'modules/a.xymod', 'probe/open-xy/machines/audio/value.part'):
+            (tree / name).write_bytes(b'x')
+        (tree / 'odd\x01name').write_bytes(b'x')
+        (tree / 'link').symlink_to(self.folder / 'xy-forever')  # a link to a folder: only the link goes
+        self.open()
+        c = self.client
+        folder = c.named()['open-xy']
+        logs = c.named(folder)['logs']
+        self.assertEqual(c.transaction(0x100B, folder)[0], OK)
+        self.assertFalse(os.path.lexists(tree))
+        self.assertEqual((self.folder / 'xy-forever/note.txt').read_bytes(), b'hello')
+        self.assertEqual((c.info(folder), c.info(logs)), (INVALID_HANDLE, INVALID_HANDLE))
+        self.assertNotIn('open-xy', c.named())
+
+    def test_a_folder_delete_that_cannot_finish_answers_partial_deletion(self):
+        """Something inside that cannot be removed ends the delete (no retries): Partial_Deletion, the folder and what
+        is left stay, and the folder keeps its handle."""
+        tree = self.folder / 'open-xy'
+        (tree / 'stuck').mkdir(parents=True)
+        (tree / 'stuck/file').write_bytes(b'x')
+        (tree / 'a.txt').write_bytes(b'x')
+        (tree / 'stuck').chmod(0o555)
+        try:
+            self.open()
+            c = self.client
+            folder = c.named()['open-xy']
+            self.assertEqual(c.transaction(0x100B, folder)[0], PARTIAL_DELETION)
+            self.assertTrue((tree / 'stuck/file').exists())
+            self.assertEqual(c.info(folder)['name'], 'open-xy')
+            self.assertEqual(set(c.named(folder)), {'stuck'})
+        finally:
+            (tree / 'stuck').chmod(0o755)
 
 
 if __name__ == '__main__':

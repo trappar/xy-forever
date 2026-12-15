@@ -23,8 +23,9 @@
 // slot is let go: a handle whose object went answers Invalid_ObjectHandle and never reaches another object. A client
 // that walks the whole tree (libmtp) or browses many folders keeps working; one folder's listing must still fit the
 // table (max_handles entries, name_pool bytes of names: 256 names of 64 bytes).
-// Limits: GetObjectHandles with parent 0 lists the root only (no recursive "all objects"); DeleteObject
-// of a folder removes only an empty folder (else Partial_Deletion); file sizes are 32-bit.
+// DeleteObject of a folder removes everything inside it too, links never followed (PTP; OpenMTP relies on it): one
+// file call per step, the first failure answers Partial_Deletion. The client waits for the response (go-mtpx: 15 s).
+// Limits: GetObjectHandles with parent 0 lists the root only (no recursive "all objects"); file sizes are 32-bit.
 //
 // T2c: MTP object properties (go-mtpfs / go-mtpx read ObjectSize through GetObjectPropValue; renames are
 // SetObjectPropValue ObjectFileName): GetObjectPropsSupported, GetObjectPropDesc, GetObjectPropValue (from
@@ -269,6 +270,7 @@ private:
     void end_data(U32 payload);
     bool stream(); // GetObject / GetPartialObject reads
     bool send_object(); // SendObject (mtp_responder_send.ipp)
+    bool delete_object(); // DeleteObject: a file, or a folder and everything inside it
     U32 prop_value(Byte* p, U32 handle, U32 prop); // T2c: one property's value at p: bytes (0: unknown)
     bool rename_object(U32 handle, const char* name); // the table after a rename (false: forgotten)
     U32 error_code(int error) const;

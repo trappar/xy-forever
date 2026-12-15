@@ -58,9 +58,9 @@ int fail() {
     default: return m::f_storage;
     }
 }
-int stat_entry(const std::string& p, m::Entry& e) {
+int stat_entry(const std::string& p, m::Entry& e, bool link = false) {   // link: a link stays "other" (B's list)
     struct stat st;
-    if (::stat(p.c_str(), &st) != 0) return fail();
+    if ((link ? ::lstat(p.c_str(), &st) : ::stat(p.c_str(), &st)) != 0) return fail();
     e.kind = S_ISDIR(st.st_mode) ? 1 : S_ISREG(st.st_mode) ? 0 : 2;
     e.size = e.kind == 0 ? U32(st.st_size) : 0;
     return 0;
@@ -78,7 +78,7 @@ int list(void* c, const char* folder, U32 skip, m::Entry* out, U32 room, U32& co
     count = 0;
     for (U32 i = skip; i < names.size() && count < room; ++i, ++count) {
         std::snprintf(out[count].name, sizeof(out[count].name), "%s", names[i].c_str());
-        stat_entry(b.host(folder) + "/" + names[i], out[count]);
+        stat_entry(b.host(folder) + "/" + names[i], out[count], true);
     }
     more = skip + count < names.size();
     return 0;

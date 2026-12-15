@@ -1012,17 +1012,7 @@ bool Responder::work() {
             else respond(r_ok);
             return true;
         }
-    case op_delete_object: {
-        const bool folder = objects[target - 1].kind == 1;
-        const int r = folder ? ops.rmdir(ops.context, path) : ops.unlink(ops.context, path);
-        if (r >= 0 || r == f_not_found) forget(target);
-        U16 answer = U16(error_code(r));
-        if (r >= 0) answer = r_ok;
-        else if (r == f_not_empty) answer = r_partial_deletion;
-        else if (r == f_refused) answer = r_object_write_protected;
-        respond(answer);
-        return true;
-    }
+    case op_delete_object: return delete_object();
     case op_send_object_info: {
         if (stage == 1) {                                         // mkdir for a folder
             const int r = ops.mkdir(ops.context, path);
@@ -1154,6 +1144,84 @@ bool Responder::work() {
     case op_send_object: return send_object();                  // mtp_responder_send.ipp
     default: respond(r_general_error); return true;
     }
+}
+// DeleteObject. A folder goes with everything inside it (PTP: an association's objects are deleted with it; OpenMTP
+// sends one DeleteObject for a folder): path walks down to a folder's first entry, removes files and links (never
+// followed) a page at a time, and goes back up as each folder empties. One file call per step; the first failure ends
+// it (Partial_Deletion once anything inside went, the folder and what is left kept).
+// stage 0 start, 1 list path's first page, 2 its next entry, 3 rmdir path (empty); offset: the target's path length,
+// count/skip: the page and the next entry in it, result: objects removed.
+bool Responder::delete_object() {
+    if (stage == 0 && objects[target - 1].kind != 1) {
+        const int r = ops.unlink(ops.context, path);
+        if (r >= 0 || r == f_not_found) forget(target);
+        respond(r >= 0 ? U16(r_ok) : r == f_refused ? U16(r_object_write_protected) : U16(error_code(r)));
+        return true;
+    }
+    if (stage == 0) {
+        offset = length(path);
+        result = 0;
+        stage = 1;
+        return true;
+    }
+    int r = 0;
+    U32 n = length(path);
+    if (stage == 1) {
+        U32 got = 0;
+        more = 0;
+        r = ops.list(ops.context, path, 0, entries, page, got, more);
+        if (r >= 0) {
+            count = got < page ? got : page;
+            skip = 0;
+            stage = count ? 2 : 3;
+            return true;
+        }
+    } else if (stage == 2) {
+        if (skip == count) {                                      // the page done: the folder's next one
+            stage = 1;
+            return true;
+        }
+        const Entry& e = entries[skip++];
+        const U32 k = length(e.name);
+        if (!k || n + 1 + k >= max_path) r = f_storage;
+        else {
+            path[n] = '/';
+            for (U32 i = 0; i <= k; ++i) path[n + 1 + i] = e.name[i];
+            if (e.kind == 1) {                                    // down into it; this page is listed again later
+                stage = 1;
+                return true;
+            }
+            r = ops.unlink(ops.context, path);
+            path[n] = 0;
+            if (r >= 0) ++result;                                 // listed but not found: fails too (no loop)
+        }
+    } else {
+        r = ops.rmdir(ops.context, path);
+        if (r >= 0) {
+            ++result;
+            if (n == offset) {
+                forget(target);
+                respond(r_ok);
+                return true;
+            }
+            while (n && path[n] != '/') --n;                      // back up to the folder holding it
+            path[n] = 0;
+            stage = 1;
+            return true;
+        }
+    }
+    if (r >= 0) return true;
+    if (r == f_not_found && n == offset && !result) {             // the folder itself is gone
+        forget(target);
+        respond(r_invalid_object_handle);
+        return true;
+    }
+    for (U32 i = 0; i != max_handles; ++i)                        // what was inside may be gone: listed again
+        if (objects[i].used && objects[i].parent == target) forget(i + 1);
+    respond(result || n != offset || r == f_not_empty ? U16(r_partial_deletion) :
+            r == f_refused                            ? U16(r_object_write_protected) :
+                                                        U16(error_code(r)));
+    return true;
 }
 #include "mtp_responder_send.ipp"
 }}
