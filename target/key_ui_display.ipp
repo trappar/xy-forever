@@ -219,7 +219,9 @@ volatile uint32_t frame_sending __attribute__((section(".data"))) = 0; // #416: 
 // host_frame_ms, as B's own time sets the transfer's pace there.
 const uint32_t frame_ms = 40;
 extern const uint32_t host_frame_ms = 500;
+#if defined(XYF_ONE_SESSION) // (its callers': a stage-2 build has none)
 bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
+#endif
 
 // Finish the previous frame (its DMA done: the stock wait stops it and clears the busy flag), then draw the screen and
 // start sending it. #416: the stock transfer returns once its DMA started (it took 15 ms of B's time while it ran to
