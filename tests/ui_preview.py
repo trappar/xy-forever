@@ -203,7 +203,7 @@ def product_previews(lib, fb, out=None):
     lib.mods_reset()
     lib.mods_uninstall(b'Checking OP-XY 1.2.1', 1, 0, 1, 3 * MIB, 8 * MIB, 0)
     mods_save('uninstall-running.png')
-    lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, 4000)
+    lib.mods_uninstall(b'Restoring OP-XY 1.2.1 content', 2, 0, 2, 0, 0, 4000)
     mods_save('uninstall-running-time.png')
     lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
     keep('uninstall-failed.png')

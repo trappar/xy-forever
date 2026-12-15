@@ -399,12 +399,12 @@ class Progress(Base, unittest.TestCase):
         lib.mods_reset()
         bars = [lib.mods_uninstall(b'Checking OP-XY 1.2.1', 1, 0, 1, done, size, 0) for done in (0, size // 2, size)]
         self.assertEqual(bars, [0, 500000, 1000000])
-        bars = [lib.mods_uninstall(b'Restoring official content', 2, 0, 2, 0, 0, t) for t in (0, 5000, 60000, 0)]
+        bars = [lib.mods_uninstall(b'Restoring OP-XY 1.2.1 content', 2, 0, 2, 0, 0, t) for t in (0, 5000, 60000, 0)]
         self.assertEqual(bars[0], 0)  # the step's own bar
         self.assertEqual(bars[:3], sorted(set(bars[:3])))  # moves by time
         self.assertEqual(bars[3], bars[2])  # never lower
         self.assertLess(bars[2], 500000)  # within its first part of two
-        self.assertEqual(lib.mods_uninstall(b'Checking stock content', 2, 1, 2, 0, 0, 0), 500000)
+        self.assertEqual(lib.mods_uninstall(b'Checking OP-XY 1.2.1 content', 2, 1, 2, 0, 0, 0), 500000)
         lib.mods_update(fb)
         updated = list(fb)
         lib.mods_draw(fb)

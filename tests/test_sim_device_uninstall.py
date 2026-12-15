@@ -195,7 +195,7 @@ class DeviceUninstall(UninstallBase):
         (self.root / 'os.ldr').write_bytes(b'installer')
         self.start_job()
         # past the private upload's writes (its own unmount and remount: the line comes before them), then the close
-        self.wait(lambda: self.lines('menu: usb line: Verifying restored OS file'), 'the private upload')
+        self.wait(lambda: self.lines('menu: usb line: Verifying OP-XY 1.2.1'), 'the private upload')
         self.sim.set('fail_unmount', 1)
         self.wait(lambda: self.job()[1]['phase'] == 9, 'failed filesystem close')
         self.assertEqual(self.job()[1]['detail'], 'Storage close failed')
