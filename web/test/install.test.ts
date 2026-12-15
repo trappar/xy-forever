@@ -16,6 +16,7 @@ import {
   STOCK_WRONG,
   bootVerdict,
   keepsPrevious,
+  keepsTop,
   needBytes,
   sha256Hex,
   spaceVerdict,
@@ -231,6 +232,14 @@ describe('the Mac copy over WebUSB MTP', () => {
     expect(await keepsPrevious(OLDER_XYF)).toBe(false);
     expect(await keepsPrevious(new Uint8Array())).toBe(false);
     expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 10 + HEADROOM); // previous-os.ldr, moved into its entry
+  });
+  it('#417: keeps a stock 1.2.1 top-level OS when upgrade/ has none; never an XY Forever', () => {
+    expect(keepsTop('stock', null)).toBe(true);
+    expect(keepsTop('stock', STOCK_121.bytes - 1)).toBe(true);
+    expect(keepsTop('stock', STOCK_121.bytes)).toBe(false); // upgrade/'s copy becomes OS 1.2.1: no second copy
+    expect(keepsTop('other', STOCK_121.bytes)).toBe(true);
+    expect(keepsTop('xyf', null)).toBe(false);
+    expect(keepsTop('none', null)).toBe(false);
   });
   it('stops on a missing stock file, with no other OS to keep, before anything is copied', async () => {
     const usb = new FakeUsb({ 'content/op1_factory.json': new Uint8Array(3) }, ROOMY);

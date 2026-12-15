@@ -25,15 +25,28 @@ export const OS_MAX_BYTES = 16 * 1024 * 1024;
 /** A text every XY Forever image holds (its library's path): such an image is not kept. */
 const XYF_MARK = new TextEncoder().encode('/yaffs2/xy-forever/');
 
-/** Whether the top-level os.ldr found (its bytes) is kept as the previous OS: neither stock 1.2.1 nor an XY Forever. */
-export async function keepsPrevious(os: Uint8Array): Promise<boolean> {
-  if (!os.length || (await sha256Hex(os)) === STOCK_121.sha256) return false;
+/** The top-level os.ldr found (its bytes): none, stock 1.2.1, an XY Forever, or another OS. */
+export type TopOs = 'none' | 'stock' | 'xyf' | 'other';
+export async function topOs(os: Uint8Array): Promise<TopOs> {
+  if (!os.length) return 'none';
+  if ((await sha256Hex(os)) === STOCK_121.sha256) return 'stock';
   for (let i = 0; i + XYF_MARK.length <= os.length; i++) {
     let j = 0;
     while (j < XYF_MARK.length && os[i + j] === XYF_MARK[j]) j++;
-    if (j === XYF_MARK.length) return false;
+    if (j === XYF_MARK.length) return 'xyf';
   }
-  return true;
+  return 'other';
+}
+/**
+ * Whether the top-level OS is kept (previous-os.ldr): another OS always; #417: stock 1.2.1 too when upgrade/ holds no
+ * stock-size os.ldr (upgradeBytes: its size, null: none), so the first start adopts it as OS 1.2.1. Never an XY Forever.
+ */
+export function keepsTop(top: TopOs, upgradeBytes: number | null): boolean {
+  return top === 'other' || (top === 'stock' && upgradeBytes !== STOCK_121.bytes);
+}
+/** Whether the top-level os.ldr found (its bytes) is kept as the previous OS: neither stock 1.2.1 nor an XY Forever. */
+export async function keepsPrevious(os: Uint8Array): Promise<boolean> {
+  return (await topOs(os)) === 'other';
 }
 /** Room kept free beyond our os.ldr and the stock entry's copy: reports, the boot state, the menu's files. */
 export const HEADROOM = 1024 * 1024;
@@ -113,13 +126,13 @@ export function bootVerdict(identity: Readonly<Record<string, string>>): Verdict
   return ok('Bootloader 1.2.1 and OS 1.2.1: XY Forever can be installed.');
 }
 
-/** The device's own stock os.ldr is missing, and no other OS is kept (the Mac copy looks before writing anything). */
+/** The device's own stock os.ldr is missing, and no OS at the top level is kept (the Mac copy looks before writing). */
 export const STOCK_MISSING: Verdict = {
   kind: 'reinstall',
-  title: 'The official OS file is missing',
+  title: 'No OS file to keep',
   detail:
-    'Your OP-XY has no upgrade/firmware/blackfin/bin/os.ldr (a factory reset can remove it). XY Forever needs it: at its first start it ' +
-    `adds that file to its library as OS 1.2.1. Reinstall teenage engineering's OS 1.2.1 with its own updater, then start again here. ${NOT_125} ${NOTHING}`,
+    'Your OP-XY has no upgrade/firmware/blackfin/bin/os.ldr (a factory reset can remove it) and no OS at its top level. XY Forever ' +
+    `needs one to keep: at its first start it adds it to its library. Reinstall teenage engineering's OS 1.2.1 with its own updater, then start again here. ${NOT_125} ${NOTHING}`,
 };
 
 /** The stock os.ldr as Explorer shows its size (KB, rounded up): "2,318 KB". */

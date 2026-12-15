@@ -15,10 +15,11 @@ import {
   STOCK_PATH,
   STOCK_WRONG,
   bootVerdict,
-  keepsPrevious,
+  keepsTop,
   needBytes,
   sha256Hex,
   spaceVerdict,
+  topOs,
 } from './checks.ts';
 import type { Verdict } from './checks.ts';
 
@@ -89,7 +90,8 @@ export interface CopyProgress {
 
 /**
  * The Mac path, in the dev menu's "mtp file transfer (mac)" mode. #407: reads the top-level os.ldr; another OS (not
- * stock 1.2.1, not an XY Forever) is kept: written to previous-os.ldr and read back before ours replaces it. Without an
+ * stock 1.2.1, not an XY Forever; #417: stock 1.2.1 too when upgrade/ has no stock-size os.ldr) is kept: written to
+ * previous-os.ldr and read back before ours replaces it. Without an
  * OS kept (now or by an earlier install), checks that the device's own stock os.ldr is there with the stock 1.2.1 size
  * (its size only: XY Forever reads and checks it on the device at its first start). Then the free storage; then writes
  * our os.ldr to the top level and reads it back. Throws InstallStop when a check refuses (nothing copied). Asks the
@@ -103,10 +105,10 @@ export async function copyOverMtp(usb: unknown, image: Uint8Array, progress: Cop
     const root = await device.size('os.ldr');
     const found =
       root !== null && root <= OS_MAX_BYTES ? await device.read('os.ldr', { maxBytes: OS_MAX_BYTES }) : null;
-    const previous = found && (await keepsPrevious(found)) ? found : null;
+    const stock = await device.size(STOCK_PATH);
+    const previous = found && keepsTop(await topOs(found), stock) ? found : null;
     const kept = await device.size(PREVIOUS_PATH);
     if (!previous && kept === null) {
-      const stock = await device.size(STOCK_PATH);
       if (stock === null) throw new InstallStop(STOCK_MISSING);
       if (stock !== STOCK_121.bytes) throw new InstallStop(STOCK_WRONG);
     }
