@@ -23,7 +23,8 @@ live file and the prepared blob. It links an independent live copy even when it 
 Replaying an interrupted switch uses the same checks. A's engine renames onto an existing file only from an upload (`tmp/put-*`, #4),
 so B replaces the record as record -> `content-state.json.old`, `.part` ->
 record, `.old` removed; only a `.old` (a cut between) reads as switching, never as official. Stock entries (no `generation`) are usable only in the official
-state; an assembled mod set only when the record is installed for it. A plain power-on never writes: an unusable default opens the menu with the reason
+state; an assembled mod set only when the record is installed for it; a firmware the owner added (kind `user`,
+[package files](packages.md)) in any state: nothing is switched for it. A plain power-on never writes: an unusable default opens the menu with the reason
 ("Default <id>: content not installed" or "content needs repair"), except that a default whose content is missing
 converges (#204: `menu.converge` mode 2 installed another entry's content for a boot once; [convergence](../architecture/boot/convergence.md)).
 

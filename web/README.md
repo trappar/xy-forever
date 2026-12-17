@@ -44,6 +44,10 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
   menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or Canary when the site has one and the owner chooses it. The whole flow: [the Install page](docs/install.md).
 - **Device**: build, what is running, what boots next, the saved mods (`/yaffs2/xy-forever/config.json`), the content state.
+  **Custom firmware**: choose an `os.ldr` (refused with the reason when it does not start as an OP-XY image does), add it
+  under a name or replace one added before, confirm one warning, and it is sent as a library entry of kind `user`
+  (`clients/ts/src/firmware.ts`), which the OP-XY's Firmware page lists and starts exactly as it is. What boots next
+  does not change.
   When a newer XY Forever release is available, the page shows its changes and an Update button. When the site has a
   canary, the page offers a choice of Stable or Canary (experimental; kept in this browser). Clicking Update
   shows five steps that tick themselves: it downloads and verifies the release, sends it, writes and reads it back
@@ -107,7 +111,7 @@ The pinned release image, the canary and the Cloudflare Pages deployment are des
 
 ## Not built yet
 
-- Firmware library management, firmware and companion install,
+- Firmware library management beyond adding and replacing custom firmware, firmware and companion install,
   Bluetooth.
 - Recursive delete of a non-empty folder, drag and drop upload, upload of folders.
 

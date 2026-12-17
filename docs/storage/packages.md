@@ -15,7 +15,7 @@ Packages use `manifest.json` with schema `xy-forever.package` and an independent
 | `type` | `firmware`, `mod-base`, `mod`; `companion` is read only to be refused; any other value is refused (stage 2 and vendor content packs have separate formats) |
 | `name` | display name, at most 47 bytes, such as `OP-XY 1.2.5` |
 | `version` | version text (display and equality only), at most 31 bytes |
-| `kind` | `official`, `open-xy` or `custom` |
+| `kind` | `official`, `open-xy`, `custom` (the previous OS, upgrade/'s OS, development images) or `user`: a firmware the owner added (the web app's Custom firmware, a bare `os.ldr`), which XY Forever boots as it is: its content counts as installed whatever `/yaffs2/content/` holds, and while it is the selected base the boot plan runs no content switch, pack step or mod build (pack changes and marks wait for another base; firmware delete marks still apply) |
 | `bytes` | size of `os.ldr`: unsigned integer below 2^32 |
 | `machines` | optional integer count, 0..65535: selected machines for firmware, catalog machines for a mod-base; absent means unknown |
 | `crc32` | CRC-32 of `os.ldr`, 8 lowercase hex digits (checked before boot) |
