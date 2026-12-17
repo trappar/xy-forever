@@ -72,6 +72,8 @@ const char* host_activity() {
     if (const char* message = uninstall_message()) return message;
 #endif
     if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // #314: never silent
+    if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
+    if (install_line) return host_line(line_install);
 #if defined(XYF_MTP_USB)
     // #144: "transfer" also between a batch's operations (mtp_traffic): not two redraws per small file.
     if (mtp_seen()) return mtp_busy() || mtp_traffic() ? "MTP: transfer" : "MTP: active";   // redraws the MTP mark
@@ -300,6 +302,13 @@ static U32 home_receive() {
     }
     return 0;
 }
+// INSTALL or UNINSTALL; a good INSTALL's line is held (host_activity).
+void host_install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
+    install_line = !uninstall;
+    install(seq, payload, length, uninstall);
+    install_line = !uninstall && result.install_status == P::s_ok;
+    host_frame_ms = now(); // the host waited for the reply: its silence starts here
+}
 static U32 home_receive_chunk() {
     Result& r = result;
     const U32 avail = cdc_available();
@@ -339,6 +348,7 @@ static U32 home_receive_chunk() {
 #if defined(XYF_SETTINGS)
         off = type != P::t_hello && serial_refuses(type);
 #endif
+        if (starts_change(type)) install_line = 0; // the host goes on to something else
         if (const U32 line = off ? 0u : change_line(type)) {
             host_change = line;
             host_change_ms = host_frame_ms;
@@ -415,8 +425,8 @@ static U32 home_receive_chunk() {
         else if (type == P::t_put_begin) put_begin(seq, payload, length);
         else if (type == P::t_put_data) put_data(seq, payload, length);
         else if (type == P::t_put_end) put_end(seq);
-        else if (type == P::t_install) install(seq, payload, length, false);
-        else if (type == P::t_uninstall) install(seq, payload, length, true);
+        else if (type == P::t_install) host_install(seq, payload, length, false);
+        else if (type == P::t_uninstall) host_install(seq, payload, length, true);
 #if defined(XYF_USB_SET_DEFAULT)
         else if (type == P::t_set_default) set_default(seq, payload, length);
 #endif

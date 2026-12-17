@@ -8,7 +8,7 @@ import zlib
 import pytest
 import test_simulator as support
 from conftest import verified_build
-from test_simulator import ids, sim
+from test_simulator import P, ids, sim
 
 from xy_forever import xyf_host
 
@@ -71,3 +71,35 @@ class StockWriterIntegration(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<3I', raw, 0x400000), (3, len(data), zlib.crc32(data)))
         self.assertEqual(dev.stage(stock), 0)
         self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)  # no cold descriptor
+
+    def usb_lines(self):
+        """The activity lines the menu drew, in order ("none": it went)."""
+        log = (self.dir / 'log.txt').read_text(errors='replace').splitlines()
+        return [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
+
+    @pytest.mark.sim
+    def test_the_install_line_stays_until_the_restart(self):
+        """Kept: after a good install its line stays while the host is there (a restart is the host's next request), and
+        goes on its silence; a failed install keeps nothing."""
+        line = 'USB: installing XY Forever'
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        stock = sim.STOCK_OS.read_bytes()
+        dev = self.connect(startup_ready=True)
+        self.assertEqual(dev.stage(stock), 0)
+        self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)
+        self.sim.advance(2500)
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # the host still there
+        self.wait(lambda _: self.usb_lines() == [line, 'none'], 'a failed install: the line gone')
+        self.assertEqual(dev.stage(data), 0)
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
+        for _ in range(3):  # longer than any line stays by itself; requests and keys are answered meanwhile
+            self.sim.advance(3000)
+            self.assertEqual(dev.call(P.STATUS)[0], 0)
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 1))[0], 0)
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 0))[0], 0)
+        self.assertEqual(self.usb_lines(), [line, 'none', line])
+        self.sim.advance(5100)  # no restart comes, the host gone
+        self.wait(lambda _: self.usb_lines() == [line, 'none', line, 'none'], 'the line gone')
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # a later request does not bring it back
+        self.sim.advance(100)
+        self.assertEqual(self.usb_lines(), [line, 'none', line, 'none'])

@@ -275,8 +275,8 @@ bool home_usb();
 // within 5 s of the host's last frame). host_activity: while a job started over USB runs ("USB: building
 // Open-XY", "USB: changing content"), or within host_activity_ms of a request that changes something
 // ("USB: installing XY Forever", "USB: setting the default", ...; #413: never a file write), that line; else
-// null. First of all (#314), while replies cannot be written (Result reply_out_ms): "USB: replies are not getting
-// out. Reconnect the cable.", so a USB link that stopped answering while the menu runs is never silent.
+// null. After a good install its line stays until the restart, another change or host_seen_ms without the host.
+// First of all (#314), while replies cannot be written (Result reply_out_ms): "USB: replies are not getting out. Reconnect the cable.", so a USB link that stopped answering while the menu runs is never silent.
 // version_label: "v" and the release version HELLO reports (XYF_VERSION), the home page's corner.
 // image_label: "image " and the image HELLO reports (8 hex digits; "..." until known; "unknown"); another
 // pointer once the hash settles (image_step, about 0.5 s after the menu starts), so a drawn Info page can tell.
