@@ -1018,7 +1018,8 @@ class SimulatorTest(unittest.TestCase):
     @pytest.mark.sim
     def test_file_list_pages_a_large_folder(self):
         """Kept: A listing larger than one reply pages across the link. A folder of 150 files, a subfolder and a UTF-8 name lists over several pages, each reply
-        within read=; kinds and sizes come from A's stat; reads never open the write window."""
+        within read=; kinds and sizes come from A's stat; reads never open the write window. Each entry is read once,
+        however many pages: a folder opened again for each page took 52 s for 1,759 files."""
         folder = self.dir / 'yaffs2' / 'xy-forever' / 'big'
         folder.mkdir()
         want = {}
@@ -1043,7 +1044,10 @@ class SimulatorTest(unittest.TestCase):
             if not more:
                 break
         self.assertGreater(pages, 3)
+        before = self.sim.status()['to_a']
         code, entries = dev.list_dir(BASE + 'big')
+        # a readdir and a stat an entry, then a few a page (A asked whether it serves) and the open and close
+        self.assertLess(self.sim.status()['to_a'] - before, 2 * len(want) + 8 * pages)
         self.assertEqual((code, {name: (kind, size) for kind, size, name in entries}), (0, want))
         self.assertEqual(len(entries), len(want))
         self.assertEqual(dev.list_dir(BASE + 'missing')[0], ids.S_NOT_FOUND)

@@ -127,26 +127,6 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
     result.last_status = code;
     send(P::t_copy_file, seq, p, 16);
 }
-// FILE_LIST: path NUL + u32 skip. Reply: u32 status, u32 count, u32 more, entries
-// (file_client::list_entry), at most read_range_max reply bytes after the status.
-void list_dir(uint8_t seq, const uint8_t* payload, U32 length) {
-    U32 n = 0;
-    while (n != length && payload[n]) ++n;
-    const char* path = reinterpret_cast<const char*>(payload);
-    uint32_t count = 0, more = 0, bytes = 0;
-    U32 code = P::s_ok;
-    if (n + 5 != length || n + 1 > storage_server::max_path) code = P::s_bad_request;
-    else if (file_engine::decide_engine(file_engine::op_list, path) != file_engine::allow) code = P::s_refused;
-    else if (!a_serving()) code = P::s_link;
-    else
-        code = file_client::list(path, P::get32(payload + n + 1), files + 12, read_range_max - 8, count, more, bytes,
-                                 mounted);
-    P::put32(files, code);
-    P::put32(files + 4, count);
-    P::put32(files + 8, more);
-    result.last_status = code;
-    send(P::t_list_dir, seq, files, code == P::s_ok ? 12 + bytes : 4);
-}
 
 // FILE_WRITE (Test 049): payload = path NUL + 32-byte confirm token (SHA-256
 // of the staged PUT data). Writes the staged bytes to path in the write area

@@ -141,9 +141,10 @@ bool rehearsal_active();
 #include "usb_service_menu_log.ipp"         // #356: the menu log's RAM and lines
 #include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, the MTP self-test, PUT, SET_DEFAULT, LIBRARY_BOOT
 #if defined(XYF_USB_FILE_WRITE)
-#include "usb_service_file_write.ipp" // FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/LIST/WRITE
+#include "usb_service_file_write.ipp" // FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/WRITE
 #include "usb_service_stream.ipp" // FILE_WRITE_BEGIN/DATA/END (#4)
 #include "usb_service_read_stream.ipp" // FILE_READ_STREAM
+#include "usb_service_list.ipp" // FILE_LIST
 #include "usb_service_storage_io.ipp"
 #include "usb_service_mod_job.ipp" // the mod assembly job on B
 #include "usb_service_save_log.ipp" // the save-time log

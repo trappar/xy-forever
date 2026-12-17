@@ -249,6 +249,7 @@ uint32_t home_pump() {
         XYF_LAP(lap_sweep);
         stream_turn(); // #4: a streamed write left without data
         read_stream_turn(); // a read stream left without requests
+        list_turn(); // a listing left without its next page
         XYF_LAP(lap_streams);
         settle_turn(); // a window close still out
         XYF_LAP(lap_settle);
@@ -318,6 +319,7 @@ static U32 home_receive_chunk() {
         r.last_type = type;
 #if defined(XYF_USB_FILE_WRITE)
         if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
+        if (type != P::t_list_dir) list_end(); // a listing's folder too
 #endif
         host_framed = 1;
         host_frame_ms = now(); // the USB mark

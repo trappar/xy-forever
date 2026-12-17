@@ -146,17 +146,17 @@ bool job_running_not_gc() {
     return pack_import_active || job_state == job_busy || package_active || reporting || pack_holding;
 }
 bool job_running() { return job_running_not_gc() || blob_collecting; }
-// The file client held by a transfer: an MTP operation in flight, or a serial read stream's open file
-// (usb_service_read_stream.ipp). job_blocks takes only MTP's: a stream request continues its own stream, and every other
-// request ends it before it runs (home_receive).
+// The file client held by a transfer: an MTP operation in flight, or a serial read stream's open file or
+// listing's open folder (usb_service_read_stream.ipp, usb_service_list.ipp). job_blocks takes only MTP's: a request
+// continues its own stream or listing, and every other request ends it before it runs (home_receive).
 #if defined(XYF_MTP_SESSION)
 bool mtp_busy(); // an MTP operation in flight
-#define XYF_OR_MTP_BUSY || mtp_busy() || read_stream_held()
-#define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !read_stream_held()
+#define XYF_OR_MTP_BUSY || mtp_busy() || transfer_held()
+#define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !transfer_held()
 #define XYF_AND_NOT_MTP_ONLY &&!mtp_busy()
 #else
-#define XYF_OR_MTP_BUSY || read_stream_held()
-#define XYF_AND_NOT_MTP_BUSY &&!read_stream_held()
+#define XYF_OR_MTP_BUSY || transfer_held()
+#define XYF_AND_NOT_MTP_BUSY &&!transfer_held()
 #define XYF_AND_NOT_MTP_ONLY
 #endif
 void stop_idle_gc();
