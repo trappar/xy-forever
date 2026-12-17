@@ -49,18 +49,31 @@ void drawn(uint64_t start) {
 #endif
 }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
-uint32_t host_marks() {
-#if defined(XYF_MTP_USB)
-    return (host_seen() ? 1u : 0u) | (mtp_seen() ? 2u : 0u);
+// A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
+// build being staged or installed.
+xyf::usb_pulse::Pulse host_pulse __attribute__((section(".data"))) = {};
+bool host_hollow() {
+#if defined(XYF_USB_FILE_WRITE)
+    const bool work = package_active || stream_ending || uploading() || host_installs;
 #else
-    return host_seen() ? 1u : 0u;
+    const bool work = host_installs || (put_expected && result.put_received != put_expected);
 #endif
+    return xyf::usb_pulse::step(host_pulse, work, file_client::answered() + result.put_received + install_moves, now());
+}
+uint32_t host_marks() {
+    uint32_t marks = host_seen() ? 1u : 0u;
+#if defined(XYF_MTP_USB)
+    if (mtp_seen()) marks |= 2u;
+#endif
+    return host_hollow() ? marks | 4u : marks;
 }
 const char* host_activity() {
 #if defined(XYF_CONTENT_SWITCH)
     if (const char* message = uninstall_message()) return message;
 #endif
     if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // #314: never silent
+    if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
+    if (install_line) return host_line(line_install);
 #if defined(XYF_MTP_USB)
     // #144: "transfer" also between a batch's operations (mtp_traffic): not two redraws per small file.
     if (mtp_seen()) return mtp_busy() || mtp_traffic() ? "MTP: transfer" : "MTP: active";   // redraws the MTP mark
@@ -110,6 +123,12 @@ const char* home_why() {
     text[n++] = ')';
     text[n] = 0;
     return text;
+}
+const char* start_note() {
+    static bool told __attribute__((section(".data"))) = false;
+    if (told || !(result.boot_marker & marker_installed)) return nullptr;
+    told = true;
+    return "XY Forever installed.";
 }
 bool home_begin() {
     Result& r = result;
@@ -175,7 +194,7 @@ void home_reboot(U32 target) {
     menu_link::usb_command(storage_server::reboot_item);
     const U32 t = now();
     while (now() - t < 100u) {}
-    const U32 carry = flags();
+    const U32 carry = flags() | (installed ? marker_installed : 0);
     if (!b_link_closed(true)) return; // refused: home stays, the link lost
     menu_release();
     if (target == reboot_os) marker_clear();
@@ -249,6 +268,7 @@ uint32_t home_pump() {
         XYF_LAP(lap_sweep);
         stream_turn(); // #4: a streamed write left without data
         read_stream_turn(); // a read stream left without requests
+        list_turn(); // a listing left without its next page
         XYF_LAP(lap_streams);
         settle_turn(); // a window close still out
         XYF_LAP(lap_settle);
@@ -288,6 +308,13 @@ static U32 home_receive() {
     }
     return 0;
 }
+// INSTALL or UNINSTALL; a good INSTALL's line is held (host_activity).
+void host_install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
+    install_line = !uninstall;
+    install(seq, payload, length, uninstall);
+    install_line = installed = !uninstall && result.install_status == P::s_ok;
+    host_frame_ms = now(); // the host waited for the reply: its silence starts here
+}
 static U32 home_receive_chunk() {
     Result& r = result;
     const U32 avail = cdc_available();
@@ -318,6 +345,7 @@ static U32 home_receive_chunk() {
         r.last_type = type;
 #if defined(XYF_USB_FILE_WRITE)
         if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
+        if (type != P::t_list_dir) list_end(); // a listing's folder too
 #endif
         host_framed = 1;
         host_frame_ms = now(); // the USB mark
@@ -326,6 +354,7 @@ static U32 home_receive_chunk() {
 #if defined(XYF_SETTINGS)
         off = type != P::t_hello && serial_refuses(type);
 #endif
+        if (starts_change(type)) install_line = 0; // the host goes on to something else
         if (const U32 line = off ? 0u : change_line(type)) {
             host_change = line;
             host_change_ms = host_frame_ms;
@@ -402,8 +431,8 @@ static U32 home_receive_chunk() {
         else if (type == P::t_put_begin) put_begin(seq, payload, length);
         else if (type == P::t_put_data) put_data(seq, payload, length);
         else if (type == P::t_put_end) put_end(seq);
-        else if (type == P::t_install) install(seq, payload, length, false);
-        else if (type == P::t_uninstall) install(seq, payload, length, true);
+        else if (type == P::t_install) host_install(seq, payload, length, false);
+        else if (type == P::t_uninstall) host_install(seq, payload, length, true);
 #if defined(XYF_USB_SET_DEFAULT)
         else if (type == P::t_set_default) set_default(seq, payload, length);
 #endif

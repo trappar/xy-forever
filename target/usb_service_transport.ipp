@@ -191,7 +191,16 @@ void log_line(const char* text) {
 // boot.install's progress (1.37, #283): phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
 // before the writer runs: log_sink has no other way to know it.
 volatile U32 progress_total __attribute__((section(".data"))) = 0;
+// A host's INSTALL or UNINSTALL runs, and its progress so far: each report turns the USB mark (host_hollow).
+volatile U32 host_installs __attribute__((section(".data"))) = 0;
+volatile U32 install_moves __attribute__((section(".data"))) = 0;
 void install_progress(U32 phase, U32 done, U32 total) {
+#if defined(XYF_SERVICE_SCREEN) && defined(XYF_ONE_SESSION)
+    if (host_installs && !in_interrupt()) {
+        install_moves = install_moves + 1;
+        key_ui::host_view();
+    }
+#endif
     if (!event_open()) return;
     uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
     P::put32(payload, P::s_ok);

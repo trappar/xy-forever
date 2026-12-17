@@ -241,6 +241,31 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(code, 0, lines)
         self.assertRegex(lines[0], r'Open-XY build on 1\.2\.1, os\.ldr unchanged, 2 of 2 content files sent$')
 
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_a_push_looks_up_only_its_own_blobs(self):
+        """A push never lists the blob store, which holds a sound pack's files too (1,759 of them took 52 s, twice a
+        push). What the replaced entry alone referenced is still collected."""
+        blobs = self.root / 'xy-forever/blobs'
+        blobs.mkdir(exist_ok=True)
+        before = {p.name for p in blobs.iterdir()}
+        added = {hashlib.sha256(data).hexdigest() for data in BUILD.values()} - before
+        self.assertTrue(added)
+        listed, call = [], self.dev.call
+
+        def spy(kind, payload=b'', timeout=5.0):
+            if kind == host.P.LIST_DIR:
+                listed.append(payload.split(b'\0')[0].decode())
+            return call(kind, payload, timeout)
+
+        with mock.patch.object(self.dev, 'call', spy):
+            dev_entry.push(self.dev, self.files)
+            self.assertEqual({p.name for p in blobs.iterdir()}, before | added)
+            dev_entry.push(self.dev, dev_entry.entry_files(self.stock, {}))
+        self.assertEqual({p.name for p in blobs.iterdir()}, before)
+        self.assertIn(package_store.LIBRARY, listed)
+        self.assertNotIn(package_store.BLOBS, listed)
+
     @pytest.mark.gate  # a simulator chain: a push, the boot once
     @pytest.mark.uses('sim/')
     def test_a_custom_image_without_content(self):

@@ -605,10 +605,16 @@ class Progress(Base, unittest.TestCase):
         try:
             lib.ui_chrome(b'build 186', 0, b'')
             lib.mods_draw(fb)
-            for usb, line in ((1, b''), (1, b'USB: building Open-XY'), (0, b'USB: building Open-XY'), (0, b'')):
+            for usb, line in (
+                (1, b''),
+                (5, b''),
+                (1, b'USB: building Open-XY'),
+                (0, b'USB: building Open-XY'),
+                (0, b''),
+            ):
                 lib.ui_chrome(b'build 186', usb, line)
                 lib.mods_update(fb)
-                self.assertEqual(self.pixel(436, 200) == ACCENT, bool(usb))
+                self.assertEqual(self.pixel(435, 199) == ACCENT, bool(usb))  # (its edge: lit hollow too)
                 self.assertNotEqual(self.pixel(P.WIDTH - 10, 12), ACCENT)  # never beside the step
                 self.assertEqual(
                     any(self.pixel(x, y) == TONE_ACCENT for x in range(8, 60) for y in range(174, 190)), bool(line)

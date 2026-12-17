@@ -223,6 +223,10 @@ volatile U32 host_frame_ms __attribute__((section(".data"))) = 0;        // now(
 volatile U32 serial_ms __attribute__((section(".data"))) = 0;
 volatile U32 host_change __attribute__((section(".data"))) = 0;          // the last changing request's line
 volatile U32 host_change_ms __attribute__((section(".data"))) = 0;
+// A host's INSTALL runs, or ended well: its line stays until the restart (the host's next request), another change or the
+// host's silence (host_seen). A failed one clears it.
+volatile U32 install_line __attribute__((section(".data"))) = 0;
+volatile U32 installed __attribute__((section(".data"))) = 0; // this boot's last INSTALL ended well (home_reboot)
 enum HostLine : U32 { line_none = 0, line_install, line_uninstall, line_default, line_build, line_content, line_mods };
 const char* host_line(U32 line) {
     return line == line_install   ? "USB: installing XY Forever" :
@@ -242,6 +246,9 @@ U32 change_line(uint8_t type) {
     if (type == P::t_mods_apply) return line_build;
     if (type == P::t_config_set) return line_mods;
     return line_none;
+}
+bool starts_change(uint8_t type) {
+    return change_line(type) || type == P::t_put_begin || type == P::t_write_begin || type == P::t_package_session;
 }
 
 #if defined(XYF_SIM)

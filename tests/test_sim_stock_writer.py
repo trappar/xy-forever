@@ -8,7 +8,7 @@ import zlib
 import pytest
 import test_simulator as support
 from conftest import verified_build
-from test_simulator import ids, sim
+from test_simulator import P, ids, sim
 
 from xy_forever import xyf_host
 
@@ -28,6 +28,7 @@ class StockWriterIntegration(unittest.TestCase):
     tearDown = support.SimulatorTest.tearDown
     connect = support.SimulatorTest.connect
     wait = support.SimulatorTest.wait
+    restarted = support.SimulatorTest.restarted
 
     @pytest.mark.sim
     def test_install_and_uninstall_write_the_boot_partition(self):
@@ -35,7 +36,13 @@ class StockWriterIntegration(unittest.TestCase):
         dev = self.connect(startup_ready=True)  # this case begins with a staged mutation
         stock = sim.STOCK_OS.read_bytes()
         self.assertEqual(dev.stage(stock), 0)
+        log = lambda: (self.dir / 'log.txt').read_text(errors='replace')
+        self.wait(
+            lambda _: log().rfind('usb mark solid') > log().rfind('usb mark hollow') > 0, 'the mark solid: staged'
+        )
+        staged = log().count('usb mark hollow')
         code, written, partition, sectors = dev.uninstall(hashlib.sha256(stock).digest())
+        self.assertGreater(log().count('usb mark hollow'), staged)  # the writer's progress turns the USB mark
         self.assertEqual((code, written, partition, sectors), (0, len(stock), 1, len(stock) // 512 + 1))
         # 1.37 (#283): progress events, sectors written (the writer's own log lines), then read back
         total = len(stock) // 512 + 1
@@ -65,3 +72,66 @@ class StockWriterIntegration(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<3I', raw, 0x400000), (3, len(data), zlib.crc32(data)))
         self.assertEqual(dev.stage(stock), 0)
         self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)  # no cold descriptor
+
+    def usb_lines(self):
+        """The activity lines the menu drew, in order ("none": it went)."""
+        log = (self.dir / 'log.txt').read_text(errors='replace').splitlines()
+        return [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
+
+    @pytest.mark.sim
+    def test_the_install_line_stays_until_the_restart(self):
+        """Kept: after a good install its line stays while the host is there (a restart is the host's next request), and
+        goes on its silence; a failed install keeps nothing."""
+        line = 'USB: installing XY Forever'
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        stock = sim.STOCK_OS.read_bytes()
+        dev = self.connect(startup_ready=True)
+        self.assertEqual(dev.stage(stock), 0)
+        self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)
+        self.sim.advance(2500)
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # the host still there
+        self.wait(lambda _: self.usb_lines() == [line, 'none'], 'a failed install: the line gone')
+        self.assertEqual(dev.stage(data), 0)
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
+        for _ in range(3):  # longer than any line stays by itself; requests and keys are answered meanwhile
+            self.sim.advance(3000)
+            self.assertEqual(dev.call(P.STATUS)[0], 0)
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 1))[0], 0)
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 0))[0], 0)
+        self.assertEqual(self.usb_lines(), [line, 'none', line])
+        self.sim.advance(5100)  # no restart comes, the host gone
+        self.wait(lambda _: self.usb_lines() == [line, 'none', line, 'none'], 'the line gone')
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # a later request does not bring it back
+        self.sim.advance(100)
+        self.assertEqual(self.usb_lines(), [line, 'none', line, 'none'])
+
+    @pytest.mark.sim
+    def test_the_first_start_after_an_install_says_so_once(self):
+        """Kept: the menu's first start after a good install (the same build too) says so for passing_ms; the next start
+        and one after a failed install do not."""
+        said = 'menu: line: XY Forever installed.'
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        stock = sim.STOCK_OS.read_bytes()
+        log = lambda: (self.dir / 'log.txt').read_text(errors='replace')
+
+        def restart(dev):
+            boots = self.sim.status()['b_boots']
+            self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+            dev.t.close()
+            self.restarted(boots)
+            return self.connect(startup_ready=True)
+
+        dev = self.connect(startup_ready=True)
+        self.assertEqual(dev.stage(stock), 0)
+        self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)
+        dev = restart(dev)
+        self.assertEqual(log().count(said), 0)
+        for shown in (1, 2):  # the second: the same build again
+            self.assertEqual(dev.stage(data), 0)
+            self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
+            dev = restart(dev)
+            self.assertEqual(log().count(said), shown)
+            self.sim.advance(5100)
+            self.wait(lambda _: log().count('menu: line gone: XY Forever installed.') == shown, 'the line gone')
+            dev = restart(dev)
+            self.assertEqual(log().count(said), shown)

@@ -18,12 +18,13 @@ struct Chrome {
     const char* activity;
     bool mtp;
     const char* image;
+    bool hollow; // the USB mark hollow (xyf_usb_pulse.hpp)
 };
 // The marks (188): "MTP" and "USB" in black on accent boxes, mark_w x mark_h each, mark_gap apart, the USB
 // box's right edge at right, each at a fixed place; a mark that is off is not drawn (both are always
 // available; lit only while active). marks_w: the width both take.
 static const int mark_w = 23, mark_h = 11, mark_gap = 3, marks_w = 2 * mark_w + mark_gap;
-void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp);
+void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow = false);
 // Every page but the home menu has a one-line title bar instead of the logo header: the title (2x) and the
 // place of the USB mark on the right; it clears the screen. Content starts at compact_top.
 static const int compact_bar = 24, compact_top = 30, compact_mark_y = 7;

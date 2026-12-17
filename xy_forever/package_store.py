@@ -212,10 +212,20 @@ class Session:
         self.change(P.ids.MAKE_DIR, name)
         return name
 
+    def has_blob(self, sha):
+        self.command(1)
+        code, _ = self.dev.read_file(BLOBS + '/' + sha, 0, 1)
+        if code != MISSING:
+            check(code, 'read blob %s' % sha)
+        return code != MISSING
+
     def retain(self, references, sources=None, *, factory=False):
         """Retain missing hashes. An exact live factory file already satisfies its reference."""
         sources = sources or {}
-        existing = {name.decode('ascii') for kind, _, name in self.entries(BLOBS) if kind == 0 and name.isascii()}
+        if factory:
+            existing = {name.decode('ascii') for kind, _, name in self.entries(BLOBS) if kind == 0 and name.isascii()}
+        else:  # a build's few files: each looked up, as the whole store (a sound pack's files too) takes seconds to list
+            existing = {sha for sha in {sha for sha, _ in references} if self.has_blob(sha)}
         live_hashes = set()
         for sha, rel in references:
             live_path = '/yaffs2/content/' + rel
@@ -304,7 +314,11 @@ class Session:
                 keep.update(sha for sha, _ in read_files_sha256(data))
         return keep
 
-    def collect(self):
+    def collect(self, dropped=None):
+        """Deletes the blobs nothing references; the number deleted. dropped: only these hashes (those the replaced
+        package held): nothing else lost a reference, and the device collects a cut push's leftovers when idle."""
+        if dropped is not None and not dropped:
+            return 0
         # Complete, strict reachability snapshot first. A malformed/newer list
         # aborts before any deletion; the session prevents concurrent mutation.
         if (
@@ -314,6 +328,12 @@ class Session:
             return 0  # unresolved intent retains every content blob until replay or undo completes
         keep = self.references()
         removed = 0
+        if dropped is not None:
+            for sha in sorted(set(dropped) - keep):
+                if self.has_blob(sha):
+                    self.change(P.ids.DELETE_FILE, BLOBS + '/' + sha)
+                    removed += 1
+            return removed
         for kind, _, name in self.entries(BLOBS):
             sha = name.decode('ascii', 'strict')
             if kind == 0 and HEX.fullmatch(sha) and sha not in keep:

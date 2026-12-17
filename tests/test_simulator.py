@@ -1016,9 +1016,34 @@ class SimulatorTest(unittest.TestCase):
 
     # -- file commands --------------------------------------------------------------
     @pytest.mark.sim
+    def test_usb_mark_holds_hollow_on_a_stuck_upload(self):
+        """Kept: the USB mark's turns are wired to the upload itself: an upload left without data leaves the mark hollow
+        (no turn by time alone), and solid once it ends."""
+        dev = self.connect(startup_ready=True)
+        data = bytes(3000)
+        marks = lambda: [
+            line.split('usb mark ')[1].split(' ')[0]
+            for line in (self.dir / 'log.txt').read_text(errors='replace').splitlines()
+            if 'usb mark hollow' in line or 'usb mark solid' in line
+        ]
+        self.assertEqual(marks(), [])  # hello and status: connected, solid
+        begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
+        self.assertEqual(dev.call(P.ids.WRITE_BEGIN, begin + hashlib.sha256(data).digest())[0], 0)
+        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
+        self.sim.advance(1500)
+        self.assertEqual(marks()[-1], 'hollow')
+        stuck = len(marks())
+        self.sim.advance(2000)
+        self.assertEqual(len(marks()), stuck)
+        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:])[0], 0)
+        self.assertEqual(dev.call(P.ids.WRITE_END)[0], 0)
+        self.sim.until(lambda: marks()[-1] == 'solid', 'the mark solid again', 1000)
+
+    @pytest.mark.sim
     def test_file_list_pages_a_large_folder(self):
         """Kept: A listing larger than one reply pages across the link. A folder of 150 files, a subfolder and a UTF-8 name lists over several pages, each reply
-        within read=; kinds and sizes come from A's stat; reads never open the write window."""
+        within read=; kinds and sizes come from A's stat; reads never open the write window. Each entry is read once,
+        however many pages: a folder opened again for each page took 52 s for 1,759 files."""
         folder = self.dir / 'yaffs2' / 'xy-forever' / 'big'
         folder.mkdir()
         want = {}
@@ -1043,7 +1068,10 @@ class SimulatorTest(unittest.TestCase):
             if not more:
                 break
         self.assertGreater(pages, 3)
+        before = self.sim.status()['to_a']
         code, entries = dev.list_dir(BASE + 'big')
+        # a readdir and a stat an entry, then a few a page (A asked whether it serves) and the open and close
+        self.assertLess(self.sim.status()['to_a'] - before, 2 * len(want) + 8 * pages)
         self.assertEqual((code, {name: (kind, size) for kind, size, name in entries}), (0, want))
         self.assertEqual(len(entries), len(want))
         self.assertEqual(dev.list_dir(BASE + 'missing')[0], ids.S_NOT_FOUND)

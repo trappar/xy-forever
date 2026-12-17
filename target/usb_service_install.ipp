@@ -171,7 +171,9 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
     return code;
 }
 void install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
+    host_installs = 1;
     const U32 code = write_staged(payload, length, uninstall);
+    host_installs = 0;
     uint8_t p[16];
     P::put32(p, code);
     P::put32(p + 4, result.install_written);

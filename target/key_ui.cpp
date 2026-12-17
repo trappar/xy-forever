@@ -377,6 +377,10 @@ extern "C" void xy_forever_key_ui() {
             xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
 #if defined(XYF_ONE_SESSION)
             app.storage = xy_forever::xyf_boot::storage_view();   // 193: the first row waits for the library
+            if (const char* note = xy_forever::usb_service::start_note()) { // the first start after an install
+                status = note;
+                xyf::menu::pass_line(app, note);
+            }
 #endif
 #if defined(XYF_MODS_PAGE)
             // #197: A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
@@ -826,6 +830,11 @@ void job_frame() {
 #else
     const bool moving = false;
 #endif
+#if defined(XYF_ONE_SESSION)
+    const bool pulsing = menu_screen && xy_forever::usb_service::host_marks() != usb_drawn; // a host's write advances
+#else
+    const bool pulsing = false;
+#endif
 #if defined(XYF_SETTINGS)
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
 #else
@@ -835,7 +844,7 @@ void job_frame() {
         dirty = 0;
         redraw_owed = 1;
         present();
-    } else if (moving && !still) present();
+    } else if (!still && (moving || pulsing)) present();
     wait_pass = 0;
 }
 #endif
