@@ -92,8 +92,9 @@ int pill(uint16_t* fb, int x, int base, uint32_t n) {
 // Each knob's selection: knob 1 an outline, 2 a dark fill, 3 a light fill (black text), 4 a mid fill.
 Color shade_of(uint32_t column) { return column == 1 ? tone::dark : column == 2 ? tone::light : tone::mid; }
 void highlight(uint16_t* fb, uint32_t column, int x, int y, int w) {
-    if (column == 0) frame_rect(fb, x, y, w, frame_row_h, tone::outline); // from the row's top: clears the glyph tops
-    else fill(fb, x, y + 1, w, frame_row_h - 1, shade_of(column));
+    if (column == 0)
+        frame_rect(fb, x, y, w, frame_row_h, tone::outline); // the whole row: 4 px above and below the text
+    else fill(fb, x, y, w, frame_row_h, shade_of(column));
 }
 Color under(uint32_t column, bool lit) { return lit && column ? shade_of(column) : black; }
 Color ink(uint32_t column, bool lit, Color own) { return lit && column == 2 ? black : own; }
@@ -138,9 +139,9 @@ void draw_list(uint16_t* fb, const Column& col, uint32_t c, int x, int w, int to
         if (on) highlight(fb, c, x, y, iw);
         const bool has_dot = (cell.flags & cell_dot) != 0;
         const Color own = cell.flags & cell_accent ? tone::accent : cell.flags & cell_dim ? tone::dim : tone::fg;
-        const int end = font::draw(fb, x + 6, y + 15, cell.text, font::body, ink(c, on, own), under(c, on),
+        const int end = font::draw(fb, x + 6, y + 18, cell.text, font::body, ink(c, on, own), under(c, on),
                                    iw - 12 - (has_dot ? 12 : 0));
-        if (has_dot) dot(fb, end + 7, y + 10);
+        if (has_dot) dot(fb, end + 7, y + 13);
     }
     if (bar) {                                   // the scroll rail: where the rows on screen are in the list
         const int th = int(rows) * frame_row_h;
@@ -159,7 +160,7 @@ void draw_values(uint16_t* fb, const Column& col, const Column& list, uint32_t c
         const Cell& cell = col.cells[i];
         const int y = top + int(k) * frame_row_h;
         if (cell.flags & cell_count) {
-            if (cell.count) pill(fb, x + 6, y + 15, cell.count);
+            if (cell.count) pill(fb, x + 6, y + 18, cell.count);
             continue;
         }
         const bool lit = i == list.selected && (cell.flags & cell_turnable);
@@ -168,7 +169,7 @@ void draw_values(uint16_t* fb, const Column& col, const Column& list, uint32_t c
                           cell.flags & cell_dim      ? tone::dim :
                           cell.flags & cell_turnable ? tone::fg :
                                                        tone::ro;
-        font::draw(fb, x + 7, y + 15, cell.text, font::body, ink(c, lit, own), under(c, lit), w - 10);
+        font::draw(fb, x + 7, y + 18, cell.text, font::body, ink(c, lit, own), under(c, lit), w - 10);
     }
 }
 }
@@ -210,7 +211,7 @@ int draw(uint16_t* fb, int x, int y, const char* s, Face face, Color fg, Color b
 }
 }
 
-uint32_t frame_rows(const Frame& f) { return f.title ? 8u : 7u; }
+uint32_t frame_rows(const Frame& f) { return f.title ? 7u : 6u; }
 
 void draw_frame(uint16_t* fb, const Frame& f) {
     clear(fb, black);
@@ -248,7 +249,7 @@ void draw_frame(uint16_t* fb, const Frame& f) {
         const Column& col = f.columns[c];
         const int w = column_width(f, c, rows);
         if (col.list && !col.count) {
-            if (f.empty) font::draw(fb, x + 6, top + 15, f.empty, font::body, tone::dim, black, x1 - x - 10);
+            if (f.empty) font::draw(fb, x + 6, top + 18, f.empty, font::body, tone::dim, black, x1 - x - 10);
             used = 3;
             break;
         }

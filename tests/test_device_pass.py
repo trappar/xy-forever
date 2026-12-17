@@ -434,7 +434,7 @@ class ModsRowTest(unittest.TestCase):
             self.assertIsNone(dp.mods_row(tmp, 'missing'))
 
     def test_screen_row(self):
-        self.assertEqual([dp.mods_screen_row(p, 11) for p in range(11)], [0, 1, 2, 3, 3, 3, 3, 4, 5, 6, 7])  # 8 rows
+        self.assertEqual([dp.mods_screen_row(p, 11) for p in range(11)], [0, 1, 2, 3, 3, 3, 3, 3, 4, 5, 6])  # 7 rows
         self.assertEqual(dp.mods_screen_row(4, 6), 4)
         self.assertEqual(dp.mods_screen_row(40, 81), 3)
         self.assertEqual(dp.mods_screen_row(80, 81), 7)

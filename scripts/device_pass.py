@@ -187,11 +187,11 @@ T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polle
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
 # The saved configuration (target/xyf_config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of #187's frame (target/ui_frame.cpp): home's rows are 20 px apart from y 49 (frame_rows_top_home):
+# RGB, filter none) of #187's frame (target/ui_frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
 # firmware, content, mods, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
-# an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 20 i). The mods row is row 2.
-HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, MODS_HOME_ROW = 5, 49, 20, 2, 2
-HOME_BAND = (46, 151)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
+# an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The mods row is row 2.
+HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, MODS_HOME_ROW = 5, 49, 23, 2, 2
+HOME_BAND = (46, 166)  # the rows' pixels (up to five; not the header, not the bottom line), compared before and after
 ACCENT = bytes((255, 154, 24))  # ui_frame tone::accent (0xfcc3): the orange dots and the changes count
 MARK_PIXELS = 20  # a change the next boot makes adds at least this many accent pixels to home (a dot, the count)
 T_PAGE = 30  # the Mods page reads its package list (screenshots 1.5 s apart until two equal)
@@ -456,9 +456,9 @@ def accent_pixels(rows, band):
 
 
 MODS_KINDS = ('synth', 'drum', 'sample', 'effect', 'player', 'extension')  # xyf_mods Kind order
-# The Mods page (kind . mod . on/off, xyf_mods_view draw): a page's rows (ui_frame frame_rows_top, frame_row_h, 8 at
+# The Mods page (kind . mod . on/off, xyf_mods_view draw): a page's rows (ui_frame frame_rows_top, frame_row_h, 7 at
 # once); knob 2's selection in the mod column is a dark fill (tone::dark 0x39c7), the only one on the page.
-MODS_VISIBLE_ROWS, MODS_ROWS_TOP, MODS_ROW_HEIGHT = 8, 28, 20
+MODS_VISIBLE_ROWS, MODS_ROWS_TOP, MODS_ROW_HEIGHT = 7, 28, 23
 DARK = bytes((57, 56, 57))
 
 
@@ -506,10 +506,10 @@ def mods_screen_row(position, rows):
 
 
 def mods_row_selected(rows, row):
-    """Is visible Mods page row `row` (0..7) the selected mod (knob 2's dark fill: a whole row of it; the scroll rail
+    """Is visible Mods page row `row` (0..6) the selected mod (knob 2's dark fill: a whole row of it; the scroll rail
     gives a row one pixel a line)?"""
     top = MODS_ROWS_TOP + MODS_ROW_HEIGHT * row
-    return sum(r[i : i + 3] == DARK for r in rows[top + 1 : top + MODS_ROW_HEIGHT] for i in range(0, len(r), 3)) > 100
+    return sum(r[i : i + 3] == DARK for r in rows[top : top + MODS_ROW_HEIGHT] for i in range(0, len(r), 3)) > 100
 
 
 def record_head(text):
