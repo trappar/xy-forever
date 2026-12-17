@@ -763,6 +763,8 @@ export interface BaseEntry {
   readonly id: string;
   readonly name: string;
   readonly contentList: boolean;
+  /** manifest.json's kind: official, open-xy, custom, user (a firmware added from the web app); '' without one */
+  readonly kind: string;
 }
 
 /**
@@ -788,7 +790,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
         : {};
     if (info['generation']) continue; // an assembled mod set, not a stock base
     const contentList = files.some((f) => f.kind === 'file' && f.name === 'content.sha256');
-    out.push({ id: e.name, name: info['name'] || e.name, contentList });
+    out.push({ id: e.name, name: info['name'] || e.name, contentList, kind: info['kind'] ?? '' });
   }
   return out;
 }
