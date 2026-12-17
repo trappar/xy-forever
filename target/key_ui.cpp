@@ -555,6 +555,7 @@ extern "C" void xy_forever_key_ui() {
                     }
                 }
 #if defined(XYF_USB_FILE_WRITE)
+                boot_waits = xyf::menu::waiting_boot(app, boot_waits); // #411: home left: the waiting boot goes
                 if (boot_waits && !app_action && !xy_forever::usb_service::page_busy()) { // #418: its save written
                     app_action = boot_waits;
                     boot_waits = 0;
