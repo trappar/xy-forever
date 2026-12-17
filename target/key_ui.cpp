@@ -377,6 +377,10 @@ extern "C" void xy_forever_key_ui() {
             xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
 #if defined(XYF_ONE_SESSION)
             app.storage = xy_forever::xyf_boot::storage_view();   // 193: the first row waits for the library
+            if (const char* note = xy_forever::usb_service::start_note()) { // the first start after an install
+                status = note;
+                xyf::menu::pass_line(app, note);
+            }
 #endif
 #if defined(XYF_MODS_PAGE)
             // #197: A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot

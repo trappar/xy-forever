@@ -416,6 +416,7 @@ extern "C" void xy_forever_key_ui() {
     xyf_sim::log("menu (home): %s", xyf_boot::status());
     xyf::menu::start(sim_app, xyf_boot::catalog(), true);
     sim_app.storage = xyf_boot::storage_view(); // 193: as key_ui.cpp
+    if (const char* note = usb_service::start_note()) sim_set_line(note, false, true);
 #if defined(XYF_MODS_PAGE)
     if (const uint32_t doubt = xyf_boot::take_converge()) { // #197: as key_ui.cpp (a plain power-on A doubted)
         xyf_sim::log("menu: power-on converge: doubt %u", doubt);

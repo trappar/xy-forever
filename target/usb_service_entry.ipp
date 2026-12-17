@@ -226,6 +226,7 @@ volatile U32 host_change_ms __attribute__((section(".data"))) = 0;
 // A host's INSTALL runs, or ended well: its line stays until the restart (the host's next request), another change or the
 // host's silence (host_seen). A failed one clears it.
 volatile U32 install_line __attribute__((section(".data"))) = 0;
+volatile U32 installed __attribute__((section(".data"))) = 0; // this boot's last INSTALL ended well (home_reboot)
 enum HostLine : U32 { line_none = 0, line_install, line_uninstall, line_default, line_build, line_content, line_mods };
 const char* host_line(U32 line) {
     return line == line_install   ? "USB: installing XY Forever" :

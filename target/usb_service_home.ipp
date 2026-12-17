@@ -124,6 +124,12 @@ const char* home_why() {
     text[n] = 0;
     return text;
 }
+const char* start_note() {
+    static bool told __attribute__((section(".data"))) = false;
+    if (told || !(result.boot_marker & marker_installed)) return nullptr;
+    told = true;
+    return "XY Forever installed.";
+}
 bool home_begin() {
     Result& r = result;
     r.version = 7;
@@ -188,7 +194,7 @@ void home_reboot(U32 target) {
     menu_link::usb_command(storage_server::reboot_item);
     const U32 t = now();
     while (now() - t < 100u) {}
-    const U32 carry = flags();
+    const U32 carry = flags() | (installed ? marker_installed : 0);
     if (!b_link_closed(true)) return; // refused: home stays, the link lost
     menu_release();
     if (target == reboot_os) marker_clear();
@@ -306,7 +312,7 @@ static U32 home_receive() {
 void host_install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {
     install_line = !uninstall;
     install(seq, payload, length, uninstall);
-    install_line = !uninstall && result.install_status == P::s_ok;
+    install_line = installed = !uninstall && result.install_status == P::s_ok;
     host_frame_ms = now(); // the host waited for the reply: its silence starts here
 }
 static U32 home_receive_chunk() {

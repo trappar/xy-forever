@@ -28,6 +28,7 @@ class StockWriterIntegration(unittest.TestCase):
     tearDown = support.SimulatorTest.tearDown
     connect = support.SimulatorTest.connect
     wait = support.SimulatorTest.wait
+    restarted = support.SimulatorTest.restarted
 
     @pytest.mark.sim
     def test_install_and_uninstall_write_the_boot_partition(self):
@@ -103,3 +104,34 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(dev.call(P.STATUS)[0], 0)  # a later request does not bring it back
         self.sim.advance(100)
         self.assertEqual(self.usb_lines(), [line, 'none', line, 'none'])
+
+    @pytest.mark.sim
+    def test_the_first_start_after_an_install_says_so_once(self):
+        """Kept: the menu's first start after a good install (the same build too) says so for passing_ms; the next start
+        and one after a failed install do not."""
+        said = 'menu: line: XY Forever installed.'
+        data = (verified_build(self) / 'candidate.ldr').read_bytes()
+        stock = sim.STOCK_OS.read_bytes()
+        log = lambda: (self.dir / 'log.txt').read_text(errors='replace')
+
+        def restart(dev):
+            boots = self.sim.status()['b_boots']
+            self.assertEqual(dev.call(P.REBOOT, struct.pack('<I', 2))[0], 0)
+            dev.t.close()
+            self.restarted(boots)
+            return self.connect(startup_ready=True)
+
+        dev = self.connect(startup_ready=True)
+        self.assertEqual(dev.stage(stock), 0)
+        self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)
+        dev = restart(dev)
+        self.assertEqual(log().count(said), 0)
+        for shown in (1, 2):  # the second: the same build again
+            self.assertEqual(dev.stage(data), 0)
+            self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
+            dev = restart(dev)
+            self.assertEqual(log().count(said), shown)
+            self.sim.advance(5100)
+            self.wait(lambda _: log().count('menu: line gone: XY Forever installed.') == shown, 'the line gone')
+            dev = restart(dev)
+            self.assertEqual(log().count(said), shown)

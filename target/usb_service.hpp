@@ -76,6 +76,8 @@ static const uint32_t marker_held = 0x100u;
 // USB service (as before), 1 = straight to the OS (no marker), 2 = the boot menu
 // with USB (marker_menu; like PLAY at power-on). Also from the menu over USB.
 static const uint32_t marker_menu = 0x400u;
+// A good INSTALL came before this REBOOT: the menu it opens says so once (start_note). Older builds ignore it.
+static const uint32_t marker_installed = 0x1000u;
 static const uint32_t reboot_service = 0, reboot_os = 1, reboot_menu = 2;
 // #349: the marker "OS started" (reason marker_os alone; word 12: the address of the OS's greet flag, below). As B
 // starts a stock OS it knows, it leaves this marker. The next start opens the menu only if the flag is 1 (a host sent
@@ -291,6 +293,8 @@ bool mtp_seen();
 // mark hollow (xyf_usb_pulse.hpp: it turns while a host's write advances, and stays hollow when one is stuck).
 uint32_t host_marks();
 const char* host_activity();
+// b: what the menu's first screen says of this start, once (key_ui: home's passing line), or null.
+const char* start_note();
 const char* version_label();
 const char* image_label();
 #if defined(XYF_USB_FILE_WRITE)
