@@ -20,7 +20,7 @@ test('an image is refused only when its first block is not an OP-XY image', () =
   expect(firmwareRefusal(ldrImage(31))).toMatch(/32 bytes to 16 MiB/);
   expect(firmwareRefusal(new TextEncoder().encode('PK\x03\x04 a zip, not an image....... '))).toMatch(/does not start/);
   const sum = ldrImage(4096);
-  sum[5] ^= 1; // the header XOR no longer 0
+  sum[5]! ^= 1; // the header XOR no longer 0
   expect(firmwareRefusal(sum)).toMatch(/does not start/);
   expect(firmwareRefusal(ldrImage(4096).slice(0, 4000))).toMatch(/cut/);
 });

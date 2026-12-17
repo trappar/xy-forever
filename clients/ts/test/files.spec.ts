@@ -380,7 +380,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added here/);
     await expect(addFirmware(client, stock.slice(0, 100), { name: 'Cut' })).rejects.toThrow(/Not an OP-XY firmware/);
     const newer = stock.slice();
-    newer[stock.length - 1] ^= 0xff; // other bytes, the same first block
+    newer[stock.length - 1]! ^= 0xff; // other bytes, the same first block
     const sent: number[] = [];
     expect(await addFirmware(client, newer, { replace: added.id }, { onProgress: (done) => sent.push(done) })).toEqual({
       ...added,
