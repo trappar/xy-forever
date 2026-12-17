@@ -92,7 +92,7 @@ int pill(uint16_t* fb, int x, int base, uint32_t n) {
 // Each knob's selection: knob 1 an outline, 2 a dark fill, 3 a light fill (black text), 4 a mid fill.
 Color shade_of(uint32_t column) { return column == 1 ? tone::dark : column == 2 ? tone::light : tone::mid; }
 void highlight(uint16_t* fb, uint32_t column, int x, int y, int w) {
-    if (column == 0) frame_rect(fb, x, y + 1, w, frame_row_h - 1, tone::outline);
+    if (column == 0) frame_rect(fb, x, y, w, frame_row_h, tone::outline); // from the row's top: clears the glyph tops
     else fill(fb, x, y + 1, w, frame_row_h - 1, shade_of(column));
 }
 Color under(uint32_t column, bool lit) { return lit && column ? shade_of(column) : black; }

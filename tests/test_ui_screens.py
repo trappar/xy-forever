@@ -49,6 +49,47 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual(bars, sorted(bars))
         self.assertEqual(len(set(bars)), 4)
 
+    def test_selection_outline_clears_the_text(self):
+        """Knob 1's outline spans the row's full 20 px and the line just inside its top edge is empty (only the two side
+        edges), so a tall glyph ("f") never touches it; the line above it, a row's gap or the header's, stays black."""
+        OUTLINE = 0xDEDB
+
+        def px(x, y):
+            return self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
+
+        def start():
+            self.lib.flow_start(1)
+            self.lib.flow_mods_off()
+            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+            self.lib.flow_settings(2, 0, b'')
+            self.lib.flow_settings_rows(1, 0, 0)
+
+        def home_row(index, push=False):  # home's row, knob 1 from the top; push: into its page
+            start()
+            self.lib.flow_turn(1, -9)
+            self.lib.flow_turn(1, index)
+            if push:
+                self.lib.flow_key(P.KNOB1)
+            self.lib.flow_draw(self.fb, b'')
+
+        shown = 0
+        for index in range(4):
+            for push in (False, True):  # the home rows, then each row's page (its first row under the header rule)
+                home_row(index, push)
+                xs = [x for x in range(P.WIDTH) if any(px(x, y) == OUTLINE for y in range(P.HEIGHT))]
+                if not xs:
+                    continue
+                shown += 1
+                left, right = min(xs), max(xs)
+                top = min(y for y in range(P.HEIGHT) if px(left, y) == OUTLINE)
+                self.assertEqual([px(left, y) == OUTLINE for y in range(top, top + 20)], [True] * 20)
+                self.assertEqual(px(left, top + 20), 0)
+                self.assertTrue(all(px(x, top) == OUTLINE for x in range(left, right + 1)))
+                self.assertEqual([px(x, top - 1) for x in range(left, right + 1)], [0] * (right - left + 1))
+                inner = [px(x, top + 1) for x in range(left + 1, right)]
+                self.assertEqual(inner, [0] * len(inner))  # nothing of the text on the line inside the top edge
+        self.assertGreaterEqual(shown, 4)
+
     def test_info_screen_renders(self):
         self.lib.ui_render_message(self.fb)
         lit, hidden = self.visible()
