@@ -83,14 +83,27 @@ class DevEntry(Switch, unittest.TestCase):
 
     def journal_defaults(self):
         """([(menu.converge mode, its content journal's "default")] of each save (mode 3) or boot once (mode 2) from
-        now on, the journal read as the content switch that request started writes it (#438); the patch, to stop)."""
+        now on, the journal read as the content switch that request started writes it (#438); the patch, to stop).
+        The switch runs on by itself and its journal lives about 10 ms of device time: the clock is held from the
+        request on and moved 1 ms at a time, the disk looked at after each, until the journal is there."""
         seen, converge, journal = [], moddev.converge, self.root / 'xy-forever/job.json'
 
         def spy(dev, mode, *args, **kwargs):
-            answer = converge(dev, mode, *args, **kwargs)
-            if mode in (dev_persist.SAVE, moddev.ONCE) and answer[0] == 0:
-                data = self.sim.until(lambda: journal.exists() and journal.read_bytes(), 'the content journal')
-                seen.append((mode, native_json.parse(data, native_json.JOB_SCHEMA)['default']))
+            if mode not in (dev_persist.SAVE, moddev.ONCE):
+                return converge(dev, mode, *args, **kwargs)
+            self.sim.set('hold_clock', 1)
+            try:
+                answer = converge(dev, mode, *args, **kwargs)
+                if answer[0] == 0:
+                    for _ in range(1000):
+                        if journal.exists():
+                            break
+                        self.sim.advance(1)
+                    else:
+                        self.fail('no content journal within 1 s of device time: %s' % self.sim.status())
+                    seen.append((mode, native_json.parse(journal.read_bytes(), native_json.JOB_SCHEMA)['default']))
+            finally:
+                self.sim.set('hold_clock', 0)
             return answer
 
         patch = mock.patch.object(moddev, 'converge', spy)
