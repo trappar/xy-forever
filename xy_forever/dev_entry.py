@@ -340,7 +340,7 @@ def push(dev, files, detail=lambda line: None, kind=CUSTOM):
         ]
         session.retain(content, {rel: files['content/' + rel] for _, rel in content})
         session.publish(target, files, keep=keep)
-        removed = session.collect()
+        removed = session.collect({sha for rel, sha in before.items() if rel.startswith('content/')})
     sent = [rel for rel in files if rel not in keep]
     detail('%s: sent %s; kept %d; blobs collected %d' % (ENTRY, ', '.join(sorted(sent)), len(keep), removed))
     image = 'os.ldr unchanged' if 'os.ldr' in keep else 'os.ldr %d KB' % (len(files['os.ldr']) // 1024)
