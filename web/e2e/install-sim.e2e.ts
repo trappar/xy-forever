@@ -81,7 +81,8 @@ const status = async (sim: SimInfo): Promise<Record<string, unknown>> => control
 /** Until cond, the device's clock moved on between looks (it moves only when told: sim/clock.cpp); no host time waited. */
 const until = (what: string, cond: () => boolean | Promise<boolean>): Promise<boolean> =>
   simUntil(running!.sim.control, what, cond);
-/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks. */
+/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks: for what takes
+ * device time (the setup's steps). What the device answers on its own time: nextLookHandsOver. */
 const untilPage = (page: Page, what: string, cond: () => boolean | Promise<boolean>, pageMs = POLL_MS) =>
   until(what, async () => {
     await page.clock.runFor(pageMs);
@@ -180,11 +181,20 @@ async function handedOff(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Dismiss' }).click();
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
 }
+/**
+ * Once XY Forever answers as installed, the page's next poll (or look: pageMs) hands over. Its clock is moved on once,
+ * to that poll or look, then runs as the wall clock does while the page and the device talk: the device answers a host
+ * on its own time. Moving the page's clock on again before the answer arrives would run out the page's time-out (a
+ * look's 5 s) first, a race a loaded computer loses every time.
+ */
+async function nextLookHandsOver(page: Page, pageMs: number): Promise<void> {
+  await page.clock.runFor(pageMs);
+  await handedOff(page);
+}
 /** The setup ended on the device; the page's next poll (or look: pageMs) hands over. */
 async function doneThenHandedOff(page: Page, sim: SimInfo, pageMs = POLL_MS): Promise<void> {
   await setupDone(sim);
-  await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/', pageMs);
-  await handedOff(page);
+  await nextLookHandsOver(page, pageMs);
 }
 
 /** XY Forever was already there: the page switched to Manage's Device page by itself, connected, no installed notice. */
@@ -449,8 +459,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/', LOOK_MS);
-    await handedOff(page);
+    await nextLookHandsOver(page, LOOK_MS);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(relay.tapErrors).toEqual([]);
@@ -507,7 +516,7 @@ test('Mac: sent, then (never granted here) Connect to your OP–XY; the page fol
   );
   const bar = step(page, 3).getByRole('status');
   await untilPage(page, 'step 2 on the page', async () =>
-    /Adding firmware to the library.*step 2 of 4/.test((await bar.textContent()) ?? ''),
+    /Adding firmware to the library.*step 2 of 5/.test((await bar.textContent()) ?? ''),
   );
   await stepIs(page, 3, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
@@ -550,7 +559,7 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '3'); // jumped ahead from the first step
-  await expect(step(page, 3).getByRole('status')).toContainText(/of 4/);
+  await expect(step(page, 3).getByRole('status')).toContainText(/of 5/);
   await control(sim.control, 'set a_slow_ms 0');
   await doneThenHandedOff(page, sim);
   adopted(sim);
@@ -615,7 +624,7 @@ test('the device refuses a missing stock os.ldr with no other OS kept: the page 
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
   const refusal = page.locator('[data-problem=reinstall]');
-  await untilPage(page, 'the refusal on the page', async () => (await refusal.count()) > 0);
+  await refusal.waitFor(); // the device's answer to the page's look: on its own time (nextLookHandsOver)
   await stepIs(page, 3, 'bad');
   expect(await refusal.textContent()).toContain('No OS found: put OP-XY 1.2.1 in upgrade/, then start again.');
   expect(await refusal.getByRole('link', { name: /Download official OS 1\.2\.1/ }).isVisible()).toBe(true);
