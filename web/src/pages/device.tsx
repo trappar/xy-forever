@@ -1,5 +1,6 @@
 // Device: build, what is running, what boots next, the saved mods, the content state; Update when a newer pinned
-// release exists, or the site's canary (#301: the owner's channel choice, kept in this browser), and Uninstall
+// release exists, or the site's canary (#301: the owner's channel choice, kept in this browser), Custom firmware (an
+// os.ldr added to the OP-XY's firmware list: components/custom-firmware.tsx), and Uninstall
 // (restores stock OS 1.2.1, or the previous OS without a verified stock copy, then the app goes to Install).
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -22,6 +23,7 @@ import { UNINSTALL_PROTOCOL, confirmStockBoot, uninstallAvailable, uninstallXyf 
 import { UPDATE_STEPS, updateAvailable, updateXyf } from '../update.ts';
 import type { UpdateStep } from '../update.ts';
 import { Bar, Tick, Ticks, useNow } from '@/components/checklist.tsx';
+import { CustomFirmwareCard } from '@/components/custom-firmware.tsx';
 
 async function loadDevice() {
   const c = device();
@@ -87,6 +89,7 @@ export default function DevicePage() {
             </Button>
           </div>
           <UpdateCard info={data.info} />
+          <CustomFirmwareCard />
           <UninstallCard info={data.info} />
         </>
       )}

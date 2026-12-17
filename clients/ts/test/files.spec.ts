@@ -7,7 +7,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
-import { Client, XyfError, crc32, isXyfError, sha256 } from '../src/node.ts';
+import { Client, XyfError, addFirmware, crc32, isXyfError, sha256 } from '../src/node.ts';
+import { libraryBases } from '../src/mods.ts';
 import { simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -360,6 +361,35 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(new TextDecoder().decode(await client.readFile(`${six}/f/old.txt`))).toBe('old'); // older: read and delete
     await client.deleteFile(`${six}/f/old.txt`);
     await client.removeDir(`${six}/f`);
+  });
+
+  test('a custom firmware added under a name (kind user), refused twice, then replaced in place', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const added = await addFirmware(client, stock, { name: 'My Firmware' });
+    expect(added).toEqual({ id: 'user-my-firmware', name: 'My Firmware', replaced: false });
+    const folder = host(`/yaffs2/xy-forever/firmware/${added.id}`);
+    expect(readdirSync(folder).sort()).toEqual(['files.sha256', 'manifest.json', 'os.ldr']);
+    expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({
+      type: 'firmware',
+      name: 'My Firmware',
+      kind: 'user',
+      bytes: stock.length,
+    });
+    expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'user' });
+    await expect(addFirmware(client, stock, { name: 'my firmware' })).rejects.toThrow(/already: replace it/);
+    await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added here/);
+    await expect(addFirmware(client, stock.slice(0, 100), { name: 'Cut' })).rejects.toThrow(/Not an OP-XY firmware/);
+    const newer = stock.slice();
+    newer[stock.length - 1]! ^= 0xff; // other bytes, the same first block
+    const sent: number[] = [];
+    expect(await addFirmware(client, newer, { replace: added.id }, { onProgress: (done) => sent.push(done) })).toEqual({
+      ...added,
+      replaced: true,
+    });
+    expect(new Uint8Array(readFileSync(join(folder, 'os.ldr')))).toEqual(newer);
+    expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')).name).toBe('My Firmware');
+    expect(sent.at(-1)).toBe(newer.length); // the image's bytes only
+    expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
   });
 
   test('library.boot: only with confirm; a missing entry boots nothing; then the link drops', async () => {

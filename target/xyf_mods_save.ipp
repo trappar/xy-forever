@@ -99,6 +99,13 @@ bool is_base(uint32_t i) {
            (c->items[i].flags & (xyf::catalog::flag_usable | xyf::catalog::flag_content_missing)) &&
            !(c->items[i].flags & (xyf::catalog::flag_mod_set | xyf::catalog::flag_invalid_record));
 }
+// A firmware the user added (manifest.json kind user): it boots as it is, so a plan for it runs no content switch, pack
+// step or mod build (files already on the device stay as they are); firmware delete marks still apply.
+bool is_user(const char* id) {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    const uint32_t i = id ? index_of(id) : ~0u;
+    return i != ~0u && c->items[i].kind == xyf::store::kind_user;
+}
 // The base of the configuration: the record's when it is a base of the library, else the default when it is one (#407:
 // the previous OS the first start made the default), else base_entry().
 const char* config_base() { // #407: a base picked (base_next) and not read back yet, else the record's
@@ -400,7 +407,7 @@ uint32_t check() {
         if (io.why == xyf::usbp::s_busy) return moved(false);
         if (io.why == xyf::usbp::s_link) return fail(prefix(), "no answer from storage.");
     }
-    const xc::Inputs in = {sv.base, sv.built, sv.count, sv.expanded, sv.safe, !xyf::mods_on()};
+    const xc::Inputs in = {sv.base, sv.built, sv.count, sv.expanded, sv.safe, !xyf::mods_on() || is_user(sv.base)};
     const xc::Actual a = {&rec,
                           sv.stamp,
                           c && c->default_index < c->count ? c->items[c->default_index].id : "",
@@ -437,7 +444,8 @@ uint32_t pack_scan_step() {
         if (the_page.line != m::line_error)
             if (const char* why = m::save_refusal(the_page)) return fail(why);
     }
-    if (sv.why != why_resume)
+    const bool user = is_user(sv.base); // no pack steps: only the firmwares marked for deletion
+    if (sv.why != why_resume && !user)
         if (const char* why = usb_service::disk_refusal()) return fail(why);
     const uint32_t code = usb_service::pack_scan(pk_actual);
     if (code == xyf::usbp::s_busy) return moved(false);
@@ -446,7 +454,7 @@ uint32_t pack_scan_step() {
         m::decimal(d, code);
         return fail("Failed: the content packs could not be read (", d, ").");
     }
-    if (pk_actual.overflow) return fail(prefix(), "too many content packs.");
+    if (pk_actual.overflow && !user) return fail(prefix(), "too many content packs.");
     if (sv.why == why_persist) {
         // Packs are shared across all bases. Never acknowledge a pending change without applying it.
         saved_pack_plan(pk_actual, pk_plan);
@@ -478,6 +486,8 @@ uint32_t pack_scan_step() {
         on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
     }
     const char* marks = pack_value("deleted", marks_n);
+    if (user)
+        pk_actual.count = pk_actual.overflow = 0; // the packs stay as they are; their changes wait for another base
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     for (uint32_t i = 0; c && i != c->count; ++i) // the firmwares marked for deletion: steps of the same plan
         if (base_doomed(i)) {
@@ -489,7 +499,7 @@ uint32_t pack_scan_step() {
             f.source[0] = 0;
         }
     xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan);
-    bool record = pack_dirty || marks_n != 0;
+    bool record = pack_dirty || (marks_n != 0 && !user);
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
     if (record) {
@@ -551,7 +561,9 @@ uint32_t pack_step() {
         if (pk_plan.count && usb_service::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
         uint32_t marks = 0;
         pack_value("deleted", marks);
-        if (marks) pack_clear_marks(); // every marked pack is gone now
+        if (marks && is_user(sv.base)) { // only the firmwares are gone: the packs' marks wait
+            for (uint32_t k = 0; k != pk_actual.count; ++k) pack_edit(pe_unmark, pk_actual.packs[k].id);
+        } else if (marks) pack_clear_marks(); // every marked pack is gone now
         if (pk_plan.count) { // the sequence's screen again (#418: the plan's dots as they are: never back)
             run.title = pk_title;
             run.steps = run.step_now = run.counted = 0;
@@ -1219,7 +1231,7 @@ uint32_t converge_follow() {
             const uint32_t draw = compose();
             if (!sv.length) return draw;
         }
-        if (!(sv.ops & xc::op_switch)) {
+        if (!(sv.ops & xc::op_switch) || is_user(sv.target)) { // a user's firmware: the files as they are
             sv.stage = sv_record;
             return 1;
         }

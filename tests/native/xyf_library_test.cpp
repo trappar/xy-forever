@@ -238,6 +238,23 @@ TEST_CASE("scan and boot choice") {
     REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
     REQUIRE((lib.entries[1].usable && lib.entries[1].has_info && lib.entries[1].machines == 3 &&
              !strcmp(lib.entries[1].info.name, "Native granular") && !lib.entries[1].invalid_record));
+    // A firmware the user added (kind user) boots on whatever content/ holds: another entry's content, or a switch
+    // left unfinished. A custom one (the previous OS, upgrade/'s) still needs the official content.
+    const char* const custom_native = fs.files[native_at].text;
+    const char* const user_native = "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\","
+                                    "\"name\":\"Mine\",\"kind\":\"user\",\"bytes\":10,\"crc32\":\"00000000\","
+                                    "\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}";
+    for (const std::string* text : {&installed, &switching}) {
+        fs.files[fs.file_count++] = {"/yaffs2/xy-forever/content-state.json", text->c_str()};
+        fs.files[native_at].text = user_native;
+        REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
+        REQUIRE((lib.entries[1].usable && !lib.entries[1].content_missing &&
+                 lib.entries[1].info.kind == store::kind_user && !lib.entries[stock].usable));
+        fs.files[native_at].text = custom_native;
+        REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
+        REQUIRE((!lib.entries[1].usable && lib.entries[1].content_missing));
+        --fs.file_count;
+    }
     // A valid mod manifest alongside os.ldr is never firmware. Reports still parse
     // mod metadata, but firmware library/content/journal callers require firmware.
     const char* saved_native = fs.files[native_at].text;

@@ -78,7 +78,7 @@ export function parseManifest(data: Uint8Array, name?: string): Record<string, s
     if (!keys.includes(key)) continue;
     if (!value || value.length > (capacities[key] ?? 127)) fail(`invalid ${key}`);
     if (key === 'type' && !['firmware', 'mod-base', 'mod'].includes(value)) fail('unsupported type');
-    if (key === 'kind' && !['official', 'open-xy', 'custom'].includes(value)) fail('unknown kind');
+    if (key === 'kind' && !['official', 'open-xy', 'custom', 'user'].includes(value)) fail('unknown kind');
     if (key === 'machine' && !['synth', 'drum', 'sample', 'effect', 'player', 'extension'].includes(value))
       fail('unknown machine');
     if (['generation', 'profile'].includes(key) && !/^[a-z0-9][a-z0-9._-]*$/.test(value)) fail('invalid path token');

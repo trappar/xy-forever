@@ -43,13 +43,8 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
 - **Install** (#178, #283): installs XY Forever on a stock OP-XY as one live checklist that ticks itself (the dev
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
   menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or Canary when the site has one and the owner chooses it. The whole flow: [the Install page](docs/install.md).
-- **Device**: build, what is running, what boots next, the saved mods (`/yaffs2/xy-forever/config.json`), the content state.
-  When a newer XY Forever release is available, the page shows its changes and an Update button. When the site has a
-  canary, the page offers a choice of Stable or Canary (experimental; kept in this browser). Clicking Update
-  shows five steps that tick themselves: it downloads and verifies the release, sends it, writes and reads it back
-  (a bar from the device's own progress, sectors written then read back), restarts straight into the XY Forever menu
-  and checks the running image. When the OP-XY stops answering for 2 s the bar says so; when it does not come back
-  after the restart, the page asks for a power-on holding PLAY and reconnects by itself. USB control uses the usual device trust prompt.
+- **Device**: build, what is running, what boots next, the saved mods (`/yaffs2/xy-forever/config.json`), the content
+  state; the Update offer and custom firmware: [the Device page](docs/device.md).
 - **Mods** (while mods are on): **Open-XY mods**: Open-XY's published kit (`https://open-xy.com/kit.json.gz`, read fresh each time, so
   a newer kit's entries show without a new deployment) and its release's builder (`core.mjs` from
   `https://open-xy.com/sdk/<version>/builder/`, with its imports beside it in the repository's layout), both loaded at
@@ -107,8 +102,7 @@ The pinned release image, the canary and the Cloudflare Pages deployment are des
 
 ## Not built yet
 
-- Firmware library management, firmware and companion install,
-  Bluetooth.
+- Firmware library management beyond custom firmware, firmware and companion install, Bluetooth.
 - Recursive delete of a non-empty folder, drag and drop upload, upload of folders.
 
 ## Licence

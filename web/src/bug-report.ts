@@ -10,6 +10,8 @@ const ACTIONS = [
   'refresh_status',
   'update_xy_forever',
   'uninstall_xy_forever',
+  'list_firmware',
+  'add_firmware',
   'list_packages',
   'choose_packages',
   'send_packages',

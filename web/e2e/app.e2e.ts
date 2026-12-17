@@ -20,6 +20,7 @@ if (found.why) console.warn(`\nweb e2e skipped: ${found.why}\n`);
 const state = process.env['XYF_SIM_STATE'] ?? join(found.sessions, `web-e2e-${process.pid}`);
 let stopSim: (() => Promise<void>) | undefined;
 let simPort = 0; // the simulator's USB endpoint: a port it holds (simulators.ts)
+let simRoot = ''; // its /yaffs2 folder
 let browser: Browser | undefined; // the project's Chrome (playwright.config.ts: no real Web Serial)
 
 test.beforeAll(async ({ browser: projectBrowser }) => {
@@ -28,6 +29,7 @@ test.beforeAll(async ({ browser: projectBrowser }) => {
   const started = await startAll(state, [['web', []]]);
   stopSim = started.stopAll;
   simPort = started.infos['web']!.port;
+  simRoot = started.infos['web']!.root;
 });
 
 test.afterAll(async () => {
@@ -160,6 +162,51 @@ async function serveRelease(page: Page, stable: object, image?: Buffer): Promise
   );
   if (image) await page.route('**/release/os.ldr', (route) => route.fulfill({ body: image }));
 }
+
+test('adds a custom firmware under a name after one warning, then replaces it', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await browser!.newPage();
+  await page.goto(appUrl(`?sim=${simPort}`));
+  const card = page.getByTestId('custom-firmware');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  const choose = card.locator('input[type=file]');
+  await choose.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not a firmware image'),
+  });
+  await expect(card.getByRole('alert')).toHaveText(
+    'notes.txt is not an OP-XY firmware: an OP-XY firmware is 32 bytes to 16 MiB.',
+  );
+  const image = readFileSync(found.fixtures['stock_os_ldr']!);
+  await choose.setInputFiles({ name: 'os.ldr', mimeType: 'application/octet-stream', buffer: image });
+  await card.getByLabel('Name', { exact: true }).fill('Stand-in');
+  await card.getByRole('button', { name: 'Install' }).click();
+  const warning = page.getByRole('alertdialog');
+  await expect(warning).toContainText("XY Forever doesn't check what this firmware does.");
+  await warning.getByRole('button', { name: 'Install' }).click();
+  const status = card.getByTestId('custom-firmware-status');
+  await expect(status).toHaveText('Stand-in is on your OP-XY: pick it on its Firmware page.', { timeout: 20_000 });
+  const folder = join(simRoot, 'xy-forever/firmware/user-stand-in');
+  expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({
+    name: 'Stand-in',
+    kind: 'user',
+  });
+  const newer = Buffer.from(image);
+  newer[newer.length - 1]! ^= 0xff; // other bytes, the same first block
+  await choose.setInputFiles({ name: 'os.ldr', mimeType: 'application/octet-stream', buffer: newer });
+  await card.getByLabel('Replace Stand-in').check();
+  await card.getByRole('button', { name: 'Replace Stand-in' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Install' }).click();
+  await expect(status).toHaveText(
+    'Stand-in is replaced: your OP-XY starts the new one the next time it starts Stand-in.',
+    {
+      timeout: 20_000,
+    },
+  );
+  expect(readFileSync(join(folder, 'os.ldr')).equals(newer)).toBe(true);
+  await page.close();
+});
 
 test('installs a newer XY Forever and restarts into its menu', async () => {
   const { image, pin } = simRelease();

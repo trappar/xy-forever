@@ -23,7 +23,8 @@ struct State {
     uint32_t stage2_tries;
 };
 
-enum Kind : uint32_t { kind_unknown = 0, kind_official = 1, kind_open_xy = 2, kind_custom = 3 };
+// kind_user: a firmware the user added (the web app's custom firmware): booted as it is, no content, pack or mod steps
+enum Kind : uint32_t { kind_unknown = 0, kind_official = 1, kind_open_xy = 2, kind_custom = 3, kind_user = 4 };
 struct Info {
     char name[48], version[32];
     Kind kind;

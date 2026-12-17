@@ -20,7 +20,7 @@ def main(argv=None):
     entry.add_argument('--id', required=True)
     entry.add_argument('--name', required=True)
     entry.add_argument('--version', default='')
-    entry.add_argument('--kind', default='custom', choices=('official', 'open-xy', 'custom'))
+    entry.add_argument('--kind', default='custom', choices=('official', 'open-xy', 'custom', 'user'))
     args = parser.parse_args(argv)
     try:
         if args.command == 'inspect-ldr':
