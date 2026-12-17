@@ -287,7 +287,8 @@ bool host_seen();
 // mtp_seen_ms (5 s).
 bool mtp_seen();
 #endif
-// 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite).
+// 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite), bit 2 the USB
+// mark hollow (xyf_usb_pulse.hpp: it turns while a host's write advances, and stays hollow when one is stuck).
 uint32_t host_marks();
 const char* host_activity();
 const char* version_label();

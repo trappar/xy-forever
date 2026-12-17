@@ -109,6 +109,14 @@ class UiScreensTest(unittest.TestCase):
             self.assertLessEqual(to - frm, w)  # one px a frame: the two boxes overlap
             self.assertTrue(frm <= x and x + w - 1 <= to)
 
+    def accent_count(self):
+        """The accent pixels where the USB mark is on the home page."""
+        return sum(
+            self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] == 0xFD20
+            for x in range(P.WIDTH - 39, P.WIDTH - 16)
+            for y in range(11, 22)
+        )
+
     def test_home_chrome(self):
         """8.7: the USB mark top right only while lit (188: and the MTP mark left of it); nothing for storage OK;
         188: the activity right-aligned under the marks, the status line kept; the build on the hint line, right-aligned; on a compact page the mark in the title bar and
@@ -125,6 +133,12 @@ class UiScreensTest(unittest.TestCase):
             self.lib.ui_chrome(b'build 186', 1, b'')
             self.lib.ui_render_menu(self.fb, 0, b'')
             self.assertEqual(self.lit_box(300, P.WIDTH, 0, 56, ACCENT), (P.WIDTH - 16 - 23, P.WIDTH - 17, 11, 21))
+            solid = self.accent_count()
+            self.lib.ui_chrome(b'build 186', 5, b'')  # a host writes: the mark's hollow turn, in the same box
+            self.lib.ui_render_menu(self.fb, 0, b'')
+            self.assertEqual(self.lit_box(300, P.WIDTH, 0, 56, ACCENT), (P.WIDTH - 16 - 23, P.WIDTH - 17, 11, 21))
+            self.assertLess(self.accent_count(), solid - 60)
+            self.lib.ui_chrome(b'build 186', 1, b'')
             self.lib.ui_render_menu(self.fb, 0, b'Storage link lost.')
             status = self.lit_box(0, P.WIDTH, *STATUS, ACCENT)
             self.assertEqual(status[0], 16)

@@ -105,13 +105,14 @@ void draw_screen(uint16_t* fb) {
     usb_drawn = marks;
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_service;
-    const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity, (marks & 2u) != 0, U::image_label()};
+    const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity,
+                           (marks & 2u) != 0,  U::image_label(),  (marks & 4u) != 0};
     image_drawn = chrome.image;
 #else
-    const Chrome chrome = {"", false, 0, false, ""};
+    const Chrome chrome = {"", false, 0, false, "", false};
 #endif
     if (crash_shown) {                               // key_ui_crash.ipp: the marks off (USB no longer answers)
-        const Chrome still = {chrome.version, false, 0, false, chrome.image};
+        const Chrome still = {chrome.version, false, 0, false, chrome.image, false};
 #if defined(XYF_SETTING_OPTIONS)
         xyf::crash::draw(fb, crash_text, &still);        // #187: in the frame; #387: the cause and address big
 #else
@@ -139,7 +140,8 @@ void draw_screen(uint16_t* fb) {
     } else if (const char* message = xy_forever::usb_service::uninstall_message()) { // #318: its step, or its end
         log_shown(message);
 #if defined(XYF_SETTING_OPTIONS)
-        const Chrome quiet = {chrome.version, chrome.usb, 0, chrome.mtp, chrome.image}; // #418: its line once
+        const Chrome quiet = {chrome.version, chrome.usb,   0,
+                              chrome.mtp,     chrome.image, chrome.hollow}; // #418: its line once
 #if defined(XYF_MODS_PAGE)
         if (draw_uninstall(fb, message, quiet)) return;
 #endif
@@ -224,7 +226,7 @@ volatile uint32_t presenting __attribute__((section(".data"))) = 0;
 volatile uint32_t frame_sending __attribute__((section(".data"))) = 0; // #416: a frame's DMA was started (B only)
 // #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each about 3 ms of B's time (the draw and
 // the transfer's start; the display DMA then runs on its own). #413: host work draws no progress (its frames cost the
-// transfer's pace): the USB mark says it runs, and a frame comes only when something on screen changes.
+// transfer's pace): the USB mark's turns say it advances (xyf_usb_pulse.hpp), at most four frames a second.
 const uint32_t frame_ms = 40;
 #if defined(XYF_ONE_SESSION) // (its callers': a stage-2 build has none)
 bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }

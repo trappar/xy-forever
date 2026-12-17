@@ -826,6 +826,11 @@ void job_frame() {
 #else
     const bool moving = false;
 #endif
+#if defined(XYF_ONE_SESSION)
+    const bool pulsing = menu_screen && xy_forever::usb_service::host_marks() != usb_drawn; // a host's write advances
+#else
+    const bool pulsing = false;
+#endif
 #if defined(XYF_SETTINGS)
     const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
 #else
@@ -835,7 +840,7 @@ void job_frame() {
         dirty = 0;
         redraw_owed = 1;
         present();
-    } else if (moving && !still) present();
+    } else if (!still && (moving || pulsing)) present();
     wait_pass = 0;
 }
 #endif

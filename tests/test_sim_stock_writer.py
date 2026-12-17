@@ -35,7 +35,13 @@ class StockWriterIntegration(unittest.TestCase):
         dev = self.connect(startup_ready=True)  # this case begins with a staged mutation
         stock = sim.STOCK_OS.read_bytes()
         self.assertEqual(dev.stage(stock), 0)
+        log = lambda: (self.dir / 'log.txt').read_text(errors='replace')
+        self.wait(
+            lambda _: log().rfind('usb mark solid') > log().rfind('usb mark hollow') > 0, 'the mark solid: staged'
+        )
+        staged = log().count('usb mark hollow')
         code, written, partition, sectors = dev.uninstall(hashlib.sha256(stock).digest())
+        self.assertGreater(log().count('usb mark hollow'), staged)  # the writer's progress turns the USB mark
         self.assertEqual((code, written, partition, sectors), (0, len(stock), 1, len(stock) // 512 + 1))
         # 1.37 (#283): progress events, sectors written (the writer's own log lines), then read back
         total = len(stock) // 512 + 1

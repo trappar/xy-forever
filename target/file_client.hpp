@@ -212,6 +212,8 @@ void release(volatile uint32_t& mounted);                           // op 9 when
 // Counts every op 8 and op 9 sent (op 9 closes B's files on A, so an fd kept across requests is valid only while
 // this stays the same; file.read_stream).
 uint32_t mount_epoch();
+// Counts every request A answered: moves while storage work advances, stands still when it does not.
+uint32_t answered();
 // B's op-8 state ready for raw requests (the mod job's file calls): a stale mount closed first (op 9),
 // then op 8 when not mounted. s_ok, else the status (link, storage).
 uint32_t mount_ready(volatile uint32_t& mounted);

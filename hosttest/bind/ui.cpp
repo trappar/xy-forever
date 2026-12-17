@@ -43,7 +43,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
 }
 
 // The chrome every page draws with (ui_pages.hpp): the version, the USB mark, the activity line, the image.
-ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc"};
+ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false};
 char bridge_version[32];
 char bridge_activity[64];
 
@@ -72,6 +72,7 @@ void bind_screens(nb::module_ m) {
             bridge_chrome.version = bridge_version;
             bridge_chrome.usb = (usb & 1u) != 0;
             bridge_chrome.mtp = (usb & 2u) != 0;   // 188: bit 1 MTP
+            bridge_chrome.hollow = (usb & 4u) != 0;
             bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
         },
         nb::arg("version"), nb::arg("usb"), nb::arg("activity"));
@@ -117,7 +118,7 @@ void bind_screens(nb::module_ m) {
               static crash::Text text;
               const crash::Record record = {1, seqstat, retx, rets};
               crash::describe(record, where, text);
-              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image};
+              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false};
               if (old) ui::draw_message(Frame(fb), crash::message(text, &still));
               else crash::draw(Frame(fb), text, &still);
           });

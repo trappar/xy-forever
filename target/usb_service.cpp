@@ -4,6 +4,7 @@
 #include <stdlib.h>                     // getenv: the simulator's official content digests (#183)
 #endif
 #include "xyf_state_write.hpp"
+#include "xyf_usb_pulse.hpp"
 #include "usb_service.hpp"
 #include "usb_spans.hpp"
 #if defined(XYF_MENU_ON_FAILURE)

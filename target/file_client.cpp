@@ -273,7 +273,10 @@ uint32_t log_add(uint32_t op, uint32_t argument) {
     e[2] = e[3] = 0;
     return i;
 }
+volatile U32 answers __attribute__((section(".data"))) = 0;   // answered
+uint32_t answered() { return answers; }
 void log_end(uint32_t entry, uint32_t outcome, int32_t value, uint32_t error, uint32_t flags) {
+    if (outcome == done) answers = answers + 1;
     if (entry == no_entry || request_log.count - entry > log_entries) return;   // none, or overwritten since
     U32* e = request_log.entry[entry & (log_entries - 1)];
     const U32 took = xyf_boot::clock_ms() - e[1];

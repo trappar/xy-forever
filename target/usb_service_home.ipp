@@ -49,12 +49,23 @@ void drawn(uint64_t start) {
 #endif
 }
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
-uint32_t host_marks() {
-#if defined(XYF_MTP_USB)
-    return (host_seen() ? 1u : 0u) | (mtp_seen() ? 2u : 0u);
+// A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
+// build being staged or installed.
+xyf::usb_pulse::Pulse host_pulse __attribute__((section(".data"))) = {};
+bool host_hollow() {
+#if defined(XYF_USB_FILE_WRITE)
+    const bool work = package_active || stream_ending || uploading() || host_installs;
 #else
-    return host_seen() ? 1u : 0u;
+    const bool work = host_installs || (put_expected && result.put_received != put_expected);
 #endif
+    return xyf::usb_pulse::step(host_pulse, work, file_client::answered() + result.put_received + install_moves, now());
+}
+uint32_t host_marks() {
+    uint32_t marks = host_seen() ? 1u : 0u;
+#if defined(XYF_MTP_USB)
+    if (mtp_seen()) marks |= 2u;
+#endif
+    return host_hollow() ? marks | 4u : marks;
 }
 const char* host_activity() {
 #if defined(XYF_CONTENT_SWITCH)

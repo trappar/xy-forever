@@ -93,7 +93,8 @@ Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
 void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;
     texts(p, x);
-    const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u); // 188: both marks
+    const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
+                         (chrome && chrome->hollow ? 4u : 0u); // 188: both marks
     const char* activity = chrome && chrome->activity && *chrome->activity ? chrome->activity : 0;
     const uint32_t head = sum(sum(sum(sum(usb, x.title), x.step), x.line), activity) ^ (x.stop ? 1u : 0u);
     const uint32_t detail = sum(0, x.count);
@@ -115,7 +116,7 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
         frame.lit = 1;
         // #418: the marks and the activity in this screen's own places (the heading's right is the step's): the
         // marks bottom right, in the keys' row (no m4 here), the activity as the bottom line when there is no note
-        ui::Chrome bare = {0, false, 0, false, 0};
+        ui::Chrome bare = {0, false, 0, false, 0, false};
         if (chrome) bare.version = chrome->version, bare.image = chrome->image;
         frame.chrome = chrome ? &bare : 0;
         frame.list_keep = 0;
@@ -127,7 +128,7 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
             ui::font::draw(fb, line_x, count_y, ui::plain(said, sizeof(said), line), ui::font::small, ui::tone::accent,
                            black, right_x - line_x - 130);
         }
-        if (usb) ui::usb_mark(fb, right_x, marks_y, (usb & 1u) != 0, (usb & 2u) != 0);
+        if (usb) ui::usb_mark(fb, right_x, marks_y, (usb & 1u) != 0, (usb & 2u) != 0, (usb & 4u) != 0);
         f.drawn = 1;
         f.job = p.job;
         f.title = head;
