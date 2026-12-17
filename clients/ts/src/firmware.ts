@@ -1,10 +1,15 @@
 // Custom firmware: a bare os.ldr added to the firmware library as an entry of kind `user`, which the OP-XY boots as it
 // is (no content, pack or mod steps while it is the selected firmware: docs/storage/packages.md). Added under a new
-// name, or replacing the bytes of one added before (its name and id kept). One package transaction, as every
-// library write (package-store.ts): staged in tmp/, checked, renamed into place.
+// name, or replacing the bytes of one added before, here or by `xyf dev --persist` (its name, id and source kept).
+// One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
+// The rules are xyf's (xy_forever/dev_entry.py): the same image check, size cap, library limit and entry files, byte
+// for byte (test/firmware-parity.spec.ts).
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
+import { parseLdr, validateMemory } from './ldr.ts';
+import type { Range } from './ldr.ts';
 import { LIBRARY_ROOT, libraryBases } from './mods.ts';
+import type { BaseEntry } from './mods.ts';
 import { nativePackageDocument } from './native-json.ts';
 import { parseManifest } from './package-manifest.ts';
 import { packageTransaction } from './package-store.ts';
@@ -12,34 +17,75 @@ import { crc32 } from './v1.ts';
 import { isXyfError } from './errors.ts';
 
 /** The kind of a library entry added here. */
-export const USER_KIND = 'user';
-/** The largest image the OP-XY recognises as an LDR image (target/xyf_recognise.cpp). */
-const MAX_FIRMWARE = 16 * 1024 * 1024;
+const USER_KIND = 'user';
+/** The largest os.ldr the OP-XY boots from its library (target/file_boot.cpp admit; dev_entry.MAX_IMAGE). */
+export const MAX_IMAGE = 0x7e0000 - 512;
+/** Library entries (xyf_library.hpp max_entries; dev_entry.LIBRARY_MAX): a new one is refused at this many. */
+export const LIBRARY_MAX = 16;
+/** Where an image must start (dev_entry.ENTRY_POINT). */
+export const ENTRY_POINT = 0x11a00000;
+/** target/cold.cpp's cold policy in the product build, as dev_entry.ALLOWED and dev_entry.PROTECTED hold it. */
+export const ALLOWED: readonly Range[] = [
+  [0x08000000, 0x08040000],
+  [0x11800000, 0x11c00000],
+  [0x80000000, 0x90000000],
+];
+export const PROTECTED: readonly Range[] = [
+  [0x0803e0c0, 0x0803e142],
+  [0x11803000, 0x11804000],
+  [0x8803d000, 0x8803d02a],
+  [0x88a346a6, 0x88a3481c],
+  [0x88a34aec, 0x88a34d6c],
+  [0x8a000000, 0x8a800000],
+  [0x8ab00000, 0x8ab84000],
+  [0x8b000000, 0x8b800000],
+];
+/** The names `xyf dev --persist` gives its slots (dev_entry.slot_name): never a new firmware's. */
+const RESERVED = ['development a', 'development b', 'development c'];
+/** The one-shot `xyf dev` entry: tried once, never added. */
+const DEV_ENTRY = 'xyf-dev';
 
 /**
- * Why data is not an OP-XY firmware image, or null: the first block as the OP-XY recognises a dropped LDR image
- * (target/xyf_recognise.cpp, docs/storage/packages.md): its 16 bytes XOR to 0, byte 3 is 0xad, flags 0x5004, count 0,
- * and its length word is the file's size less 16; 32 bytes to 16 MiB. Nothing else is checked: what the firmware does
- * is the owner's choice.
+ * Why data is not an OP-XY firmware image, or null: what the OP-XY checks of a library image when it boots one
+ * (dev_entry.check_image): an LDR stream of 32 to MAX_IMAGE bytes, every write inside the cold policy's allowed RAM and
+ * outside its protected ranges, the entry ENTRY_POINT on a stored instruction. Nothing else is checked: what the
+ * firmware does is the owner's choice.
  */
 export function firmwareRefusal(data: Uint8Array): string | null {
-  if (data.length < 32 || data.length > MAX_FIRMWARE) return 'an OP-XY firmware is 32 bytes to 16 MiB.';
-  const view = new DataView(data.buffer, data.byteOffset, 16);
-  const sum = data.subarray(0, 16).reduce((x, b) => x ^ b, 0);
-  if (data[3] !== 0xad || sum !== 0 || view.getUint16(0, true) !== 0x5004 || view.getUint32(8, true) !== 0)
-    return 'it does not start as one does.';
-  if (view.getUint32(12, true) !== data.length - 16) return 'it is not the size it says it is: is the file cut?';
+  if (data.length < 32 || data.length > MAX_IMAGE)
+    return `it is ${data.length.toLocaleString('en-US')} bytes: XY Forever starts one of 32 to ${MAX_IMAGE.toLocaleString('en-US')} bytes.`;
+  let records;
+  try {
+    records = parseLdr(data);
+  } catch (error) {
+    return `it is not an OS image (${(error as Error).message}).`;
+  }
+  const entry = records.at(-1)!.target;
+  if (entry !== ENTRY_POINT)
+    return `it starts at 0x${entry.toString(16)}: XY Forever starts images that start at 0x${ENTRY_POINT.toString(16)}.`;
+  try {
+    validateMemory(records, ALLOWED, PROTECTED);
+  } catch (error) {
+    return `it writes where XY Forever never loads an image (${(error as Error).message}).`;
+  }
   return null;
 }
 
-/** Why name cannot be a firmware's name, or null: as manifest.json holds it, 1 to 47 printable ASCII characters, no =. */
+/** Why name cannot be a firmware's name, or null: as manifest.json holds it, 1 to 47 printable ASCII characters, no =,
+ * and not a name `xyf dev --persist` gives its slots. */
 export function nameRefusal(name: string): string | null {
   if (!name.trim()) return 'Give the firmware a name.';
   if (name.length > 47) return 'A name has at most 47 characters.';
   if (!/^[\x20-\x7e]+$/.test(name) || name.includes('=')) return 'A name holds plain letters, digits and signs (no =).';
   if (name !== name.trim()) return 'A name does not start or end with a space.';
+  if (RESERVED.includes(name.toLowerCase())) return `${name} is kept for xyf dev --persist: choose another name.`;
   return null;
 }
+
+/** An entry added here or by `xyf dev --persist` (kind user or open-xy, never the one-shot xyf-dev): one the website
+ * can replace. */
+export const replaceable = (entry: BaseEntry): boolean =>
+  (entry.kind === USER_KIND || entry.kind === 'open-xy') && entry.id !== DEV_ENTRY;
 
 /** A new entry's id from its name: `user-` and the name's letters and digits, made unique among taken. */
 export function userId(name: string, taken: Iterable<string>): string {
@@ -59,15 +105,19 @@ export function userId(name: string, taken: Iterable<string>): string {
 
 const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** The entry's files: os.ldr, its manifest.json (kind user) and files.sha256 listing both. */
-export async function firmwareFiles(data: Uint8Array, name: string): Promise<Map<string, Uint8Array>> {
+/** The entry's files: os.ldr, its manifest.json (kind user; source kept on a replace) and files.sha256 listing both:
+ * what dev_entry.entry_files writes for the same image and name. */
+export async function firmwareFiles(data: Uint8Array, name: string, source = ''): Promise<Map<string, Uint8Array>> {
+  const digest = hex(await sha256(data));
   const manifest = nativePackageDocument({
     type: 'firmware',
     name,
+    version: digest.slice(0, 12),
     kind: USER_KIND,
     bytes: String(data.length),
     crc32: (crc32(data) >>> 0).toString(16).padStart(8, '0'),
-    sha256: hex(await sha256(data)),
+    sha256: digest,
+    source: source || undefined,
   });
   parseManifest(manifest, 'manifest.json');
   const files = new Map<string, Uint8Array>([
@@ -88,9 +138,10 @@ export interface AddedFirmware {
 }
 
 /**
- * Adds data (an os.ldr) to the library: under a new name, or replacing an entry added here before (`replace`: its id;
- * its name kept). Refused, before anything is written, for an image that is not one, a name already in the library
- * or a replace of an entry not added here. onProgress: the os.ldr's bytes sent.
+ * Adds data (an os.ldr) to the library: under a new name, or replacing an entry added before (`replace`: its id; its
+ * name and source kept). Refused, before anything is written, for an image that is not one, a name already in the
+ * library (case aside) or kept for xyf, a full library, or a replace of an entry that is not replaceable. onProgress:
+ * the os.ldr's bytes sent.
  */
 export async function addFirmware(
   client: Client,
@@ -101,11 +152,13 @@ export async function addFirmware(
   const why = firmwareRefusal(data);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
   const entries = await libraryBases(client, options);
-  let id: string, name: string;
+  let id: string,
+    name: string,
+    source = '';
   if ('replace' in target) {
     const entry = entries.find((e) => e.id === target.replace);
-    if (!entry || entry.kind !== USER_KIND) throw new Error('Only a firmware added here can be replaced.');
-    ({ id, name } = entry);
+    if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
+    ({ id, name, source } = entry);
   } else {
     name = target.name;
     const refused = nameRefusal(name);
@@ -116,12 +169,16 @@ export async function addFirmware(
       if (isXyfError(error, 'not_found')) return [];
       throw error;
     });
+    if (folders.filter((e) => e.kind === 'folder').length >= LIBRARY_MAX)
+      throw new Error(
+        `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
+      );
     id = userId(
       name,
       folders.map((e) => e.name),
     );
   }
-  const files = await firmwareFiles(data, name);
+  const files = await firmwareFiles(data, name, source);
   const { onProgress, ...call } = options;
   const progress =
     onProgress && ((done: number, total: number | null) => total === data.length && onProgress(done, total));
