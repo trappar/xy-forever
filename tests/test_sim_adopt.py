@@ -349,8 +349,15 @@ class Onboarding(AdoptBase):
         self.wait(lambda: 'setup: not due: | opxy-121 | is in the library' in self.menu_log(), 'the menu log line')
         self.assertIsNone(self.setup_record())
 
+    def due(self):
+        """This boot's word on the setup (the menu log): True due, False not due, None not looked yet."""
+        said = [line for line in self.menu_log() if line.startswith(('setup: due:', 'setup: not due:'))]
+        return said[0].startswith('setup: due:') if said else None
+
     @pytest.mark.sweep  # parked: a serial chain of simulator restarts, the run's critical path
     def test_power_cut_anywhere_in_the_setup_resumes_at_the_next_start(self):
+        """A cut before the setup's record says done resumes the setup at the next start. A cut after it (the last
+        cut point: only the old record's removal is left) finds the setup done, and the next start runs nothing."""
         self.start(seed=seeder({}))
         self.finished()
         total = self.sim.status()['storage_ops']  # every mutating storage operation
@@ -360,12 +367,22 @@ class Onboarding(AdoptBase):
                 shutil.rmtree(self.root)  # a just-installed device again
                 sim.seed_fresh(self.root, 'stock', self.image)
                 seeder({})(self.root)
-                cuts, seen = self.sim.status()['cuts'], len(self.lines('setup: ended'))
+                cuts = self.sim.status()['cuts']
                 self.sim.set('cut_after', at)  # the next start's at-th change: a cut
                 self.sim.control('power play')
                 self.wait(lambda: self.sim.status()['cuts'] > cuts, 'the cut')
                 self.sim.set('cut_after', 0)
-                self.finished(seen)
+                self.connect()
+                self.wait(lambda: self.due() is not None, 'the start after the cut looked at the setup')
+                if self.due():
+                    log = (self.dir / 'log.txt').read_text(errors='replace').splitlines()
+                    cut = max(i for i, line in enumerate(log) if 'power cut after storage operation' in line)
+                    self.finished(sum('setup: ended' in line for line in log[:cut]))  # ended after the cut
+                else:
+                    self.assertEqual(self.setup_record(), SETUP_DONE)
+                    self.assertFalse([line for line in self.menu_log() if line.startswith('setup: step')])
+                    self.assertFalse((self.root / 'xy-forever/settings.json').exists())
+                self.assertEqual(at == total - 1, not self.due())
                 self.adopted(official_list())
                 self.assertEqual(self.lines('menu: save failed: '), [])
                 self.quiet()  # the sequence ended, before the next rmtree
