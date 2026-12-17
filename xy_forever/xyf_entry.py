@@ -10,7 +10,7 @@ from . import package_records
 from .ldr import MAX_IMAGE, inspect_ldr
 
 ID = re.compile(r'^[a-z0-9_-]{1,31}$')
-KINDS = ('official', 'open-xy', 'custom')
+KINDS = ('official', 'open-xy', 'custom', 'user')
 
 
 def info_text(name, version, kind, data):

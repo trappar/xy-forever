@@ -441,8 +441,9 @@ bool menu_state(xyf::menu::State& a) {
     want[0] = 0;
     if (have && base) xg::built_text(want, sizeof(want), base, rec.generation, rec_set, rec.count, rec.expanded != 0);
     const uint32_t def = c ? c->default_index : ~0u, slot = have ? index_of(rec.slot) : ~0u;
-    const xc::Inputs in = {base ? base : "",     want,           have ? rec.count : 0u, have ? rec.expanded : 0u,
-                           have ? rec.safe : 0u, !xyf::mods_on()};
+    const xc::Inputs in = {base ? base : "",      want,
+                           have ? rec.count : 0u, have ? rec.expanded : 0u,
+                           have ? rec.safe : 0u,  !xyf::mods_on() || is_user(base)};
     const xc::Actual act = {&rec,
                             slot != ~0u ? rec.stamp : "",
                             c && def < c->count ? c->items[def].id : "",
@@ -487,7 +488,7 @@ bool menu_state(xyf::menu::State& a) {
     // out of safe mode, Restore Open-XY), or the packs to unpack do not fit on the disk (the Content page's figure).
     const char* refusal = listed && have && in.count && !in.off ? m::save_refusal(p) : 0;
     a.refusal_build = refusal;
-    a.refusal_disk = usb_service::disk_refusal();
+    a.refusal_disk = is_user(in.base) ? 0 : usb_service::disk_refusal(); // a user's firmware unpacks nothing
     a.continue_note = io.config_error ? io.config_error : safe_saved() ? 0 : refusal;
     char next[sizeof(label)];
     next[0] = 0;

@@ -21,7 +21,7 @@ DATA = ROOT / 'tests/manifests'
 KEYS = E.MANIFEST_KEYS
 STATUS = E.MANIFEST_STATUS
 TYPES = (None, 'firmware', 'mod-base', 'mod', 'companion')
-KINDS = (None, 'official', 'open-xy', 'custom')
+KINDS = (None, 'official', 'open-xy', 'custom', 'user')
 MACHINES = (None,) + E.MACHINES
 FILE_KINDS = (
     'unknown',
@@ -194,6 +194,7 @@ class ManifestTest(unittest.TestCase):
         texts.append(E.info_text('OP-XY 1.2.5', '1.2.5+0', 'open-xy', image).encode())
         texts.append(E.info_text(entry_name('1.2.5+0'), '1.2.5+0', 'official', image).encode())
         texts.append(E.info_text('Custom', '', 'custom', image).encode())  # no version line
+        texts.append(E.info_text('Mine', '', 'user', image).encode())  # the web app's custom firmware
         texts.append(E.info_text('OP-XY 1.2.1', '1.2.1', 'official', image).encode())
         texts.append(b'name=OP-XY 1.2.1\nbytes=%d\ncrc32=%08x\n' % (len(image), zlib.crc32(image)))  # device_pass
         texts.append(b'name=Test image\nversion=9.9.9+0\nkind=official\nbytes=3\ncrc32=%08x\n' % zlib.crc32(b'abc'))
