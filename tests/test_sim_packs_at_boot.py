@@ -583,6 +583,7 @@ class PacksAtBoot(I.PackSetup):
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = self.connect()
+        self.sim.settle()  # the menu writes its log at its start
         self.assertEqual(
             self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
         )

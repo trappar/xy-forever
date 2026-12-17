@@ -123,6 +123,23 @@ class PackSetup(unittest.TestCase):
         back = [(a, b) for a, b in itertools.pairwise(dots) if b < a]
         return 'back: %s in %s' % (back, dots) if back else 'the plan done, its dots never back'
 
+    def held(self, request):
+        """request() with the clock held: each read that finds no reply yet moves device time 1 ms (B needs it to
+        answer), so the reply comes at the same device time however slowly the host reads."""
+        port, read = self.dev.t, self.dev.t.read
+
+        def stepped(timeout):
+            data = read(0)
+            if not data:
+                self.sim.advance(1)
+            return data
+
+        port.read = stepped
+        try:
+            return request()
+        finally:
+            del port.read
+
     def boot(self, filed=None, shown=True):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
@@ -131,17 +148,22 @@ class PackSetup(unittest.TestCase):
         hang_deadline = time.monotonic() + bounds.WAIT_S
         self.counts = []  # #413: job.status while it ran: (step, done, total, steps)
         logged = len(self.sim.log.read_text(errors='replace').splitlines())
-        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+        # The plan runs on by itself: held, the clock moves only by the test's advances, so every poll sees the plan
+        # the same way however slowly the host comes back.
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        while (code := self.held(lambda: moddev.converge(self.dev, 1)[0])) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
         steps = []
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             if time.monotonic() > hang_deadline:
+                self.sim.set('hold_clock', 0)  # the menu log's read needs the clock
                 tail = open(self.sim.log, errors='replace').read().splitlines()[-120:]
                 self.fail('%s\n%s\n%s' % (steps, menu_log.live(self.dev)[3][-30:], '\n'.join(tail)))
             try:
-                code, f = modsend.job_status(self.dev)
+                code, f = self.held(lambda: modsend.job_status(self.dev))
             except TimeoutError, OSError, ConnectionError:
                 code, f = None, None
             if code == ids.S_OK and f['plan_steps']:
@@ -155,10 +177,12 @@ class PackSetup(unittest.TestCase):
                 except FileNotFoundError:  # between its unlink and the .part's rename
                     pass
             self.sim.advance(20)
+        self.sim.set('hold_clock', 0)
         self.assertEqual(self.dots(logged), 'the plan done, its dots never back')
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = self.connect()
+        self.sim.settle()  # the menu writes its log at its start (the old file removed, then the .part renamed)
         plan, lines = [], self.plan_lines()
         starts = [i for i, line in enumerate(lines) if line.startswith('plan: steps | ')]  # this plan's from its first
         for line in lines[starts[-1] if starts else 0 :]:
