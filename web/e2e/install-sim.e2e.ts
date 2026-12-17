@@ -81,11 +81,19 @@ const status = async (sim: SimInfo): Promise<Record<string, unknown>> => control
 /** Until cond, the device's clock moved on between looks (it moves only when told: sim/clock.cpp); no host time waited. */
 const until = (what: string, cond: () => boolean | Promise<boolean>): Promise<boolean> =>
   simUntil(running!.sim.control, what, cond);
-/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks: for what takes
- * device time (the setup's steps). What the device answers on its own time: nextLookHandsOver. */
+/** Once the page has the reply to every request it sent (the device answers on its own time, however slowly the
+ * replies travel): only then may the device's clock move on, or the page would see a later state than the one it
+ * asked about, or none (a step it was meant to see, passed). */
+const answered = async (page: Page): Promise<void> => {
+  await page.waitForFunction('window.fakes.serial.xyfPorts.every((port) => port.waiting.size === 0)');
+};
+/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks, the page's
+ * requests answered first: for what takes device time (the setup's steps). What the device answers on its own time:
+ * nextLookHandsOver. */
 const untilPage = (page: Page, what: string, cond: () => boolean | Promise<boolean>, pageMs = POLL_MS) =>
   until(what, async () => {
     await page.clock.runFor(pageMs);
+    await answered(page);
     return cond();
   });
 const listening = async (sim: SimInfo): Promise<boolean> => (await status(sim))['listening'] === 1;
