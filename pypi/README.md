@@ -42,10 +42,10 @@ numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --
 ../builds/mine-001/layout.json --out ../builds/mine-002`, then `xyf dev ../builds/mine-002`. Or leave `xyf dev --watch
 ../builds` running: it does the same for every new build in that folder.
 
-Any other firmware works the same way: `xyf dev FOLDER` (holding `os.ldr`, and optionally `content/` with files to put
-over the official content) or `xyf dev path/to/os.ldr`. The push line says `Open-XY build on 1.2.1` when the image is
-exactly Open-XY's build on the stock OS (checked against the stock os.ldr and your checkout's profile), else `custom
-image`; without content it boots with the official content. `xyf logs` copies the OS's logs (the stock OS writes one
+Any other firmware works too: `xyf dev FOLDER` (holding `os.ldr`) or `xyf dev path/to/os.ldr`. The push line says
+`open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile):
+only it may ship `content/`, and without it boots with the official content. Any other image is `user`: it boots as
+given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs (the stock OS writes one
 per start, `/yaffs2/logs`) and XY Forever's reports of the last boot that are new into `./xyf-logs`, then prints the
 last 40 lines of the OS's newest log (`--all`: every line) and says whether that start was your last `xyf dev` boot
 (noted on this computer). Lines read `seconds.ms.us: I module[line]: text` (`bfm` instead of `I`: the OS's other
@@ -71,7 +71,7 @@ What each line means:
 | `Power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
 | `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If `[wait]` never comes (the OS started again: not 1.2.1 or Open-XY, or it hangs), ask for the power cycle. |
 | `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
-| `[push] 41.20 s: xyf-dev: Open-XY build on 1.2.1, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (or `custom image`; `the official content` when it has none). |
+| `[push] 41.20 s: xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `user, ... boots as given` for another image). |
 | `[content] 43.10 s: recorded the 1.2.1 content (once)` | Only once on an OP-XY: it read its content, as found (the OP-XY shows "Reading OS 1.2.1 content"). |
 | `[boot] 3.00 s: xyf-dev started once; ...` | Its content is installed and it is starting: try it now. |
 | `total 44.20 s` | The run ended. Exit code 0 only when the build booted. |
@@ -83,7 +83,7 @@ What to do on each failure (the line starts with `xyf dev:`, `xyf stock-os:` or 
 |---|---|
 | `refused: ... holds no candidate/os.ldr or os.ldr` | Give the folder `sdk.py build --out` wrote, or an os.ldr. |
 | `refused: the os.ldr is ...` (not an OS image, its size, where it starts or writes) | XY Forever would not boot it either: fix the build. |
-| `custom image` where you expected `Open-XY build on 1.2.1` | Not an error. Run `xyf stock-os` and run from the Open-XY checkout (or add `--sdk DIR`) so it can be compared. |
+| `user` (or a refusal of `content/`) where you expected `open-xy` | Run `xyf stock-os` and run from the Open-XY checkout (or add `--sdk DIR`) so it can be compared. |
 | `the OP-XY speaks XY Forever protocol X; xyf needs Y ... Update XY Forever at ...` | Ask the person to update XY Forever as the line says (or, when it says so, update xyf). |
 | `the XY Forever menu did not answer within N s (--wait)` (or `XY Forever USB service not found ...`) | The menu never answered in time: check the USB cable, ask for the power cycle holding PLAY again and run it again. |
 | `[push] ...: failed: ...` | The OP-XY refused a step of the copy (the reason follows). Run it again; if it repeats, report it. |

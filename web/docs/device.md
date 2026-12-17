@@ -15,7 +15,9 @@ after the restart, the page asks for a power-on holding PLAY and reconnects by i
 
 ## Custom firmware
 
-Choose an `os.ldr` (refused with the reason when it does not start as an OP-XY image does), add it under a name or
-replace one added before, confirm one warning, and it is sent as a library entry of kind `user`
-(`src/components/custom-firmware.tsx`, `clients/ts/src/firmware.ts`). The OP-XY's Firmware page lists it by its name
-and starts it exactly as it is ([package files](../../docs/storage/packages.md)). What boots next does not change.
+Choose an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
+8,257,024 bytes), add it under a name or replace one added before, here or by `xyf dev --persist`, confirm one warning,
+and it is sent as a library entry of kind `user` (`src/components/custom-firmware.tsx`, `clients/ts/src/firmware.ts`).
+A new name is refused when another firmware has it, case aside, or it is Development A, B or C (`xyf dev --persist`'s),
+and a new firmware when the library holds 16. A replace keeps the name. The OP-XY's Firmware page lists it by its
+name and starts it exactly as it is ([package files](../../docs/storage/packages.md)). What boots next does not change.
