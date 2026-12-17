@@ -251,6 +251,9 @@ static const uint32_t passing_ms = 5000;
 void pass_line(State& state, const char* line);
 const char* passing_step(State& state, uint32_t now_ms);
 uint32_t passing_due(const State& state);
+// #418: a boot's action (m4 on home) that waits for a save to be written (the caller's, each pass): it goes on only
+// while home shows. #411: home left, it is dropped (0), so nothing boots from another page.
+inline uint32_t waiting_boot(const State& state, uint32_t action) { return state.screen == Screen::main ? action : 0u; }
 // 193: the row needs the library (shown dimmed, PLAY refused while storage is not ready). Settings never does
 // (its About row; a setting that needs A says so).
 bool needs_storage(const State& state, uint32_t item);

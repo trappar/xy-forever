@@ -19,7 +19,7 @@ from test_xyf_stage2_service import stage2_file
 from xy_forever import native_json, sim, xyf_build
 from xy_forever import usb_proto_ids as ids
 
-M1, M4, KNOB1, KNOB2 = 6, 9, 10, 11  # xyf_menu Key: m1, m4, knob 1's and knob 2's push
+M1, M4, KNOB1, KNOB2, KNOB3 = 6, 9, 10, 11, 12  # xyf_menu Key: m1, m4, knobs 1 to 3's push
 UNINSTALL_PAGE = 11  # xyf_menu Screen::uninstall
 # Shaped as OS 1.2.1's catalog: only lists, each `]` on a line of its own, indented with spaces or a tab.
 STOCK = (
@@ -158,6 +158,30 @@ class DeviceUninstall(UninstallBase):
         self.wait(lambda: self.job()[1].get('detail') == 'OS differs from OP-XY 1.2.1', 'bad OS refusal')
         self.assertEqual(self.job()[1]['phase'], 9)
         self.assertEqual(self.snapshot(), before)
+
+    def boot_in_a_save(self):
+        """Settings' first page: its value changed (knob 3's push), m1 home, m4 while the change is written."""
+        self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
+        self.sim.set('a_slow_ms', 20)  # the save long enough to press m4 in it
+        self.press(KNOB3)
+        self.press(M1)
+        self.wait(lambda: self.sim.status()['rw_open'], 'the save')
+        self.until_more('menu: boot waits for a save', lambda: self.press(M4))
+
+    @pytest.mark.gate
+    def test_a_boot_waiting_for_a_save_goes_only_from_home(self):
+        """#411: m4 on home during a save boots once it is written (#418), but not once home is left: it booted
+        from any page, the Uninstall page with m4 held there too."""
+        self.until_more('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 2 10'))
+        self.boot_in_a_save()
+        self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
+        self.sim.set('a_slow_ms', 0)
+        self.sim.advance(2000)
+        self.assertEqual(self.lines('menu: boots '), [])
+        self.until_more('menu: screen 0 ', lambda: self.press(M1))
+        self.boot_in_a_save()
+        self.sim.set('a_slow_ms', 0)
+        self.wait(lambda: self.lines('menu: boots the default '), 'the boot after the save')
 
     @pytest.mark.gate
     def test_first_connection_during_settings_uninstall_keeps_the_stock_stage(self):

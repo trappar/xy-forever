@@ -528,6 +528,7 @@ extern "C" void xy_forever_key_ui() {
             else if (mods_io::converging()) log_bar();
             else if (sim_mods && redraw == 1) log_page();
         }
+        sim_boot_waits = xyf::menu::waiting_boot(sim_app, sim_boot_waits); // #411: as key_ui
         if (sim_boot_waits && !usb_service::page_busy()) { // #418: as key_ui: the save written, the boot goes on
             const auto action = xyf::menu::Action(sim_boot_waits);
             sim_boot_waits = 0;
