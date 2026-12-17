@@ -49,6 +49,63 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual(bars, sorted(bars))
         self.assertEqual(len(set(bars)), 4)
 
+    def test_selection_outline_clears_the_text(self):
+        """Knob 1's outline is the whole 23 px row, with a black line above it (a neighbouring row's descenders, or
+        the header rule's gap) and equal gaps, 4 px, between it and the tallest letters above and the baseline below; a
+        knob 2 fill spans the same rows."""
+        OUTLINE, DARK = 0xDEDB, 0x39C7
+        ROW = 23
+
+        def px(x, y):
+            return self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
+
+        def start():
+            self.lib.flow_start(1)
+            self.lib.flow_mods_off()
+            self.lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+            self.lib.flow_settings(2, 0, b'')
+            self.lib.flow_settings_rows(1, 0, 0)
+
+        def home_row(index, push=False):  # home's row, knob 1 from the top; push: into its page
+            start()
+            self.lib.flow_turn(1, -9)
+            self.lib.flow_turn(1, index)
+            if push:
+                self.lib.flow_key(P.KNOB1)
+            self.lib.flow_draw(self.fb, b'')
+
+        shown = 0
+        for index in range(4):
+            for push in (False, True):  # the home rows, then each row's page (its first row under the header rule)
+                home_row(index, push)
+                xs = [x for x in range(P.WIDTH) if any(px(x, y) == OUTLINE for y in range(P.HEIGHT))]
+                if not xs:
+                    continue
+                shown += 1
+                left, right = min(xs), max(xs)
+                top = min(y for y in range(P.HEIGHT) if px(left, y) == OUTLINE)
+                bottom = top + ROW - 1
+                self.assertEqual([px(left, y) == OUTLINE for y in range(top, bottom + 1)], [True] * ROW)
+                self.assertEqual(px(left, bottom + 1), 0)
+                self.assertTrue(all(px(x, top) == OUTLINE and px(x, bottom) == OUTLINE for x in range(left, right + 1)))
+                self.assertEqual([px(x, top - 1) for x in range(left, right + 1)], [0] * (right - left + 1))
+                if push:  # a page's first row: the header rule is above that black line
+                    self.assertNotEqual(px(left, top - 2), 0)
+                ink = [y for y in range(top + 1, bottom) if any(px(x, y) for x in range(left + 1, right))]
+                self.assertEqual(min(ink) - top - 1, 4)  # the tallest letters: 4 px under the top edge
+                if not push and index < 2:  # (changes, settings have a g: their tail reaches the bottom edge)
+                    self.assertEqual(bottom - max(ink) - 1, 4)  # the baseline: the same 4 px above the bottom edge
+        self.assertGreaterEqual(shown, 4)
+        start()  # knob 2's fill: Settings' first value, the same rows as the outline
+        self.lib.flow_turn(1, -9)
+        self.lib.flow_turn(1, 3)
+        self.lib.flow_key(P.KNOB1)
+        self.lib.flow_draw(self.fb, b'')
+        fills = [(x, y) for x in range(P.WIDTH) for y in range(P.HEIGHT) if px(x, y) == DARK]
+        ys = sorted({y for _, y in fills})
+        self.assertTrue(fills)
+        self.assertEqual(ys[-1] - ys[0] + 1, ROW)
+
     def test_info_screen_renders(self):
         self.lib.ui_render_message(self.fb)
         lit, hidden = self.visible()
