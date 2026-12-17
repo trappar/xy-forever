@@ -27,7 +27,7 @@ class FirmwareDelete(I.PackSetup):
     def seeded(self):
         entry = self.root / 'xy-forever/firmware' / SLOT
         files = dev_entry.entry_files(
-            sim.STOCK_OS.read_bytes(), {'display/mine.svg': SVG}, dev_entry.OPEN_XY, slot=SLOT
+            sim.STOCK_OS.read_bytes(), {'display/mine.svg': SVG}, dev_entry.KIND_OPEN_XY, slot=SLOT
         )
         for path, data in files.items():
             (entry / path).parent.mkdir(parents=True, exist_ok=True)

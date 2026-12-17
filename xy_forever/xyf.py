@@ -3,7 +3,8 @@
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
   xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, or any other): checked as
                                the device checks library images, pushed as library entry xyf-dev with its content
-                               (if any), booted once (dev_entry.py)
+                               (if any: Open-XY builds only; any other image boots as given), booted once
+                               (dev_entry.py)
   xyf dev --persist BUILD      save the image and its content as the startup choice, verify it, then boot
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
@@ -260,21 +261,23 @@ def dev_build(args, folder, out=print, connect=None, menu=None):
     try:
         image, content = dev_entry.read_build(folder, persist=persist, watch=getattr(args, 'watch', False))
         dev_entry.check_image(image)
-        kind = dev_entry.which(image, args.stock_os or default_stock(), args.sdk or Path.cwd())
+        kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
         if persist and content and 'op1_factory.json' not in content:
             raise dev_entry.Refused('a persistent build with content requires content/op1_factory.json')
         files = dev_entry.entry_files(image, content, kind)
     except (dev_entry.Refused, OSError) as error:
         out('xyf dev: refused: %s' % error)
         return 2
+    if kind == dev_entry.KIND_USER:
+        out('xyf dev: not an Open-XY build on 1.2.1 as far as xyf can tell: it %s' % dev_entry.AS_GIVEN)
 
     def work(dev, detail):
         before = os_log_names(dev)
         if persist:
             code = dev_persist.run(dev, image, content, kind, out, detail)
         else:
-            first = dev_entry.preflight(dev)
-            code = dev_entry.run(dev, files, out, detail, kind, content_first=first)
+            first = dev_entry.preflight(dev, kind=kind)
+            code = dev_entry.run(dev, files, out, detail, content_first=first)
         if code == 0:
             remember_dev(folder, before)
         return code

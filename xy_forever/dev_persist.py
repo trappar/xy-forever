@@ -1,6 +1,7 @@
 """xyf dev --persist. A verified package in a spare slot, then a device-owned save and readback.
 
-The menu saves the base and installs its content through its own journal. The host never writes a state slot,
+The menu saves the base and installs its content through its own journal; a user image (not an Open-XY build:
+dev_entry.entry_kind) boots as given, so its save leaves the content as it is. The host never writes a state slot,
 configuration, settings or content directory. A lost connection before confirmation is an error, even after commit.
 """
 
@@ -89,7 +90,8 @@ def default(session):
 
 
 def spare(session):
-    """Rotate A, B, C. The saved and installed entries are protected even during a one-shot trial."""
+    """Rotate A, B, C. The saved and installed entries are protected even during a one-shot trial. (active, slot, the
+    content state record as found: a user image's save leaves it unchanged)."""
     active = default(session)
     config = session.read(CONFIG, optional=True)
     if config is None:
@@ -123,21 +125,34 @@ def spare(session):
         record = session.read(package_store.LIBRARY + '/' + slot + '/' + package_records.NATIVE)
         if package_records.parse(record).get('source') != 'xyf-persist':
             raise dev_entry.Refused('%s is already used by another firmware' % slot)
-    elif sum(kind == 1 for kind, _, _ in entries) >= 16:  # xyf_library.hpp max_entries
+    elif sum(kind == 1 for kind, _, _ in entries) >= dev_entry.LIBRARY_MAX:
         raise dev_entry.Refused('the firmware library is full')
-    return active, slot
+    name = dev_entry.slot_name(slot)
+    for kind, _, raw in entries:  # names are unique, case aside, as the website keeps them (firmware.ts)
+        if kind != 1 or raw.lower() == slot.encode():
+            continue
+        record = session.read(
+            package_store.LIBRARY + '/' + raw.decode('utf-8', 'replace') + '/' + package_records.NATIVE, optional=True
+        )
+        try:
+            other = package_records.parse(record).get('name', '') if record is not None else ''
+        except ValueError:
+            continue
+        if other.lower() == name.lower():
+            raise dev_entry.Refused('another firmware is named %s: rename or delete it before --persist' % other)
+    return active, slot, state
 
 
 def stage(dev, image, content, kind):
     """Keep the current selection intact. Fully stage and verify every file, even on a repeated push."""
     with package_store.Session(dev) as session:
-        active, slot = spare(session)
+        active, slot, state = spare(session)
         files = dev_entry.entry_files(image, content, kind, slot=slot)
         refs = [(dev_entry.sha256(data), path) for path, data in content.items()]
         session.retain(refs, content)
         session.publish(package_store.LIBRARY + '/' + slot, files)
         session.collect()
-    return (slot, session.token), '%s staged and verified. Previous firmware: %s' % (slot, active)
+    return (slot, session.token, state), '%s staged and verified. Previous firmware: %s' % (slot, active)
 
 
 ALWAYS = (
@@ -182,8 +197,9 @@ def save(dev, slot, token, detail):
     return False, 'save unconfirmed. Inspect Firmware before retrying'
 
 
-def verify(dev, slot, image, content):
-    """The default alone is insufficient. A cold start checks the configuration and its fingerprint too."""
+def verify(dev, slot, image, content, kind, state):
+    """The default alone is insufficient. A cold start checks the configuration and its fingerprint too. state: the
+    content state record before the save, which a user image's save leaves as it is."""
     with package_store.Session(dev, sweep=False) as session:
         config = session.read(CONFIG)
         native_json.config_text(config)
@@ -198,18 +214,25 @@ def verify(dev, slot, image, content):
             return False, 'the saved setup and default do not match the uploaded build'
         # The catalog is hashed live below. The installed record lists every other asset, in order.
         assets = [(name, dev_entry.sha256(content[name])) for name in sorted(content) if name != 'op1_factory.json']
-        expected = (
-            native_json.content_state('installed', slot, assets) if content else native_json.content_state('official')
-        )
+        if kind == dev_entry.KIND_USER:
+            expected = state
+        elif content:
+            expected = native_json.content_state('installed', slot, assets)
+        else:
+            expected = native_json.content_state('official')
         if (
-            session.read(dev_entry.CONTENT_STATE) != expected
+            session.read(dev_entry.CONTENT_STATE, optional=True) != expected
             or session.read(dev_entry.CONTENT_STATE + '.old', optional=True) is not None
         ):
             return False, 'installed content does not match the saved build'
         folder = package_store.LIBRARY + '/' + slot + '/'
         manifest = session.read(folder + package_records.NATIVE)
         fields = package_records.parse(manifest)
-        if fields.get('source') != 'xyf-persist' or fields.get('sha256') != dev_entry.sha256(image):
+        if (
+            fields.get('source') != 'xyf-persist'
+            or fields.get('sha256') != dev_entry.sha256(image)
+            or fields.get('kind') != kind
+        ):
             return False, 'the saved firmware manifest changed'
         listed = {path: sha for sha, path in read_files_sha256(session.read(folder + 'files.sha256'))}
         if listed.get(package_records.NATIVE) != dev_entry.sha256(manifest):
@@ -222,6 +245,8 @@ def verify(dev, slot, image, content):
             digest = hashlib.sha256(data).digest()
             if listed[path] != digest.hex() or session.sha256(location + path, len(data)) != digest:
                 return False, 'readback differs: ' + path
+    if kind == dev_entry.KIND_USER:
+        return True, '%s selected for startup: it %s' % (slot, dev_entry.AS_GIVEN)
     return True, '%s selected for startup with verified content' % slot
 
 
@@ -235,9 +260,9 @@ def boot(dev, always):
 def run(dev, image, content, kind, out=print, detail=lambda line: None):
     phases = moddev.Phases(out)
     try:
-        slot, token = phases.run('push', lambda: stage(dev, image, content, kind))
+        slot, token, state = phases.run('push', lambda: stage(dev, image, content, kind))
         saved = phases.run('save', lambda: save(dev, slot, token, detail))
-        if not (saved and phases.run('verify', lambda: verify(dev, slot, image, content))):
+        if not (saved and phases.run('verify', lambda: verify(dev, slot, image, content, kind, state))):
             return 1
         always = menu_always(dev)
         if not phases.run('boot', lambda: boot(dev, always)):
