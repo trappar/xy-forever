@@ -122,7 +122,8 @@ def main(argv=None):
         ['pnpm', 'install', '--frozen-lockfile', '--offline', '--silent'], cwd=tree, check=True, timeout=300
     )  # from the store pnpm install filled for this checkout
     env = {k: v for k, v in os.environ.items() if k not in ('VIRTUAL_ENV', 'XYF_BUILD_KEY')}
-    proof = Proof(tree, dict(env, TURBO_TELEMETRY_DISABLED='1'))
+    cache = str(session / 'turbo-cache')  # its own: never the shared one
+    proof = Proof(tree, dict(env, TURBO_TELEMETRY_DISABLED='1', TURBO_CACHE_DIR=cache))
     try:
         first = proof.build_case('fresh tree: miss', 'miss')
         proof.build_case('unchanged: hit, same bytes', 'hit', first)

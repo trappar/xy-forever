@@ -14,8 +14,8 @@ build image (the Blackfin tools and the Python that run the build, xy_forever/co
 the host: a hit never starts the container. Same hash: turbo restores build/product and
 replays the logs in about 0.2 s; else it runs the task. A failed task (a build or --verify that exits non-zero)
 is never cached. A hit restores bytes that already passed --verify (a build runs it before it finishes).
-The cache is local only: .turbo/cache (gitignored; remote caching is off in turbo.json and here), as it holds
-Teenage Engineering-derived bytes. --force runs the tasks past the cache; deleting .turbo/ clears it.
+The cache is local only: .turbo/cache of the main checkout, shared by its worktrees (gitignored; remote caching is
+off in turbo.json and here), as it holds Teenage Engineering-derived bytes. --force runs the tasks past the cache; deleting .turbo/ clears it.
 
 run-build, run-verify and run-mods are the task commands turbo runs (package.json scripts): xyf-build in the container.
 """
@@ -40,6 +40,9 @@ KEY = 'XYF_BUILD_KEY'
 LOG = 'XYF_TURBO_LOG'  # set: Turborepo's whole output, as on a failure (scripts/firmware_cache_proof.py reads it)
 TURBO = ROOT / 'node_modules' / '.bin' / ('turbo.cmd' if os.name == 'nt' else 'turbo')
 ENV = {'TURBO_TELEMETRY_DISABLED': '1', 'TURBO_NO_UPDATE_NOTIFIER': '1'}
+# One cache for every worktree of the clone: the main checkout's. Entries are keyed by content hashes (never paths),
+# so a worktree at the same sources restores another's build instead of building it. TURBO_CACHE_DIR overrides it.
+CACHE_DIR = 'TURBO_CACHE_DIR'
 
 
 def file_sha(path):
@@ -75,6 +78,7 @@ def run_turbo(task, force=False):
     if install and subprocess.run(install, cwd=ROOT).returncode:
         return 1
     env = dict(os.environ, **ENV, **{KEY: build_key()})
+    env.setdefault(CACHE_DIR, str(paths.MAIN / '.turbo' / 'cache'))
     run = subprocess.run(
         turbo_command(task, force), cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )

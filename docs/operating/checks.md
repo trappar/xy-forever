@@ -96,8 +96,9 @@ uploaded.
 is every file `xyf-build` hashes as its sources (`toolchains.json` among them: the image and its pins), plus the
 SHA-256 of the stock pair and of `uv.lock`, computed on every run; verify's key is the build's (Turborepo hashes a task's dependencies
 into its own). With all of them unchanged, `build/product` and the `--verify` log are restored; anything else
-rebuilds. A failed build or verify is never cached. The cache is `.turbo/cache` in the checkout (gitignored,
-at most 1 GB, never uploaded: remote caching is off). `--force` (`mise run build --force`) builds past it;
+rebuilds. A failed build or verify is never cached. The cache is `.turbo/cache` of the main checkout, shared by every worktree of the clone
+(`TURBO_CACHE_DIR`; keys are content hashes, never paths, so a worktree with the same sources restores another's
+build; gitignored, at most 1 GB, never uploaded: remote caching is off). `--force` (`mise run build --force`) builds past it;
 deleting `.turbo/` clears it. `scripts/firmware_cache_proof.py` re-proves the hit and miss cases.
 
 ## No real device

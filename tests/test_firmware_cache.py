@@ -41,7 +41,9 @@ class FirmwareCache(unittest.TestCase):
 
     def test_local_only(self):
         self.assertIs(TURBO['remoteCache']['enabled'], False)
-        self.assertEqual(TURBO['cacheDir'], '.turbo/cache')  # this checkout's, not shared across worktrees
+        self.assertEqual(
+            TURBO['cacheDir'], '.turbo/cache'
+        )  # the fallback; firmware_cache.py points TURBO_CACHE_DIR at the main checkout's
         self.assertEqual(TURBO['tasks'][BUILD]['outputs'], ['build/product/**'])
         ignored = (ROOT / '.gitignore').read_text().splitlines()
         self.assertIn('.turbo/', ignored)
