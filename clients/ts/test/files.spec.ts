@@ -620,7 +620,8 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       const snaps = now.find((p) => p.id === 'snaps')!;
       await savePackChange(client, snaps, 'delete', now);
       expect(packMarked(snaps, (await configGet(client)).packs)).toBe(true);
-      await sendPack(client, tfw(6, 900), 'snaps.tfw', now);
+      await sendPack(client, tfw(6, 900), 'snaps.tfw', now, { untilWritten: false }); // the site's: not waited for
+      expect(await configGet(client)).toMatchObject({ write: 'writing' });
       const inputs = (await configGet(client)).packs;
       expect([packMarked(snaps, inputs), packOn(snaps, inputs)]).toEqual([false, true]);
     } finally {

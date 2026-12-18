@@ -287,16 +287,17 @@ export async function savePackChanges(
 /**
  * Sends a .tfw sound pack to the inbox (its file name, as given: a pack name), refused before anything is sent when
  * data is not one or the name is taken there; then saves it turned on, so the next start imports it and turns it on.
- * sender: the file goes that way (MTP), checked by hash; serial when it fails.
+ * sender: the file goes that way (MTP), checked by hash; serial when it fails. untilWritten false: resolved once the
+ * device took the saved inputs, not once it wrote them (its quiet moment, about 2 s later), as savePackChange.
  */
 export async function sendPack(
   client: Client,
   data: Uint8Array,
   fileName: string,
   packs: readonly ContentPack[],
-  options: TransferOptions & { sender?: FileSender | undefined } = {},
+  options: TransferOptions & { sender?: FileSender | undefined; untilWritten?: boolean } = {},
 ): Promise<void> {
-  const { sender, ...transfer } = options;
+  const { sender, untilWritten = true, ...transfer } = options;
   const why = packNameRefusal(fileName) ?? packRefusal(data.subarray(0, TFW_HEAD));
   if (why) throw new Error(`${fileName}: ${why}`);
   if (!/\.tfw$/i.test(fileName)) throw new Error(`${fileName}: a sound pack is a .tfw file.`);
@@ -313,5 +314,5 @@ export async function sendPack(
   let inputs = saved.packs;
   for (const pack of packs)
     if (pack.source === fileName && packMarked(pack, inputs)) inputs = changedInputs(inputs, packs, pack, 'keep');
-  await savePackInputs(client, saved, changedInputs(inputs, [...packs, added], added, 'on'), call);
+  await savePackInputs(client, saved, changedInputs(inputs, [...packs, added], added, 'on'), { ...call, untilWritten });
 }

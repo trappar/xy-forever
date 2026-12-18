@@ -47,6 +47,7 @@ export default function ContentPage() {
     try {
       await sendPack(device(), bytes, file.name, data?.packs ?? [], {
         sender: await uploadSender(),
+        untilWritten: false, // as a switch: the OP-XY writes it at its quiet moment, nothing waits for that
         onProgress: (n) => setSending({ name: file.name, fraction: n / bytes.length }),
       });
       setDone(`${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`);
