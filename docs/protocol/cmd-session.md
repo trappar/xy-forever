@@ -5,7 +5,7 @@ Part of the [XY Forever serial protocol 1.42](../PROTOCOL.md).
 
 ### 0x01 `hello`
 
-Greet the device; required before any other command. Answers in every state. While searching for the device, a tool may send `hello` every 0.5 s on the open
+Greet the device; required before any other command. Answers in every state. While searching for the device, a tool may send `hello` every 0.1 s on the open
 port until a reply with status ok arrives. The reply tells the tool what the device supports: the protocol version, the release version and image it runs, the
 limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` is a
 pre-v1 device (see the rules).

@@ -110,7 +110,7 @@
         {"name": "info", "type": "text", "encoding": "ascii", "min_bytes": 1, "max_bytes": 256, "doc": "ASCII, `XYF1` and then `key=value` items, separated by `;`; no NUL; at most `max_hello` bytes. The keys are listed below; tools ignore keys they do not know."}
       ]},
       "errors": [],
-      "doc": "Answers in every state. While searching for the device, a tool may send `hello` every 0.5 s on the open port until a reply with status ok arrives. The reply tells the tool what the device supports: the protocol version, the release version and image it runs, the limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` is a pre-v1 device (see the rules)."
+      "doc": "Answers in every state. While searching for the device, a tool may send `hello` every 0.1 s on the open port until a reply with status ok arrives. The reply tells the tool what the device supports: the protocol version, the release version and image it runs, the limits and the commands it answers. 1.1 added the keys from `mode` on (and `build`, replaced in 1.15 by `version` and `image`); a device without `cmds` is a pre-v1 device (see the rules)."
     },
     {
       "type": "0x02", "name": "diag.status", "symbol": "status", "class": "dev", "since": "1.0", "switch": null,
