@@ -219,11 +219,10 @@ struct State {
 };
 // Holding + or - moves through lists.
 #if defined(XYF_SETTING_OPTIONS)
-// A row's flags (pack_flags): on (saved on for the current base), ours (#290: a pack XY Forever imported, or a .tfw in
-// the inbox: it can be turned on or off and deleted; else #425 installed without our records: always on),
-// unavailable (not made for the current base: it cannot be turned on), changes (the next boot changes it: the row is
+// A row's flags (pack_flags): on (saved on for the current base; #424: a pack installed without our records too, until
+// it is turned off: every pack can be turned on or off and deleted), unavailable (not made for the current base: it cannot be turned on), changes (the next boot changes it: the row is
 // marked), marked (#413: marked for deletion: the next boot deletes it; listed until then, "delete" for its on/off).
-enum PackFlag : uint8_t { pf_on = 1, pf_ours = 2, pf_unavailable = 4, pf_changes = 8, pf_marked = 16 };
+enum PackFlag : uint8_t { pf_on = 1, pf_unavailable = 4, pf_changes = 8, pf_marked = 16 };
 // pack_op: knob 2 on a pack (its on/off), SHIFT + m3 (every pack on, or off when all are on), m4 (#413: the delete mark
 // set, or taken away again: keep).
 enum PackOp : uint32_t { pack_op_none = 0, pack_op_toggle, pack_op_all, pack_op_delete, pack_op_keep };
@@ -233,9 +232,7 @@ static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, ve
 static const uint32_t hold_ms = 1200, hold_steps = 12;
 // #187: a base's facts (boots next, version, status, #407 content) and the most bases listed (a page of rows).
 static const uint32_t base_facts = 4, max_bases = 8;
-inline bool pack_deletable(const State& s) {
-    return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags && (s.pack_flags[s.pack_selected] & pf_ours);
-}
+inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
 // (the band gone) the uninstall (#318: uninstall). redraw when the fill changed. A rescan keeps the hold.
 // hold_due: when the fill next changes (ms; the simulator's clock steps to it), 0 with no hold.

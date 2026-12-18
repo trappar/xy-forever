@@ -242,7 +242,7 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (no default firmware set)"));
 }
 
-TEST_CASE("the Content page (#425): a pack installed without our records says so, and stays on") {
+TEST_CASE("the Content page (#424): a pack installed without our records turns off and deletes as any pack") {
     menu::State s;
     start_on(s, &cat, true);
     s.storage = menu::storage_ready;
@@ -255,10 +255,10 @@ TEST_CASE("the Content page (#425): a pack installed without our records says so
     s.pack_count = 1;
     s.pack_ready = true;
     s.pack_reload = false;
-    REQUIRE((turn(s, 2, -1) == Action::redraw && !s.pack_op && s.pack_result &&
-             !strcmp(s.pack_result, "Installed: always on.")));
-    CHECK(!menu::pack_deletable(s));
-    CHECK((press(s, menu::key_track1 + 3) == Action::none && !s.pack_op)); // m4: not ours to delete
+    REQUIRE((turn(s, 2, -1) == Action::redraw && s.pack_op == menu::pack_op_toggle && !s.pack_result));
+    s.pack_op = menu::pack_op_none;
+    CHECK(menu::pack_deletable(s));
+    CHECK((press(s, menu::key_track1 + 3) == Action::redraw && s.pack_op == menu::pack_op_delete));
 }
 
 TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks one of ours for deletion") {
@@ -270,8 +270,8 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks o
         (press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::content && s.pack_reload && !s.pack_ready));
     REQUIRE(turn(s, 2, 1) == Action::none); // nothing read yet
     static const char* const names[3] = {"Snaps", "Douglas Carr", "Old"};
-    // on and ours; ours, off; ours, off and made for another base
-    static const uint8_t flags[3] = {menu::pf_on | menu::pf_ours, menu::pf_ours, menu::pf_ours | menu::pf_unavailable};
+    // on; off; off and made for another base
+    static const uint8_t flags[3] = {menu::pf_on, 0, menu::pf_unavailable};
     s.pack_names = names;
     s.pack_flags = flags;
     s.pack_count = 3;
@@ -309,8 +309,7 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks o
     // it does not turn.
     REQUIRE((press(s, m4) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete && !menu::hold_due(s)));
     s.pack_op = menu::pack_op_none;
-    static const uint8_t marked[3] = {menu::pf_marked | menu::pf_ours | menu::pf_changes, menu::pf_ours,
-                                      menu::pf_ours | menu::pf_unavailable};
+    static const uint8_t marked[3] = {menu::pf_marked | menu::pf_changes, 0, menu::pf_unavailable};
     s.pack_flags = marked; // the caller: saved, listed as marked
     REQUIRE((turn(s, 2, 1) == Action::redraw && !s.pack_op &&
              !strcmp(s.pack_result, "Deleted at the next boot: m4 undoes it.")));
