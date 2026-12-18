@@ -129,7 +129,7 @@ export async function checkDevice(): Promise<void> {
 }
 
 /** How often checkDevice runs while the page is in front (and at once when it comes back to the front). */
-export const CHECK_MS = 3000;
+const CHECK_MS = 3000;
 
 /** While connected: checkDevice every CHECK_MS while this page is in front, and when it comes back to the front. */
 export function useDeviceCheck(connected: boolean): void {
