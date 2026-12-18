@@ -772,7 +772,7 @@ const char* base_mark(uint32_t index) {
     return 0;
 }
 
-uint32_t pack_save(uint32_t what, const char* name) {
+uint32_t pack_save(uint32_t what, const char* name, bool found) {
     uint32_t n = 0;
     while (name[n] && n != 64) ++n;
     bool valid = n && n < 64 && name[n - 1] != '.' && name[n - 1] != ' ';
@@ -798,7 +798,7 @@ uint32_t pack_save(uint32_t what, const char* name) {
     }
 #endif
     if (!pack_edit(what == pack_on   ? pe_on :
-                   what == pack_off  ? pe_off :
+                   what == pack_off  ? (found ? pe_off_found : pe_off) :
                    what == pack_keep ? pe_unmark_only :
                                        pe_mark,
                    name))
@@ -843,7 +843,7 @@ const char* undo_change(uint32_t row, bool& done) {
             code = pack_save(pack_keep, k.id);
             if (!code && k.source[0] && pack_marked(k.source)) code = pack_save(pack_keep, k.source);
         } else if (r.on) { // off again, by either name
-            code = pack_save(pack_off, k.id);
+            code = pack_save(pack_off, k.id, k.kind == xpk::k_foreign);
             if (!code && k.source[0]) code = pack_save(pack_off, k.source);
         } else code = pack_save(pack_on, k.id);
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the pack change.";
@@ -904,6 +904,12 @@ void pack_marks_tidy(const xpk::Actual& a) {
         if (!there) pack_unmark(list + at);
         at = e + 1;
     }
+}
+
+bool pack_found_off(const char* id) {
+    uint32_t n = 0;
+    const char* off = pack_value("off", n);
+    return n && xpk::listed(off, n, id);
 }
 
 bool pack_wanted(const char* id, const char* source, bool enabled) {

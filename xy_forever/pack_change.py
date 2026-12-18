@@ -175,7 +175,7 @@ def saved(dev):
     if code or f is None:
         return code or P.ids.S_BAD_REQUEST, None
     f['mods'] = f['mods'].split(',') if f['mods'] else []
-    f['on'], f['deleted'] = config_records.pack_inputs(f['packs'])
+    f['on'], f['deleted'], f['off'] = config_records.pack_inputs(f['packs'])
     return code, f
 
 
@@ -183,7 +183,8 @@ def save_request(f, on, deleted):
     """config.set version 2 for config.get version 2's fields f (its selection, Mod memory and safe mode, its base)
     with the pack inputs on and deleted."""
     body = struct.pack('<II', 2, f['flags']) + b''.join(
-        text.encode('ascii') + b'\0' for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted))
+        text.encode('ascii') + b'\0'
+        for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted, f.get('off', ())))
     )
     return body + hashlib.sha256(body).digest()
 

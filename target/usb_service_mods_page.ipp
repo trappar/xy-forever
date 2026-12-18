@@ -240,7 +240,7 @@ bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room) {
         return false;
 #endif
     }
-    if (p.kind != xpk::k_retained && p.kind != xpk::k_enabled) return false;
+    if (p.kind != xpk::k_retained && p.kind != xpk::k_enabled && p.kind != xpk::k_foreign) return false;
     char path[file_engine::max_path], json[512];
     uint32_t got = 0;
     return join(path, p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) &&

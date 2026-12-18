@@ -414,8 +414,9 @@ Status pack_list(Out& o, const json_t* list) {
     }
     return ok;
 }
-// #290: desired.packs (the packs turned on; #413: the same for every base) and desired.deleted (delete marks), both
-// optional, as the text view's packs= line and its deleted= line (only when not empty). A packs object (before #413:
+// #290: desired.packs (the packs turned on; #413: the same for every base), desired.deleted (delete marks) and (#424)
+// desired.off (the packs without our records turned off), each optional, as the text view's packs= line, then its
+// deleted= and off= lines (only when not empty). A packs object (before #413:
 // a list per base) is left out: nothing saved.
 Status pack_text(Out& o, const json_t* desired) {
     if (const json_t* packs = get(desired, "packs")) {
@@ -427,15 +428,18 @@ Status pack_text(Out& o, const json_t* desired) {
             o.text("\n");
         }
     }
-    if (const json_t* deleted = get(desired, "deleted")) {
-        if (deleted->type != JSON_ARRAY) return type;
-        if (deleted->u.c.child) {
-            o.text("deleted=");
-            const Status status = pack_list(o, deleted);
-            if (status != ok) return status;
-            o.text("\n");
+    const char* const marks[2] = {"deleted", "off"}; // #424: off, the packs without our records turned off
+    for (uint32_t i = 0; i != 2; ++i)
+        if (const json_t* list = get(desired, marks[i])) {
+            if (list->type != JSON_ARRAY) return type;
+            if (list->u.c.child) {
+                o.text(marks[i]);
+                o.text("=");
+                const Status status = pack_list(o, list);
+                if (status != ok) return status;
+                o.text("\n");
+            }
         }
-    }
     return ok;
 }
 // #290: "a,b" as a JSON array of pack names ("": []).
@@ -587,13 +591,15 @@ Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t&
         }
         line = *end ? end + 1 : end;
     }
-    if (c.deleted && *c.deleted) {
-        uint32_t n = 0;
-        while (c.deleted[n] && c.deleted[n] != '\n') ++n;
-        o.text(",\"deleted\":");
-        const Status status = pack_array(o, c.deleted, n);
-        if (status != ok) return status;
-    }
+    const char* const lists[2] = {c.deleted, c.off};
+    for (uint32_t i = 0; i != 2; ++i)
+        if (lists[i] && *lists[i]) {
+            uint32_t n = 0;
+            while (lists[i][n] && lists[i][n] != '\n') ++n;
+            o.text(i ? ",\"off\":" : ",\"deleted\":");
+            const Status status = pack_array(o, lists[i], n);
+            if (status != ok) return status;
+        }
     o.text("},\"built\":");
     if (const ConfigBuild* b = c.built) {
         if (!identifier(b->base, true, false) || !identifier(b->generation, false, false) || b->count > list_count ||

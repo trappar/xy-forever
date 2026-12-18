@@ -126,7 +126,8 @@ uint32_t encode_config(const xg::Record& record, const char* mods, bool require_
                                  mods,
                                  has_build ? &build : nullptr,
                                  pack_view,
-                                 pack_deleted()};
+                                 pack_deleted(),
+                                 pack_off_list()};
     auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t n = 0, view_bytes = 0;

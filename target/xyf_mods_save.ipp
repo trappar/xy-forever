@@ -498,8 +498,10 @@ uint32_t pack_scan_step() {
             copy(f.id, c->items[i].id, sizeof(f.id));
             f.source[0] = 0;
         }
-    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan);
-    bool record = pack_dirty || (marks_n != 0 && !user);
+    uint32_t off_n = 0;
+    const char* off = pack_value("off", off_n);
+    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n);
+    bool record = pack_dirty || ((marks_n != 0 || off_n != 0) && !user); // (#424: off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
     if (record) {
@@ -520,6 +522,7 @@ uint32_t pack_scan_step() {
             const st::Work w = s.op == xpk::op_import  ? st::w_import :
                                s.op == xpk::op_delete  ? st::w_delete :
                                s.op == xpk::op_collect ? st::w_collect :
+                               s.op == xpk::op_take    ? st::w_take :
                                                          st::w_toggle;
             const bool firmware = pack.kind == xpk::k_library;
             const uint32_t files = w == st::w_delete && !tfw && !firmware ? usb_service::pack_files(pack) : 0u;
@@ -564,6 +567,7 @@ uint32_t pack_step() {
         if (marks && is_user(sv.base)) { // only the firmwares are gone: the packs' marks wait
             for (uint32_t k = 0; k != pk_actual.count; ++k) pack_edit(pe_unmark, pk_actual.packs[k].id);
         } else if (marks) pack_clear_marks(); // every marked pack is gone now
+        if (!is_user(sv.base)) pack_clear_off(); // #424: every pack turned off is ours and off now
         if (pk_plan.count) { // the sequence's screen again (#418: the plan's dots as they are: never back)
             run.title = pk_title;
             run.steps = run.step_now = run.counted = 0;

@@ -68,6 +68,7 @@ uint32_t applied_store(const char* view, uint32_t n) {
                                  work.text,
                                  built ? &build : nullptr,
                                  nullptr,
+                                 nullptr,
                                  nullptr};
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t bytes = 0;
@@ -154,7 +155,9 @@ void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
         on_n = o.ok ? uint32_t(o.at - pack_next) : 0u;
     }
     const char* marks = pack_value("deleted", marks_n);
-    xpk::plan(on, on_n, marks, marks_n, a, plan);
+    uint32_t off_n = 0;
+    const char* off = pack_value("off", off_n);
+    xpk::plan(on, on_n, marks, marks_n, a, plan, off, off_n);
 }
 // The base the last boot started (#407: the Firmware page's "running"; the Changes row's undo picks it again): the
 // applied record's with mods on. With mods off (#393) that record is kept for later and can name an older base.

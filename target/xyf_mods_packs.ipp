@@ -29,7 +29,8 @@ void pack_capture(const char* text, uint32_t bytes) {
         while (end < bytes && text[end] != '\n') ++end;
         const bool packs = end - at > 5 && xg::same_n(text + at, "packs=", 6);
         const bool marks = end - at > 8 && xg::same_n(text + at, "deleted=", 8);
-        for (uint32_t i = at; (packs || marks) && i <= end && i < bytes && o.ok; ++i) {
+        const bool offs = end - at > 4 && xg::same_n(text + at, "off=", 4); // #424
+        for (uint32_t i = at; (packs || marks || offs) && i <= end && i < bytes && o.ok; ++i) {
             if (o.at == o.end) o.ok = false;
             else *o.at++ = text[i];
         }
@@ -47,18 +48,24 @@ const char* pack_deleted() {
     uint32_t n = 0;
     return pack_value("deleted", n);
 }
+// #424: the packs without our records turned off (their folders), "a,b"; the plan takes them over, then turns them off.
+const char* pack_off_list() {
+    uint32_t n = 0;
+    return pack_value("off", n);
+}
 // The packs turned on (n bytes), or null when none was ever saved (the enabled packs stay on).
 const char* pack_on_list(uint32_t& n) { return xg::value(pack_view, text_length(pack_view), "packs", n); }
-// pack_view rewritten: on and off, name removed from the packs line, then (on) added to it; mark, name added to deleted
-// (#413: the packs line kept, so the mark's undo, unmark_only, puts the pack back as it was; the plan skips a marked
-// pack); unmark: name removed from both lines (a deleted pack, at the plan's end); rename, every old name replaced by
-// name; unmark_only: name removed from deleted alone. False: it does not fit (unchanged).
-enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only };
+// pack_view rewritten: on and off, name removed from the packs line, then (on) added to it (#424: and on removed from
+// off=); mark, name added to deleted (#413: the packs line kept, so the mark's undo, unmark_only, puts the pack back as
+// it was; the plan skips a marked pack); unmark: name removed from every line (a deleted pack, at the plan's end);
+// rename, every old name replaced by name; unmark_only: name removed from deleted alone; off_found (#424, a pack
+// without our records turned off): name removed from the packs line and added to off=. False: it does not fit.
+enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only, pe_off_found };
 bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
     char* const next = pack_next;
     const char key[] = "packs";
     xg::Out o = {next, next + pack_view_bytes - 1, true};
-    bool had_marks = false;
+    bool had_marks = false, had_off = false;
     const uint32_t length = text_length(pack_view);
     const uint32_t key_n = text_length(key);
     uint32_t on_n = 0;
@@ -73,8 +80,10 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
         while (end < length && pack_view[end] != '\n') ++end;
         while (eq < end && pack_view[eq] != '=') ++eq;
         const bool marks = eq - at == 7 && xg::same_n(pack_view + at, "deleted", 7);
+        const bool offs = eq - at == 3 && xg::same_n(pack_view + at, "off", 3);
         const bool mine = eq - at == key_n && xg::same_n(pack_view + at, key, key_n);
         had_marks = had_marks || marks;
+        had_off = had_off || offs;
         // the line's head, then its names
         for (uint32_t i = at; i <= eq && i < end; ++i)
             if (o.at == o.end) o.ok = false;
@@ -94,6 +103,7 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
                 const bool drop = edit == pe_mark        ? false :
                                   edit == pe_unmark      ? true :
                                   edit == pe_unmark_only ? marks :
+                                  edit == pe_on          ? mine || offs :
                                                            mine || edit == pe_rename;
                 if (drop) continue;
             }
@@ -101,9 +111,9 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
             xg::put(o, keep);
             first = false;
         }
-        if ((edit == pe_on && mine) || (edit == pe_mark && marks)) {
+        if ((edit == pe_on && mine) || (edit == pe_mark && marks) || (edit == pe_off_found && offs)) {
             uint32_t n = 0;
-            const char* v = xg::value(next, uint32_t(o.at - next), mine ? key : "deleted", n);
+            const char* v = xg::value(next, uint32_t(o.at - next), mine ? key : marks ? "deleted" : "off", n);
             if (!v || !xpk::listed(v, n, name)) {
                 if (!first) xg::put(o, ",");
                 xg::put(o, name);
@@ -112,8 +122,8 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
         xg::put(o, "\n");
         at = end + 1;
     }
-    if (edit == pe_mark && !had_marks) {
-        xg::put(o, "deleted=");
+    if ((edit == pe_mark && !had_marks) || (edit == pe_off_found && !had_off)) {
+        xg::put(o, edit == pe_mark ? "deleted=" : "off=");
         xg::put(o, name);
         xg::put(o, "\n");
     }
@@ -122,6 +132,27 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
     for (uint32_t i = 0; i <= uint32_t(o.at - next); ++i) pack_view[i] = next[i];
     pack_dirty = 1;
     return true;
+}
+// pack_view without its line key= (line: "key=", n its bytes; empty: only when that line lists nothing).
+void pack_drop_line(const char* line, uint32_t n, bool empty) {
+    char* const next = pack_next;
+    xg::Out o = {next, next + pack_view_bytes - 1, true};
+    const uint32_t length = text_length(pack_view);
+    for (uint32_t at = 0; at < length;) {
+        uint32_t end = at;
+        while (end < length && pack_view[end] != '\n') ++end;
+        if (!(end - at >= n && (!empty || end - at == n) && xg::same_n(pack_view + at, line, n)))
+            for (uint32_t i = at; i <= end && i < length; ++i) *o.at++ = pack_view[i];
+        at = end + 1;
+    }
+    *o.at = 0;
+    for (uint32_t i = 0; i <= uint32_t(o.at - next); ++i) pack_view[i] = next[i];
+    pack_dirty = 1;
+}
+// #424: the boot plan's end: the packs turned off are ours now (taken over, then off as any pack): off= dropped.
+void pack_clear_off() {
+    uint32_t n = 0;
+    if (xg::value(pack_view, text_length(pack_view), "off", n)) pack_drop_line("off=", 4, false);
 }
 // The boot plan's end: every marked name removed from every list, then the marks themselves.
 void pack_clear_marks() {
@@ -137,18 +168,5 @@ void pack_clear_marks() {
         pack_edit(pe_unmark, list + at);
         at = e + 1;
     }
-    // the deleted= line is empty now: dropped
-    char* const next = pack_next;
-    xg::Out o = {next, next + pack_view_bytes - 1, true};
-    const uint32_t length = text_length(pack_view);
-    for (uint32_t at = 0; at < length;) {
-        uint32_t end = at;
-        while (end < length && pack_view[end] != '\n') ++end;
-        if (!(end - at == 8 && xg::same_n(pack_view + at, "deleted=", 8)))
-            for (uint32_t i = at; i <= end && i < length; ++i) *o.at++ = pack_view[i];
-        at = end + 1;
-    }
-    *o.at = 0;
-    for (uint32_t i = 0; i <= uint32_t(o.at - next); ++i) pack_view[i] = next[i];
-    pack_dirty = 1;
+    pack_drop_line("deleted=", 8, true); // empty now
 }

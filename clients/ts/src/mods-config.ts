@@ -40,13 +40,15 @@ export async function readModsConfig(client: Client, options: CallOptions = {}):
 export interface PackInputs {
   readonly on: readonly string[] | null;
   readonly deleted: readonly string[];
+  readonly off?: readonly string[]; // #424: the packs without our records turned off (kept as read)
 }
 
 /** The saved pack inputs in a text view (config.get version 2's `packs`, or readModsConfig's lines). A `packs:<base>=`
  * line (a list per base, before #413) is ignored. */
 export function packInputs(text: string): PackInputs {
   let on: string[] | null = null;
-  let deleted: string[] = [];
+  let deleted: string[] = [],
+    off: string[] = [];
   for (const line of text.split('\n')) {
     const at = line.indexOf('=');
     if (at < 0) continue;
@@ -55,13 +57,15 @@ export function packInputs(text: string): PackInputs {
     const names = value ? value.split(',') : [];
     if (key === 'packs') on = names;
     else if (key === 'deleted') deleted = names;
+    else if (key === 'off') off = names;
   }
-  return { on, deleted };
+  return { on, deleted, ...(off.length ? { off } : {}) };
 }
 
 /** The text view config.set version 2 sends: the `packs=` line (when saved), then `deleted=` when any is marked. */
 export function packText(inputs: PackInputs): string {
   const lines = inputs.on === null ? [] : [`packs=${inputs.on.join(',')}`];
   if (inputs.deleted.length) lines.push(`deleted=${inputs.deleted.join(',')}`);
+  if (inputs.off?.length) lines.push(`off=${inputs.off.join(',')}`);
   return lines.map((line) => line + '\n').join('');
 }

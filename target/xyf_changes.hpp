@@ -87,7 +87,7 @@ static inline void add_packs(List& l, const packs::Plan& p, const packs::Actual&
                              uint32_t deleted_n, const char* const* names, bool deletes) {
     for (uint32_t s = 0; s != p.count; ++s) {
         const packs::Step& step = p.steps[s];
-        if (step.op == packs::op_collect) continue;
+        if (step.op == packs::op_collect || step.op == packs::op_take) continue; // #424: its unlink is the row
         const packs::Pack& k = a.packs[step.pack];
         const char* name = names && names[step.pack] && names[step.pack][0] ? names[step.pack] : k.id;
         if (step.op == packs::op_delete) {
