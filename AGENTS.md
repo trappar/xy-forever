@@ -8,7 +8,7 @@ NAND boot partition, and it boots firmware files from `/yaffs2/xy-forever/`.
 
 - **Main agent of a session** (asked to "continue development" or "resume work"): if `mise run
   doctor` exits non-zero, setup is unfinished: follow [ONBOARDING.md](ONBOARDING.md) first. Otherwise
-  follow [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md): work the GitHub issues (`mise run plan`).
+  follow [docs/ORCHESTRATION.md](docs/ORCHESTRATION.md): work the GitHub issues.
   With sub-agents you never read or edit source, tests or build scripts: every implementation and every
   question about the code goes to a sub-agent. Without any, work items yourself in sequence. Device work
   starts with the [first device install](docs/operating/first-install.md) when it has not happened yet.

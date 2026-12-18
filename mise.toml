@@ -208,11 +208,6 @@ description = "The e2e rig's hang bound: a nested run of a planted hung page mus
 dir = "web"
 run = "pnpm run test:e2e:bounds"
 
-[tasks.plan]
-description = "Next plan items and decisions waiting (--all: more)"
-usage = 'arg "[args]..." help="plan.py arguments (--all)" var=#true'
-run = 'uv run scripts/plan.py {% for a in usage.args %}{{ a | quote }} {% endfor %}'
-
 [tasks.preview]
 description = "Render the menu screens (../private/xy-forever/previews)"
 run = "uv run tests/ui_preview.py"
