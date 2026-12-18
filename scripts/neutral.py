@@ -4,8 +4,8 @@
     uv run scripts/neutral.py [REF]        (mise run neutral [REF]; default REF: HEAD)
 
 Builds every mode from REF (a clean export, cached per commit) and from the
-working tree, then compares the candidate SHA-256 of each mode. A change meant
-to be behaviour-neutral must leave every candidate unchanged. Exit status: 0
+working tree, then compares the SHA-256 of each candidate. The mods check stops
+after linking, so compare its module.bin instead. Exit status: 0
 when all match, 1 otherwise. A build whose own verification fails is reported
 but still compared. A mode that REF cannot build (a mode added since) is shown as
 "new" and not compared. Build outputs go to <private>/xy-forever/sessions/neutral/
@@ -33,7 +33,7 @@ import firmware_cache
 
 from xy_forever import container
 from xy_forever.paths import SESSIONS
-from xy_forever.xyf_build import MODES
+from xy_forever.xyf_build import MODES, MODS_MODE
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,23 +42,36 @@ def git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True).stdout
 
 
+def output_digest(out, mode):
+    """Hash the linked module for the compile-only mods check and the packaged image for every other mode."""
+    artifact = out / ('module.bin' if mode == MODS_MODE else 'candidate.ldr')
+    if not artifact.is_file():
+        return None
+    with artifact.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
 def build(source, out):
-    """Build one mode of source into out, in the build container; returns (candidate sha or None, 'ok' or the last
+    """Build one mode of source into out, in the build container; returns (output sha or None, 'ok' or the last
     error line)."""
     mode = out.name
     if out.exists():
         shutil.rmtree(out)
     argv = ['python', '-m', 'xy_forever.xyf_build', '--' + mode, '--out', container.OUT + '/' + mode]
     run = container.run(argv, root=source, out=out.parent, capture_output=True, text=True)
-    candidate = out / 'candidate.ldr'
-    digest = hashlib.sha256(candidate.read_bytes()).hexdigest() if candidate.is_file() else None
+    digest = output_digest(out, mode)
     return digest, 'ok' if run.returncode == 0 else (run.stderr.strip().splitlines() or ['failed'])[-1]
 
 
 def result_of(out):
     """A finished build's recorded result (written by build_all), or None."""
     note = out / 'neutral.txt'
-    return tuple(note.read_text().split('\n', 1)) if note.is_file() else None
+    if not note.is_file():
+        return None
+    digest, status = note.read_text().split('\n', 1)
+    if out.name == MODS_MODE and digest == '-':
+        return None  # Older runs looked for candidate.ldr even in a successful link-only build.
+    return digest, status
 
 
 def cached_product():
@@ -66,10 +79,10 @@ def cached_product():
     run = subprocess.run(
         [sys.executable, str(ROOT / 'scripts/firmware_cache.py'), 'build'], cwd=ROOT, capture_output=True, text=True
     )
-    candidate = firmware_cache.OUT / 'candidate.ldr'
-    if run.returncode or not candidate.is_file():
+    digest = output_digest(firmware_cache.OUT, 'xyf-product')
+    if run.returncode or not digest:
         return '-', ((run.stderr or run.stdout).strip().splitlines() or ['failed'])[-1]
-    return hashlib.sha256(candidate.read_bytes()).hexdigest(), 'ok (the firmware cache)'
+    return digest, 'ok (the firmware cache)'
 
 
 def build_all(source, base, cached=False, known=None):
@@ -109,7 +122,7 @@ def main():
     print('%-16s %-14s %-14s %s' % ('mode', args.ref[:14], 'working tree', 'result'))
     for mode in MODES:
         (old, old_status), (new, new_status) = before[mode], after[mode]
-        added = old == '-' and new != '-'  # REF has no such candidate: nothing to compare
+        added = old == '-' and old_status != 'ok' and new != '-'  # REF could not build this mode
         match = old == new and old != '-'
         same = same and (match or added)
         print('%-16s %-14s %-14s %s' % (mode, old[:12], new[:12], 'new' if added else 'same' if match else 'DIFFERENT'))
@@ -119,10 +132,9 @@ def main():
         if not new_status.startswith('ok'):
             print('    working tree build: ' + new_status)
     print(
-        'neutral: every candidate REF also builds is unchanged'
+        'neutral: every output REF also builds is unchanged'
         if same
-        else 'NOT neutral: compare %s/<mode>/module.asm with %s/<mode>/module.asm'
-        % (work / commit[:12], work / 'worktree')
+        else 'NOT neutral: compare %s/<mode>/module.asm with %s/<mode>/module.asm' % (work / commit[:12], work / tree)
     )
     return 0 if same else 1
 
