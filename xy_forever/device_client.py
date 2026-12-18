@@ -514,11 +514,11 @@ def connect(timeout, hello_every=0.5, hello_window=8.0, log=log, waiting=None):
         except (OSError, TimeoutError) as error:
             log('%s: %s' % (port, error))
         log('no HELLO reply on %s: %d sent, %d bytes received' % (port, sent, received))
-        wait_once()
         try:
             transport.close()
         except OSError:
             pass
+        wait_once()  # closed first: waiting may end the wait (xyf's GaveUp)
         pause(0.3)
     raise SystemExit(
         'XY Forever USB service not found within %g s (USB attached; to reach the menu, power on holding PLAY)'

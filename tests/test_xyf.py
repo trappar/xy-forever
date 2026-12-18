@@ -455,10 +455,10 @@ class DevTest(Synthetic, unittest.TestCase):
         inp.get_message.return_value = (list(GREET_ANSWER), 0)
 
         def connect(timeout, log, waiting):
-            self.assertTrue(waiting())
+            self.assertFalse(waiting())  # sent: xyf now follows the OS's MIDI port until the menu answers
             self.assertEqual(out.send_message.call_args_list, [mock.call(list(msg)) for msg in midi_menu.MESSAGES])
             inp.close_port.assert_called_once_with()
-            out.close_port.assert_called_once_with()
+            self.assertEqual(out.close_port.call_count, 2)  # the request's port and the look for the OS's port
             return dev, 'sim', HELLO % '1.41'
 
         build, lines = self.build(), []
@@ -508,6 +508,124 @@ class DevTest(Synthetic, unittest.TestCase):
                 self.assertEqual(xyf.menu(args, lines.append, connect, menu), 0 if port == 'menu' else 2)
             self.assertEqual(asked, [False] * (tries - 1) + [False])
             self.assertEqual(lines[0], moddev.POWER if tries > 1 else midi_menu.SENT)
+
+
+class RestartOutcomeTest(unittest.TestCase):
+    """After the restart request xyf follows the OS's MIDI port (the menu has none): the OS back, an OS that never
+    restarts, or nothing at all gives up at once with the power line; the menu answering ends it as before. A device
+    clock stands in for time: each look moves it 0.5 s (the device: the port went 1.3 s after the request)."""
+
+    WAITING = 'xyf menu: waiting for the XY Forever menu'
+    LOOKING = "xyf menu: looking for the OP-XY's OS on USB MIDI"
+
+    def run_menu(self, ports, menu_after=None, answers_at=0):
+        """ports: the OS's port on each look (the last one repeats); the menu answers at look menu_after. The request
+        is answered from look answers_at on. Returns (exit code, lines, the requests' last flags)."""
+        clock, looks, asked, lines = [1000.0], [], [], []
+        self.said = {}  # line: the device clock when it was said (seconds from the start)
+
+        def out(line):
+            lines.append(line)
+            self.said.setdefault(line, clock[0] - 1000.0)
+
+        def os_port():
+            return ports[min(len(looks), len(ports) - 1)]
+
+        def request(log, last):
+            asked.append(last)
+            return len(looks) >= answers_at or last
+
+        def connect(timeout, log, waiting):
+            while clock[0] < 1000.0 + timeout:
+                if menu_after is not None and len(looks) >= menu_after:
+                    return SimpleNamespace(t=SimpleNamespace(close=lambda: None)), '/dev/cu.usbmodem1', 'hello'
+                if waiting():
+                    break
+                looks.append(1)
+                clock[0] += 0.5
+            raise SystemExit('no menu')
+
+        args = SimpleNamespace(wait=600.0, verbose=False)
+        with mock.patch.object(xyf.time, 'monotonic', lambda: clock[0]), mock.patch.object(moddev, 'ready'):
+            code = xyf.menu(args, out, connect, request, os_port)
+        return code, lines, asked, clock[0] - 1000.0
+
+    def test_the_os_back_instead_of_the_menu_gives_up_at_once(self):
+        code, lines, _, took = self.run_menu([True, True, False, False, True])
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            lines,
+            [
+                midi_menu.SENT,
+                self.WAITING,
+                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu. ' + moddev.POWER,
+            ],
+        )
+        self.assertLess(took, 5)
+
+    def test_an_os_that_never_restarts_or_a_menu_that_never_comes(self):
+        code, lines, _, took = self.run_menu([True])
+        self.assertEqual(
+            (code, lines[-1]), (1, 'xyf menu: the OS did not restart within 10 s of the request. ' + moddev.POWER)
+        )
+        self.assertLess(took, xyf.GONE_S + 1)
+        code, lines, _, took = self.run_menu([True, False])
+        self.assertEqual(
+            (code, lines[-1]),
+            (1, 'xyf menu: the XY Forever menu did not answer within 60 s of the restart. ' + moddev.POWER),
+        )
+        self.assertLess(took, xyf.MENU_S + 1)
+
+    def test_the_menu_answering_ends_it(self):
+        code, lines, asked, _ = self.run_menu([True, True, False], menu_after=6)
+        self.assertEqual(
+            (code, lines),
+            (0, [midi_menu.SENT, self.WAITING, '[wait] 3.00 s', 'xyf menu: the XY Forever menu answers']),
+        )
+        self.assertEqual(asked, [False])
+
+    def test_an_os_port_that_comes_late_gets_no_power_line(self):
+        """Right after an OS boot its MIDI port is not up yet (4.5 s into the start on the device): one line saying what
+        xyf looks for, never the power line, then the restart as usual."""
+        code, lines, asked, _ = self.run_menu([False] * 9 + [True, True, False], menu_after=14)
+        self.assertEqual(
+            (code, lines),
+            (0, [self.LOOKING, midi_menu.SENT, self.WAITING, '[wait] 7.00 s', 'xyf menu: the XY Forever menu answers']),
+        )
+        self.assertEqual(asked, [False])  # no request while there is no port
+
+    def test_an_os_that_never_answers_the_greet_gets_the_reboot_alone_then_gives_up(self):
+        """Not --wait (600 s) of greets: the reboot goes alone once the port was there GREET_PATIENCE_S."""
+        code, lines, asked, took = self.run_menu([True] * 46 + [False, False, True], answers_at=10**6)
+        self.assertEqual(asked, [False] * 40 + [True])
+        self.assertEqual(
+            lines,
+            [
+                self.LOOKING,
+                midi_menu.SENT,
+                self.WAITING,
+                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu. ' + moddev.POWER,
+            ],
+        )
+        self.assertLess(took, xyf.GREET_PATIENCE_S + 5)
+
+    def test_no_os_port_waits_for_the_power_cycle_as_before(self):
+        """No OP-XY MIDI port (the OP-XY off, or an OS without one): the power line once PORT_S passed, then --wait."""
+        code, lines, asked, _ = self.run_menu([False], answers_at=10**6)
+        self.assertEqual(code, 1)
+        self.assertEqual(lines[:2], [self.LOOKING, moddev.POWER])
+        self.assertEqual(self.said[moddev.POWER], xyf.PORT_S)
+        self.assertEqual(asked, [])
+
+    def test_each_line_leaves_at_once_into_a_pipe(self):
+        """An agent reads xyf through a pipe: a block buffer kept every line until the exit (#424's silent minutes)."""
+        import io
+
+        stdout, stderr = io.TextIOWrapper(io.BytesIO()), io.TextIOWrapper(io.BytesIO())
+        with mock.patch.object(xyf.sys, 'stdout', stdout), mock.patch.object(xyf.sys, 'stderr', stderr):
+            with self.assertRaises(SystemExit):
+                xyf.main(['--version'])
+        self.assertTrue(stdout.line_buffering and stderr.line_buffering)
 
 
 class WatchTest(Synthetic, unittest.TestCase):

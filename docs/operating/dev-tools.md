@@ -8,7 +8,7 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
   `mise tasks` lists the commands; `mise run TASK --help` shows a task's arguments. In a shell without
   `mise activate`, prefix commands with `mise exec --`.
 - **Python** runs via `uv run` (`uv.lock`; `xy_forever` is installed in `.venv`, no `sys.path` edits): the
-  tools as `uv run xyf-host`, `uv run xyf-build`, `uv run xyf-package` (each with `--help`), scripts as
+  tools as `uv run xyf-host`, `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as
   `uv run scripts/NAME.py`, modules as `uv run -m xy_forever.NAME`.
 - **JS:** pnpm, one workspace (`web/`, `clients/ts`; `pnpm-lock.yaml`). The packages use TypeScript 7; the
   root pins `typescript` to the 6.0 alias (`npm:@typescript/typescript6`) because typescript-eslint needs

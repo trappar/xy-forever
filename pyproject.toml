@@ -34,6 +34,7 @@ native = ["xyf-hosttest", "scikit-build-core>=1.0", "nanobind>=3.0", "cmake>=3.2
 xyf-host = "xy_forever.xyf_host:main"
 xyf-build = "xy_forever.xyf_build:main"
 xyf-package = "xy_forever.xyf_package:main"
+xyf = "xy_forever.xyf:main"  # the PyPI package's command, from this checkout (`uv run xyf menu`)
 
 [build-system]
 # hatchling: pure Python. A compiled extension in the package itself (nanobind) would take scikit-build-core.
