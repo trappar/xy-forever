@@ -1,5 +1,5 @@
 // The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Install and
-// switches to Manage by itself (#316), shows the Device page, then browses Files. Starts `python -m xy_forever.sim` from this repository's venv
+// switches to Manage by itself (#316), shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
 // private folder of xy_forever/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
@@ -8,12 +8,13 @@ import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
+import { advance, findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
 import { protocol as v1 } from 'xy-forever-client';
 import { verifiedBuild } from './needs.ts';
 
+/** A page's link; Content's name goes on with its packs on ("Content 0 of 0 packs on"). */
 const nav = (page: Page, name: string): Locator =>
-  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true });
+  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: new RegExp(`^${name}\\b`) });
 
 const found = findSimulator();
 if (found.why) console.warn(`\nweb e2e skipped: ${found.why}\n`);
@@ -21,6 +22,7 @@ const state = process.env['XYF_SIM_STATE'] ?? join(found.sessions, `web-e2e-${pr
 let stopSim: (() => Promise<void>) | undefined;
 let simPort = 0; // the simulator's USB endpoint: a port it holds (simulators.ts)
 let simRoot = ''; // its /yaffs2 folder
+let simControl = 0; // its control port: its clock moved on (advance)
 let browser: Browser | undefined; // the project's Chrome (playwright.config.ts: no real Web Serial)
 
 test.beforeAll(async ({ browser: projectBrowser }) => {
@@ -30,6 +32,7 @@ test.beforeAll(async ({ browser: projectBrowser }) => {
   stopSim = started.stopAll;
   simPort = started.infos['web']!.port;
   simRoot = started.infos['web']!.root;
+  simControl = started.infos['web']!.control;
 });
 
 test.afterAll(async () => {
@@ -40,48 +43,23 @@ test.afterAll(async () => {
 /** The run's dev server (playwright.config.ts webServer). */
 const appUrl = (query = ''): string => `${process.env['XYF_E2E_URL']!}${query}`;
 
-test('connects to the simulator and shows the device and its files', async () => {
+test('connects to the simulator and shows the device, its packs and its files', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await browser!.newPage();
-  let deviceRequests = 0;
-  page.on('websocket', (socket) => {
-    if (new URL(socket.url()).pathname === '/xyf-relay')
-      socket.on('framesent', () => {
-        deviceRequests++;
-      });
-  });
   await page.goto(appUrl(`?sim=${simPort}`));
   expect(await page.evaluate(() => 'serial' in navigator)).toBe(false);
   // no click: XY Forever answers, so Install switches to Manage
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
-  const requestsBeforeReport = deviceRequests;
-  await page.getByRole('button', { name: 'Bug report' }).click();
-  const preview = page.getByRole('dialog', { name: 'Bug report preview' });
-  const json = preview.locator('pre');
-  const connected = JSON.parse((await json.textContent())!);
-  expect(connected).toMatchObject({
-    connected: true,
-    device: {
-      firmwareVersion: await page.locator('[data-fact=version]').textContent(),
-      protocolVersion: expect.stringMatching(/^1\.\d+$/),
-    },
-    activity: expect.arrayContaining([{ event: 'connect', outcome: 'finished' }]),
-  });
-  await preview.getByRole('button', { name: 'Close' }).click();
-  expect(deviceRequests).toBe(requestsBeforeReport);
+  await expect(page.getByTestId('free-space')).toContainText('MiB');
+  await nav(page, 'Content').click();
+  await expect(page.getByTestId('drop-zone')).toContainText('No sound packs yet.');
   await nav(page, 'Files').click();
   await expect(page.getByRole('navigation', { name: 'Folder' })).toContainText('yaffs2', { timeout: 10_000 });
-  await expect(page.getByTestId('files-rules')).toContainText('never /yaffs2/bootloader.dev or /yaffs2/upgrade');
+  await expect(page.getByText('Upload', { exact: true })).toBeVisible(); // /yaffs2 itself takes changes
   await expect(nav(page, 'Mods')).toHaveCount(0); // #393: mods off (open-xy.e2e.ts turns them on for the Mods page)
   await page.getByRole('button', { name: 'Disconnect' }).click();
-  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible(); // and stays: no look
-  await page.getByRole('button', { name: 'Bug report' }).click();
-  expect(JSON.parse((await json.textContent())!)).toMatchObject({
-    connected: false,
-    device: connected.device,
-    activity: expect.arrayContaining([{ event: 'disconnect', outcome: 'finished' }]),
-  });
+  await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible(); // and stays: no look
   await page.close();
 });
 
@@ -163,53 +141,76 @@ async function serveRelease(page: Page, stable: object, image?: Buffer): Promise
   if (image) await page.route('**/release/os.ldr', (route) => route.fulfill({ body: image }));
 }
 
-test('adds a custom firmware under a name after one warning, then replaces it', async () => {
+test('Firmware: refuses what is not an image, adds one under a name, replaces, renames and marks it', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await browser!.newPage();
   await page.goto(appUrl(`?sim=${simPort}`));
-  const card = page.getByTestId('custom-firmware');
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  const choose = card.locator('input[type=file]');
-  await choose.setInputFiles({
-    name: 'notes.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('not a firmware image'),
-  });
-  await expect(card.getByRole('alert')).toHaveText(
-    'notes.txt is not an OP-XY firmware: it is 20 bytes: XY Forever starts one of 32 to 8,257,024 bytes.',
-  );
+  await nav(page, 'Firmware').click({ timeout: 20_000 });
+  const fw = page.getByTestId('firmware');
+  const refusal = fw.getByRole('alert');
+  await fw
+    .getByTestId('drop-zone')
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not a firmware image'),
+    });
+  await expect(refusal).toContainText('notes.txt can');
+  await expect(refusal).toContainText('it is 20 bytes: XY Forever starts one of 32 to 8,257,024 bytes.');
+  const tfw = Buffer.alloc(400);
+  tfw.set([0xba, 0xbe, 0xca, 0xfe]);
+  await refusal.locator('input[type=file]').setInputFiles({ name: 'update.tfw', mimeType: '', buffer: tfw });
+  await expect(refusal).toContainText("OS update files (.tfw) aren't supported here yet.");
   const image = readFileSync(found.fixtures['stock_os_ldr']!);
-  await choose.setInputFiles({ name: 'os.ldr', mimeType: 'application/octet-stream', buffer: image });
-  await card.getByLabel('Name', { exact: true }).fill('Stand-in');
-  await card.getByRole('button', { name: 'Install' }).click();
-  const warning = page.getByRole('alertdialog');
-  await expect(warning).toContainText("XY Forever doesn't check what this firmware does.");
-  await warning.getByRole('button', { name: 'Install' }).click();
-  const status = card.getByTestId('custom-firmware-status');
-  await expect(status).toHaveText('Stand-in is on your OP-XY: pick it on its Firmware page.', { timeout: 20_000 });
+  await refusal.locator('input[type=file]').setInputFiles({ name: 'os.ldr', mimeType: '', buffer: image });
+  const add = fw.getByTestId('add-firmware');
+  await expect(add).toContainText("XY Forever doesn't check what this firmware does.");
+  await add.getByLabel('Name it').fill('Stand-in');
+  await add.getByRole('button', { name: 'Add' }).click();
+  const status = fw.getByTestId('firmware-status');
+  await expect(status).toHaveText('Stand-in is on your OP-XY.', { timeout: 20_000 });
   const folder = join(simRoot, 'xy-forever/firmware/user-stand-in');
   expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({
     name: 'Stand-in',
     kind: 'user',
   });
   const newer = otherBuild(image);
-  await choose.setInputFiles({ name: 'os.ldr', mimeType: 'application/octet-stream', buffer: newer });
-  await card.getByLabel('Replace Stand-in').check();
-  await card.getByRole('button', { name: 'Replace Stand-in' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Install' }).click();
+  await fw
+    .getByLabel('Replace Stand-in with another .ldr')
+    .setInputFiles({ name: 'os.ldr', mimeType: '', buffer: newer });
+  await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
     'Stand-in is replaced: your OP-XY starts the new one the next time it starts Stand-in.',
-    {
-      timeout: 20_000,
-    },
+    { timeout: 20_000 },
   );
   expect(readFileSync(join(folder, 'os.ldr')).equals(newer)).toBe(true);
+
+  await fw.getByRole('button', { name: 'Rename Stand-in' }).click();
+  await fw.getByLabel('Name', { exact: true }).fill('Understudy');
+  await fw.getByLabel('Name', { exact: true }).press('Enter');
+  const row = fw.locator('[data-firmware=user-stand-in]');
+  await expect(row).toContainText('Understudy', { timeout: 20_000 });
+  expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({ name: 'Understudy' });
+  await expect(fw.getByRole('button', { name: 'Remove OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
+  // a mark is saved at once, written once the OP-XY is quiet: its clock moved on, as idle time passes on a device
+  const saved = async (state: string) =>
+    expect
+      .poll(async () => {
+        await advance(simControl, 500);
+        return row.locator('[data-state]').textContent();
+      })
+      .toBe(state);
+  await fw.getByRole('button', { name: 'Remove Understudy' }).click();
+  await saved('delete');
+  await fw.getByRole('button', { name: 'Keep Understudy' }).click();
+  await saved('');
   await page.close();
 });
 
 test('installs a newer XY Forever and restarts into its menu', async () => {
   const { image, pin } = simRelease();
-  const release = { ...pin, notes: 'Faster updates.' };
+  const release = pin;
   const { version } = release;
   const page = await browser!.newPage();
   try {
@@ -219,22 +220,22 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
       // every text the update's bar shows, as it shows it (the device's write and read-back progress)
       const seen: string[] = ((window as unknown as { barTexts: string[] }).barTexts = []);
       new MutationObserver(() => {
-        const text = document.querySelector('[data-testid=update-steps] [data-testid=bar]')?.textContent;
+        const text = document.querySelector('[data-testid=work-line]')?.textContent;
         if (text && seen.at(-1) !== text) seen.push(text);
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
     await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
-    const update = page.getByRole('button', { name: `Update to ${version}`, exact: true });
+    const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
-    expect(await page.getByText(release.notes).isVisible()).toBe(true);
-    expect(await page.getByTestId('channel').count()).toBe(0); // no canary on this site: Stable only
+    await expect(page.getByTestId('update-offer')).toHaveText(`Version ${version} available`);
+    expect(await page.getByRole('switch', { name: 'Canary builds' }).count()).toBe(0); // no canary: Stable only
     await update.click();
     await expect(page.getByTestId('update-status')).toHaveText(`XY Forever ${version} is running in the menu.`, {
       timeout: 30_000,
     });
     expect(restart()).toBe(2);
     expect(await page.locator('[data-fact=image]').textContent()).toBe(release.image);
-    expect(await page.getByTestId('update-steps').locator('[data-tick=done]').count()).toBe(5); // all five ticked
+    expect(await page.getByTestId('work').count()).toBe(0); // the bar gone with the update
     const bar = await page.evaluate(() => (window as unknown as { barTexts: string[] }).barTexts);
     expect(bar.some((t) => /Written \d+ of \d+ sectors/.test(t))).toBe(true);
     expect(bar.some((t) => /Read back \d+ of \d+ sectors/.test(t))).toBe(true);
@@ -271,33 +272,35 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     const none = page.getByTestId('update-none');
     const status = page.getByTestId('update-status');
     const canaryName = 'Canary 2026-11-23 (0123456)';
-    const toCanary = page.getByRole('button', { name: `Update to ${canaryName}`, exact: true });
-    const choose = (channel: RegExp) => page.getByRole('radio', { name: channel }).check();
+    const offer = page.getByTestId('update-offer');
+    const go = page.getByRole('button', { name: 'Switch', exact: true });
+    const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
 
     await expect(imageFact).toHaveText(stable.image, { timeout: 20_000 });
-    await expect(none).toHaveText(`Your OP-XY runs XY Forever ${stable.version}.`); // Stable chosen: already running
-    await choose(/Canary/);
-    await toCanary.click();
+    await expect(none).toHaveText('Up to date'); // Stable chosen: already running
+    await canarySwitch.click();
+    await expect(offer).toHaveText(`Canary ${stable.version} (0123456) available`);
+    await go.click();
     await expect(status).toHaveText(`${canaryName} is running in the menu.`, { timeout: 30_000 });
     expect(restart()).toBe(2);
     await expect(imageFact).toHaveText(canary.image); // read again from the restarted OP-XY
-    await expect(none).toHaveText(`Your OP-XY runs ${canaryName}.`);
-    expect(await toCanary.count()).toBe(0);
+    await expect(none).toHaveText('Up to date');
 
-    await choose(/Stable/); // no reload: the way back is offered, the last update's outcome cleared
-    await expect(page.getByRole('button', { name: `Update to ${stable.version}`, exact: true })).toBeEnabled();
+    await canarySwitch.click(); // no reload: the way back is offered, the last update's outcome cleared
+    await expect(offer).toHaveText(`Stable ${stable.version} available`);
+    await expect(go).toBeEnabled();
     await expect(status).toHaveText('');
-    await choose(/Canary/);
-    await expect(none).toHaveText(`Your OP-XY runs ${canaryName}.`);
+    await canarySwitch.click();
+    await expect(none).toHaveText('Up to date');
   } finally {
     await page.evaluate(() => localStorage.removeItem('xyf.channel')).catch(() => {});
     await page.close();
   }
 });
 
-test('previews and downloads the same offline snapshot after a connection error', async () => {
+test('a connection error shows in the notice', async () => {
   const page = await browser!.newPage();
-  const failure = 'synthetic port selection error with unit serial XY-DISCONNECTED-TEST';
+  const failure = 'synthetic port selection error';
   await page.addInitScript((message) => {
     Object.defineProperty(navigator, 'serial', {
       value: {
@@ -311,28 +314,8 @@ test('previews and downloads the same offline snapshot after a connection error'
     });
   }, failure);
   await page.goto(appUrl('manage/'));
-  const report = page.getByRole('button', { name: 'Bug report' });
-  const preview = page.getByRole('dialog', { name: 'Bug report preview' });
-  await report.click();
-  expect(JSON.parse((await preview.locator('pre').textContent())!)).toMatchObject({ connected: false, device: null });
-  await preview.getByRole('button', { name: 'Close' }).click();
-
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByRole('button', { name: 'Find my OP-XY' }).click();
   await expect(page.getByTestId('notice')).toHaveText(failure);
-  await report.click();
-  const json = (await preview.locator('pre').textContent())!;
-  expect(JSON.parse(json)).toMatchObject({
-    bundleVersion: 1,
-    connected: false,
-    device: null,
-    activity: expect.arrayContaining([{ event: 'connect', outcome: 'failed', code: 'app_error' }]),
-  });
-  expect(json).not.toContain('XY-DISCONNECTED-TEST');
-
-  const pending = page.waitForEvent('download');
-  await preview.getByRole('button', { name: 'Download JSON' }).click();
-  const download = await pending;
-  expect(download.suggestedFilename()).toBe('xy-forever-bug-report.json');
-  expect(readFileSync(await download.path())).toEqual(Buffer.from(json, 'utf8'));
+  await expect(page.getByTestId('link')).toHaveText('Not connected');
   await page.close();
 });

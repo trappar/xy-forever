@@ -167,7 +167,10 @@ async function disconnect(): Promise<string> {
 }
 
 async function rowButton(name: string, label: string): Promise<void> {
-  await page!.locator(`#files-body tr[data-name="${name}"]`).getByRole('button', { name: label, exact: true }).click();
+  await page!
+    .locator(`#files-body tr[data-name="${name}"]`)
+    .getByRole('button', { name: `${label} ${name}`, exact: true })
+    .click();
 }
 
 async function deleteScratch(): Promise<void> {

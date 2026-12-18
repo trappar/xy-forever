@@ -53,14 +53,9 @@ try {
 
   await page.goto(site + 'files/?source=smoke');
   await page.waitForURL(site + 'manage/files/?source=smoke'); // an earlier link keeps its query
-  const manage = page.locator('a[data-page=manage]');
-  const install = page.locator('a[data-page=install]');
-  assert.equal(await manage.getAttribute('href'), '/manage/?source=smoke'); // the query is kept
-  assert.equal(await install.getAttribute('href'), '/install/?source=smoke');
-  if (modsOn())
-    assert.equal(await page.locator('a[data-page="manage/mods"]').getAttribute('href'), '/manage/mods/?source=smoke');
-  else assert.equal(await page.locator('a[data-page="manage/mods"]').count(), 0);
-  await page.getByRole('link', { name: 'Install XY Forever', exact: true }).click();
+  const install = page.getByRole('link', { name: 'Install XY Forever', exact: true });
+  assert.equal(await install.getAttribute('href'), '/install/?source=smoke'); // the query is kept
+  await install.click();
   await page.waitForURL(site + 'install/?source=smoke');
   await page.goBack();
   await page.waitForURL(site + 'manage/files/?source=smoke');
@@ -95,7 +90,7 @@ try {
     assert.equal(digest(image), canary.sha256);
     await page.evaluate(() => sessionStorage.clear());
     await page.goto(site + 'install/');
-    await page.getByRole('radio', { name: /Canary/ }).waitFor();
+    await page.getByRole('button', { name: 'Canary', exact: true }).waitFor();
     said = `canary ${canary.commit.slice(0, 7)} (${canary.image})`;
   } else {
     assert.equal((await page.request.get(site + 'canary/release.json')).status(), 404, 'No canary: a real 404');

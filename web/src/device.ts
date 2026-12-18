@@ -1,6 +1,6 @@
 // Device calls: the connection, opened only from a click (Connect, the Install page's Find), and TanStack Query over it.
 // Every mutation shares one scope, so the OP-XY gets one action at a time (a second waits for the first); queries read
-// what the pages show. Each outcome goes to the bug report, a failure to the notice line; a lost link ends the
+// what the pages show. A failure goes to the notice line; a lost link ends the
 // connection (Manage then shows Connect).
 import { MutationCache, QueryCache, QueryClient, useMutation } from '@tanstack/react-query';
 import {
@@ -16,15 +16,13 @@ import {
 } from 'xy-forever-client';
 import type { SerialConnectOptions } from 'xy-forever-client';
 import { webSocketOpener } from 'xy-forever-client/dev';
-import { bugReport } from './bug-report.ts';
-import type { Action } from './bug-report.ts';
 import { useConnection } from './connection.ts';
 import { parseConfig } from './model.ts';
 import type { SavedConfig } from './model.ts';
 import { notice } from './notice.ts';
 import { simPort } from './routing.ts';
 
-type DeviceMeta = { action: Action; label?: string };
+type DeviceMeta = { label?: string };
 declare module '@tanstack/react-query' {
   interface Register {
     queryMeta: DeviceMeta;
@@ -39,27 +37,20 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function failed(action: Action | undefined, error: unknown): void {
-  if (action) bugReport.record(action, 'failed', error);
+function failed(error: unknown): void {
   const { client } = useConnection.getState();
   if (client && !client.connected) useConnection.setState({ client: null });
   notice(describe(error), 'error');
 }
 
 export const queryClient = new QueryClient({
-  queryCache: new QueryCache({
-    onSuccess: (_data, query) => {
-      if (query.meta) bugReport.record(query.meta.action, 'finished');
-    },
-    onError: (error, query) => failed(query.meta?.action, error),
-  }),
+  queryCache: new QueryCache({ onError: (error) => failed(error) }),
   mutationCache: new MutationCache({
     onMutate: (_variables, mutation) => notice(mutation.meta?.label ?? '', 'busy'),
     onSuccess: (_data, _variables, _result, mutation) => {
-      if (mutation.meta) bugReport.record(mutation.meta.action, 'finished');
       if (mutation.meta?.label) notice('');
     },
-    onError: (error, _variables, _result, mutation) => failed(mutation.meta?.action, error),
+    onError: (error) => failed(error),
   }),
   defaultOptions: {
     queries: { retry: false, staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false },
@@ -71,11 +62,10 @@ useConnection.subscribe((now, before) => {
   if (now.client !== before.client) queryClient.removeQueries();
 });
 
-const meta = (action: Action, label: string | undefined): DeviceMeta => (label ? { action, label } : { action });
-
-/** A device action for React: a mutation in the device scope, its outcome reported. */
-export function useAction<V = void, T = unknown>(action: Action, work: (variables: V) => Promise<T>, label?: string) {
-  return useMutation({ mutationFn: work, meta: meta(action, label) });
+/** A device action for React: a mutation in the device scope, a failure in the notice line; label: the busy notice
+ * while it runs. */
+export function useAction<V = void, T = unknown>(work: (variables: V) => Promise<T>, label?: string) {
+  return useMutation({ mutationFn: work, meta: label ? { label } : {} });
 }
 
 /** A device action or query runs. */
@@ -113,7 +103,6 @@ export const askNotice = (asking: boolean): void =>
 
 /** Makes found this app's connection. */
 export function adopt(found: Client): void {
-  bugReport.updateStatus(found.info);
   found.onAsk(askNotice); // #65
   useConnection.setState({ client: found, restoredOs: null, held: false });
   if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // #191: hello serial=off
@@ -147,3 +136,6 @@ export async function savedConfig(
     return { config: undefined, error: error instanceof Error ? error.message : String(error) };
   }
 }
+
+/** The Connect click's busy line: the sidebar says Connecting meanwhile. */
+export const CONNECTING = 'Looking for the OP-XY...';

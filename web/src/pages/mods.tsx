@@ -24,7 +24,6 @@ import { Progress } from '@/components/ui/progress.tsx';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table.tsx';
 import { PageHeader } from '@/components/page-header.tsx';
 import { confirmAction } from '../ask.tsx';
-import { bugReport } from '../bug-report.ts';
 import { device, queryClient, readText, savedConfig, useAction } from '../device.ts';
 import type { Catalog } from '../kit/catalog.ts';
 import { CONTENT_STATE, bootedOnce, groupMods, human } from '../model.ts';
@@ -55,9 +54,8 @@ export default function ModsPage() {
   const { data, dataUpdatedAt } = useQuery({
     queryKey: ['mods'],
     queryFn: loadMods,
-    meta: { action: 'list_packages' },
   });
-  const remove = useAction('remove_packages', async ({ what, generation, label }: Removal) => {
+  const remove = useAction(async ({ what, generation, label }: Removal) => {
     const opts = generation ? { generation } : {};
     const plan = await removePackage(device(), what, { ...opts, dryRun: true });
     const files = plan.reduce((n, r) => n + r.files, 0);
@@ -118,10 +116,8 @@ function OpenXyCard({ inputs }: { inputs: SavedInputs | null }) {
     setState({ loading: true });
     try {
       const catalog = await (await import('../kit/catalog.ts')).loadCatalog();
-      bugReport.record('load_catalog', 'finished');
       setState({ catalog });
     } catch (error) {
-      bugReport.record('load_catalog', 'failed', error);
       setState({ error: error instanceof Error ? error.message : String(error) });
     }
   };
@@ -158,35 +154,29 @@ function CatalogChoices({ catalog, inputs }: { catalog: Catalog; inputs: SavedIn
   const [progress, setProgress] = useState<number | null>(null);
   const [status, setStatus] = useState('');
   const chosen = groups.flatMap((g) => g.rows).filter((r) => on.has(r.folder));
-  const install = useAction(
-    'install_mods',
-    async () => {
-      const mods = chosen.map((r) => r.folder);
-      setStatus('');
-      setProgress(0);
-      const pushed = await pushPackages(device(), catalog.source, {
-        only: mods,
-        onProgress: (done, total) => setProgress(total ? done / total : 0),
-      }).finally(() => setProgress(null));
+  const install = useAction(async () => {
+    const mods = chosen.map((r) => r.folder);
+    setStatus('');
+    setProgress(0);
+    const pushed = await pushPackages(device(), catalog.source, {
+      only: mods,
+      onProgress: (done, total) => setProgress(total ? done / total : 0),
+    }).finally(() => setProgress(null));
+    await refresh();
+    const sent = `Sent ${pushed.sent} package${pushed.sent === 1 ? '' : 's'} (${human(pushed.bytes)})`;
+    setStatus(`${sent}. Saving the selection...`);
+    try {
+      await configSet(device(), { mods, expanded, unverified: inputs?.unverified ?? false });
+      setStatus(
+        `${sent} and saved ${mods.length} mod${mods.length === 1 ? '' : 's'}. The OP-XY builds them the next time it starts.`,
+      );
+    } catch (error) {
+      setStatus(`${sent}, but the selection is not saved${isXyfError(error, 'refused') ? `: ${error.message}` : '.'}`);
+      if (!isXyfError(error, 'refused')) throw error;
+    } finally {
       await refresh();
-      const sent = `Sent ${pushed.sent} package${pushed.sent === 1 ? '' : 's'} (${human(pushed.bytes)})`;
-      setStatus(`${sent}. Saving the selection...`);
-      try {
-        await configSet(device(), { mods, expanded, unverified: inputs?.unverified ?? false });
-        setStatus(
-          `${sent} and saved ${mods.length} mod${mods.length === 1 ? '' : 's'}. The OP-XY builds them the next time it starts.`,
-        );
-      } catch (error) {
-        setStatus(
-          `${sent}, but the selection is not saved${isXyfError(error, 'refused') ? `: ${error.message}` : '.'}`,
-        );
-        if (!isXyfError(error, 'refused')) throw error;
-      } finally {
-        await refresh();
-      }
-    },
-    'Sending mods to the OP-XY...',
-  );
+    }
+  }, 'Sending mods to the OP-XY...');
   const toggle = (folder: string, checked: boolean): void =>
     setOn((now) => {
       const next = new Set(now);
@@ -234,25 +224,21 @@ function chosenText(set: LocalSet): string {
 function AddPackages() {
   const [chosen, setChosen] = useState<{ source: PackageSource; set: LocalSet } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
-  const choose = useAction('choose_packages', async (files: File[]) => {
+  const choose = useAction(async (files: File[]) => {
     setChosen(null);
     const source = fileListSource(files);
     setChosen({ source, set: await localSet(source) });
   });
-  const send = useAction(
-    'send_packages',
-    async () => {
-      if (!chosen) throw new Error('Choose a package folder first.');
-      setProgress(0);
-      const summary = await pushPackages(device(), chosen.source, {
-        onProgress: (done, total) => setProgress(total ? done / total : 0),
-      }).finally(() => setProgress(null));
-      setChosen(null);
-      await refresh();
-      return summary;
-    },
-    'Sending packages...',
-  );
+  const send = useAction(async () => {
+    if (!chosen) throw new Error('Choose a package folder first.');
+    setProgress(0);
+    const summary = await pushPackages(device(), chosen.source, {
+      onProgress: (done, total) => setProgress(total ? done / total : 0),
+    }).finally(() => setProgress(null));
+    setChosen(null);
+    await refresh();
+    return summary;
+  }, 'Sending packages...');
   const pick = (event: ChangeEvent<HTMLInputElement>): void => {
     const files = [...(event.target.files ?? [])];
     event.target.value = '';
@@ -419,23 +405,19 @@ function InputsCard({ saved, held }: { saved: SavedInputs | null; held: HeldGene
   const [status, setStatus] = useState(
     saved?.write === 'failed' ? 'The last change could not be written: save again.' : '',
   );
-  const save = useAction(
-    'save_mods',
-    async () => {
-      try {
-        await configSet(device(), {
-          mods: rows.filter((r) => on.has(r.folder)).map((r) => r.folder),
-          expanded,
-          unverified,
-        });
-        setStatus('Saved. The OP-XY builds and installs it the next time it starts.');
-      } catch (error) {
-        if (!isXyfError(error, 'refused')) throw error;
-        setStatus(`Not saved: ${error.message}`);
-      }
-    },
-    'Saving on the OP-XY...',
-  );
+  const save = useAction(async () => {
+    try {
+      await configSet(device(), {
+        mods: rows.filter((r) => on.has(r.folder)).map((r) => r.folder),
+        expanded,
+        unverified,
+      });
+      setStatus('Saved. The OP-XY builds and installs it the next time it starts.');
+    } catch (error) {
+      if (!isXyfError(error, 'refused')) throw error;
+      setStatus(`Not saved: ${error.message}`);
+    }
+  }, 'Saving on the OP-XY...');
   const toggle = (folder: string, checked: boolean): void =>
     setOn((now) => {
       const next = new Set(now);

@@ -74,7 +74,7 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
       kind: 'refuse',
       title: 'The library could not be read',
       detail:
-        'Your OP-XY says: "Failed: the library could not be read." Nothing was changed. Switch it off and on to try again; if it fails again, make a bug report.',
+        'Your OP-XY says: "Failed: the library could not be read." Nothing was changed. Switch it off and on to try again; if it fails again, report it on GitHub.',
     };
   }
   if (error === 'rename' && code === STATUS.state) {
@@ -87,7 +87,7 @@ function adoptVerdict(error: string, code: number, entry: string): Verdict {
   return {
     kind: 'refuse',
     title: `${what} could not be added to the library`,
-    detail: `Your OP-XY could not add ${entry === ENTRY ? what : 'your previous OS'} to its library (${error}). Switch it off and on to try again; if it fails again, make a bug report.`,
+    detail: `Your OP-XY could not add ${entry === ENTRY ? what : 'your previous OS'} to its library (${error}). Switch it off and on to try again; if it fails again, report it on GitHub.`,
   };
 }
 

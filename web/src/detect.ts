@@ -5,7 +5,6 @@
 // it shows and when a port appears (watchForDevice). One look at a time, so two never open two links on one OP-XY;
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).
 import type { Client, SerialConnectOptions } from 'xy-forever-client';
-import { bugReport } from './bug-report.ts';
 import { useConnection } from './connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from './device.ts';
 import { modsOn } from './flags.ts';
@@ -19,7 +18,6 @@ let last: Promise<unknown> = Promise.resolve();
 /** Makes what answered the app's connection: a connect, as the Connect click's. */
 function take(found: Client): void {
   adopt(found);
-  bugReport.record('connect', 'finished');
 }
 
 /** XY Forever on a granted port (or the simulator), else null: none answers, the app holds a connection, a device call
@@ -39,10 +37,10 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 }
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
- * (installed), with the "installed" notice, on its Mods page (#393: while mods are on). */
-export function toManage(found: Client, installed: boolean, firstStart: string | null = null): void {
+ * (installed), with the "installed" dialog, on its Mods page (#393: while mods are on). */
+export function toManage(found: Client, installed: boolean): void {
   if (useConnection.getState().client !== found) take(found);
-  if (installed) useConnection.setState({ installed: true, firstStart });
+  if (installed) useConnection.setState({ installed: true });
   navigatePath(installed && modsOn() ? '/manage/mods' : '/manage');
 }
 

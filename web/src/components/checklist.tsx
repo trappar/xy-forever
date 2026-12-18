@@ -19,52 +19,61 @@ export function useNow(ms = 1000, on = true): number {
 }
 
 export const Key = ({ children }: { children: ReactNode }) => (
-  <kbd className="mx-px inline-grid h-6 min-w-[26px] place-items-center rounded-[5px] border border-b-[3px] border-border bg-secondary px-1.5 font-mono text-[13px] font-bold leading-none">
+  <kbd className="mx-0.5 inline-grid h-6 min-w-[26px] place-items-center border border-b-[3px] border-input px-1.5 align-[1px] font-mono text-[13px] leading-none font-bold">
     {children}
   </kbd>
+);
+
+/** A row of a step: a key to press (or none) and what it does. */
+export const Do = ({ k, children }: { k?: string; children: ReactNode }) => (
+  <li className="grid grid-cols-[56px_minmax(0,1fr)] items-baseline gap-3">
+    <span>{k && <Key>{k}</Key>}</span>
+    <span>{children}</span>
+  </li>
+);
+export const Dos = ({ children }: { children: ReactNode }) => (
+  <ol className="m-0 flex list-none flex-col gap-2.5 p-0">{children}</ol>
 );
 
 export function Step({
   n,
   state,
   title,
+  tag = 'Your turn',
   children,
 }: {
   n: number;
   state: StepState;
   title: string;
+  /** What the current step waits on: the owner (Your turn) or the OP-XY. */
+  tag?: string;
   children?: ReactNode;
 }) {
+  const current = state === 'now' || state === 'work';
   return (
-    <li
-      data-step={n}
-      data-state={state}
-      className={cn(
-        'grid grid-cols-[28px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t px-4 py-3.5 first:border-t-0',
-        (state === 'now' || state === 'work') && 'shadow-[inset_3px_0_0_var(--color-primary)]',
-        state === 'bad' && 'shadow-[inset_3px_0_0_var(--color-destructive)]',
-      )}
-    >
+    <li data-step={n} data-state={state} className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-5 gap-y-1 border-t py-6">
       <span
         aria-hidden
         className={cn(
-          'grid size-6 place-items-center rounded-full border-[1.5px] text-xs font-bold text-muted-foreground',
-          state === 'done' && 'border-[var(--color-ok,#5ad19a)] bg-[var(--color-ok,#5ad19a)] text-black',
-          (state === 'now' || state === 'work') && 'border-primary text-primary',
+          'grid size-7 place-items-center border border-line text-sm text-[#6e6e6e]',
+          state === 'done' && 'border-foreground bg-foreground text-background',
+          current && 'border-primary text-primary',
           state === 'bad' && 'border-destructive text-destructive',
         )}
       >
-        {state === 'done' ? '✓' : state === 'bad' ? '!' : n}
+        {state === 'done' ? '\u2713' : state === 'bad' ? '!' : n}
       </span>
-      <div className={cn('flex min-w-0 flex-col gap-2', state === 'todo' && 'opacity-60')}>
-        <h3 className="m-0 text-[15px] font-semibold">
+      <div
+        className={cn(
+          'flex min-w-0 flex-col gap-3',
+          state === 'todo' && 'text-[#6e6e6e]',
+          state === 'done' && 'text-muted-foreground',
+        )}
+      >
+        <h2 className="m-0 flex min-h-7 items-center gap-3 text-xl font-normal">
           {title}
-          {state === 'now' && (
-            <span className="ml-2 rounded-sm border border-primary px-1.5 align-[2px] text-[11.5px] font-semibold tracking-wide text-primary uppercase">
-              Your turn
-            </span>
-          )}
-        </h3>
+          {current && <span className="border border-primary px-1.5 text-[13px] leading-5 text-primary">{tag}</span>}
+        </h2>
         {children}
       </div>
     </li>
@@ -72,13 +81,13 @@ export function Step({
 }
 
 export const Steps = ({ label, children }: { label: string; children: ReactNode }) => (
-  <ol aria-label={label} className="mb-4 flex list-none flex-col overflow-hidden rounded-lg border bg-card p-0">
+  <ol aria-label={label} className="m-0 flex list-none flex-col border-b p-0">
     {children}
   </ol>
 );
 
 export const Ticks = ({ children }: { children: ReactNode }) => (
-  <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">{children}</ul>
+  <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">{children}</ul>
 );
 
 /** A tick the page sets itself; note: how it knows. */
@@ -86,10 +95,10 @@ export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode;
   <li data-tick={ok ? 'done' : 'open'} className={cn('flex items-baseline gap-2', !ok && 'text-muted-foreground')}>
     <span
       aria-hidden
-      className={cn('size-2.5 shrink-0 rounded-[2px] border-[1.5px]', ok && 'border-primary bg-primary')}
+      className={cn('size-2.5 shrink-0 border', ok ? 'border-foreground bg-foreground' : 'border-input')}
     />
     <span>
-      {ok ? '✓ ' : ''}
+      {ok ? '\u2713 ' : ''}
       {children}
       {note && <i className="ml-1 text-xs text-muted-foreground not-italic">{note}</i>}
     </span>
@@ -109,19 +118,19 @@ export function Bar({
   silentMs?: number;
 }) {
   return (
-    <div role="status" data-testid="bar" className="flex flex-col gap-1.5">
-      <div className="flex justify-between gap-2.5 text-[13.5px]">
-        <b className="font-semibold">{label}</b>
-        <span className="font-mono text-muted-foreground">
+    <div role="status" data-testid="bar" className="flex flex-col gap-3 pt-2">
+      <div className="flex justify-between gap-6">
+        <span>{label}</span>
+        <span className="text-primary tabular-nums">
           {detail ?? (fraction !== null ? `${Math.floor(fraction * 100)}%` : '')}
         </span>
       </div>
       <Progress
-        value={fraction === null ? 100 : Math.max(2, fraction * 100)}
-        className={cn(fraction === null && 'opacity-50')}
+        value={fraction === null ? 100 : Math.max(1, fraction * 100)}
+        className={cn(fraction === null && 'pulse-dot')}
       />
       {silentMs > 2000 && (
-        <p data-testid="silent" className="text-[13px] text-warn">
+        <p data-testid="silent" className="m-0 text-sm text-primary">
           Your OP–XY stopped answering {Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.
         </p>
       )}
@@ -142,10 +151,21 @@ export function StallHelp({ since, stallMs, children }: { since: number; stallMs
         const now = (e.target as HTMLDetailsElement).open;
         if (now !== open) setChoice(now);
       }}
-      className="rounded-md border bg-secondary px-3 py-2 text-[13px]"
+      className="group text-sm text-soft"
     >
-      <summary className="cursor-pointer font-medium">Taking a while?</summary>
-      <div className="mt-2 flex flex-col gap-2">{children}</div>
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] text-muted-foreground [&::-webkit-details-marker]:hidden">
+        <svg
+          aria-hidden
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          className="transition-transform group-open:rotate-90"
+        >
+          <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+        Taking a while?
+      </summary>
+      <div className="flex flex-col gap-2 text-pretty">{children}</div>
     </details>
   );
 }

@@ -1,6 +1,7 @@
 // Custom firmware: a bare os.ldr added to the firmware library as an entry of kind `user`, which the OP-XY boots as it
-// is (no content, pack or mod steps while it is the selected firmware: docs/storage/packages.md). Added under a new
-// name, or replacing the bytes of one added before, here or by `xyf dev --persist` (its name, id and source kept).
+// is (no content switch or mod build while it is the selected firmware; content packs are global:
+// docs/storage/packages.md). Added under a new name, or replacing the bytes of one added before, here or by
+// `xyf dev --persist` (its name, id and source kept), and renamed.
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
 // The rules are xyf's (xy_forever/dev_entry.py): the same image check, size cap, library limit and entry files, byte
 // for byte (test/firmware-parity.spec.ts).
