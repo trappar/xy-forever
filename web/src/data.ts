@@ -212,9 +212,3 @@ export function useDeviceCheck(connected: boolean): void {
 /** After a change: what the pages and the sidebar show, read again. */
 export const reread = (...keys: ('packs' | 'firmware' | 'space' | 'device')[]): Promise<void[]> =>
   Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
-
-export function bytesText(n: number): string {
-  if (n < 1 << 20) return `${(n / 1024).toFixed(1)} KiB`;
-  const mib = n / (1 << 20);
-  return `${mib >= 100 ? Math.round(mib).toLocaleString('en-US') : mib.toFixed(1)} MiB`;
-}

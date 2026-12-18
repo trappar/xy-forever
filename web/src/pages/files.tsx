@@ -9,11 +9,12 @@ import type { DirEntry } from 'xy-forever-client';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
+import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '../ask.tsx';
 import { device, queryClient, useAction } from '../device.ts';
-import { ROOT, WRITE_RULE, changeRefusal, folderWritable, human, joinPath, nameProblem, parentOf } from '../model.ts';
+import { ROOT, WRITE_RULE, changeRefusal, folderWritable, joinPath, nameProblem, parentOf } from '../model.ts';
 
 async function list(path: string): Promise<DirEntry[]> {
   const entries = await device().listDir(path);
@@ -289,7 +290,7 @@ export default function FilesPage() {
                         </div>
                       </td>
                       <td className="py-2 text-soft tabular-nums max-md:hidden">
-                        {e.kind === 'file' ? human(e.size) : ''}
+                        {e.kind === 'file' ? bytesText(e.size) : ''}
                       </td>
                       <td className="py-2">
                         <div className="flex justify-end gap-1">

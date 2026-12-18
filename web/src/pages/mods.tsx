@@ -23,10 +23,11 @@ import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { Progress } from '@/components/ui/progress.tsx';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table.tsx';
 import { PageHeader } from '@/components/page-header.tsx';
+import { bytesText } from '@/lib/size.ts';
 import { confirmAction } from '../ask.tsx';
 import { device, queryClient, readText, savedConfig, useAction } from '../device.ts';
 import type { Catalog } from '../kit/catalog.ts';
-import { CONTENT_STATE, bootedOnce, groupMods, human } from '../model.ts';
+import { CONTENT_STATE, bootedOnce, groupMods } from '../model.ts';
 import type { SavedConfig } from '../model.ts';
 import { notice } from '../notice.ts';
 
@@ -62,7 +63,7 @@ export default function ModsPage() {
     if (
       !(await confirmAction(
         `Remove ${label}?`,
-        `${files} files (${human(plan.reduce((n, r) => n + r.bytes, 0))}) are deleted from the OP-XY. A saved build that uses it keeps working until you change mods.`,
+        `${files} files (${bytesText(plan.reduce((n, r) => n + r.bytes, 0))}) are deleted from the OP-XY. A saved build that uses it keeps working until you change mods.`,
         'Remove',
         true,
       ))
@@ -163,7 +164,7 @@ function CatalogChoices({ catalog, inputs }: { catalog: Catalog; inputs: SavedIn
       onProgress: (done, total) => setProgress(total ? done / total : 0),
     }).finally(() => setProgress(null));
     await refresh();
-    const sent = `Sent ${pushed.sent} package${pushed.sent === 1 ? '' : 's'} (${human(pushed.bytes)})`;
+    const sent = `Sent ${pushed.sent} package${pushed.sent === 1 ? '' : 's'} (${bytesText(pushed.bytes)})`;
     setStatus(`${sent}. Saving the selection...`);
     try {
       await configSet(device(), { mods, expanded, unverified: inputs?.unverified ?? false });
@@ -218,7 +219,7 @@ function CatalogChoices({ catalog, inputs }: { catalog: Catalog; inputs: SavedIn
 
 function chosenText(set: LocalSet): string {
   const files = [...set.packages.values()].flat();
-  return `Chosen: ${set.profile} ${set.generation}, ${set.packages.size} packages, ${human(files.reduce((n, f) => n + f.data.length, 0))}.`;
+  return `Chosen: ${set.profile} ${set.generation}, ${set.packages.size} packages, ${bytesText(files.reduce((n, f) => n + f.data.length, 0))}.`;
 }
 
 function AddPackages() {
@@ -260,7 +261,7 @@ function AddPackages() {
             send.mutate(undefined, {
               onSuccess: (s) =>
                 notice(
-                  `Sent ${s.sent} package${s.sent === 1 ? '' : 's'} (${human(s.bytes)}); ${s.skipped} already there.`,
+                  `Sent ${s.sent} package${s.sent === 1 ? '' : 's'} (${bytesText(s.bytes)}); ${s.skipped} already there.`,
                 ),
             })
           }
@@ -369,7 +370,7 @@ function GenerationCard({
                     </Badge>
                   )}
                 </TableCell>
-                <TableCell className="text-muted-foreground max-md:hidden">{human(r.bytes)}</TableCell>
+                <TableCell className="text-muted-foreground max-md:hidden">{bytesText(r.bytes)}</TableCell>
                 <TableCell className="text-right">
                   <Button
                     size="sm"

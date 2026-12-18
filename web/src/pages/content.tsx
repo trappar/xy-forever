@@ -16,8 +16,9 @@ import {
   Switch,
   useFileDrop,
 } from '@/components/kit.tsx';
+import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
-import { bytesText, reread, savePack, usePacks } from '../data.ts';
+import { reread, savePack, usePacks } from '../data.ts';
 import { device, useAction } from '../device.ts';
 import { uploadSender, useUsbGrant } from '../fast-upload.ts';
 
