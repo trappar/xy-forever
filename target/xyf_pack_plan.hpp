@@ -70,10 +70,12 @@ static inline bool listed(const char* list, uint32_t n, const char* name) {
 static inline bool named(const char* list, uint32_t n, const Pack& p) {
     return listed(list, n, p.id) || (p.source[0] && listed(list, n, p.source));
 }
-// The .tfw an archive is, already imported: a retained or enabled pack whose source is its name.
-static inline bool imported(const Actual& a, const char* tfw) {
+// The .tfw an archive is, already imported: a retained or enabled pack whose source is its name. deleted, deleted_n:
+// the delete marks; a pack marked for deletion does not count (a new copy of a pack being deleted is imported).
+static inline bool imported(const Actual& a, const char* tfw, const char* deleted = 0, uint32_t deleted_n = 0) {
     for (uint32_t i = 0; i != a.count; ++i)
-        if ((a.packs[i].kind == k_retained || a.packs[i].kind == k_enabled) && same(a.packs[i].source, tfw))
+        if ((a.packs[i].kind == k_retained || a.packs[i].kind == k_enabled) && same(a.packs[i].source, tfw) &&
+            !named(deleted, deleted_n, a.packs[i]))
             return true;
     return false;
 }
@@ -129,7 +131,8 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             const bool want = named(on, on_n, k);
             if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
             if (pass == 1 && k.kind == k_retained && want && runs(k)) add(p, op_link, i);
-            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id)) add(p, op_import, i, 1);
+            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id, deleted, deleted_n))
+                add(p, op_import, i, 1);
         }
 }
 // The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. #418: name, the

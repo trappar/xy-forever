@@ -109,6 +109,23 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)
 
+    def test_a_new_copy_of_a_pack_marked_for_deletion_replaces_it(self):
+        """The pack marked for deletion, then its .tfw put in the inbox again and turned on (the web app's upload): the
+        next start deletes the old copy and imports the new one, in one start."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.save('delete', 'fixture', ('fixture', 'fixture'))
+        (self.inbox / 'test.tfw').write_bytes(self.data)
+        self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
+        self.assertEqual(
+            [label for _, _, label in self.boot()],
+            ['Deleting fixture', 'Freeing space', 'Importing a content pack', 'Saving settings'],
+        )
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
+        self.assertTrue((self.records / 'xyf-pack.json').exists())
+        self.assertEqual(self.saved(), ('fixture', None))
+
     def test_a_tfw_put_in_the_inbox_after_the_reading_counts_once_turned_on(self):
         """A .tfw the host puts in the inbox after the menu read the packs, then turns on (config.set): the packs are
         read again, so Home's Changes count it (m4 then runs the plan; it booted the default without it)."""
