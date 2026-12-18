@@ -23,9 +23,9 @@ std::string text(const xp::Plan& p, const xp::Actual& a) {
     }
     return out;
 }
-std::string planned(const char* on, const char* deleted, const xp::Actual& a) {
+std::string planned(const char* on, const char* deleted, const xp::Actual& a, const char* off = "") {
     xp::Plan p;
-    xp::plan(on, uint32_t(strlen(on)), deleted, uint32_t(strlen(deleted)), a, p);
+    xp::plan(on, uint32_t(strlen(on)), deleted, uint32_t(strlen(deleted)), a, p, off, uint32_t(strlen(off)));
     return text(p, a);
 }
 // The device as the steps change it.
@@ -38,6 +38,7 @@ void run(const xp::Plan& p, xp::Actual& a) {
         if (s.op == xp::op_delete) gone[s.pack] = true;
         if (s.op == xp::op_link) k.kind = xp::k_enabled;
         if (s.op == xp::op_unlink) k.kind = xp::k_retained;
+        if (s.op == xp::op_take) k.kind = xp::k_enabled; // #424: our records now
         if (s.op == xp::op_import) { // the archive becomes its folder, its .tfw deleted
             gone[s.pack] = true;
             put(next, s.link ? xp::k_enabled : xp::k_retained, "imported", k.id);
@@ -64,11 +65,17 @@ TEST_CASE("pack plan: each input's steps, in order") {
     CHECK(planned("opxy_firmware_1_2_5.tfw", "opxy_firmware_1_2_5.tfw", a) == "Turning off kick"); // never a pack
 }
 
-TEST_CASE("pack plan: teenage engineering's packs in content/dlc are never touched") {
+TEST_CASE("pack plan: teenage engineering's packs in content/dlc: on until turned off, then taken over (#424)") {
     xp::Actual a = {};
     put(a, xp::k_foreign, "dc");
-    CHECK(planned("", "", a) == "");                                            // on, not wanted: still never off
-    CHECK(planned("", "dc", a) == "");                                          // a mark never deletes it
+    put(a, xp::k_enabled, "kick", "kick.tfw");
+    CHECK(planned("kick", "", a) == "");                                        // not in packs=: still on
+    CHECK(planned("", "", a) == "Turning off kick");                            // saved lists never name it
+    CHECK(planned("kick", "", a, "dc") == "Taking over dc; Turning off dc");    // turned off: ours first
+    CHECK(planned("kick,dc", "", a, "dc") == "Taking over dc; Turning off dc"); // off= decides for such a pack
+    CHECK(planned("kick", "dc", a, "dc") == "Deleting dc; Freeing space");      // deleted as it is, no take-over
+    CHECK(planned("kick", "dc", a) == "Deleting dc; Freeing space");
+    CHECK(planned("kick", "", a, "kick") == "");                                // off= is for such packs alone
 }
 
 TEST_CASE("pack plan: unknown compatibility is unavailable, plain packs are not ours") {
@@ -150,24 +157,32 @@ TEST_CASE("pack plan: running the plan leaves nothing to do") {
     const char* names[] = {"a.tfw", "b", "c"};
     for (uint32_t layout = 0; layout != 27; ++layout)
         for (uint32_t on = 0; on != 8; ++on)
-            for (uint32_t del = 0; del != 8; ++del) {
-                xp::Actual a = {};
-                for (uint32_t i = 0, l = layout; i != 3; ++i, l /= 3) {
-                    const uint8_t kind = uint8_t(l % 3 == 0 ? xp::k_none : l % 3 == 1 ? xp::k_retained : xp::k_enabled);
-                    if (i == 0 && kind) put(a, xp::k_archive, names[0]);
-                    else if (kind) put(a, kind, names[i], "");
+            for (uint32_t del = 0; del != 8; ++del)
+                for (uint32_t off = 0; off != 8; ++off) {
+                    if (on & off) continue; // a save never names a pack in both (pack_edit: on drops it from off=)
+                    xp::Actual a = {};
+                    for (uint32_t i = 0, l = layout; i != 3; ++i, l /= 3) {
+                        const uint8_t kind = uint8_t(l % 3 == 0 ? xp::k_none :
+                                                     l % 3 == 1 ? xp::k_retained :
+                                                                  xp::k_enabled);
+                        if (i == 0 && kind) put(a, xp::k_archive, names[0]);
+                        else if (kind) put(a, i == 2 && kind == xp::k_enabled ? xp::k_foreign : kind, names[i], "");
+                    }
+                    std::string on_list, del_list, off_list;
+                    for (uint32_t i = 0; i != 3; ++i) {
+                        if (on >> i & 1) on_list += (on_list.empty() ? "" : ",") + std::string(names[i]);
+                        if (del >> i & 1) del_list += (del_list.empty() ? "" : ",") + std::string(names[i]);
+                        if (off >> i & 1) off_list += (off_list.empty() ? "" : ",") + std::string(names[i]);
+                    }
+                    xp::Plan p;
+                    xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a,
+                             p, off_list.c_str(), uint32_t(off_list.size()));
+                    run(p, a);
+                    xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a,
+                             p, off_list.c_str(), uint32_t(off_list.size()));
+                    CHECK_MESSAGE(p.count == 0, "layout ", layout, " on ", on, " deleted ", del, " off ", off, ": ",
+                                  text(p, a));
                 }
-                std::string on_list, del_list;
-                for (uint32_t i = 0; i != 3; ++i) {
-                    if (on >> i & 1) on_list += (on_list.empty() ? "" : ",") + std::string(names[i]);
-                    if (del >> i & 1) del_list += (del_list.empty() ? "" : ",") + std::string(names[i]);
-                }
-                xp::Plan p;
-                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a, p);
-                run(p, a);
-                xp::plan(on_list.c_str(), uint32_t(on_list.size()), del_list.c_str(), uint32_t(del_list.size()), a, p);
-                CHECK_MESSAGE(p.count == 0, "layout ", layout, " on ", on, " deleted ", del, ": ", text(p, a));
-            }
 }
 
 TEST_CASE("pack plan: official firmware .tfw by its header") {
@@ -191,7 +206,12 @@ TEST_CASE("the saved pack inputs config.set version 2 takes (#290)") {
     CHECK(ok("packs=\ndeleted=old,older.tfw\n"));
     CHECK(ok("deleted=\n"));
     CHECK(!ok("packs=snaps"));                      // no LF
-    CHECK(!ok("deleted=a\npacks=b\n"));             // deleted= comes last
+    CHECK(ok("packs=a\noff=b,c\n"));                // #424: the packs without our records turned off
+    CHECK(ok("packs=a\noff=b\ndeleted=c\n"));        // after packs=, in either order
+    CHECK(ok("deleted=c\noff=b\n"));
+    CHECK(!ok("off=a\noff=b\n"));
+    CHECK(!ok("off=a\npacks=b\n"));                 // packs= comes first
+    CHECK(!ok("deleted=a\npacks=b\n"));
     CHECK(!ok("packs=a\npacks=b\n"));               // twice
     CHECK(!ok("deleted=a\ndeleted=b\n"));
     CHECK(!ok("packs:opxy-121=a\n"));               // #413: one list for every base, no base's own
