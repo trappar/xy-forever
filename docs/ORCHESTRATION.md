@@ -24,6 +24,9 @@ ready. Only a session with no sub-agents at all works items itself, in sequence.
    sub-agents). A check never stands in for a device test.
 8. Stop when a decision needs the developer, nothing is unblocked, or told to.
 
+`mise run plan` also lists open items of trappar/open-xy (`open-xy#26`). Such an item is worked in a worktree of a
+trappar/open-xy clone, also outside the workspace folder, by that repo's own rules.
+
 Progress lives on GitHub (branch, PR). Comment on unfinished items so the next session can resume.
 Keep working on independent tasks while a question waits; a deferrable one becomes a `decision` issue.
 GitHub text uses the developer's voice ("I", "my"). A sub-agent gets the issue, what to read, its

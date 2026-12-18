@@ -11,8 +11,9 @@ Q = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(Q)
 
 
-def issue(number, title, milestone=None, labels=(), assignees=(), blocked_by=0):
+def issue(number, title, milestone=None, labels=(), assignees=(), blocked_by=0, repo='xy-forever'):
     return {
+        'repo': repo,
         'number': number,
         'title': title,
         'body': '## Acceptance criteria\n- [ ] x',
@@ -39,15 +40,25 @@ ISSUES = [
 class Queue(unittest.TestCase):
     def test_labels_shown_with_the_item(self):
         f = Q.fields(issue(8, 'Writer', M2, ['device:risky', 'device', 'blocked']))
-        self.assertEqual(Q.line(f), '#8 M2 Writer [device,device:risky]')
+        self.assertEqual(Q.line(f), 'xy-forever#8 M2 Writer [device,device:risky]')
 
     def test_pages_are_joined_and_pull_requests_dropped(self):
         pages = json.dumps([[issue(1, 'A')], [issue(2, 'B'), dict(issue(3, 'PR'), pull_request={})]])
-        runs = [mock.Mock(stdout=pages), mock.Mock(stdout='me\n')]
+        other = json.dumps([[issue(1, 'C')]])
+        runs = [mock.Mock(stdout=pages), mock.Mock(stdout=other), mock.Mock(stdout='me\n')]
         with mock.patch.object(Q.subprocess, 'run', side_effect=runs) as run:
             issues, me = Q.fetch()
         self.assertIn('--slurp', run.call_args_list[0].args[0])
-        self.assertEqual(([i['number'] for i in issues], me), ([1, 2], 'me'))
+        self.assertIn('repos/trappar/open-xy/issues?state=open&per_page=100', run.call_args_list[1].args[0])
+        self.assertEqual(
+            ([(i['repo'], i['number']) for i in issues], me),
+            ([('xy-forever', 1), ('xy-forever', 2), ('open-xy', 1)], 'me'),
+        )
+
+    def test_both_repos_in_one_queue_by_repo_then_milestone(self):
+        items = [issue(1, 'Loader', (1, 'Loader'), repo='open-xy'), issue(26, 'Late', M4), issue(2, 'Early', M2)]
+        out = Q.queue(items, 'me')
+        self.assertEqual(out[2:5], ['  xy-forever#2 M2 Early', '  xy-forever#26 M4 Late', '  open-xy#1 Loader Loader'])
 
     def test_sections_and_order(self):
         out = Q.queue(ISSUES, 'me')
@@ -55,22 +66,22 @@ class Queue(unittest.TestCase):
             out,
             [
                 'Yours, in progress (1)',
-                '  #3 M2 Loose ends [device]',
+                '  xy-forever#3 M2 Loose ends [device]',
                 'Next: unblocked, unassigned (2)',
-                '  #4 M2 Atomic replace',  # milestone order first, then issue number
-                '  #13 M4 Fixes',
+                '  xy-forever#4 M2 Atomic replace',  # milestone order first, then issue number
+                '  xy-forever#13 M4 Fixes',
                 'Decisions waiting for me (1)',
-                '  #56 M4 Default of the confirm gate',
+                '  xy-forever#56 M4 Default of the confirm gate',
                 'Not shown: 2 blocked, 1 taken by others, 1 threads (--all)',
             ],
         )
 
     def test_all_lists_blocked_others_and_threads(self):
         out = Q.queue(ISSUES, 'me', everything=True)
-        self.assertIn('  #9 M2 Probe (label)', out)
-        self.assertIn('  #11 M4 Rename commit (blocked by 1)', out)
-        self.assertIn('  #2 M2 Robustness @someone', out)
-        self.assertIn('  #44 - Suite race', out)
+        self.assertIn('  xy-forever#9 M2 Probe (label)', out)
+        self.assertIn('  xy-forever#11 M4 Rename commit (blocked by 1)', out)
+        self.assertIn('  xy-forever#2 M2 Robustness @someone', out)
+        self.assertIn('  xy-forever#44 - Suite race', out)
         self.assertFalse(any(l.startswith('Not shown') for l in out))
 
 

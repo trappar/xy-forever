@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""The work queue, from GitHub issues (the plan): one line per issue, so the orchestrator reads little.
+"""The work queue, from GitHub issues in both repos (the plan): one line per issue, so the orchestrator reads little.
 
     uv run scripts/plan.py            yours (in progress), next (unblocked, unassigned), decisions waiting
     uv run scripts/plan.py --all      also blocked items, items taken by others, and threads
 
-Order: milestone (its GitHub number, the roadmap's order), then issue number. Every open issue is an item but
+Order: the repo (its place in REPOS), then milestone (its GitHub number, the roadmap's order), then issue number:
+milestone numbers are per repo and not comparable, so one repo's items are not interleaved with the other's; "blocked
+by" links, across repos too, do most of the ordering. Every open issue is an item but
 a `thread` (a loose end) or a `decision` (a question I have not decided yet); its other labels are shown with it
 (`device`: needs the OP-XY; `device:risky`), and `blocked` stops it. Needs are GitHub "blocked by" dependencies.
-The issue number is the item's only name.
+An item's name is `<repo>#<number>`, as in `xy-forever#447`, `open-xy#26`.
 Uses the `gh` CLI (authenticated); docs/ORCHESTRATION.md says how the queue is worked: an item is taken by its assignee.
 """
 
@@ -16,27 +18,36 @@ import json
 import subprocess
 import sys
 
+REPOS = ['trappar/xy-forever', 'trappar/open-xy']  # the queue's repos, in order; the one place to list them
+
 NOT_SHOWN = {'blocked', 'thread', 'decision'}
 
 
 def fetch():
-    out = subprocess.run(
-        ['gh', 'api', '--paginate', '--slurp', 'repos/{owner}/{repo}/issues?state=open&per_page=100'],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    issues = [issue for page in json.loads(out) for issue in page]  # --slurp: one array of the pages' arrays
+    issues = []
+    for repo in REPOS:
+        out = subprocess.run(
+            ['gh', 'api', '--paginate', '--slurp', 'repos/%s/issues?state=open&per_page=100' % repo],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for page in json.loads(out):  # --slurp: one array of the pages' arrays
+            issues += [dict(issue, repo=repo.split('/')[-1]) for issue in page]
     me = subprocess.run(
         ['gh', 'api', 'user', '--jq', '.login'], capture_output=True, text=True, check=True
     ).stdout.strip()
     return [i for i in issues if 'pull_request' not in i], me
 
 
+REPO_ORDER = {r.split('/')[-1]: n for n, r in enumerate(REPOS)}
+
+
 def fields(issue):
     labels = [l['name'] for l in issue.get('labels', [])]
     milestone = issue.get('milestone') or {}
     return dict(
+        repo=issue['repo'],
         number=issue['number'],
         title=issue['title'],
         kinds=sorted(l for l in labels if l not in NOT_SHOWN),
@@ -50,12 +61,12 @@ def fields(issue):
 
 def line(f, extra=''):
     kind = ','.join(f['kinds'])
-    return '#%d %s %s%s%s' % (f['number'], f['mkey'], f['title'], ' [%s]' % kind if kind else '', extra)
+    return '%s#%d %s %s%s%s' % (f['repo'], f['number'], f['mkey'], f['title'], ' [%s]' % kind if kind else '', extra)
 
 
 def queue(issues, me, everything=False):
     """The plan's lines."""
-    rows = sorted((fields(i) for i in issues), key=lambda f: (f['milestone'], f['number']))
+    rows = sorted((fields(i) for i in issues), key=lambda f: (REPO_ORDER[f['repo']], f['milestone'], f['number']))
     items = [f for f in rows if not f['labels'] & {'thread', 'decision'}]
     mine = [f for f in items if me in f['assignees']]
     others = [f for f in items if f not in mine and f['assignees']]
