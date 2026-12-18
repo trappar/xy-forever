@@ -19,6 +19,7 @@ import {
 import { cn } from '@/lib/utils.ts';
 import { bytesText, reread, savePack, usePacks } from '../data.ts';
 import { device, useAction } from '../device.ts';
+import { uploadSender, useUsbGrant } from '../fast-upload.ts';
 
 /** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
 const onNow = (pack: ContentPack): boolean => pack.where === 'enabled' || pack.where === 'found';
@@ -45,6 +46,7 @@ export default function ContentPage() {
     setSending({ name: file.name, fraction: 0 });
     try {
       await sendPack(device(), bytes, file.name, data?.packs ?? [], {
+        sender: await uploadSender(),
         onProgress: (n) => setSending({ name: file.name, fraction: n / bytes.length }),
       });
       setDone(`${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`);
@@ -55,6 +57,7 @@ export default function ContentPage() {
       await reread('packs', 'space');
     }
   });
+  const usb = useUsbGrant();
   const working = send.isPending;
   const drop = useFileDrop((file) => send.mutate(file), !working);
   if (!data) return <PageTitle>Content</PageTitle>;
@@ -184,6 +187,13 @@ export default function ContentPage() {
             accept=".tfw"
             onFile={(f) => send.mutate(f)}
             disabled={working || inputs === null}
+            extra={
+              usb.missing && (
+                <button type="button" onClick={usb.ask} className="text-sm text-muted-foreground underline">
+                  Allow faster uploads
+                </button>
+              )
+            }
             text={
               packs.length
                 ? 'Drop a sound pack (.tfw) here to add it'

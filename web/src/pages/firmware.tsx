@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils.ts';
 import { reread, rereadStopped, savePack, showChange, useLibrary } from '../data.ts';
 import type { FirmwareRow, Library } from '../data.ts';
 import { device, queryClient, useAction } from '../device.ts';
+import { uploadSender } from '../fast-upload.ts';
 
 const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
 /** The firmware the OP-XY keeps whatever happens: uninstall and mods need it. */
@@ -67,9 +68,11 @@ export default function FirmwarePage() {
   };
   const install = useAction(
     async ({ data, replace, name }: { data: Uint8Array; replace: FirmwareRow | null; name: string }) => {
+      const sender = await uploadSender(true); // this click asks for the USB permission (MTP), once
       setSending({ name: replace?.name ?? name, fraction: 0 });
       try {
         const result = await addFirmware(device(), data, replace ? { replace: replace.id } : { name }, {
+          sender,
           onProgress: (n) => setSending({ name: replace?.name ?? name, fraction: n / data.length }),
         });
         setChosen(null);

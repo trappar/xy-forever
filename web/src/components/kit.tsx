@@ -191,6 +191,7 @@ export function DropZone({
   onFile,
   disabled,
   over = false,
+  extra,
 }: {
   label: string;
   text: string;
@@ -198,6 +199,8 @@ export function DropZone({
   onFile: (file: File) => void;
   disabled?: boolean | undefined;
   over?: boolean;
+  /** Below the button: one small line at most. */
+  extra?: ReactNode;
 }) {
   return (
     <section
@@ -212,6 +215,7 @@ export function DropZone({
       <Upload />
       <p className="m-0 text-lg">{text}</p>
       <ChooseFile accept={accept} onFile={onFile} disabled={disabled} />
+      {extra}
     </section>
   );
 }
