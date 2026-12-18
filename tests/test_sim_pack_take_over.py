@@ -21,6 +21,7 @@ from xy_forever import bounds, moddev, modsend, native_json, xyf_host
 from xy_forever.usb_proto import ids
 
 CLICK2 = xyf_host.KEYS['click2']
+STOP = xyf_host.KEYS['stop']
 THEIRS = {  # its files as the updater left them: several pieces, an empty one, a nested one, one whose blob is there
     'manifest.json': b'{"folder":"theirs","name":"Theirs"}',
     'samples/kick.wav': I.SAMPLE + bytes(range(256)) * 40,
@@ -125,6 +126,36 @@ class PackTakeOver(I.PackSetup):
         self.assertFalse(self.theirs.exists())
         self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
         self.assertFalse((self.root / 'xy-forever/packs/theirs').exists())
+
+    def test_stop_in_the_take_over_then_a_start_holding_play_finishes_it_and_the_menu_stays(self):
+        """#291: STOP while files are taken over: the plan stops, the pack works as found; the next start holding PLAY
+        goes on (why_resume) and the menu stays."""
+        self.assertEqual(self.change('disable', 'theirs'), ids.S_OK)
+        self.until(lambda: self.off() == 'theirs', 'the off list saved')
+        self.sim.set('a_slow_ms', 10)
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        self.converge()
+        self.until(lambda: self.taking(), 'the take-over step')
+        for pressed in (1, 0):
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
+        self.until(lambda: moddev.converge(self.dev, 0)[1].get('state') == 2, 'the plan stopped')
+        self.assertEqual(moddev.converge(self.dev, 0)[1]['reason'], 'Stopped: the next start goes on from here.')
+        self.live_as_found(self.theirs)
+        self.assertFalse((self.root / 'xy-forever/pack-records/theirs').exists())
+        self.sim.set('a_slow_ms', 0)
+        self.sim.control('power play')
+        self.until(lambda: self.sim.status()['listening'], 'the start')
+        self.dev = self.connect(startup_ready=True)
+        self.until(lambda: self.finished(), 'the plan finished')
+        self.until(lambda: moddev.converge(self.dev, 0)[1].get('state') == 0, 'the menu')
+        self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
+        self.taken_over(self.root / 'xy-forever/packs/theirs')
+        self.assertIsNone(self.off())
+
+    def taking(self):
+        code, f = modsend.job_status(self.dev)
+        return code == ids.S_OK and f['plan_label'] == 'Taking over Theirs'
 
     @pytest.mark.gate  # a start and a cut for each storage operation of the take-over
     def test_a_power_cut_anywhere_in_the_take_over_leaves_it_working_and_the_next_start_goes_on(self):
