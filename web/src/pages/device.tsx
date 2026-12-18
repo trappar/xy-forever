@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
+import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
@@ -122,23 +123,10 @@ function OneLine({ text, className, ...rest }: { text: string; className: string
 }
 
 function WorkLine({ work }: { work: Work }) {
-  const pct = work.fraction === null ? null : Math.floor(work.fraction * 100);
   return (
     <section aria-label={work.title} aria-live="polite" className="flex flex-col gap-3" data-testid="work">
       <span className="text-xl">{work.title}</span>
-      <div
-        role="progressbar"
-        aria-label={work.title}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct ?? undefined}
-        className="h-1 bg-muted"
-      >
-        <div
-          className={cn('h-1 bg-primary transition-[width]', pct === null && 'pulse-dot')}
-          style={{ width: `${pct ?? 100}%` }}
-        />
-      </div>
+      <Progress label={work.title} value={progressPercent(work.fraction)} className="h-1" />
       <span className="text-muted-foreground" data-testid="work-line">
         {work.line}
       </span>

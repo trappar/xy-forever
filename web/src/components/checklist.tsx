@@ -2,7 +2,7 @@
 // cap, the help that opens by itself when a step stalls, and a progress bar. The Install page and the update use them.
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Progress } from '@/components/ui/progress.tsx';
+import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
 
 export type StepState = 'done' | 'now' | 'work' | 'bad' | 'todo';
@@ -121,18 +121,14 @@ export function Bar({
   detail?: string | undefined;
   silentMs?: number;
 }) {
+  const pct = progressPercent(fraction);
   return (
     <div role="status" data-testid="bar" className="flex flex-col gap-3 pt-2">
       <div className="flex justify-between gap-6">
         <span>{label}</span>
-        <span className="text-primary tabular-nums">
-          {detail ?? (fraction !== null ? `${Math.floor(fraction * 100)}%` : '')}
-        </span>
+        <span className="text-primary tabular-nums">{detail ?? (pct !== null ? `${pct}%` : '')}</span>
       </div>
-      <Progress
-        value={fraction === null ? 100 : Math.max(1, fraction * 100)}
-        className={cn(fraction === null && 'pulse-dot')}
-      />
+      <Progress label={label} value={pct} />
       {silentMs > 2000 && (
         <p data-testid="silent" className="m-0 text-sm text-primary">
           Your OP–XY stopped answering {Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.

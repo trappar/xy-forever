@@ -20,7 +20,7 @@ import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
-import { Progress } from '@/components/ui/progress.tsx';
+import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table.tsx';
 import { PageHeader } from '@/components/page-header.tsx';
 import { bytesText } from '@/lib/size.ts';
@@ -147,22 +147,35 @@ function OpenXyCard({ inputs }: { inputs: SavedInputs | null }) {
   );
 }
 
+/** Both package sources start without a byte count. Undefined hides the bar once the transfer ends. */
+function usePackageUpload() {
+  const [progress, setProgress] = useState<number | null>();
+  const push = async (source: PackageSource, only?: readonly string[]) => {
+    setProgress(null);
+    try {
+      return await pushPackages(device(), source, {
+        only,
+        onProgress: (done, total) => setProgress(total ? done / total : null),
+      });
+    } finally {
+      setProgress(undefined);
+    }
+  };
+  return { push, progress };
+}
+
 function CatalogChoices({ catalog, inputs }: { catalog: Catalog; inputs: SavedInputs | null }) {
   const groups = groupMods(catalog.packages, null);
   const same = inputs?.generation === catalog.generation;
   const [on, setOn] = useState(() => new Set(same ? inputs.mods : []));
   const [expanded, setExpanded] = useState(inputs?.expanded ?? false);
-  const [progress, setProgress] = useState<number | null>(null);
+  const { push, progress } = usePackageUpload();
   const [status, setStatus] = useState('');
   const chosen = groups.flatMap((g) => g.rows).filter((r) => on.has(r.folder));
   const install = useAction(async () => {
     const mods = chosen.map((r) => r.folder);
     setStatus('');
-    setProgress(0);
-    const pushed = await pushPackages(device(), catalog.source, {
-      only: mods,
-      onProgress: (done, total) => setProgress(total ? done / total : 0),
-    }).finally(() => setProgress(null));
+    const pushed = await push(catalog.source, mods);
     await refresh();
     const sent = `Sent ${pushed.sent} package${pushed.sent === 1 ? '' : 's'} (${bytesText(pushed.bytes)})`;
     setStatus(`${sent}. Saving the selection...`);
@@ -207,7 +220,7 @@ function CatalogChoices({ catalog, inputs }: { catalog: Catalog; inputs: SavedIn
           Send {chosen.length} and save
         </Button>
       </div>
-      {progress !== null && <Progress value={progress * 100} />}
+      {progress !== undefined && <Progress label="Sending mods" value={progressPercent(progress)} />}
       <p className="text-muted-foreground" id="open-xy-result">
         {inputs
           ? status
@@ -224,7 +237,7 @@ function chosenText(set: LocalSet): string {
 
 function AddPackages() {
   const [chosen, setChosen] = useState<{ source: PackageSource; set: LocalSet } | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
+  const { push, progress } = usePackageUpload();
   const choose = useAction(async (files: File[]) => {
     setChosen(null);
     const source = fileListSource(files);
@@ -232,10 +245,7 @@ function AddPackages() {
   });
   const send = useAction(async () => {
     if (!chosen) throw new Error('Choose a package folder first.');
-    setProgress(0);
-    const summary = await pushPackages(device(), chosen.source, {
-      onProgress: (done, total) => setProgress(total ? done / total : 0),
-    }).finally(() => setProgress(null));
+    const summary = await push(chosen.source);
     setChosen(null);
     await refresh();
     return summary;
@@ -274,7 +284,7 @@ function AddPackages() {
           ? chosenText(chosen.set)
           : 'Choose a generation folder (from modkit split): it holds base/ and one folder per mod.'}
       </CardDescription>
-      {progress !== null && <Progress value={progress * 100} />}
+      {progress !== undefined && <Progress label="Sending packages" value={progressPercent(progress)} />}
     </Card>
   );
 }

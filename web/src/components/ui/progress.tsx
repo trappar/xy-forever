@@ -1,19 +1,27 @@
-// shadcn/ui Progress: value null shows work without a known total.
+// Use the same whole percentage for the bar, its accessible value and any visible number.
 import { Progress as ProgressPrimitive } from 'radix-ui';
-import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils.ts';
 
-export function Progress({ className, value, ...props }: ComponentProps<typeof ProgressPrimitive.Root>) {
+export function progressPercent(fraction: number | null): number | null {
+  if (fraction === null || !Number.isFinite(fraction)) return null;
+  return Math.min(100, Math.max(0, Math.floor(fraction * 100)));
+}
+
+/** A null value means work without a known total. Keep it distinct from completed work even with motion off. */
+export function Progress({ label, value, className }: { label: string; value: number | null; className?: string }) {
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
+      aria-label={label}
       value={value}
       className={cn('relative h-1.5 w-full overflow-hidden bg-muted', className)}
-      {...props}
     >
       <ProgressPrimitive.Indicator
-        className={cn('h-full w-full flex-1 bg-primary transition-all', value === null && 'animate-pulse')}
-        style={{ transform: `translateX(-${100 - (value ?? 100)}%)` }}
+        className={cn(
+          'h-full bg-primary',
+          value === null ? 'pulse-dot mx-auto w-1/3' : 'w-full transition-transform duration-100',
+        )}
+        style={value === null ? undefined : { transform: `translateX(${value - 100}%)` }}
       />
     </ProgressPrimitive.Root>
   );

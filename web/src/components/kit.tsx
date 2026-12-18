@@ -2,6 +2,7 @@
 // file", and dropping a file anywhere on a page.
 import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, ReactNode } from 'react';
+import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { cn } from '@/lib/utils.ts';
 
 const PATHS = {
@@ -116,7 +117,7 @@ export function ProgressPanel({
   fraction: number | null;
   note?: ReactNode;
 }) {
-  const pct = fraction === null ? null : Math.floor(fraction * 100);
+  const pct = progressPercent(fraction);
   return (
     <section
       aria-label={title}
@@ -128,19 +129,7 @@ export function ProgressPanel({
         <span className="text-xl">{title}</span>
         {pct !== null && <span className="text-xl text-primary tabular-nums">{pct}%</span>}
       </div>
-      <div
-        role="progressbar"
-        aria-label={title}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct ?? undefined}
-        className="h-1.5 overflow-hidden bg-muted"
-      >
-        <div
-          className={cn('h-1.5 bg-primary transition-[width] duration-100', pct === null && 'pulse-dot')}
-          style={{ width: `${pct === null ? 100 : Math.max(1, (fraction ?? 0) * 100)}%` }}
-        />
-      </div>
+      <Progress label={title} value={pct} />
       <span className="text-muted-foreground">{note}</span>
     </section>
   );
