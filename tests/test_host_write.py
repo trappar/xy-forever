@@ -8,6 +8,7 @@ import io
 import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -38,6 +39,37 @@ class Dev:
 
 
 class UploadTests(unittest.TestCase):
+    def test_checked_write_computes_each_checksum_once(self):
+        data = b'file contents'
+        crc, sha = zlib.crc32(data), hashlib.sha256(data).digest()
+        header = struct.pack('<II', len(data), crc) + sha
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                dev = xyf_host.Device(None)
+                dev.hello_info = mock.Mock(pipe=1)
+                dev.hello_info.answers.return_value = stream
+                end = struct.pack('<III', len(data), crc, 0) + sha if stream else b''
+                dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', len(data))), (0, end)])
+                dev.file_write = mock.Mock(return_value=(0, len(data), crc))
+                with (
+                    mock.patch.object(hashlib, 'sha256', wraps=hashlib.sha256) as digest,
+                    mock.patch.object(zlib, 'crc32', wraps=zlib.crc32) as checksum,
+                ):
+                    result = host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None)
+                self.assertEqual(result, (0, stream))
+                digest.assert_called_once_with(data)
+                checksum.assert_called_once_with(data)
+                self.assertEqual(dev.call.call_args_list[0].args[1], (b'/yaffs2/x\0' if stream else b'') + header)
+                if not stream:
+                    self.assertEqual(dev.file_write.call_args.args, ('/yaffs2/x', sha))
+
+    def test_matching_crc_does_not_excuse_a_wrong_readback_hash(self):
+        data = b'x'
+        dev = xyf_host.Device(None)
+        end = struct.pack('<III', 1, zlib.crc32(data), 0) + bytes(32)
+        dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', 1)), (0, end)])
+        self.assertEqual(host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None), (1, False))
+
     def test_stage_rejects_bad_counts_before_progress_or_end(self):
         dev = xyf_host.Device(None)
         progress = mock.Mock()

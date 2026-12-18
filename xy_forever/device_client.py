@@ -14,7 +14,6 @@ import struct
 import subprocess
 import sys
 import time
-import zlib
 
 from xy_forever import bounds, device_lock, host_trust, host_write, transport
 from xy_forever import usb_proto as P
@@ -249,15 +248,7 @@ class Device:
         return P.STATUS_NAMES.index('too_large'), bytes(data)
 
     def stage(self, data, progress=None):
-        sha = hashlib.sha256(data).digest()
-        code, _ = self.call(P.PUT_BEGIN, struct.pack('<II', len(data), zlib.crc32(data) & 0xFFFFFFFF) + sha)
-        if code:
-            return code
-        code, _ = host_write.send_chunks(self, P.PUT_DATA, data, progress)
-        if code:
-            return code
-        code, _ = self.call(P.PUT_END, timeout=10.0)
-        return code
+        return host_write.Upload(data).stage(self, progress)
 
     def set_default(self, entry_id):
         # b waits for a's write. Busy is answered before anything is done: right after a pack change its write window

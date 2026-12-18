@@ -60,24 +60,53 @@ def send_chunks(dev, kind, data, progress):
     return 0, len(data)
 
 
+class Upload:
+    """The data and checksums shared by the begin request and read-back verification."""
+
+    def __init__(self, data):
+        self.data = data
+        self.crc = zlib.crc32(data)
+        self.sha = hashlib.sha256(data).digest()
+        self.header = struct.pack('<II', len(data), self.crc) + self.sha
+        self.write_timeout = 60.0 + len(data) / 20000.0
+
+    def stage(self, dev, progress):
+        code, _ = dev.call(P.PUT_BEGIN, self.header, timeout=timeout_of(P.PUT_BEGIN))
+        if code:
+            return code
+        code, _ = send_chunks(dev, P.PUT_DATA, self.data, progress)
+        if code:
+            return code
+        code, _ = dev.call(P.PUT_END, timeout=timeout_of(P.PUT_END))
+        return code
+
+    def write_staged(self, dev, path, progress):
+        """Before 1.18, stage the file and write it in place."""
+        code = self.stage(dev, progress)
+        if code:
+            return code, 0, 0, 0, None
+        code, written, back = dev.file_write(path, self.sha, timeout=self.write_timeout)
+        return code, written, back, 0, None
+
+    def write_stream(self, dev, path, progress):
+        code, _ = dev.call(
+            P.ids.WRITE_BEGIN, path.encode('utf-8') + b'\0' + self.header, timeout=timeout_of(P.ids.WRITE_BEGIN)
+        )
+        if code:
+            return code, 0, 0, 0, None
+        code, done = send_chunks(dev, P.ids.WRITE_DATA, self.data, progress)
+        if code:
+            return code, done, 0, 0, None
+        code, body = dev.call(P.ids.WRITE_END, timeout=self.write_timeout)
+        written, back, error = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
+        return code, written, back, error, bytes(body[12:44]) if len(body) >= 44 else None
+
+
 def write_stream(dev, path, data, progress=None):
     """(status, written, readback_crc, error, readback_sha256) of one streamed write; progress(done, total) after each
     piece. readback_sha256 (1.40, #419): the SHA-256 of the file as the device read it back, which it checked against
     the one sent; None from an earlier device."""
-    crc = zlib.crc32(data) & 0xFFFFFFFF
-    code, _ = dev.call(
-        P.ids.WRITE_BEGIN,
-        path.encode('utf-8') + b'\0' + struct.pack('<II', len(data), crc) + hashlib.sha256(data).digest(),
-        timeout=timeout_of(P.ids.WRITE_BEGIN),
-    )
-    if code:
-        return code, 0, 0, 0, None
-    code, done = send_chunks(dev, P.ids.WRITE_DATA, data, progress)
-    if code:
-        return code, done, 0, 0, None
-    code, body = dev.call(P.ids.WRITE_END, timeout=60.0 + len(data) / 20000.0)
-    written, back, error = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
-    return code, written, back, error, bytes(body[12:44]) if len(body) >= 44 else None
+    return Upload(data).write_stream(dev, path, progress)
 
 
 def streams(dev):
@@ -116,27 +145,22 @@ def holds(dev, path, data, read):
 
 
 def write_staged(dev, path, data, progress=None):
-    """Before 1.18 (the throughput table's "before" row): stage, then file.write_staged (in place, staging-sized)."""
-    code = dev.stage(data, progress)
-    if code:
-        return code, 0, 0, 0, None
-    code, written, back = dev.file_write(path, hashlib.sha256(data).digest(), timeout=60.0 + len(data) / 20000.0)
-    return code, written, back, 0, None
+    """The staged equivalent of write_stream for devices before 1.18."""
+    return Upload(data).write_staged(dev, path, progress)
 
 
 def put_checked(dev, data, remote, progress=None, say=print):
     """(status, hashed): write data to remote (streamed, then renamed onto it; staged on a device before 1.18), status 0
     only when written and read back exactly; hashed: that read-back gave the data's SHA-256 too (1.40, #419), so the
     stored file needs no file.hash."""
-    code, written, back, error, sha = (write_stream if streams(dev) else write_staged)(dev, remote, data, progress)
-    want = zlib.crc32(data) & 0xFFFFFFFF
+    upload = Upload(data)
+    write = upload.write_stream if streams(dev) else upload.write_staged
+    code, written, back, error, sha = write(dev, remote, progress)
     say(
         'put-file %s: %s, written %d/%d, read-back CRC %08x (expected %08x)%s'
-        % (remote, P.status_name(code), written, len(data), back, want, ', error %d' % error if error else '')
+        % (remote, P.status_name(code), written, len(data), back, upload.crc, ', error %d' % error if error else '')
     )
-    if code == 0 and (
-        written != len(data) or back != want or (sha is not None and sha != hashlib.sha256(data).digest())
-    ):
+    if code == 0 and (written != len(data) or back != upload.crc or (sha is not None and sha != upload.sha)):
         say('NOT verified')
         return 1, False
     return code, code == 0 and sha is not None
