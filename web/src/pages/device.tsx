@@ -179,13 +179,17 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       : `The update to ${releaseName(pending)} (image ${pending.image}) did not finish: your OP-XY runs image ${info.image ?? 'unknown'}.`;
   });
   const [step, setStep] = useState<{ release: ReleasePin; step: UpdateStep } | null>(null);
-  const [lastSign, setLastSign] = useState(0); // the OP–XY's last sign of life while it works (#283)
+  // the OP–XY's last sign of life while it works (#283): a ref, as a sign comes with every reply (state there re-rendered
+  // the page for each, and the effect below set the work line each time: a render loop); read at each tick of now
+  const lastSign = useRef(0);
   const update = useAction(async (release: ReleasePin) => {
     stored(() => sessionStorage, PENDING, JSON.stringify(release)); // kept fixed through a reload
     setResult('');
     try {
       await updateXyf(device(), release, stable, (s) => setStep({ release, step: s }), undefined, {
-        alive: () => setLastSign(Date.now()),
+        alive: () => {
+          lastSign.current = Date.now();
+        },
       });
     } catch (error) {
       setResult(errorText(error)); // here, where it was asked for (the notice says it too)
@@ -207,9 +211,9 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       onWork({
         title: `Updating to ${releaseName(step.release)}`,
         fraction: (step.step.step + (step.step.fraction ?? 0)) / UPDATE_STEPS.length,
-        line: stepLine(step.step, silent ? now - lastSign : 0),
+        line: stepLine(step.step, silent ? now - lastSign.current : 0),
       });
-  }, [step, silent, now, lastSign, onWork]);
+  }, [step, silent, now, onWork]);
   if (!stable) return null;
   const target = channel === 'canary' && canary ? canary : stable;
   const offer = updateOffer(info, target, stable);

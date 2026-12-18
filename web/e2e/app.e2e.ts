@@ -35,6 +35,27 @@ test.beforeAll(async ({ browser: projectBrowser }) => {
   simControl = started.infos['web']!.control;
 });
 
+/** React's render-loop errors on this test's pages (state set on every render, or by an effect each time it runs):
+ * any fails the test. */
+const loops: string[] = [];
+const LOOP = /Maximum update depth exceeded|Too many re-renders/;
+
+/** A new page whose console is watched for render loops. */
+async function newPage(): Promise<Page> {
+  const page = await browser!.newPage();
+  page.on('console', (message) => {
+    if (message.type() === 'error' && LOOP.test(message.text())) loops.push(message.text().split('\n')[0]!);
+  });
+  page.on('pageerror', (error) => {
+    if (LOOP.test(error.message)) loops.push(error.message.split('\n')[0]!);
+  });
+  return page;
+}
+
+test.afterEach(() => {
+  expect(loops.splice(0), 'a React render loop on the page').toEqual([]);
+});
+
 test.afterAll(async () => {
   await stopSim?.();
   if (!found.why) rmSync(state, { recursive: true, force: true });
@@ -45,7 +66,7 @@ const appUrl = (query = ''): string => `${process.env['XYF_E2E_URL']!}${query}`;
 
 test('connects to the simulator and shows the device, its packs and its files', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
-  const page = await browser!.newPage();
+  const page = await newPage();
   await page.goto(appUrl(`?sim=${simPort}`));
   expect(await page.evaluate(() => 'serial' in navigator)).toBe(false);
   // no click: XY Forever answers, so Install switches to Manage
@@ -160,7 +181,7 @@ const LONG = 'Understudy with the longest name a firmware has';
 
 test('Firmware: refuses what is not an image, adds one under a name, replaces, renames and marks it', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
-  const page = await browser!.newPage();
+  const page = await newPage();
   await page.goto(appUrl(`?sim=${simPort}`));
   await nav(page, 'Firmware').click({ timeout: 20_000 });
   const fw = page.getByTestId('firmware');
@@ -275,7 +296,7 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
   const { image, pin } = simRelease();
   const release = pin;
   const { version } = release;
-  const page = await browser!.newPage();
+  const page = await newPage();
   try {
     await serveRelease(page, release, image);
     await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
@@ -331,7 +352,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     commit: '0123456789abcdef0123456789abcdef01234567',
     date: '2026-11-23T10:00:00Z',
   };
-  const page = await browser!.newPage();
+  const page = await newPage();
   try {
     let running = stable.image; // the build the OP-XY reports: the last one the page downloaded to install
     await serveRelease(page, stable, image);
@@ -375,7 +396,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
 });
 
 test('a connection error shows in the notice', async () => {
-  const page = await browser!.newPage();
+  const page = await newPage();
   const failure = 'synthetic port selection error';
   await page.addInitScript((message) => {
     Object.defineProperty(navigator, 'serial', {
