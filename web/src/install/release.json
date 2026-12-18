@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "0.3.0",
-  "image": "411e6050",
-  "sha256": "411e60505b3eae9490721ea1ec2616a6c318b8bb08031490e839d47ca70f5dde",
-  "bytes": 468972,
-  "notes": "Install other custom firmware, manage sound packs you installed some other way, and a smoother, faster menu. Update from this site: your firmware library, sound packs and settings are kept."
+  "version": "0.4.0",
+  "image": "5dc88972",
+  "sha256": "5dc88972710f64911881961adeebdc13de1d5e6fa9dd92376224beedc77e76e3",
+  "bytes": 470336,
+  "notes": "A redesigned site: Device, Firmware, Content and Files pages, drag and drop, changes that save instantly, faster uploads over MTP on a Mac, and quick changes before a boot that all apply. Update from this site: your firmware library, sound packs and settings are kept."
 }
