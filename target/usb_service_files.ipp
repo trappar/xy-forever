@@ -556,7 +556,7 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
         if (item) chosen = U32(item - xyf_boot::catalog()->items) + 1;
 #if defined(XYF_MODS_PAGE)
         if (code == P::s_ok) { // #455: the saved pack changes first, as on every boot: menu.converge mode 2's sequence
-            code = xy_forever::mods_io::converge_request(2, id);
+            code = xy_forever::mods_io::converge_request(2, id, false); // its content is installed: no switch
             chosen = 0; // the sequence boots it (key_ui), not home_pump
         }
 #endif

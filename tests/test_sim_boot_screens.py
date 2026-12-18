@@ -38,10 +38,14 @@ class BootScreens(I.PackSetup):
     def frames(self, since):
         return [x.split('frame: ', 1)[1].split(' at ')[0] for x in self.log()[since:] if 'frame: ' in x]
 
-    def boot(self):
-        """m4 on home, then the device time moves until the OS runs: the frames drawn from the press on."""
+    def boot(self, by_name=None):
+        """m4 on home (or library.boot of by_name: xyf-host boot), then the device time moves until the OS runs: the
+        frames drawn from the press on."""
         since = len(self.log())
-        self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, 1))[0], ids.S_OK)  # m4 boots on its press
+        if by_name:
+            self.assertEqual(self.dev.library_boot(by_name), ids.S_OK)
+        else:
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, 1))[0], ids.S_OK)  # m4 boots on its press
         deadline = time.monotonic() + bounds.WAIT_S
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             self.assertLess(time.monotonic(), deadline, '\n'.join(self.log()[since:][-80:]))
@@ -73,6 +77,9 @@ class BootScreens(I.PackSetup):
 
     def test_nothing_changed_boots_from_home(self):
         self.assertEqual(self.boot(), ['starting'])
+
+    def test_nothing_changed_boots_by_name_from_home(self):
+        self.assertEqual(self.boot('opxy-121'), ['starting'])  # its content installed: no switch, nothing to show
 
     def test_a_pack_turned_on_shows_its_progress_then_the_os(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))

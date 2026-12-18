@@ -107,7 +107,7 @@ void converge_begin(U32 why) {
     sv.why = why;
     sv.stage = sv_check;
 }
-U32 converge_once(const char*) { return P::s_unsupported; }
+U32 converge_once(const char*, bool) { return P::s_unsupported; }
 U32 moved(bool) { return 0; }
 namespace m { // the progress screen (xyf_mods.hpp): mark() lights every dot before the boot
 struct Progress {
