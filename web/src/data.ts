@@ -1,20 +1,23 @@
 // What several pages and the sidebar read from the OP-XY (#457): the free space, the sound packs with their saved
 // inputs, and the firmware library with what boots next. Each is one TanStack Query, read again after a change. A
-// change saved from here shows at once (savePack); one made on the OP-XY itself shows once checkDevice sees it.
+// change saved from here shows at once (showChange, savePack); one made on the OP-XY itself shows once checkDevice
+// sees it.
 import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { MutationObserver, useQuery } from '@tanstack/react-query';
 import {
+  afterJob,
   changedInputs,
   configGet,
   isXyfError,
   libraryBases,
   listPacks,
   replaceable,
-  savePackChange,
+  savePackChanges,
 } from 'xy-forever-client';
 import type { BaseEntry, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever-client';
 import { useConnection } from './connection.ts';
-import { device, deviceBusy, queryClient, useAction } from './device.ts';
+import { device, deviceBusy, errorText, queryClient } from './device.ts';
+import { notice } from './notice.ts';
 
 /** Free bytes on the OP-XY's storage (storage.space); while a job holds the storage (busy), the last value read. */
 async function freeSpace(): Promise<number | null> {
@@ -62,11 +65,13 @@ export interface Library {
 export const useLibrary = () =>
   useQuery({
     queryKey: ['firmware'],
-    queryFn: async (): Promise<Library> => {
-      const client = device();
-      const entries = (await libraryBases(client)).map((e) => ({ ...e, own: replaceable(e) }));
-      return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
-    },
+    // a change just saved: the OP-XY writes it in a short job of its own, waited out (its storage is busy until then)
+    queryFn: (): Promise<Library> =>
+      afterJob(device(), async () => {
+        const client = device();
+        const entries = (await libraryBases(client)).map((e) => ({ ...e, own: replaceable(e) }));
+        return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
+      }),
   });
 
 /** The saved pack inputs changed in what the pages show (packs, firmware), the rest as read. */
@@ -75,31 +80,77 @@ function showInputs(packs: PackInputs): void {
   queryClient.setQueryData<Library>(['firmware'], (d) => d && { ...d, saved: { ...d.saved, packs } });
 }
 
+type Shown = 'packs' | 'firmware';
+/** Reads a change shown at once stopped: read again once every change is saved (rereadStopped). */
+const stopped = new Set<Shown>();
+/** Changes are shown in the order they were made. */
+let showing: Promise<void> = Promise.resolve();
+
+/**
+ * A change shown at once in what keys hold (show: the cached data changed), then saved (save: its mutation, in the
+ * device scope after any earlier one). A read of keys under way is stopped first: its answer, from before the change,
+ * would put the row back; rereadStopped reads it again once saved.
+ */
+export function showChange(keys: readonly Shown[], show: () => void, save: () => void): void {
+  showing = showing
+    .then(async () => {
+      const reading = keys.filter((key) => queryClient.isFetching({ queryKey: [key] }) > 0);
+      for (const key of reading) stopped.add(key);
+      await Promise.all(reading.map((key) => queryClient.cancelQueries({ queryKey: [key] })));
+      show();
+      save();
+    })
+    .catch((error: unknown) => notice(errorText(error), 'error'));
+}
+
+/** At the end of a save: the reads a shown change stopped, read again once no other save waits (the OP-XY then has
+ * every change). */
+export function rereadStopped(): void {
+  if (queryClient.isMutating() > 1 || !stopped.size) return; // (the save calling this one counts)
+  const keys = [...stopped];
+  stopped.clear();
+  void reread(...keys);
+}
+
+type PackRef = Pick<ContentPack, 'id' | 'source' | 'where'>;
+/** Pack changes shown and not sent yet: the next save sends them all, in order, as one config.set. */
+let unsent: { pack: PackRef; change: PackChange }[] = [];
+
+/** Sends every change in unsent as one config.set (a mutation in the device scope, after any earlier one). */
+async function sendUnsent(): Promise<void> {
+  const changes = unsent;
+  unsent = [];
+  if (!changes.length) return; // sent with an earlier save
+  try {
+    await savePackChanges(device(), changes, queryClient.getQueryData<Packs>(['packs'])?.packs ?? [], {
+      untilWritten: false,
+    });
+  } catch (error) {
+    unsent = [];
+    await reread('packs', 'firmware');
+    throw error;
+  }
+  rereadStopped();
+}
+
 /**
  * One change to a pack (or a firmware's delete mark: pack, its library id), shown at once and saved as the OP-XY's own
- * pages save it: the OP-XY takes it at once and writes it at its next quiet moment, which nothing here waits for. A
- * save that fails puts back what the OP-XY has (read again) and says why in the notice.
+ * pages save it: the OP-XY takes it at once and writes it at its next quiet moment, which nothing here waits for.
+ * Changes made while a save runs go together in the next one, in order. A save that fails puts back what the OP-XY
+ * has (read again, the changes not sent yet dropped) and says why in the notice.
  */
-export function useSavePack() {
-  const save = useAction(
-    async ({ pack, to }: { pack: Pick<ContentPack, 'id' | 'source' | 'where'>; to: PackChange }) => {
-      try {
-        // shown already: what the OP-XY took is the same change (a later change of the OP-XY's own: checkDevice)
-        await savePackChange(device(), pack, to, queryClient.getQueryData<Packs>(['packs'])?.packs ?? [], {
-          untilWritten: false,
-        });
-      } catch (error) {
-        await reread('packs', 'firmware');
-        throw error;
-      }
+export function savePack(pack: PackRef, change: PackChange): void {
+  showChange(
+    ['packs', 'firmware'],
+    () => {
+      const shown = queryClient.getQueryData<Packs>(['packs']) ?? queryClient.getQueryData<Library>(['firmware']);
+      const inputs = shown?.saved.packs;
+      const packs = queryClient.getQueryData<Packs>(['packs'])?.packs ?? [];
+      if (inputs) showInputs(changedInputs(inputs, packs, pack, change));
+      unsent.push({ pack, change });
     },
+    () => void new MutationObserver(queryClient, { mutationFn: sendUnsent }).mutate().catch(() => {}), // (notice)
   );
-  return (pack: Pick<ContentPack, 'id' | 'source' | 'where'>, to: PackChange): void => {
-    const shown = queryClient.getQueryData<Packs>(['packs']) ?? queryClient.getQueryData<Library>(['firmware']);
-    const inputs = shown?.saved.packs;
-    if (inputs) showInputs(changedInputs(inputs, queryClient.getQueryData<Packs>(['packs'])?.packs ?? [], pack, to));
-    save.mutate({ pack, to });
-  };
 }
 
 const sorted = (list: readonly string[] | null | undefined) => (list ? [...list].sort() : null);
@@ -115,7 +166,7 @@ export async function checkDevice(): Promise<void> {
   if (!client || deviceBusy()) return;
   let now: SavedInputs;
   try {
-    now = await configGet(client);
+    now = await configGet(client, { readMs: 0 });
   } catch {
     if (!client.connected) useConnection.setState({ client: null });
     return; // busy (a job of its own), or an OP-XY that saves no packs: the next check

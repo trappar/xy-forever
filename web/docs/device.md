@@ -34,11 +34,16 @@ Remove marks a firmware for deletion, saved at once in the selection's `deleted`
 does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1, the default and the one that boots next
 can't be marked.
 
+Boots next, a rename and Remove or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
+writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
+right after waits that out (`config.get` asked again, `afterJob`), never fails on it.
+
 ## Content
 
 The sound packs, whatever firmware boots: `content/dlc` (on now), `xy-forever/packs` (kept off) and `.tfw` files in
 `xy-forever/inbox` (imported at the next start), with their sizes (`clients/ts/src/packs.ts`). Each change is saved at
-once (`config.set`'s pack inputs) and carried out at the next start: on and off, delete and Keep. What differs from
+once (`config.set`'s pack inputs) and carried out at the next start: on and off, delete and Keep. Changes made while
+one is being saved go together in the next `config.set`, in the order made. What differs from
 what runs now shows in orange. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
 file or a name already there is refused before anything is sent; the OP-XY then reads it in a job of its own, which
 the list waits out (`afterJob`: job.status followed until it ends). At most 24 packs are on.

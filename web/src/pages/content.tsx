@@ -17,7 +17,7 @@ import {
   useFileDrop,
 } from '@/components/kit.tsx';
 import { cn } from '@/lib/utils.ts';
-import { bytesText, reread, usePacks, useSavePack } from '../data.ts';
+import { bytesText, reread, savePack, usePacks } from '../data.ts';
 import { device, useAction } from '../device.ts';
 
 /** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
@@ -29,7 +29,6 @@ export default function ContentPage() {
   const [refused, setRefused] = useState<{ file: string; why: string } | null>(null);
   const [done, setDone] = useState('');
 
-  const savePack = useSavePack();
   const change = (pack: ContentPack, to: PackChange): void => {
     setDone('');
     savePack(pack, to);

@@ -17,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button.tsx';
 import { ChooseFile, DropZone, IconButton, PageTitle, ProgressPanel, Refused, useFileDrop } from '@/components/kit.tsx';
 import { cn } from '@/lib/utils.ts';
-import { reread, useLibrary, useSavePack } from '../data.ts';
+import { reread, rereadStopped, savePack, showChange, useLibrary } from '../data.ts';
 import type { FirmwareRow, Library } from '../data.ts';
 import { device, queryClient, useAction } from '../device.ts';
 
@@ -103,6 +103,7 @@ export default function FirmwarePage() {
         void reread('space');
       }
       show((lib) => ({ ...lib, running: row.id }));
+      rereadStopped();
     } catch (error) {
       await reread('firmware');
       throw error;
@@ -110,16 +111,18 @@ export default function FirmwarePage() {
       setSwitching(null);
     }
   });
-  const choose = (row: FirmwareRow): void => {
-    show((lib) => ({ ...lib, saved: { ...lib.saved, base: row.id } })); // shown at once, saved meanwhile
-    pick.mutate(row);
-  };
-  const savePack = useSavePack();
+  const choose = (row: FirmwareRow): void =>
+    showChange(
+      ['firmware'],
+      () => show((lib) => ({ ...lib, saved: { ...lib.saved, base: row.id } })), // shown at once, saved meanwhile
+      () => pick.mutate(row),
+    );
   const mark = (row: FirmwareRow, keep: boolean): void =>
     savePack({ id: row.id, source: '', where: 'retained' }, keep ? 'keep' : 'delete');
   const rename = useAction(async ({ row, name }: { row: FirmwareRow; name: string }) => {
     try {
       await renameFirmware(device(), row.id, name);
+      rereadStopped();
     } catch (error) {
       await reread('firmware');
       throw error;
@@ -128,8 +131,11 @@ export default function FirmwarePage() {
   const saveName = (row: FirmwareRow, name: string): void => {
     setRenaming(null);
     // shown at once; the OP-XY lists the new name once it reads its library again
-    show((lib) => ({ ...lib, entries: lib.entries.map((e) => (e.id === row.id ? { ...e, name } : e)) }));
-    rename.mutate({ row, name });
+    showChange(
+      ['firmware'],
+      () => show((lib) => ({ ...lib, entries: lib.entries.map((e) => (e.id === row.id ? { ...e, name } : e)) })),
+      () => rename.mutate({ row, name }),
+    );
   };
 
   const working = install.isPending || switching !== null;
