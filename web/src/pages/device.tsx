@@ -89,17 +89,30 @@ function OneLine({ text, className, ...rest }: { text: string; className: string
   useLayoutEffect(() => {
     const line = ref.current;
     if (!line?.parentElement) return;
+    let width = 0;
+    let frame = 0;
     const fit = (): void => {
+      width = line.clientWidth;
+      if (!width) return;
       line.style.fontSize = '';
-      const natural = line.scrollWidth,
-        room = line.clientWidth;
-      if (natural > room) line.style.fontSize = `${(parseFloat(getComputedStyle(line).fontSize) * room) / natural}px`;
+      const natural = line.scrollWidth;
+      if (natural > width) line.style.fontSize = `${(parseFloat(getComputedStyle(line).fontSize) * width) / natural}px`;
     };
     fit();
-    void document.fonts?.ready.then(fit);
-    const watch = new ResizeObserver(fit);
+    document.fonts.addEventListener('loadingdone', fit);
+    // Fitting changes the parent's height. Ignore that notification and write outside the layout pass.
+    // The viewport font can also outgrow a heading that's already at its maximum width.
+    const watch = new ResizeObserver(() => {
+      if (line.clientWidth === width && line.scrollWidth <= width) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     watch.observe(line.parentElement);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
   }, [text]);
   return (
     <span ref={ref} {...rest} className={cn('block whitespace-nowrap', className)}>

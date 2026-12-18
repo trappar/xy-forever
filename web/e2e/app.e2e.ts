@@ -35,14 +35,18 @@ test.beforeAll(async ({ browser: projectBrowser }) => {
   simControl = started.infos['web']!.control;
 });
 
-/** React's render-loop errors on this test's pages (state set on every render, or by an effect each time it runs):
- * any fails the test. */
+/** React render loops and layout feedback during a resize fail the test. */
 const loops: string[] = [];
-const LOOP = /Maximum update depth exceeded|Too many re-renders/;
+const LOOP = /Maximum update depth exceeded|Too many re-renders|ResizeObserver loop/;
 
-/** A new page whose console is watched for render loops. */
 async function newPage(): Promise<Page> {
   const page = await browser!.newPage();
+  // Chrome reports undelivered ResizeObserver notifications on window, without a JS exception.
+  await page.addInitScript(() => {
+    window.addEventListener('error', (event) => {
+      if (event.message?.includes('ResizeObserver loop')) console.error(location.pathname, event.message);
+    });
+  });
   page.on('console', (message) => {
     if (message.type() === 'error' && LOOP.test(message.text())) loops.push(message.text().split('\n')[0]!);
   });
@@ -53,7 +57,7 @@ async function newPage(): Promise<Page> {
 }
 
 test.afterEach(() => {
-  expect(loops.splice(0), 'a React render loop on the page').toEqual([]);
+  expect(loops.splice(0), 'a render or resize loop on the page').toEqual([]);
 });
 
 test.afterAll(async () => {
@@ -278,11 +282,23 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await nav(page, 'Device').click();
   const boots = page.locator('[data-fact=boots]');
   await expect(boots).toHaveText(LONG, { timeout: 20_000 });
-  const fit = await boots.evaluate((e) => ({
-    cut: e.scrollWidth > e.clientWidth,
-    lines: e.getClientRects().length && Math.round(e.clientHeight / parseFloat(getComputedStyle(e).fontSize)),
-  }));
-  expect(fit).toEqual({ cut: false, lines: 1 });
+  for (const width of [1280, 850, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    // Read the text itself so the test also catches a heading left small after widening the window.
+    await expect
+      .poll(() =>
+        boots.evaluate((e) => {
+          const text = document.createRange();
+          text.selectNodeContents(e);
+          return {
+            cut: e.scrollWidth > e.clientWidth,
+            fills: text.getBoundingClientRect().width > e.clientWidth * 0.95,
+            lines: text.getClientRects().length,
+          };
+        }),
+      )
+      .toEqual({ cut: false, fills: true, lines: 1 });
+  }
   await nav(page, 'Firmware').click();
   await pick(was, wasId); // back, for the tests after
   await page.close();
