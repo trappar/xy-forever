@@ -12,6 +12,7 @@ import {
   XyfError,
   addFirmware,
   configGet,
+  makeDefault,
   crc32,
   isXyfError,
   listPacks,
@@ -430,6 +431,24 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect((await libraryBases(client)).find((b) => b.id === added.id)?.name).toBe('My Renamed');
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
     await renameFirmware(client, added.id, 'My Firmware'); // back, for the tests after
+  });
+
+  test('#457: library.set_default of a base also picks it to boot next, past a saved record, as the menu does', async () => {
+    const id = 'user-my-firmware'; // added by the test before
+    const saved = (): string =>
+      (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })
+        .desired.base;
+    await savePackChange(client, { id, source: '', where: 'retained' }, 'keep', []); // a record saved
+    const before = (await configGet(client)).base;
+    expect(saved()).toBe(before);
+    const pick = async (next: string) => {
+      await makeDefault(client, next);
+      expect((await configGet(client)).base).toBe(next); // at once
+      for (let i = 0; i < 20 && saved() !== next; i++) await client.pause(500); // written once quiet
+      expect(saved()).toBe(next);
+    };
+    await pick(id);
+    await pick(before); // back, for the tests after
   });
 
   test('an xyf dev --persist slot is replaced keeping its name and source; every entry’s name is taken; a full library takes no new one', async () => {

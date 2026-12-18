@@ -530,6 +530,9 @@ void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
 #endif
     }
     if (code == P::s_ok) code = default_commit(hash);
+#if defined(XYF_MODS_PAGE)
+    if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::base_pick_id(id); // #457: it boots next
+#endif
     uint8_t p[8];
     P::put32(p, code);
     P::put32(p + 4, hash);

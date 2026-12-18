@@ -763,6 +763,11 @@ void base_pick(uint32_t index) {
     ppick.since = units();
 }
 
+void base_pick_id(const char* id) {
+    const uint32_t i = index_of(id);
+    if (is_base(i)) base_pick(i);
+}
+
 const char* base_mark(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (sv.stage != sv_idle || !c || index >= c->count) return 0;
