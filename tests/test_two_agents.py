@@ -151,8 +151,10 @@ with subprocess.Popen(command + [seconds], stdout=subprocess.PIPE, text=True) as
         first.terminate()
 detached = subprocess.run(command + ['0'], capture_output=True, text=True, start_new_session=True)
 assert detached.returncode == 1, detached
-assert 'device session ended' in detached.stderr, detached
+assert 'no live device lease' in detached.stderr, detached
 subprocess.run(command + ['0'], check=True)
+# `timeout`, `set -m` and the like put a command in its own process group of the same session: still the lease's
+subprocess.run(command + ['0'], check=True, process_group=0)
 """
 
 

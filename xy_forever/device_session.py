@@ -9,8 +9,9 @@ import uuid
 
 from xy_forever import device_lock, paths, procgroup
 
-# The group leader watches the lock owner. If the owner is killed, the kernel drops
-# its lease and the watcher ends the remaining commands in that process group.
+# The child leads a session; its id is the proof of membership (`timeout`, `set -m` and the like move commands to
+# other process groups of that session, and they stay members). The group leader watches the lock owner. If the
+# owner is killed, the kernel drops its lease and the watcher ends the remaining commands in that process group.
 CHILD = """
 import os, subprocess, sys
 from xy_forever import procgroup
@@ -19,7 +20,7 @@ if os.getppid() != int(sys.argv[1]):
     sys.exit("device session owner exited")
 env = dict(os.environ)
 key = sys.argv[2]
-env[key] += ":" + str(os.getpgrp())
+env[key] += ":" + str(os.getsid(0))
 try:
     result = subprocess.call(sys.argv[3:], env=env)
 except OSError as error:

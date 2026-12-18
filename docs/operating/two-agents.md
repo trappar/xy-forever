@@ -34,5 +34,10 @@ uv run -m xy_forever.device_session --name readback --timeout 120 -- \
 - Device passes inside a lease leave keepalive to the session owner. To poll at the end of a lease,
   run `sh scripts/keepalive.sh STATEDIR` as its final foreground command. Use the stop file to end the
   loop. For keepalive after a lease ends, start it separately. Standalone passes hand off automatically.
+- Every device command (`uv run xyf menu`, `xyf-host`, `python -m xy_forever.xyf ...`) runs inside the script, in
+  the foreground or under `timeout`. A command started after the lease ended, or from another terminal or
+  detached session (`setsid`), gets "no live device lease": it is not in the lease. Run it as a line of the
+  lease's script, or take a new lease; never work around it, and never leave the OP-XY on the stock OS between
+  leases (`xyf menu` is the way back).
 - The lock coordinates XY Forever's host tools across worktrees, including the automated Chrome
   test. Coordinate manual tools with the holder before opening the device. The simulator takes no lock.

@@ -55,7 +55,10 @@ def hold(wait=0.0, path=None, root=None):
         if not lock(command, max(0.0, deadline - time.monotonic()), root):
             raise DeviceBusy('device lock folder disappeared; check the private folder before continuing')
         if session and not _active_session(path, session):
-            raise DeviceBusy('device session ended; start a new lease before talking to the OP-XY')
+            raise DeviceBusy(
+                'no live device lease for this command: run it as a line of a `uv run -m xy_forever.device_session '
+                '-- CMD` script, or the lease ended; start a new lease'
+            )
     except BaseException:
         _release(command)
         if took_gate:
@@ -66,7 +69,7 @@ def hold(wait=0.0, path=None, root=None):
 
 def _active_session(path, session):
     token, _, group = session.partition(':')
-    if group != str(os.getpgrp()):
+    if group != str(os.getsid(0)):  # the lease's session: any process group in it (timeout, set -m) is a member
         return False
     try:
         with path.open('r+') as f:
