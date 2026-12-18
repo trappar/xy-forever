@@ -1,13 +1,15 @@
 // XY Forever: copied from Open-XY builder/mtp.mjs (https://github.com/etcetc000/open-xy, commit ba943a8; MIT, see
 // LICENSE). Added here: STORAGE_INFO, Device.space() (free and total bytes, MTP GetStorageInfo) and
-// Device.size() (a file's size, or null when it is missing), so a page can check before it copies.
+// Device.size() (a file's size, or null when it is missing), so a page can check before it copies; #470: XY Forever's
+// own MTP too (interface class 6, beside its serial interfaces): Device.request(usb, XY_FOREVER) and open().
 // MTP over WebUSB for an OP–XY in "mtp file transfer (mac)" mode. Sends files
 // to paths below the device's top level, or reads existing files. The only
 // deletion is a same-named file the caller agreed to replace; folders are never
 // replaced or deleted. Windows binds its own MTP driver, so WebUSB cannot open
 // the device there; Windows keeps the File Explorer steps.
 
-const VENDOR = 0x2367, VENDOR_CLASS = 0xff, ROOT = 0xffffffff;
+const VENDOR = 0x2367, VENDOR_CLASS = 0xff, IMAGE_CLASS = 6, ROOT = 0xffffffff;
+export const XY_FOREVER = IMAGE_CLASS;
 const COMMAND = 1, DATA = 2, RESPONSE = 3;
 const OK = 0x2001, SESSION_ALREADY_OPEN = 0x201e;
 const OPEN_SESSION = 0x1002, CLOSE_SESSION = 0x1003, STORAGE_IDS = 0x1004, STORAGE_INFO = 0x1005, OBJECT_HANDLES = 0x1007,
@@ -93,8 +95,8 @@ function segments(path) {
 
 export class Device {
   #device; #number; #in; #out; #packet; #transaction = 0; #current; #storage; #running = false; #broken = false; #folders; #listings;
-  static async request(usb = navigator.usb) {
-    return new Device(await usb.requestDevice({filters: [{vendorId: VENDOR, classCode: VENDOR_CLASS}]}));
+  static async request(usb = navigator.usb, classCode = VENDOR_CLASS) {
+    return new Device(await usb.requestDevice({filters: [{vendorId: VENDOR, classCode}]}));
   }
   constructor(device) { this.#device = device; }
   async open() {
@@ -104,7 +106,7 @@ export class Device {
     if (!device.configuration) await timed(device.selectConfiguration(1), 5000);
     const found = device.configuration.interfaces.find(i => {
       const a = i.alternate;
-      return a.interfaceClass === VENDOR_CLASS && ['in', 'out'].every(d => a.endpoints.some(e => e.type === 'bulk' && e.direction === d));
+      return [VENDOR_CLASS, IMAGE_CLASS].includes(a.interfaceClass) && ['in', 'out'].every(d => a.endpoints.some(e => e.type === 'bulk' && e.direction === d));
     });
     if (!found) {
       await device.close().catch(() => {});

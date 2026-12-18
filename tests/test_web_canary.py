@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import web_canary
 
@@ -28,7 +29,7 @@ class FakeGitHub:
         self.created = []
 
     def canaries(self):
-        return list(self.releases)
+        return [tag for tag in self.releases if tag.startswith('canary-')]
 
     def download(self, tag, name, folder):
         if name not in self.releases[tag]:
@@ -131,6 +132,40 @@ class StageTest(unittest.TestCase):
         gh = FakeGitHub({'canary-' + C: canary(C, b'stable')})  # the stable image itself
         self.assertEqual(self.stage(gh)[:2], (None, {}))
         self.assertEqual(self.stage(FakeGitHub())[:2], (None, {}))
+
+
+class DevTest(unittest.TestCase):
+    """The dev server's releases (mise run web): the pinned os.ldr downloaded once, then the canary as the deploy's."""
+
+    def dev(self, gh, staged_before=None):
+        logged = []
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.multiple(
+                web_canary.web_release, PIN=Path(tmp) / 'release.json', STAGED=Path(tmp) / 'release/os.ldr'
+            ),
+        ):
+            web_canary.web_release.PIN.write_text(json.dumps(stable_of(b'stable')))
+            if staged_before is not None:
+                web_canary.web_release.STAGED.parent.mkdir()
+                web_canary.web_release.STAGED.write_bytes(staged_before)
+            web_canary.dev(gh, folder=Path(tmp) / 'canary', log=logged.append)
+            staged = web_canary.web_release.STAGED.read_bytes() if web_canary.web_release.STAGED.exists() else None
+        return staged, logged
+
+    def test_downloads_the_pinned_release_once_then_stages_the_canary(self):
+        tag = 'v%s' % release.VERSION
+        gh = FakeGitHub({tag: {'os.ldr': b'stable'}, 'canary-' + C: canary(C, b'third')})
+        image = web_canary.web_release.pin_of(b'third')['image']
+        self.assertEqual(self.dev(gh), (b'stable', ['release: staged', 'canary: %s (image %s)' % (C[:7], image)]))
+        gh = FakeGitHub({'canary-' + C: canary(C, b'third')})  # staged before: nothing downloaded again
+        self.assertEqual(self.dev(gh, b'stable')[0], b'stable')
+
+    def test_says_what_it_could_not_get_and_goes_on(self):
+        staged, logged = self.dev(FakeGitHub({'v%s' % release.VERSION: {}}))
+        self.assertIsNone(staged)
+        self.assertEqual(len(logged), 1)
+        self.assertIn('releases not staged for the dev server', logged[0])
 
 
 if __name__ == '__main__':

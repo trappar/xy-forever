@@ -93,6 +93,8 @@ TEST_CASE("pack plan: a .tfw left after its import is no step (the menu removes 
     CHECK(planned("", "", a) == "Turning off snaps");
     CHECK(planned("", "snaps.tfw", a) ==
           "Removing a content pack; Deleting snaps; Freeing space"); // a delete asked for
+    // the pack marked for deletion, then its .tfw put in the inbox again and turned on: the new copy replaces it
+    CHECK(planned("snaps,snaps.tfw", "snaps", a) == "Deleting snaps; Freeing space; Importing a content pack (link)");
 }
 
 TEST_CASE("pack plan: one pack, one row: a .tfw of a pack on the device is a duplicate") {

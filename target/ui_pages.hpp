@@ -9,7 +9,7 @@ static const uint32_t list_visible = 7;          // the compact title bar leaves
 // What every page shows besides its own content. usb: a host is talking serial frames (the USB mark,
 // top right); mtp (188): an MTP command within 5 s or a transfer running (the MTP mark, left of the USB
 // mark's place); activity: what a host command, a job started over USB or MTP is doing ("USB: installing
-// XY Forever", "MTP: transfer"; null: nothing), on the home page right-aligned under the marks, on the other pages
+// XY Forever", "USB: saving changes"; null: nothing), on the home page right-aligned under the marks, on the other pages
 // in place of the hint line; version: the release version ("v0.1.0"), on the home page only; image: the
 // running image ("image f458e3cc"), on the Info page. A null Chrome: none.
 struct Chrome {
@@ -19,12 +19,13 @@ struct Chrome {
     bool mtp;
     const char* image;
     bool hollow; // the USB mark hollow (xyf_usb_pulse.hpp)
+    bool mtp_hollow; // the MTP mark hollow: a transfer runs (the same pulse)
 };
 // The marks (188): "MTP" and "USB" in black on accent boxes, mark_w x mark_h each, mark_gap apart, the USB
 // box's right edge at right, each at a fixed place; a mark that is off is not drawn (both are always
 // available; lit only while active). marks_w: the width both take.
 static const int mark_w = 23, mark_h = 11, mark_gap = 3, marks_w = 2 * mark_w + mark_gap;
-void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow = false);
+void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow = false, bool mtp_hollow = false);
 // Every page but the home menu has a one-line title bar instead of the logo header: the title (2x) and the
 // place of the USB mark on the right; it clears the screen. Content starts at compact_top.
 static const int compact_bar = 24, compact_top = 30, compact_mark_y = 7;
@@ -33,7 +34,7 @@ void compact_header(uint16_t* fb, const char* title, const Chrome* chrome);
 // marks at home_activity_y, the rule at home_bar) and footer: status as the line above the hint; the
 // version right-aligned on the hint line.
 static const int home_bar = 56, home_logo_x = 20, home_logo_y = 11,
-                 home_activity_y = home_logo_y + mark_h + 5;   // the logo's left edge = the list text's
+                 home_activity_y = home_logo_y + mark_h + 5; // the logo's left edge = the list text's
 void home_header(uint16_t* fb, const Chrome* chrome);
 void home_footer(uint16_t* fb, const char* status, const char* hint, const Chrome* chrome);
 // The bottom line (y): the activity in accent while there is one, else hint (grey; may be null).
@@ -42,7 +43,7 @@ struct ListRow {
     const char* title;
     const char* detail;
     bool marked;
-};   // marked = default
+}; // marked = default
 struct List {
     const char* heading;
     const ListRow* rows;

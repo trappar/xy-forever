@@ -290,13 +290,14 @@ bool host_seen();
 bool mtp_seen();
 #endif
 // 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite), bit 2 the USB
-// mark hollow (xyf_usb_pulse.hpp: it turns while a host's write advances, and stays hollow when one is stuck).
+// mark hollow, bit 3 the MTP mark hollow while a transfer runs (the same pulse rule) (xyf_usb_pulse.hpp: it turns while a host's write advances, and stays hollow when one is stuck).
 uint32_t host_marks();
 // #456: from the boot's key to the OS start, nothing new over USB. boot_claim: the menu left for a boot (on), or opened
 // again (off: a choice that could not boot); boot_running: that, or a plan that ends in a boot runs (mods_io booting).
-// Meanwhile every serial request answers busy but those that read RAM only, from a computer already trusted (a host that
-// started the boot follows it: status, job.status, menu.converge's report, the menu log, the screen; a key for STOP),
-// and every MTP operation but GetDeviceInfo answers Device_Busy, an open session ending (the responder's refuse).
+// Meanwhile every serial request answers booting (#470; busy before) but those that read RAM only, from a computer
+// already trusted (a host that started the boot follows it: status, job.status, menu.converge's report, the menu log,
+// the screen; a key for STOP), and every MTP operation but GetDeviceInfo answers Device_Busy, an open session ending
+// (the responder's refuse).
 // The boot itself waits for a transfer already running (menu_busy, page_busy), so the plan and a host never write
 // at once. The progress screen draws no USB mark.
 void boot_claim(bool on);

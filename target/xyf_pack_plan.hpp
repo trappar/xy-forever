@@ -70,29 +70,41 @@ static inline bool listed(const char* list, uint32_t n, const char* name) {
 static inline bool named(const char* list, uint32_t n, const Pack& p) {
     return listed(list, n, p.id) || (p.source[0] && listed(list, n, p.source));
 }
-// The .tfw an archive is, already imported: a retained or enabled pack whose source is its name.
-static inline bool imported(const Actual& a, const char* tfw) {
+// The .tfw an archive is, already imported: a retained or enabled pack whose source is its name. deleted, deleted_n:
+// the delete marks; a pack marked for deletion does not count (a new copy of a pack being deleted is imported).
+static inline bool imported(const Actual& a, const char* tfw, const char* deleted = 0, uint32_t deleted_n = 0) {
     for (uint32_t i = 0; i != a.count; ++i)
-        if ((a.packs[i].kind == k_retained || a.packs[i].kind == k_enabled) && same(a.packs[i].source, tfw))
+        if ((a.packs[i].kind == k_retained || a.packs[i].kind == k_enabled) && same(a.packs[i].source, tfw) &&
+            !named(deleted, deleted_n, a.packs[i]))
             return true;
     return false;
 }
 // #425: archive i is a pack on the device already: imported from it (a record's source=), or its folder (folders[j]:
 // archive j's, from its peek; "" not read yet) is a retained, enabled or unrecorded pack, or an earlier archive's.
 // gone[j]: pack j is marked for deletion (0: none is): it does not count (a new copy of a pack being deleted stays).
-static inline bool duplicate(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
+// duplicate_of: the pack it is (its index), or a.count: none.
+static inline uint32_t duplicate_of(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
     const Pack& k = a.packs[i];
-    if (k.kind != k_archive || (gone && gone[i])) return false;
+    if (k.kind != k_archive || (gone && gone[i])) return a.count;
     const char* folder = folders[i];
     for (uint32_t j = 0; j != a.count; ++j) {
         const Pack& o = a.packs[j];
         if (gone && gone[j]) continue;
         const bool installed = o.kind == k_retained || o.kind == k_enabled || o.kind == k_foreign;
-        if (installed && o.kind != k_foreign && same(o.source, k.id)) return true; // imported from it
+        if (installed && o.kind != k_foreign && same(o.source, k.id)) return j; // imported from it
         if (!folder[0]) continue;
-        if (installed && same(o.id, folder)) return true;
-        if (j < i && o.kind == k_archive && same(folders[j], folder)) return true;
+        if (installed && same(o.id, folder)) return j;
+        if (j < i && o.kind == k_archive && same(folders[j], folder)) return j;
     }
+    return a.count;
+}
+static inline bool duplicate(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
+    return duplicate_of(a, i, folders, gone) != a.count;
+}
+// A pack named by name (its id, or the .tfw it came from), or not.
+static inline bool names_one(const Actual& a, const char* name) {
+    for (uint32_t i = 0; i != a.count; ++i)
+        if (same(a.packs[i].id, name) || (a.packs[i].source[0] && same(a.packs[i].source, name))) return true;
     return false;
 }
 static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack
@@ -129,7 +141,8 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             const bool want = named(on, on_n, k);
             if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
             if (pass == 1 && k.kind == k_retained && want && runs(k)) add(p, op_link, i);
-            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id)) add(p, op_import, i, 1);
+            if (pass == 2 && k.kind == k_archive && want && !imported(a, k.id, deleted, deleted_n))
+                add(p, op_import, i, 1);
         }
 }
 // The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. #418: name, the

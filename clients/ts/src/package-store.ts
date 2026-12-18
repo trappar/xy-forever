@@ -77,6 +77,14 @@ export class PackageSession {
     await this.command(1);
     return (await this.client.writeFile(path, data, this.options)).hashed;
   }
+  /** True: source renamed to target; false: it could not be (sent instead). */
+  async move(source: string, target: string): Promise<boolean> {
+    await this.command(1);
+    return this.client.renamePath(source, target, this.options).then(
+      () => true,
+      () => false,
+    );
+  }
   /** Does the file stored at path hold data? By its SHA-256: hashed on the device (1.32), else read back over USB. */
   async holds(path: string, data: Uint8Array): Promise<boolean> {
     await this.command(1);
@@ -96,7 +104,12 @@ export class PackageSession {
     await this.command(1);
     await this.client.removeDir(path, this.options);
   }
-  async publish(target: string, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
+  /** moved: files already on the device, checked (by name: their path), renamed into the package, not sent. */
+  async publish(
+    target: string,
+    files: ReadonlyMap<string, Uint8Array>,
+    moved: ReadonlyMap<string, string> = new Map(),
+  ): Promise<void> {
     const name = target.split('/').at(-1)!;
     if (!/^[\x20-\x7e]{1,127}$/.test(name) || /[\\:]/.test(name) || /[. ]$/.test(name) || /bootloader/i.test(name))
       throw new Error('unsafe package name');
@@ -105,9 +118,17 @@ export class PackageSession {
     // Each write_end checked its bytes and their on-device read-back (1.40: by SHA-256 too, #419); a file it did not
     // hash is checked as stored now, before the one publishing rename (#327: hashed on the device, from 1.32).
     const unhashed: [string, Uint8Array][] = [];
-    for (const [name, data] of sorted) if (!(await this.write(`${scratch}/${name}`, data))) unhashed.push([name, data]);
+    for (const [name, data] of sorted) {
+      const from = moved.get(name);
+      if (from && (await this.move(from, `${scratch}/${name}`))) continue;
+      if (!(await this.write(`${scratch}/${name}`, data))) unhashed.push([name, data]);
+    }
     for (const [name, data] of unhashed)
       if (!(await this.holds(`${scratch}/${name}`, data))) throw new Error(`package read-back differs: ${name}`);
+    await this.swap(scratch, target);
+  }
+  /** Puts the package staged in scratch in target's place by one rename, the old one (if any) erased after. */
+  async swap(scratch: string, target: string): Promise<void> {
     const existing = await remoteTree(this.client, target, this.options);
     await this.command(1);
     if (existing) await this.client.renamePath(target, `${scratch}-old`, this.options);

@@ -61,7 +61,8 @@ class PackSetup(unittest.TestCase):
         self.data = fixture()
         (self.inbox / 'test.tfw').write_bytes(self.data)
         getattr(self, 'seeded', lambda: None)()  # a subclass's test adds to the seed
-        self.sim = machine = sim.Simulator(self.root, path / 'bootpart.bin', otp=OTP, log=path / 'log.txt').start()
+        self.log_path = path / 'log.txt'
+        self.sim = machine = sim.Simulator(self.root, path / 'bootpart.bin', otp=OTP, log=self.log_path).start()
         self.addCleanup(machine.stop)
         self.links = []
         self.addCleanup(lambda: [link.t.close() for link in self.links])

@@ -78,6 +78,9 @@ export async function fetchRelease(
   }
   if (!response.ok)
     throw new Error(`Could not download XY Forever from this site (HTTP ${response.status}). Try again later.`);
+  // a server without the file answers with the app's page (a dev server, a deploy without the release staged)
+  if (response.headers.get('content-type')?.startsWith('text/html'))
+    throw new Error(`This site has no copy of ${releaseName(release)} to send.`);
   const data = new Uint8Array(await response.arrayBuffer());
   const digest = await sha256Hex(data);
   if (data.length !== release.bytes || digest !== release.sha256) {

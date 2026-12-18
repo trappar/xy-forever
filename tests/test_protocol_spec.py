@@ -343,9 +343,13 @@ class SpecDataTest(unittest.TestCase):
                 ('busy', ['hello']),
                 ('waiting', ['hello']),
                 ('declined', ['hello']),  # 1.23: #65
-                ('serial_off', ['hello']),
+                ('serial_off', ['hello']),  # 1.25: #191
+                (
+                    'booting',
+                    ['hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'],
+                ),  # 1.42: #470
             ],
-        )  # 1.25: #191
+        )
         self.assertEqual(
             ids.COMMON_ERRORS,
             (
@@ -355,6 +359,10 @@ class SpecDataTest(unittest.TestCase):
                 (ids.S_WAITING, ('hello',)),
                 (ids.S_DECLINED, ('hello',)),
                 (ids.S_SERIAL_OFF, ('hello',)),
+                (
+                    ids.S_BOOTING,
+                    ('hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'),
+                ),
             ),
         )
         # a common status comes alone even where on_error is "full"

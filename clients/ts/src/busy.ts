@@ -52,3 +52,41 @@ export async function retryBusy<T>(client: Client, send: () => Promise<T>, optio
     }
   }
 }
+
+/** How long a job of the OP-XY's own may show no progress (job.status steps unchanged) before afterJob gives up. */
+const JOB_STALL_MS = 90_000;
+
+/**
+ * Runs send; while it answers `busy` for a job (fields.busy 'job', from retryBusy: a job the OP-XY runs on its own,
+ * such as reading a .tfw just sent to the inbox, then saving what it found), follows job.status until that job ends
+ * and sends again. For reads that can wait for the device: a job with no progress for JOB_STALL_MS, or any other
+ * `busy`, is thrown.
+ */
+export async function afterJob<T>(client: Client, send: () => Promise<T>, options: CallOptions = {}): Promise<T> {
+  for (;;) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!isXyfError(error, 'busy') || error.fields?.['busy'] !== 'job') throw error;
+      await jobEnd(client, error, options);
+    }
+  }
+}
+
+/** Follows job.status (the running job) until it ends; busy is thrown when it makes no progress for JOB_STALL_MS. */
+async function jobEnd(client: Client, busy: XyfError, options: CallOptions): Promise<void> {
+  let job = -1,
+    steps = -1,
+    still = 0; // paused since the job last moved on (Client.pause: device time on the simulator)
+  for (let pause: number = BUSY_WAIT.firstMs; ; pause = Math.min(pause * 2, BUSY_WAIT.longestMs)) {
+    const status = await client.call('job.status', { job: 0 }, { signal: options.signal });
+    if (status.phase >= 8) return;
+    if (status.job !== job || status.steps !== steps) {
+      job = status.job;
+      steps = status.steps;
+      still = 0;
+    } else if (still > JOB_STALL_MS) throw busy;
+    await client.pause(pause, options.signal);
+    still += pause;
+  }
+}

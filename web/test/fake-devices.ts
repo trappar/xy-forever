@@ -93,6 +93,12 @@ export class FakeUsb extends EventTarget {
   free: number;
   total = 512 * 1024 * 1024;
   requested = 0;
+  /** The MTP interface's class: 0xff the dev menu's, 6 XY Forever's own (#470). */
+  interfaceClass = 0xff;
+  /** The browser's permission for this OP-XY (getDevices lists it): given by the chooser, unless closed. */
+  granted = false;
+  closesChooser = false;
+  readonly filters: unknown[] = [];
   /** The names of the objects read (GetObject), in order: the page never reads the stock os.ldr. */
   readonly reads: string[] = [];
   private next = 1;
@@ -135,10 +141,15 @@ export class FakeUsb extends EventTarget {
     this.dispatchEvent(new Event('disconnect'));
   }
 
-  readonly requestDevice = async (): Promise<unknown> => {
+  readonly requestDevice = async (options?: { filters: unknown[] }): Promise<unknown> => {
     this.requested++;
+    this.filters.push(...(options?.filters ?? []));
+    if (this.closesChooser) throw new DOMException('No device selected.', 'NotFoundError');
+    this.granted = true;
     return this.device();
   };
+
+  readonly getDevices = async (): Promise<unknown[]> => (this.granted ? [this.device()] : []);
 
   private device(): unknown {
     const out: Uint8Array[] = [];
@@ -288,6 +299,7 @@ export class FakeUsb extends EventTarget {
     };
     const ok = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ status: 'ok', ...extra });
     const device = {
+      vendorId: 0x2367,
       opened: false,
       configuration: null as unknown,
       open: async () => {
@@ -302,7 +314,7 @@ export class FakeUsb extends EventTarget {
             {
               interfaceNumber: 0,
               alternate: {
-                interfaceClass: 0xff,
+                interfaceClass: this.interfaceClass,
                 endpoints: [
                   { type: 'bulk', direction: 'in', endpointNumber: 1, packetSize: 512 },
                   { type: 'bulk', direction: 'out', endpointNumber: 2, packetSize: 512 },

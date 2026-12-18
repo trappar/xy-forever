@@ -9,10 +9,11 @@ const int margin = 16, row_height = 22;
 void hint_line(uint16_t* fb, const char* hint, const Chrome* chrome) { footer_line(fb, height - 14, hint, chrome); }
 }
 
-void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow) {
+void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow, bool mtp_hollow) {
     if (mtp) {
         fill(fb, right - marks_w, y, mark_w, mark_h, accent);
-        text(fb, right - marks_w + 3, y + 2, "MTP", black, 1);
+        if (mtp_hollow) fill(fb, right - marks_w + 1, y + 1, mark_w - 2, mark_h - 2, black);
+        text(fb, right - marks_w + 3, y + 2, "MTP", mtp_hollow ? accent : black, 1);
     }
     if (usb) {
         fill(fb, right - mark_w, y, mark_w, mark_h, accent);
@@ -28,8 +29,8 @@ void footer_line(uint16_t* fb, int y, const char* hint, const Chrome* chrome) {
 
 void compact_header(uint16_t* fb, const char* title, const Chrome* chrome) {
     clear(fb, black);
-    usb_mark(fb, width - margin, compact_mark_y, chrome && chrome->usb, chrome && chrome->mtp,
-             chrome && chrome->hollow);
+    usb_mark(fb, width - margin, compact_mark_y, chrome && chrome->usb, chrome && chrome->mtp, chrome && chrome->hollow,
+             chrome && chrome->mtp_hollow);
     text(fb, margin, 4, title, white, 2);
     fill(fb, margin, compact_bar, width - 2 * margin, 1, dark);
 }
@@ -37,7 +38,8 @@ void compact_header(uint16_t* fb, const char* title, const Chrome* chrome) {
 void home_header(uint16_t* fb, const Chrome* chrome) {
     clear(fb, black);
     logo(fb, home_logo_x, home_logo_y, accent, white);
-    usb_mark(fb, width - margin, home_logo_y, chrome && chrome->usb, chrome && chrome->mtp, chrome && chrome->hollow);
+    usb_mark(fb, width - margin, home_logo_y, chrome && chrome->usb, chrome && chrome->mtp, chrome && chrome->hollow,
+             chrome && chrome->mtp_hollow);
     if (chrome && chrome->activity && *chrome->activity)   // 188: right-aligned under the marks
         text(fb, width - margin - text_width(chrome->activity, 1), home_activity_y, chrome->activity, accent, 1);
     fill(fb, margin, home_bar, width - 2 * margin, 1, dark);

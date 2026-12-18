@@ -12,6 +12,7 @@
 // (job.cancel); the device does all the work in TMP_ROOT/job-<id>/ and commits the result as library entry
 // mods-a or mods-b, listed with its content not installed. makeDefault (library.set_default) installs an
 // entry's content first when it is not installed (the content switch, a job followed through job.status).
+import { afterJob, retryBusy } from './busy.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
 import { depthRefusal, readsFlatMods } from './depth.ts';
@@ -749,7 +750,9 @@ export async function makeDefault(
   options: Omit<ApplyOptions, 'signal'> = {},
 ): Promise<DefaultResult> {
   try {
-    await client.setDefault(id, { timeoutMs: 75_000 });
+    // a change just saved (a pack switch, a delete mark): the OP-XY writes it in a short job of its own, which this
+    // waits out (busy until it ends)
+    await afterJob(client, () => retryBusy(client, () => client.setDefault(id, { timeoutMs: 75_000 })));
     return { id, switched: false, status: null };
   } catch (error) {
     if (!isXyfError(error, 'started')) throw error;
@@ -767,6 +770,17 @@ export interface BaseEntry {
   readonly kind: string;
   /** manifest.json's source (xyf-persist: an `xyf dev --persist` slot); '' without one */
   readonly source: string;
+  /** manifest.json's version ('' without one): the device shows it after the name (the adopted stock OS is "OP-XY"
+   * with version 1.2.1) */
+  readonly version?: string;
+}
+
+/** A firmware as the OP-XY's menu names it: its name, then its version (xyf_menu_view.cpp firmware_text); a firmware
+ * added from the website (kind user) by its name alone (its version is its image's hash), nor twice when the name has
+ * it already. */
+export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>): string {
+  const version = entry.version ?? '';
+  return version && entry.kind !== 'user' && !entry.name.includes(version) ? `${entry.name} ${version}` : entry.name;
 }
 
 /**
@@ -798,6 +812,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       contentList,
       kind: info['kind'] ?? '',
       source: info['source'] ?? '',
+      version: info['version'] ?? '',
     });
   }
   return out;

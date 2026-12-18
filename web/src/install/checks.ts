@@ -14,7 +14,6 @@ const BOOTLOADER_121 = 20;
 const BOOTLOADER_125 = 23;
 /** teenage engineering's own 1.2.1 update: named exactly, never "the latest" (1.2.5 cannot be undone). */
 export const OFFICIAL_121_TFW = 'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw';
-export const OFFICIAL_UPDATE_GUIDE = 'https://teenage.engineering/guides/op-xy/te-boot';
 /**
  * #407: the OS at the top level (os.ldr) before ours, kept: moved here before our os.ldr replaces it, then added to the
  * library at the first start (the previous OS, the default). Stock 1.2.1, an XY Forever or a missing file is not kept.

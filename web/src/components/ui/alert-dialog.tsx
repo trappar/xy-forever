@@ -9,10 +9,10 @@ export const AlertDialog = AlertDialogPrimitive.Root;
 export function AlertDialogContent({ className, ...props }: ComponentProps<typeof AlertDialogPrimitive.Content>) {
   return (
     <AlertDialogPrimitive.Portal>
-      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/72 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <AlertDialogPrimitive.Content
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-1/2 gap-4 rounded-lg border bg-popover p-5 text-popover-foreground shadow-lg sm:max-w-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-1/2 gap-5 border border-foreground bg-popover p-7 text-popover-foreground sm:max-w-[440px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
           className,
         )}
         {...props}
@@ -25,19 +25,16 @@ export const AlertDialogHeader = ({ className, ...props }: ComponentProps<'div'>
   <div className={cn('flex flex-col gap-2', className)} {...props} />
 );
 export const AlertDialogFooter = ({ className, ...props }: ComponentProps<'div'>) => (
-  <div className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
+  <div className={cn('flex flex-col-reverse gap-3 sm:flex-row sm:justify-end', className)} {...props} />
 );
 export const AlertDialogTitle = ({ className, ...props }: ComponentProps<typeof AlertDialogPrimitive.Title>) => (
-  <AlertDialogPrimitive.Title className={cn('text-lg font-semibold', className)} {...props} />
+  <AlertDialogPrimitive.Title className={cn('text-[22px] font-normal', className)} {...props} />
 );
 export const AlertDialogDescription = ({
   className,
   ...props
 }: ComponentProps<typeof AlertDialogPrimitive.Description>) => (
-  <AlertDialogPrimitive.Description
-    className={cn('text-sm whitespace-pre-line text-muted-foreground', className)}
-    {...props}
-  />
+  <AlertDialogPrimitive.Description className={cn('whitespace-pre-line text-soft text-pretty', className)} {...props} />
 );
 export const AlertDialogAction = ({ className, ...props }: ComponentProps<typeof AlertDialogPrimitive.Action>) => (
   <AlertDialogPrimitive.Action className={cn(buttonVariants({ variant: 'default' }), className)} {...props} />

@@ -163,7 +163,7 @@ def follow(dev, detail=print, poll=0.25, sleep=None):
     while True:
         try:
             code, f = converge(dev, REPORT)
-            if code == P.ids.S_BUSY:  # #456: a running boot refuses an untrusted host while Confirm is on
+            if code in (P.ids.S_BUSY, P.ids.S_BOOTING):  # #456: a running boot refuses an untrusted host (Confirm on)
                 sleep(poll)
                 continue
             if code:

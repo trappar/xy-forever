@@ -6,10 +6,8 @@ import { create } from 'zustand';
 
 interface Connection {
   client: Client | null;
-  /** The install handed over: the "XY Forever is installed" notice shows until dismissed. */
+  /** The install handed over: the "XY Forever is installed" dialog shows until closed. */
   installed: boolean;
-  /** With it: what the first start removed of Open-XY's content, in words (#334), or null. */
-  firstStart: string | null;
   /** An uninstall runs: the app stays on the Device page. */
   uninstalling: boolean;
   /** The OS an uninstall restored (#417: stock OS 1.2.1, or the previous OS without a verified stock copy): the app says
@@ -23,7 +21,6 @@ const store = () =>
   create<Connection>(() => ({
     client: null,
     installed: false,
-    firstStart: null,
     uninstalling: false,
     restoredOs: null,
     held: false,

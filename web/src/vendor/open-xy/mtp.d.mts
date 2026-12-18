@@ -1,5 +1,7 @@
 // Types for mtp.mjs (Open-XY, MIT): MTP over WebUSB for the dev menu's Mac file transfer mode.
 export const BUSY: string;
+/** Device.request's class for XY Forever's own MTP (#470). */
+export const XY_FOREVER: number;
 export function supported(): boolean;
 export interface SendOptions {
   replace?: (path: string) => Promise<boolean>;
@@ -7,7 +9,7 @@ export interface SendOptions {
   onStep?: (kind: 'folder' | 'replace', path: string) => void;
 }
 export class Device {
-  static request(usb?: unknown): Promise<Device>;
+  static request(usb?: unknown, classCode?: number): Promise<Device>;
   constructor(device: unknown);
   open(): Promise<void>;
   space(): Promise<{ total: number; free: number }>;

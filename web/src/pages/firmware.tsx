@@ -1,0 +1,415 @@
+// Firmware (#457): the OP-XY's firmware library. Boots next is exactly one (library.set_default); a firmware added here
+// (a bare os.ldr, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped on its row) and
+// renamed; any other firmware but OP-XY 1.2.1, the default and the one that boots next is marked for deletion, saved at
+// once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
+import { useState } from 'react';
+import type { DragEvent, KeyboardEvent } from 'react';
+import {
+  addFirmware,
+  configGet,
+  firmwareName,
+  firmwareRefusal,
+  makeDefault,
+  nameRefusal,
+  packMarked,
+  renameFirmware,
+} from 'xy-forever-client';
+import { Button } from '@/components/ui/button.tsx';
+import { ChooseFile, DropZone, IconButton, PageTitle, ProgressPanel, Refused, useFileDrop } from '@/components/kit.tsx';
+import { cn } from '@/lib/utils.ts';
+import { reread, rereadStopped, savePack, showChange, useLibrary } from '../data.ts';
+import type { FirmwareRow, Library } from '../data.ts';
+import { device, queryClient, useAction } from '../device.ts';
+import { uploadSender } from '../fast-upload.ts';
+
+const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
+/** The firmware the OP-XY keeps whatever happens: uninstall and mods need it. */
+const STOCK = 'opxy-121';
+
+/** A file chosen or dropped: to add (replace: '') or to put in place of an added firmware's image. */
+interface Chosen {
+  file: string;
+  data: Uint8Array;
+  replace: FirmwareRow | null;
+  refusal: string | null;
+}
+
+/** Why a file is no firmware the page adds: an OS update package (.tfw) is not taken yet; else the image check. */
+function refusal(file: string, data: Uint8Array): string | null {
+  const tfw = data.length >= 4 && [0xba, 0xbe, 0xca, 0xfe].every((b, i) => data[i] === b);
+  if (tfw || /\.tfw$/i.test(file)) return "OS update files (.tfw) aren't supported here yet. Add a bare .ldr file.";
+  const why = firmwareRefusal(data);
+  return why && `It isn't an OP-XY firmware: ${why}`;
+}
+
+/** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
+function kept(row: FirmwareRow, lib: Library): string | null {
+  if (row.id === STOCK) return 'OP-XY 1.2.1 stays: uninstall and mods need it.';
+  if (row.id === lib.saved.base) return 'Boots next: it can’t be deleted.';
+  if (row.id === lib.running) return 'The default: it can’t be deleted.';
+  return null;
+}
+
+export default function FirmwarePage() {
+  const { data: lib } = useLibrary();
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [name, setName] = useState('');
+  const [sending, setSending] = useState<{ name: string; fraction: number } | null>(null);
+  const [switching, setSwitching] = useState<{ name: string; fraction: number | null } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
+  const [dropRow, setDropRow] = useState<string | null>(null);
+  const [done, setDone] = useState('');
+
+  const take = async (file: File, replace: FirmwareRow | null = null): Promise<void> => {
+    const data = new Uint8Array(await file.arrayBuffer());
+    setDone('');
+    setName('');
+    setChosen({ file: file.name, data, replace, refusal: refusal(file.name, data) });
+  };
+  const install = useAction(
+    async ({ data, replace, name }: { data: Uint8Array; replace: FirmwareRow | null; name: string }) => {
+      const sender = await uploadSender(true); // this click asks for the USB permission (MTP), once
+      setSending({ name: replace?.name ?? name, fraction: 0 });
+      try {
+        const result = await addFirmware(device(), data, replace ? { replace: replace.id } : { name }, {
+          sender,
+          onProgress: (n) => setSending({ name: replace?.name ?? name, fraction: n / data.length }),
+        });
+        setChosen(null);
+        setDone(
+          result.replaced
+            ? `${result.name} is replaced: your OP-XY starts the new one the next time it starts ${result.name}.`
+            : `${result.name} is on your OP-XY.`,
+        );
+      } finally {
+        setSending(null);
+        await reread('firmware', 'space');
+      }
+    },
+  );
+  /** The library as shown, changed at once (a save that fails reads it again). */
+  const show = (change: (lib: Library) => Library): void => {
+    queryClient.setQueryData<Library>(['firmware'], (lib) => lib && change(lib));
+  };
+  const pick = useAction(async (row: FirmwareRow) => {
+    setDone('');
+    try {
+      const client = device();
+      const result = await makeDefault(client, row.id, {
+        onProgress: (s) => setSwitching({ name: firmwareName(row), fraction: s.total ? s.done / s.total : null }),
+      });
+      // set_default picks the base too (#457): an XY Forever from before that leaves it as it was
+      if ((await configGet(client)).base !== row.id)
+        throw new Error('Update XY Forever to pick what boots next from here.');
+      if (result.switched) {
+        setDone(`${firmwareName(row)}'s content is in place.`);
+        void reread('space');
+      }
+      show((lib) => ({ ...lib, running: row.id }));
+      rereadStopped();
+    } catch (error) {
+      await reread('firmware');
+      throw error;
+    } finally {
+      setSwitching(null);
+    }
+  });
+  const choose = (row: FirmwareRow): void =>
+    showChange(
+      ['firmware'],
+      () => show((lib) => ({ ...lib, saved: { ...lib.saved, base: row.id } })), // shown at once, saved meanwhile
+      () => pick.mutate(row),
+    );
+  const mark = (row: FirmwareRow, keep: boolean): void =>
+    savePack({ id: row.id, source: '', where: 'retained' }, keep ? 'keep' : 'delete');
+  const rename = useAction(async ({ row, name }: { row: FirmwareRow; name: string }) => {
+    try {
+      await renameFirmware(device(), row.id, name);
+      rereadStopped();
+    } catch (error) {
+      await reread('firmware');
+      throw error;
+    }
+  });
+  const saveName = (row: FirmwareRow, name: string): void => {
+    setRenaming(null);
+    // shown at once; the OP-XY lists the new name once it reads its library again
+    showChange(
+      ['firmware'],
+      () => show((lib) => ({ ...lib, entries: lib.entries.map((e) => (e.id === row.id ? { ...e, name } : e)) })),
+      () => rename.mutate({ row, name }),
+    );
+  };
+
+  const working = install.isPending || switching !== null;
+  const drop = useFileDrop((file) => void take(file), !working);
+  if (!lib) return <PageTitle>Firmware</PageTitle>;
+  const own = lib.entries.filter((e) => e.own).length;
+  const marked = (row: FirmwareRow) => packMarked({ id: row.id, source: '' }, lib.saved.packs);
+  const nameWhy = chosen && !chosen.replace && name ? nameRefusal(name) : null;
+
+  const saveRename = (row: FirmwareRow): void => {
+    const next = renaming?.draft.trim() ?? '';
+    if (!next || next === row.name) setRenaming(null);
+    else saveName(row, next);
+  };
+  const renameKey = (row: FirmwareRow) => (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') saveRename(row);
+    if (e.key === 'Escape') setRenaming(null);
+  };
+  /** A file dragged over an added firmware's row replaces it. */
+  const rowDrop = (row: FirmwareRow) => {
+    const can = row.own && !marked(row) && !working;
+    return {
+      onDragEnter: () => {
+        if (can) setDropRow(row.id);
+      },
+      onDragLeave: (e: DragEvent) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropRow((r) => (r === row.id ? null : r));
+      },
+      onDrop: (e: DragEvent) => {
+        setDropRow(null);
+        const file = e.dataTransfer.files[0];
+        if (!can || !file) return;
+        e.preventDefault();
+        e.stopPropagation();
+        drop.reset();
+        void take(file, row);
+      },
+    };
+  };
+
+  return (
+    <div {...drop.handlers} className="relative flex-1" data-testid="firmware">
+      <PageTitle>Firmware</PageTitle>
+      <div className="flex max-w-[920px] flex-col gap-8">
+        <table className="t w-full">
+          <thead>
+            <tr>
+              <th scope="col" className="w-24">
+                Boots next
+              </th>
+              <th scope="col" className="w-[46%]">
+                Name
+              </th>
+              <th scope="col" className="w-[14%]">
+                <span className="sr-only">State</span>
+              </th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody role="radiogroup" aria-label="Boots next">
+            {lib.entries.map((row) => {
+              const next = row.id === lib.saved.base;
+              const deleting = marked(row);
+              const here = dropRow === row.id;
+              const editing = renaming?.id === row.id;
+              const why = kept(row, lib);
+              return (
+                <tr
+                  key={row.id}
+                  data-firmware={row.id}
+                  {...rowDrop(row)}
+                  className={cn(here && 'bg-[#1a1206] outline-2 -outline-offset-2 outline-primary outline-dashed')}
+                >
+                  <td className="py-2.5">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={next}
+                      aria-label={`${firmwareName(row)} boots next`}
+                      disabled={working || deleting || next}
+                      onClick={() => choose(row)}
+                      className="flex min-h-11 min-w-11 cursor-pointer items-center border-0 bg-transparent p-0 disabled:cursor-default disabled:[&:not([aria-checked=true])]:opacity-35"
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'grid size-[22px] place-items-center rounded-full border',
+                          next ? 'border-foreground' : 'border-input',
+                        )}
+                      >
+                        {next && <span className="size-3 rounded-full bg-foreground" />}
+                      </span>
+                    </button>
+                  </td>
+                  <th scope="row" colSpan={editing ? 2 : 1} className="py-2.5 text-left font-normal">
+                    {editing ? (
+                      <input
+                        autoFocus
+                        aria-label="Name"
+                        onFocus={(e) => e.target.select()}
+                        value={renaming.draft}
+                        maxLength={47}
+                        onChange={(e) => setRenaming({ id: row.id, draft: e.target.value })}
+                        onKeyDown={renameKey(row)}
+                        className="-my-px -ml-[11px] block min-h-11 w-[calc(100%+11px)] border border-primary bg-background px-2.5 py-1 text-xl outline-none focus-visible:outline-none"
+                      />
+                    ) : (
+                      <span className={cn('text-xl', deleting ? 'text-muted-foreground' : 'text-soft')}>
+                        {firmwareName(row)}
+                      </span>
+                    )}
+                  </th>
+                  {!editing && (
+                    <td className={cn('py-2.5', here || deleting ? 'text-primary' : 'text-soft')} data-state>
+                      {here ? 'replace' : deleting ? 'delete' : ''}
+                    </td>
+                  )}
+                  <td className="py-2.5">
+                    <div className="flex justify-end gap-1">
+                      {editing ? (
+                        <>
+                          <IconButton icon="save" tone="ok" label="Save name" onClick={() => saveRename(row)} />
+                          <IconButton icon="cancel" label="Cancel rename" onClick={() => setRenaming(null)} />
+                        </>
+                      ) : deleting ? (
+                        <IconButton
+                          icon="keep"
+                          label={`Keep ${firmwareName(row)}`}
+                          disabled={working}
+                          onClick={() => mark(row, true)}
+                        />
+                      ) : (
+                        !working && (
+                          <>
+                            {row.own && (
+                              <label
+                                className="ib"
+                                aria-label={`Replace ${firmwareName(row)} with another .ldr`}
+                                title="Replace"
+                              >
+                                <svg
+                                  aria-hidden
+                                  width="26"
+                                  height="26"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="1.75"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M4 9h13l-3-3M20 15H7l3 3" />
+                                </svg>
+                                <input
+                                  type="file"
+                                  accept=".ldr"
+                                  className="sr-only"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (file) void take(file, row);
+                                  }}
+                                />
+                              </label>
+                            )}
+                            {row.own && (
+                              <IconButton
+                                icon="rename"
+                                label={`Rename ${firmwareName(row)}`}
+                                onClick={() => setRenaming({ id: row.id, draft: row.name })}
+                              />
+                            )}
+                            {!why && (
+                              <IconButton
+                                icon="remove"
+                                tone="del"
+                                label={`Remove ${firmwareName(row)}`}
+                                onClick={() => mark(row, false)}
+                              />
+                            )}
+                          </>
+                        )
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {lib.entries.some(marked) && (
+          <p className="-mt-4 m-0 text-muted-foreground">
+            Firmware marked <span className="text-primary">delete</span> is deleted the next time your OP-XY starts.
+          </p>
+        )}
+
+        {switching ? (
+          <ProgressPanel title={`Putting ${switching.name}'s content in place`} fraction={switching.fraction} />
+        ) : sending ? (
+          <ProgressPanel title={`Sending ${sending.name}`} fraction={sending.fraction} />
+        ) : chosen?.refusal ? (
+          <Refused
+            title={`${chosen.file} can't be added`}
+            actions={
+              <>
+                <ChooseFile label="Choose another file" accept=".ldr" onFile={(f) => void take(f, chosen.replace)} />
+                <Button variant="ghost" onClick={() => setChosen(null)}>
+                  Cancel
+                </Button>
+              </>
+            }
+          >
+            {chosen.refusal}
+          </Refused>
+        ) : chosen ? (
+          <section
+            aria-labelledby="fw-add"
+            data-testid="add-firmware"
+            className="flex flex-col gap-[18px] border border-foreground px-8 py-7"
+          >
+            <h2 id="fw-add" className="m-0 text-[22px] font-normal">
+              {chosen.replace ? `Replace ${chosen.replace.name} with ${chosen.file}` : `Add ${chosen.file}`}
+            </h2>
+            {!chosen.replace && (
+              <label className="flex max-w-[420px] flex-col gap-1.5">
+                <span className="text-sm text-muted-foreground">Name it</span>
+                <input
+                  value={name}
+                  placeholder="My build"
+                  maxLength={47}
+                  onChange={(e) => setName(e.target.value)}
+                  className="min-h-11 border border-input bg-background px-3 py-2 text-lg outline-none focus:border-foreground"
+                />
+              </label>
+            )}
+            {nameWhy && <p className="m-0 text-destructive">{nameWhy}</p>}
+            <p className="m-0 max-w-[620px] text-pretty text-soft">
+              {chosen.replace
+                ? `It keeps the name ${chosen.replace.name}. `
+                : 'XY Forever starts it exactly as it is. '}
+              {WARNING}
+            </p>
+            <div className="flex gap-3">
+              <Button
+                variant="default"
+                disabled={!chosen.replace && (!name.trim() || !!nameWhy)}
+                onClick={() => install.mutate({ data: chosen.data, replace: chosen.replace, name: name.trim() })}
+              >
+                {chosen.replace ? 'Replace' : 'Add'}
+              </Button>
+              <Button onClick={() => setChosen(null)}>Cancel</Button>
+            </div>
+          </section>
+        ) : (
+          <DropZone
+            over={drop.over && !dropRow}
+            label="Add firmware"
+            accept=".ldr"
+            onFile={(f) => void take(f)}
+            disabled={working}
+            text={
+              own ? 'Drop an .ldr file here to add it' : 'No custom firmware yet. Drop an .ldr file here to add one.'
+            }
+          />
+        )}
+        <p role="status" data-testid="firmware-status" className="m-0 empty:hidden">
+          {done}
+        </p>
+      </div>
+    </div>
+  );
+}

@@ -565,7 +565,7 @@ extern "C" void xy_forever_key_ui() {
                     boot_waits = 0;
                 }
 #endif
-                if (const uint32_t action = app_action) {
+                if (uint32_t action = app_action) {
                     using xyf::menu::Action;
                     app_action = 0;
                     dirty = 1;
@@ -575,6 +575,10 @@ extern "C" void xy_forever_key_ui() {
                         app.screen = xyf::menu::Screen::main;
                         continue;
                     }
+                    // #470: the key found nothing pending, then home_pump took a change over USB before the action
+                    // runs here: the boot converges, which writes the change first and plans with it
+                    if (action == uint32_t(Action::continue_boot) && xy_forever::mods_io::unsaved())
+                        action = uint32_t(Action::apply);
 #endif
                     const bool boots = action == uint32_t(Action::continue_boot) ||
                                        action == uint32_t(Action::safe_mode) || action == uint32_t(Action::restore) ||

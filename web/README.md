@@ -39,12 +39,17 @@ load, after the install's copy or when a port appears, the app takes the connect
 (`src/detect.ts`). Without a connection, Manage shows **Connect** in place of its pages and looks the same way;
 after **Disconnect** (beside the link status) nothing reconnects without a click until a reload.
 
-- **Connect**: Web Serial, or the simulator with `?sim=PORT`; a clear message in browsers without Web Serial.
+- **Connect**: Find my OP-XY over Web Serial, or the simulator with `?sim=PORT`; in browsers without Web Serial, the
+  one thing to do.
 - **Install** (#178, #283): installs XY Forever on a stock OP-XY as one live checklist that ticks itself (the dev
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
   menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or Canary when the site has one and the owner chooses it. The whole flow: [the Install page](docs/install.md).
-- **Device**: build, what is running, what boots next, the saved mods (`/yaffs2/xy-forever/config.json`), the content
-  state; the Update offer and custom firmware: [the Device page](docs/device.md).
+- **Device**: what boots next and the XY Forever build, with the Update offer and Uninstall:
+  [the Device page](docs/device.md).
+- **Firmware**: the firmware library. Boots next, add a bare `os.ldr` under a name, replace, rename, mark for
+  deletion: [the Firmware page](docs/device.md#firmware).
+- **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
+  [the Content page](docs/device.md#content).
 - **Mods** (while mods are on): **Open-XY mods**: Open-XY's published kit (`https://open-xy.com/kit.json.gz`, read fresh each time, so
   a newer kit's entries show without a new deployment) and its release's builder (`core.mjs` from
   `https://open-xy.com/sdk/<version>/builder/`, with its imports beside it in the repository's layout), both loaded at
@@ -60,15 +65,13 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
   saved on/off state; add packages from a folder (a `modkit split` generation folder); remove a package or a whole set;
   **Mods on the OP-XY**: the mods it runs and Mod memory, saved as the device's Mods menu does
   (`config.set`: checked and kept, or refused with the reason; built the next time XY Forever starts).
-- **Files**: browse `/yaffs2`, download, upload, new folder, rename/move, copy, delete. Manual transfers can change
-  `user/` and most of the drive. The page and device keep `bootloader.dev` and the stock `upgrade/` inbox read-only.
+- **Files**: browse `/yaffs2` (OP-XY in the breadcrumbs; the folder shown is `?dir=`, a folder's chevron unfolds it in
+  place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
+  Manual transfers can change `user/` and most of the drive. The page and device keep `bootloader.dev` and the stock
+  `upgrade/` inbox read-only.
 
-File and package removals ask first in plain words.
-
-**Bug report** previews a JSON bundle and downloads that same snapshot when you choose **Download JSON**.
-It includes the app version, connection status, the last known XY Forever release, image ID, protocol,
-mode and developer-build flag, plus up to 24 recent app actions and their outcomes. The app keeps
-this information in memory for the current tab, so the preview is available even after disconnecting.
+File and package removals ask first in plain words. The sidebar shows the pages while an OP-XY is connected, its free
+space (`storage.space`) and the link with Disconnect; notices show over it.
 
 ## Uninstall
 

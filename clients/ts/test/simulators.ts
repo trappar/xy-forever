@@ -91,7 +91,7 @@ async function start(name: string, state: string, extra: string[]): Promise<[Sim
   // time-out (sim/clock.cpp). Its output goes to sim.log through here: its first line names its control port, then
   // B's "USB on: listening" line its endpoint's and that it is up (no polling); then the control port's settle answers once the power-on's work is done and the
   // device's clock stands still, as a host that comes a moment later finds it.
-  const child = spawn(PYTHON, ['-m', 'xy_forever.sim', '--port', '0', '--state', dir, ...extra], {
+  const child = spawn(PYTHON, ['-m', 'xy_forever.sim', '--port', '0', '--idle-still', '--state', dir, ...extra], {
     cwd: REPO,
     stdio: ['ignore', 'pipe', 'pipe'],
   });

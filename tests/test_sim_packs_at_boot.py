@@ -109,6 +109,23 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.saved(), ('', None))  # the mark cleared
         self.assertEqual(self.space(), before)
 
+    def test_a_new_copy_of_a_pack_marked_for_deletion_replaces_it(self):
+        """The pack marked for deletion, then its .tfw put in the inbox again and turned on (the web app's upload): the
+        next start deletes the old copy and imports the new one, in one start."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.save('delete', 'fixture', ('fixture', 'fixture'))
+        (self.inbox / 'test.tfw').write_bytes(self.data)
+        self.save('enable', 'test.tfw', ('fixture,test.tfw', 'fixture'))
+        self.assertEqual(
+            [label for _, _, label in self.boot()],
+            ['Deleting fixture', 'Freeing space', 'Importing a content pack', 'Saving settings'],
+        )
+        self.assertFalse((self.inbox / 'test.tfw').exists())
+        self.assertEqual(sorted(p.name for p in self.live.iterdir()), ['manifest.json', 'samples'])
+        self.assertTrue((self.records / 'xyf-pack.json').exists())
+        self.assertEqual(self.saved(), ('fixture', None))
+
     def test_a_tfw_put_in_the_inbox_after_the_reading_counts_once_turned_on(self):
         """A .tfw the host puts in the inbox after the menu read the packs, then turns on (config.set): the packs are
         read again, so Home's Changes count it (m4 then runs the plan; it booted the default without it)."""
@@ -146,6 +163,10 @@ class PacksAtBoot(I.PackSetup):
         while packs.saved(self.dev)[1]['saving']:  # written; a device without mods has a selection to save too
             self.assertLess(time.monotonic(), hang_deadline, packs.saved(self.dev)[1]['saving'])
             self.sim.advance(100)
+        log = self.log_path.read_text(errors='replace').splitlines()
+        said = [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
+        self.assertIn('USB: saving changes', said)  # what config.set does: not the mods (XY Forever has none)
+        self.assertFalse([line for line in said if 'mods' in line or 'Open-XY' in line], said)
         self.assertEqual(modconfig.get(self.dev)[1]['version'], 1)  # version 1 still answers
         code, f = packs.saved(self.dev)
         self.assertEqual((code, f['on'], f['deleted']), (ids.S_OK, on, ['old.tfw']))
@@ -451,6 +472,7 @@ class PacksAtBoot(I.PackSetup):
             [p.relative_to(self.live).as_posix() for p in self.live.rglob('*')], ['samples', 'samples/theirs.wav']
         )
         self.assertFalse(self.retained.exists() or self.records.exists())
+        self.assertEqual(self.saved(), ('fixture', None))  # #470: the name saved on is the pack's, never its file's
         for k in row(1):  # home's Content row: the pack, on and not ours
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
@@ -541,6 +563,30 @@ class PacksAtBoot(I.PackSetup):
             self.sim.advance(100)
         self.assertEqual(self.boot(shown=False)[0], (1, 2, 'Importing Other'))
 
+    def test_a_pack_sent_again_under_another_name_turns_on_and_no_name_is_left_naming_nothing(self):
+        """#470: a pack turned off, then its .tfw sent again under another name, on (the web app's upload): the menu
+        removes the .tfw as a duplicate (#425) and the name saved on becomes the pack's, so the next start turns it on.
+        A name that names no pack (one left by an older build) is forgotten at that start."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.change('disable', 'fixture'), ids.S_OK)
+        self.assertEqual([label for _, _, label in self.boot(shown=False)], ['Turning off fixture'])
+        self.save('enable', 'gone.tfw', ('gone.tfw', None))
+        (self.inbox / 'copy.tfw').write_bytes(self.data)
+        self.assertEqual(self.change('enable', 'copy.tfw'), ids.S_OK)
+        for k in row(1):  # the Content page reads the packs: copy.tfw is fixture's
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (self.inbox / 'copy.tfw').exists() or self.saved() != ('gone.tfw,fixture', None):
+            self.assertLess(time.monotonic(), deadline, self.saved())
+            self.sim.advance(100)
+        for k in [xyf_host.KEYS['m1']] * 2:  # back home
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        self.assertIn('Turning on fixture', [label for _, _, label in self.boot(shown=False)])
+        self.assertEqual(self.saved(), ('fixture', None))
+
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
         """#418: a pack turned on on the Content page, then m4 on home while its save is still written (the config
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
@@ -594,6 +640,39 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(
             self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
         )
+
+    def test_three_quick_pack_saves_then_boot_at_once_boot_with_all_three(self):
+        """#470, the developer's pass: every pack off, three turned on from the web app in quick succession, then m4 on
+        home at once. The OP-XY takes each pack-only save at once (no package list read, no wait for the earlier
+        save's write), so the boot's plan has all three; a save that comes after the boot's key is refused as such
+        (booting), never left waiting until USB goes away."""
+        names = ('one', 'two', 'three')
+        for name in names:
+            rows = [
+                (I.PREFIX + 'partial_upgrade', b''),
+                (I.PREFIX + 'dlc/%s/manifest.json' % name, b'{"folder":"%s"}' % name.encode()),
+                (I.PREFIX + 'dlc/%s/samples/hand.wav' % name, I.SAMPLE),
+            ]
+            (self.inbox / ('%s.tfw' % name)).write_bytes(I.signed(I.container(I.package(rows))))
+        for name in names:  # each taken at once: the device time stands still between them
+            self.assertEqual(packs.edit(self.dev, 'enable', '%s.tfw' % name, timeout=0)[0], ids.S_OK, name)
+        self.sim.set('hold_clock', 1)  # the plan runs only as the test advances it
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        for pressed in (1, 0):
+            self.assertEqual(self.held(lambda: self.dev.call(ids.KEY, struct.pack('<II', M4, pressed)))[0], ids.S_OK)
+        self.assertEqual(self.held(lambda: packs.edit(self.dev, 'disable', 'one.tfw', timeout=0))[0], ids.S_BOOTING)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.sim.set('hold_clock', 0)
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.assertEqual(
+            sorted(p.name for p in (self.root / 'content/dlc').iterdir() if p.name in names), sorted(names)
+        )
+        self.assertEqual(sorted((self.saved()[0] or '').split(',')), sorted(names))
 
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
         """A delete mark stays while PLAY boots without the plan. It goes when its .tfw is gone (the next reading of

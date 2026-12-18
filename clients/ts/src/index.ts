@@ -37,6 +37,7 @@ export {
   infoValues,
   jobFolder,
   jobStatus,
+  firmwareName,
   libraryBases,
   makeDefault,
   listPackages,
@@ -75,9 +76,24 @@ export {
 export { packInputs, packText, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
 export { withFileSession } from './package-store.ts';
-export { addFirmware, firmwareRefusal, nameRefusal, replaceable } from './firmware.ts';
+export type { FileSender } from './aside.ts';
+export { addFirmware, firmwareRefusal, nameRefusal, renameFirmware, replaceable } from './firmware.ts';
 export type { AddedFirmware, FirmwareTarget } from './firmware.ts';
-export { CONFIG_FLAGS, configGet, configSet } from './config.ts';
+export {
+  MAX_PACKS,
+  TFW_HEAD,
+  changedInputs,
+  listPacks,
+  packMarked,
+  packNameRefusal,
+  packOn,
+  packRefusal,
+  savePackChange,
+  savePackChanges,
+  sendPack,
+} from './packs.ts';
+export type { ContentPack, PackChange, PackWhere } from './packs.ts';
+export { CONFIG_FLAGS, configGet, configSend, configSet } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { INDEX_FORMAT, checkIndex, fetchPackages, loadIndex } from './modindex.ts';
 export type { FetchOptions, IndexFile, IndexGeneration, IndexPackage, ModIndex } from './modindex.ts';

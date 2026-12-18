@@ -119,13 +119,19 @@ void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) 
         pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, source, runs);
     else if (root == 2) pack_add(a, xpk::k_foreign, name, "", 1);
 }
-U32 pack_scan(xpk::Actual& a) {
+// A scan left between calls ended, its open folder closed (its next call starts again from the top).
+void pack_scan_end() {
     PackScan& s = pack_scanning;
     ContentIo io = {};
-    if (s.into && (s.into != &a || s.epoch != file_client::mount_epoch())) { // another's, or A's handles ended
-        if (s.dir && s.epoch == file_client::mount_epoch() && mounted == 1) io.close_dir(s.dir);
-        s.into = 0;
-    }
+    if (s.into && s.dir && s.epoch == file_client::mount_epoch() && mounted == 1) io.close_dir(s.dir);
+    s.into = 0;
+    s.dir = 0;
+}
+U32 pack_scan(xpk::Actual& a) {
+    PackScan& s = pack_scanning;
+    if (s.into && (s.into != &a || s.epoch != file_client::mount_epoch()))
+        pack_scan_end(); // another's, or A's handles ended
+    ContentIo io = {};
     if (!s.into) {
         a.count = a.overflow = 0;
         if (!a_serving()) return P::s_link;
@@ -261,6 +267,7 @@ void pack_job_pump() {
     case pj_import:
         if (pack_import_active) return;
         if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
+            xj::copy(j.folder, import_job().layout.folder); // #470: its name saved on becomes the folder's (pe_rename)
             j.stage = pj_tfw; // installed, its .tfw used up, nothing else
             pack_holding = 1;
             return;

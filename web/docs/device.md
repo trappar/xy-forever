@@ -1,23 +1,60 @@
 # The Device page
 
-The web app's **Device** page (`src/pages/device.tsx`), in full; the summary is in
-[the web app's README](../README.md#pages). It shows the build, what is running, what boots next, the saved mods
-(`/yaffs2/xy-forever/config.json`) and the content state.
+The web app's **Device**, **Firmware** and **Content** pages (`src/pages/device.tsx`, `firmware.tsx`, `content.tsx`),
+in full; the summary is in [the web app's README](../README.md#pages). Device shows the firmware that boots next (its full name with its version, on one line, scaled down to fit) and
+the XY Forever build over an animated dot figure (one still frame with reduced motion), the content state only when it
+needs repair, the Update offer and Uninstall.
 
 ## Update
 
-When a newer XY Forever release is available, the page shows its changes and an Update button. When the site has a
-canary, the page offers a choice of Stable or Canary (experimental; kept in this browser). Clicking Update
-shows five steps that tick themselves: it downloads and verifies the release, sends it, writes and reads it back
-(a bar from the device's own progress, sectors written then read back), restarts straight into the XY Forever menu
-and checks the running image. When the OP-XY stops answering for 2 s the bar says so; when it does not come back
-after the restart, the page asks for a power-on holding PLAY and reconnects by itself. USB control uses the usual device trust prompt.
+When a newer XY Forever release is available, the page offers it with an Update button. The Canary builds switch
+(kept in this browser) offers the site's canary instead; with none it is off and says so. Beside the version, only a
+build that is not its release is named: a canary (by commit) or a dev build. A failed update says why in one line
+under the row. Updating shows one bar over five steps: it downloads
+and verifies the release, sends it, writes and reads it back (from the device's own progress, sectors written then
+read back), restarts straight into the XY Forever menu and checks the running image. When the OP-XY stops answering
+for 2 s the line under the bar says so; when it does not come back after the restart, the page asks for a power-on
+holding PLAY and reconnects by itself. USB control uses the usual device trust prompt.
 
-## Custom firmware
+## Firmware
 
-Choose an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
-8,257,024 bytes), add it under a name or replace one added before, here or by `xyf dev --persist`, confirm one warning,
-and it is sent as a library entry of kind `user` (`src/components/custom-firmware.tsx`, `clients/ts/src/firmware.ts`).
-A new name is refused when another firmware has it, case aside, or it is Development A, B or C (`xyf dev --persist`'s),
-and a new firmware when the library holds 16. A replace keeps the name. The OP-XY's Firmware page lists it by its
-name and starts it exactly as it is ([package files](../../docs/storage/packages.md)). What boots next does not change.
+The library's firmware, one per row. **Boots next** is exactly one, as `config.get` reports it: picking another calls
+`library.set_default` (following its content switch, if any), which also picks it as the base that boots next, as the
+OP-XY's own Firmware page does (saved to `config.json` at a quiet moment).
+
+Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
+8,257,024 bytes; an OS update `.tfw` is refused as not supported yet), name it, read the one warning, and it is sent
+as a library entry of kind `user` (`clients/ts/src/firmware.ts`). A new name is refused when another firmware has it,
+case aside, or it is Development A, B or C (`xyf dev --persist`'s), and a new firmware when the library holds 16. A
+firmware added here or by `xyf dev --persist` can be replaced (chosen, or a file dropped on its row: the name is kept)
+and renamed (`renameFirmware`: its manifest and `files.sha256` rewritten in one package transaction). The OP-XY starts
+it exactly as it is ([package files](../../docs/storage/packages.md)).
+
+Remove marks a firmware for deletion, saved at once in the selection's `deleted` list as the OP-XY's own Firmware page
+does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1, the default and the one that boots next
+can't be marked.
+
+Boots next, a rename and Remove or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
+writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
+right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
+fails on it.
+
+## Content
+
+The sound packs, whatever firmware boots: `content/dlc` (on now), `xy-forever/packs` (kept off) and `.tfw` files in
+`xy-forever/inbox` (imported at the next start), with their sizes (`clients/ts/src/packs.ts`). Each change is saved at
+once (`config.set`'s pack inputs) and carried out at the next start: on and off, delete and Keep. Changes made while
+one is being saved go together in the next `config.set`, in the order made. What differs from
+what runs now shows in orange. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
+file or a name already there is refused before anything is sent; the OP-XY then reads it in a job of its own, which
+every read and write after it waits out (the client's file commands: job.status followed until it ends). At most 24 packs are on.
+
+## Faster uploads (MTP)
+
+On a Mac, a firmware's `os.ldr` and a `.tfw` pack go over the OP-XY's own MTP (WebUSB, its interface beside serial),
+about four times serial's speed, when the browser may use the OP-XY over WebUSB (granted at install or here): the pack
+straight into the inbox, the image into `xy-forever/tmp/mtp-*/` and renamed into its package in the transaction. Each
+is checked over serial by `file.hash` first; a failed send or a different hash goes over serial instead, with the same
+progress (`clients/ts/src/aside.ts`, `web/src/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
+(once a load); Content offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver
+holds the interface) or with the simulator.

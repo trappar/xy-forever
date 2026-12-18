@@ -99,6 +99,9 @@ bool progress_shown();
 // new USB activity meanwhile (usb_service boot_running).
 bool booting();
 bool saving_startup();
+// #470: a change taken and not written yet (a flip of the page's own, a pack change, a USB config.set's): a boot
+// converges to write it first (key_ui: PLAY's continue_boot taken after a key becomes apply).
+bool unsaved();
 const xyf::mods::Progress& progress();
 // #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
 const xyf::mods::Progress& progress_now();
@@ -157,6 +160,9 @@ uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void base_pick(uint32_t index);
+// #457: library.set_default of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
+// the default: without the pick it would still boot the old one). A mod set or an unknown id picks nothing.
+void base_pick_id(const char* id);
 // The Firmware page's m4: catalog entry index marked for deletion (saved as a pack's delete mark: its id among
 // config.json's desired.deleted; the next boot's plan deletes it and frees its space), or the mark taken away again.
 // 0 done; else why not (the firmware that runs, boots next, the default and OP-XY 1.2.1 stay; busy).
@@ -168,6 +174,11 @@ bool pack_marked(const char* name);
 // a PLAY boot skips the plan, so a mark stays while its file goes). Nothing while a sequence runs or the record is
 // unread (the next reading tries again).
 void pack_unmark(const char* name);
+// #470: a .tfw put in the inbox (tfw, its file name) that is a pack on the device already (id), removed as a duplicate
+// (#425): its name among the packs turned on becomes that pack's id (the upload asked for it on; it turns on), so a
+// file name that names nothing never stays in the list. Nothing while a sequence runs or the record is unread (the
+// boot plan forgets the name then: pack_scan_step).
+void pack_found_as(const char* tfw, const char* id);
 void pack_marks_tidy(const xyf::packs::Actual& a);
 // #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
 // base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now.

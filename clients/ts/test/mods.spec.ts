@@ -493,11 +493,9 @@ describe.skipIf(!sim)(`building mod firmware on the device${sim ? '' : ` (skippe
       const job = progress!.job;
       const output = join(sim!.root, 'xy-forever', 'tmp', `job-${job}`);
       expect(existsSync(join(output, 'os.ldr.part'))).toBe(true);
-      const busy = await client.listDir('/yaffs2').catch((e: unknown) => e);
+      // (the client's file commands wait for the job's end: files.spec.ts)
+      const busy = await client.call('file.list', { path: '/yaffs2', skip: 0 }).catch((e: unknown) => e);
       expect(isXyfError(busy, 'busy'), String(busy)).toBe(true);
-      expect((busy as XyfError).message).toBe(
-        'file.list /yaffs2: the OP-XY is running a job (building mod firmware or changing content); try again when it ends, or cancel it',
-      );
       await expect(applyMods(client, request)).rejects.toMatchObject({
         code: 'busy',
         message: expect.stringMatching(/^mods\.apply: the OP-XY is busy/),

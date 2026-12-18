@@ -51,9 +51,24 @@ async function readInputs(client: Client, options: CallOptions) {
   }
 }
 
-/** The saved inputs (config.get). */
-export async function configGet(client: Client, options: CallOptions = {}): Promise<SavedInputs> {
-  const r = await readInputs(client, options);
+/** The saved inputs (config.get). The device answers busy while it writes them (a change it took, at its quiet moment)
+ * or reads its package list for a config.set: asked again for up to readMs (0: busy is thrown). */
+export async function configGet(
+  client: Client,
+  options: CallOptions & { readMs?: number; pollMs?: number } = {},
+): Promise<SavedInputs> {
+  const { readMs = 60000, pollMs = 200, ...call } = options;
+  let r: Awaited<ReturnType<typeof readInputs>>;
+  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
+  for (let waited = 0; ; waited += pollMs) {
+    try {
+      r = await readInputs(client, call);
+      break;
+    } catch (error) {
+      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
+      await client.pause(pollMs, call.signal);
+    }
+  }
   return {
     saved: r.record === 1,
     mods: r.mods ? r.mods.split(',') : [],
@@ -66,19 +81,13 @@ export async function configGet(client: Client, options: CallOptions = {}): Prom
   };
 }
 
-/**
- * Destructive: saves a selection and Mod memory (config.set), as flipping the toggles on the device does, safe mode as
- * saved (read with config.get first); it builds nothing (the next boot does). With packs, the content packs are saved
- * with it (config.set version 2, bound to the base config.get reported; a device before protocol 1.36 answers
- * unsupported). The device first reads its package list (busy: sent again for up to readMs). A
- * selection it cannot build is an XyfError with code 'refused' and the device's reason as its message; on success it
- * resolves with config.get once the record is written.
- */
-export async function configSet(
+/** configSet without waiting for the write: resolves once the device took the selection (config.get reports it at
+ * once; the device writes it at its next quiet moment). */
+export async function configSend(
   client: Client,
   request: InputsRequest,
   options: CallOptions & { readMs?: number; pollMs?: number } = {},
-): Promise<SavedInputs> {
+): Promise<void> {
   const packs = request.packs;
   const send = async (saved: { flags: number; base: string }) => {
     const flags =
@@ -109,7 +118,7 @@ export async function configSet(
           : await client.call('config.get', { version: 1 }, options),
       );
       await set();
-      break;
+      return;
     } catch (error) {
       if (isXyfError(error, 'busy') && waited < readMs) {
         await client.pause(pollMs, options.signal);
@@ -127,8 +136,25 @@ export async function configSet(
       throw error;
     }
   }
+}
+
+/**
+ * Destructive: saves a selection and Mod memory (config.set), as flipping the toggles on the device does, safe mode as
+ * saved (read with config.get first); it builds nothing (the next boot does). With packs, the content packs are saved
+ * with it (config.set version 2, bound to the base config.get reported; a device before protocol 1.36 answers
+ * unsupported). The device first reads its package list (busy: sent again for up to readMs). A
+ * selection it cannot build is an XyfError with code 'refused' and the device's reason as its message; on success it
+ * resolves with config.get once the record is written.
+ */
+export async function configSet(
+  client: Client,
+  request: InputsRequest,
+  options: CallOptions & { readMs?: number; pollMs?: number } = {},
+): Promise<SavedInputs> {
+  await configSend(client, request, options);
+  const pollMs = options.pollMs ?? 200;
   for (let waited = 0; ; waited += pollMs) {
-    const saved = await configGet(client, options).catch((error: unknown) => {
+    const saved = await configGet(client, { ...options, readMs: 0 }).catch((error: unknown) => {
       if (isXyfError(error, 'busy')) return null;
       throw error;
     });

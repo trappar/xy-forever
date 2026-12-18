@@ -3,7 +3,7 @@ import { protocol } from 'xy-forever-client';
 import type { DeviceInfo } from 'xy-forever-client';
 import { sha256Hex } from '../src/install/checks.ts';
 import type { ReleasePin } from '../src/install/release.ts';
-import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf } from '../src/update.ts';
+import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '../src/update.ts';
 import type { UpdateStep } from '../src/update.ts';
 
 const image = new Uint8Array(1024).fill(17);
@@ -80,6 +80,10 @@ describe('web update', () => {
     expect(updateOffer(device('191'), release, release)).toBe('update');
     expect(updateOffer(device('0.10.0'), release, release)).toBe(null);
     expect(updateOffer(device(release.version, release.image), release, release)).toBe(null);
+    // nothing offered: plain "Up to date", for the same image, an equal version or a newer candidate
+    expect(upToDateNote(device(release.version, release.image), release, release)).toBe('Up to date');
+    expect(upToDateNote(device('0.4.0'), release, release)).toBe('Up to date');
+    expect(upToDateNote(device('0.1.12'), release, release)).toBe(null);
     expect(updateOffer(device(null), release, release)).toBe(null);
     expect(updateOffer({ ...device('0.1.12'), serial: false }, release, release)).toBe(null);
   });

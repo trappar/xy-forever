@@ -222,7 +222,8 @@ void draw_frame(uint16_t* fb, const Frame& f) {
     if (tall) logo(fb, 8, 5, accent, white);
     else font::draw(fb, 8, base, f.title, font::body, tone::fg, black, 300);
     const Chrome* ch = f.chrome;
-    if (ch && (ch->usb || ch->mtp)) usb_mark(fb, frame_w - 4, tall ? 3 : 8, ch->usb, ch->mtp, ch->hollow);
+    if (ch && (ch->usb || ch->mtp))
+        usb_mark(fb, frame_w - 4, tall ? 3 : 8, ch->usb, ch->mtp, ch->hollow, ch->mtp_hollow);
     int right = x1 - 4;
     if (f.shift) {
         const int sy = tall ? 17 : 6;

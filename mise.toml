@@ -132,7 +132,7 @@ run = 'uv run scripts/firmware_cache_proof.py'
 
 [tasks.sim]
 description = "Device simulator: USB endpoint 127.0.0.1:7341, control port 7342"
-run = "uv run -m xy_forever.sim --idle-wall"   # idle device time at the wall's pace: never in tests
+run = "uv run -m xy_forever.sim"   # idle device time at the wall's pace (tests pass --idle-still)
 
 [tasks.conformance]
 description = "Protocol conformance cases against the simulator"
@@ -177,9 +177,9 @@ description = "Apply the linters' safe fixes (ruff, ESLint), then format"
 run = ["uv run --no-sync ruff check --fix --quiet", "pnpm exec eslint --fix .", { task = "format" }]
 
 [tasks.web]
-description = "Web app dev server on 127.0.0.1:5173"
+description = "Web app dev server on 127.0.0.1:5173, after staging the release files its Update and Canary offers need"
 dir = "web"
-run = "pnpm run dev"
+run = ["uv run ../scripts/web_canary.py dev", "pnpm run dev"]
 
 [tasks.web-test]
 description = "Web app and TypeScript client tests, then their type checks (about 7 s)"

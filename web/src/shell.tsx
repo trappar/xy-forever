@@ -1,41 +1,31 @@
-// The app's frame: navigation (two sections, Install and Manage, with Manage's pages under it: #316), the link status
-// and Disconnect, the bug report, the installed and stock-restored notices, toasts and questions.
-import { useState } from 'react';
+// The app's frame (#457): a sidebar with the logo, the pages while an OP-XY is connected (Device, Firmware, Content with
+// its packs on, Files; Mods while mods are on) and the OP-XY's status (free space, the link and Disconnect); then the
+// page, with the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
-import { Link, Outlet, useLocation, useSearch } from '@tanstack/react-router';
+import { Link, Outlet, useSearch } from '@tanstack/react-router';
+import { useIsMutating } from '@tanstack/react-query';
+import { packOn } from 'xy-forever-client';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog.tsx';
-import { downloadBlob } from '@/lib/download.ts';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
+import { Logo } from '@/components/logo.tsx';
+import { cn } from '@/lib/utils.ts';
 import { AskDialog } from './ask.tsx';
-import { bugReport } from './bug-report.ts';
 import { useConnection } from './connection.ts';
+import { bytesText, useDeviceCheck, useFreeSpace, usePacks } from './data.ts';
 import { modsOn } from './flags.ts';
-import { disconnect, useAction } from './device.ts';
+import { CONNECTING, disconnect, useAction } from './device.ts';
+import { openManage } from './detect.ts';
 
-const SECTIONS = [
-  ['/install/', 'Install'],
-  ['/manage/', 'Manage'],
+const PAGES = [
+  ['/manage/', 'Device', 'manage/device'],
+  ['/manage/firmware/', 'Firmware', 'manage/firmware'],
+  ['/manage/content/', 'Content', 'manage/content'],
+  ['/manage/files/', 'Files', 'manage/files'],
+  ['/manage/mods/', 'Mods', 'manage/mods'],
 ] as const;
-const MANAGE = [
-  ['/manage/', 'Device'],
-  ['/manage/mods/', 'Mods'],
-  ['/manage/files/', 'Files'],
-] as const;
-/** Manage's pages now (#393: no Mods with mods off). */
-const managePages = () => MANAGE.filter(([to]) => modsOn() || to !== '/manage/mods/');
-const LINK = 'rounded-md px-2.5 py-1.5 text-muted-foreground no-underline hover:bg-secondary hover:text-foreground';
-const ACTIVE = 'bg-secondary text-foreground shadow-[inset_2px_0_0_var(--color-primary)]';
-/** The page's name for tests and the smoke run: install, manage, manage/mods, manage/files. */
-const pageName = (to: string): string => to.slice(1, -1);
+/** The pages now (#393: no Mods with mods off). */
+const pages = () => PAGES.filter(([to]) => modsOn() || to !== '/manage/mods/');
 
 export const AppShell = () => (
   <Shell>
@@ -44,23 +34,20 @@ export const AppShell = () => (
 );
 
 export function Shell({ children }: { children: ReactNode }) {
+  const connected = useConnection((s) => s.client !== null);
+  useDeviceCheck(connected);
   return (
-    <div className="grid min-h-screen md:grid-cols-[200px_1fr]">
-      <aside className="flex flex-col gap-6 border-b bg-card px-3.5 py-5 md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
-        <div className="flex items-center gap-2 text-[17px] font-semibold tracking-wide">
-          <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[13px] font-extrabold text-primary-foreground">
-            XY
-          </span>
-          Forever
-        </div>
-        <Nav />
-        <BugReportButton />
-        <LinkStatus />
-      </aside>
-      <main className="w-full max-w-[1100px] px-[clamp(16px,4vw,44px)] py-7">
-        <InstalledNotice />
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <aside className="relative z-10 flex shrink-0 flex-col border-b bg-background px-5 pt-7 pb-6 md:sticky md:top-0 md:h-screen md:w-[248px] md:border-r md:border-b-0">
+        <Logo className="mb-9 ml-2.5" />
+        {connected && <Pages />}
+        <div className="grow" />
         <StockRestoredNotice />
+        <Status connected={connected} />
+      </aside>
+      <main className="relative flex min-w-0 flex-1 flex-col px-[clamp(20px,5vw,64px)] pt-14 pb-16">
         {children}
+        <InstalledDialog />
       </main>
       <Toaster />
       <AskDialog />
@@ -68,137 +55,154 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-/** Install and Manage; Manage's pages show under it while it is open. */
-function Nav() {
-  const managing = useLocation({ select: (l) => l.pathname.includes('/manage/') });
+function Pages() {
+  const packs = usePacks().data;
+  const on = packs?.packs.filter((p) => packOn(p, packs.saved.packs)).length;
   return (
-    <nav aria-label="Pages" className="flex flex-row flex-wrap gap-0.5 md:flex-col">
-      {SECTIONS.map(([to, label]) => (
-        <div key={to} className="contents">
-          <Link to={to} data-page={pageName(to)} className={`${LINK} font-medium`} activeProps={{ className: ACTIVE }}>
-            {label}
-          </Link>
-          {to === '/manage/' &&
-            managing &&
-            managePages().map(([page, name]) => (
-              <Link
-                key={page}
-                to={page}
-                data-page={page === '/manage/' ? 'manage/device' : pageName(page)}
-                className={`${LINK} text-sm md:ml-3 data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:shadow-[inset_2px_0_0_var(--color-primary)]`}
-                activeOptions={{ exact: true }}
-              >
-                {name}
-              </Link>
-            ))}
-        </div>
+    <nav aria-label="Pages" className="flex flex-col gap-1 text-lg max-md:mb-4">
+      {pages().map(([to, name, page]) => (
+        <Link
+          key={to}
+          to={to}
+          data-page={page}
+          activeOptions={{ exact: true, includeSearch: false }}
+          className="flex justify-between border border-transparent px-2.5 py-1.5 text-foreground no-underline hover:text-foreground data-[status=active]:border-foreground"
+        >
+          <span>{name}</span>
+          {to === '/manage/content/' && packs && (
+            <span aria-label={`${on} of ${packs.packs.length} packs on`} className="text-muted-foreground tabular-nums">
+              <span className="text-primary">{on}</span>/{packs.packs.length}
+            </span>
+          )}
+        </Link>
       ))}
     </nav>
   );
 }
 
-function LinkStatus() {
-  const connected = useConnection((s) => s.client !== null);
+const Dot = ({ className }: { className: string }) => (
+  <span aria-hidden className={cn('size-2 shrink-0 rounded-full', className)} />
+);
+
+/** The OP-XY's status: its free space, and the link (working while a device action runs) with Disconnect. */
+function Status({ connected }: { connected: boolean }) {
   const { sim } = useSearch({ strict: false });
+  const working = useIsMutating() > 0;
+  const connecting = useIsMutating({ predicate: (m) => m.meta?.label === CONNECTING }) > 0;
+  const free = useFreeSpace(connected);
   return (
-    <div className="flex items-center gap-2 text-[13px] text-muted-foreground md:mt-auto">
-      <span
-        className={
-          connected ? 'size-2 rounded-full bg-ok shadow-[0_0_8px_var(--color-ok)]' : 'size-2 rounded-full bg-border'
-        }
-      />
-      <span data-testid="link">{connected ? `Connected${sim ? ' (simulator)' : ''}` : 'Not connected'}</span>
-      {connected && <DisconnectButton />}
-    </div>
+    <section aria-label="OP-XY status" className="flex flex-col gap-[18px] border-t px-2.5 pt-[18px] text-sm">
+      {connected && free !== null && (
+        <div className="flex justify-between gap-2" data-testid="free-space">
+          <span className="text-muted-foreground">Free space</span>
+          <span>{bytesText(free)}</span>
+        </div>
+      )}
+      {connected ? (
+        <div className="flex min-h-8 items-center justify-between gap-2">
+          <span
+            className="flex items-center gap-2"
+            data-testid="link"
+            title={sim ? `Simulator on 127.0.0.1:${sim}` : undefined}
+          >
+            <Dot className={working ? 'pulse-dot bg-primary' : 'bg-connected'} />
+            {working ? 'Working' : 'Connected'}
+          </span>
+          <DisconnectButton />
+        </div>
+      ) : (
+        <div className="flex min-h-8 items-center gap-2 text-muted-foreground" data-testid="link">
+          <Dot className={connecting ? 'pulse-dot bg-primary' : 'bg-input'} />
+          {connecting ? 'Connecting' : 'Not connected'}
+        </div>
+      )}
+    </section>
   );
 }
 
 function DisconnectButton() {
-  const close = useAction('disconnect', disconnect);
+  const close = useAction(disconnect);
   return (
-    <Button size="sm" className="ml-auto" disabled={close.isPending} onClick={() => close.mutate()}>
+    <Button size="sm" disabled={close.isPending} onClick={() => close.mutate()}>
       Disconnect
     </Button>
   );
 }
 
-/** After an uninstall, until the next connection. */
+/** After an uninstall, until the next connection: a small line over the status. */
 function StockRestoredNotice() {
   const restored = useConnection((s) => s.restoredOs);
   if (restored === null) return null;
   return (
-    <p data-testid="stock-restored" role="status" className="mb-4 rounded-lg border bg-card px-3.5 py-2.5">
+    <p data-testid="stock-restored" role="status" className="m-0 mb-4 px-2.5 text-sm text-soft">
       Your OP-XY is running {restored}.
     </p>
   );
 }
 
-function InstalledNotice() {
-  const installed = useConnection((s) => s.installed);
-  const firstStart = useConnection((s) => s.firstStart);
-  if (!installed) return null;
-  return (
-    <div
-      data-testid="installed"
-      role="status"
-      className="mb-4 flex items-center gap-3 rounded-lg border border-ok/40 bg-ok/10 px-4 py-3"
-    >
-      <span className="flex-1">
-        XY Forever is installed.{firstStart && <span data-testid="first-start"> {firstStart}</span>}
-        {modsOn() && ' Add mods here.'} To open the XY Forever menu later, hold PLAY while switching your OP–XY on.
-      </span>
-      <Button size="sm" onClick={() => useConnection.setState({ installed: false })}>
-        Dismiss
-      </Button>
-    </div>
-  );
-}
+const PlayKey = () => (
+  <kbd className="grid size-8 place-items-center rounded-full border border-b-[3px] border-input">
+    <svg role="img" aria-label="PLAY" width="12" height="12" viewBox="0 0 10 10" fill="currentColor">
+      <path d="M3 1l6 4-6 4z" />
+    </svg>
+  </kbd>
+);
+const UsbMark = () => (
+  <svg
+    role="img"
+    aria-label="USB"
+    width="32"
+    height="32"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M12 5v12M12 14.5L7 11.5V9M12 12.5l5-3V7.5" />
+    <path d="M12 2l-2.2 3.5h4.4z" fill="currentColor" />
+    <circle cx="12" cy="19" r="2.2" fill="currentColor" />
+    <circle cx="7" cy="7.6" r="1.5" fill="currentColor" />
+    <rect x="15.6" y="4.6" width="2.8" height="2.8" fill="currentColor" />
+  </svg>
+);
 
-/** Bug report: a preview of the JSON bundle, and a download of that same snapshot. */
-function BugReportButton() {
-  const [json, setJson] = useState<string | null>(null);
-  const open = (): void => setJson(bugReport.snapshot(useConnection.getState().client?.connected === true));
+/** Once, after the Install page hands over: how to open the menu later, and how to manage it from here. */
+function InstalledDialog() {
+  const installed = useConnection((s) => s.installed);
+  const close = () => {
+    useConnection.setState({ installed: false });
+    openManage();
+  };
   return (
-    <>
-      <Button className="justify-start" onClick={open}>
-        Bug report
-      </Button>
-      <Dialog
-        open={json !== null}
-        onOpenChange={(o) => {
-          if (!o) setJson(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Bug report preview</DialogTitle>
-            <DialogDescription>
-              Review this JSON before sharing. Device details are from the last successful connection or refresh in this
-              tab.
-            </DialogDescription>
-          </DialogHeader>
-          <pre
-            className="max-h-[50vh] overflow-auto rounded-md border bg-background p-3 font-mono text-xs"
-            tabIndex={0}
-            aria-label="Bug report JSON"
-          >
-            {json}
-          </pre>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button>Close</Button>
-            </DialogClose>
-            <Button
-              variant="default"
-              onClick={() =>
-                downloadBlob(new Blob([json ?? ''], { type: 'application/json' }), 'xy-forever-bug-report.json')
-              }
-            >
-              Download JSON
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={installed} onOpenChange={(open) => !open && close()}>
+      <DialogContent data-testid="installed" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[540px]">
+        <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
+        <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
+          <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
+            <PlayKey />
+            <span>
+              <span className="block">Hold PLAY while switching your OP–XY on to open the XY Forever menu.</span>
+              <span className="block text-muted-foreground">Without it, your OP-XY starts as usual.</span>
+            </span>
+          </li>
+          <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
+            <UsbMark />
+            <span>
+              <span className="block">
+                To manage it from this site, open the menu, connect USB and select Find my OP-XY.
+              </span>
+              <span className="block text-muted-foreground">It's connected now, so you can start right away.</span>
+            </span>
+          </li>
+        </ol>
+        <div className="flex justify-end">
+          <Button variant="default" onClick={close}>
+            Open Device
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

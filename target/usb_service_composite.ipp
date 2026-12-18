@@ -313,7 +313,7 @@ void timed_pump() {
     }
 }
 // The MTP mark's clock (mtp_ms): a new command, or (#413) an operation still in flight. A long one (a 226 MB
-// SendObject: 55 s) counts from its end, not from its command: else, once it answered, the mark and "MTP: transfer"
+// SendObject: 55 s) counts from its end, not from its command: else, once it answered, the mark
 // were off (mtp_seen: no command for 5 s) until the host's next command, a frame or two later.
 void mtp_clock() {
     if (mu::stats().mtp_commands != last_commands) {

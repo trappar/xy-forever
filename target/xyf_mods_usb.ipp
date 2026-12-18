@@ -127,12 +127,27 @@ uint32_t remote_view(ConfigView& v) {
     v.packs_saving = ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
     return s_ok;
 }
+// #470: the selection, Mod memory and the flags (config.get's) as saved, with no flip of the page's own waiting: the
+// request changes the pack inputs only. Then it is taken at once, with no package list read and no wait for an earlier
+// change's quiet write, so quick changes from a host all reach the next boot's plan (packs_pick writes them).
+bool selection_kept(uint32_t flags, const char* mods) {
+    if (pick.flipped || pick.stage == 1) return false;
+    uint32_t bytes = 0, n = 0;
+    if (read_record(false, bytes) != s_ok) return false;
+    const bool have = rec.state == xg::present;
+    const uint32_t now = have ? (rec.expanded ? 1u : 0u) | (rec.safe ? 2u : 0u) | (rec.unverified ? 4u : 0u) : 0u;
+    const char* saved = have ? xg::value(reinterpret_cast<const char*>(io.buffer), bytes, "mods", n) : 0;
+    if (!saved) n = 0;
+    return flags == now && text_length(mods) == n && (!n || xg::same_n(mods, saved, n));
+}
 // #290: config.set version 2, the selection and the pack inputs together.
 uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, uint32_t crc,
                           const char*& reason) {
     const uint32_t n = text_length(packs);
     if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
     reason = "";
+    if (sv.stage != sv_idle || reading() || usb_service::page_claim()) return xyf::usbp::s_busy;
+    if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
     const char* saved = config_base();
     if (!xg::same(base, saved ? saved : "")) {
         reason = "Another base is saved now: read the saved inputs again.";
@@ -142,12 +157,15 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
         reason = "The pack lists do not fit.";
         return xyf::usbp::s_refused;
     }
-    const uint32_t code = remote_set(flags, mods, crc, reason);
-    if (code != s_ok) return code;
+    if (!selection_kept(flags, mods)) {
+        const uint32_t code = remote_set(flags, mods, crc, reason);
+        if (code != s_ok) return code;
+    }
     for (uint32_t i = 0; i <= n; ++i) pack_view[i] = packs[i];
     pack_dirty = 1;
     ++ppick.flips;
     ppick.since = units();
+    ch_due = 1; // #470: home's changes (and pending) as of now
 #if defined(XYF_TFW_CHECK)
     usb_service::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
 #endif

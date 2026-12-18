@@ -8,7 +8,7 @@ export function Progress({ className, value, ...props }: ComponentProps<typeof P
     <ProgressPrimitive.Root
       data-slot="progress"
       value={value}
-      className={cn('relative h-2 w-full overflow-hidden rounded-full bg-secondary', className)}
+      className={cn('relative h-1.5 w-full overflow-hidden bg-muted', className)}
       {...props}
     >
       <ProgressPrimitive.Indicator

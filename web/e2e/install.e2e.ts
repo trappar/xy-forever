@@ -27,9 +27,6 @@ const OK_121 = 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;o
 const STOCK = 'upgrade/firmware/blackfin/bin/os.ldr';
 const STOCK_SIZE = 'size:2373336'; // a stand-in of the stock 1.2.1 size: the page never reads it
 
-const nav = (page: Page, name: string): Locator =>
-  page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name, exact: true });
-
 let browser: Browser | undefined; // the project's Chrome (playwright.config.ts: no real Web Serial or WebUSB)
 test.beforeAll(({ browser: projectBrowser }) => {
   browser = projectBrowser;
@@ -60,7 +57,7 @@ async function open(
     );
   }
   await page.goto(`${base}manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
-  await page.getByRole('heading', { name: 'Connect your OP-XY' }).waitFor(); // its look done before the fakes
+  await page.getByRole('link', { name: 'Install XY Forever' }).waitFor(); // its look done before the fakes
   await page.addScriptTag({
     type: 'module',
     content: `
@@ -78,7 +75,7 @@ async function open(
     document.body.dataset.fakes = 'ready';`,
   });
   await page.waitForSelector('body[data-fakes=ready]');
-  await nav(page, 'Install').click();
+  await page.getByRole('link', { name: 'Install XY Forever' }).click();
   await page.locator('#page-install').waitFor();
   return page;
 }
@@ -108,12 +105,12 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   const page = await open('Mac');
   await stepIs(page, 1, 'now');
   await stepIs(page, 2, 'todo');
-  expect(await step(page, 1).textContent()).toContain('press 3 (dev menu) and 2 (file transfer, Mac)');
+  expect(await step(page, 1).textContent()).toContain('Open file transfer (Mac).');
   const help = step(page, 1).getByTestId('stall-help');
   await expect(help).toHaveJSProperty('open', false);
   await page.clock.fastForward(21_000); // 20 s on one step: its help opens by itself
   await expect(help).toHaveJSProperty('open', true);
-  expect(await help.textContent()).toContain('MTP troubleshooting FAQ');
+  expect(await help.textContent()).toContain('The copy keeps failing?');
 
   await press(page, 'Send XY Forever');
   await stepIs(page, 1, 'done');
@@ -135,7 +132,7 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await expect(left).toHaveAttribute('data-tick', 'done');
   const written = step(page, 2).locator('[data-tick]', { hasText: 'Written and started' });
   expect(await written.getAttribute('data-tick')).toBe('open'); // only XY Forever answering ticks it
-  expect(await step(page, 2).textContent()).toContain('Press 2 to leave file transfer, then 5 to write');
+  expect(await step(page, 2).textContent()).toContain('Leave file transfer.');
 
   await page.reload(); // the copy is kept
   await stepIs(page, 1, 'done');
@@ -200,17 +197,16 @@ test('"I don\'t see 3. dev menu" is the only way to MIDI: switches it on (never 
 test('Windows: the owner checks the stock file in File Explorer, then copies the downloaded os.ldr; no WebUSB', async () => {
   let page = await open('Windows');
   const first = (await step(page, 1).textContent()) ?? '';
-  expect(first).toContain('press 3 (dev menu) and 3 (file transfer, Windows)');
+  expect(first).toContain('Open file transfer (Windows).');
   expect(first).toContain('upgrade › firmware › blackfin › bin › os.ldr is there, about 2,318 KB');
-  await page.getByRole('button', { name: 'The official file is missing or another size' }).click();
+  await page.getByRole('button', { name: "It's missing or another size" }).click();
   await expect(page.locator('[data-problem=reinstall]')).toContainText('missing or not the size');
   await page.close();
 
   page = await open('Windows');
   expect(await page.getByTestId('channel').count()).toBe(0); // no canary on this site: Stable only
-  expect(await page.getByTestId('release-identity').textContent()).toBe(
-    `Stable: XY Forever 0.1.0, image ${PIN.image}.`,
-  );
+  expect(await page.getByTestId('release-identity').textContent()).toBe('XY Forever 0.1.0');
+  expect(await page.getByTestId('release-identity').getAttribute('data-image')).toBe(PIN.image);
   await expect(page.getByRole('button', { name: 'I copied it' })).toBeDisabled(); // the download first
   const download = page.waitForEvent('download');
   await press(page, 'Download os.ldr');
@@ -228,15 +224,14 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
 test('installs the canary when chosen, and keeps it over a reload and a newer deploy', async () => {
   const page = await open('Windows', OK_121, {}, undefined, true);
   const identity = page.getByTestId('release-identity');
-  await expect(identity).toHaveText(`Stable: XY Forever 0.1.0, image ${PIN.image}.`); // Stable by default
-  await page.getByRole('radio', { name: /Canary/ }).check();
-  await expect(identity).toHaveText(
-    `Canary (experimental): XY Forever 0.1.0, image ${CANARY.image}, built 2026-11-23 from commit 0123456.`,
-  );
+  await expect(identity).toHaveAttribute('data-image', PIN.image); // Stable by default
+  await press(page, 'Canary');
+  await expect(identity).toHaveAttribute('data-image', CANARY.image);
+  await expect(page.getByText('Experimental', { exact: true })).toBeVisible();
   await page.unroute('**/canary/release.json'); // a deploy without that canary: the install keeps its image
   await page.route('**/canary/release.json', (route) => route.fulfill({ json: { ...CANARY, commit: 'f'.repeat(40) } }));
   await page.reload();
-  await expect(identity).toContainText(`image ${CANARY.image}`);
+  await expect(identity).toHaveAttribute('data-image', CANARY.image);
   const download = page.waitForEvent('download');
   await press(page, 'Download os.ldr');
   expect(readFileSync((await (await download).path())!).equals(CANARY_IMAGE)).toBe(true);

@@ -211,7 +211,7 @@ class Host(unittest.TestCase):
             item = next(calls)
             if isinstance(item, BaseException):
                 raise item
-            if item == P.ids.S_BUSY:
+            if item in (P.ids.S_BUSY, P.ids.S_BOOTING):
                 return item, b''
             if kind == P.ids.MENU_CONVERGE:
                 state, job, reason = item
@@ -226,7 +226,7 @@ class Host(unittest.TestCase):
         self.assertEqual((ok, why), (True, ''))
         self.assertIn('job 7 (content): ', lines[0])
         self.assertEqual(self.follow([(1, 7, ''), 7, OSError('gone')])[0], (True, ''))  # USB went away
-        self.assertEqual(self.follow([(1, 0, ''), P.ids.S_BUSY, OSError('gone')])[0], (True, ''))  # #456: Confirm on
+        self.assertEqual(self.follow([(1, 0, ''), P.ids.S_BOOTING, OSError('gone')])[0], (True, ''))  # #456: Confirm on
         (ok, why), _ = self.follow([(2, 7, 'Installing content failed: Boot again repairs it.')])
         self.assertEqual(
             (ok, why), (False, 'the OP-XY stayed in its menu: Installing content failed: Boot again repairs it.')

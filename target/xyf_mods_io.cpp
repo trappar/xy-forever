@@ -305,6 +305,7 @@ const char* memory_flip() {
 }
 
 bool saving() { return pick.stage == 1; }
+bool unsaved() { return pick.flipped || pick.stage || ppick.written != ppick.flips || ppick.stage == 1; }
 
 uint32_t pump(bool shown) {
     const uint32_t begin = units();
@@ -483,7 +484,7 @@ bool menu_state(xyf::menu::State& a) {
     a.change_values = change_values;
     a.change_keeps = change_keeps;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
-    a.pending = unsaved || ops || io.config_error || xch::total(l);
+    a.pending = mods_io::unsaved() || ops || io.config_error || xch::total(l); // #470: a pack change too
     // #293 (B7): why a boot is refused, known before any step: the saved mods cannot be built (refusal_build: Continue
     // out of safe mode, Restore Open-XY), or the packs to unpack do not fit on the disk (the Content page's figure).
     const char* refusal = listed && have && in.count && !in.off ? m::save_refusal(p) : 0;
@@ -763,6 +764,11 @@ void base_pick(uint32_t index) {
     ppick.since = units();
 }
 
+void base_pick_id(const char* id) {
+    const uint32_t i = index_of(id);
+    if (is_base(i)) base_pick(i);
+}
+
 const char* base_mark(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (sv.stage != sv_idle || !c || index >= c->count) return 0;
@@ -892,6 +898,16 @@ bool pack_marked(const char* name) {
 void pack_unmark(const char* name) {
     if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none) || !pack_marked(name)) return;
     if (!pack_edit(pe_unmark_only, name)) return;
+    ++ppick.flips;
+    ppick.since = units();
+    ch_due = 1;
+}
+
+void pack_found_as(const char* tfw, const char* id) {
+    uint32_t n = 0;
+    if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none)) return;
+    const char* on = pack_on_list(n);
+    if (!on || !xpk::listed(on, n, tfw) || !pack_edit(pe_rename, id, tfw)) return;
     ++ppick.flips;
     ppick.since = units();
     ch_due = 1;

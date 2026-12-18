@@ -40,8 +40,12 @@ export function updateOffer(
   return available > installed ? 'update' : 'switch';
 }
 
+/** The row's words when nothing is offered (the OP-XY has what the site offers, or something newer), else null. */
+export const upToDateNote = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): string | null =>
+  updateOffer(info, target, stable) === null ? 'Up to date' : null;
+
 /** An update or channel switch the page may start (switches qualified on an OP-XY, #301). */
-export const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
+const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
   updateOffer(info, target, stable) !== null;
 
 type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect' | 'onLog' | 'onProgress'>;

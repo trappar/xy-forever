@@ -470,14 +470,33 @@ uint32_t pack_scan_step() {
     }
     uint32_t on_n = 0, marks_n = 0;
     // #291: a name saved by its .tfw that is imported already (a plan stopped or cut after its import, before the
-    // record): its folder from now on, as the import's own step does (pack_running: one identity)
+    // record): its folder from now on, as the import's own step does (pack_running: one identity). Not for a pack
+    // marked for deletion by its folder: its .tfw's name is then a new copy's (put in the inbox again), imported anew.
     for (uint32_t k = 0; k != pk_actual.count; ++k) {
         const xpk::Pack& p = pk_actual.packs[k];
         if ((p.kind != xpk::k_retained && p.kind != xpk::k_enabled) || !p.source[0]) continue;
         const char* listed = pack_on_list(on_n);
         const char* marks = pack_value("deleted", marks_n);
+        if (xpk::listed(marks, marks_n, p.id)) continue;
         if (xpk::listed(listed, listed ? on_n : 0, p.source) || xpk::listed(marks, marks_n, p.source))
             pack_edit(pe_rename, p.id, p.source);
+    }
+    // #470: a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
+    // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs.
+    const char* const keys[2] = {"packs", "off"};
+    for (uint32_t k = 0; k != 2; ++k) {
+        uint32_t n = 0;
+        const char* names = pack_value(keys[k], n);
+        char* const list = pack_marks; // (pack_edit rewrites pack_view)
+        for (uint32_t i = 0; i != n; ++i) list[i] = names[i];
+        list[n] = 0;
+        for (uint32_t at = 0; at < n;) {
+            uint32_t e = at;
+            while (e < n && list[e] != ',') ++e;
+            list[e] = 0;
+            if (list[at] && !xpk::names_one(pk_actual, list + at)) pack_edit(pe_forget, list + at);
+            at = e + 1;
+        }
     }
     const char* on = pack_on_list(on_n);
     if (!on) { // nothing saved yet: the packs stay as they are (the enabled ones on)

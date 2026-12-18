@@ -1,5 +1,12 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 #if defined(XYF_MTP_USB)
+// The MTP mark turns hollow and solid like the USB mark (xyf_usb_pulse.hpp, the same rule) while a transfer runs, by what
+// the responder moved (bytes and steps); solid while the session only idles.
+xyf::usb_pulse::Pulse mtp_pulse __attribute__((section(".data"))) = {};
+bool mtp_hollow() {
+    const ms::Session& m = mslot();
+    return xyf::usb_pulse::step(mtp_pulse, mtp_busy() || mtp_traffic(), m.bytes_in + m.bytes_out + m.steps, now());
+}
 // The MTP mark: a transfer runs or a command came within mtp_seen_ms (an open session alone does not light it).
 bool mtp_seen() { return composite_on && (mtp_busy() || (last_commands && now() - mtp_ms < mtp_seen_ms)); }
 // #144: the menu loop around MTP traffic (mtp_traffic): its pause after a pass is mtp_pause_us, not 5 ms (a host's
@@ -81,7 +88,7 @@ bool boot_running() {
 #endif
     return boot_claimed != 0;
 }
-// #456 (usb_service.hpp boot_claim): a serial request refused while a boot runs.
+// #456 (usb_service.hpp boot_claim): a serial request refused while a boot runs (#470: answered booting).
 bool boot_refuses(U32 type) {
     if (!boot_running()) return false;
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
@@ -97,7 +104,7 @@ bool boot_refuses(U32 type) {
 uint32_t host_marks() {
     uint32_t marks = host_seen() ? 1u : 0u;
 #if defined(XYF_MTP_USB)
-    if (mtp_seen()) marks |= 2u;
+    if (mtp_seen()) marks |= mtp_hollow() ? 10u : 2u; // bit 3: the MTP mark hollow
 #endif
     return host_hollow() ? marks | 4u : marks;
 }
@@ -108,12 +115,13 @@ const char* host_activity() {
     if (result.reply_out_ms) return "USB: replies are not getting out: reconnect the cable."; // #314: never silent
     if (install_line && !host_seen()) install_line = 0; // for good: a later request does not bring it back
     if (install_line) return host_line(line_install);
-#if defined(XYF_MTP_USB)
-    // #144: "transfer" also between a batch's operations (mtp_traffic): not two redraws per small file.
-    if (mtp_seen()) return mtp_busy() || mtp_traffic() ? "MTP: transfer" : "MTP: active";   // redraws the MTP mark
-#endif
 #if defined(XYF_USB_FILE_WRITE)
-    if (job_state == job_busy && job_usb) return host_line(job_kind == 1 ? line_content : line_build);
+    if (job_state == job_busy && job_usb)
+        return host_line(job_kind == 0 ? line_build :
+                         job_kind == 1 ? line_content :
+                         job_kind == 2 ? line_save :
+                         job_kind == 3 ? line_files :
+                                         line_work);
 #endif
     return host_change && now() - host_change_ms < host_activity_ms ? host_line(host_change) : nullptr;
 }
@@ -420,7 +428,7 @@ static U32 home_receive_chunk() {
 #endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // #191: answered at once, nothing done
-        else if (boot_refuses(type)) status_only(type, seq, P::s_busy); // #456: a boot runs
+        else if (boot_refuses(type)) status_only(type, seq, P::s_booting); // #456, #470: a boot runs
 #if defined(XYF_SETTINGS)
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // #65: asks, or not allowed
 #endif

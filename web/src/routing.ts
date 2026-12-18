@@ -1,8 +1,8 @@
 // The app's routes (TanStack Router), in two sections (#316): Install (/install/, one page: #283; / opens it, and the
-// earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/
-// the OP-XY itself, /manage/mods/, /manage/files/), always with a trailing slash so that each is a directory index on
+// earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/ the OP-XY itself, /manage/firmware/,
+// /manage/content/, /manage/files/, /manage/mods/: #457), always with a trailing slash so that each is a directory index on
 // static hosting. The links of the earlier pages (/connect/, /device/, /mods/, /files/) lead to their Manage pages.
-// The query (?sim=PORT among it) is kept across navigation. Components load lazily: vite.config.ts reads the paths it
+// ?sim=PORT is kept across navigation; Files has its folder in ?dir=. Components load lazily: vite.config.ts reads the paths it
 // emits from this router in Node (staticPaths).
 import {
   createRootRoute,
@@ -26,7 +26,7 @@ const root = createRootRoute({
     const { sim, ...rest } = search;
     return sim === undefined || sim === null || sim === '' ? rest : { ...rest, sim: String(sim) };
   },
-  search: { middlewares: [retainSearchParams(true)] },
+  search: { middlewares: [retainSearchParams(['sim'])] },
   beforeLoad: ({ location }) => {
     // an uninstall in progress keeps the Device page
     if (useConnection.getState().uninstalling && !location.pathname.endsWith('/manage/'))
@@ -62,10 +62,29 @@ const mods = createRoute({
   },
   component: lazyRouteComponent(() => import('./pages/mods.tsx')),
 });
+/** Files: ?dir= the folder shown, below /yaffs2 ("content/dlc"; none: /yaffs2 itself), so that a link, a reload and
+ * back and forward land on it. */
+export interface FilesSearch {
+  dir?: string;
+}
 const files = createRoute({
   getParentRoute: () => manage,
   path: 'files',
+  validateSearch: (search: Record<string, unknown>): FilesSearch => {
+    const dir = typeof search['dir'] === 'string' ? search['dir'].replace(/^\/+|\/+$/g, '') : '';
+    return dir ? { dir } : {};
+  },
   component: lazyRouteComponent(() => import('./pages/files.tsx')),
+});
+const firmware = createRoute({
+  getParentRoute: () => manage,
+  path: 'firmware',
+  component: lazyRouteComponent(() => import('./pages/firmware.tsx')),
+});
+const content = createRoute({
+  getParentRoute: () => manage,
+  path: 'content',
+  component: lazyRouteComponent(() => import('./pages/content.tsx')),
 });
 /** The earlier pages' links (bookmarks, the README of a release) lead to their Manage pages. */
 const moved = (path: string, to: '/manage/' | '/manage/mods/' | '/manage/files/') =>
@@ -99,7 +118,7 @@ const installStage = createRoute({
 const routeTree = root.addChildren([
   home,
   install.addChildren([installIndex, installStage]),
-  manage.addChildren([device, mods, files]),
+  manage.addChildren([device, firmware, content, files, mods]),
   moved('connect', '/manage/'),
   moved('device', '/manage/'),
   moved('mods', '/manage/mods/'),

@@ -136,11 +136,11 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     usb_drawn = marks;
     usb_drawn_line = activity;
     namespace U = xy_forever::usb_service;
-    const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity,
-                           (marks & 2u) != 0,  U::image_label(),  (marks & 4u) != 0};
+    const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity,         (marks & 2u) != 0,
+                           U::image_label(),   (marks & 4u) != 0, (marks & 8u) != 0};
     image_drawn = chrome.image;
 #else
-    const Chrome chrome = {"", false, 0, false, "", false};
+    const Chrome chrome = {"", false, 0, false, "", false, false};
 #endif
     if (kind == xs::crash) {                         // key_ui_crash.ipp: the marks off (USB no longer answers)
         const Chrome still = {chrome.version, false, 0, false, chrome.image, false};
@@ -172,8 +172,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         if (!message) message = ""; // (ended since screen_kind asked)
         log_shown(message);
 #if defined(XYF_SETTING_OPTIONS)
-        const Chrome quiet = {chrome.version, chrome.usb,   0,
-                              chrome.mtp,     chrome.image, chrome.hollow}; // #418: its line once
+        const Chrome quiet = {chrome.version, chrome.usb,       0, chrome.mtp, chrome.image,
+                              chrome.hollow,  chrome.mtp_hollow}; // #418: its line once
 #if defined(XYF_MODS_PAGE)
         if (draw_uninstall(fb, message, quiet)) return;
 #endif
@@ -202,7 +202,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
 #endif
 #if defined(XYF_MODS_PAGE)
     } else if (kind == xs::progress) {                // #197: the progress screen, from the home menu
-        const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false}; // #456: no USB mark in a boot
+        const Chrome quiet = {chrome.version, false, 0,    false,
+                              chrome.image,   false, false}; // #456: no USB mark in a boot
         xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame); // #416: as of now
         return;
     } else if (kind == xs::mods) {

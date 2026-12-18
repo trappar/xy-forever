@@ -1,18 +1,21 @@
 // Custom firmware: a bare os.ldr added to the firmware library as an entry of kind `user`, which the OP-XY boots as it
-// is (no content, pack or mod steps while it is the selected firmware: docs/storage/packages.md). Added under a new
-// name, or replacing the bytes of one added before, here or by `xyf dev --persist` (its name, id and source kept).
+// is (no content switch or mod build while it is the selected firmware; content packs are global:
+// docs/storage/packages.md). Added under a new name, or replacing the bytes of one added before, here or by
+// `xyf dev --persist` (its name, id and source kept), and renamed.
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
 // The rules are xyf's (xy_forever/dev_entry.py): the same image check, size cap, library limit and entry files, byte
 // for byte (test/firmware-parity.spec.ts).
+import { sendAside } from './aside.ts';
+import type { FileSender } from './aside.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
-import { LIBRARY_ROOT, infoValues, libraryBases } from './mods.ts';
+import { LIBRARY_ROOT, TMP_ROOT, infoValues, libraryBases, listPaths } from './mods.ts';
 import type { BaseEntry } from './mods.ts';
-import { nativePackageDocument } from './native-json.ts';
+import { nativePackageDocument, nativePackageText } from './native-json.ts';
 import { parseManifest } from './package-manifest.ts';
-import { packageTransaction } from './package-store.ts';
+import { packageTransaction, withFileSession } from './package-store.ts';
 import { crc32 } from './v1.ts';
 import { isXyfError } from './errors.ts';
 
@@ -130,6 +133,100 @@ export async function firmwareFiles(data: Uint8Array, name: string, source = '')
   return files;
 }
 
+/**
+ * The library's entry folders, once name is checked: refused when it is not a firmware's name, or another entry (but
+ * the one with id self) has it, case aside: every entry's manifest name, assembled mod sets included, as xyf dev
+ * --persist checks its slot's (dev_persist.spare).
+ */
+async function freeName(client: Client, name: string, self: string, options: CallOptions) {
+  const instead = self ? 'choose another name' : 'replace it, or choose another name';
+  const refused = nameRefusal(name);
+  if (refused) throw new Error(refused);
+  const folders = (
+    await client.listDir(LIBRARY_ROOT, options).catch((error: unknown) => {
+      if (isXyfError(error, 'not_found')) return [];
+      throw error;
+    })
+  ).filter((e) => e.kind === 'folder');
+  for (const folder of folders) {
+    if (folder.name === self) continue;
+    const taken = await client
+      .readFile(`${LIBRARY_ROOT}/${folder.name}/manifest.json`, options)
+      .then((record) => infoValues(record)['name'] ?? '')
+      .catch((error: unknown) => {
+        if (isXyfError(error, 'not_found') || !isXyfError(error)) return ''; // no manifest, or one that is not one
+        throw error;
+      });
+    if (taken.toLowerCase() === name.toLowerCase())
+      throw new Error(`Your OP-XY has a firmware named ${taken} already: ${instead}.`);
+  }
+  return folders;
+}
+
+/** manifest.json with its name changed, every other field as it was (in its order); checked as the device reads it. */
+export function renamedManifest(manifest: Uint8Array, name: string): Uint8Array {
+  const record = JSON.parse(new TextDecoder().decode(manifest)) as Record<string, unknown>;
+  record['name'] = name;
+  const data = new TextEncoder().encode(`${JSON.stringify(record)}\n`);
+  nativePackageText(data);
+  parseManifest(data, 'manifest.json');
+  return data;
+}
+
+/** files.sha256 with path's line given digest (64 lowercase hex), every other line as it was: sorted by path, each
+ * `<hex>  <path>` and LF. A list without path is refused. */
+export function relisted(list: Uint8Array, path: string, digest: string): Uint8Array {
+  const lines = listPaths(list);
+  if (!lines.some(([, p]) => p === path)) throw new Error(`files.sha256 does not list ${path}`);
+  return new TextEncoder().encode(lines.map(([sha, p]) => `${p === path ? digest : sha}  ${p}\n`).join(''));
+}
+
+/**
+ * Renames a firmware added here or by `xyf dev --persist` (replaceable): its manifest.json's name, and files.sha256's
+ * line for it, published together by one package transaction (the entry's other files copied on the device, then one
+ * rename into place). Refused, before anything is written, for a name a firmware cannot have or another one has, or an
+ * entry that is not one added before.
+ */
+export async function renameFirmware(
+  client: Client,
+  id: string,
+  name: string,
+  options: CallOptions = {},
+): Promise<void> {
+  const entry = (await libraryBases(client, options)).find((e) => e.id === id);
+  if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be renamed.');
+  if (entry.name === name) return;
+  await freeName(client, name, id, options);
+  const root = `${LIBRARY_ROOT}/${id}`;
+  const manifest = renamedManifest(await client.readFile(`${root}/manifest.json`, options), name);
+  const list = relisted(
+    await client.readFile(`${root}/files.sha256`, options),
+    'manifest.json',
+    hex(await sha256(manifest)),
+  );
+  // The entry's other files copied on the device first (file.copy waits while a package session is open), beside the
+  // session's scratch folders so that its sweep leaves them; then, in the session, the two records and one rename.
+  const staged = `${TMP_ROOT}/rename-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
+  try {
+    await client.makeDir(staged, options);
+    for (const file of await client.listDir(root, options))
+      if (file.name !== 'manifest.json' && file.name !== 'files.sha256')
+        await client.copyTree(`${root}/${file.name}`, `${staged}/${file.name}`, options);
+    await packageTransaction(client, options, async (session) => {
+      for (const [path, data] of [
+        ['files.sha256', list],
+        ['manifest.json', manifest],
+      ] as const)
+        if (!(await session.write(`${staged}/${path}`, data)) && !(await session.holds(`${staged}/${path}`, data)))
+          throw new Error(`package read-back differs: ${path}`);
+      await session.swap(staged, root);
+    });
+  } catch (error) {
+    await withFileSession(client, options, (session) => session.erase(staged)).catch(() => {});
+    throw error;
+  }
+}
+
 export type FirmwareTarget = { name: string } | { replace: string };
 export interface AddedFirmware {
   id: string;
@@ -141,13 +238,14 @@ export interface AddedFirmware {
  * Adds data (an os.ldr) to the library: under a new name, or replacing an entry added before (`replace`: its id; its
  * name and source kept). Refused, before anything is written, for an image that is not one, a name already in the
  * library (case aside: every entry's manifest name, as dev_persist.spare checks) or kept for xyf, a full library, or a replace of an entry that is not replaceable. onProgress:
- * the os.ldr's bytes sent.
+ * the os.ldr's bytes sent. sender: the os.ldr goes that way (MTP), checked by hash, then moved into the package;
+ * serial when it fails.
  */
 export async function addFirmware(
   client: Client,
   data: Uint8Array,
   target: FirmwareTarget,
-  options: TransferOptions = {},
+  { sender, ...options }: TransferOptions & { sender?: FileSender | undefined } = {},
 ): Promise<AddedFirmware> {
   const why = firmwareRefusal(data);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
@@ -160,26 +258,7 @@ export async function addFirmware(
     ({ id, name, source } = entry);
   } else {
     name = target.name;
-    const refused = nameRefusal(name);
-    if (refused) throw new Error(refused);
-    const folders = (
-      await client.listDir(LIBRARY_ROOT, options).catch((error: unknown) => {
-        if (isXyfError(error, 'not_found')) return [];
-        throw error;
-      })
-    ).filter((e) => e.kind === 'folder');
-    // Every entry's manifest name, assembled mod sets included, as xyf dev --persist checks its slot's (dev_persist.spare)
-    for (const folder of folders) {
-      const taken = await client
-        .readFile(`${LIBRARY_ROOT}/${folder.name}/manifest.json`, options)
-        .then((record) => infoValues(record)['name'] ?? '')
-        .catch((error: unknown) => {
-          if (isXyfError(error, 'not_found') || !isXyfError(error)) return ''; // no manifest, or one that is not one
-          throw error;
-        });
-      if (taken.toLowerCase() === name.toLowerCase())
-        throw new Error(`Your OP-XY has a firmware named ${taken} already: replace it, or choose another name.`);
-    }
+    const folders = await freeName(client, name, '', options);
     if (folders.length >= LIBRARY_MAX)
       throw new Error(
         `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
@@ -193,8 +272,21 @@ export async function addFirmware(
   const { onProgress, ...call } = options;
   const progress =
     onProgress && ((done: number, total: number | null) => total === data.length && onProgress(done, total));
-  await packageTransaction(client, { ...call, onProgress: progress } as CallOptions, (session) =>
-    session.publish(`${LIBRARY_ROOT}/${id}`, files),
-  );
+  // Sent beside serial first, into a folder of tmp/ that no sweep takes, and moved into the package in its session.
+  const aside = sender && `${TMP_ROOT}/mtp-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
+  const moved =
+    aside && (await sendAside(client, sender, `${aside}/os.ldr`, data, { ...call, onProgress: progress }))
+      ? new Map([['os.ldr', `${aside}/os.ldr`]])
+      : undefined;
+  try {
+    await packageTransaction(client, { ...call, onProgress: progress } as CallOptions, (session) =>
+      session.publish(`${LIBRARY_ROOT}/${id}`, files, moved),
+    );
+  } finally {
+    if (aside) {
+      if (moved) await client.deleteFile(`${aside}/os.ldr`, call).catch(() => {}); // still there if never moved in
+      await client.removeDir(aside, call).catch(() => {});
+    }
+  }
   return { id, name, replaced: 'replace' in target };
 }

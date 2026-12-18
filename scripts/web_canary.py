@@ -8,6 +8,10 @@
         The Pages deploy (pages.yml): copies the newest eligible canary's os.ldr and pin into web/public/canary/,
         checked against each other, and the stable pin to web/public/release/release.json. No eligible canary:
         web/public/canary/ stays empty and the app offers Stable only.
+    uv run scripts/web_canary.py dev
+        The dev server's (mise run web) the same way: the pinned release's os.ldr (downloaded once) and the newest
+        eligible canary, so that the Device page's Update and Canary builds work locally. What it cannot get (no gh,
+        offline) it says in one line, and the dev server starts anyway.
 
 A canary's pin is the stable pin's format (web_release.py) plus channel, commit and date (the commit's, UTC). It
 is eligible when its tag names a commit on the deployed main that the stable release (tag v<version>) does not
@@ -167,6 +171,22 @@ def stage(stable, gh, head='HEAD', folder=CANARY, log=print):
     return None
 
 
+def dev(gh, folder=CANARY, log=print):
+    """What the Pages deploy stages, for the dev server: the pinned release's os.ldr when it is not staged yet, then
+    the newest eligible canary. Never fails: what it could not get is logged."""
+    try:
+        pin_path, staged = web_release.PIN, web_release.STAGED
+        if web_release.check(pin_path, staged):
+            pin = json.loads(pin_path.read_text())
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            gh.download('v%s' % pin['version'], staged.name, staged.parent)
+        log('release: %s' % (web_release.check(pin_path, staged) or 'staged'))
+        canary = stage(json.loads(pin_path.read_text()), gh, folder=folder, log=log)
+        log('canary: %s' % ('%s (image %s)' % (canary['commit'][:7], canary['image']) if canary else 'none'))
+    except (subprocess.CalledProcessError, OSError, ValueError, RuntimeError) as error:
+        log('releases not staged for the dev server (%s): its Update and Canary offers need them' % error)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -174,8 +194,12 @@ def main():
     p.add_argument('artifact', type=Path, help="the firmware workflow's artifact: os.ldr, manifest.json")
     p.add_argument('--commit', required=True, help='the full commit SHA it was built from')
     commands.add_parser('stage')
+    commands.add_parser('dev')
     args = parser.parse_args()
     gh = GitHub()
+    if args.command == 'dev':
+        dev(gh)
+        return 0
     if args.command == 'publish':
         if not re.fullmatch(r'[0-9a-f]{40}', args.commit):
             parser.error('--commit takes a full commit SHA')

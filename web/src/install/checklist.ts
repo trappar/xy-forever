@@ -106,8 +106,8 @@ export interface View {
   /** XY Forever answered after the copy: written and started. */
   readonly found: boolean;
   readonly setup: SetupView | null;
-  /** The group the owner is at. */
-  readonly current: 1 | 2 | 3;
+  /** The group the owner is at; 4: every step done (the page shows it once XY Forever is installed and handed over). */
+  readonly current: 1 | 2 | 3 | 4;
   /** When the current group (or its step) became current: its help opens by itself STALL_MS later. */
   readonly since: number;
   readonly work: Work | null;

@@ -30,6 +30,10 @@ How a build of `main` becomes a canary (`.github/workflows/firmware.yml`):
    image is not the stable one. It copies both assets to `web/public/canary/` (gitignored), and the stable pin to
    `web/public/release/release.json`.
 
+`mise run web` stages the same for the dev server first (`web_canary.py dev`: the pinned release's `os.ldr` from its
+GitHub release, once, then the newest eligible canary), so Update and Canary builds work locally; without `gh` or a
+network it says what it could not get and the server starts anyway.
+
 Builds between releases share a version, so the app tells canaries apart by image: an update to a canary is offered
 when the OP-XY runs another image of that version or an older version, and the update ends only when the restarted
 OP-XY reports the chosen image. A channel switch (Stable to Canary, or a canary back to Stable's version) is offered

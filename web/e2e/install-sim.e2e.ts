@@ -142,7 +142,7 @@ async function open(
     );
   await prepare?.(page);
   await page.goto(`${base}/manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
-  await page.getByRole('heading', { name: 'Connect your OP-XY' }).waitFor(); // its look done before the fakes
+  await page.getByRole('link', { name: 'Install XY Forever' }).waitFor(); // its look done before the fakes
   await page.addScriptTag({
     type: 'module',
     content: `
@@ -160,7 +160,7 @@ async function open(
     document.body.dataset.fakes = 'ready';`,
   });
   await page.waitForSelector('body[data-fakes=ready]');
-  await nav(page, 'Install').click(); // (an installed XY Forever found on load: Manage at once)
+  await page.getByRole('link', { name: 'Install XY Forever' }).click(); // (an installed XY Forever found on load: Manage at once)
   return page;
 }
 
@@ -178,15 +178,17 @@ const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
   page.evaluate(`(${read.toString()})(window.fakes)`) as Promise<T>;
 const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads);
 
-/** The page handed the owner to the app: Manage's Device page (#393: mods off), connected, the installed notice once. */
+/** The page handed the owner to the app: every step done and the installed notice over Install, whose Open Device leads
+ * to Manage's Device page (#393: mods off), connected. */
 async function handedOff(page: Page): Promise<void> {
-  await page.waitForURL((url) => url.pathname === '/manage/');
-  expect(await page.getByTestId('installed').isVisible()).toBe(true);
+  await page.getByTestId('installed').waitFor(); // over the Install page, every step done
+  expect(new URL(page.url()).pathname).toBe('/install/');
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
-  expect(await page.getByTestId('installed').textContent()).toContain('hold PLAY while switching your OP–XY on');
+  expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP–XY on');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
-  await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await page.getByRole('button', { name: 'Open Device' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'attached' });
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
 }
 /**
@@ -475,7 +477,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await press(page, 'Send XY Forever');
     await stepIs(page, 2, 'now');
     expect(await reads(page)).toEqual(['os.ldr']);
-    expect(await step(page, 2).textContent()).toContain('This page connects by itself'); // this browser connected before
+    expect(await step(page, 2).textContent()).toContain('This ticks itself when XY Forever answers'); // this browser connected before
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
     // The simulator always starts XY Forever: its first start (the setup) runs before the writer harness, so the page
     // finds it set up after the power cycle.
@@ -552,7 +554,7 @@ test('Mac: sent, then (never granted here) Connect to your OP–XY; the page fol
     'data-tick',
     'done',
   );
-  expect(await step(page, 2).textContent()).toContain('has not connected to your OP–XY before');
+  expect(await step(page, 2).textContent()).toContain('your browser asks once');
 
   visible = true; // 5 written, switched off and on: the first start opens the menu, its port with it
   await until('the menu', () => listening(sim));
@@ -591,7 +593,7 @@ test('Windows: copied by hand; with a grant from before, the page finds XY Forev
   await download;
   await press(page, 'I copied it');
   await stepIs(page, 2, 'now');
-  expect(await step(page, 2).textContent()).toContain('This page connects by itself');
+  expect(await step(page, 2).textContent()).toContain('This ticks itself when XY Forever answers');
   expect(await page.locator('#serial-connect').isVisible()).toBe(false);
   visible = true;
   await until('the menu', () => listening(sim));
