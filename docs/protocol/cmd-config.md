@@ -81,9 +81,8 @@ Version 2 (#290) saves the content packs with the selection, both or neither: th
 on, off or marked here is applied at the next boot, as one saved on the Content page; since 1.39 one choice for every base: a base switch never changes the
 packs). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on
 its way to the inbox); a line that is not `packs=`, `deleted=` or `off=` with pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over
-1023 bytes `refused`. Since 1.42 (#470), a request whose selection and flags are the ones saved, with no flip on the page waiting, changes the packs alone: it
-is taken at once, with no package list read and no `busy` for an earlier pack change not written yet (each is written at the quiet moment after the last), and
-the next boot's plan has it.
+1023 bytes `refused`. Since 1.42 (#470), one keeping the saved selection and flags changes only the packs, at once: no list read, no `busy` for an unwritten
+pack change.
 
 | Request field (43 to 3144 bytes) | Type | Meaning |
 |---|---|---|

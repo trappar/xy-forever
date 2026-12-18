@@ -13,7 +13,7 @@ waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `jo
 1.23: the device asks (`trust`); send it again. `declined`, to any command but `hello`: 1.23: not allowed until unplugged or restarted. `serial_off`, to any
 command but `hello`: 1.25: USB mode is MTP (`serial`); answered at once. `booting`, to any command but `hello`, `diag.status`, `job.status`, `menu.converge`,
 `diag.menu_log`, `screen.read`: 1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer, which may also send a key
-(`diag.key`, for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`.
+(for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`.
 
 | Code | Name | Since | Meaning |
 |---|---|---|---|

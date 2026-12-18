@@ -81,7 +81,6 @@
   "uncovered": [
 
     {"status": "busy", "why": "no build sends it yet (reserved for jobs)"},
-    {"status": "booting", "why": "a boot must be under way on the device: the simulator tests send it (test_sim_user_firmware.py, test_sim_packs_at_boot.py)"},
     {"command": "file.read", "status": "link", "why": "processor A must fail to answer: the simulator's link faults make B wait without bound (the stock client), not answer link"},
     {"command": "file.read", "status": "storage", "why": "A's mount must fail; no fault hook makes it"},
     {"command": "file.read", "status": "range", "why": "sent only when A's seek fails; a seek past the end succeeds on yaffs and in the simulator (ok, no data)"},
@@ -204,7 +203,8 @@
     {"status": "waiting", "why": "the suite runs with Ask before USB control off (the device asks, and only a real key answers)"},
     {"status": "declined", "why": "as waiting (a real STOP at the device)"},
     {"status": "serial_off", "why": "the suite runs with USB mode MTP + Serial (MTP turns serial off: no suite)"},
-    {"command": "diag.menu_log", "status": "state", "why": "every boot that answers this protocol has begun its menu log"}
+    {"command": "diag.menu_log", "status": "state", "why": "every boot that answers this protocol has begun its menu log"},
+    {"status": "booting", "why": "a boot must be under way on the device: the simulator tests send it (test_sim_user_firmware.py, test_sim_packs_at_boot.py)"}
   ],
   "cases": [
     {"name": "config.get/versions", "effects": [], "real_device": false, "why_not": "The device guard never sends config.get; the simulator runs it.", "doc": "The saved inputs read in version 1; version 2 (1.36, #290: the content packs too) is answered too, and a later version is refused, as a request of the wrong length.", "steps": [{"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"version": 1}}}, {"send": "config.get", "fields": {"version": 3}, "expect": {"status": "unsupported", "alone": true}}, {"send": "config.get", "payload": "", "expect": {"status": "bad_request", "alone": true}}]},
