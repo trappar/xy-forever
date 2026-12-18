@@ -542,6 +542,41 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('listPacks waits for the job the OP-XY starts after a .tfw is sent, following job.status; a stalled one is busy', async () => {
+    const data = new Uint8Array(2000);
+    data.set([0xba, 0xbe, 0xca, 0xfe], 0);
+    data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+    data[0x44] = 6;
+    const original = client.call.bind(client);
+    let job: { phase: number; steps: number } | null = null,
+      polls = 0;
+    // the device's own read of the new .tfw (pack_import_start's peek): file commands answer busy while it runs
+    const call = vi.spyOn(client, 'call').mockImplementation(((name: string, request: unknown, options: unknown) => {
+      if (job && job.phase < 8 && name === 'file.list')
+        return Promise.reject(
+          new XyfError('busy', 'file.list: the device answered busy', { command: 'file.list', status: 15 }),
+        );
+      if (job && name === 'job.status') {
+        polls++;
+        const now = { job: 7, ...job };
+        if (job.steps < 900 && ++job.steps === 4) job.phase = 9; // done after a few steps
+        return Promise.resolve(now);
+      }
+      return original(name as never, request as never, options as never);
+    }) as typeof client.call);
+    try {
+      await sendPack(client, data, 'peeked.tfw', await listPacks(client));
+      job = { phase: 2, steps: 0 };
+      expect((await listPacks(client)).map((p) => p.id)).toContain('peeked.tfw');
+      expect(polls).toBeGreaterThan(3);
+      job = { phase: 2, steps: 900 }; // no progress
+      expect(await failure(listPacks(client))).toMatchObject({ code: 'busy', fields: { busy: 'job' } });
+    } finally {
+      call.mockRestore();
+      rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });
+    }
+  });
+
   test('library.boot: only with confirm; a missing entry boots nothing; then the link drops', async () => {
     const call = vi.spyOn(client, 'call');
     // @ts-expect-error confirm is required
