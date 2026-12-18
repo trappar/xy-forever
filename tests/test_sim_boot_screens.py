@@ -1,7 +1,7 @@
 """A boot from the menu goes straight from home into the OS (#455), in the simulator: every frame drawn from the boot
 press to the OS start (the simulator's frame log, as key_ui draws: "frame: KIND"). The plan is worked out before
-anything is drawn; a plan with only settings to save shows no progress screen. (A pack's progress screen, then
-nothing: test_sim_packs_at_boot's boot right after a toggle; a boot by name: test_simulator's boot once.) Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
+anything is drawn; a plan with only settings to save shows no progress screen. (A pack's progress screen, then the
+starting screen: test_sim_packs_at_boot's boot right after a toggle; a boot by name: test_simulator's boot once.) Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
 access."""
 
 import json

@@ -754,10 +754,8 @@ extern "C" void xy_forever_key_ui() {
 #endif
         starting_name();
         if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";
-        // #455: a boot after its progress screen: that screen stays until the OS draws (no starting screen)
-        if (!(leaving && r.exit_reason == exit_play && drawn_kind == xyf::screen::progress))
-            show(2,
-                 r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
+        // #455: the starting screen (the logo) right after home or a boot's progress screen: nothing drawn between
+        show(2, r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
     }
     crash_off(); // the vector the stock code left, before any hand-off
     set_key_callback(0);

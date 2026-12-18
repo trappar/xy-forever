@@ -98,9 +98,8 @@ bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrom
 bool uninstall_runs() { return false; }
 #endif
 // #455: the screen a frame shows (xyf_screen.hpp; the simulator's frame log asks the same): leaving, set when the menu
-// leaves for a boot (only the starting screen from then on), and the kind of the last frame drawn.
+// leaves for a boot (only the starting screen from then on).
 volatile uint32_t leaving __attribute__((section(".data"))) = 0;
-uint32_t drawn_kind __attribute__((section(".data"))) = xyf::screen::held;
 // #456: and USB refuses anything new from then on (usb_service boot_claim)
 void set_leaving(bool on) {
     leaving = on ? 1u : 0u;
@@ -131,7 +130,6 @@ xyf::screen::Kind screen_kind() {
 void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     using namespace xyf::ui;
     namespace xs = xyf::screen;
-    drawn_kind = kind;
 #if defined(XYF_ONE_SESSION)
     const uint32_t marks = xy_forever::usb_service::host_marks();   // 188: bit 0 USB, bit 1 MTP
     const char* const activity = xy_forever::usb_service::host_activity();

@@ -721,7 +721,7 @@ extern "C" void xy_forever_key_ui() {
         sim_frame(); // #455: as key_ui's redraw at the pass's end
         xyf_sim::cdc_wait(1, uint64_t(due) * 400000u);
     }
-    if (!(sim_leaving && sim_drawn == xyf::screen::progress)) sim_frame(true); // #455: as key_ui: the starting screen
+    sim_frame(true); // #455: as key_ui: the starting screen
     sim_screen = false;
 }
 

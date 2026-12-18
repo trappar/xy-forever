@@ -582,9 +582,10 @@ class PacksAtBoot(I.PackSetup):
             self.sim.advance(50)
         self.assertFalse([line for line in log() if 'Busy' in line])
         # #455: the frames drawn from the press to the OS (sim frame log): home while the save ends, then the plan's
-        # progress screen, nothing after it
+        # progress screen, then the starting screen (the logo), nothing between them (no home)
         self.assertEqual(
-            [x.split('frame: ', 1)[1].split(' at ')[0] for x in log()[since:] if 'frame: ' in x], ['progress']
+            [x.split('frame: ', 1)[1].split(' at ')[0] for x in log()[since:] if 'frame: ' in x],
+            ['progress', 'starting'],
         )
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
