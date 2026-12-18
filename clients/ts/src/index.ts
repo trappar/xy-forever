@@ -22,7 +22,6 @@ export type {
   TransferOptions,
 } from './client.ts';
 export { XyfError, isXyfError } from './errors.ts';
-export { afterJob } from './busy.ts';
 export {
   JOB_ERRORS,
   JOB_PHASES,

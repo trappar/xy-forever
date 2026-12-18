@@ -36,7 +36,8 @@ can't be marked.
 
 Boots next, a rename and Remove or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
-right after waits that out (`config.get` asked again, `afterJob`), never fails on it.
+right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
+fails on it.
 
 ## Content
 
@@ -46,7 +47,7 @@ once (`config.set`'s pack inputs) and carried out at the next start: on and off,
 one is being saved go together in the next `config.set`, in the order made. What differs from
 what runs now shows in orange. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
 file or a name already there is refused before anything is sent; the OP-XY then reads it in a job of its own, which
-the list waits out (`afterJob`: job.status followed until it ends). At most 24 packs are on.
+every read and write after it waits out (the client's file commands: job.status followed until it ends). At most 24 packs are on.
 
 ## Faster uploads (MTP)
 

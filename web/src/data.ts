@@ -5,7 +5,6 @@
 import { useEffect } from 'react';
 import { MutationObserver, useQuery } from '@tanstack/react-query';
 import {
-  afterJob,
   changedInputs,
   configGet,
   isXyfError,
@@ -65,13 +64,12 @@ export interface Library {
 export const useLibrary = () =>
   useQuery({
     queryKey: ['firmware'],
-    // a change just saved: the OP-XY writes it in a short job of its own, waited out (its storage is busy until then)
-    queryFn: (): Promise<Library> =>
-      afterJob(device(), async () => {
-        const client = device();
-        const entries = (await libraryBases(client)).map((e) => ({ ...e, own: replaceable(e) }));
-        return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
-      }),
+    // (a change just saved: the OP-XY writes it in a short job of its own, which each file command waits out)
+    queryFn: async (): Promise<Library> => {
+      const client = device();
+      const entries = (await libraryBases(client)).map((e) => ({ ...e, own: replaceable(e) }));
+      return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
+    },
   });
 
 /** The saved pack inputs changed in what the pages show (packs, firmware), the rest as read. */

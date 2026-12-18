@@ -36,5 +36,7 @@ listed with its content not installed (it does not boot until `makeDefault` inst
 | `cancelJob(client, job = 0)` → `{ debris }` | stops a build; answers once its files are removed; one that ended, one in its library commit, or a content switch: `state` |
 | `libraryBases(client)` → `[{ id, name, contentList }]` | firmware library entries holding an `os.ldr` that are not assembled mod sets (candidates for `base`; `mods-a`/`mods-b` left out); `contentList`: it has `content.sha256`, which a build needs |
 
-While a job runs, every command that needs storage answers `busy`: `isXyfError(error, 'busy')`, with the reason
-in the message; wait for the job (or cancel it) and try again.
+While a job runs, every command that needs storage answers `busy`. The client's file commands wait it out
+(`job.status` followed until the job ends, as they wait out a closing write window); a job that makes no progress for
+90 s is `isXyfError(error, 'busy')`, with the reason in the message. Other commands (`mods.apply`, a package session)
+answer `busy` at once: wait for the job (or cancel it) and try again.

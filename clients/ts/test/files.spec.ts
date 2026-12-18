@@ -292,28 +292,34 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(existsSync(host(`${dir}/none-copy.bin`))).toBe(false);
   });
 
-  test('#178: busy while the write window closes is sent again; busy for a job is not', async () => {
+  test('#178: busy while the write window closes is sent again; busy for a job waits for its end; a stalled job is busy', async () => {
     const busy = (): XyfError =>
       new XyfError('busy', 'file.list: the device answered busy', { command: 'file.list', status: 15 });
     const original = client.call.bind(client);
     let refusals = 2,
-      phase = 9;
+      job = { job: 3, phase: 9, steps: 0 };
     const call = vi.spyOn(client, 'call').mockImplementation(((name: string, request: unknown, options: unknown) => {
-      if (name === 'file.list' && refusals > 0) {
+      if (name === 'file.list' && (refusals > 0 || job.phase < 8)) {
         refusals--;
         return Promise.reject(busy());
       }
-      if (name === 'job.status') return Promise.resolve({ phase });
+      if (name === 'job.status') {
+        const now = { ...job };
+        if (job.steps < 900 && ++job.steps === 4) job.phase = 8; // done after a few steps
+        return Promise.resolve(now);
+      }
       return original(name as never, request as never, options as never);
     }) as typeof client.call);
     try {
       expect((await client.listDir('/yaffs2')).length).toBeGreaterThan(0);
       expect(refusals).toBe(0);
-      refusals = 1;
-      phase = 5; // a mod build in its write phase
-      const job = await failure(client.listDir('/yaffs2'));
-      expect(job).toMatchObject({ code: 'busy', fields: { busy: 'job' } });
-      expect(job.message).toBe(
+      job = { job: 3, phase: 5, steps: 0 }; // a mod build in its write phase
+      expect((await client.listDir('/yaffs2')).length).toBeGreaterThan(0);
+      expect(job.phase).toBe(8); // followed to its end
+      job = { job: 3, phase: 5, steps: 900 }; // no progress
+      const stalled = await failure(client.listDir('/yaffs2'));
+      expect(stalled).toMatchObject({ code: 'busy', fields: { busy: 'job' } });
+      expect(stalled.message).toBe(
         'file.list /yaffs2: the OP-XY is running a job (building mod firmware or changing content); try again when it ends, or cancel it',
       );
     } finally {
@@ -693,7 +699,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
-  test('listPacks waits for the job the OP-XY starts after a .tfw is sent, following job.status; a stalled one is busy', async () => {
+  test('#470: after a .tfw is sent, the packs, the firmware list and a file delete wait out the job the OP-XY starts', async () => {
     const data = new Uint8Array(2000);
     data.set([0xba, 0xbe, 0xca, 0xfe], 0);
     data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
@@ -703,25 +709,35 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       polls = 0;
     // the device's own read of the new .tfw (pack_import_start's peek): file commands answer busy while it runs
     const call = vi.spyOn(client, 'call').mockImplementation(((name: string, request: unknown, options: unknown) => {
-      if (job && job.phase < 8 && name === 'file.list')
+      if (job && job.phase < 8 && name.startsWith('file.'))
         return Promise.reject(
-          new XyfError('busy', 'file.list: the device answered busy', { command: 'file.list', status: 15 }),
+          new XyfError('busy', `${name}: the device answered busy`, { command: name as 'file.list', status: 15 }),
         );
       if (job && name === 'job.status') {
         polls++;
         const now = { job: 7, ...job };
-        if (job.steps < 900 && ++job.steps === 4) job.phase = 9; // done after a few steps
+        if (++job.steps === 4) job.phase = 9; // done after a few steps
         return Promise.resolve(now);
       }
       return original(name as never, request as never, options as never);
     }) as typeof client.call);
+    const read = [
+      async () => expect((await listPacks(client)).map((p) => p.id)).toContain('peeked.tfw'),
+      async () => expect((await libraryBases(client)).map((b) => b.id)).toContain('opxy-121'),
+      async () => {
+        seed('/yaffs2/xy-forever/inbox/other.bin', 'x');
+        await client.deleteFile('/yaffs2/xy-forever/inbox/other.bin');
+        expect(existsSync(host('/yaffs2/xy-forever/inbox/other.bin'))).toBe(false);
+      },
+    ];
     try {
       await sendPack(client, data, 'peeked.tfw', await listPacks(client));
-      job = { phase: 2, steps: 0 };
-      expect((await listPacks(client)).map((p) => p.id)).toContain('peeked.tfw');
-      expect(polls).toBeGreaterThan(3);
-      job = { phase: 2, steps: 900 }; // no progress
-      expect(await failure(listPacks(client))).toMatchObject({ code: 'busy', fields: { busy: 'job' } });
+      for (const step of read) {
+        job = { phase: 2, steps: 0 };
+        polls = 0;
+        await step();
+        expect(polls).toBeGreaterThan(3);
+      }
     } finally {
       call.mockRestore();
       rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });

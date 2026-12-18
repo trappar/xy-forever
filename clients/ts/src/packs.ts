@@ -10,7 +10,6 @@
 import type { CallOptions, Client, DirEntry, TransferOptions } from './client.ts';
 import { sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
-import { afterJob } from './busy.ts';
 import { configGet, configSend, configSet } from './config.ts';
 import type { SavedInputs } from './config.ts';
 import { isXyfError } from './errors.ts';
@@ -164,11 +163,7 @@ async function folderPack(client: Client, root: string, folder: string, enabled:
  * folder) is left out: the OP-XY removes it.
  */
 export async function listPacks(client: Client, options: CallOptions = {}): Promise<ContentPack[]> {
-  // a .tfw just sent: the OP-XY reads it in a job of its own about a second later; the list waits for it to end
-  return afterJob(client, () => readPacks(client, options), options);
-}
-
-async function readPacks(client: Client, options: CallOptions): Promise<ContentPack[]> {
+  // (a .tfw just sent: the OP-XY reads it in a job of its own about a second later; each file command waits for it)
   const packs: ContentPack[] = [];
   for (const [root, enabled] of [
     [CONTENT_DLC, true],

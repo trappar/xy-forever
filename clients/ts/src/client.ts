@@ -14,7 +14,7 @@ import { sendPieces, writeStream } from './stream.ts';
 import { inWriteArea } from './write-area.ts';
 import { RETRY_MS, type Trust } from './trust.ts';
 import { fileReason } from './file-reason.ts';
-import { retryBusy } from './busy.ts';
+import { afterJob, retryBusy } from './busy.ts';
 import * as v1 from './v1.ts';
 
 type Codecs = typeof v1.codecs;
@@ -592,8 +592,9 @@ export class Client {
     await this.fileCall(name, { path, sha256: await sha256(new TextEncoder().encode(path)) }, path, options);
   }
 
-  /** A file command whose device errors carry a plain reason (fileReason) and the path in the message; `busy` while
-   * the write window closes is waited out (busy.ts). */
+  /** A file command whose device errors carry a plain reason (fileReason) and the path in the message; `busy` is
+   * waited out (busy.ts): while the write window closes, and while a job runs to its end (such as the OP-XY's own read
+   * of a .tfw just sent), one that stalls is `busy`. Every file command waits here, so none needs its own wait. */
   private async fileCall<N extends FileCommand>(
     name: N,
     request: RequestOf<N>,
@@ -601,7 +602,7 @@ export class Client {
     options: CallOptions,
   ): Promise<ReplyOf<N>> {
     try {
-      return await retryBusy(this, () => this.call(name, request, options), options);
+      return await afterJob(this, () => retryBusy(this, () => this.call(name, request, options), options), options);
     } catch (error) {
       throw plainFileError(error, path);
     }
