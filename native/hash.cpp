@@ -10,6 +10,19 @@ const U32 constants[64] = {
     0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
     0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
     0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u};
+// #327: the transform below is written for Blackfin, which has eight data registers. Eight working words held in
+// variables spill to its pointer and index registers, and a pointer register written from a data register stalls
+// the next sum made in it by several cycles: the working words stay in memory (read beside the arithmetic), and add
+// keeps every sum in data registers.
+#if defined(__ADSPBLACKFIN__) // the Blackfin compiler (host builds may define __bfin__)
+__attribute__((always_inline)) inline U32 add(U32 x, U32 y) {
+    U32 sum;
+    asm("%0 = %1 + %2;" : "=d"(sum) : "d"(x), "d"(y));
+    return sum;
+}
+#else
+inline U32 add(U32 x, U32 y) { return x + y; }
+#endif
 U32 rotate(U32 x, U32 n) { return (x >> n) | (x << (32 - n)); }
 U32 big32(const Byte* p) { return U32(p[0]) << 24 | U32(p[1]) << 16 | U32(p[2]) << 8 | U32(p[3]); }
 // Boot images are hashed from uncached external memory, where every access is
@@ -19,12 +32,15 @@ typedef U32 __attribute__((may_alias)) AliasU32;
 U32 swap32(U32 w) { return w >> 24 | (w >> 8 & 0xff00u) | (w << 8 & 0xff0000u) | w << 24; }
 U32 sigma0(U32 x) { return rotate(x, 7) ^ rotate(x, 18) ^ (x >> 3); }
 U32 sigma1(U32 x) { return rotate(x, 17) ^ rotate(x, 19) ^ (x >> 10); }
-// #279: one round. Eight in a row, each with the state's names moved along by one, leave no state to move between
-// rounds: d and h are the two words a round changes.
-__attribute__((always_inline)) inline void sha_round(U32 a, U32 b, U32 c, U32& d, U32 e, U32 f, U32 g, U32& h, U32 kw) {
-    const U32 x = h + (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) + (g ^ (e & (f ^ g))) + kw;
-    d += x;
-    h = x + (rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)) + ((a & b) | (c & (a | b)));
+// One round. s[0..3] hold a, b, c, d and s[4..7] e, f, g, h, each four at slots (k + 3) & 3 down to k & 3 in round
+// k: the round writes the new a and e over d and h, so nothing moves between rounds. volatile keeps them in memory.
+template<U32 k> __attribute__((always_inline)) inline void sha_round(volatile U32* s, U32 kw) {
+    volatile U32* const right = s + 4;
+    const U32 e = right[(k + 3) & 3], f = right[(k + 2) & 3], g = right[(k + 1) & 3];
+    const U32 x = add(add(right[k & 3], kw), add(rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25), g ^ (e & (f ^ g))));
+    right[k & 3] = add(s[k & 3], x);
+    const U32 a = s[(k + 3) & 3], b = s[(k + 2) & 3], c = s[(k + 1) & 3];
+    s[k & 3] = add(x, add(rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22), (a & b) | (c & (a | b))));
 }
 void put32(Byte* p, U32 value) {
     p[0] = Byte(value >> 24);
@@ -71,27 +87,18 @@ void Sha256::transform(const Byte* block) {
     } else {
         for (U32 i = 0; i < 16; ++i) w[i] = big32(block + 4 * i);
     }
-    for (U32 i = 16; i < 64; ++i) w[i] = w[i - 16] + sigma0(w[i - 15]) + w[i - 7] + sigma1(w[i - 2]);
-    U32 a = state_[0], b = state_[1], c = state_[2], d = state_[3], e = state_[4], f = state_[5], g = state_[6],
-        h = state_[7];
-    for (U32 i = 0; i < 64; i += 8) {
-        sha_round(a, b, c, d, e, f, g, h, constants[i] + w[i]);
-        sha_round(h, a, b, c, d, e, f, g, constants[i + 1] + w[i + 1]);
-        sha_round(g, h, a, b, c, d, e, f, constants[i + 2] + w[i + 2]);
-        sha_round(f, g, h, a, b, c, d, e, constants[i + 3] + w[i + 3]);
-        sha_round(e, f, g, h, a, b, c, d, constants[i + 4] + w[i + 4]);
-        sha_round(d, e, f, g, h, a, b, c, constants[i + 5] + w[i + 5]);
-        sha_round(c, d, e, f, g, h, a, b, constants[i + 6] + w[i + 6]);
-        sha_round(b, c, d, e, f, g, h, a, constants[i + 7] + w[i + 7]);
+    for (U32 i = 16; i < 64; ++i) w[i] = add(add(w[i - 16], w[i - 7]), add(sigma0(w[i - 15]), sigma1(w[i - 2])));
+    volatile U32 s[8] = {state_[3], state_[2], state_[1], state_[0], state_[7], state_[6], state_[5], state_[4]};
+    for (U32 i = 0; i < 64; i += 4) {
+        sha_round<0>(s, constants[i] + w[i]);
+        sha_round<1>(s, constants[i + 1] + w[i + 1]);
+        sha_round<2>(s, constants[i + 2] + w[i + 2]);
+        sha_round<3>(s, constants[i + 3] + w[i + 3]);
     }
-    state_[0] += a;
-    state_[1] += b;
-    state_[2] += c;
-    state_[3] += d;
-    state_[4] += e;
-    state_[5] += f;
-    state_[6] += g;
-    state_[7] += h;
+    for (U32 i = 0; i < 4; ++i) { // round 63 left a, b, c, d at s[3] down to s[0], e .. h at s[7] .. s[4]
+        state_[i] += s[3 - i];
+        state_[4 + i] += s[7 - i];
+    }
 }
 bool Sha256::finish(Digest& digest) {
     if (finished_) return false;
