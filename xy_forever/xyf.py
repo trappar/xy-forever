@@ -108,21 +108,52 @@ def connector(command):
     return lambda timeout, log=None, waiting=None: checked_connect(timeout, log, waiting, NEEDS[command])
 
 
-def session(name, args, work, out=print, connect=None, menu=None):
-    """Connects (when the OP-XY is not at its menu: menu(detail) -> True once it asked the OS to restart into it, else
-    the power line, once), waits for the menu's storage, says [wait] when it waited, then work(dev, detail) -> the exit
-    code. Every way out ends in one line."""
+class GaveUp(Exception):
+    """The OS was asked to restart into the menu, and it is plain that the menu is not coming: the message says why."""
+
+
+# After the restart request (the device: the OS's MIDI port went 1.3 s after it, the menu answered 3.4 s after it, an
+# OS's port came back 4.5 s into its start): bounds, not paces.
+GONE_S = 10.0  # the OS's port still there this long after the request: the OS did not restart
+MENU_S = 60.0  # the port went, and neither the menu nor an OS this long after the request
+GREET_PATIENCE_S = 20.0  # the OS's port there this long with no answer to the greet: the reboot goes alone
+
+
+def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
+    """Connects (when the OP-XY is not at its menu: menu(detail, last) -> True once it asked the OS to restart into it,
+    else the power line, once), waits for the menu's storage, says [wait] when it waited, then work(dev, detail) -> the
+    exit code. os_port() (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back,
+    or no restart, gives up with the power line. Every way out ends in one line."""
     from xy_forever import dev_entry, dev_persist, device_client, midi_menu, moddev
     from xy_forever.startup_ready import StartupNotReady
 
     waited, told = [], []
+    seen, sent, gone = [], [], []  # when the OS's port was first seen; when the request went; the port went after it
     detail = (lambda line: out('  ' + line)) if getattr(args, 'verbose', False) else (lambda line: None)
 
+    def outcome():
+        """After the request: False while the menu may still come; GaveUp once it plainly will not."""
+        present, after = os_port(), time.monotonic() - sent[0]
+        if present is None:
+            return True  # cannot tell: --wait bounds it
+        if present and gone:
+            raise GaveUp('the OP-XY restarted into its OS, not the XY Forever menu')
+        gone.extend([] if present or gone else [1])
+        if not gone and after >= GONE_S:
+            raise GaveUp('the OS did not restart within %g s of the request' % GONE_S)
+        if after >= MENU_S:
+            raise GaveUp('the XY Forever menu did not answer within %g s of the restart' % MENU_S)
+        return False
+
     def waiting():
-        """Called on each look while the menu is not there; True once the OS was asked (or the power line said) and
-        nothing is left to try. The OS may still be starting (right after xyf dev): its MIDI port, or its answer to the
-        greet, comes late, so the request is tried again on each look until --wait is nearly out (#357)."""
-        waited or waited.append(time.monotonic())
+        """Called on each look while the menu is not there; True once nothing is left to try or follow. The OS may still
+        be starting (right after xyf dev): its MIDI port, or its answer to the greet, comes late, so the request is tried
+        again on each look (#357), until the port has been there GREET_PATIENCE_S or --wait is nearly out: then the
+        reboot goes alone (the menu opens on its own after xyf dev)."""
+        now = time.monotonic()
+        waited or waited.append(now)
+        if sent:
+            return outcome()
         if not menu:
             out(moddev.POWER)
             return True
@@ -135,9 +166,18 @@ def session(name, args, work, out=print, connect=None, menu=None):
                 )
             except OSError:
                 can_restart = False
-        if can_restart and menu(detail, start + args.wait - time.monotonic() <= midi_menu.GREET_ANSWER_S + 1):
+        if can_restart and os_port and not seen and os_port():
+            seen.append(now)
+        last = start + args.wait - now <= midi_menu.GREET_ANSWER_S + 1 or bool(
+            seen and now - seen[0] >= GREET_PATIENCE_S
+        )
+        if can_restart and menu(detail, last):
             out(midi_menu.SENT)
-            return True
+            if not os_port:
+                return True
+            sent.append(time.monotonic())
+            out('%s: waiting for the XY Forever menu' % name)
+            return False
         if not told:
             told.append(1)  # the power line, once
             out(moddev.POWER)
@@ -151,6 +191,9 @@ def session(name, args, work, out=print, connect=None, menu=None):
     except Incompatible as error:
         out('%s: %s' % (name, error))
         return 2
+    except GaveUp as error:
+        out('%s: %s. %s' % (name, error, moddev.POWER))
+        return 1
     except PortBusy as error:  # another program holds the port: no power cycle helps
         out('%s: %s' % (name, error.code))
         return 1
@@ -253,7 +296,7 @@ def stock_os(args, out=print, connect=None):
 
 
 # -- xyf dev --------------------------------------------------------------------------------------------
-def dev_build(args, folder, out=print, connect=None, menu=None):
+def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
     """Check one build, then try it once or save it as the startup choice."""
     from xy_forever import dev_entry, dev_persist
 
@@ -282,8 +325,15 @@ def dev_build(args, folder, out=print, connect=None, menu=None):
             remember_dev(folder, before)
         return code
 
+    request = menu or midi_request
     return session(
-        'xyf dev', args, work, out, connect or connector('persist' if persist else 'dev'), menu or midi_request
+        'xyf dev',
+        args,
+        work,
+        out,
+        connect or connector('persist' if persist else 'dev'),
+        request,
+        follows(request, os_port),
     )
 
 
@@ -307,7 +357,18 @@ def midi_request(log, last=True):
     return midi_menu.request(log, last=last)
 
 
-def menu(args, out=print, connect=None, request=midi_request):
+def midi_os_port():
+    from xy_forever import midi_menu
+
+    return midi_menu.os_port()
+
+
+def follows(request, os_port):
+    """The OS's MIDI port follows the real request; a request a test stands in has none unless it gives one."""
+    return os_port or (midi_os_port if request is midi_request else None)
+
+
+def menu(args, out=print, connect=None, request=midi_request, os_port=None):
     """xyf menu: at the XY Forever menu already, or brought there (the OS's restart over USB MIDI, else the power
     line), then one line."""
 
@@ -315,7 +376,7 @@ def menu(args, out=print, connect=None, request=midi_request):
         out('xyf menu: the XY Forever menu answers')
         return 0
 
-    return session('xyf menu', args, work, out, connect or connector('menu'), request)
+    return session('xyf menu', args, work, out, connect or connector('menu'), request, follows(request, os_port))
 
 
 def watch(args, out=print, sleep=time.sleep, run=dev_build):
@@ -605,8 +666,8 @@ def parser():
 
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):  # a path the console's code page lacks: replaced, never a traceback
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(errors='replace')
+        if hasattr(stream, 'reconfigure'):  # each line as it is said, also into a pipe (an agent's, a log's)
+            stream.reconfigure(errors='replace', line_buffering=True)
     args = parser().parse_args(argv)
     return {'stock-os': stock_os, 'dev': dev, 'logs': logs, 'menu': menu}[args.command](args)
 

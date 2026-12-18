@@ -259,6 +259,35 @@ def _windows_request(log, rt):
     return True
 
 
+def os_port(midi=None):
+    """True while an OP-XY MIDI port is there (its OS runs: the XY Forever menu has none), False when there is none, None
+    when this cannot tell (a simulator, no MIDI backend). Sends nothing. On the device the port went 1.3 s after the
+    reboot request and came back 4.5 s into an OS start (CoreMIDI lists no port of a device that went)."""
+    from . import device_client
+
+    if midi is None and device_client.SIM:
+        return None
+    if midi is None and sys.platform == 'win32':
+        try:
+            rt = _windows_backend()
+        except (ImportError, OSError):
+            return None
+        try:
+            out = rt.MidiOut(rt.API_WINDOWS_MM)
+            try:
+                return any(NAME.search(name) for name in out.get_ports())
+            finally:
+                out.close_port()
+        except rt.RtMidiError:
+            return None
+    try:
+        midi = midi or shared_midi()
+        midi.refresh()
+        return any(NAME.search(name) for name, _ in midi.endpoints())
+    except (OSError, ValueError):
+        return None
+
+
 def request(log=lambda line: None, midi=None, last=True):
     """Sends GREET, waits for the OS's answer (at most GREET_ANSWER_S: the OS takes one message at a time, and a
     reboot that came while it answered the greet was lost on the device), then REBOOT, to the one OP-XY MIDI port: True

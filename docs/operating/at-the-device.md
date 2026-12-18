@@ -15,8 +15,11 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 3. Keep it held: `scripts/keepalive.sh STATEDIR` (a status call every ~2 s; stop
    with `touch STATEDIR/stop-keepalive`). Use a folder under
    `../private/xy-forever/sessions/` as STATEDIR.
-4. Booting the real OS is one-way: only a power cycle at the device returns. Test boot
-   paths with `continue --dry-run`, and don't leave the device in the OS.
+4. Test boot paths with `continue --dry-run`. When a check needs the stock OS, boot OP-XY 1.2.1
+   by name, never the default: `uv run xyf-host boot opxy-121 --yes-boot`. Back to the menu right after
+   the check with `uv run xyf menu`. The default may be a firmware the user added, from which
+   `xyf menu` cannot return ([menu restart](menu-restart.md)); continue, `menu.converge` mode 1 and PLAY
+   on home all boot the default. Don't leave the device in the OS (no screen saver there).
 5. A misbehaving build: see the recovery ladder in [SAFETY.md](../SAFETY.md).
 
 ## Timing
