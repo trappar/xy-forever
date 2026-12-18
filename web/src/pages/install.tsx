@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { channelOf } from '../install/release.ts';
 import { Bar, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
+import { explorerSize } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { useConnection } from '../connection.ts';
 import { findDevice, toManage } from '../detect.ts';
@@ -201,7 +202,6 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
         {children}
       </StallHelp>
     ) : null;
-  const kb = v.release ? Math.ceil(v.release.bytes / 1024).toLocaleString('en-US') : '?';
   return (
     <section
       id="page-install"
@@ -266,7 +266,10 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
                     </button>
                   )}
                 </Do>
-                <Do>Drag the downloaded os.ldr to the top folder, replacing the old one: about {kb} KB, not 0 KB.</Do>
+                <Do>
+                  Drag the downloaded os.ldr to the top folder, replacing the old one. Check that the copy shows{' '}
+                  {v.release ? `about ${explorerSize(v.release.bytes)}` : 'more than 0 KB'}.
+                </Do>
               </>
             )}
           </Dos>

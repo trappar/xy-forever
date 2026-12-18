@@ -166,6 +166,7 @@ test('Mac: Field Kit holding USB is an error on Send; a missing stock file and l
   page = await open('Mac', OK_121, { [STOCK]: STOCK_SIZE }, 1024 * 1024);
   await press(page, 'Send XY Forever');
   await expect(page.locator('[data-problem=space]')).toContainText('Not enough free storage');
+  await expect(page.locator('[data-problem=space]')).toContainText('1.0 MiB free');
   expect(await fakes(page, (f) => f.usb.find('os.ldr') ?? null)).toBeNull();
   await page.close();
 });
@@ -211,6 +212,7 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
   const download = page.waitForEvent('download');
   await press(page, 'Download os.ldr');
   const file = await download;
+  await expect(step(page, 1)).toContainText('about 69 KB');
   expect(file.suggestedFilename()).toBe('os.ldr');
   expect(readFileSync((await file.path())!).equals(IMAGE)).toBe(true);
   await press(page, 'I copied it');

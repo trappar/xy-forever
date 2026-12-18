@@ -204,7 +204,3 @@ export function nameProblem(name: string): string | null {
   if (name === '.' || name === '..') return 'That name is not allowed.';
   return null;
 }
-
-export function human(n: number): string {
-  return n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / (1 << 20)).toFixed(1)} MiB`;
-}

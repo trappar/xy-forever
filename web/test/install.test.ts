@@ -90,8 +90,13 @@ describe('the stock os.ldr and free storage', () => {
     expect(needBytes(300_000)).toBe(300_000 + STOCK_121.bytes + HEADROOM);
     const v = spaceVerdict(1_000_000, needBytes(300_000));
     expect(v.kind).toBe('space');
-    expect(v.detail).toMatch(/1\.0 MB free.*needs 3\.5 MB/);
+    expect(v.detail).toMatch(/976\.6 KiB free.*needs 3\.5 MiB/);
     expect(kinds(spaceVerdict(needBytes(300_000), needBytes(300_000)))).toBe('ok');
+  });
+  it('shows the shortfall when both storage figures round to the same size', () => {
+    const need = needBytes(300_000);
+    expect(spaceVerdict(need - 1, need).detail).toContain('1 B more free space');
+    expect(spaceVerdict(need, need).kind).toBe('ok');
   });
   it('pins the same stock hash as stock.json', () => {
     const stock = JSON.parse(readFileSync(new URL('../../stock.json', import.meta.url), 'utf8'));

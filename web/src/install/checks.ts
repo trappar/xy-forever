@@ -1,6 +1,8 @@
 // Install from the web app (#178): the pure checks, in plain words. No DOM, no device: unit tested in
 // test/install.test.ts. The stock pins equal stock.json (tests/test_web.py checks that).
 
+import { bytesText, explorerSize } from '../lib/size.ts';
+
 /** The official stock os.ldr every OP-XY keeps, relative to the dev menu's MTP top level (/yaffs2). */
 export const STOCK_PATH = 'upgrade/firmware/blackfin/bin/os.ldr';
 /** The stock 1.2.1 os.ldr: the only firmware XY Forever installs over, and the library entry it becomes. */
@@ -135,7 +137,7 @@ export const STOCK_MISSING: Verdict = {
 };
 
 /** The stock os.ldr as Explorer shows its size (KB, rounded up): "2,318 KB". */
-export const STOCK_KB = `${Math.ceil(STOCK_121.bytes / 1024).toLocaleString('en-US')} KB`;
+export const STOCK_KB = explorerSize(STOCK_121.bytes);
 
 /** The device's own stock os.ldr is missing or not the size of OS 1.2.1 (the Mac copy checks it; on Windows, the owner). */
 export const STOCK_WRONG: Verdict = {
@@ -156,15 +158,19 @@ export function needBytes(imageBytes: number, previousBytes = 0): number {
 }
 
 export function spaceVerdict(free: number, need: number): Verdict {
-  if (free >= need) return ok(`${mib(free)} free; XY Forever needs ${mib(need)}.`);
+  const available = bytesText(free);
+  const required = bytesText(need);
+  if (free >= need) return ok(`${available} free. XY Forever needs ${required}.`);
+  const reason =
+    available === required
+      ? `Your OP-XY needs ${bytesText(need - free)} more free space for XY Forever.`
+      : `Your OP-XY has ${available} free on its internal storage, and XY Forever needs ${required}.`;
   return {
     kind: 'space',
     title: 'Not enough free storage',
-    detail: `Your OP-XY has ${mib(free)} free on its internal storage, and XY Forever needs ${mib(need)}. Remove files you added there (an earlier mod install, for example), then try again. ${NOTHING}`,
+    detail: `${reason} Remove files you added there (an earlier mod install, for example), then try again. ${NOTHING}`,
   };
 }
-
-const mib = (bytes: number): string => `${(bytes / 1048576).toFixed(1)} MB`;
 
 function hex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
