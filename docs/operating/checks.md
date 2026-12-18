@@ -16,7 +16,7 @@ mise run lint                    # ruff, vulture, ESLint, Prettier, knip, clang-
 ```
 
 "Changed" differs by tool: testmon's (`test-changed`) is what changed since its last run, so the first run in a
-fresh clone runs everything; Vitest's (`web-test-changed`, which `test-changed` runs too) is uncommitted changes
+fresh clone runs everything (a worktree starts from a sibling's data); Vitest's (`web-test-changed`, which `test-changed` runs too) is uncommitted changes
 against HEAD. A failed test, with its output, is also appended to `build/test-failures.log`, so an intermittent
 failure names its test.
 
@@ -94,12 +94,8 @@ uploaded.
 `mise run build`, `mise run verify` and the check's build steps go through Turborepo's local cache
 (`scripts/firmware_cache.py`, `turbo.json`), on the host; only a miss starts the build container. The build's key
 is every file `xyf-build` hashes as its sources (`toolchains.json` among them: the image and its pins), plus the
-SHA-256 of the stock pair and of `uv.lock`, computed on every run; verify's key is the build's (Turborepo hashes a task's dependencies
-into its own). With all of them unchanged, `build/product` and the `--verify` log are restored; anything else
-rebuilds. A failed build or verify is never cached. The cache is `.turbo/cache` of the main checkout, shared by every worktree of the clone
-(`TURBO_CACHE_DIR`; keys are content hashes, never paths, so a worktree with the same sources restores another's
-build; gitignored, at most 1 GB, never uploaded: remote caching is off). `--force` (`mise run build --force`) builds past it;
-deleting `.turbo/` clears it. `scripts/firmware_cache_proof.py` re-proves the hit and miss cases.
+SHA-256 of the stock pair and of `uv.lock`, computed on every run; verify's key is the build's. With all of them unchanged, `build/product` and the `--verify` log are restored; anything else
+rebuilds. A failed build or verify is never cached. The cache is the main checkout's `.turbo/cache`, shared by its worktrees ([dev tools](dev-tools.md#a-fresh-worktree); gitignored, 1 GB, never uploaded). `--force` builds past it; deleting `.turbo/` clears it. `scripts/firmware_cache_proof.py` re-proves the hit and miss cases.
 
 ## No real device
 

@@ -28,6 +28,18 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
   or `XYF_PRIVATE` for one shell.
 - A worktree finds it, and `xyf.local.json`, through the main checkout ([two agents](two-agents.md)).
 
+## A fresh worktree
+
+Shared across the worktrees of one clone, keyed on content (hashes, never paths or timestamps), so a new worktree
+starts from what the others hold:
+
+- **Firmware:** Turborepo's cache is the main checkout's `.turbo/cache` (`TURBO_CACHE_DIR`, set by
+  `scripts/firmware_cache.py`): a worktree at the same build sources restores `build/product` instead of building it.
+- **Dependencies:** pnpm's content-addressed store and uv's cache are the machine's, shared by default.
+- **testmon:** `mise run test-changed` seeds a worktree's `.testmondata` from the newest sibling's
+  (`scripts/seed_testmon.py`); testmon reruns a test whose files differ by content, so another commit's data is sound.
+- **Host C++:** `uv sync` builds `build/hosttest` per tree (about 10 s).
+
 ## Docker
 
 Every firmware build, and every test that runs the Blackfin toolchain, runs in one pinned Linux image

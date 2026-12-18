@@ -52,9 +52,10 @@ uv run pytest -n auto --dist worksteal {{ tier }}{% for a in usage.args %}{{ a |
 || { s=$?; [ $s = 5 ] && echo 'no test matched: a bare word is a path to pytest; a test name: mise run test -k WORD' >&2; exit $s; }"""
 
 [tasks.test-changed]
-description = "Tests affected by your changes, every tier but the sweeps (testmon: Python, C++, scripts; Vitest: TypeScript)"
+description = "Tests affected by your changes, every tier but the sweeps (testmon: Python, C++, scripts; Vitest: TypeScript); a fresh worktree seeds testmon from a sibling (about 3 s, not 30 s)"
 usage = 'arg "[args]..." help="pytest arguments" var=#true'
 run = [
+  'uv run scripts/seed_testmon.py',   # a fresh worktree: testmon starts from a sibling's data, not from nothing
   'uv run pytest -n auto --dist worksteal -m "not sweep" --testmon-forceselect {% for a in usage.args %}{{ a | quote }} {% endfor %}',
   { task = "web-test-changed" },
 ]
