@@ -461,6 +461,14 @@ const xyf::catalog::Item* catalog_item(const char* id, U32 n) {
     return 0;
 }
 
+// #455: a request's library id (n bytes, n <= max_id), out of the receive frame before settle_writes: its catalog
+// fetch runs the link session, whose scratch is the frame's memory (usb_service.hpp rx_frame), so the frame's id is
+// gone after it (a boot by name right after a file write answered not_found).
+void frame_id(char* out, const char* id, U32 n) {
+    for (U32 k = 0; k != n; ++k) out[k] = id[k];
+    out[n] = 0;
+}
+
 #if defined(XYF_USB_SET_DEFAULT)
 // Test 042: compiled out (module space). Test 048: back in the product build
 // (wide layout); the first storage write run on hardware.
@@ -503,9 +511,11 @@ U32 default_commit(U32 hash) {
 }
 void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_ok;
-    const char* id = reinterpret_cast<const char*>(payload);
-    if (length < 2 || length > xyf::store::max_id + 1 || payload[length - 1] || !xyf::store::valid_id(id))
+    char id[xyf::store::max_id + 1] = {};
+    if (length < 2 || length > xyf::store::max_id + 1 || payload[length - 1] ||
+        !xyf::store::valid_id(reinterpret_cast<const char*>(payload)))
         code = P::s_bad_request;
+    else frame_id(id, reinterpret_cast<const char*>(payload), length - 1);
     const U32 hash = code == P::s_ok ? xyf::state_write::id_hash(id) : 0;
     if (code == P::s_ok) settle_writes();
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
@@ -538,14 +548,16 @@ void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
 U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 n = 0;
     while (n < length && payload[n]) ++n;
-    const char* id = reinterpret_cast<const char*>(payload);
+    const char* const sent = reinterpret_cast<const char*>(payload);
+    char id[xyf::store::max_id + 1] = {};
     U32 code = P::s_ok, chosen = 0;
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
-    if (n + 1 + 32 != length || n > xyf::store::max_id || !xyf::store::valid_id(id)) code = P::s_bad_request;
+    if (n + 1 + 32 != length || n > xyf::store::max_id || !xyf::store::valid_id(sent)) code = P::s_bad_request;
     else if (!h.update(payload, n) || !h.finish(d) || !sha_equal(d.bytes, payload + n + 1)) code = P::s_sha;
     else if (!menu_link::usb_link_up()) code = P::s_link;
     if (code == P::s_ok) {
+        frame_id(id, sent, n); // #455: before the settle
         settle_writes(); // A's window closed, the catalog fetched again
         const xyf::catalog::Item* item = catalog_item(id, n);
         code = !menu_link::usb_link_up()                          ? P::s_link :

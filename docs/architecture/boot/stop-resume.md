@@ -21,6 +21,10 @@ Each step skips what is done (the plan is computed again from what is on disk). 
 replaces the record with `"plan":"failed"`, so a failing plan does not run again by itself. The menu says why, and
 PLAY on the first row tries again.
 
+A boot once (PLAY on another firmware, `library.boot`, `menu.converge` mode 2) runs the saved pack changes as its
+plan but converges nothing for the default, so its end writes `"plan":"once"` instead of the fingerprint (#455): the
+menu start does not resume it, and a plain power-on converges the default as usual.
+
 ## What each step does on STOP
 
 - **Pack import**: pauses after the member it is writing (`usb_service_pack_import.ipp`). Its staging folder
