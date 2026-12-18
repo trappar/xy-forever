@@ -108,6 +108,10 @@ export class PackageSession {
     for (const [name, data] of sorted) if (!(await this.write(`${scratch}/${name}`, data))) unhashed.push([name, data]);
     for (const [name, data] of unhashed)
       if (!(await this.holds(`${scratch}/${name}`, data))) throw new Error(`package read-back differs: ${name}`);
+    await this.swap(scratch, target);
+  }
+  /** Puts the package staged in scratch in target's place by one rename, the old one (if any) erased after. */
+  async swap(scratch: string, target: string): Promise<void> {
     const existing = await remoteTree(this.client, target, this.options);
     await this.command(1);
     if (existing) await this.client.renamePath(target, `${scratch}-old`, this.options);

@@ -2,7 +2,15 @@
 // replaced. The rules shared with xyf dev, byte for byte: firmware-parity.spec.ts. Adding and replacing on the
 // simulator: files.spec.ts.
 import { expect, test } from 'vitest';
-import { firmwareRefusal, nameRefusal, replaceable, userId } from '../src/firmware.ts';
+import {
+  firmwareFiles,
+  firmwareRefusal,
+  nameRefusal,
+  relisted,
+  renamedManifest,
+  replaceable,
+  userId,
+} from '../src/firmware.ts';
 import type { BaseEntry } from '../src/mods.ts';
 
 /** The smallest image XY Forever boots: one instruction at the entry 0x11a00000. */
@@ -64,4 +72,19 @@ test('every added entry can be replaced, from the website or xyf dev --persist, 
       .filter(replaceable)
       .map((e) => e.id),
   ).toEqual(['user-mine', 'xyf-keep-a', 'xyf-keep-b']);
+});
+
+test('a rename rewrites the manifest’s name alone and its files.sha256 line, every other line as it was', async () => {
+  const files = await firmwareFiles(ldrImage(), 'Old name', 'xyf-persist');
+  const manifest = renamedManifest(files.get('manifest.json')!, 'New name');
+  const before = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!)) as Record<string, unknown>;
+  const after = JSON.parse(new TextDecoder().decode(manifest)) as Record<string, unknown>;
+  expect(Object.keys(after)).toEqual(Object.keys(before));
+  expect(after).toEqual({ ...before, name: 'New name' });
+  expect(() => renamedManifest(files.get('manifest.json')!, 'x'.repeat(48))).toThrow();
+  const list = new TextDecoder().decode(files.get('files.sha256')!).split('\n');
+  expect(new TextDecoder().decode(relisted(files.get('files.sha256')!, 'manifest.json', 'f'.repeat(64)))).toBe(
+    [`${'f'.repeat(64)}  manifest.json`, list[1], ''].join('\n'),
+  );
+  expect(() => relisted(files.get('files.sha256')!, 'content.sha256', 'f'.repeat(64))).toThrow(/does not list/);
 });

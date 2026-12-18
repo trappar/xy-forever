@@ -7,7 +7,19 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
-import { Client, XyfError, addFirmware, crc32, isXyfError, sha256 } from '../src/node.ts';
+import {
+  Client,
+  XyfError,
+  addFirmware,
+  configGet,
+  crc32,
+  isXyfError,
+  listPacks,
+  renameFirmware,
+  savePackChange,
+  sendPack,
+  sha256,
+} from '../src/node.ts';
 import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
@@ -400,6 +412,24 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')).name).toBe('My Firmware');
     expect(sent.at(-1)).toBe(newer.length); // the image's bytes only
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
+    // renamed: the manifest's name and files.sha256's line for it, published together; the image copied on the device
+    await expect(renameFirmware(client, added.id, 'OP-XY 1.2.1')).rejects.toThrow(/already: choose another name/);
+    await expect(renameFirmware(client, 'opxy-121', 'Mine')).rejects.toThrow(/Only a firmware added before/);
+    await renameFirmware(client, added.id, 'My Renamed');
+    const manifest = readFileSync(join(folder, 'manifest.json'));
+    expect(JSON.parse(manifest.toString('utf8'))).toMatchObject({
+      name: 'My Renamed',
+      kind: 'user',
+      bytes: newer.length,
+    });
+    const digest = async (data: Uint8Array) => Buffer.from(await sha256(data)).toString('hex');
+    expect(readFileSync(join(folder, 'files.sha256'), 'utf8')).toBe(
+      `${await digest(manifest)}  manifest.json\n${await digest(newer)}  os.ldr\n`,
+    );
+    expect(new Uint8Array(readFileSync(join(folder, 'os.ldr')))).toEqual(newer);
+    expect((await libraryBases(client)).find((b) => b.id === added.id)?.name).toBe('My Renamed');
+    expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
+    await renameFirmware(client, added.id, 'My Firmware'); // back, for the tests after
   });
 
   test('an xyf dev --persist slot is replaced keeping its name and source; every entry’s name is taken; a full library takes no new one', async () => {
@@ -450,6 +480,46 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await addFirmware(client, stock, { replace: 'xyf-keep-b' }); // a replace takes no new place
     } finally {
       for (const folder of [...fillers, host(slot)]) rmSync(folder, { recursive: true });
+    }
+  });
+
+  test('content packs: listed from content/dlc, the retained ones and the inbox; a change saved at once; a .tfw sent on', async () => {
+    const tfw = (kind: number, size = 400) => {
+      const data = new Uint8Array(size);
+      data.set([0xba, 0xbe, 0xca, 0xfe], 0);
+      data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+      data[0x44] = kind;
+      data[0x80 + 0x9c] = kind;
+      return data;
+    };
+    const record = (source: string, bytes: number) =>
+      JSON.stringify({ schema: 'xy-forever.pack', schema_version: 1, source, runs_on: 'official', bytes });
+    seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
+    seed('/yaffs2/xy-forever/pack-records/snaps/xyf-pack.json', record('snaps.tfw', 12345));
+    seed('/yaffs2/content/dlc/tes/a/b.wav', 'x'.repeat(300));
+    seed('/yaffs2/xy-forever/packs/dc/manifest.json', JSON.stringify({ name: 'Douglas Carr' }));
+    seed('/yaffs2/xy-forever/pack-records/dc/xyf-pack.json', record('dc.tfw', 999));
+    seed('/yaffs2/xy-forever/inbox/snaps.tfw', tfw(6)); // imported already: no row
+    seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1)); // an OS update: never a pack
+    try {
+      const packs = await listPacks(client);
+      expect(packs).toEqual([
+        { id: 'dc', name: 'Douglas Carr', where: 'retained', source: 'dc.tfw', bytes: 999 },
+        { id: 'snaps', name: 'Snaps', where: 'enabled', source: 'snaps.tfw', bytes: 12345 },
+        { id: 'tes', name: 'tes', where: 'found', source: '', bytes: 300 },
+      ]);
+      await expect(sendPack(client, tfw(1), 'update.tfw', packs)).rejects.toThrow(/OS update/);
+      await sendPack(client, tfw(6, 2000), 'field.tfw', packs);
+      expect(new Uint8Array(readFileSync(host('/yaffs2/xy-forever/inbox/field.tfw')))).toEqual(tfw(6, 2000));
+      const now = await listPacks(client);
+      expect(now.at(-1)).toEqual({ id: 'field.tfw', name: 'field', where: 'inbox', source: 'field.tfw', bytes: 2000 });
+      expect((await configGet(client)).packs).toEqual({ on: ['snaps', 'field.tfw'], deleted: [] }); // on by default
+      await savePackChange(client, now[0]!, 'delete', now);
+      await savePackChange(client, now[2]!, 'off', now);
+      expect((await configGet(client)).packs).toEqual({ on: ['snaps', 'field.tfw'], deleted: ['dc'], off: ['tes'] });
+    } finally {
+      for (const path of ['content/dlc', 'xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
+        rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
     }
   });
 
