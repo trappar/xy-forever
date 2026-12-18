@@ -294,8 +294,10 @@ async function simulatedTrack5(sim: SimInfo, bytes: Uint8Array): Promise<void> {
   expectActive(sim, bytes);
 }
 
-/** A device with modded content and an owner's files. Inspect the web app's requests and the resulting media. */
-async function installedWithMods(build: string, interrupted: boolean) {
+/** A device with modded content and an owner's files. Inspect the web app's requests and the resulting media.
+ * previous: instead of OS 1.2.1 (no upgrade/ copy, no library entry), only the OS it ran before XY Forever, as library
+ * entry previous under that name, version 0.0.8 (its bytes: stock's, any image the writer takes). */
+async function installedWithMods(build: string, interrupted: boolean, previous: string | null = null) {
   test.setTimeout(60_000);
   const candidate = readFileSync(build);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
@@ -304,15 +306,15 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const path = 'op1_factory.json';
   const catalogHash = digestOf(Buffer.from('{"xyf_sim": "stand-in op1_factory.json"}\n'));
   const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
-  const previous = process.env['XYF_SIM_OFFICIAL_CONTENT'];
+  const official = process.env['XYF_SIM_OFFICIAL_CONTENT'];
   process.env['XYF_SIM_OFFICIAL_CONTENT'] =
     `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
   let sim: SimInfo;
   try {
     sim = await powerOn('stock');
   } finally {
-    if (previous === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
-    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = previous;
+    if (official === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
+    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = official;
   }
   await setupDone(sim); // the first start's setup
   await simulatedTrack5(sim, candidate);
@@ -352,6 +354,22 @@ async function installedWithMods(build: string, interrupted: boolean) {
     '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"mods-a","files":[\n' +
       `["uninstall-probe.txt","${digestOf(mod)}"]\n]}\n`,
   );
+  if (previous) {
+    rmSync(file(UPGRADE));
+    rmSync(file(ENTRY), { recursive: true });
+    const entry = file('xy-forever/firmware/previous');
+    mkdirSync(entry, { recursive: true });
+    const fields = { type: 'firmware', name: previous, version: '0.0.8', kind: 'custom', bytes: stock.length };
+    writeFileSync(
+      join(entry, 'manifest.json'),
+      `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...fields, crc32: wire.crc32(stock).toString(16).padStart(8, '0'), sha256: digestOf(stock) })}\n`,
+    );
+    writeFileSync(join(entry, 'os.ldr'), stock);
+    writeFileSync(
+      file('xy-forever/content-state.json'),
+      '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"previous","files":[\n]}\n',
+    );
+  }
   await control(sim.control, 'power play');
   await until('the menu after preparing content', () => listening(sim));
 
@@ -487,11 +505,33 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
 
     await press(page, 'Uninstall XY Forever');
     await press(page, 'Uninstall');
-    await expect(page.getByTestId('notice')).toHaveText(/stock boot verification failed/i, { timeout: 0 });
+    // The page's own words, the OS named in full (the device's line reaches USB cut to 31 characters)
+    await expect(page.getByTestId('notice')).toHaveText('Uninstall failed: OP-XY 1.2.1: boot partition check failed.', {
+      timeout: 0,
+    });
     expect(starts()).toBe(1);
     expectActive(sim, candidate);
     expect(existsSync(file('xy-forever/firmware'))).toBe(true);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
+  } finally {
+    await page.close();
+  }
+});
+
+test('an uninstall that would restore a custom firmware with a long name names it in full when it stops', async () => {
+  const name = 'My long custom firmware build for the XY'; // the device's line over USB: 31 characters at most
+  const { page, file } = await installedWithMods(verifiedBuild(found), true, name);
+  try {
+    await nav(page, 'Device').click();
+    await press(page, 'Uninstall XY Forever');
+    await press(page, 'Uninstall');
+    await expect(page.getByTestId('notice')).toHaveText(
+      `Uninstall failed: ${name} 0.0.8: boot partition check failed.`,
+      {
+        timeout: 0,
+      },
+    );
+    expect(existsSync(file('xy-forever/firmware/previous'))).toBe(true);
   } finally {
     await page.close();
   }
