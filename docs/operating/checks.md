@@ -67,9 +67,11 @@ unless `--yes`); check runs its builds-only pass after a receipt. Never pruned: 
 your status notes name, the newest verified build of each checkout's sources, anything touched in the last
 hour.
 
-`mise run neutral [REF]` (opt-in) compares every build mode with REF: a clean tree against HEAD is "same" at
-once; the working tree's product build comes through the firmware cache, its other modes are cached per clean
-tree, REF's per commit; every build runs in this checkout's pinned image. CI (`.github/workflows/checks.yml`, on
+`mise run neutral [REF]` compares each mode's candidate with REF (`module.bin` for the link-only mods check).
+A clean tree matches HEAD immediately. The product uses the firmware cache. Other modes cache per clean tree,
+REF per commit. All builds use this checkout's pinned image.
+
+CI (`.github/workflows/checks.yml`, on
 Linux, one job whose steps run by what changed: lint; the web and client suites; `mise run test-all` without
 private files, its toolchain tests in the build image; `e2e.yml`: the browser tests when the web app changes) is
 the merge check; a merge to main runs the Python suite again. `firmware.yml` builds the product `os.ldr` (and runs the mods check) in the
