@@ -4,7 +4,7 @@
 // private folder of xy_forever/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
 import { createHash } from 'node:crypto';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page } from '@playwright/test';
@@ -190,28 +190,43 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await fw.getByLabel('Name', { exact: true }).fill('Understudy');
   await fw.getByLabel('Name', { exact: true }).press('Enter');
   const row = fw.locator('[data-firmware=user-stand-in]');
-  await expect(row).toContainText('Understudy', { timeout: 20_000 });
-  expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({ name: 'Understudy' });
+  await expect(row).toContainText('Understudy', { timeout: 1000 }); // at once, saved meanwhile
+  await expect
+    .poll(() => (JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { name: string }).name, {
+      timeout: 20_000,
+    })
+    .toBe('Understudy');
   await expect(fw.getByRole('button', { name: 'Remove OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
-  // a mark is saved at once, written once the OP-XY is quiet: its clock moved on, as idle time passes on a device
-  const saved = async (state: string) =>
+  // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
+  // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
+  const config = join(simRoot, 'xy-forever/config.json');
+  const record = () => (existsSync(config) ? (JSON.parse(readFileSync(config, 'utf8')) as Config) : null);
+  const written = async (marked: boolean) =>
     expect
       .poll(async () => {
         await advance(simControl, 500);
-        return row.locator('[data-state]').textContent();
+        return record()?.desired.deleted?.includes('user-stand-in') ?? false;
       })
-      .toBe(state);
+      .toBe(marked);
   await fw.getByRole('button', { name: 'Remove Understudy' }).click();
-  await saved('delete');
+  await expect(row.locator('[data-state]')).toHaveText('delete', { timeout: 1000 });
+  await written(true);
   await fw.getByRole('button', { name: 'Keep Understudy' }).click();
-  await saved('');
+  await expect(row.locator('[data-state]')).toHaveText('', { timeout: 1000 });
+  await written(false);
+  // a mark made on the OP-XY itself (its Firmware page, an undo in its changes list) shows here by itself
+  const kept = record()!;
+  writeFileSync(config, JSON.stringify({ ...kept, desired: { ...kept.desired, deleted: ['user-stand-in'] } }));
+  await expect(row.locator('[data-state]')).toHaveText('delete', { timeout: 10_000 });
+  writeFileSync(config, JSON.stringify(kept));
+  await expect(row.locator('[data-state]')).toHaveText('', { timeout: 10_000 });
   // Boots next: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick (#457)
   const before = fw.getByRole('radio', { checked: true });
   const was = (await before.getAttribute('aria-label'))!.replace(/ boots next$/, '');
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
     await fw.getByRole('radio', { name: `${name} boots next` }).click();
-    await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 20_000 });
+    await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
     await expect
       .poll(async () => {
         await advance(simControl, 500);
@@ -226,7 +241,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
 });
 
 interface Config {
-  desired: { base: string };
+  desired: { base: string; deleted?: string[] };
 }
 
 test('installs a newer XY Forever and restarts into its menu', async () => {

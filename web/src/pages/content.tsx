@@ -3,12 +3,11 @@
 // at once as the OP-XY's own Content page saves it, and the next start carries it out; a pack sent here goes into the
 // inbox, on, and is imported at the next start.
 import { useState } from 'react';
-import { MAX_PACKS, packMarked, packOn, packRefusal, savePackChange, sendPack } from 'xy-forever-client';
+import { MAX_PACKS, packMarked, packOn, packRefusal, sendPack } from 'xy-forever-client';
 import type { ContentPack, PackChange } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import {
   ChooseFile,
-  DropOverlay,
   DropZone,
   IconButton,
   PageTitle,
@@ -18,7 +17,7 @@ import {
   useFileDrop,
 } from '@/components/kit.tsx';
 import { cn } from '@/lib/utils.ts';
-import { bytesText, reread, usePacks } from '../data.ts';
+import { bytesText, reread, usePacks, useSavePack } from '../data.ts';
 import { device, useAction } from '../device.ts';
 
 /** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
@@ -30,11 +29,11 @@ export default function ContentPage() {
   const [refused, setRefused] = useState<{ file: string; why: string } | null>(null);
   const [done, setDone] = useState('');
 
-  const change = useAction(async ({ pack, to }: { pack: ContentPack; to: PackChange }) => {
+  const savePack = useSavePack();
+  const change = (pack: ContentPack, to: PackChange): void => {
     setDone('');
-    await savePackChange(device(), pack, to, data?.packs ?? []);
-    await reread('packs');
-  });
+    savePack(pack, to);
+  };
   const send = useAction(async (file: File) => {
     setDone('');
     setRefused(null);
@@ -57,7 +56,7 @@ export default function ContentPage() {
       await reread('packs', 'space');
     }
   });
-  const working = change.isPending || send.isPending;
+  const working = send.isPending;
   const drop = useFileDrop((file) => send.mutate(file), !working);
   if (!data) return <PageTitle>Content</PageTitle>;
   const { packs, saved } = data;
@@ -101,7 +100,7 @@ export default function ContentPage() {
                         changed={changed}
                         label={`${pack.name} on`}
                         disabled={working || marked || inputs === null || (!isOn && full)}
-                        onChange={(next) => change.mutate({ pack, to: next ? 'on' : 'off' })}
+                        onChange={(next) => change(pack, next ? 'on' : 'off')}
                       />
                     </td>
                     <th scope="row" className="py-2.5 text-left font-normal">
@@ -127,7 +126,7 @@ export default function ContentPage() {
                             icon="keep"
                             label={`Keep ${pack.name}`}
                             disabled={working}
-                            onClick={() => change.mutate({ pack, to: 'keep' })}
+                            onClick={() => change(pack, 'keep')}
                           />
                         ) : (
                           !working &&
@@ -136,7 +135,7 @@ export default function ContentPage() {
                               icon="remove"
                               tone="del"
                               label={`Delete ${pack.name}`}
-                              onClick={() => change.mutate({ pack, to: 'delete' })}
+                              onClick={() => change(pack, 'delete')}
                             />
                           )
                         )}
@@ -181,6 +180,7 @@ export default function ContentPage() {
           </Refused>
         ) : (
           <DropZone
+            over={drop.over}
             label="Add a sound pack"
             accept=".tfw"
             onFile={(f) => send.mutate(f)}
@@ -196,7 +196,6 @@ export default function ContentPage() {
           {done}
         </p>
       </div>
-      {drop.over && <DropOverlay text="Drop to add a sound pack" />}
     </div>
   );
 }

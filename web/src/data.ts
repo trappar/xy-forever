@@ -1,9 +1,20 @@
 // What several pages and the sidebar read from the OP-XY (#457): the free space, the sound packs with their saved
-// inputs, and the firmware library with what boots next. Each is one TanStack Query, read again after a change.
+// inputs, and the firmware library with what boots next. Each is one TanStack Query, read again after a change. A
+// change saved from here shows at once (savePack); one made on the OP-XY itself shows once checkDevice sees it.
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { configGet, isXyfError, libraryBases, listPacks, replaceable } from 'xy-forever-client';
-import type { BaseEntry, ContentPack, SavedInputs } from 'xy-forever-client';
-import { device, queryClient } from './device.ts';
+import {
+  changedInputs,
+  configGet,
+  isXyfError,
+  libraryBases,
+  listPacks,
+  replaceable,
+  savePackChange,
+} from 'xy-forever-client';
+import type { BaseEntry, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever-client';
+import { useConnection } from './connection.ts';
+import { device, deviceBusy, queryClient, useAction } from './device.ts';
 
 /** Free bytes on the OP-XY's storage (storage.space); while a job holds the storage (busy), the last value read. */
 async function freeSpace(): Promise<number | null> {
@@ -57,6 +68,86 @@ export const useLibrary = () =>
       return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
     },
   });
+
+/** The saved pack inputs changed in what the pages show (packs, firmware), the rest as read. */
+function showInputs(packs: PackInputs): void {
+  queryClient.setQueryData<Packs>(['packs'], (d) => d && { ...d, saved: { ...d.saved, packs } });
+  queryClient.setQueryData<Library>(['firmware'], (d) => d && { ...d, saved: { ...d.saved, packs } });
+}
+
+/**
+ * One change to a pack (or a firmware's delete mark: pack, its library id), shown at once and saved as the OP-XY's own
+ * pages save it: the OP-XY takes it at once and writes it at its next quiet moment, which nothing here waits for. A
+ * save that fails puts back what the OP-XY has (read again) and says why in the notice.
+ */
+export function useSavePack() {
+  const save = useAction(
+    async ({ pack, to }: { pack: Pick<ContentPack, 'id' | 'source' | 'where'>; to: PackChange }) => {
+      try {
+        // shown already: what the OP-XY took is the same change (a later change of the OP-XY's own: checkDevice)
+        await savePackChange(device(), pack, to, queryClient.getQueryData<Packs>(['packs'])?.packs ?? [], {
+          untilWritten: false,
+        });
+      } catch (error) {
+        await reread('packs', 'firmware');
+        throw error;
+      }
+    },
+  );
+  return (pack: Pick<ContentPack, 'id' | 'source' | 'where'>, to: PackChange): void => {
+    const shown = queryClient.getQueryData<Packs>(['packs']) ?? queryClient.getQueryData<Library>(['firmware']);
+    const inputs = shown?.saved.packs;
+    if (inputs) showInputs(changedInputs(inputs, queryClient.getQueryData<Packs>(['packs'])?.packs ?? [], pack, to));
+    save.mutate({ pack, to });
+  };
+}
+
+const sorted = (list: readonly string[] | null | undefined) => (list ? [...list].sort() : null);
+const packsPrint = (p: PackInputs | null) => JSON.stringify(p && [sorted(p.on), sorted(p.deleted), sorted(p.off)]);
+
+/**
+ * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
+ * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again. Skipped while this app
+ * works with the OP-XY: its own changes show already.
+ */
+export async function checkDevice(): Promise<void> {
+  const { client } = useConnection.getState();
+  if (!client || deviceBusy()) return;
+  let now: SavedInputs;
+  try {
+    now = await configGet(client);
+  } catch {
+    if (!client.connected) useConnection.setState({ client: null });
+    return; // busy (a job of its own), or an OP-XY that saves no packs: the next check
+  }
+  if (deviceBusy() || useConnection.getState().client !== client) return; // a change of ours started meanwhile
+  const packs = queryClient.getQueryData<Packs>(['packs']);
+  if (packs && packsPrint(packs.saved.packs) !== packsPrint(now.packs)) void reread('packs');
+  const lib = queryClient.getQueryData<Library>(['firmware']);
+  if (lib && (lib.saved.base !== now.base || packsPrint(lib.saved.packs) !== packsPrint(now.packs)))
+    void reread('firmware');
+}
+
+/** How often checkDevice runs while the page is in front (and at once when it comes back to the front). */
+export const CHECK_MS = 3000;
+
+/** While connected: checkDevice every CHECK_MS while this page is in front, and when it comes back to the front. */
+export function useDeviceCheck(connected: boolean): void {
+  useEffect(() => {
+    if (!connected) return;
+    const check = (): void => {
+      if (document.visibilityState === 'visible') void checkDevice();
+    };
+    const timer = setInterval(check, CHECK_MS);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [connected]);
+}
 
 /** After a change: what the pages and the sidebar show, read again. */
 export const reread = (...keys: ('packs' | 'firmware' | 'space' | 'device')[]): Promise<void[]> =>

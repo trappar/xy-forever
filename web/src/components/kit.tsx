@@ -182,25 +182,32 @@ const Upload = () => (
   </svg>
 );
 
-/** The dashed area that takes a file: dropped on the page, or chosen. */
+/** The dashed area that takes a file: dropped on the page, or chosen; over: a file is dragged over the page (a drop
+ * anywhere on it lands here). */
 export function DropZone({
   label,
   text,
   accept,
   onFile,
   disabled,
+  over = false,
 }: {
   label: string;
   text: string;
   accept?: string | undefined;
   onFile: (file: File) => void;
   disabled?: boolean | undefined;
+  over?: boolean;
 }) {
   return (
     <section
       aria-label={label}
       data-testid="drop-zone"
-      className="flex flex-col items-center gap-3.5 border border-dashed border-input px-8 py-9 text-center"
+      data-over={over || undefined}
+      className={cn(
+        'flex flex-col items-center gap-3.5 border border-dashed px-8 py-9 text-center',
+        over ? 'border-primary bg-[#1a1206] text-primary' : 'border-input',
+      )}
     >
       <Upload />
       <p className="m-0 text-lg">{text}</p>
@@ -212,8 +219,8 @@ export function DropZone({
 const hasFiles = (e: DragEvent): boolean => [...e.dataTransfer.types].includes('Files');
 
 /**
- * Dropping a file anywhere on a page: the handlers for its main element, whether a file is over it now, and the overlay
- * that says what a drop does. A drop while off (work under way) does nothing.
+ * Dropping a file anywhere on a page: the handlers for its main element, and whether a file is over it now (its drop
+ * zone shows it). A drop while off (work under way) does nothing.
  */
 export function useFileDrop(onFile: (file: File) => void, on: boolean) {
   const [over, setOver] = useState(false);
@@ -250,16 +257,6 @@ export function useFileDrop(onFile: (file: File) => void, on: boolean) {
   };
   return { handlers, over, reset };
 }
-
-/** What a drop does, over the whole page while a file is dragged over it. */
-export const DropOverlay = ({ text }: { text: string }) => (
-  <div
-    data-testid="drop-overlay"
-    className="pointer-events-none absolute inset-6 z-20 flex items-center justify-center border-2 border-dashed border-primary bg-black/94"
-  >
-    <span className="text-[32px] tracking-[-0.02em]">{text}</span>
-  </div>
-);
 
 /** A refusal: what was wrong with the file and why, with a way on. */
 export function Refused({ title, children, actions }: { title: string; children: ReactNode; actions: ReactNode }) {

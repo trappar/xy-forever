@@ -91,7 +91,7 @@ test('a rename rewrites the manifest’s name alone and its files.sha256 line, e
 });
 
 test('a firmware is named as the menu names it: its name and version, an added one by its name alone', () => {
-  const named = (name: string, kind: string, version?: string) => firmwareName({ name, kind, version });
+  const named = (name: string, kind: string, version = '') => firmwareName({ name, kind, version });
   expect(named('OP-XY', 'official', '1.2.1')).toBe('OP-XY 1.2.1'); // the adopted stock OS
   expect(named('OP-XY 1.2.1', 'official', '1.2.1')).toBe('OP-XY 1.2.1');
   expect(named('Open-XY', 'open-xy', '0.0.7')).toBe('Open-XY 0.0.7');

@@ -12,7 +12,7 @@ import { Logo } from '@/components/logo.tsx';
 import { cn } from '@/lib/utils.ts';
 import { AskDialog } from './ask.tsx';
 import { useConnection } from './connection.ts';
-import { bytesText, useFreeSpace, usePacks } from './data.ts';
+import { bytesText, useDeviceCheck, useFreeSpace, usePacks } from './data.ts';
 import { modsOn } from './flags.ts';
 import { CONNECTING, disconnect, useAction } from './device.ts';
 import { openManage } from './detect.ts';
@@ -35,6 +35,7 @@ export const AppShell = () => (
 
 export function Shell({ children }: { children: ReactNode }) {
   const connected = useConnection((s) => s.client !== null);
+  useDeviceCheck(connected);
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="relative z-10 flex shrink-0 flex-col border-b bg-background px-5 pt-7 pb-6 md:sticky md:top-0 md:h-screen md:w-[248px] md:border-r md:border-b-0">
@@ -104,7 +105,7 @@ function Status({ connected }: { connected: boolean }) {
             data-testid="link"
             title={sim ? `Simulator on 127.0.0.1:${sim}` : undefined}
           >
-            <Dot className={working ? 'pulse-dot bg-primary' : 'bg-foreground'} />
+            <Dot className={working ? 'pulse-dot bg-primary' : 'bg-connected'} />
             {working ? 'Working' : 'Connected'}
           </span>
           <DisconnectButton />

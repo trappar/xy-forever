@@ -7,26 +7,17 @@ import type { DragEvent, KeyboardEvent } from 'react';
 import {
   addFirmware,
   configGet,
+  firmwareName,
   firmwareRefusal,
   makeDefault,
   nameRefusal,
   packMarked,
   renameFirmware,
-  savePackChange,
 } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
-import {
-  ChooseFile,
-  DropOverlay,
-  DropZone,
-  IconButton,
-  PageTitle,
-  ProgressPanel,
-  Refused,
-  useFileDrop,
-} from '@/components/kit.tsx';
+import { ChooseFile, DropZone, IconButton, PageTitle, ProgressPanel, Refused, useFileDrop } from '@/components/kit.tsx';
 import { cn } from '@/lib/utils.ts';
-import { reread, useLibrary } from '../data.ts';
+import { reread, useLibrary, useSavePack } from '../data.ts';
 import type { FirmwareRow, Library } from '../data.ts';
 import { device, queryClient, useAction } from '../device.ts';
 
@@ -93,37 +84,55 @@ export default function FirmwarePage() {
       }
     },
   );
+  /** The library as shown, changed at once (a save that fails reads it again). */
+  const show = (change: (lib: Library) => Library): void => {
+    queryClient.setQueryData<Library>(['firmware'], (lib) => lib && change(lib));
+  };
   const pick = useAction(async (row: FirmwareRow) => {
     setDone('');
     try {
       const client = device();
       const result = await makeDefault(client, row.id, {
-        onProgress: (s) => setSwitching({ name: row.name, fraction: s.total ? s.done / s.total : null }),
+        onProgress: (s) => setSwitching({ name: firmwareName(row), fraction: s.total ? s.done / s.total : null }),
       });
       // set_default picks the base too (#457): an XY Forever from before that leaves it as it was
       if ((await configGet(client)).base !== row.id)
         throw new Error('Update XY Forever to pick what boots next from here.');
-      if (result.switched) setDone(`${row.name}'s content is in place.`);
+      if (result.switched) {
+        setDone(`${firmwareName(row)}'s content is in place.`);
+        void reread('space');
+      }
+      show((lib) => ({ ...lib, running: row.id }));
+    } catch (error) {
+      await reread('firmware');
+      throw error;
     } finally {
       setSwitching(null);
-      await reread('firmware', 'device', 'space');
     }
   });
-  const mark = useAction(async ({ row, keep }: { row: FirmwareRow; keep: boolean }) => {
-    await savePackChange(device(), { id: row.id, source: '', where: 'retained' }, keep ? 'keep' : 'delete', []);
-    await reread('firmware', 'packs');
-  });
+  const choose = (row: FirmwareRow): void => {
+    show((lib) => ({ ...lib, saved: { ...lib.saved, base: row.id } })); // shown at once, saved meanwhile
+    pick.mutate(row);
+  };
+  const savePack = useSavePack();
+  const mark = (row: FirmwareRow, keep: boolean): void =>
+    savePack({ id: row.id, source: '', where: 'retained' }, keep ? 'keep' : 'delete');
   const rename = useAction(async ({ row, name }: { row: FirmwareRow; name: string }) => {
-    await renameFirmware(device(), row.id, name);
-    setRenaming(null);
-    // the OP-XY lists the new name once it reads its library again: shown now, not read back at once
-    queryClient.setQueryData<Library>(
-      ['firmware'],
-      (lib) => lib && { ...lib, entries: lib.entries.map((e) => (e.id === row.id ? { ...e, name } : e)) },
-    );
+    try {
+      await renameFirmware(device(), row.id, name);
+    } catch (error) {
+      await reread('firmware');
+      throw error;
+    }
   });
+  const saveName = (row: FirmwareRow, name: string): void => {
+    setRenaming(null);
+    // shown at once; the OP-XY lists the new name once it reads its library again
+    show((lib) => ({ ...lib, entries: lib.entries.map((e) => (e.id === row.id ? { ...e, name } : e)) }));
+    rename.mutate({ row, name });
+  };
 
-  const working = install.isPending || pick.isPending || rename.isPending;
+  const working = install.isPending || switching !== null;
   const drop = useFileDrop((file) => void take(file), !working);
   if (!lib) return <PageTitle>Firmware</PageTitle>;
   const own = lib.entries.filter((e) => e.own).length;
@@ -133,7 +142,7 @@ export default function FirmwarePage() {
   const saveRename = (row: FirmwareRow): void => {
     const next = renaming?.draft.trim() ?? '';
     if (!next || next === row.name) setRenaming(null);
-    else rename.mutate({ row, name: next });
+    else saveName(row, next);
   };
   const renameKey = (row: FirmwareRow) => (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') saveRename(row);
@@ -160,13 +169,12 @@ export default function FirmwarePage() {
       },
     };
   };
-  const dropping = dropRow ? lib.entries.find((e) => e.id === dropRow) : undefined;
 
   return (
     <div {...drop.handlers} className="relative flex-1" data-testid="firmware">
       <PageTitle>Firmware</PageTitle>
       <div className="flex max-w-[920px] flex-col gap-8">
-        <table className={cn('t relative w-full', drop.over && 'z-30')}>
+        <table className="t w-full">
           <thead>
             <tr>
               <th scope="col" className="w-24">
@@ -202,9 +210,9 @@ export default function FirmwarePage() {
                       type="button"
                       role="radio"
                       aria-checked={next}
-                      aria-label={`${row.name} boots next`}
+                      aria-label={`${firmwareName(row)} boots next`}
                       disabled={working || deleting || next}
-                      onClick={() => pick.mutate(row)}
+                      onClick={() => choose(row)}
                       className="flex min-h-11 min-w-11 cursor-pointer items-center border-0 bg-transparent p-0 disabled:cursor-default disabled:[&:not([aria-checked=true])]:opacity-35"
                     >
                       <span
@@ -218,30 +226,29 @@ export default function FirmwarePage() {
                       </span>
                     </button>
                   </td>
-                  <th scope="row" className="py-2.5 text-left font-normal">
+                  <th scope="row" colSpan={editing ? 2 : 1} className="py-2.5 text-left font-normal">
                     {editing ? (
-                      <label className="-ml-[11px] flex flex-col">
-                        <span className="sr-only">Name</span>
-                        <input
-                          autoFocus
-                          onFocus={(e) => e.target.select()}
-                          value={renaming.draft}
-                          maxLength={47}
-                          onChange={(e) => setRenaming({ id: row.id, draft: e.target.value })}
-                          onKeyDown={renameKey(row)}
-                          disabled={rename.isPending}
-                          className="min-h-11 w-full max-w-[360px] border border-primary bg-background px-2.5 py-1 text-xl outline-none"
-                        />
-                      </label>
+                      <input
+                        autoFocus
+                        aria-label="Name"
+                        onFocus={(e) => e.target.select()}
+                        value={renaming.draft}
+                        maxLength={47}
+                        onChange={(e) => setRenaming({ id: row.id, draft: e.target.value })}
+                        onKeyDown={renameKey(row)}
+                        className="-my-px -ml-[11px] block min-h-11 w-[calc(100%+11px)] border border-primary bg-background px-2.5 py-1 text-xl outline-none focus-visible:outline-none"
+                      />
                     ) : (
                       <span className={cn('text-xl', deleting ? 'text-muted-foreground' : 'text-soft')}>
-                        {row.name}
+                        {firmwareName(row)}
                       </span>
                     )}
                   </th>
-                  <td className={cn('py-2.5', here || deleting ? 'text-primary' : 'text-soft')} data-state>
-                    {here ? 'replace' : deleting ? 'delete' : ''}
-                  </td>
+                  {!editing && (
+                    <td className={cn('py-2.5', here || deleting ? 'text-primary' : 'text-soft')} data-state>
+                      {here ? 'replace' : deleting ? 'delete' : ''}
+                    </td>
+                  )}
                   <td className="py-2.5">
                     <div className="flex justify-end gap-1">
                       {editing ? (
@@ -252,9 +259,9 @@ export default function FirmwarePage() {
                       ) : deleting ? (
                         <IconButton
                           icon="keep"
-                          label={`Keep ${row.name}`}
+                          label={`Keep ${firmwareName(row)}`}
                           disabled={working}
-                          onClick={() => mark.mutate({ row, keep: true })}
+                          onClick={() => mark(row, true)}
                         />
                       ) : (
                         !working && (
@@ -262,7 +269,7 @@ export default function FirmwarePage() {
                             {row.own && (
                               <label
                                 className="ib"
-                                aria-label={`Replace ${row.name} with another .ldr`}
+                                aria-label={`Replace ${firmwareName(row)} with another .ldr`}
                                 title="Replace"
                               >
                                 <svg
@@ -293,7 +300,7 @@ export default function FirmwarePage() {
                             {row.own && (
                               <IconButton
                                 icon="rename"
-                                label={`Rename ${row.name}`}
+                                label={`Rename ${firmwareName(row)}`}
                                 onClick={() => setRenaming({ id: row.id, draft: row.name })}
                               />
                             )}
@@ -301,8 +308,8 @@ export default function FirmwarePage() {
                               <IconButton
                                 icon="remove"
                                 tone="del"
-                                label={`Remove ${row.name}`}
-                                onClick={() => mark.mutate({ row, keep: false })}
+                                label={`Remove ${firmwareName(row)}`}
+                                onClick={() => mark(row, false)}
                               />
                             )}
                           </>
@@ -380,6 +387,7 @@ export default function FirmwarePage() {
           </section>
         ) : (
           <DropZone
+            over={drop.over && !dropRow}
             label="Add firmware"
             accept=".ldr"
             onFile={(f) => void take(f)}
@@ -393,17 +401,6 @@ export default function FirmwarePage() {
           {done}
         </p>
       </div>
-      {drop.over && (
-        <DropOverlay
-          text={
-            dropping
-              ? `Drop to replace ${dropping.name}`
-              : own
-                ? 'Drop to add firmware, or on your own firmware to replace it'
-                : 'Drop to add firmware'
-          }
-        />
-      )}
     </div>
   );
 }
