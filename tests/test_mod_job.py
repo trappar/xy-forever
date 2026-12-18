@@ -30,7 +30,7 @@ from test_modpatch import CATALOG, OFFICIAL, PACKAGES, finish, kit_for, official
 
 from xy_forever import modkit as M
 from xy_forever import modpatch as P
-from xy_forever import package_records, paths, xyf_entry
+from xy_forever import package_records, xyf_entry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -306,8 +306,7 @@ class PublishedPackages(Harness, unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        cls.tmp = tempfile.TemporaryDirectory(prefix='mod-job-real-', dir=paths.SESSIONS)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='mod-job-real-')
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.work = Path(cls.tmp.name)
         cls.binary = P.build()

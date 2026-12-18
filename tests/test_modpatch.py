@@ -1046,8 +1046,7 @@ class PublishedKit(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        cls.tmp = tempfile.TemporaryDirectory(prefix='modpatch-test-', dir=paths.SESSIONS)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='modpatch-test-')
         cls.addClassCleanup(cls.tmp.cleanup)
         first = M.read_table((PACKAGES / 'base/machines.txt').read_bytes())[0][1]
         kit = M.rebuild_kit(PACKAGES, [first], [], TK.CATALOG.read_bytes())
@@ -1126,8 +1125,7 @@ class PublishedKitExpanded(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        cls.tmp = tempfile.TemporaryDirectory(prefix='modpatch-expanded-', dir=paths.SESSIONS)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='modpatch-expanded-')
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.rows = {
             r['selection']: r

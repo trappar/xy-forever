@@ -1146,8 +1146,7 @@ class PublishedPackages(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        cls.tmp = tempfile.TemporaryDirectory(prefix='mod-link-real-', dir=paths.SESSIONS)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='mod-link-real-')
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.work = Path(cls.tmp.name)
         cls.core = M.sdk_tree(OPEN_XY, L.SDK_COMMIT, cls.work)
