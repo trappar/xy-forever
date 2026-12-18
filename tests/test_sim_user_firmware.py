@@ -77,6 +77,16 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.boot(shown=False), [(1, 1, 'Saving settings')])
         self.assertEqual(self.default(), BASE)
         self.assertTrue(self.retained.exists() and not self.live.exists())
+        # #455: a boot once applies the saved pack changes too, whatever it boots, and keeps the default: xyf dev
+        # (menu.converge mode 2), then by name (library.boot: an official firmware, its content installed)
+        self.save('enable', 'fixture', ('fixture', None))
+        self.once(MINE)
+        self.assertTrue(self.live.exists())
+        self.assertEqual(self.default(), BASE)
+        self.save('disable', 'fixture', ('', None))
+        self.once(BASE, by_name=True)
+        self.assertTrue(self.retained.exists() and not self.live.exists())
+        self.assertEqual((self.default(), self.saved()), (BASE, ('', None)))
 
     def once(self, entry, by_name=False):
         """menu.converge mode 2 (xyf dev), or library.boot (by_name: xyf-host boot): entry booted once, until the OS
@@ -94,19 +104,3 @@ class UserFirmware(I.PackSetup):
         self.sim.wait_listening(30.0)
         self.dev = self.connect()
         self.sim.settle()
-
-    def test_a_boot_once_applies_the_pack_changes_and_keeps_the_default(self):
-        """#455: content is global: a boot once (xyf dev, or by name: library.boot) applies the saved pack changes as any boot
-        does, whatever it boots, and leaves the default as it is."""
-        self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.boot()
-        self.assertTrue(self.live.exists())
-        self.save('disable', 'fixture', ('', None))
-        self.once(MINE)
-        self.assertTrue(self.retained.exists() and not self.live.exists())
-        self.assertEqual(self.default(), BASE)
-        self.assertEqual(self.saved(), ('', None))
-        self.save('enable', 'fixture', ('fixture', None))
-        self.once(BASE, by_name=True)  # an official firmware (its content installed too), by name
-        self.assertTrue(self.live.exists())
-        self.assertEqual(self.default(), BASE)

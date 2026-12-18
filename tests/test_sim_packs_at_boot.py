@@ -544,7 +544,7 @@ class PacksAtBoot(I.PackSetup):
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
         """#418: a pack turned on on the Content page, then m4 on home while its save is still written (the config
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
-        imports the pack and boots, with no other key."""
+        imports the pack and boots, with no other key. #455: its progress screen is the last frame before the OS."""
 
         def log():
             return self.sim.log.read_text(errors='replace').splitlines()
@@ -572,6 +572,7 @@ class PacksAtBoot(I.PackSetup):
         while not writing():
             self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-8:])
             self.sim.advance(20)
+        since = len(log())
         press(M4)  # boot
         self.sim.set('a_slow_ms', 0)
         deadline = time.monotonic() + bounds.WAIT_S
@@ -580,6 +581,11 @@ class PacksAtBoot(I.PackSetup):
             self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-8:])
             self.sim.advance(50)
         self.assertFalse([line for line in log() if 'Busy' in line])
+        # #455: the frames drawn from the press to the OS (sim frame log): home while the save ends, then the plan's
+        # progress screen, nothing after it
+        self.assertEqual(
+            [x.split('frame: ', 1)[1].split(' at ')[0] for x in log()[since:] if 'frame: ' in x], ['progress']
+        )
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = self.connect()

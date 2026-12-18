@@ -1,7 +1,7 @@
-"""A boot from the menu goes straight from home, or from its progress screen, into the OS (#455), in the simulator:
-every frame drawn from the boot press to the OS start (the simulator's frame log, as key_ui draws: "frame: KIND").
-The plan is worked out before anything is drawn; a plan with only settings to save shows no progress screen; nothing
-is drawn after a progress screen. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
+"""A boot from the menu goes straight from home into the OS (#455), in the simulator: every frame drawn from the boot
+press to the OS start (the simulator's frame log, as key_ui draws: "frame: KIND"). The plan is worked out before
+anything is drawn; a plan with only settings to save shows no progress screen. (A pack's progress screen, then
+nothing: test_sim_packs_at_boot's boot right after a toggle; a boot by name: test_simulator's boot once.) Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
 access."""
 
 import json
@@ -38,14 +38,10 @@ class BootScreens(I.PackSetup):
     def frames(self, since):
         return [x.split('frame: ', 1)[1].split(' at ')[0] for x in self.log()[since:] if 'frame: ' in x]
 
-    def boot(self, by_name=None):
-        """m4 on home (or library.boot of by_name: xyf-host boot), then the device time moves until the OS runs: the
-        frames drawn from the press on."""
+    def boot(self):
+        """m4 on home, then the device time moves until the OS runs: the frames drawn from the press on."""
         since = len(self.log())
-        if by_name:
-            self.assertEqual(self.dev.library_boot(by_name), ids.S_OK)
-        else:
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, 1))[0], ids.S_OK)  # m4 boots on its press
+        self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, 1))[0], ids.S_OK)  # m4 boots on its press
         deadline = time.monotonic() + bounds.WAIT_S
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             self.assertLess(time.monotonic(), deadline, '\n'.join(self.log()[since:][-80:]))
@@ -78,25 +74,17 @@ class BootScreens(I.PackSetup):
     def test_nothing_changed_boots_from_home(self):
         self.assertEqual(self.boot(), ['starting'])
 
-    def test_nothing_changed_boots_by_name_from_home(self):
-        self.assertEqual(self.boot('opxy-121'), ['starting'])  # its content installed: no switch, nothing to show
-
-    def test_a_pack_turned_on_shows_its_progress_then_the_os(self):
-        self.save('enable', 'test.tfw', ('test.tfw', None))
-        self.assertEqual(self.boot(), ['progress'])
-        self.assertTrue(self.live.exists())
-
-    def test_a_setting_changed_just_before_boot_shows_nothing_more(self):
+    def test_a_setting_and_a_firmware_changed_just_before_boot_show_nothing_more(self):
+        """Both saved in this boot, with no progress screen: a plan with settings to save only (no pack step)."""
         self.saver()
+        self.pick()
         self.assertEqual(self.boot(), ['starting'])
         settings = self.root / 'xy-forever/settings.json'
         self.assertEqual(native_json.parse(settings.read_bytes(), native_json.SETTINGS_SCHEMA)['saver'], '2')
-        self.assertEqual([x for x in self.plan_lines() if x.startswith('plan: ')], [])  # no plan, no pack step
-
-    def test_a_firmware_picked_just_before_boot_saves_it_without_a_progress_screen(self):
-        self.pick()
-        self.assertEqual(self.boot(), ['starting'])
-        self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], MINE)  # in this boot
+        self.assertEqual(json.loads((self.root / I.CONFIG).read_bytes())['desired']['base'], MINE)
+        self.assertEqual(
+            [x for x in self.plan_lines() if x.startswith('plan: step ')], ['plan: step | 1/1 | Saving settings']
+        )
 
 
 if __name__ == '__main__':

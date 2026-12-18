@@ -253,8 +253,11 @@ class SimulatorTest(unittest.TestCase):
             self.wait(lambda s: s['b_boots'] > boots and both_os(s), what='the default after ' + how)
             self.assertEqual(marker(), os_started, how)
 
+        since = (self.dir / 'log.txt').read_text(errors='replace').count('frame: ')
         self.assertEqual(self.library_boot(self.connect(), 'opxy-121')[0], 0)
         self.wait(both_os, what='booted once')
+        frames = (self.dir / 'log.txt').read_text(errors='replace').split('frame: ')[1 + since :]
+        self.assertEqual([x.split(' at ')[0] for x in frames], ['starting'])  # #455: no switch, nothing to show
         self.assertEqual(marker(), [0x52465859, 0xADB9A7A6, 0x401, 0])  # "YXFR", ~, reboot | menu, no crash
         boots = self.sim.status()['b_boots']
         self.assertTrue(self.sim.control('os reboot')['ok'])
