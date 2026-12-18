@@ -153,16 +153,36 @@ class CheckTest(Synthetic, unittest.TestCase):
         for other in (bytes(changed), self.stock, assemble(self.stock, dict(self.profile, module_base=0x8D000000))):
             self.assertFalse(dev_entry.open_xy_build(other, self.stock, self.profile))
         self.assertEqual(dev_entry.which(self.image, self.stock_path, self.sdk), dev_entry.OPEN_XY)
-        self.assertEqual(dev_entry.which(bytes(changed), self.stock_path, self.sdk), dev_entry.CUSTOM)
-        self.assertEqual(dev_entry.which(self.image, self.tmp / 'none', self.sdk), dev_entry.CUSTOM)  # no stock here
-        self.assertEqual(dev_entry.which(self.image, self.stock_path, self.tmp), dev_entry.CUSTOM)  # no profile
+        self.assertEqual(dev_entry.which(bytes(changed), self.stock_path, self.sdk), dev_entry.OTHER)
+        self.assertEqual(dev_entry.which(self.image, self.tmp / 'none', self.sdk), dev_entry.UNKNOWN)  # no stock here
+        self.assertEqual(dev_entry.which(self.image, self.stock_path, self.tmp), dev_entry.UNKNOWN)  # no profile
+
+    def test_the_kind_of_an_added_firmware(self):
+        """One rule for xyf dev and the website: an Open-XY build is open-xy and may ship content; any other image is
+        user (it boots as given), and content with it is refused, whether it is told apart or can't be."""
+        assets = {'op1_factory.json': b'{}'}
+        known, none = (self.stock_path, self.sdk), (self.tmp / 'none', self.sdk)
+        for data, given, where, kind in (
+            (self.image, assets, known, 'open-xy'),
+            (self.image, {}, known, 'open-xy'),
+            (self.stock, {}, known, 'user'),
+            (self.stock, assets, known, 'remove content/'),
+            (self.image, {}, none, 'user'),  # can't tell, bare: user
+            (self.image, assets, none, "can't tell.*xyf stock-os.*--sdk"),
+        ):
+            with self.subTest(kind=kind, content=bool(given), where=where[0].name):
+                if kind in ('open-xy', 'user'):
+                    self.assertEqual(dev_entry.entry_kind(data, given, *where), kind)
+                else:
+                    with self.assertRaisesRegex(dev_entry.Refused, kind):
+                        dev_entry.entry_kind(data, given, *where)
 
     def test_the_build_and_the_entry(self):
         image, content = dev_entry.read_build(self.build())
         self.assertEqual((image, sorted(content)), (self.image, ['display/mine.svg', 'op1_factory.json']))
         self.assertEqual(dev_entry.read_build(self.build() / 'candidate')[0], self.image)  # the candidate folder too
         self.assertEqual(dev_entry.read_build(self.build() / 'candidate' / 'os.ldr'), (self.image, {}))  # a file
-        files = dev_entry.entry_files(image, content, dev_entry.OPEN_XY)
+        files = dev_entry.entry_files(image, content, dev_entry.KIND_OPEN_XY)
         self.assertEqual(
             sorted(files),
             ['content/display/mine.svg', 'content/op1_factory.json', 'files.sha256', 'manifest.json', 'os.ldr'],
@@ -170,22 +190,25 @@ class CheckTest(Synthetic, unittest.TestCase):
         fields = package_records.parse(files['manifest.json'], 'manifest.json')
         digest = dev_entry.sha256(self.image)
         self.assertEqual(
-            {k: fields[k] for k in ('type', 'kind', 'needs_os', 'generation', 'profile', 'sha256')},
+            {k: fields[k] for k in ('type', 'kind', 'needs_os', 'generation', 'profile', 'sha256', 'version')},
             dict(
                 type='firmware',
                 kind='open-xy',
+                version=digest[:12],
                 needs_os=dev_entry.STOCK_SHA256,
                 generation='dev-' + digest[:12],
                 profile='opxy-1.2.1',
                 sha256=digest,
             ),
         )
-        plain = dev_entry.entry_files(self.stock, {})  # a custom image without content: a plain firmware entry
+        plain = dev_entry.entry_files(self.stock, {}, dev_entry.KIND_USER)  # any other image: a plain firmware entry
         self.assertEqual(sorted(plain), ['files.sha256', 'manifest.json', 'os.ldr'])
         fields = package_records.parse(plain['manifest.json'], 'manifest.json')
-        self.assertEqual((fields['kind'], 'generation' in fields, 'needs_os' in fields), ('custom', False, False))
+        self.assertEqual((fields['kind'], 'generation' in fields, 'needs_os' in fields), ('user', False, False))
+        with self.assertRaisesRegex(dev_entry.Refused, 'only an Open-XY build ships content'):
+            dev_entry.entry_files(self.stock, content, dev_entry.KIND_USER)
         with self.assertRaisesRegex(dev_entry.Refused, 'cannot be a library entry'):
-            dev_entry.entry_files(image, {'bootloader.dev': b'x'})
+            dev_entry.entry_files(image, {'bootloader.dev': b'x'}, dev_entry.KIND_OPEN_XY)
         (self.build() / 'candidate' / 'notes.txt').write_text('?')
         with self.assertRaisesRegex(dev_entry.Refused, 'files xyf dev does not know: notes.txt'):
             dev_entry.read_build(self.build())
@@ -390,11 +413,15 @@ class DevTest(Synthetic, unittest.TestCase):
             waiting()
             raise xyf.Incompatible('the OP-XY speaks XY Forever protocol 1.21; ...')
 
-        for build in (self.build(), self.build('custom', image=self.stock, content={})):
+        user = 'xyf dev: not an Open-XY build on 1.2.1 as far as xyf can tell: it ' + dev_entry.AS_GIVEN
+        bare = self.tmp / 'os.ldr'
+        bare.write_bytes(self.stock)
+        for build, stock_os, said in ((self.build(), self.stock_path, []), (bare, self.tmp / 'none', [user])):
             with self.subTest(build=build.name):
-                code, lines = self.dev(build, connect, stock_os=self.tmp / 'none')  # no stock: still pushed
+                code, lines = self.dev(build, connect, stock_os=stock_os)  # can't tell, without content: still pushed
                 self.assertEqual(
-                    (code, lines), (2, [moddev.POWER, 'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...'])
+                    (code, lines),
+                    (2, [*said, moddev.POWER, 'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...']),
                 )
 
     def test_the_os_asked_to_restart_into_the_menu(self):
@@ -493,7 +520,7 @@ class WatchTest(Synthetic, unittest.TestCase):
             image.write_bytes(self.stock)
             os.utime(image, ns=(1 << 62, 1 << 62))  # distinct even on a coarse filesystem clock
 
-        steps = [replace_image, lambda: self.build(image=self.stock)]
+        steps = [replace_image, lambda: self.build(content={'op1_factory.json': b'{"catalog": 2}'})]
 
         def sleep(seconds):
             if not steps:
@@ -850,7 +877,7 @@ class LogsTest(unittest.TestCase):
             with (
                 mock.patch.object(dev_entry, 'read_build', return_value=(b'', {})),
                 mock.patch.object(dev_entry, 'check_image'),
-                mock.patch.object(dev_entry, 'which', return_value=dev_entry.CUSTOM),
+                mock.patch.object(dev_entry, 'which', return_value=dev_entry.OTHER),
                 mock.patch.object(dev_entry, 'entry_files', return_value={}),
                 mock.patch.object(dev_entry, 'preflight', return_value=False),
                 mock.patch.object(dev_entry, 'run', return_value=code),

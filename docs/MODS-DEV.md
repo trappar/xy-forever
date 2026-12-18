@@ -44,9 +44,9 @@ python sdk.py build --machine ../mymachine --stock-os "STOCK" --layout ../builds
 xyf dev ../builds/mine-002
 ```
 
-Each build needs a new `--out` folder (or `--overwrite`). `xyf dev` also takes any folder holding an `os.ldr` (and
-optionally `content/`), or an `os.ldr` itself. It checks what XY Forever checks before it boots a library image and
-says which it is (`Open-XY build on 1.2.1` or `custom image`). Then one timed line per step: the power line (or, on
+Each build needs a new `--out` folder (or `--overwrite`). `xyf dev` also takes any folder holding an `os.ldr`, or an
+`os.ldr` itself. It checks what XY Forever checks before it boots a library image and says which kind it is: `open-xy`
+(only it may ship `content/`) or `user`, which boots as given (no content, packs or mods). Then one timed line per step: the power line (or, on
 macOS or Windows with the OP-XY in its OS, the restart line: `xyf dev` asks the OS over USB MIDI to restart, and after a build
 it booted XY Forever opens its menu again, no hands) and `[wait]` only when the OP-XY is off or in its OS; `[content]` once on an OP-XY that never saved mods; `[push]`;
 `[boot]`; `total`. Exit code 0 only when it booted; a refusal says why (exit 2). What each line means:

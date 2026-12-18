@@ -11,7 +11,10 @@ Connect only the intended OP-XY. `--persist` checks for other units before an au
 Pass the whole Open-XY build folder so the catalog, display assets and presets travel with the image. The CLI
 checks the image and content against the SDK manifest and verification record, even when you point it at the
 build's `candidate/` folder. Wait for the build to finish. A standalone folder can supply its own content.
-A single `os.ldr` uses official content. The command never changes settings. With **Menu at power-on** set to
+A single Open-XY `os.ldr` uses official content. An image that is not an Open-XY build boots as given: no content,
+packs or mods; the save leaves the content as it is, and a build that ships `content/` with one is refused. When
+the CLI can't tell (no `xyf stock-os` copy or `--sdk` profile), a bare image boots as given and one with `content/`
+is refused. The command never changes settings. With **Menu at power-on** set to
 **Play held** (the default), an ordinary start boots the saved image without a computer, and holding PLAY opens the
 menu. With **Always**, the menu opens at every power-on and boot (m4) starts the saved build; the CLI says so after
 the save. A deliberate [`xyf menu` request](operating/menu-restart.md) also opens the menu on supported operating systems.
@@ -41,5 +44,6 @@ that the running OS is stable. Try unfamiliar firmware once before saving it.
 If an upload fails, the previously selected entry remains intact. If a connection drops during the save, the
 device may finish independently. Check **Firmware** before retrying. Allow unfinished content
 recovery to complete. Apply or undo pending changes first. A full library, an unrelated entry occupying the
-spare slot or an invalid saved configuration can prevent a save. On builds with on-device mod building enabled,
+spare slot, another firmware named like the slot or an invalid saved configuration can prevent a save. The web
+app's Custom firmware can replace a saved slot's image; it keeps the slot's name, so the next save still rotates into it. On builds with on-device mod building enabled,
 turn off selected mods before saving a complete firmware image.

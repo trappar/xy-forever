@@ -176,7 +176,7 @@ test('adds a custom firmware under a name after one warning, then replaces it', 
     buffer: Buffer.from('not a firmware image'),
   });
   await expect(card.getByRole('alert')).toHaveText(
-    'notes.txt is not an OP-XY firmware: an OP-XY firmware is 32 bytes to 16 MiB.',
+    'notes.txt is not an OP-XY firmware: it is 20 bytes: XY Forever starts one of 32 to 8,257,024 bytes.',
   );
   const image = readFileSync(found.fixtures['stock_os_ldr']!);
   await choose.setInputFiles({ name: 'os.ldr', mimeType: 'application/octet-stream', buffer: image });
@@ -192,8 +192,7 @@ test('adds a custom firmware under a name after one warning, then replaces it', 
     name: 'Stand-in',
     kind: 'user',
   });
-  const newer = Buffer.from(image);
-  newer[newer.length - 1]! ^= 0xff; // other bytes, the same first block
+  const newer = otherBuild(image);
   await choose.setInputFiles({ name: 'os.ldr', mimeType: 'application/octet-stream', buffer: newer });
   await card.getByLabel('Replace Stand-in').check();
   await card.getByRole('button', { name: 'Replace Stand-in' }).click();

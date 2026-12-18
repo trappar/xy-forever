@@ -4,10 +4,13 @@
 // (it leaves the menu). Seeded and checked through the simulator's /yaffs2 folder
 // on the Mac. Runs in order (one client at a time).
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
 import { Client, XyfError, addFirmware, crc32, isXyfError, sha256 } from '../src/node.ts';
+import { firmwareFiles } from '../src/firmware.ts';
+import { parseLdr } from '../src/ldr.ts';
+import { nativePackageDocument } from '../src/native-json.ts';
 import { libraryBases } from '../src/mods.ts';
 import { simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
@@ -20,6 +23,13 @@ const host = (path: string): string => join(sim!.root, path.slice('/yaffs2/'.len
 function seed(path: string, data: Uint8Array | string): void {
   mkdirSync(dirname(host(path)), { recursive: true });
   writeFileSync(host(path), data);
+}
+/** image with one payload byte of its first data record changed: other bytes that still pass the image check. */
+function otherBuild(image: Uint8Array): Uint8Array {
+  const copy = image.slice();
+  const record = parseLdr(image).find((r) => r.flags === 4 && r.count > 0)!;
+  copy[record.offset + 16]! ^= 0xff;
+  return copy;
 }
 async function failure(work: Promise<unknown>): Promise<Error> {
   const result = await work.then(
@@ -377,10 +387,10 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     });
     expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'user' });
     await expect(addFirmware(client, stock, { name: 'my firmware' })).rejects.toThrow(/already: replace it/);
-    await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added here/);
+    await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added before/);
+    await expect(addFirmware(client, stock, { name: 'Development A' })).rejects.toThrow(/kept for xyf dev --persist/);
     await expect(addFirmware(client, stock.slice(0, 100), { name: 'Cut' })).rejects.toThrow(/Not an OP-XY firmware/);
-    const newer = stock.slice();
-    newer[stock.length - 1]! ^= 0xff; // other bytes, the same first block
+    const newer = otherBuild(stock);
     const sent: number[] = [];
     expect(await addFirmware(client, newer, { replace: added.id }, { onProgress: (done) => sent.push(done) })).toEqual({
       ...added,
@@ -390,6 +400,57 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')).name).toBe('My Firmware');
     expect(sent.at(-1)).toBe(newer.length); // the image's bytes only
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
+  });
+
+  test('an xyf dev --persist slot is replaced keeping its name and source; every entry’s name is taken; a full library takes no new one', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const slot = '/yaffs2/xy-forever/firmware/xyf-keep-b';
+    for (const [path, data] of await firmwareFiles(stock, 'Development B', 'xyf-persist'))
+      seed(`${slot}/${path}`, data);
+    const newer = otherBuild(stock);
+    expect(await addFirmware(client, newer, { replace: 'xyf-keep-b' })).toEqual({
+      id: 'xyf-keep-b',
+      name: 'Development B',
+      replaced: true,
+    });
+    expect(JSON.parse(readFileSync(host(`${slot}/manifest.json`), 'utf8'))).toMatchObject({
+      name: 'Development B',
+      kind: 'user',
+      source: 'xyf-persist',
+    });
+    expect(new Uint8Array(readFileSync(host(`${slot}/os.ldr`)))).toEqual(newer);
+    // an assembled mod set (generation) is no base, yet its name is taken as xyf dev --persist takes it
+    const set = '/yaffs2/xy-forever/firmware/mods-x';
+    seed(
+      `${set}/manifest.json`,
+      nativePackageDocument({
+        type: 'firmware',
+        name: 'My Mods',
+        bytes: '4',
+        crc32: '00000000',
+        sha256: 'a'.repeat(64),
+        needs_os: 'b'.repeat(64),
+        generation: 'v1',
+        profile: 'opxy-1.2.1',
+      }),
+    );
+    expect((await libraryBases(client)).map((b) => b.id)).not.toContain('mods-x');
+    await expect(addFirmware(client, stock, { name: 'my mods' })).rejects.toThrow(/named My Mods already/);
+    rmSync(host(set), { recursive: true });
+    const library = host('/yaffs2/xy-forever/firmware');
+    const fillers = [];
+    for (let n = readdirSync(library).length; n < 16; ++n) {
+      fillers.push(join(library, `filler-${n}`));
+      mkdirSync(fillers.at(-1)!);
+    }
+    try {
+      await expect(addFirmware(client, stock, { name: 'One more' })).rejects.toThrow(
+        /16 firmwares, as many as it holds/,
+      );
+      await addFirmware(client, stock, { replace: 'xyf-keep-b' }); // a replace takes no new place
+    } finally {
+      for (const folder of [...fillers, host(slot)]) rmSync(folder, { recursive: true });
+    }
   });
 
   test('library.boot: only with confirm; a missing entry boots nothing; then the link drops', async () => {

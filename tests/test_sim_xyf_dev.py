@@ -1,11 +1,12 @@
 """`xyf dev` against the device's own code (xy_forever/dev_entry.py, #284). A build as Open-XY assembles it (the
 synthetic stock image, test_xyf's assembly) is pushed as library entry xyf-dev with its content, then booted once
 (menu.converge mode 2): the content switch installs exactly the build's content/ files over the official content; the
-default, the state files and the saved inputs stay; a second push of the same build sends no os.ldr again. A custom
-image without content boots once with the official content. On an OP-XY that never saved mods (the stock base has no
-content set) the boot once first makes it (#183's job: [content], once; a second run skips it); with mods' content
-installed it goes on with the saved official list (the job's error 15); content that is not the official set fails
-with the build's own message. The official set is the seeded content, given by XYF_SIM_OFFICIAL_CONTENT. Needs clang++
+default, the state files and the saved inputs stay; a second push of the same build sends no os.ldr again. An Open-XY
+build without content boots once with the official content; any other image (kind user) boots once, and when saved
+with --persist (mode 3 takes a user base) on every plain power-on, as given, on whatever content is there. On an OP-XY
+that never saved mods (the stock base has no content set) an Open-XY build's boot once first makes it (#183's job:
+[content], once; a second run skips it); with mods' content installed it goes on with the saved official list (the
+job's error 15); content that is not the official set fails with the build's own message. The official set is the seeded content, given by XYF_SIM_OFFICIAL_CONTENT. Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import hashlib
@@ -23,13 +24,14 @@ from test_sim_content_switch import Switch, content
 from test_sim_mod_job import LIB, UNAVAILABLE
 from test_xyf import assemble
 
-from xy_forever import dev_entry, dev_persist, moddev, native_json, package_store, sim
+from xy_forever import dev_entry, dev_persist, moddev, native_json, package_records, package_store, sim
 from xy_forever import xyf_host as host
 
 BUILD = {'op1_factory.json': b'{"catalog": "with mine"}\n', 'display/mine.svg': b'<svg id="mine"/>'}
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'
 PUSH = r'^\[push\] \d+\.\d\d s: xyf-dev: '
 SET = 'xy-forever/firmware/modbase/'
+OPEN_XY, USER = dev_entry.KIND_OPEN_XY, dev_entry.KIND_USER
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
@@ -58,13 +60,16 @@ class DevEntry(Switch, unittest.TestCase):
         cls.listed = listed
         cls.runs = 0
         cls.image = assemble(cls.stock, profile_for(cls.stock))
-        cls.files = dev_entry.entry_files(cls.image, BUILD, dev_entry.OPEN_XY, needs_os=dev_entry.sha256(cls.stock))
+        cls.files = dev_entry.entry_files(cls.image, BUILD, OPEN_XY, needs_os=dev_entry.sha256(cls.stock))
+        cls.bare = dev_entry.entry_files(cls.image, {}, OPEN_XY)  # an Open-XY build without content
+        cls.user = dev_entry.entry_files(cls.stock, {}, USER)  # any other image: it boots as given
 
-    def xyf_dev(self, files, kind=dev_entry.CUSTOM):
+    def xyf_dev(self, files):
         """preflight, then [push], [content] when it says so, [boot], total: (exit code, lines, details)."""
         lines, details = [], []
-        first = dev_entry.preflight(self.dev, needs_os=dev_entry.sha256(self.stock))
-        code = dev_entry.run(self.dev, files, lines.append, details.append, kind, content_first=first)
+        kind = package_records.parse(files[package_records.NATIVE])['kind']
+        first = dev_entry.preflight(self.dev, needs_os=dev_entry.sha256(self.stock), kind=kind)
+        code = dev_entry.run(self.dev, files, lines.append, details.append, content_first=first)
         return code, lines, details
 
     def no_content_set(self):
@@ -124,7 +129,7 @@ class DevEntry(Switch, unittest.TestCase):
         saved = dev_persist.BUILDS[0]
         lines = []
         journals, spying = self.journal_defaults()
-        self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, dev_entry.OPEN_XY, lines.append), 0, lines)
+        self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, OPEN_XY, lines.append), 0, lines)
         self.assertEqual(journals, [(dev_persist.SAVE, True)])  # #438: a save's content journal sets the default
         self.wait_os()
         self.assertIn('"entry":"%s"' % saved, self.record())
@@ -142,7 +147,7 @@ class DevEntry(Switch, unittest.TestCase):
         cold_start()
         self.menu_again()
         self.assertEqual(self.default(), saved)
-        self.assertEqual(self.xyf_dev(dev_entry.entry_files(self.stock, {}))[0], 0)
+        self.assertEqual(self.xyf_dev(self.bare)[0], 0)
         self.assertEqual(journals[1:], [(moddev.ONCE, False)])  # a trial's (a boot once) never does
         spying.stop()
         self.wait_os()
@@ -160,6 +165,28 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root), self.official)
         self.assertEqual((self.root / LIB / saved / 'os.ldr').read_bytes(), self.image)
 
+    @pytest.mark.gate
+    @pytest.mark.uses('sim/')
+    def test_persist_a_user_image_boots_as_given(self):
+        """Mode 3 saves a user base; the save and every plain power-on after it leave content/ as it is: a changed file
+        stays changed, and the content state record is not rewritten."""
+        sample = self.root / 'content' / 'samples/kick/one.wav'
+        sample.write_bytes(sample.read_bytes() + b'!')
+        record = self.root / dev_entry.CONTENT_STATE[len('/yaffs2/') :]
+        found, state = content(self.root), record.exists() and record.read_bytes()  # none: official
+        lines = []
+        self.assertEqual(dev_persist.run(self.dev, self.stock, {}, USER, lines.append), 0, lines)
+        self.assertRegex(lines[2], r'^\[verify\] .*xyf-keep-a selected for startup: it boots as given')
+        self.wait_os()
+        self.assertEqual(content(self.root), found)
+        previous = self.sim.status()['power_ons']
+        self.sim.control('power plain')
+        self.wait_os(previous)
+        self.assertEqual(content(self.root), found)
+        self.assertEqual(record.exists() and record.read_bytes(), state)
+        self.menu_again()
+        self.assertEqual(self.default(), dev_persist.BUILDS[0])
+
     ALWAYS = native_json.record(native_json.SETTINGS_SCHEMA, {'power_on': 'always'})
 
     def prepare(self, root):
@@ -171,7 +198,7 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.uses('sim/')
     def test_persist_leaves_menu_at_power_on(self):
         """A save never changes settings: Menu at power-on set to Always stays Always, saved or not."""
-        (slot, token), _ = dev_persist.stage(self.dev, self.image, BUILD, dev_entry.OPEN_XY)
+        (slot, token, _), _ = dev_persist.stage(self.dev, self.image, BUILD, OPEN_XY)
         self.assertEqual(dev_persist.save(self.dev, slot, token, lambda line: None), (True, 'startup change finished'))
         self.sim.advance(2000)  # past settings' quiet_ms: a change would be written now
         self.sim.settle()
@@ -183,7 +210,7 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.uses('sim/')
     def test_saved_firmware_with_mods_off_has_no_pending_undo(self):
         lines = []
-        self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, dev_entry.OPEN_XY, lines.append), 0, lines)
+        self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, OPEN_XY, lines.append), 0, lines)
         self.wait_os()
         applied = self.root / 'xy-forever/applied.json'
         prior = applied.read_bytes()
@@ -195,7 +222,7 @@ class DevEntry(Switch, unittest.TestCase):
         self.sim.control('power plain')
         self.wait_os(previous)
         self.menu_again()
-        self.assertEqual(dev_persist.run(self.dev, self.stock, {}, dev_entry.CUSTOM, lines.append), 0, lines)
+        self.assertEqual(dev_persist.run(self.dev, self.stock, {}, USER, lines.append), 0, lines)
         self.wait_os()
         start = len(self.sim.log.read_bytes())
         self.menu_again()
@@ -209,8 +236,8 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.gate
     @pytest.mark.uses('sim/')
     def test_stage_replaced_before_save_is_refused(self):
-        (slot, token), _ = dev_persist.stage(self.dev, self.image, BUILD, dev_entry.OPEN_XY)
-        (other, latest), _ = dev_persist.stage(self.dev, self.stock, {}, dev_entry.CUSTOM)
+        (slot, token, _), _ = dev_persist.stage(self.dev, self.image, BUILD, OPEN_XY)
+        (other, latest, _), _ = dev_persist.stage(self.dev, self.stock, {}, USER)
         self.assertEqual(slot, other)
         self.assertFalse(dev_persist.save(self.dev, slot, token, lambda line: None)[0])
         # A raw file RPC can replace a verified image without opening a package session.
@@ -229,7 +256,7 @@ class DevEntry(Switch, unittest.TestCase):
         saved = (self.root / 'xy-forever/state-a.json').read_bytes()
         with mock.patch.object(package_store.Session, 'rename', side_effect=OSError('cut during staging')):
             lines = []
-            self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, dev_entry.OPEN_XY, lines.append), 1)
+            self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, OPEN_XY, lines.append), 1)
         self.assertEqual((self.root / 'xy-forever/state-a.json').read_bytes(), saved)
         self.assertEqual(self.default(), self.base)
         self.assertEqual(content(self.root), self.official)
@@ -239,9 +266,9 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.uses('sim/')
     def test_push_and_boot_once(self):
         slots = {p: (self.root / 'xy-forever' / p).read_bytes() for p in ('state-a.json',)}
-        code, lines, details = self.xyf_dev(self.files, dev_entry.OPEN_XY)
+        code, lines, details = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines + details)
-        self.assertRegex(lines[0], PUSH + r'Open-XY build on 1\.2\.1, os\.ldr \d+ KB, 2 of 2 content files sent$')
+        self.assertRegex(lines[0], PUSH + r'open-xy, os\.ldr \d+ KB, 2 of 2 content files sent$')
         self.assertRegex(lines[1], r'^\[boot\] \d+\.\d\d s: xyf-dev started once; the next plain start goes back')
         self.assertRegex(lines[2], r'^total \d+\.\d\d s$')
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
@@ -250,9 +277,9 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual({p: (self.root / 'xy-forever' / p).read_bytes() for p in slots}, slots)
 
         self.menu_again()
-        code, lines, _ = self.xyf_dev(self.files, dev_entry.OPEN_XY)
+        code, lines, _ = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines)
-        self.assertRegex(lines[0], r'Open-XY build on 1\.2\.1, os\.ldr unchanged, 2 of 2 content files sent$')
+        self.assertRegex(lines[0], r'open-xy, os\.ldr unchanged, 2 of 2 content files sent$')
 
     @pytest.mark.gate
     @pytest.mark.uses('sim/')
@@ -274,25 +301,33 @@ class DevEntry(Switch, unittest.TestCase):
         with mock.patch.object(self.dev, 'call', spy):
             dev_entry.push(self.dev, self.files)
             self.assertEqual({p.name for p in blobs.iterdir()}, before | added)
-            dev_entry.push(self.dev, dev_entry.entry_files(self.stock, {}))
+            dev_entry.push(self.dev, self.user)
         self.assertEqual({p.name for p in blobs.iterdir()}, before)
         self.assertIn(package_store.LIBRARY, listed)
         self.assertNotIn(package_store.BLOBS, listed)
 
     @pytest.mark.gate  # a simulator chain: a push, the boot once
     @pytest.mark.uses('sim/')
-    def test_a_custom_image_without_content(self):
-        code, lines, _ = self.xyf_dev(dev_entry.entry_files(self.stock, {}))
+    def test_a_user_image_boots_as_given(self):
+        """Not an Open-XY build: no content set first, even on an OP-XY that never saved mods, and no content switch:
+        the content an Open-XY build left stays."""
+        self.assertEqual(self.xyf_dev(self.files)[0], 0)
+        self.menu_again()
+        self.no_content_set()
+        found = content(self.root)
+        self.assertEqual(found[0], {**self.official[0], **BUILD})
+        code, lines, _ = self.xyf_dev(self.user)
         self.assertEqual(code, 0, lines)
-        self.assertRegex(lines[0], PUSH + r'custom image, os\.ldr \d+ KB, the official content$')
-        self.assertRegex(lines[1], r'^\[boot\] \d+\.\d\d s: xyf-dev started once')
-        self.assertEqual(content(self.root), self.official)
+        self.assertRegex(lines[0], PUSH + r'user, os\.ldr \d+ KB, boots as given: no content, packs or mods$')
+        self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[boot]', 'total'])
+        self.assertEqual(content(self.root), found)
+        self.assertFalse((self.root / SET / 'content.sha256').exists())
 
     @pytest.mark.gate  # a simulator chain: the content set, a switch, a boot; again without the content set
     @pytest.mark.uses('sim/')
     def test_an_op_xy_that_never_saved_mods(self):
         self.no_content_set()
-        code, lines, details = self.xyf_dev(self.files, dev_entry.OPEN_XY)
+        code, lines, details = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines + details)
         self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[content]', '[boot]', 'total'])
         self.assertRegex(lines[1], r'^\[content\] \d+\.\d\d s: recorded the 1\.2\.1 content \(once\)$')
@@ -301,7 +336,7 @@ class DevEntry(Switch, unittest.TestCase):
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
 
         self.menu_again()  # later runs skip it
-        code, lines, _ = self.xyf_dev(dev_entry.entry_files(self.stock, {}))
+        code, lines, _ = self.xyf_dev(self.bare)
         self.assertEqual(code, 0, lines)
         self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root), self.official)
@@ -309,10 +344,10 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.gate  # a simulator chain: a boot once with content, then one without the content set
     @pytest.mark.uses('sim/')
     def test_mods_content_installed_and_no_content_set(self):
-        self.assertEqual(self.xyf_dev(self.files, dev_entry.OPEN_XY)[0], 0)
+        self.assertEqual(self.xyf_dev(self.files)[0], 0)
         self.menu_again()
         self.no_content_set()  # the job refuses (15: not the official state); the switch uses the saved official list
-        code, lines, details = self.xyf_dev(dev_entry.entry_files(self.stock, {}))
+        code, lines, details = self.xyf_dev(self.bare)
         self.assertEqual(code, 0, lines + details)
         self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[boot]', 'total'])
         self.assertEqual(content(self.root), self.official)
@@ -326,7 +361,7 @@ class DevEntry(Switch, unittest.TestCase):
         sample = self.root / 'content' / 'samples/kick/one.wav'
         changed = sample.read_bytes() + b'!'
         sample.write_bytes(changed)
-        code, lines, details = self.xyf_dev(self.files, dev_entry.OPEN_XY)
+        code, lines, details = self.xyf_dev(self.files)
         self.assertEqual(code, 0, lines + details)
         self.assertEqual([line.split(' ', 1)[0] for line in lines], ['[push]', '[content]', '[boot]', 'total'])
         self.assertEqual(content(self.root)[0], {**self.official[0], 'samples/kick/one.wav': changed, **BUILD})

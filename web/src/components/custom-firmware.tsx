@@ -1,11 +1,12 @@
 // The Device page's Custom firmware card: a bare os.ldr added to the OP-XY's firmware list under a name, or replacing
-// one added here before. XY Forever starts it exactly as it is (library entry kind user: no content packs, mods or
-// content changes while it is the selected firmware). Nothing changes what boots next: the owner picks it on the
-// OP-XY's Firmware page. One warning before it is sent; the image only has to start as an OP-XY image does.
+// one added before, here or by `xyf dev --persist` (firmware.ts replaceable). XY Forever starts it exactly as it is
+// (library entry kind user: no content packs, mods or content changes while it is the selected firmware). Nothing
+// changes what boots next: the owner picks it on the OP-XY's Firmware page. One warning before it is sent; the image
+// is checked as the OP-XY checks one it boots (firmware.ts firmwareRefusal).
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { USER_KIND, addFirmware, firmwareRefusal, libraryBases, nameRefusal } from 'xy-forever-client';
+import { addFirmware, firmwareRefusal, libraryBases, nameRefusal, replaceable } from 'xy-forever-client';
 import type { AddedFirmware } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardDescription, CardTitle } from '@/components/ui/card.tsx';
@@ -25,7 +26,7 @@ interface Chosen {
 export function CustomFirmwareCard() {
   const { data: added } = useQuery({
     queryKey: ['firmware'],
-    queryFn: async () => (await libraryBases(device())).filter((entry) => entry.kind === USER_KIND),
+    queryFn: async () => (await libraryBases(device())).filter(replaceable),
     meta: { action: 'list_firmware' },
   });
   const [chosen, setChosen] = useState<Chosen | null>(null);

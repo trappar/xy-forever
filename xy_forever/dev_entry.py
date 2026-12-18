@@ -10,16 +10,21 @@ files), or any other image. Here:
          stored instruction. The manifest's CRC-32 and SHA-256 are computed from the bytes sent
   which  "Open-XY build on 1.2.1" when the image is exactly Open-XY's assembly of the stock 1.2.1 image (Open-XY's
          tooling/firmware.py `assemble`, inverted: the stock records plus one module record at the profile's module
-         base, every byte outside the profile's edit intervals the stock image's; needs the stock os.ldr and
-         Open-XY's profile), else "custom image". Said, never required
+         base, every byte outside the profile's edit intervals the stock image's), "not Open-XY" when it is not, and
+         "can't tell" without the stock os.ldr (`xyf stock-os`) or Open-XY's profile (--sdk) to compare with
+  kind   one rule for every firmware added to the library, here and on the website (clients/ts/src/firmware.ts): an
+         Open-XY build is kind open-xy and may ship content/; any other image is kind user and boots as given (no
+         content, packs or mods; target/xyf_store.hpp kind_user). An image that is not Open-XY, or that xyf can't
+         tell, is refused with content/
   push   one package transaction (package_store: staged, read back, published by one rename) of library entry
          xyf-dev. With content: os.ldr, content/... and a manifest marking it an assembled set (generation,
          needs_os, profile), so the content switch installs exactly its content/ files over the official set; its
-         content retained as blobs. Without: a plain firmware entry, booted with the official content. Replaced on
-         every push; top-level files that did not change are moved over on the device, not sent
-  boot   menu.converge mode 2 (moddev.py): the base's content set first when it has none (#183's job: an OP-XY
-         that never saved mods; [content], once), the content switch, then the boot once; nothing saved changes, and
-         the next plain power-on converges back to the saved setup (#204)
+         content retained as blobs. Without: a plain firmware entry: an Open-XY build is booted with the official
+         content, a user image on whatever content/ holds. Replaced on every push; top-level files that did not change
+         are moved over on the device, not sent
+  boot   menu.converge mode 2 (moddev.py): for an Open-XY build, the base's content set first when it has none (#183's
+         job: an OP-XY that never saved mods; [content], once) and the content switch; then the boot once; nothing
+         saved changes, and the next plain power-on converges back to the saved setup (#204)
 
 Every entry goes through the device's own checks too (the content switch's rules, the boot's admission)."""
 
@@ -41,6 +46,8 @@ ENTRY = 'xyf-dev'
 NAME = 'Development build (xyf)'
 ENTRY_POINT = 0x11A00000
 STAGING_BYTES = 0x7E0000  # file_boot.hpp staging_bytes: admit takes at most this less 512 bytes
+MAX_IMAGE = STAGING_BYTES - 512  # the largest os.ldr the device boots from its library (target/file_boot.cpp admit)
+LIBRARY_MAX = 16  # library entries (xyf_library.hpp max_entries): a new one is refused at this many
 # target/cold.cpp's cold policy (allowed, protected_ranges) in the product build (XYF_STACK_END: xyf_build.WIDE_STACK_END)
 ALLOWED = ((0x08000000, 0x08040000), (0x11800000, 0x11C00000), (0x80000000, 0x90000000))
 PROTECTED = (
@@ -53,7 +60,9 @@ PROTECTED = (
     (0x8AB00000, 0x8AB84000),
     (0x8B000000, 0x8B800000),
 )
-OPEN_XY, CUSTOM = 'Open-XY build on 1.2.1', 'custom image'
+OPEN_XY, OTHER, UNKNOWN = 'Open-XY build on 1.2.1', 'not Open-XY', "can't tell"  # which()
+KIND_OPEN_XY, KIND_USER = 'open-xy', 'user'  # manifest.json kind of an added firmware: entry_kind()
+AS_GIVEN = 'boots as given: no content, packs or mods'
 CONTENT_STATE = '/yaffs2/xy-forever/content-state.json'
 
 
@@ -198,8 +207,8 @@ def read_stock(path):
 
 def check_image(image):
     """Refused unless the device would admit image from its library (file_boot.cpp admit, native/ldr.cpp inspect)."""
-    if not 32 <= len(image) <= STAGING_BYTES - 512:
-        raise Refused('the os.ldr is %d bytes: XY Forever boots 32 to %d' % (len(image), STAGING_BYTES - 512))
+    if not 32 <= len(image) <= MAX_IMAGE:
+        raise Refused('the os.ldr is %d bytes: XY Forever boots 32 to %d' % (len(image), MAX_IMAGE))
     try:
         records = parse_ldr(image)
     except ValueError as error:
@@ -238,30 +247,56 @@ def open_xy_build(image, stock, profile):
 
 
 def which(image, stock_path, sdk):
-    """OPEN_XY when image is Open-XY's build on the stock image at stock_path with sdk's profile, else CUSTOM (also
-    when either is not there to compare with)."""
+    """OPEN_XY when image is Open-XY's build on the stock image at stock_path with sdk's profile, OTHER when it is not,
+    UNKNOWN when either is not there to compare with."""
     try:
-        return OPEN_XY if open_xy_build(image, read_stock(stock_path), read_profile(sdk)) else CUSTOM
+        stock, profile = read_stock(stock_path), read_profile(sdk)
     except Refused:
-        return CUSTOM
+        return UNKNOWN
+    return OPEN_XY if open_xy_build(image, stock, profile) else OTHER
 
 
-def entry_files(image, content, kind=CUSTOM, needs_os=None, *, slot=None):
-    """The library entry: os.ldr, content/..., manifest.json and files.sha256. With content, an assembled set (its
-    content/ files go over the official set); without, a plain firmware entry (the official content)."""
+def entry_kind(image, content, stock_path, sdk):
+    """The manifest kind of an added firmware: KIND_OPEN_XY for an Open-XY build, else KIND_USER (it boots as given),
+    or Refused for content/ shipped with an image that is not Open-XY or that can't be told."""
+    found = which(image, stock_path, sdk)
+    if found == OPEN_XY:
+        return KIND_OPEN_XY
+    if content and found == OTHER:
+        raise Refused(
+            'the os.ldr is not an Open-XY build on stock OS 1.2.1, so it boots as given: remove content/ from the build'
+        )
+    if content:
+        raise Refused(
+            "xyf can't tell whether the os.ldr is an Open-XY build, and only one may ship content/: run `xyf stock-os` "
+            'and give --sdk DIR (your Open-XY checkout), or remove content/'
+        )
+    return KIND_USER
+
+
+def entry_files(image, content, kind, needs_os=None, *, slot=None):
+    """The library entry: os.ldr, content/..., manifest.json and files.sha256. kind is the manifest's (entry_kind):
+    only an Open-XY build carries content. With content, an assembled set (its content/ files go over the official
+    set), or with slot the content the save installs (#407); without, a plain firmware entry. Its manifest is the one
+    the website writes for the same image and name (clients/ts/src/firmware.ts firmwareFiles)."""
+    if kind not in (KIND_OPEN_XY, KIND_USER):
+        raise ValueError('kind must be open-xy or user')
+    if content and kind != KIND_OPEN_XY:
+        raise Refused('only an Open-XY build ships content/: this one boots as given')
     digest = sha256(image)
     files = {'os.ldr': image, **{'content/' + rel: data for rel, data in content.items()}}
     fields = dict(
         type='firmware',
         name=NAME,
-        kind='open-xy' if kind == OPEN_XY else 'custom',
+        version=digest[:12],
+        kind=kind,
         bytes=len(image),
         crc32='%08x' % (zlib.crc32(image) & 0xFFFFFFFF),
         sha256=digest,
     )
     if slot:
         # A standalone base with its own content (#407) can be picked again from Firmware.
-        fields.update(name='Development ' + slot[-1].upper(), source='xyf-persist', version=digest[:12])
+        fields.update(name=slot_name(slot), source='xyf-persist')
         if content:
             fields.update(content='development')
     elif content:
@@ -273,6 +308,11 @@ def entry_files(image, content, kind=CUSTOM, needs_os=None, *, slot=None):
     except ValueError as error:  # a path the package rules refuse (ListError, StoreError)
         raise Refused('the build cannot be a library entry: %s' % error) from None
     return files
+
+
+def slot_name(slot):
+    """A --persist slot's name, Development A/B/C (the website keeps these names for xyf: firmware.ts)."""
+    return 'Development ' + slot[-1].upper()
 
 
 # -- on the OP-XY -----------------------------------------------------------------------------------------
@@ -306,9 +346,10 @@ def stock_entries(dev, needs_os=None):
     return found
 
 
-def preflight(dev, needs_os=None):
-    """Refused when xyf-dev is the OP-XY's default. True when the boot once starts with the content set's job: the
-    official content and no stock OS 1.2.1 entry with a content list (an OP-XY that never saved mods; #183)."""
+def preflight(dev, needs_os=None, kind=KIND_OPEN_XY):
+    """Refused when xyf-dev is the OP-XY's default. True when the boot once starts with the content set's job: an
+    Open-XY build, the official content and no stock OS 1.2.1 entry with a content list (an OP-XY that never saved
+    mods; #183). A user image boots on whatever content is there: never."""
     slots = {}
     for path in SLOTS:
         code, body = dev.read_file(path)
@@ -316,6 +357,8 @@ def preflight(dev, needs_os=None):
     state = current_state(slots)
     if state and state[2].get('default') == ENTRY:
         raise Refused('%s is the default on the OP-XY: choose another default first' % ENTRY)
+    if kind != KIND_OPEN_XY:
+        return False
     code, head = dev.read_file(CONTENT_STATE, 0, 256)
     if code == 0 and (native_json.content_state_head(head) or {}).get('state') != 'official':
         return False
@@ -325,7 +368,7 @@ def preflight(dev, needs_os=None):
     )
 
 
-def push(dev, files, detail=lambda line: None, kind=CUSTOM):
+def push(dev, files, detail=lambda line: None):
     """One package transaction: the content retained as blobs, then the entry published. The phase's note."""
     target = '%s/%s' % (package_store.LIBRARY, ENTRY)
     content = [(sha, rel[len('content/') :]) for sha, rel in read_files_sha256(files['files.sha256'])]
@@ -346,7 +389,11 @@ def push(dev, files, detail=lambda line: None, kind=CUSTOM):
     image = 'os.ldr unchanged' if 'os.ldr' in keep else 'os.ldr %d KB' % (len(files['os.ldr']) // 1024)
     total = sum(1 for rel in files if rel.startswith('content/'))
     changed = sum(1 for rel in sent if rel.startswith('content/'))
-    content = '%d of %d content files sent' % (changed, total) if total else 'the official content'
+    kind = package_records.parse(files[package_records.NATIVE]).get('kind')
+    if total:
+        content = '%d of %d content files sent' % (changed, total)
+    else:
+        content = 'the official content' if kind == KIND_OPEN_XY else AS_GIVEN
     return '%s: %s, %s, %s' % (ENTRY, kind, image, content)
 
 
@@ -394,14 +441,14 @@ def boot(dev, detail=lambda line: None, started=False):
     return True, '%s started once; the next plain start goes back to the saved setup' % ENTRY
 
 
-def run(dev, files, out=print, detail=lambda line: None, kind=CUSTOM, content_first=False):
+def run(dev, files, out=print, detail=lambda line: None, content_first=False):
     """[push], [content] (content_first: the base's content set, once), [boot], total on a connected, ready OP-XY. The
     exit code: 0 booted, 1 not."""
     phases = moddev.Phases(out)
 
     def pushed():
         try:
-            return True, push(dev, files, detail, kind)
+            return True, push(dev, files, detail)
         except package_store.StoreError as error:  # the OP-XY refused a step of the transaction
             return False, 'failed: %s' % error
 
