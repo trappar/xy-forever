@@ -7,6 +7,8 @@ finds the default's content missing and converges back to the saved setup by its
 lists a development set. Synthetic packages (test_sim_config's). Needs clang++ and the private stock 1.2.1 images
 (skipped without them). No device access. The rest runs without a device or simulator."""
 
+import contextlib
+import io
 import json
 import re
 import struct
@@ -20,7 +22,7 @@ import test_sim_content_switch as CS
 import test_sim_mod_job as J
 from test_sim_config import MARK, ConfigBase
 
-from xy_forever import moddev, modstore, native_json
+from xy_forever import moddev, modstore, native_json, xyf_host
 from xy_forever import modsend as MS
 from xy_forever import usb_proto as P
 
@@ -209,6 +211,8 @@ class Host(unittest.TestCase):
             item = next(calls)
             if isinstance(item, BaseException):
                 raise item
+            if item == P.ids.S_BUSY:
+                return item, b''
             if kind == P.ids.MENU_CONVERGE:
                 state, job, reason = item
                 return 0, struct.pack('<III', 1, state, job) + reason.encode()
@@ -222,9 +226,40 @@ class Host(unittest.TestCase):
         self.assertEqual((ok, why), (True, ''))
         self.assertIn('job 7 (content): ', lines[0])
         self.assertEqual(self.follow([(1, 7, ''), 7, OSError('gone')])[0], (True, ''))  # USB went away
+        self.assertEqual(self.follow([(1, 0, ''), P.ids.S_BUSY, OSError('gone')])[0], (True, ''))  # #456: Confirm on
         (ok, why), _ = self.follow([(2, 7, 'Installing content failed: Boot again repairs it.')])
         self.assertEqual(
             (ok, why), (False, 'the OP-XY stayed in its menu: Installing content failed: Boot again repairs it.')
+        )
+
+    def test_host_boot_returns_once_usb_went_away(self):
+        """#455: xyf-host boot runs the saved pack changes in the menu first; it returns once the menu closed, so xyf
+        menu right after it finds the OS, not the menu about to close (its connection was lost). The menu staying:
+        its reason, exit 1."""
+
+        def boot(replies):
+            sent, replies = [], iter(replies)
+
+            def call(kind, payload=b'', timeout=5.0):
+                sent.append(kind)
+                item = next(replies)
+                if isinstance(item, BaseException):
+                    raise item
+                return 0, struct.pack('<III', 1, *item[:2]) + item[2].encode()
+
+            dev = SimpleNamespace(call=call, t=SimpleNamespace(pause=lambda _: None), library_boot=lambda _: 0)
+            with (
+                mock.patch.object(xyf_host, 'connect', return_value=(dev, 'fake', 'XYF1;proto=1.41')),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
+                code = xyf_host.main(['boot', 'opxy-121', '--yes-boot'])
+            return code, sent, out.getvalue().splitlines()[-1]
+
+        code, sent, last = boot([(1, 0, ''), (1, 0, ''), OSError('gone')])
+        self.assertEqual((code, sent, last[:19]), (0, [P.ids.MENU_CONVERGE] * 3, 'boot opxy-121: ok ('))
+        self.assertEqual(
+            boot([(2, 0, 'Deleting it failed.')])[::2],
+            (1, 'boot opxy-121: the OP-XY stayed in its menu: Deleting it failed.'),
         )
 
     def test_ctrl_c_while_waiting_for_the_power_cycle(self):

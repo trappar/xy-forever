@@ -16,7 +16,7 @@ newer `schema_version` is treated as the table says; nothing is migrated.
 | `state-a.json`, `state-b.json` | `xy-forever.state` | `default`, `once`, `stage2`, `stage2_previous` (absent when empty), `stage2_tries`, `seq` (integers), then `crc32` | that slot is ignored |
 | `job.json` | `xy-forever.job` | `target`, `previous`, `default` and `undo` (bools), `target_info`, `target_list`, `previous_info`, `previous_list` (64 hex) | refused, kept on disk ([jobs](../jobs.md)) |
 | `content-state.json` | `xy-forever.content-state` | `state` (`official`/`installed`/`switching`), `entry` or `target`, `files` | switching: needs repair |
-| `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`, optional `mods`: `off`; or `plan`: `running`/`failed` | no match: converge |
+| `converged.json` | `xy-forever.converged` | `inputs` (64 hex), `default`, optional `mods`: `off`; or `plan`: `running`/`failed`/`once` | no match: converge |
 | `applied.json` | `xy-forever.config` | the [configuration](schemas.md#configuration-configjson) as the last plan applied it, `desired.packs` left out | as absent |
 | `onboarding.json` | `xy-forever.onboarding` | `state`: `running`/`done` | not running |
 | `found.json` | `xy-forever.found` | `differs` (boolean) | nothing shown |

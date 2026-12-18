@@ -4,6 +4,7 @@ global: a pack turned on is imported, one turned off or marked goes, whatever th
 goes too. Picking OP-XY 1.2.1 again keeps the packs as they are. Needs clang++ and the private stock 1.2.1 images
 (skipped without them). No device access."""
 
+import hashlib
 import json
 import struct
 import time
@@ -14,7 +15,7 @@ import test_mtp_responder as R
 import test_sim_pack_import as I
 from test_sim_mtp_session import TunnelClient
 
-from xy_forever import bounds, moddev, modsend, sim, xyf_host
+from xy_forever import bounds, moddev, modsend, native_json, sim, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
@@ -22,6 +23,7 @@ from xy_forever.xyf_entry import firmware_document
 KNOB1_BACK = xyf_host.KEYS['knob1-']
 MINE, BASE, OLD = 'mine', 'opxy-121', 'a-old'  # sorted: a-old, mine, opxy-121
 ONLY_MINE = b'only in content/: never removed for a user firmware'
+PLAN_ONCE = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'once'}).decode()  # #455
 
 
 @pytest.mark.sim
@@ -62,8 +64,9 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BUSY)
         self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
         self.assertEqual(self.held(lambda: modsend.job_status(self.dev))[0], ids.S_OK)
-        self.assertEqual(mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT)[0], R.BUSY)  # GetObjectHandles
-        self.assertEqual(mtp.transaction(0x1002, 2)[0], R.BUSY)  # OpenSession
+        # GetObjectHandles, then OpenSession: held too (an answer can need device time, and the clock is held)
+        self.assertEqual(self.held(lambda: mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT))[0], R.BUSY)
+        self.assertEqual(self.held(lambda: mtp.transaction(0x1002, 2))[0], R.BUSY)
 
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
@@ -93,20 +96,29 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.default(), BASE)
         self.assertTrue(self.retained.exists() and not self.live.exists())
         # #455: a boot once applies the saved pack changes too, whatever it boots, and keeps the default: xyf dev
-        # (menu.converge mode 2), then by name (library.boot: an official firmware, its content installed)
+        # (menu.converge mode 2), then by name (library.boot: an official firmware, its content installed). Each
+        # comes right after a file write (its window still open: the request's id outlives the catalog fetch), and
+        # its plan ends finished: no fingerprint, and the next menu start resumes nothing
         self.save('enable', 'fixture', ('fixture', None))
-        self.once(MINE)
+        self.once(MINE, written=True)
         self.assertTrue(self.live.exists())
         self.assertEqual(self.default(), BASE)
         self.save('disable', 'fixture', ('', None))
-        self.once(BASE, by_name=True)
+        self.once(BASE, by_name=True, written=True)
         self.assertTrue(self.retained.exists() and not self.live.exists())
         self.assertEqual((self.default(), self.saved()), (BASE, ('', None)))
 
-    def once(self, entry, by_name=False):
+    def once(self, entry, by_name=False, written=False):
         """menu.converge mode 2 (xyf dev), or library.boot (by_name: xyf-host boot): entry booted once, until the OS
-        runs; then back to the menu."""
+        runs; then back to the menu. written: right after a file write; then its plan's record ends as a boot once's
+        (#455) and the menu start resumes nothing."""
         deadline = time.monotonic() + bounds.WAIT_S
+        if written:
+            self.assertEqual(self.dev.stage(b'x'), 0)
+            self.assertEqual(
+                self.dev.file_write('/yaffs2/xy-forever/tmp/x.txt', hashlib.sha256(b'x').digest(), 10.0)[0], 0
+            )
+            logged = len(self.sim.log.read_text(errors='replace').splitlines())
         send = (lambda: self.dev.library_boot(entry)) if by_name else (lambda: moddev.converge(self.dev, 2, entry)[0])
         while (code := self.held(send)) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
@@ -115,7 +127,13 @@ class UserFirmware(I.PackSetup):
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             self.assertLess(time.monotonic(), deadline, self.sim.status())
             self.sim.advance(20)
+        if written:
+            self.assertEqual((self.root / 'xy-forever/converged.json').read_text(), PLAN_ONCE)
         self.sim.control('power play')
         self.sim.wait_listening(30.0)
         self.dev = self.connect()
         self.sim.settle()
+        if written:
+            lines = self.sim.log.read_text(errors='replace').splitlines()[logged:]
+            self.assertEqual([x for x in lines if 'unfinished' in x or 'Stopped changes' in x], [])
+            self.assertEqual((self.root / 'xy-forever/converged.json').read_text(), PLAN_ONCE)

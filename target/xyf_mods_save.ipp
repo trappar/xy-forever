@@ -30,7 +30,8 @@ enum SaveStage : uint32_t {
     sv_unmark, // #291: a failed plan ends it (plan_failed_text), then sv_failed
     sv_unmarking,
     sv_applying, // #293: the applied record is written (then the fingerprint)
-    sv_upgrade   // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
+    sv_upgrade,  // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
+    sv_once_mark // #455: a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
 };
 // The sequence: why (converge_begin's: which inputs it set, for its texts only), the inputs (count, expanded, safe,
 // unverified, base, built), the plan (ops, target), the slot and stamp the record names (a build's new ones), the
@@ -1291,7 +1292,8 @@ uint32_t converge_follow() {
         if (usb_service::page_claim()) return moved(false);
         if (!(sv.ops & xc::op_record)) { // #204: no record: a boot once boots (no fingerprint), else the fingerprint
             m::plan_complete(run); // #418: the plan done: every dot lit before the boot
-            sv.stage = sv.why == why_once ? sv_boot : sv_mark;
+            // #455: a boot once's plan with a record ("running") ends it first, else the next start resumes it
+            sv.stage = sv.why != why_once ? sv_mark : sv.marked ? sv_once_mark : sv_boot;
             return 1;
         }
         if (usb_service::config_store(reinterpret_cast<const char*>(io.buffer), sv.length, sv.target) != s_ok)
@@ -1320,6 +1322,19 @@ uint32_t converge_follow() {
             return 1;
         }
         return fail("Saving the settings failed: the previous setup is kept.");
+    }
+    case sv_once_mark: { // #455: no fingerprint (the default is not converged): a plain power-on converges again
+        if (usb_service::page_claim()) return moved(false);
+        const uint32_t code = usb_service::mark_store(xc::plan_once_text, sizeof(xc::plan_once_text) - 1);
+        if (code == xyf::usbp::s_busy) return moved(false);
+        sv.marked = 0;
+        sv.stage = sv_boot;
+        if (code != s_ok) return 1; // unrecorded: the next menu start resumes a plan with nothing left to do
+        usb_service::JobView v;
+        usb_service::job_view(v);
+        sv.job = v.id;
+        sv.stage = sv_marking; // written or not, it boots
+        return 1;
     }
     case sv_mark: // the record's window closed first
         if (usb_service::page_claim()) return moved(false);

@@ -137,10 +137,13 @@ static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* di
 // leaves it, so the next start resumes the plan before the menu opens, PLAY held or not (xyf_mods_io pump, why_resume)
 // and its resumable work in tmp/ outlives the startup sweep (usb_service sweep_step). Its end writes the fingerprint
 // (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
+// #455: a boot once's plan (its pack steps) ends with plan_once_text: done, and still no fingerprint (the default was
+// not converged): a plain power-on converges, the menu does not resume.
 static const char plan_running_text[] =
     "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"running\"}\n",
                   plan_failed_text[] =
-                      "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n";
+                      "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n",
+                  plan_once_text[] = "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"once\"}\n";
 static inline bool plan_running(const uint8_t* text, uint32_t length) {
     return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
 }
