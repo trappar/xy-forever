@@ -290,18 +290,14 @@ class Onboarding(AdoptBase):
         self.assertEqual(self.lines('menu: save failed: '), [])
 
     @pytest.mark.sim
-    def test_a_fresh_first_start_runs_the_setup_in_the_menu(self):
-        """Kept: every fresh install starts this way, PLAY held or not."""
-        self.start(play=False, seed=seeder({}))
-        self.set_up()
+    def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
+        """Kept: every fresh install starts this way, PLAY held or not. #407: Ask before USB control on (the default),
+        the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
+        the next connection is asked as before."""
+        self.start(play=False, seed=seeder({}), ask=True)
+        self.connect()  # the installing computer, there from the start
+        self.set_up()  # job.status and the reads answered at once
         self.assertIn("boot: the menu: the first start's setup is due", self.menu_log())
-
-    @pytest.mark.sim
-    def test_the_installing_computer_is_not_asked_at_the_first_start(self):
-        """#407: Ask before USB control on (the default), the computer connected at the first start finishes it without
-        "Allow this computer?"; once its cable is out, the next connection is asked as before."""
-        self.start(seed=seeder({}), ask=True)
-        self.finished()  # job.status and the reads answered at once
         self.assertEqual(self.lines('trust: asks'), [])
         self.assertEqual(self.lines('trust: the first start: allowed'), [''])
         self.assertTrue(self.sim.control('unplug').get('ok'))
