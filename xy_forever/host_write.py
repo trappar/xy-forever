@@ -6,6 +6,7 @@ No size limit from the staging buffer. Used by xyf-host put and the tests."""
 import hashlib
 import struct
 import zlib
+from contextlib import closing
 
 from xy_forever import usb_proto as P
 
@@ -29,6 +30,36 @@ def timeout_of(kind):
     return P.ids.COMMANDS[kind]['timeout_ms'] / 1000.0
 
 
+def send_chunks(dev, kind, data, progress):
+    """Send stage.data or file.write_data. Return the status and bytes acknowledged before any failure."""
+    info = getattr(dev, 'hello_info', None)
+    depth = info.pipe if info is not None and hasattr(dev, 'pipeline') else 1
+    step = P.ids.MAX_DATA if depth > 1 else P.ids.PUT_CHUNK
+    timeout = timeout_of(kind)
+    offsets = range(0, len(data), step)
+    payloads = (struct.pack('<I', at) + data[at : at + step] for at in offsets)
+    replies = (
+        dev.pipeline(kind, payloads, depth, timeout)
+        if depth > 1
+        else (dev.call(kind, payload, timeout=timeout) for payload in payloads)
+    )
+    with closing(replies):
+        for at, (code, body) in zip(offsets, replies, strict=True):
+            if code:
+                return code, at
+            end = min(at + step, len(data))
+            # A pipelined retry can report later chunks the device has already received (clients/ts sendPieces).
+            if len(body) != 4:
+                raise OSError('%s: invalid received count' % P.ids.COMMANDS[kind]['name'])
+            received = struct.unpack('<I', body)[0]
+            maximum = len(data) if depth > 1 else end
+            if not end <= received <= maximum:
+                raise OSError('%s: device has %d bytes, expected %d' % (P.ids.COMMANDS[kind]['name'], received, end))
+            if progress:
+                progress(end, len(data))
+    return 0, len(data)
+
+
 def write_stream(dev, path, data, progress=None):
     """(status, written, readback_crc, error, readback_sha256) of one streamed write; progress(done, total) after each
     piece. readback_sha256 (1.40, #419): the SHA-256 of the file as the device read it back, which it checked against
@@ -41,32 +72,9 @@ def write_stream(dev, path, data, progress=None):
     )
     if code:
         return code, 0, 0, 0, None
-    info = getattr(dev, 'hello_info', None)
-    depth = info.pipe if info is not None and hasattr(dev, 'pipeline') else 1
-    step = P.ids.MAX_DATA if depth > 1 else P.ids.PUT_CHUNK  # 1.33 pipe=: max_data pieces, several in flight
-    offsets = range(0, len(data), step)
-    if depth > 1:
-        replies = dev.pipeline(
-            P.ids.WRITE_DATA,
-            (struct.pack('<I', at) + data[at : at + step] for at in offsets),
-            depth,
-            timeout_of(P.ids.WRITE_DATA),
-        )
-    else:
-        replies = (
-            dev.call(
-                P.ids.WRITE_DATA, struct.pack('<I', at) + data[at : at + step], timeout=timeout_of(P.ids.WRITE_DATA)
-            )
-            for at in offsets
-        )
-    try:
-        for offset, (code, _) in zip(offsets, replies):
-            if code:
-                return code, offset, 0, 0, None
-            if progress:
-                progress(min(offset + step, len(data)), len(data))
-    finally:
-        replies.close()
+    code, done = send_chunks(dev, P.ids.WRITE_DATA, data, progress)
+    if code:
+        return code, done, 0, 0, None
     code, body = dev.call(P.ids.WRITE_END, timeout=60.0 + len(data) / 20000.0)
     written, back, error = struct.unpack_from('<III', body) if len(body) >= 12 else (0, 0, 0)
     return code, written, back, error, bytes(body[12:44]) if len(body) >= 44 else None

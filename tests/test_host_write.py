@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import hashlib
 import io
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,6 +35,38 @@ class Dev:
     def read_all(self, path, limit=0, progress=None):
         self.reads += 1
         return self.read_status, self.stored if not self.read_status else b''
+
+
+class UploadTests(unittest.TestCase):
+    def test_stage_rejects_bad_counts_before_progress_or_end(self):
+        dev = xyf_host.Device(None)
+        progress = mock.Mock()
+        for reply in (b'', struct.pack('<I', 0), struct.pack('<I', P.ids.PUT_CHUNK + 1)):
+            with self.subTest(reply=reply):
+                dev.call = mock.Mock(side_effect=[(0, b''), (0, reply)])
+                with self.assertRaisesRegex(OSError, 'stage.data'):
+                    dev.stage(bytes(P.ids.PUT_CHUNK + 1), progress)
+                progress.assert_not_called()
+
+    def test_pipeline_accepts_a_resend_ahead_but_never_past_the_file(self):
+        data = bytes(P.ids.MAX_DATA + 1)
+        dev = xyf_host.Device(None)
+        dev.hello_info = mock.Mock(pipe=2)
+        dev.call = mock.Mock(return_value=(0, b''))
+        progress = mock.Mock()
+
+        def replies(received):
+            yield 0, struct.pack('<I', received)
+            yield P.ids.S_STORAGE, b''
+
+        dev.pipeline = mock.Mock(return_value=replies(len(data)))
+        result = host_write.write_stream(dev, '/yaffs2/x', data, progress)
+        self.assertEqual(result[:2], (P.ids.S_STORAGE, P.ids.MAX_DATA))
+        progress.assert_called_once_with(P.ids.MAX_DATA, len(data))
+        dev.call.assert_called_once()  # no write_end after a failed piece
+        dev.pipeline.return_value = replies(len(data) + 1)
+        with self.assertRaisesRegex(OSError, 'file.write_data'):
+            host_write.write_stream(dev, '/yaffs2/x', data)
 
 
 class HostWriteTests(unittest.TestCase):

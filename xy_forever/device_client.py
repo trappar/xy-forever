@@ -1,7 +1,6 @@
 """The device client every host tool shares: the connection to the XY Forever USB service (the OP-XY's CDC port, or
 the simulator's TCP endpoint), the request and reply calls (Device) and the wait for the menu (connect). xyf-host
-(xyf_host.py) and the developer package's `xyf` (xyf.py, #284) both use it, so it imports nothing beyond the
-transport, the protocol and the device lock.
+(xyf_host.py) and the developer package's `xyf` (xyf.py, #284) both use it, so its imports must ship with that package.
 
 Protocol (docs/PROTOCOL.md): the HELLO reply's `cmds` lists the commands the device answers; Device refuses to send
 any other. A device without `cmds` (pre-v1, build 153 and earlier) is assumed to answer every 1.0 command.
@@ -17,7 +16,7 @@ import sys
 import time
 import zlib
 
-from xy_forever import bounds, device_lock, host_trust, transport
+from xy_forever import bounds, device_lock, host_trust, host_write, transport
 from xy_forever import usb_proto as P
 from xy_forever.native_json import parse_state_slot
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
@@ -25,7 +24,7 @@ from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
 # Test 034: the stock CDC receive ring holds 0x800 bytes and the device drains it
 # 256 bytes per poll; a 4 KiB PUT_DATA frame overflowed it (no reply). One
 # 1 KiB frame (+ 20 bytes framing) is in flight at a time, unless hello says pipe= above 1 (1.33).
-PUT_CHUNK = 1024
+PUT_CHUNK = P.ids.PUT_CHUNK
 READ_RANGE = 1024  # device read_range_max (Test 038: 4 KiB replies hung B on the stock serial; file.read keeps it)
 RESEND_S = 3.0  # Device.pipeline: the last request in flight is sent once more when its reply has not come in this
 INSTALL_TIMEOUT = 900.0  # host bound for one INSTALL (v3 link sessions have no device cap)
@@ -254,23 +253,9 @@ class Device:
         code, _ = self.call(P.PUT_BEGIN, struct.pack('<II', len(data), zlib.crc32(data) & 0xFFFFFFFF) + sha)
         if code:
             return code
-        depth = self.hello_info.pipe if self.hello_info is not None else 1
-        step = P.ids.MAX_DATA if depth > 1 else PUT_CHUNK  # 1.33 pipe=: max_data pieces, several in flight
-        offsets = range(0, len(data), step)
-        payloads = (struct.pack('<I', at) + data[at : at + step] for at in offsets)
-        replies = (
-            self.pipeline(P.PUT_DATA, payloads, depth, 5.0)
-            if depth > 1
-            else (self.call(P.PUT_DATA, p) for p in payloads)
-        )
-        try:
-            for offset, (code, _) in zip(offsets, replies):
-                if code:
-                    return code
-                if progress:
-                    progress(min(offset + step, len(data)), len(data))
-        finally:
-            replies.close()
+        code, _ = host_write.send_chunks(self, P.PUT_DATA, data, progress)
+        if code:
+            return code
         code, _ = self.call(P.PUT_END, timeout=10.0)
         return code
 

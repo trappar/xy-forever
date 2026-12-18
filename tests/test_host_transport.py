@@ -32,16 +32,18 @@ class FakeDevice:
     def receive(self, data):
         for kind, seq, body in self.parser.feed(data):
             code = 0
+            reply = b''
             if kind == P.PUT_BEGIN:
                 size, self.crc = struct.unpack_from('<II', body)
                 self.staged = bytearray(size)
             elif kind == P.PUT_DATA:
                 offset = struct.unpack_from('<I', body)[0]
                 self.staged[offset : offset + len(body) - 4] = body[4:]
+                reply = struct.pack('<I', offset + len(body) - 4)
             elif kind == P.PUT_END:
                 self.ended = zlib.crc32(self.staged) & 0xFFFFFFFF == self.crc
                 code = 0 if self.ended else 1
-            self.replies += P.encode(kind | P.REPLY, seq, struct.pack('<I', code))
+            self.replies += P.encode(kind | P.REPLY, seq, struct.pack('<I', code) + reply)
 
 
 class FakeTty:
