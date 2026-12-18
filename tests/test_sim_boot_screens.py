@@ -84,6 +84,7 @@ class BootScreens(I.PackSetup):
         self.assertEqual(self.boot(), ['starting'])
         settings = self.root / 'xy-forever/settings.json'
         self.assertEqual(native_json.parse(settings.read_bytes(), native_json.SETTINGS_SCHEMA)['saver'], '2')
+        self.assertEqual([x for x in self.plan_lines() if x.startswith('plan: ')], [])  # no plan, no pack step
 
     def test_a_firmware_picked_just_before_boot_saves_it_without_a_progress_screen(self):
         self.pick()
