@@ -58,6 +58,9 @@ async function open(
     await page.route('**/canary/os.ldr', (route) =>
       route.fulfill({ contentType: 'application/octet-stream', body: CANARY_IMAGE }),
     );
+  } else {
+    // A local preview (mise run web) may have staged a real Canary in public/.
+    await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
   }
   await page.goto(`${base}manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
   await page.getByRole('link', { name: 'Install XY Forever' }).waitFor(); // its look done before the fakes
