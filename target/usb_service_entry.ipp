@@ -227,14 +227,26 @@ volatile U32 host_change_ms __attribute__((section(".data"))) = 0;
 // host's silence (host_seen). A failed one clears it.
 volatile U32 install_line __attribute__((section(".data"))) = 0;
 volatile U32 installed __attribute__((section(".data"))) = 0; // this boot's last INSTALL ended well (home_reboot)
-enum HostLine : U32 { line_none = 0, line_install, line_uninstall, line_default, line_build, line_content, line_mods };
+enum HostLine : U32 {
+    line_none = 0,
+    line_install,
+    line_uninstall,
+    line_default,
+    line_build,
+    line_content,
+    line_save,
+    line_work,
+    line_files
+};
 const char* host_line(U32 line) {
     return line == line_install   ? "USB: installing XY Forever" :
            line == line_uninstall ? "USB: uninstalling XY Forever" :
            line == line_default   ? "USB: setting the default" :
            line == line_build     ? "USB: building Open-XY" :
            line == line_content   ? "USB: changing content" :
-           line == line_mods      ? "USB: setting the mods" :
+           line == line_save      ? "USB: saving changes" :
+           line == line_work      ? "USB: working" :
+           line == line_files     ? "USB: checking files" :
                                     nullptr;
 }
 // The requests that change something, and their line. #413: a file the host stages or writes has none (the USB mark
@@ -244,7 +256,7 @@ U32 change_line(uint8_t type) {
     if (type == P::t_uninstall) return line_uninstall;
     if (type == P::t_set_default) return line_default;
     if (type == P::t_mods_apply) return line_build;
-    if (type == P::t_config_set) return line_mods;
+    if (type == P::t_config_set) return line_save;
     return line_none;
 }
 bool starts_change(uint8_t type) {

@@ -209,10 +209,19 @@ class UiScreensTest(unittest.TestCase):
             self.assertLess(
                 self.lit_box(0, 300, 0, 56)[1], P.WIDTH - 16 - len('USB: uninstalling XY Forever') * 6 - 4
             )  # the longest clears the logo
-            self.lib.ui_chrome(b'build 188', 3, b'MTP: transfer')  # 188: both marks lit, MTP left of USB
+            self.lib.ui_chrome(b'build 188', 3, b'')  # 188: both marks lit, MTP left of USB
             self.lib.ui_render_menu(self.fb, 0, b'')
             self.assertEqual(self.lit_box(300, P.WIDTH, 0, 22, ACCENT), (P.WIDTH - 16 - 49, P.WIDTH - 17, 11, 21))
             self.assertEqual(self.lit_box(300, P.WIDTH - 16 - 26, 0, 22, ACCENT)[1], P.WIDTH - 16 - 27)  # 3 px apart
+            mtp_lit = lambda: sum(
+                self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y] == 0xFD20
+                for x in range(P.WIDTH - 16 - 49, P.WIDTH - 16 - 26)
+                for y in range(11, 22)
+            )
+            lit = mtp_lit()
+            self.lib.ui_chrome(b'build 188', 11, b'')  # a transfer: the MTP mark hollow like the USB mark's turns
+            self.lib.ui_render_menu(self.fb, 0, b'')
+            self.assertLess(mtp_lit(), lit - 60)
             self.lib.ui_chrome(b'build 188', 2, b'')  # MTP alone: its own place, USB's empty
             self.lib.ui_render_menu(self.fb, 0, b'')
             self.assertEqual(self.lit_box(300, P.WIDTH, 0, 22, ACCENT), (P.WIDTH - 16 - 49, P.WIDTH - 16 - 27, 11, 21))

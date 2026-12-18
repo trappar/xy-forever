@@ -25,7 +25,7 @@ extern "C" uint32_t xyf_stage2_main(const xyf::stage2::Abi* abi) __asm__("xyf_st
 namespace {
 using namespace xyf;
 const uint32_t idle_ms = 60000;             // as the stage-1 menu: no keys for 60 s -> boot the default
-const ui::Chrome chrome = {"stage 2 (ABI 2)", false, 0, false, "", false};   // the version line; no USB mark here
+const ui::Chrome chrome = {"stage 2 (ABI 2)", false, 0, false, "", false, false}; // the version line; no USB mark here
 
 catalog::Catalog catalog_copy XYF_DATA = {};
 menu::State menu_state XYF_DATA = {};
@@ -37,7 +37,7 @@ uint32_t request(stage2::Request code, uint32_t entry) { return uint32_t(code) |
 extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
     if (!abi || abi->abi != stage2::abi_menu || abi->bytes < sizeof(stage2::Abi2) || !abi->services ||
         abi->services->count < 4)
-        return stage2::exit_menu;                       // unknown stage 1: let it show its own menu
+        return stage2::exit_menu; // unknown stage 1: let it show its own menu
     const stage2::Abi2& a = *reinterpret_cast<const stage2::Abi2*>(abi);
     const stage2::Services& s = *abi->services;
     const bool have = (a.features & stage2::feature_catalog) && a.catalog && a.catalog_bytes &&
@@ -51,7 +51,7 @@ extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
         // catalog stage 1 has now (refreshed, e.g. after set default).
         menu_state.catalog = have ? &catalog_copy : 0;
         menu_state.screen = menu::Screen::main;
-        menu_state.shift_held = false;                       // its release may have reached stage 1
+        menu_state.shift_held = false; // its release may have reached stage 1
     }
     const char* note = a.note;
     uint32_t last_key = s.now_ms();
@@ -65,7 +65,7 @@ extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
             }
         }
         const uint32_t event = s.next_event();
-        if (event == stage2::event_link_lost) return stage2::exit_continue;   // stage 1 boots built-in
+        if (event == stage2::event_link_lost) return stage2::exit_continue; // stage 1 boots built-in
         if (event & stage2::event_key) {
             last_key = s.now_ms();
             const menu::Action action = menu::key(menu_state, event & 0xffu, (event >> 8 & 1u) != 0);
@@ -73,16 +73,16 @@ extern "C" uint32_t xyf_stage2_main(const stage2::Abi* abi) {
             case menu::Action::none: break;
             case menu::Action::redraw: dirty = true; break;
             case menu::Action::continue_boot: return request(stage2::request_continue, 0);
-            case menu::Action::open_mods: return stage2::exit_menu;     // stage 1 runs the Mods page
+            case menu::Action::open_mods: return stage2::exit_menu; // stage 1 runs the Mods page
             case menu::Action::safe_mode:
             case menu::Action::restore:
             case menu::Action::undo:
-            case menu::Action::apply: return stage2::exit_menu;   // stage 1's (never here: no record)
+            case menu::Action::apply: return stage2::exit_menu; // stage 1's (never here: no record)
             case menu::Action::set_setting:
             case menu::Action::undo_change:
             case menu::Action::uninstall:
             case menu::Action::pick_base:
-            case menu::Action::mark_base: break;   // stage 1's Settings, Changes and Firmware (no record here)
+            case menu::Action::mark_base: break; // stage 1's Settings, Changes and Firmware (no record here)
             }
         }
         if (s.now_ms() - last_key > idle_ms) return request(stage2::request_continue, 0);

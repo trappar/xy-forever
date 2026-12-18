@@ -260,7 +260,7 @@ void log_bar() {                        // a progress-only redraw (the bar and i
 #endif
 // The USB mark and the activity line key_ui draws (draw_screen), logged on each change ("menu: usb mark on", "hollow",
 // "menu: usb line: USB: installing XY Forever") where key_ui redraws them: every menu pass and key_ui::host_view.
-bool sim_usb_seen = false, sim_usb_hollow = false;
+bool sim_usb_seen = false, sim_usb_hollow = false, sim_mtp_hollow = false;
 const char* sim_usb_line = 0;
 // The image line key_ui drew last (draw_screen), logged at each Info page redraw: "menu: info image: image ...".
 const char* sim_image_drawn = 0;
@@ -274,6 +274,10 @@ void usb_view() {
     const char* const line = xy_forever::usb_service::host_activity();
     if (hollow != sim_usb_hollow) xyf_sim::log("menu: usb mark %s at %u ms", hollow ? "hollow" : "solid", device_ms());
     sim_usb_hollow = hollow;
+    const bool mtp_hollow = (xy_forever::usb_service::host_marks() & 8u) != 0;
+    if (mtp_hollow != sim_mtp_hollow)
+        xyf_sim::log("menu: mtp mark %s at %u ms", mtp_hollow ? "hollow" : "solid", device_ms());
+    sim_mtp_hollow = mtp_hollow;
     if (seen != sim_usb_seen) xyf_sim::log("menu: usb mark %s at %u ms", seen ? "on" : "off", device_ms());
     if (line != sim_usb_line) xyf_sim::log("menu: usb line: %s at %u ms", line ? line : "none", device_ms());
     sim_usb_seen = seen;

@@ -43,7 +43,7 @@ const char* kept(std::string& store, const char* s, bool keep_empty = true) {
 }
 
 // The chrome every page draws with (ui_pages.hpp): the version, the USB mark, the activity line, the image.
-ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false};
+ui::Chrome bridge_chrome = {"v0.1.0", false, nullptr, false, "image f458e3cc", false, false};
 char bridge_version[32];
 char bridge_activity[64];
 
@@ -73,6 +73,7 @@ void bind_screens(nb::module_ m) {
             bridge_chrome.usb = (usb & 1u) != 0;
             bridge_chrome.mtp = (usb & 2u) != 0;   // 188: bit 1 MTP
             bridge_chrome.hollow = (usb & 4u) != 0;
+            bridge_chrome.mtp_hollow = (usb & 8u) != 0;
             bridge_chrome.activity = bridge_activity[0] ? bridge_activity : nullptr;
         },
         nb::arg("version"), nb::arg("usb"), nb::arg("activity"));
@@ -113,15 +114,15 @@ void bind_screens(nb::module_ m) {
     });
     // B's crash screen (target/key_ui_crash.ipp) for a recorded SEQSTAT, RETX and RETS, and B's where word (#114); #187:
     // in the frame (the product's), or old: the 5x7 message the offline stage-2 modes keep.
-    m.def("ui_render_crash",
-          [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where, unsigned old) {
-              static crash::Text text;
-              const crash::Record record = {1, seqstat, retx, rets};
-              crash::describe(record, where, text);
-              const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false};
-              if (old) ui::draw_message(Frame(fb), crash::message(text, &still));
-              else crash::draw(Frame(fb), text, &still);
-          });
+    m.def("ui_render_crash", [](nb::handle fb, unsigned seqstat, unsigned retx, unsigned rets, unsigned where,
+                                unsigned old) {
+        static crash::Text text;
+        const crash::Record record = {1, seqstat, retx, rets};
+        crash::describe(record, where, text);
+        const ui::Chrome still = {bridge_chrome.version, false, nullptr, false, bridge_chrome.image, false, false};
+        if (old) ui::draw_message(Frame(fb), crash::message(text, &still));
+        else crash::draw(Frame(fb), text, &still);
+    });
     // #187: the full-screen states in the frame (key_ui draw_screen): starting, the question band, a message.
     m.def("ui_render_starting",
           [](nb::handle fb, CStr what, CStr why) { ui::draw_starting(Frame(fb), what, why.p && *why.p ? why.p : 0); });

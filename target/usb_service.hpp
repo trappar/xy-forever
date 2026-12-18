@@ -290,7 +290,7 @@ bool host_seen();
 bool mtp_seen();
 #endif
 // 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite), bit 2 the USB
-// mark hollow (xyf_usb_pulse.hpp: it turns while a host's write advances, and stays hollow when one is stuck).
+// mark hollow, bit 3 the MTP mark hollow while a transfer runs (the same pulse rule) (xyf_usb_pulse.hpp: it turns while a host's write advances, and stays hollow when one is stuck).
 uint32_t host_marks();
 // #456: from the boot's key to the OS start, nothing new over USB. boot_claim: the menu left for a boot (on), or opened
 // again (off: a choice that could not boot); boot_running: that, or a plan that ends in a boot runs (mods_io booting).

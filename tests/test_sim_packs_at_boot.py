@@ -163,6 +163,10 @@ class PacksAtBoot(I.PackSetup):
         while packs.saved(self.dev)[1]['saving']:  # written; a device without mods has a selection to save too
             self.assertLess(time.monotonic(), hang_deadline, packs.saved(self.dev)[1]['saving'])
             self.sim.advance(100)
+        log = self.log_path.read_text(errors='replace').splitlines()
+        said = [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
+        self.assertIn('USB: saving changes', said)  # what config.set does: not the mods (XY Forever has none)
+        self.assertFalse([line for line in said if 'mods' in line or 'Open-XY' in line], said)
         self.assertEqual(modconfig.get(self.dev)[1]['version'], 1)  # version 1 still answers
         code, f = packs.saved(self.dev)
         self.assertEqual((code, f['on'], f['deleted']), (ids.S_OK, on, ['old.tfw']))
