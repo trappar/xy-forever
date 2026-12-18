@@ -468,6 +468,7 @@ class PacksAtBoot(I.PackSetup):
             [p.relative_to(self.live).as_posix() for p in self.live.rglob('*')], ['samples', 'samples/theirs.wav']
         )
         self.assertFalse(self.retained.exists() or self.records.exists())
+        self.assertEqual(self.saved(), ('fixture', None))  # #470: the name saved on is the pack's, never its file's
         for k in row(1):  # home's Content row: the pack, on and not ours
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
@@ -557,6 +558,30 @@ class PacksAtBoot(I.PackSetup):
             self.assertLess(time.monotonic(), deadline, self.saved())
             self.sim.advance(100)
         self.assertEqual(self.boot(shown=False)[0], (1, 2, 'Importing Other'))
+
+    def test_a_pack_sent_again_under_another_name_turns_on_and_no_name_is_left_naming_nothing(self):
+        """#470: a pack turned off, then its .tfw sent again under another name, on (the web app's upload): the menu
+        removes the .tfw as a duplicate (#425) and the name saved on becomes the pack's, so the next start turns it on.
+        A name that names no pack (one left by an older build) is forgotten at that start."""
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
+        self.assertEqual(self.change('disable', 'fixture'), ids.S_OK)
+        self.assertEqual([label for _, _, label in self.boot(shown=False)], ['Turning off fixture'])
+        self.save('enable', 'gone.tfw', ('gone.tfw', None))
+        (self.inbox / 'copy.tfw').write_bytes(self.data)
+        self.assertEqual(self.change('enable', 'copy.tfw'), ids.S_OK)
+        for k in row(1):  # the Content page reads the packs: copy.tfw is fixture's
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (self.inbox / 'copy.tfw').exists() or self.saved() != ('gone.tfw,fixture', None):
+            self.assertLess(time.monotonic(), deadline, self.saved())
+            self.sim.advance(100)
+        for k in [xyf_host.KEYS['m1']] * 2:  # back home
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
+            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
+        self.assertIn('Turning on fixture', [label for _, _, label in self.boot(shown=False)])
+        self.assertEqual(self.saved(), ('fixture', None))
 
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
         """#418: a pack turned on on the Content page, then m4 on home while its save is still written (the config

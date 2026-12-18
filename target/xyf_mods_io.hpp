@@ -171,6 +171,11 @@ bool pack_marked(const char* name);
 // a PLAY boot skips the plan, so a mark stays while its file goes). Nothing while a sequence runs or the record is
 // unread (the next reading tries again).
 void pack_unmark(const char* name);
+// #470: a .tfw put in the inbox (tfw, its file name) that is a pack on the device already (id), removed as a duplicate
+// (#425): its name among the packs turned on becomes that pack's id (the upload asked for it on; it turns on), so a
+// file name that names nothing never stays in the list. Nothing while a sequence runs or the record is unread (the
+// boot plan forgets the name then: pack_scan_step).
+void pack_found_as(const char* tfw, const char* id);
 void pack_marks_tidy(const xyf::packs::Actual& a);
 // #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
 // base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now.

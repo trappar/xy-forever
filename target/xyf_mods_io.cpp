@@ -902,6 +902,16 @@ void pack_unmark(const char* name) {
     ch_due = 1;
 }
 
+void pack_found_as(const char* tfw, const char* id) {
+    uint32_t n = 0;
+    if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none)) return;
+    const char* on = pack_on_list(n);
+    if (!on || !xpk::listed(on, n, tfw) || !pack_edit(pe_rename, id, tfw)) return;
+    ++ppick.flips;
+    ppick.since = units();
+    ch_due = 1;
+}
+
 void pack_marks_tidy(const xpk::Actual& a) {
     if (a.overflow || !xyf_boot::catalog()) return; // (a firmware's mark: its library read first)
     uint32_t n = 0;

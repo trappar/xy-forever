@@ -82,19 +82,29 @@ static inline bool imported(const Actual& a, const char* tfw, const char* delete
 // #425: archive i is a pack on the device already: imported from it (a record's source=), or its folder (folders[j]:
 // archive j's, from its peek; "" not read yet) is a retained, enabled or unrecorded pack, or an earlier archive's.
 // gone[j]: pack j is marked for deletion (0: none is): it does not count (a new copy of a pack being deleted stays).
-static inline bool duplicate(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
+// duplicate_of: the pack it is (its index), or a.count: none.
+static inline uint32_t duplicate_of(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
     const Pack& k = a.packs[i];
-    if (k.kind != k_archive || (gone && gone[i])) return false;
+    if (k.kind != k_archive || (gone && gone[i])) return a.count;
     const char* folder = folders[i];
     for (uint32_t j = 0; j != a.count; ++j) {
         const Pack& o = a.packs[j];
         if (gone && gone[j]) continue;
         const bool installed = o.kind == k_retained || o.kind == k_enabled || o.kind == k_foreign;
-        if (installed && o.kind != k_foreign && same(o.source, k.id)) return true; // imported from it
+        if (installed && o.kind != k_foreign && same(o.source, k.id)) return j; // imported from it
         if (!folder[0]) continue;
-        if (installed && same(o.id, folder)) return true;
-        if (j < i && o.kind == k_archive && same(folders[j], folder)) return true;
+        if (installed && same(o.id, folder)) return j;
+        if (j < i && o.kind == k_archive && same(folders[j], folder)) return j;
     }
+    return a.count;
+}
+static inline bool duplicate(const Actual& a, uint32_t i, const char* const* folders, const bool* gone = 0) {
+    return duplicate_of(a, i, folders, gone) != a.count;
+}
+// A pack named by name (its id, or the .tfw it came from), or not.
+static inline bool names_one(const Actual& a, const char* name) {
+    for (uint32_t i = 0; i != a.count; ++i)
+        if (same(a.packs[i].id, name) || (a.packs[i].source[0] && same(a.packs[i].source, name))) return true;
     return false;
 }
 static inline bool runs(const Pack& k) { return k.kind == k_archive || k.runs_official; } // a .tfw: a TE sound pack

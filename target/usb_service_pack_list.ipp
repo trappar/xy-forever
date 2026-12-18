@@ -520,6 +520,10 @@ static void content_dropped(const file_client::Reply& r) {
     ContentPage& c = content;
     const bool failed = r.outcome || r.value < 0;
     if (failed) ++c.drops;
+    const xpk::Actual& a = shown_packs();
+    const U32 same = failed ? a.count : xpk::duplicate_of(a, c.dropping, c.folders, c.gone);
+    if (same != a.count)
+        xy_forever::mods_io::pack_found_as(a.packs[c.dropping].id, a.packs[same].id); // #470: the upload asked it on
 #if defined(XYF_MENU_LOG)
     menu_log_event("content: removed", shown_packs().packs[c.dropping].id, failed ? "failed" : "");
 #endif

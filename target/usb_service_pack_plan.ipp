@@ -267,6 +267,7 @@ void pack_job_pump() {
     case pj_import:
         if (pack_import_active) return;
         if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
+            xj::copy(j.folder, import_job().layout.folder); // #470: its name saved on becomes the folder's (pe_rename)
             j.stage = pj_tfw; // installed, its .tfw used up, nothing else
             pack_holding = 1;
             return;

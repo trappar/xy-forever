@@ -481,6 +481,23 @@ uint32_t pack_scan_step() {
         if (xpk::listed(listed, listed ? on_n : 0, p.source) || xpk::listed(marks, marks_n, p.source))
             pack_edit(pe_rename, p.id, p.source);
     }
+    // #470: a name turned on or off that names no pack on the device (a .tfw removed as a duplicate before its name
+    // became its pack's, a folder deleted by hand) is forgotten: the record then names only packs.
+    const char* const keys[2] = {"packs", "off"};
+    for (uint32_t k = 0; k != 2; ++k) {
+        uint32_t n = 0;
+        const char* names = pack_value(keys[k], n);
+        char* const list = pack_marks; // (pack_edit rewrites pack_view)
+        for (uint32_t i = 0; i != n; ++i) list[i] = names[i];
+        list[n] = 0;
+        for (uint32_t at = 0; at < n;) {
+            uint32_t e = at;
+            while (e < n && list[e] != ',') ++e;
+            list[e] = 0;
+            if (list[at] && !xpk::names_one(pk_actual, list + at)) pack_edit(pe_forget, list + at);
+            at = e + 1;
+        }
+    }
     const char* on = pack_on_list(on_n);
     if (!on) { // nothing saved yet: the packs stay as they are (the enabled ones on)
         xg::Out o = {pack_next, pack_next + pack_view_bytes - 1, true};

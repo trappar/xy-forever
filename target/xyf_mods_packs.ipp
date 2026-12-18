@@ -59,8 +59,9 @@ const char* pack_on_list(uint32_t& n) { return xg::value(pack_view, text_length(
 // off=); mark, name added to deleted (#413: the packs line kept, so the mark's undo, unmark_only, puts the pack back as
 // it was; the plan skips a marked pack); unmark: name removed from every line (a deleted pack, at the plan's end);
 // rename, every old name replaced by name; unmark_only: name removed from deleted alone; off_found (#424, a pack
-// without our records turned off): name removed from the packs line and added to off=. False: it does not fit.
-enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only, pe_off_found };
+// without our records turned off): name removed from the packs line and added to off=; forget (#470, a name that
+// names no pack): name removed from the packs line and off=. False: it does not fit.
+enum PackEdit : uint32_t { pe_on, pe_off, pe_mark, pe_unmark, pe_rename, pe_unmark_only, pe_off_found, pe_forget };
 bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
     char* const next = pack_next;
     const char key[] = "packs";
@@ -100,11 +101,11 @@ bool pack_edit(uint32_t edit, const char* name, const char* old = "") {
             const char* keep = item;
             if (edit == pe_rename && xg::same(item, old)) keep = name;
             else if (xg::same(item, name)) {
-                const bool drop = edit == pe_mark        ? false :
-                                  edit == pe_unmark      ? true :
-                                  edit == pe_unmark_only ? marks :
-                                  edit == pe_on          ? mine || offs :
-                                                           mine || edit == pe_rename;
+                const bool drop = edit == pe_mark                    ? false :
+                                  edit == pe_unmark                  ? true :
+                                  edit == pe_unmark_only             ? marks :
+                                  edit == pe_on || edit == pe_forget ? mine || offs :
+                                                                       mine || edit == pe_rename;
                 if (drop) continue;
             }
             if (!first) xg::put(o, ",");
