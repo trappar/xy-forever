@@ -243,19 +243,27 @@ int64_t b_sent_ms = -1, reset_ms[2] = {-1, -1}; // board clock (ms) of B's last 
 uint64_t board_us() { return shared->clock_ns.load() / 1000u; } // the device clock: sim/clock.cpp
 int64_t board_ms() { return int64_t(shared->clock_ns.load() / 1000000u); }
 
-int make_sdram() { // a sparse unlinked file: one per processor
-    const char* dir = getenv("TMPDIR");
-    std::string name = std::string(dir && *dir ? dir : "/tmp") + "/xyfsim-sdram-XXXXXX";
-    std::vector<char> path(name.begin(), name.end());
-    path.push_back(0);
-    const int fd = mkstemp(path.data());
-    if (fd < 0) crash("SDRAM file: %s", strerror(errno));
-    unlink(path.data());
-    if (ftruncate(fd, 0x10000000)) crash("ftruncate: %s", strerror(errno));
-    return fd;
+// Each processor's SDRAM: POSIX shared memory, unlinked at once. Memory, not a file: a sparse file's pages cost the
+// filesystem at every fault and every clear. The board's own view (sdram_view) serves control's greet and peek.
+uint8_t* sdram_view[2] = {0, 0};
+const size_t sdram_bytes = 0x10000000;
+void make_sdram(int which) {
+    static unsigned made = 0;
+    char name[64];
+    snprintf(name, sizeof(name), "/xyfsim-%d-%u", int(getpid()), made++);
+    const int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) crash("SDRAM: %s", strerror(errno));
+    shm_unlink(name);
+    if (ftruncate(fd, off_t(sdram_bytes))) crash("SDRAM size: %s", strerror(errno));
+    void* view = mmap(0, sdram_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (view == MAP_FAILED) crash("SDRAM view: %s", strerror(errno));
+    sdram_fds[which] = fd;
+    sdram_view[which] = static_cast<uint8_t*>(view);
 }
-void clear_sdram(int which) {
-    if (ftruncate(sdram_fds[which], 0) || ftruncate(sdram_fds[which], 0x10000000)) crash("ftruncate");
+void clear_sdram(int which) { // a new one: shared memory is sized once
+    munmap(sdram_view[which], sdram_bytes);
+    close(sdram_fds[which]);
+    make_sdram(which);
     sdram_fresh[which] = true;
 }
 bool forward(int to, const Message& m, const std::vector<uint8_t>& body);
@@ -271,8 +279,10 @@ void start(int which, bool power_on) {
         close(pair[0]);
         if (control_fd >= 0) close(control_fd);
         for (int c : clients) close(c);
-        for (int k = 0; k != 2; ++k)
+        for (int k = 0; k != 2; ++k) {
             if (procs[k].fd >= 0) close(procs[k].fd);
+            munmap(sdram_view[k], sdram_bytes); // the board's views: a processor maps its own SDRAM, at its address
+        }
         processor(which, pair[1], sdram_fds[which], fresh, power_on);
     }
     close(pair[1]);
@@ -616,7 +626,7 @@ int main(int argc, char** argv) {
     }
     signal(SIGPIPE, SIG_IGN);
     srand(unsigned(getpid()));
-    for (int k = 0; k != 2; ++k) sdram_fds[k] = make_sdram();
+    for (int k = 0; k != 2; ++k) make_sdram(k);
     for (auto& w : shared->wake) {
         if (pipe(w)) crash("pipe: %s", strerror(errno));
         for (int end : w) fcntl(end, F_SETFL, O_NONBLOCK);

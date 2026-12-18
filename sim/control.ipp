@@ -81,17 +81,15 @@ std::string command(const std::string& line, bool& quit, int client) {
     }
     if (n == 2 && !strcmp(verb, "os") && !strcmp(name, "greet")) { // #349: a host's greet (TE SysEx command 1)
         if (procs[1].state != "os") return "{\"ok\": false, \"error\": \"not in the OS\"}";
-        const uint8_t set = 1;
-        if (pwrite(sdram_fds[1], &set, 1, greet_flag_address() - 0x80000000u) != 1)
-            return "{\"ok\": false, \"error\": \"greet: SDRAM\"}";
+        sdram_view[1][greet_flag_address() - 0x80000000u] = 1;
         log("control: a host greets the OS (its greet flag set)");
         return "{\"ok\": true}";
     }
     if (n == 3 && !strcmp(verb, "peek") && (!strcmp(name, "a") || !strcmp(name, "b"))) { // peek a|b ADDR: 4 SDRAM words
         uint32_t w[4] = {0};
         const long long at = value - 0x80000000ll;
-        if (at < 0 || at > 0x10000000ll - 16 || pread(sdram_fds[name[0] == 'b'], w, 16, at) != 16)
-            return "{\"ok\": false, \"error\": \"peek: SDRAM\"}";
+        if (at < 0 || at > 0x10000000ll - 16) return "{\"ok\": false, \"error\": \"peek: SDRAM\"}";
+        memcpy(w, sdram_view[name[0] == 'b'] + at, 16);
         char text[96];
         snprintf(text, sizeof(text), "{\"ok\": true, \"words\": [%u, %u, %u, %u]}", w[0], w[1], w[2], w[3]);
         return text;
