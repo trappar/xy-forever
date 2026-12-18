@@ -644,7 +644,8 @@ class PacksAtBoot(I.PackSetup):
     def test_three_quick_pack_saves_then_boot_at_once_boot_with_all_three(self):
         """#470, the developer's pass: every pack off, three turned on from the web app in quick succession, then m4 on
         home at once. The OP-XY takes each pack-only save at once (no package list read, no wait for the earlier
-        save's write), so the boot's plan has all three."""
+        save's write), so the boot's plan has all three; a save that comes after the boot's key is refused as such
+        (booting), never left waiting until USB goes away."""
         names = ('one', 'two', 'three')
         for name in names:
             rows = [
@@ -659,6 +660,7 @@ class PacksAtBoot(I.PackSetup):
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         for pressed in (1, 0):
             self.assertEqual(self.held(lambda: self.dev.call(ids.KEY, struct.pack('<II', M4, pressed)))[0], ids.S_OK)
+        self.assertEqual(self.held(lambda: packs.edit(self.dev, 'disable', 'one.tfw', timeout=0))[0], ids.S_BOOTING)
         deadline = time.monotonic() + bounds.WAIT_S
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             self.assertLess(time.monotonic(), deadline)

@@ -59,9 +59,9 @@ class UserFirmware(I.PackSetup):
 
     def refused(self, mtp):
         """#456: while a boot runs (its plan, the clock held), the USB service takes nothing new: a file request answers
-        busy, MTP Device_Busy (a session too); those that read RAM only answer."""
-        self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever'))[0], ids.S_BUSY)
-        self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BUSY)
+        booting (#470), MTP Device_Busy (a session too); those that read RAM only answer."""
+        self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever'))[0], ids.S_BOOTING)
+        self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
         self.assertEqual(self.held(lambda: modsend.job_status(self.dev))[0], ids.S_OK)
         # GetObjectHandles, then OpenSession: held too (an answer can need device time, and the clock is held)

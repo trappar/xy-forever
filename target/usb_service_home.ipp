@@ -88,7 +88,7 @@ bool boot_running() {
 #endif
     return boot_claimed != 0;
 }
-// #456 (usb_service.hpp boot_claim): a serial request refused while a boot runs.
+// #456 (usb_service.hpp boot_claim): a serial request refused while a boot runs (#470: answered booting).
 bool boot_refuses(U32 type) {
     if (!boot_running()) return false;
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
@@ -428,7 +428,7 @@ static U32 home_receive_chunk() {
 #endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // #191: answered at once, nothing done
-        else if (boot_refuses(type)) status_only(type, seq, P::s_busy); // #456: a boot runs
+        else if (boot_refuses(type)) status_only(type, seq, P::s_booting); // #456, #470: a boot runs
 #if defined(XYF_SETTINGS)
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // #65: asks, or not allowed
 #endif
