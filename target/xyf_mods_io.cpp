@@ -633,7 +633,8 @@ bool stays() {
     return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist || sv.stay;
 }
 
-// #204: entry id booted once with its own content: the switch (always: a rebuilt entry keeps its id), then the boot.
+// #204: entry id booted once with its own content: the content packs' steps (#455), the switch (always: a rebuilt entry
+// keeps its id), then the boot.
 // #284: the stock base's content set first (#183's job, as before a build; at once when it is there): a switch from
 // the official content needs it, and an OP-XY that never saved mods has none.
 uint32_t converge_once(const char* id) {
@@ -644,10 +645,13 @@ uint32_t converge_once(const char* id) {
     converge_begin(why_once);
     usb_service::save_log_drop(); // no record follows: the switch writes its own line in the save-time log
     copy(sv.target, id, sizeof(sv.target));
-    sv.ops = xc::op_switch;
-    sv.stage = sv_switch;
+    // #455: the content packs are global: their steps first (pack_scan_step: saved as a pack change, the default
+    // unchanged), then the switch; a user's firmware has none (its files as they are), nor a content set before it
+    sv.ops = is_user(id) ? 0u : uint32_t(xc::op_switch);
+    sv.next = sv_switch;
+    sv.stage = sv_pack_scan;
     const char* base = base_entry();
-    if (!base) return s_ok;
+    if (!base || is_user(id)) return s_ok;
     copy(sv.base, base, sizeof(sv.base));
     content_set(); // sv_content_set, or failed with the build's reason (the menu says it; mode 0 reports it)
     return s_ok;

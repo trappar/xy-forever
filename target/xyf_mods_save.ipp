@@ -507,7 +507,8 @@ uint32_t pack_scan_step() {
     bool record = pack_dirty || marks_n != 0 || off_n != 0; // (#424: off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
-    if (record) {
+    if (record && sv.why == why_once) ++ppick.flips; // #455: a boot once leaves the default: saved as a pack change
+    else if (record) {
         sv.ops |= xc::op_record;
         if (sv.next == sv_mark) sv.next = sv_switch; // the switch stage composes the record (no switch op: none)
     }
@@ -884,7 +885,7 @@ uint32_t content_setting() {
             return 1;
         }
         if (sv.why == why_once) {
-            sv.stage = sv_switch;
+            sv.stage = sv_pack_scan; // #455: the content packs, then the switch (sv.next)
             return 1;
         }
         if (run.cancel) return stopped();
@@ -903,7 +904,7 @@ uint32_t content_setting() {
         return 1;
     }
     if (sv.why == why_once && v.error == 15) { // mods' content installed: the switch uses the saved official list
-        sv.stage = sv_switch;
+        sv.stage = sv_pack_scan; // #455: the content packs first
         return 1;
     }
     if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1 (mods need its content).");
@@ -1235,6 +1236,11 @@ uint32_t converge_follow() {
     case sv_switch: { // the record made first: the switch's write window serves no reads
         // (a boot once starts here: a reading of the package list, as check() waits for it, ends first)
         if (usb_service::page_claim() || (sv.why == why_once && reading())) return moved(false);
+        if (sv.why == why_once) { // #455: the pack lists its pack steps changed, saved with the default unchanged
+            const uint32_t packs = packs_pick(true);
+            if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
+            if (packs) return moved(false);
+        }
         if (!sv.length && (sv.ops & xc::op_record)) {
             const uint32_t draw = compose();
             if (!sv.length) return draw;
