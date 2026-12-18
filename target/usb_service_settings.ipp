@@ -156,6 +156,8 @@ const char* settings_step(bool now_due) {
     settings_due = 0;
     return 0;
 }
+bool settings_waiting() { return settings_due == 1 && !settings_job && settings_marks(); }
+void settings_now() { settings_left = 1; }
 bool settings_view(xyf::menu::State& s, const char*& line) {
     using xyf::menu::Screen;
     settings_load(); // once A serves (one bounded read)

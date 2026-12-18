@@ -590,6 +590,9 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.noted = 0;
+    // #455: the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
+    // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
+    sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
     sv.looked = 1;
     ++sv.serial;
     sv.reason[0] = 0;
@@ -653,6 +656,7 @@ uint32_t converge_once(const char* id) {
 uint32_t converge_entry() { return sv.why == why_once ? index_of(sv.target) : ~0u; }
 
 const m::Progress& progress() { return run; }
+bool progress_shown() { return converging() && sv.shown; } // #455
 const m::Progress& progress_now() {
     if (converging()) m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
     return run;

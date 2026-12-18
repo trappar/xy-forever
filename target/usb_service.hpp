@@ -502,6 +502,10 @@ const char* uninstall_message();
 static const uint32_t uninstall_steps = 5;
 uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit);
 bool settings_view(xyf::menu::State& state, const char*& line);
+// #455: a change not saved yet, its write still waiting for its quiet moment: a boot asks for it now (settings_now: the
+// next menu pass starts it, as when the page is left) and waits for it (page_finishing), so it is part of that boot.
+bool settings_waiting();
+void settings_now();
 // #289: the setup ended (xyf_mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
 // opens at every start and the setup runs again. #407: no question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).

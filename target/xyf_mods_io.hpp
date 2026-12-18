@@ -91,6 +91,10 @@ enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_bo
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why);
 bool converging();
+// #455: the progress screen shows (converging() is true): the plan is known and has work worth showing (a pack or
+// firmware step, a build, installing content), or the sequence is a long one before its plan (the setup, a resume, a
+// content set). Converging without it, key_ui draws nothing (xyf_screen.hpp held): the screen stays as it was.
+bool progress_shown();
 bool saving_startup();
 const xyf::mods::Progress& progress();
 // #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
