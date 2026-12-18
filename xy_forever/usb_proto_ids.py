@@ -103,7 +103,7 @@ S_SERIAL_OFF = 21
 S_BOOTING = 22
 STATUS_NAMES = ('ok', 'bad_request', 'unsupported', 'state', 'range', 'crc', 'sha', 'storage', 'not_found', 'too_large', 'image', 'install', 'link', 'identity', 'refused', 'busy', 'cancelled', 'no_content', 'started', 'declined', 'waiting', 'serial_off', 'booting')
 # Statuses any command but the ones excepted can get, as the status alone.
-COMMON_ERRORS = ((S_STATE, ('hello',)), (S_UNSUPPORTED, ('hello',)), (S_BUSY, ('hello',)), (S_WAITING, ('hello',)), (S_DECLINED, ('hello',)), (S_SERIAL_OFF, ('hello',)), (S_BOOTING, ('hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read', 'diag.key')))
+COMMON_ERRORS = ((S_STATE, ('hello',)), (S_UNSUPPORTED, ('hello',)), (S_BUSY, ('hello',)), (S_WAITING, ('hello',)), (S_DECLINED, ('hello',)), (S_SERIAL_OFF, ('hello',)), (S_BOOTING, ('hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read')))
 
 # Transport facts: name -> (value, verified).
 TRANSPORT = {

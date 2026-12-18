@@ -122,7 +122,7 @@ export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly exc
   { status: "waiting", except: ["hello"], doc: "1.23: the device asks (`trust`); send it again" },
   { status: "declined", except: ["hello"], doc: "1.23: not allowed until unplugged or restarted" },
   { status: "serial_off", except: ["hello"], doc: "1.25: USB mode is MTP (`serial`); answered at once" },
-  { status: "booting", except: ["hello", "diag.status", "job.status", "menu.converge", "diag.menu_log", "screen.read", "diag.key"], doc: "1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer (an untrusted one gets it for those commands too); MTP answers `Device_Busy`" },
+  { status: "booting", except: ["hello", "diag.status", "job.status", "menu.converge", "diag.menu_log", "screen.read"], doc: "1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer, which may also send a key (`diag.key`, for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`" },
 ];
 
 // ---- message types -----------------------------------------------------------------------------
