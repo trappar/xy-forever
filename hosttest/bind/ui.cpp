@@ -373,6 +373,20 @@ void bind_flow(nb::module_ m) {
         flow_state.uninstall_os = 0;
         return nb::bytes(text.data(), text.size());
     });
+    // The Uninstall page's line when the previous entry (name, version, kind) is what it restores: firmware_text's rule
+    m.def("flow_previous_text", [](CStr name, CStr version, unsigned kind) {
+        flow_state.uninstall_os = 3;
+        catalog::Item saved = cat.items[1];
+        std::strcpy(cat.items[1].id, "previous");
+        std::strcpy(cat.items[1].name, name);
+        std::strcpy(cat.items[1].version, version);
+        cat.items[1].kind = kind;
+        char out[96];
+        const std::string text = menu::uninstall_restores(out, sizeof(out), flow_state);
+        cat.items[1] = saved;
+        flow_state.uninstall_os = 0;
+        return nb::bytes(text.data(), text.size());
+    });
     // The Firmware page's delete marks and the rows m4 can mark (bits by catalog index), as menu_state sets them; the
     // page's line (a refusal's).
     m.def("flow_base_marks", [](unsigned marks, unsigned deletable) {

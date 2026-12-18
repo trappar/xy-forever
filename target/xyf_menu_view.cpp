@@ -55,10 +55,15 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     return out;
 }
 // The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1"), cut to fit out (bytes); home's,
-// About's and the Firmware pages'.
+// About's and the Firmware pages'. A firmware added from the host (kind user) has no version: its "version" is the first
+// 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only its name shows; its own page lists it.
 const char* firmware_text(char* out, uint32_t bytes, const catalog::Item& f) {
     uint32_t at = 0;
     for (uint32_t i = 0; i != sizeof(f.name) && f.name[i] && at + 1 < bytes; ++i) out[at++] = f.name[i];
+    if (f.kind == store::kind_user) {
+        out[at] = 0;
+        return out;
+    }
     if (f.version[0] && at + 1 < bytes) out[at++] = ' ';
     for (uint32_t i = 0; i != sizeof(f.version) && f.version[i] && at + 1 < bytes; ++i) out[at++] = f.version[i];
     out[at] = 0;
