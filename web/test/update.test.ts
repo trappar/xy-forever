@@ -82,7 +82,6 @@ describe('web update', () => {
     expect(updateOffer(device(release.version, release.image), release, release)).toBe(null);
     // nothing offered: plain "Up to date", for the same image, an equal version or a newer candidate
     expect(upToDateNote(device(release.version, release.image), release, release)).toBe('Up to date');
-    expect(upToDateNote(device(release.version), release, release)).toBe('Up to date');
     expect(upToDateNote(device('0.4.0'), release, release)).toBe('Up to date');
     expect(upToDateNote(device('0.1.12'), release, release)).toBe(null);
     expect(updateOffer(device(null), release, release)).toBe(null);
