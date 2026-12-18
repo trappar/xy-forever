@@ -65,7 +65,8 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
   saved on/off state; add packages from a folder (a `modkit split` generation folder); remove a package or a whole set;
   **Mods on the OP-XY**: the mods it runs and Mod memory, saved as the device's Mods menu does
   (`config.set`: checked and kept, or refused with the reason; built the next time XY Forever starts).
-- **Files**: browse `/yaffs2`, download, upload, new folder, rename/move (by full path, in the row), copy, delete.
+- **Files**: browse `/yaffs2` (OP-XY in the breadcrumbs; the folder shown is `?dir=`, a folder's chevron unfolds it in
+  place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
   Manual transfers can change `user/` and most of the drive. The page and device keep `bootloader.dev` and the stock
   `upgrade/` inbox read-only.
 

@@ -55,8 +55,22 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await nav(page, 'Content').click();
   await expect(page.getByTestId('drop-zone')).toContainText('No sound packs yet.');
   await nav(page, 'Files').click();
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toContainText('yaffs2', { timeout: 10_000 });
+  const crumbs = page.getByRole('navigation', { name: 'Folder' });
+  await expect(crumbs).toHaveText('OP-XY', { timeout: 10_000 }); // /yaffs2, by the name people know
   await expect(page.getByText('Upload', { exact: true })).toBeVisible(); // /yaffs2 itself takes changes
+  // a folder's chevron unfolds it in place; its name opens it, the folder in the address (a reload, back)
+  const unfold = page.getByRole('button', { name: 'Unfold content' });
+  await unfold.click();
+  await expect(page.getByRole('button', { name: 'Fold content' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-path="/yaffs2/content/op1_factory.json"]')).toBeVisible();
+  await expect(crumbs).toHaveText('OP-XY');
+  await page.getByRole('button', { name: 'content/', exact: true }).click();
+  await expect(crumbs).toHaveText('OP-XY/content');
+  expect(new URL(page.url()).searchParams.get('dir')).toBe('content');
+  await page.reload();
+  await expect(crumbs).toHaveText('OP-XY/content', { timeout: 20_000 });
+  await page.goBack();
+  await expect(crumbs).toHaveText('OP-XY');
   await expect(nav(page, 'Mods')).toHaveCount(0); // #393: mods off (open-xy.e2e.ts turns them on for the Mods page)
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible(); // and stays: no look

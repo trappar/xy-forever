@@ -1,12 +1,15 @@
-// Files: browse /yaffs2, download, upload, new folder, rename/move, copy, delete. Changes are allowed only in the write
+// Files: browse /yaffs2 (named OP-XY here), download, upload, new folder, rename/move, copy, delete. A folder opens by
+// its name (its path in the address: ?dir=) or unfolds in place by its chevron. Changes are allowed only in the write
 // area (model.ts: the device refuses the rest too); removals ask first.
-import { useState } from 'react';
-import type { ChangeEvent } from 'react';
+import { Fragment, useState } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { DirEntry } from 'xy-forever-client';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';
+import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '../ask.tsx';
 import { device, queryClient, useAction } from '../device.ts';
@@ -23,22 +26,45 @@ const refuse = (why: string | null): void => {
   if (why) throw new Error(why);
 };
 
+/** What the breadcrumbs call /yaffs2. */
+const ROOT_NAME = 'OP-XY';
+/** The folder for ?dir= (below /yaffs2), and back. */
+const folderOf = (dir: string | undefined): string => (dir ? `${ROOT}/${dir}` : ROOT);
+const dirOf = (path: string): string | undefined => path.slice(ROOT.length).replace(/^\/+|\/+$/g, '') || undefined;
+
 export default function FilesPage() {
-  const [cwd, setCwd] = useState(ROOT);
+  const { dir } = useSearch({ from: '/manage/files' });
+  const navigate = useNavigate();
+  const cwd = folderOf(dir);
+  /** The folders unfolded in place, by full path. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   /** The transfer under way: a fraction, null without a known total, undefined for none. */
   const [progress, setProgress] = useState<number | null | undefined>(undefined);
   const { data: entries } = useQuery({
     queryKey: ['files', cwd],
     queryFn: () => list(cwd),
   });
-  const open = (path: string): void => setCwd(path.replace(/\/+$/, '') || ROOT);
+  const open = (path: string): void =>
+    void navigate({
+      to: '/manage/files/',
+      search: ({ dir: _was, ...prev }) => {
+        const dir = dirOf(path);
+        return dir ? { ...prev, dir } : prev;
+      },
+    });
+  const fold = (path: string): void =>
+    setUnfolded((now) => {
+      const next = new Set(now);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
   const writable = folderWritable(cwd);
   const parts = cwd.split('/').filter(Boolean);
 
-  const download = useAction(async (e: DirEntry) => {
+  const download = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
     setProgress(null);
     try {
-      downloadBlob(new Blob([(await device().readFile(joinPath(cwd, e.name))) as BlobPart]), e.name);
+      downloadBlob(new Blob([(await device().readFile(path)) as BlobPart]), e.name);
     } finally {
       setProgress(undefined);
     }
@@ -90,9 +116,8 @@ export default function FilesPage() {
     if (e.key === 'Escape') setRenaming(null);
     if (e.key === 'Enter' && renaming) move.mutate({ path: renaming.path, target: renaming.draft.trim() });
   };
-  const copy = useAction(async (e: DirEntry) => {
-    const path = joinPath(cwd, e.name);
-    const suggestion = writable ? `${path}-copy` : joinPath('/yaffs2/content', e.name);
+  const copy = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
+    const suggestion = folderWritable(parentOf(path)) ? `${path}-copy` : joinPath('/yaffs2/content', e.name);
     const target = await promptText(
       `Copy ${e.kind}`,
       `Type the full path of the copy. It must be ${WRITE_RULE}.`,
@@ -104,8 +129,7 @@ export default function FilesPage() {
     await device().copyTree(path, target);
     await refresh();
   });
-  const remove = useAction(async (e: DirEntry) => {
-    const path = joinPath(cwd, e.name);
+  const remove = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
     if (e.kind === 'folder' && (await device().listDir(path)).length)
       throw new Error(`${e.name} is not empty: delete what it holds first.`);
     if (
@@ -131,14 +155,14 @@ export default function FilesPage() {
             <span key={i} className="contents">
               {i > 0 && <span className="text-muted-foreground">/</span>}
               {i === parts.length - 1 ? (
-                <span aria-current="page">{p}</span>
+                <span aria-current="page">{i === 0 ? ROOT_NAME : p}</span>
               ) : (
                 <button
                   type="button"
                   className="cursor-pointer border-0 bg-transparent p-0 font-mono text-soft hover:text-primary"
                   onClick={() => open('/' + parts.slice(0, i + 1).join('/'))}
                 >
-                  {p}
+                  {i === 0 ? ROOT_NAME : p}
                 </button>
               )}
             </span>
@@ -170,7 +194,9 @@ export default function FilesPage() {
       <table className="t w-full">
         <thead>
           <tr>
-            <th scope="col">Name</th>
+            <th scope="col" className="w-[52%]">
+              Name
+            </th>
             <th scope="col" className="w-[14%] max-md:hidden">
               Size
             </th>
@@ -193,79 +219,132 @@ export default function FilesPage() {
               </td>
             </tr>
           )}
-          {entries?.map((e) => {
-            const path = joinPath(cwd, e.name);
-            const editing = renaming?.path === path;
-            return (
-              <tr key={e.name} data-name={e.name} data-kind={e.kind} data-size={e.kind === 'file' ? e.size : undefined}>
-                <td className="py-2 text-lg">
-                  {editing ? (
-                    <label className="-ml-[11px] flex">
-                      <span className="sr-only">New full path</span>
-                      <input
-                        autoFocus
-                        value={renaming.draft}
-                        onChange={(ev) => setRenaming({ path, draft: ev.target.value })}
-                        onKeyDown={renameKey}
-                        disabled={move.isPending}
-                        className="min-h-11 w-full border border-primary bg-background px-2.5 font-mono text-[15px] outline-none"
-                      />
-                    </label>
-                  ) : e.kind === 'folder' ? (
-                    <button
-                      type="button"
-                      className="cursor-pointer border-0 bg-transparent p-0 text-left text-foreground hover:text-primary"
-                      onClick={() => open(path)}
+          {entries && (
+            <Rows
+              entries={entries}
+              parent={cwd}
+              depth={0}
+              row={(e, path, depth, children) => {
+                const editing = renaming?.path === path;
+                const here = folderWritable(parentOf(path));
+                const open_ = unfolded.has(path);
+                return (
+                  <>
+                    <tr
+                      key={path}
+                      data-name={e.name}
+                      data-path={path}
+                      data-kind={e.kind}
+                      data-size={e.kind === 'file' ? e.size : undefined}
                     >
-                      {e.name}/
-                    </button>
-                  ) : (
-                    <span className="text-soft">{e.name}</span>
-                  )}
-                </td>
-                <td className="py-2 text-soft tabular-nums max-md:hidden">{e.kind === 'file' ? human(e.size) : ''}</td>
-                <td className="py-2">
-                  <div className="flex justify-end gap-1">
-                    {editing ? (
-                      <>
-                        <IconButton
-                          icon="save"
-                          tone="ok"
-                          label="Save"
-                          onClick={() => move.mutate({ path, target: renaming.draft.trim() })}
-                        />
-                        <IconButton icon="cancel" label="Cancel" onClick={() => setRenaming(null)} />
-                      </>
-                    ) : (
-                      <>
-                        {e.kind === 'file' && (
-                          <IconButton icon="download" label={`Download ${e.name}`} onClick={() => download.mutate(e)} />
-                        )}
-                        {e.kind !== 'other' && (
-                          <IconButton icon="copy" label={`Duplicate ${e.name}`} onClick={() => copy.mutate(e)} />
-                        )}
-                        {writable && e.kind !== 'other' && (
-                          <IconButton
-                            icon="rename"
-                            label={`Rename or move ${e.name}`}
-                            onClick={() => setRenaming({ path, draft: path })}
-                          />
-                        )}
-                        {writable && e.kind !== 'other' && (
-                          <IconButton
-                            icon="remove"
-                            tone="del"
-                            label={`Delete ${e.name}`}
-                            onClick={() => remove.mutate(e)}
-                          />
-                        )}
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
+                      <td className="py-2 text-lg">
+                        <div className="flex items-center gap-1" style={{ paddingLeft: depth * 28 }}>
+                          {e.kind === 'folder' ? (
+                            <button
+                              type="button"
+                              aria-label={`${open_ ? 'Fold' : 'Unfold'} ${e.name}`}
+                              aria-expanded={open_}
+                              onClick={() => fold(path)}
+                              className="-ml-2 grid size-8 shrink-0 cursor-pointer place-items-center border-0 bg-transparent p-0 text-soft hover:text-primary"
+                            >
+                              <svg
+                                aria-hidden
+                                width="16"
+                                height="16"
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.75"
+                                className={cn('transition-transform', open_ && 'rotate-90')}
+                              >
+                                <path d="M6 3l5 5-5 5" />
+                              </svg>
+                            </button>
+                          ) : (
+                            <span aria-hidden className="-ml-2 size-8 shrink-0" />
+                          )}
+                          {editing ? (
+                            <label className="-ml-[11px] flex flex-1">
+                              <span className="sr-only">New full path</span>
+                              <input
+                                autoFocus
+                                value={renaming.draft}
+                                onChange={(ev) => setRenaming({ path, draft: ev.target.value })}
+                                onKeyDown={renameKey}
+                                disabled={move.isPending}
+                                className="min-h-11 w-full border border-primary bg-background px-2.5 font-mono text-[15px] outline-none focus-visible:outline-none"
+                              />
+                            </label>
+                          ) : e.kind === 'folder' ? (
+                            <button
+                              type="button"
+                              className="cursor-pointer border-0 bg-transparent p-0 text-left text-foreground hover:text-primary"
+                              onClick={() => open(path)}
+                            >
+                              {e.name}/
+                            </button>
+                          ) : (
+                            <span className="text-soft">{e.name}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2 text-soft tabular-nums max-md:hidden">
+                        {e.kind === 'file' ? human(e.size) : ''}
+                      </td>
+                      <td className="py-2">
+                        <div className="flex justify-end gap-1">
+                          {editing ? (
+                            <>
+                              <IconButton
+                                icon="save"
+                                tone="ok"
+                                label="Save"
+                                onClick={() => move.mutate({ path, target: renaming.draft.trim() })}
+                              />
+                              <IconButton icon="cancel" label="Cancel" onClick={() => setRenaming(null)} />
+                            </>
+                          ) : (
+                            <>
+                              {e.kind === 'file' && (
+                                <IconButton
+                                  icon="download"
+                                  label={`Download ${e.name}`}
+                                  onClick={() => download.mutate({ path, e })}
+                                />
+                              )}
+                              {e.kind !== 'other' && (
+                                <IconButton
+                                  icon="copy"
+                                  label={`Duplicate ${e.name}`}
+                                  onClick={() => copy.mutate({ path, e })}
+                                />
+                              )}
+                              {here && e.kind !== 'other' && (
+                                <IconButton
+                                  icon="rename"
+                                  label={`Rename or move ${e.name}`}
+                                  onClick={() => setRenaming({ path, draft: path })}
+                                />
+                              )}
+                              {here && e.kind !== 'other' && (
+                                <IconButton
+                                  icon="remove"
+                                  tone="del"
+                                  label={`Delete ${e.name}`}
+                                  onClick={() => remove.mutate({ path, e })}
+                                />
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {open_ && children}
+                  </>
+                );
+              }}
+            />
+          )}
           {entries?.length === 0 && (
             <tr>
               <td colSpan={3} className="py-4 text-muted-foreground">
@@ -277,4 +356,33 @@ export default function FilesPage() {
       </table>
     </section>
   );
+}
+
+type RowOf = (e: DirEntry, path: string, depth: number, children: ReactNode) => ReactNode;
+
+/** A folder's rows (entries: read already), each unfolded folder's own rows under it, one step further in. */
+function Rows({ entries, parent, depth, row }: { entries: DirEntry[]; parent: string; depth: number; row: RowOf }) {
+  return entries.map((e) => {
+    const path = joinPath(parent, e.name);
+    return (
+      <Fragment key={path}>
+        {row(e, path, depth, e.kind === 'folder' && <Unfolded path={path} depth={depth + 1} row={row} />)}
+      </Fragment>
+    );
+  });
+}
+
+/** A folder unfolded in place: its rows once read, or that it is empty. */
+function Unfolded({ path, depth, row }: { path: string; depth: number; row: RowOf }) {
+  const { data } = useQuery({ queryKey: ['files', path], queryFn: () => list(path) });
+  if (!data) return null;
+  if (!data.length)
+    return (
+      <tr>
+        <td colSpan={3} className="py-2 text-muted-foreground" style={{ paddingLeft: depth * 28 + 24 }}>
+          Empty
+        </td>
+      </tr>
+    );
+  return <Rows entries={data} parent={path} depth={depth} row={row} />;
 }
