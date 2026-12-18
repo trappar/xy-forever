@@ -41,13 +41,13 @@ no_device.switch_on()  # every test and every process it starts: no real device
 os.chdir(ROOT)
 
 # tier: (the CPU seconds of all its tests, one test's CPU seconds, the run's wall seconds: reported only). The
-# limits are about 1.3x what -n auto measured on the reference machine (fast 3.8 s, slowest 0.2; gate 77 s, slowest
-# 5.5; sim 10 s, slowest 1.35; sweep 22 s, slowest 5.2: a class's setup runs once in each worker that takes one
-# of its tests). A fast test's 0.3 s is the tier's definition.
+# limits are about 1.2-1.3x what -n auto measured on the reference machine (fast 3.8 s, slowest 0.2; gate 77 s,
+# slowest 5.5; sim 13.7 s with the boot tests of #455, slowest 0.92; sweep 22 s, slowest 5.2: a class's
+# setup runs once in each worker that takes one of its tests). A fast test's 0.3 s is the tier's definition.
 BUDGETS = {
     'fast': (5.0, 0.3, 3.0),
     'gate': (100.0, 7.5, 15.0),
-    'sim': (13.0, 1.8, 5.0),  # the simulator core (#233); hard-killed at bounds.SIM_TEST_S
+    'sim': (16.0, 1.8, 5.0),  # the simulator core (#233); hard-killed at bounds.SIM_TEST_S
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
 TIERS = tuple(BUDGETS)
