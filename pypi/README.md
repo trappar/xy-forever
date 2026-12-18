@@ -68,8 +68,9 @@ What each line means:
 
 | Line | Meaning |
 |---|---|
+| `xyf menu: looking for the OP-XY's OS on USB MIDI` | The OS is still starting, or the OP-XY is off: the power line after 15 s. |
 | `Power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
-| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` says it waits for the menu. If the OS starts again instead (not 1.2.1 or Open-XY), does not restart, or nothing answers within a minute, it ends with the power line: ask for the power cycle. |
+| `Restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, it ends with the power line. |
 | `[wait] 12.30 s` | The OP-XY's XY Forever menu answered after that wait. |
 | `[push] 41.20 s: xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `user, ... boots as given` for another image). |
 | `[content] 43.10 s: recorded the 1.2.1 content (once)` | Only once on an OP-XY: it read its content, as found (the OP-XY shows "Reading OS 1.2.1 content"). |

@@ -10,7 +10,8 @@ Close other apps using the OP-XY MIDI ports.
 
 Run `xyf menu --verbose` to see what happened. Windows requires exactly one matching MIDI input and output.
 Before sending a restart request, it waits up to three seconds for the running OS to identify itself.
-If the ports are busy, missing or ambiguous, `xyf` keeps looking until the menu opens or the command times out.
+If the ports are busy, missing or ambiguous, `xyf` keeps looking until the menu opens or the command times out; with
+no OP-XY MIDI port for 15 seconds (an OS still starting has one a few seconds in), it adds the power-on line.
 An OS that has not answered after 20 seconds gets the restart request on its own (the menu still opens after
 `xyf dev`). Once the restart request goes through, `xyf` says it is waiting for the menu, and the menu's own USB
 connection confirms that it opened. If the OS starts again instead, does not restart within 10 seconds, or nothing

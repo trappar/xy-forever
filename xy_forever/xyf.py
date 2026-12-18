@@ -117,6 +117,7 @@ class GaveUp(Exception):
 GONE_S = 10.0  # the OS's port still there this long after the request: the OS did not restart
 MENU_S = 60.0  # the port went, and neither the menu nor an OS this long after the request
 GREET_PATIENCE_S = 20.0  # the OS's port there this long with no answer to the greet: the reboot goes alone
+PORT_S = 15.0  # no OS port this long from the first look: the power line (an OS starting, or the OP-XY off)
 
 
 def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
@@ -129,6 +130,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
 
     waited, told = [], []
     seen, sent, gone = [], [], []  # when the OS's port was first seen; when the request went; the port went after it
+    looking = []  # the looking line said
     detail = (lambda line: out('  ' + line)) if getattr(args, 'verbose', False) else (lambda line: None)
 
     def outcome():
@@ -166,17 +168,26 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
                 )
             except OSError:
                 can_restart = False
-        if can_restart and os_port and not seen and os_port():
+        present = os_port() if can_restart and os_port else None  # None: cannot tell (then as before #454)
+        if present and not seen:
             seen.append(now)
         last = start + args.wait - now <= midi_menu.GREET_ANSWER_S + 1 or bool(
             seen and now - seen[0] >= GREET_PATIENCE_S
         )
-        if can_restart and menu(detail, last):
+        if can_restart and present is not False and menu(detail, last):
             out(midi_menu.SENT)
             if not os_port:
                 return True
             sent.append(time.monotonic())
             out('%s: waiting for the XY Forever menu' % name)
+            return False
+        # The OS's port there (its answer comes later), or not yet (an OS starting: its port came 4.5 s into the
+        # start on the device): no power line yet, one line saying what it looks for.
+        quiet = GREET_PATIENCE_S + midi_menu.GREET_ANSWER_S + 1  # the last try's answer (Windows: never alone)
+        if (present and now - seen[0] < quiet) or (present is False and not seen and now - waited[0] < PORT_S):
+            if not looking:
+                looking.append(1)
+                out("%s: looking for the OP-XY's OS on USB MIDI" % name)
             return False
         if not told:
             told.append(1)  # the power line, once
