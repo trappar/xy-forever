@@ -172,8 +172,7 @@ def published_kit_ready():
 class PublishedKit(unittest.TestCase):
     def test_published_kit(self):
         """The host's and the app's packages of the published kit, as published and as this site pins it."""
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='kit-browser-', dir=paths.SESSIONS) as tmp:
+        with tempfile.TemporaryDirectory(prefix='kit-browser-') as tmp:
             work = Path(tmp)
             raw = gzip.decompress(KIT_007.read_bytes())
             kit = work / 'kit.json'
@@ -240,8 +239,7 @@ class NextKit(unittest.TestCase):
         from xy_forever import modlink as L
         from xy_forever import modpatch as P
 
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='kit-browser-', dir=paths.SESSIONS) as tmp:
+        with tempfile.TemporaryDirectory(prefix='kit-browser-') as tmp:
             work = Path(tmp)
             kit = work / 'kit.json'
             kit.write_bytes(gzip.decompress(KIT_008.read_bytes()))

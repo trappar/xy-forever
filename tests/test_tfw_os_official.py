@@ -61,13 +61,12 @@ class OfficialPackageTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-tfw-os-official-')
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.binary = tfw_extract.build()
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
 
     def test_each_package_gives_the_reference_os_ldr(self):
         for package, _, reference, label in PACKAGES:
             with (
                 self.subTest(package=package),
-                tempfile.TemporaryDirectory(prefix='tfw-os-', dir=paths.SESSIONS) as out,
+                tempfile.TemporaryDirectory(prefix='tfw-os-') as out,
             ):
                 expected = (paths.DECRYPTED / reference / 'os.ldr').read_bytes()
                 version = (paths.DECRYPTED / reference / 'os.version').read_text().strip().split('@')[0]
@@ -110,7 +109,7 @@ class OfficialPackageTests(unittest.TestCase):
                         hit = [r for r in allowed if r[0] < BASE + hi and BASE + lo < r[1]]
                         self.assertEqual(hit, [], name)
                 digest = tfw_extract.run(self.binary, 'digest', OFFICIAL / package)['ciphertext_sha256']
-                with tempfile.TemporaryDirectory(prefix='tfw-os-', dir=paths.SESSIONS) as out:
+                with tempfile.TemporaryDirectory(prefix='tfw-os-') as out:
                     report = tfw_extract.run(
                         self.binary,
                         'extract',
@@ -140,7 +139,7 @@ class OfficialSignatureTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-tfw-sig-official-', dir=paths.SESSIONS)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-tfw-sig-official-')
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.binary = tfw_extract.build()
 

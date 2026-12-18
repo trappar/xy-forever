@@ -195,7 +195,7 @@ class SimulatorCheck(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-sim-tfw-', dir=str(paths.SESSIONS))
+        cls.tmp = tempfile.TemporaryDirectory(prefix='xyf-sim-tfw-')
         cls.addClassCleanup(cls.tmp.cleanup)
         root = sim.seed(Path(cls.tmp.name) / 'yaffs2')
         folder = root / 'xy-forever' / 'packages'

@@ -594,8 +594,7 @@ class PublishedKit(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        paths.SESSIONS.mkdir(parents=True, exist_ok=True)
-        cls.tmp = tempfile.TemporaryDirectory(prefix='modkit-test-', dir=paths.SESSIONS)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='modkit-test-')
         cls.addClassCleanup(cls.tmp.cleanup)
         work = Path(cls.tmp.name)
         cls.report = M.split_kit(REAL_KIT, work / 'out', OPEN_XY, sdk_commit=SDK_COMMIT)
