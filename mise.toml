@@ -144,11 +144,11 @@ description = "Check the generated protocol files (--write: regenerate)"
 usage = 'flag "--write" help="regenerate instead of checking"'
 run = 'uv run scripts/protogen.py {% if usage.write %}{% else %}--check{% endif %}'
 
-# Lint and format: ruff and vulture (Python), ESLint, Prettier and knip (web/, clients/ts, scripts/*.mjs; knip: unused
+# Lint and format: ruff and vulture (Python), oxlint, oxfmt and knip (web/, clients/ts, scripts/*.mjs; knip: unused
 # files, exports and dependencies), clang-format (first-party C++; .clang-format-ignore keeps third_party/ and generated headers out). Configs: pyproject.toml [tool.ruff],
-# eslint.config.mjs, .prettierrc.json, knip.json, .clang-format. The pre-commit hook (lefthook.yml) runs the same on staged files.
+# .oxlintrc.json, .oxfmtrc.json, knip.json, .clang-format. The pre-commit hook (lefthook.yml) runs the same on staged files.
 [tasks.lint]
-description = "Lint and format checks, all languages (CI runs it; about 4 s; 7 s on a busy machine)"
+description = "Lint and format checks, all languages (CI runs it; about 1.5 s; 3 s on a busy machine)"
 depends = ["lint:python", "lint:ts", "lint:cpp"]
 
 [tasks."lint:python"]
@@ -157,24 +157,24 @@ run = ["uv run --no-sync ruff check --quiet", "uv run --no-sync ruff format --ch
 
 [tasks."lint:ts"]
 hide = true
-run = ["pnpm exec eslint --max-warnings 0 .", "pnpm exec prettier --check --log-level warn web clients/ts 'scripts/*.mjs' eslint.config.mjs", "pnpm exec knip"]
+run = ["pnpm exec oxlint --deny-warnings", "pnpm exec oxfmt --check web clients/ts 'scripts/*.mjs'", "pnpm exec knip"]
 
 [tasks."lint:cpp"]
 hide = true
 run = "git ls-files -z -co --exclude-standard -- '*.cpp' '*.hpp' '*.ipp' '*.h' | xargs -0 uv run --no-sync clang-format --dry-run -Werror"
 
 [tasks.format]
-description = "Format every file in place: ruff (and its import order), Prettier, clang-format"
+description = "Format every file in place: ruff (and its import order), oxfmt, clang-format"
 run = [
   "uv run --no-sync ruff check --select I --fix --quiet",
   "uv run --no-sync ruff format --quiet",
-  "pnpm exec prettier --write --log-level warn web clients/ts 'scripts/*.mjs' eslint.config.mjs",
+  "pnpm exec oxfmt --write web clients/ts 'scripts/*.mjs'",
   "git ls-files -z -co --exclude-standard -- '*.cpp' '*.hpp' '*.ipp' '*.h' | xargs -0 uv run --no-sync clang-format -i",
 ]
 
 [tasks.lint-fix]
-description = "Apply the linters' safe fixes (ruff, ESLint), then format"
-run = ["uv run --no-sync ruff check --fix --quiet", "pnpm exec eslint --fix .", { task = "format" }]
+description = "Apply the linters' safe fixes (ruff, oxlint), then format"
+run = ["uv run --no-sync ruff check --fix --quiet", "pnpm exec oxlint --fix", { task = "format" }]
 
 [tasks.web]
 description = "Web app dev server on 127.0.0.1:5173, after staging the release files its Update and Canary offers need"

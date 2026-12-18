@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "singleQuote": true,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "clients/ts/src/v1.ts",
+    "web/src/vendor/",
+    "web/src/install/release.json",
+    "web/dist/",
+    "web/public/",
+    "**/*.md"
+  ]
+}

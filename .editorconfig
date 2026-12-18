@@ -1,4 +1,4 @@
-# Editor defaults matching the formatters (ruff, Prettier, clang-format: `mise run format`).
+# Editor defaults matching the formatters (ruff, oxfmt, clang-format: `mise run format`).
 root = true
 
 [*]
