@@ -196,7 +196,7 @@ usage = 'arg "[files]..." help="files: the tests that import them (vitest relate
 run = """{% set sel = "run --changed" %}{% if usage.files %}{% set sel = "related --run" %}{% for f in usage.files %}\
 {% if f is starting_with(pat="/") %}{% set p = f %}{% else %}{% set p = config_root ~ "/" ~ f %}{% endif %}\
 {% set_global sel = sel ~ " " ~ p | quote %}{% endfor %}{% endif %}\
-cd clients/ts && uv run node_modules/.bin/vitest {{ sel }} --passWithNoTests && \
+pnpm install --frozen-lockfile --reporter=silent && cd clients/ts && uv run node_modules/.bin/vitest {{ sel }} --passWithNoTests && \
 cd ../../web && node_modules/.bin/vitest {{ sel }} --passWithNoTests"""
 
 [tasks.web-e2e]
