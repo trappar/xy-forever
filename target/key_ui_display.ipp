@@ -101,6 +101,13 @@ bool uninstall_runs() { return false; }
 // leaves for a boot (only the starting screen from then on), and the kind of the last frame drawn.
 volatile uint32_t leaving __attribute__((section(".data"))) = 0;
 uint32_t drawn_kind __attribute__((section(".data"))) = xyf::screen::held;
+// #456: and USB refuses anything new from then on (usb_service boot_claim)
+void set_leaving(bool on) {
+    leaving = on ? 1u : 0u;
+#if defined(XYF_ONE_SESSION)
+    xy_forever::usb_service::boot_claim(on);
+#endif
+}
 xyf::screen::Kind screen_kind() {
     xyf::screen::Facts f = {};
     f.crash = crash_shown != 0;
@@ -197,7 +204,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
 #endif
 #if defined(XYF_MODS_PAGE)
     } else if (kind == xs::progress) {                // #197: the progress screen, from the home menu
-        xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &chrome, mods_frame); // #416: as of now
+        const Chrome quiet = {chrome.version, false, 0, false, chrome.image, false}; // #456: no USB mark in a boot
+        xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame); // #416: as of now
         return;
     } else if (kind == xs::mods) {
         log_shown(xyf::mods::bottom_line(xy_forever::mods_io::page()));

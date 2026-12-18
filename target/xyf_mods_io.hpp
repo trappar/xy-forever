@@ -95,6 +95,9 @@ bool converging();
 // firmware step, a build, installing content), or the sequence is a long one before its plan (the setup, a resume, a
 // content set). Converging without it, key_ui draws nothing (xyf_screen.hpp held): the screen stays as it was.
 bool progress_shown();
+// #456: a sequence runs that ends in a boot (not the setup, the start's checks, a resume, a save, a STOP's end): no
+// new USB activity meanwhile (usb_service boot_running).
+bool booting();
 bool saving_startup();
 const xyf::mods::Progress& progress();
 // #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).

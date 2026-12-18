@@ -663,6 +663,7 @@ uint32_t converge_entry() { return sv.why == why_once ? index_of(sv.target) : ~0
 
 const m::Progress& progress() { return run; }
 bool progress_shown() { return converging() && sv.shown; } // #455
+bool booting() { return converging() && !stays(); } // #456
 const m::Progress& progress_now() {
     if (converging()) m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
     return run;

@@ -463,6 +463,7 @@ extern "C" void xy_forever_key_ui() {
     xyf::saver::start(sim_saver, device_ms()); // as key_ui.cpp
     sim_drawn = xyf::screen::held; // #455: nothing drawn yet; the menu's first frame
     sim_leaving = false;
+    usb_service::boot_claim(false); // #456: as key_ui's set_leaving
     sim_screen = true;
     sim_frame();
     bool noted = false;
@@ -503,6 +504,7 @@ extern "C" void xy_forever_key_ui() {
         }
         if (const uint32_t leave = usb_service::home_pump()) { // as key_ui.cpp
             sim_leaving = true;
+            usb_service::boot_claim(true); // #456: as key_ui's set_leaving
             if (leave == 1) xyf_boot::choose_default();
             else {
                 xyf_sim::log("menu: library.boot: catalog entry %u once", leave - 2);
@@ -632,6 +634,7 @@ extern "C" void xy_forever_key_ui() {
                 } else if (!xyf_boot::link_lost() && xyf_boot::link_idle() && !usb_service::page_busy()) {
                     sim_frame(); // as key_ui: the progress screen's last frame, then nothing more (#455)
                     sim_leaving = true;
+                    usb_service::boot_claim(true); // #456: as key_ui's set_leaving
                     sim_once = mods_io::converge_entry(); // #204: as key_ui.cpp (a boot once)
                     mods_io::converge_done();
                     usb_service::menu_log_leave("leave: the saved setup applied, booting", // as key_ui.cpp

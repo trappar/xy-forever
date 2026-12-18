@@ -73,6 +73,27 @@ bool host_hollow() {
 #endif
     return xyf::usb_pulse::step(host_pulse, work, host_answered() + result.put_received + install_moves, now());
 }
+volatile U32 boot_claimed __attribute__((section(".data"))) = 0;
+void boot_claim(bool on) { boot_claimed = on ? 1u : 0u; }
+bool boot_running() {
+#if defined(XYF_MODS_PAGE)
+    if (xy_forever::mods_io::booting()) return true;
+#endif
+    return boot_claimed != 0;
+}
+// #456 (usb_service.hpp boot_claim): a serial request refused while a boot runs.
+bool boot_refuses(U32 type) {
+    if (!boot_running()) return false;
+#if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
+    if (type == t_mtp_tunnel) return false; // MTP, as on its own interface: the responder answers Device_Busy
+#endif
+#if defined(XYF_SETTINGS)
+    trust_check();
+    if (confirm_on() && trust_state != trust_allowed) return true; // no question over the progress screen
+#endif
+    return type != P::t_status && type != P::t_job_status && type != P::t_menu_converge && type != P::t_menu_log &&
+           type != P::t_screen && type != P::t_key;
+}
 uint32_t host_marks() {
     uint32_t marks = host_seen() ? 1u : 0u;
 #if defined(XYF_MTP_USB)
@@ -399,6 +420,7 @@ static U32 home_receive_chunk() {
 #endif
         } else if (!home_greeted) status_only(type, seq, P::s_state);
         else if (off) status_only(type, seq, P::s_serial_off); // #191: answered at once, nothing done
+        else if (boot_refuses(type)) status_only(type, seq, P::s_busy); // #456: a boot runs
 #if defined(XYF_SETTINGS)
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // #65: asks, or not allowed
 #endif
