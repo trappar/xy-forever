@@ -55,7 +55,7 @@ class Spawned:
 def spawn(argv, stdin=None, output=None, pass_fds=()):
     """popen() for a child that needs no more than this: argv[0] an absolute path; stdin None (/dev/null) or
     subprocess.PIPE; output a file path its stdout and stderr append to (None: /dev/null); pass_fds kept open under
-    their own numbers. posix_spawn, never fork: a fork of a test worker's large heap costs its parent several ms of
+    their own numbers; its own session (_posix_spawn). posix_spawn, never fork: a fork of a test worker's large heap costs its parent several ms of
     system time (copied page tables, copy-on-write faults), each simulator start."""
     actions = [(os.POSIX_SPAWN_OPEN, 0, os.devnull, os.O_RDONLY, 0)] if stdin is None else []
     out = output if output is not None else os.devnull
@@ -73,9 +73,7 @@ def spawn(argv, stdin=None, output=None, pass_fds=()):
     for fd in pass_fds:
         os.set_inheritable(fd, True)
     try:
-        pid = os.posix_spawn(
-            argv[0], argv, os.environ, file_actions=actions, setsid=True, setsigdef=(signal.SIGPIPE, signal.SIGXFSZ)
-        )
+        pid = _posix_spawn(argv, actions)
     except BaseException:
         if write is not None:
             os.close(write)
@@ -86,6 +84,22 @@ def spawn(argv, stdin=None, output=None, pass_fds=()):
         for fd in pass_fds:
             os.set_inheritable(fd, False)
     return Spawned(pid, os.fdopen(write, 'wb') if write is not None else None)
+
+
+_SETSID = True  # posix_spawn's setsid: missing where Python was built without POSIX_SPAWN_SETSID (CI's Linux)
+
+
+def _posix_spawn(argv, actions):
+    """The child in a session of its own, as popen()'s; where posix_spawn cannot start one, a process group of its own
+    in this session: what kill_group() ends. (A simulator never takes the device lease, so its session is not one.)"""
+    global _SETSID
+    common = dict(file_actions=actions, setsigdef=(signal.SIGPIPE, signal.SIGXFSZ))
+    if _SETSID:
+        try:
+            return os.posix_spawn(argv[0], argv, os.environ, setsid=True, **common)
+        except NotImplementedError:  # refused before anything ran
+            _SETSID = False
+    return os.posix_spawn(argv[0], argv, os.environ, setpgroup=0, **common)
 
 
 def _inheritable():

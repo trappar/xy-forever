@@ -16,6 +16,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -72,14 +73,21 @@ class RunTest(unittest.TestCase):
 
 # spawn()'s child: its session, the passed and the stray descriptor, stdin; out to stdout and stderr.
 CHILD = (
-    'import os, sys; passed, stray = map(int, sys.argv[1:]); print(os.getsid(0) == os.getpid(), sys.stdin.read()); '
+    'import os, sys; passed, stray = map(int, sys.argv[1:]); '
+    'print(os.getsid(0), os.getpgid(0) == os.getpid(), sys.stdin.read()); '
     'os.fstat(passed); print("stray open" if os.path.exists("/dev/fd/%d" % stray) else "stray closed", file=sys.stderr)'
 )
 
 
 class SpawnTest(unittest.TestCase):
     def test_a_session_of_its_own_the_passed_descriptor_only_and_its_output_appended(self):
-        """The simulator's start (sim.Simulator.start): posix_spawn instead of a fork of the test worker."""
+        """The simulator's start (sim.Simulator.start): posix_spawn instead of a fork of the test worker. Its own
+        session where posix_spawn can start one, else its own process group (CI's Linux Python): both ways, here."""
+        for setsid in (True, False):
+            with self.subTest(setsid=setsid), patch.object(procgroup, '_SETSID', setsid):
+                self.spawned()
+
+    def spawned(self):
         with tempfile.TemporaryDirectory() as folder, socket.socket() as passed:
             out, (stray, keep) = Path(folder) / 'out.txt', os.pipe()
             out.write_text('before\n')
@@ -96,7 +104,9 @@ class SpawnTest(unittest.TestCase):
             child.stdin.close()
             self.assertEqual(child.wait(timeout=30), 0)
             self.assertFalse(os.get_inheritable(passed.fileno()))  # only the child's copy was
-            self.assertEqual(sorted(out.read_text().splitlines()), ['True over the pipe', 'before', 'stray closed'])
+            session = child.pid if procgroup._SETSID else os.getsid(0)  # the way it took (False: setsid missing)
+            want = ['%d True over the pipe' % session, 'before', 'stray closed']
+            self.assertEqual(sorted(out.read_text().splitlines()), sorted(want))
             sleeper = procgroup.spawn(['/bin/sleep', '30'])
             with self.assertRaises(subprocess.TimeoutExpired):
                 sleeper.wait(timeout=0.01)
