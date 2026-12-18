@@ -56,39 +56,12 @@ jobs:
       - uses: ./.github/actions/mise
       - run: uv sync --locked --no-group native
       - run: pnpm install --frozen-lockfile
-      - name: Get the pinned release image
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          release_version=$(node -p "require('./web/src/install/release.json').version")
-          mkdir -p web/public/release
-          gh release download "v${release_version}" --repo "$GITHUB_REPOSITORY" --pattern os.ldr --output web/public/release/os.ldr
-          uv run scripts/web_release.py --check
-      - name: Get the newest eligible canary, if any
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -o pipefail
-          uv run scripts/web_canary.py stage | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Stage the pinned Open-XY 0.0.7 kit, without teenage engineering's material
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: uv run scripts/web_open_xy.py stage
-      - run: pnpm --filter xy-forever-web run build
-      - name: Check the build holds no teenage engineering material
-        run: uv run scripts/web_open_xy.py check web/dist
-      - name: Check the build with Cloudflare Pages
-        run: |
-          preview_log="$RUNNER_TEMP/pages-preview.log"
-          npx --yes "wrangler@$WRANGLER_VERSION" pages dev web/dist --ip 127.0.0.1 --port 8788 > "$preview_log" 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          if ! curl --fail --silent --retry 60 --retry-connrefused --retry-delay 1 --retry-max-time 60 \
-            --output /dev/null http://127.0.0.1:8788/; then
-            cat "$preview_log"
-            exit 1
-          fi
-          pnpm --filter xy-forever-web run smoke:pages
+      - name: Build and check the site with Cloudflare Pages
+        uses: ./.github/actions/pages-check
+        with:
+          token: ${{ github.token }}
+          canary: 'true'
+          wrangler-version: ${{ env.WRANGLER_VERSION }}
       - name: Publish the checked build to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

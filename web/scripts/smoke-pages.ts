@@ -39,8 +39,11 @@ try {
     assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
     const at = MOVED[path] ?? (path.startsWith('install/') ? 'install/' : `${path}/`); // earlier stage links: the one page
     await page.waitForURL(site + at);
-    // Device, Mods and Files show Connect in their place without a connection.
-    const shown = at.startsWith('install/') ? '#page-install:visible' : 'h1:text-is("Connect your OP-XY"):visible';
+    // Install shows its page; every Manage page shows Connect in its place without a connection, and this browser
+    // has no Web Serial (flags above), so Connect is its refusal: the browser section with its heading.
+    const shown = at.startsWith('install/')
+      ? '#page-install h1:text-is("Install XY Forever"):visible'
+      : '[data-refusal="browser"] h1:text-is("Use Chrome or Edge on a computer"):visible';
     await page.locator(shown).waitFor();
     assert((await page.reload())?.ok(), `Reload must serve ${path || 'the home page'}`);
     await page.waitForURL(site + at);
@@ -51,16 +54,16 @@ try {
   }
   assert((await page.request.get(site + 'LICENSES.txt')).ok(), 'Serve the notices with the web assets');
 
-  await page.goto(site + 'files/?source=smoke');
-  await page.waitForURL(site + 'manage/files/?source=smoke'); // an earlier link keeps its query
+  await page.goto(site + 'files/?sim=smoke');
+  await page.waitForURL(site + 'manage/files/?sim=smoke'); // an earlier link keeps ?sim=, the one query the app retains (routing.ts)
   const install = page.getByRole('link', { name: 'Install XY Forever', exact: true });
-  assert.equal(await install.getAttribute('href'), '/install/?source=smoke'); // the query is kept
+  assert.equal(await install.getAttribute('href'), '/install/?sim=smoke'); // ?sim= is kept
   await install.click();
-  await page.waitForURL(site + 'install/?source=smoke');
+  await page.waitForURL(site + 'install/?sim=smoke');
   await page.goBack();
-  await page.waitForURL(site + 'manage/files/?source=smoke');
+  await page.waitForURL(site + 'manage/files/?sim=smoke');
   await page.goForward();
-  await page.waitForURL(site + 'install/?source=smoke');
+  await page.waitForURL(site + 'install/?sim=smoke');
 
   const pin = JSON.parse(await readFile(new URL('../src/install/release.json', import.meta.url), 'utf8'));
   const releaseUrl = site + 'release/os.ldr';

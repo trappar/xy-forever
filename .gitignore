@@ -18,3 +18,4 @@ web/public/open-xy/
 .testmondata*
 # Turborepo: the local cache and its run logs (scripts/firmware_cache.py); it holds Teenage Engineering-derived bytes
 .turbo/
+.wrangler/

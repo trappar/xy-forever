@@ -1,0 +1,50 @@
+# The Pages deploy's build and smoke test (.github/actions/pages-check) on a pull request that changes what the site
+# build reads, without deploying: a smoke test that no longer matches the site fails here, not on main (#475). The
+# paths are pages.yml's, less its deploy-only files. No canary: that is staged on main only.
+name: Pages smoke test
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'clients/ts/**'
+      - 'LICENSE'
+      - 'third_party/tiny-json/LICENSE'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'scripts/web_release.py'
+      - 'scripts/web_open_xy.py'
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/pages-smoke.yml'
+      - '.github/actions/**'
+      - '!web/test/**'
+      - '!web/e2e/**'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Build and smoke test the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      UV_NO_SYNC: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/mise
+      - run: uv sync --locked --no-group native
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/pages-check
+        with:
+          token: ${{ github.token }}
+          wrangler-version: 4.167.0
