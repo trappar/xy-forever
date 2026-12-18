@@ -280,6 +280,11 @@ uint32_t pack_job_stop() {
         }
         return P::s_ok;
     }
+    if (j.stage == pj_take) { // #424: between two requests; the next plan takes it over again (the pack as found)
+        settle_begin();
+        pack_job_end(pack_error, P::s_cancelled);
+        return P::s_ok;
+    }
     if (j.stage == pj_count) { // a firmware not moved yet: it stays whole
         pack_job_end(pack_error, P::s_cancelled);
         return P::s_ok;

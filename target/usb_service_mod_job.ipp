@@ -142,6 +142,8 @@ constexpr U32 pack_import_active = 0;
 #endif
 // #290: a boot plan's pack step that writes or collects (usb_service_pack_plan.ipp): no other job starts meanwhile.
 volatile U32 pack_holding __attribute__((section(".data"))) = 0;
+// #424: a take-over's file read or copied (usb_service_pack_take.ipp) turns the USB: its requests answer busy.
+volatile U32 pack_taking __attribute__((section(".data"))) = 0;
 bool job_running_not_gc() {
     return pack_import_active || job_state == job_busy || package_active || reporting || pack_holding;
 }
