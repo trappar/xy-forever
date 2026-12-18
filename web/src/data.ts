@@ -14,7 +14,7 @@ import {
   replaceable,
   savePackChanges,
 } from 'xy-forever-client';
-import type { BaseEntry, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever-client';
+import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever-client';
 import { useConnection } from './connection.ts';
 import { device, deviceBusy, errorText, queryClient } from './device.ts';
 import { notice } from './notice.ts';
@@ -165,6 +165,9 @@ export function savePack(pack: PackRef, change: PackChange): void {
 const sorted = (list: readonly string[] | null | undefined) => (list ? [...list].sort() : null);
 const packsPrint = (p: PackInputs | null) => JSON.stringify(p && [sorted(p.on), sorted(p.deleted), sorted(p.off)]);
 
+// Focus, visibility and the timer can fire together. A new connection can poll while an old one settles.
+const checking = new WeakSet<Client>();
+
 /**
  * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
  * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again. Skipped while this app
@@ -172,13 +175,16 @@ const packsPrint = (p: PackInputs | null) => JSON.stringify(p && [sorted(p.on), 
  */
 export async function checkDevice(): Promise<void> {
   const { client } = useConnection.getState();
-  if (!client || deviceBusy()) return;
+  if (!client || checking.has(client) || deviceBusy()) return;
   let now: SavedInputs;
+  checking.add(client);
   try {
     now = await configGet(client, { readMs: 0 });
   } catch {
-    if (!client.connected) useConnection.setState({ client: null });
+    if (!client.connected && useConnection.getState().client === client) useConnection.setState({ client: null });
     return; // busy (a job of its own), or an OP-XY that saves no packs: the next check
+  } finally {
+    checking.delete(client);
   }
   if (deviceBusy() || useConnection.getState().client !== client) return; // a change of ours started meanwhile
   const packs = queryClient.getQueryData<Packs>(['packs']);
