@@ -23,6 +23,7 @@ import {
   sendPack,
   sha256,
 } from '../src/node.ts';
+import type { FileSender } from '../src/aside.ts';
 import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
@@ -598,6 +599,76 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     } finally {
       for (const path of ['content/dlc', 'xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
         rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });
+    }
+  });
+
+  test('#470: a file sent beside serial (MTP) is checked by hash and moved in; serial when the sender fails or its bytes differ', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const pack = new Uint8Array(2000);
+    pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
+    pack.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+    pack[0x44] = pack[0x80 + 0x9c] = 6;
+    const sent: string[] = [];
+    // MTP as the device takes it: the file appears at its path (bent: one byte changed on the way)
+    const mtp = (bent = false): FileSender => ({
+      send: async (path, data, onProgress) => {
+        sent.push(path);
+        const copy = data.slice();
+        if (bent) copy[100]! ^= 1;
+        seed(path, copy);
+        onProgress?.(1);
+      },
+    });
+    const busy: FileSender = {
+      send: async (path) => {
+        sent.push(path);
+        throw new Error('Another app is using your OP-XY.');
+      },
+    };
+    const call = vi.spyOn(client, 'call');
+    const serial = () =>
+      call.mock.calls.filter(([n]) => n === 'file.write_begin').map(([, r]) => (r as { path: string }).path);
+    const aside = () => readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('mtp-'));
+    let folder = '';
+    try {
+      const progress: number[] = [];
+      const added = await addFirmware(
+        client,
+        stock,
+        { name: 'By MTP' },
+        { sender: mtp(), onProgress: (done) => progress.push(done) },
+      );
+      folder = host(`/yaffs2/xy-forever/firmware/${added.id}`);
+      expect(new Uint8Array(readFileSync(join(folder, 'os.ldr')))).toEqual(stock);
+      expect(sent).toHaveLength(1);
+      expect(serial().filter((p) => p.endsWith('/os.ldr'))).toEqual([]); // only its manifest and file list
+      expect(progress.at(-1)).toBe(stock.length);
+      expect(aside()).toEqual([]);
+      for (const sender of [busy, mtp(true)]) {
+        call.mockClear();
+        await addFirmware(client, stock, { replace: added.id }, { sender });
+        expect(serial().filter((p) => p.endsWith('/os.ldr'))).toHaveLength(1);
+        expect(new Uint8Array(readFileSync(join(folder, 'os.ldr')))).toEqual(stock);
+        expect(aside()).toEqual([]);
+      }
+      call.mockClear();
+      await sendPack(client, pack, 'fast.tfw', await listPacks(client), { sender: mtp() });
+      expect(serial()).toEqual([]);
+      expect(new Uint8Array(readFileSync(host('/yaffs2/xy-forever/inbox/fast.tfw')))).toEqual(pack);
+      for (const [name, sender] of [
+        ['bent.tfw', mtp(true)],
+        ['busy.tfw', busy],
+      ] as const) {
+        call.mockClear();
+        await sendPack(client, pack, name, await listPacks(client), { sender });
+        expect(serial()).toEqual([`/yaffs2/xy-forever/inbox/${name}`]);
+        expect(new Uint8Array(readFileSync(host(`/yaffs2/xy-forever/inbox/${name}`)))).toEqual(pack);
+      }
+      expect(sent).toHaveLength(6);
+    } finally {
+      call.mockRestore();
+      rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });
+      if (folder) rmSync(folder, { recursive: true, force: true });
     }
   });
 

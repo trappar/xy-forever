@@ -5,6 +5,8 @@
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
 // The rules are xyf's (xy_forever/dev_entry.py): the same image check, size cap, library limit and entry files, byte
 // for byte (test/firmware-parity.spec.ts).
+import { sendAside } from './aside.ts';
+import type { FileSender } from './aside.ts';
 import { afterJob } from './busy.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
@@ -238,13 +240,14 @@ export interface AddedFirmware {
  * Adds data (an os.ldr) to the library: under a new name, or replacing an entry added before (`replace`: its id; its
  * name and source kept). Refused, before anything is written, for an image that is not one, a name already in the
  * library (case aside: every entry's manifest name, as dev_persist.spare checks) or kept for xyf, a full library, or a replace of an entry that is not replaceable. onProgress:
- * the os.ldr's bytes sent.
+ * the os.ldr's bytes sent. sender: the os.ldr goes that way (MTP), checked by hash, then moved into the package;
+ * serial when it fails.
  */
 export async function addFirmware(
   client: Client,
   data: Uint8Array,
   target: FirmwareTarget,
-  options: TransferOptions = {},
+  { sender, ...options }: TransferOptions & { sender?: FileSender | undefined } = {},
 ): Promise<AddedFirmware> {
   const why = firmwareRefusal(data);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
@@ -271,8 +274,21 @@ export async function addFirmware(
   const { onProgress, ...call } = options;
   const progress =
     onProgress && ((done: number, total: number | null) => total === data.length && onProgress(done, total));
-  await packageTransaction(client, { ...call, onProgress: progress } as CallOptions, (session) =>
-    session.publish(`${LIBRARY_ROOT}/${id}`, files),
-  );
+  // Sent beside serial first, into a folder of tmp/ that no sweep takes, and moved into the package in its session.
+  const aside = sender && `${TMP_ROOT}/mtp-${hex(crypto.getRandomValues(new Uint8Array(8)))}`;
+  const moved =
+    aside && (await sendAside(client, sender, `${aside}/os.ldr`, data, { ...call, onProgress: progress }))
+      ? new Map([['os.ldr', `${aside}/os.ldr`]])
+      : undefined;
+  try {
+    await packageTransaction(client, { ...call, onProgress: progress } as CallOptions, (session) =>
+      session.publish(`${LIBRARY_ROOT}/${id}`, files, moved),
+    );
+  } finally {
+    if (aside) {
+      if (moved) await client.deleteFile(`${aside}/os.ldr`, call).catch(() => {}); // still there if never moved in
+      await client.removeDir(aside, call).catch(() => {});
+    }
+  }
   return { id, name, replaced: 'replace' in target };
 }

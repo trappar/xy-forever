@@ -77,6 +77,7 @@ export {
 export { packInputs, packText, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
 export { withFileSession } from './package-store.ts';
+export type { FileSender } from './aside.ts';
 export { addFirmware, firmwareRefusal, nameRefusal, renameFirmware, replaceable } from './firmware.ts';
 export type { AddedFirmware, FirmwareTarget } from './firmware.ts';
 export {

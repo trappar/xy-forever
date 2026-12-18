@@ -8,6 +8,8 @@
 // delete marks, the found packs turned off) and the next start applies it. A .tfw sent here lands in the inbox and is
 // imported at the next start.
 import type { CallOptions, Client, DirEntry, TransferOptions } from './client.ts';
+import { sendAside } from './aside.ts';
+import type { FileSender } from './aside.ts';
 import { afterJob } from './busy.ts';
 import { configGet, configSend, configSet } from './config.ts';
 import type { SavedInputs } from './config.ts';
@@ -290,23 +292,26 @@ export async function savePackChanges(
 /**
  * Sends a .tfw sound pack to the inbox (its file name, as given: a pack name), refused before anything is sent when
  * data is not one or the name is taken there; then saves it turned on, so the next start imports it and turns it on.
+ * sender: the file goes that way (MTP), checked by hash; serial when it fails.
  */
 export async function sendPack(
   client: Client,
   data: Uint8Array,
   fileName: string,
   packs: readonly ContentPack[],
-  options: TransferOptions = {},
+  options: TransferOptions & { sender?: FileSender | undefined } = {},
 ): Promise<void> {
+  const { sender, ...transfer } = options;
   const why = packNameRefusal(fileName) ?? packRefusal(data.subarray(0, TFW_HEAD));
   if (why) throw new Error(`${fileName}: ${why}`);
   if (!/\.tfw$/i.test(fileName)) throw new Error(`${fileName}: a sound pack is a .tfw file.`);
-  if ((await list(client, INBOX, options)).some((e) => e.name.toLowerCase() === fileName.toLowerCase()))
+  if ((await list(client, INBOX, transfer)).some((e) => e.name.toLowerCase() === fileName.toLowerCase()))
     throw new Error(`${fileName} is on your OP-XY already: it is imported at the next start.`);
-  const { onProgress: _progress, ...call } = options;
+  const { onProgress: _progress, ...call } = transfer;
   const saved = await configGet(client, call);
   if (!saved.packs) throw new Error('Update XY Forever to add content packs from here.');
-  await client.writeFile(`${INBOX}/${fileName}`, data, options);
+  const path = `${INBOX}/${fileName}`;
+  if (!sender || !(await sendAside(client, sender, path, data, transfer))) await client.writeFile(path, data, transfer);
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };
   // a pack imported from a file of this name and marked for deletion: the new copy keeps it (the mark goes), and the
   // next start finds the new copy is that pack (xyf_pack_plan.hpp duplicate) and removes it from the inbox
