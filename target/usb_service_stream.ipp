@@ -223,11 +223,12 @@ void write_end(uint8_t seq) {
 // each pass (hash_turn) reads and hashes for hash_slice_ms, then the loop goes on (frames, keys, MTP, the serial
 // requests: those that read RAM only answer, every other one busy, home_receive). The reply goes out at the end.
 // The reads: as write_end's read-back's (read_ahead), A reads the next 8 KiB into the read-ahead buffer's other half
-// while B hashes these, when the buffer is free (no MTP operation in flight, no other request left out); else 4 KiB
-// reads, one by one. A's read stays out across the rest of the pass (hash_out), so A reads while the loop runs: while
+// while B hashes these. A's read stays out across the rest of the pass (hash_out), so A reads while the loop runs: while
 // it is left out, nothing else can take the buffer (read_start and write_start answer busy) and every other request
-// collects it first and keeps its answer for this job. A pass that finds an MTP operation in flight takes that answer
-// and leaves no new one out. The open handle is used only while no op 8 or op 9 went out since the open
+// collects it first and keeps its answer for this job. While an MTP operation is in flight the job waits, as serial
+// file requests do then (job_blocks): a pass takes the answer left out, hashes it and reads no more, so MTP has the
+// files and the loop's passes to itself (its data comes in between passes). With another owner's request left out
+// and no MTP operation, 4 KiB reads, one by one. The open handle is used only while no op 8 or op 9 went out since the open
 // (file_client::mount_epoch, as file.read_stream's); the menu loop's own file work waits meanwhile (transfer_held).
 // Its size counts in 32 bits: too_large past hash_max.
 static const U32 hash_max = 0xffff0000u, hash_slice_ms = 20;
@@ -317,7 +318,7 @@ void hash_turn() {
             if (code != P::s_ok || !hash_out || now() - start >= hash_slice_ms) break;
         }
     }
-    if (code == P::s_ok && !done && !hash_out && hash_size <= hash_max && now() - start < hash_slice_ms)
+    if (code == P::s_ok && !done && !hash_out && ahead && hash_size <= hash_max && now() - start < hash_slice_ms)
 #endif
     {
         uint8_t* const piece = files + 64; // the reply buffer: free within the pass
