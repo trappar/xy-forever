@@ -14,7 +14,14 @@ class NativeHashTests(unittest.TestCase):
         self.assertEqual(self.native.sha256(data, chunk), hashlib.sha256(data).digest())
 
     def test_standard_and_padding_boundaries(self):
-        for data in (b'', b'abc', b'a' * 1000000, *[bytes(range(n)) for n in range(50, 75)]):
+        nist = (  # FIPS 180-2's examples: empty, one block, 448 and 896 bits, a million 'a'
+            b'',
+            b'abc',
+            b'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq',
+            b'abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu',
+            b'a' * 1000000,
+        )
+        for data in (*nist, *[bytes(range(n)) for n in range(50, 75)]):
             for chunk in (1, 63, 64, 127, 65536):
                 with self.subTest(size=len(data), chunk=chunk):
                     self.check(data, chunk)
