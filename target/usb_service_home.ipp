@@ -38,6 +38,7 @@ uint32_t menu_pause_us() {
     // #416: while a job works (an import, a build, a content switch, a record, a plan's pack step), no pause: its slices
     // and the frames are the pass (the pause was a fifth of a 20 ms slice's time).
     if (job_running_not_gc()) return 0u;
+    if (hash_active) return 0u; // #327: a file.hash's slices too
 #if defined(XYF_TFW_CHECK)
     if (pack_job_running() || pack_import_active) return 0u; // (the Content page's peek too)
 #endif
@@ -310,6 +311,7 @@ uint32_t home_pump() {
         XYF_LAP(lap_sweep);
         stream_turn(); // #4: a streamed write left without data
         read_stream_turn(); // a read stream left without requests
+        hash_turn(); // #327: a file.hash's reads, a slice per pass
         list_turn(); // a listing left without its next page
         XYF_LAP(lap_streams);
         settle_turn(); // a window close still out
@@ -460,6 +462,9 @@ static U32 home_receive_chunk() {
         else if (type == t_crash) crash_command(seq, payload, length); // a fault on purpose (test build only)
 #endif
 #if defined(XYF_USB_FILE_WRITE)
+        else if (hash_active && type != P::t_status && type != P::t_screen && type != P::t_key && type != P::t_peek &&
+                 type != P::t_menu_log && type != P::t_job_status)
+            status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
         else if (uninstall_active() && type != P::t_job_status && type != P::t_status && type != P::t_screen)
             status_only(type, seq, P::s_busy);
         else if (serial_change_blocked(type)) status_only(type, seq, P::s_busy);

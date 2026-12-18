@@ -4,6 +4,7 @@
 // No new storage operation or on-disk journal. A lost host releases after 10 s; the
 // next idle sweep removes pkg-* scratch folders, never anything published.
 void package_turn() {
+    if (package_active && hash_active) package_ms = now(); // #327: a file.hash runs (a staged file's): in use
     if (package_active && now() - package_ms > 10000u && !uploading()) {
         package_active = 0;
         boot_sweep = 0;

@@ -86,8 +86,8 @@ def hashes(dev):
 
 def stored_sha256(dev, path, size=0):
     """(status, SHA-256) of the file stored at path, hashed on the device (file.hash, 1.32); size: the bytes expected
-    (the time the host waits). A file over file.hash's limit (too_large, 64 MiB) is no failure and no mismatch: it is
-    read back in pieces (any size) and hashed here (#371)."""
+    (the time the host waits). The device hashes a file of any size; an older build's too_large (past 64 MiB) is no
+    failure and no mismatch: the file is read back in pieces (any size) and hashed here (#371)."""
     code, body = dev.call(P.ids.HASH_FILE, path.encode('utf-8') + b'\0', timeout=60.0 + size / 20000.0)
     if code == P.ids.S_TOO_LARGE:
         code, data = dev.read_all(path, limit=1 << 40)

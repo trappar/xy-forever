@@ -475,8 +475,9 @@ export class Client {
 
   /**
    * The SHA-256 of the file stored at path: hashed on the OP-XY (file.hash, 1.32), so nothing comes back over USB;
-   * before 1.32, read back whole (readFile) and hashed here. size: the bytes expected (the device's time limit). A
-   * file over file.hash's limit (`too_large`, 64 MiB) is no failure and no mismatch: it is read back and hashed here.
+   * before 1.32, read back whole (readFile) and hashed here. size: the bytes expected (the device's time limit). The
+   * device hashes a file of any size; an older build's `too_large` (past 64 MiB) is no failure and no mismatch: the
+   * file is read back and hashed here.
    */
   async fileSha256(path: string, size: number, options: TransferOptions = {}): Promise<Uint8Array> {
     if (!this.infoNow.hello.answers(v1.COMMANDS['file.hash'].type)) return sha256(await this.readFile(path, options));
