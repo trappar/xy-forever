@@ -52,9 +52,10 @@ uv run pytest -n auto --dist worksteal {{ tier }}{% for a in usage.args %}{{ a |
 || { s=$?; [ $s = 5 ] && echo 'no test matched: a bare word is a path to pytest; a test name: mise run test -k WORD' >&2; exit $s; }"""
 
 [tasks.test-changed]
-description = "Tests affected by your changes, every tier but the sweeps (testmon: Python, C++, scripts; Vitest: TypeScript)"
+description = "Tests affected by your changes, every tier but the sweeps (testmon: Python, C++, scripts; Vitest: TypeScript); a fresh worktree seeds testmon from a sibling (about 3 s, not 30 s)"
 usage = 'arg "[args]..." help="pytest arguments" var=#true'
 run = [
+  'uv run scripts/seed_testmon.py',   # a fresh worktree: testmon starts from a sibling's data, not from nothing
   'uv run pytest -n auto --dist worksteal -m "not sweep" --testmon-forceselect {% for a in usage.args %}{{ a | quote }} {% endfor %}',
   { task = "web-test-changed" },
 ]
@@ -195,7 +196,7 @@ usage = 'arg "[files]..." help="files: the tests that import them (vitest relate
 run = """{% set sel = "run --changed" %}{% if usage.files %}{% set sel = "related --run" %}{% for f in usage.files %}\
 {% if f is starting_with(pat="/") %}{% set p = f %}{% else %}{% set p = config_root ~ "/" ~ f %}{% endif %}\
 {% set_global sel = sel ~ " " ~ p | quote %}{% endfor %}{% endif %}\
-cd clients/ts && uv run node_modules/.bin/vitest {{ sel }} --passWithNoTests && \
+pnpm install --frozen-lockfile --reporter=silent && cd clients/ts && uv run node_modules/.bin/vitest {{ sel }} --passWithNoTests && \
 cd ../../web && node_modules/.bin/vitest {{ sel }} --passWithNoTests"""
 
 [tasks.web-e2e]
