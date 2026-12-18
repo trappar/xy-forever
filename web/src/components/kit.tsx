@@ -16,7 +16,7 @@ const PATHS = {
 } as const;
 export type IconName = keyof typeof PATHS;
 
-export const Icon = ({ name, size = 26 }: { name: IconName; size?: number }) => (
+const Icon = ({ name, size = 26 }: { name: IconName; size?: number }) => (
   <svg
     aria-hidden
     width={size}

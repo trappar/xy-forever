@@ -41,7 +41,7 @@ export function updateOffer(
 }
 
 /** An update or channel switch the page may start (switches qualified on an OP-XY, #301). */
-export const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
+const updateAvailable = (info: DeviceInfo, target: ReleasePin, stable: ReleasePin | null): boolean =>
   updateOffer(info, target, stable) !== null;
 
 type UpdateClient = Pick<Client, 'info' | 'stage' | 'bootInstall' | 'reboot' | 'reconnect' | 'onLog' | 'onProgress'>;

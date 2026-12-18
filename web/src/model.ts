@@ -208,10 +208,3 @@ export function nameProblem(name: string): string | null {
 export function human(n: number): string {
   return n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / (1 << 20)).toFixed(1)} MiB`;
 }
-
-/** A device mode from hello in plain words. */
-export function modeText(mode: string | null): string {
-  if (mode === null) return 'Unknown';
-  const words: Record<string, string> = { menu: 'XY Forever menu', service: 'USB service', mtp: 'MTP mode' };
-  return words[mode] ?? mode;
-}

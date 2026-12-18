@@ -13,10 +13,10 @@ import type { SavedInputs } from './config.ts';
 import { isXyfError } from './errors.ts';
 import type { PackInputs } from './mods-config.ts';
 
-export const CONTENT_DLC = '/yaffs2/content/dlc';
-export const PACKS_ROOT = '/yaffs2/xy-forever/packs';
-export const PACK_RECORDS = '/yaffs2/xy-forever/pack-records';
-export const INBOX = '/yaffs2/xy-forever/inbox';
+const CONTENT_DLC = '/yaffs2/content/dlc';
+const PACKS_ROOT = '/yaffs2/xy-forever/packs';
+const PACK_RECORDS = '/yaffs2/xy-forever/pack-records';
+const INBOX = '/yaffs2/xy-forever/inbox';
 const INBOX_FACTS = '/yaffs2/xy-forever/inbox-packs.json';
 /** The most packs the device plans for (xyf_pack_plan.hpp max_packs). */
 export const MAX_PACKS = 24;
@@ -238,7 +238,7 @@ export function changedInputs(
 }
 
 /** Saves inputs as the packs to apply at the next start, the saved mods and Mod memory kept as they are. */
-export async function savePackInputs(
+async function savePackInputs(
   client: Client,
   saved: SavedInputs,
   packs: PackInputs,
