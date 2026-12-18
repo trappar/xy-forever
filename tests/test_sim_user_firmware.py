@@ -64,8 +64,9 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BUSY)
         self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
         self.assertEqual(self.held(lambda: modsend.job_status(self.dev))[0], ids.S_OK)
-        self.assertEqual(mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT)[0], R.BUSY)  # GetObjectHandles
-        self.assertEqual(mtp.transaction(0x1002, 2)[0], R.BUSY)  # OpenSession
+        # GetObjectHandles, then OpenSession: held too (an answer can need device time, and the clock is held)
+        self.assertEqual(self.held(lambda: mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT))[0], R.BUSY)
+        self.assertEqual(self.held(lambda: mtp.transaction(0x1002, 2))[0], R.BUSY)
 
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
