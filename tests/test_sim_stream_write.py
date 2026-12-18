@@ -137,6 +137,23 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(self.local(TARGET).read_bytes(), data)
 
     @pytest.mark.sim
+    def test_a_failed_or_wrong_read_back_is_refused_and_the_old_file_stays(self):
+        """#327: file.write_end reads the file back in halves, A reading the next while B hashes this one. A read that
+        fails (EIO) or brings a wrong byte, in a half read while B hashed the one before, still fails the write: the old
+        file kept, the upload removed, the next write going through."""
+        dev = self.connect(startup_ready=True)
+        old = self.old()
+        data = bytes(range(256)) * 80  # 20 KiB: read back in 8 KiB halves (A's 4 KiB bodies: 2, 2, 1)
+        for kind, code in ((1, P.S_STORAGE), (2, P.S_CRC)):
+            self.sim.set('read_fault_kind', kind)
+            self.sim.set('read_fault', 3)  # the second half's first body
+            got, written, _, _, _ = host_write.write_stream(dev, TARGET, data)
+            self.assertEqual((got, written), (code, len(data)), kind)
+            self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []), kind)
+        self.assertEqual(host_write.write_stream(dev, TARGET, data)[0], 0)
+        self.assertEqual(self.local(TARGET).read_bytes(), data)
+
+    @pytest.mark.sim
     def test_power_cut_mid_write_then_the_sweep(self):
         """Kept: Power cut mid write: the old file stays and the sweep removes the leftover."""
         dev = self.connect(startup_ready=True)

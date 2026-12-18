@@ -158,6 +158,8 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"rw_mount_ms", &shared->rw_mount_ms},
                       {"needs_repair", &shared->needs_repair},
                       {"rename_fault", &shared->rename_fault},
+                      {"read_fault", &shared->read_fault},
+                      {"read_fault_kind", &shared->read_fault_kind},
                       {"fail_list", &shared->fail_list},
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"knob_per_pass", &shared->knob_per_pass},
