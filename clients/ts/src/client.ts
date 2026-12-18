@@ -168,10 +168,17 @@ function deviceInfo(hello: v1.Hello): DeviceInfo {
   };
 }
 
+/**
+ * hello's resend while searching: after a restart the menu answers about 0.2 s after its port appears and drops the
+ * hellos before that, so this interval is the wait (500 ms cost about 350 ms per reconnect on the device). A late
+ * extra reply has an old seq and is dropped.
+ */
+const HELLO_EVERY_MS = 100;
+
 /** Opens the transport and sends hello every helloEveryMs until the device answers. */
 async function handshake(open: Opener, options: ConnectOptions): Promise<[Link, DeviceInfo]> {
   const timeoutMs = options.timeoutMs ?? 10_000,
-    every = options.helloEveryMs ?? 500,
+    every = options.helloEveryMs ?? HELLO_EVERY_MS,
     signal = options.signal;
   const deadline = Date.now() + timeoutMs;
   let last: unknown;

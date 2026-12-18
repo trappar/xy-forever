@@ -454,9 +454,11 @@ def log(message):
     sys.stderr.flush()
 
 
-def connect(timeout, hello_every=0.5, hello_window=8.0, log=log, waiting=None):
+def connect(timeout, hello_every=0.1, hello_window=8.0, log=log, waiting=None):
     """Waits for a /dev/cu.usbmodem* port and sends HELLO every hello_every seconds on the same open
-    port (the device answers only during its ~6 s service window). Every failed port is closed; the
+    port (the device answers only during its ~6 s service window). After a restart the menu answers about 0.2 s after
+    its port appears and drops the HELLOs before that, so a short interval is the wait: 0.5 s cost about 0.35 s per
+    reconnect on the device; a late extra reply has an old seq and is dropped. Every failed port is closed; the
     whole wait never exceeds timeout. The device lock first (xy_forever/device_lock.py; not for the simulator).
     log: its progress lines (stderr); waiting(): called on each look at which no port is there or a port does not
     answer HELLO (the OP-XY is off or in its OS: the XY Forever menu is not running), until it returns True."""
