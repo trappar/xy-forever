@@ -95,10 +95,14 @@ export const Tick = ({ ok, children, note }: { ok: boolean; children: ReactNode;
   <li data-tick={ok ? 'done' : 'open'} className={cn('flex items-baseline gap-2', !ok && 'text-muted-foreground')}>
     <span
       aria-hidden
-      className={cn('size-2.5 shrink-0 border', ok ? 'border-foreground bg-foreground' : 'border-input')}
-    />
+      className={cn(
+        'flex size-3.5 shrink-0 translate-y-0.5 items-center justify-center border text-[10px] leading-none font-bold',
+        ok ? 'border-foreground bg-foreground text-background' : 'border-input',
+      )}
+    >
+      {ok ? '\u2713' : ''}
+    </span>
     <span>
-      {ok ? '\u2713 ' : ''}
       {children}
       {note && <i className="ml-1 text-xs text-muted-foreground not-italic">{note}</i>}
     </span>

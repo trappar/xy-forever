@@ -345,11 +345,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           )}
           {v.current >= 2 && !installed && (
             <Ticks>
-              {v.sendsDirectly && (
-                <Tick ok={v.leftTransfer || v.found} note={v.leftTransfer ? 'seen by the page' : undefined}>
-                  Left file transfer
-                </Tick>
-              )}
+              {v.sendsDirectly && <Tick ok={v.leftTransfer || v.found}>Left file transfer</Tick>}
               <Tick ok={v.found}>Written and started</Tick>
             </Ticks>
           )}
