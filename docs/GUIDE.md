@@ -67,9 +67,9 @@ firmware's page: boots next, version, status, content. Knob 2 picks the selected
 own content. On home, knob 2 on the firmware row steps through them. Add-on compatibility per base comes with #188.
 m4 marks the selected firmware "delete" (an orange dot, a Changes row): the next boot deletes it and frees its space;
 m4 again keeps it. The one that runs or boots next, the default and OP-XY 1.2.1 stay; m4 says why.
-A custom firmware added on the web app's Device page is listed by its name and picked like any other. XY Forever
-starts it exactly as it is: while it is the picked one, no content packs, mods or content changes run (pack changes
-wait for another firmware); picking OP-XY 1.2.1 again puts back what it needs.
+A custom firmware added on the web app's Firmware page is listed by its name and picked like any other. XY Forever
+starts it exactly as it is, with no mods and no content switch; content packs are global and stay as they are.
+Picking OP-XY 1.2.1 again puts back the content it needs.
 
 ### Booting (m4)
 
