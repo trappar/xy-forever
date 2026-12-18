@@ -488,7 +488,7 @@ bool menu_state(xyf::menu::State& a) {
     // out of safe mode, Restore Open-XY), or the packs to unpack do not fit on the disk (the Content page's figure).
     const char* refusal = listed && have && in.count && !in.off ? m::save_refusal(p) : 0;
     a.refusal_build = refusal;
-    a.refusal_disk = is_user(in.base) ? 0 : usb_service::disk_refusal(); // a user's firmware unpacks nothing
+    a.refusal_disk = usb_service::disk_refusal(); // the packs to unpack: global, whatever the base
     a.continue_note = io.config_error ? io.config_error : safe_saved() ? 0 : refusal;
     char next[sizeof(label)];
     next[0] = 0;
