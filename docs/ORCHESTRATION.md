@@ -3,19 +3,20 @@
 The main agent, the **orchestrator**, works the GitHub issue queue one item at a time and keeps issues
 current. With sub-agents, it never reads or edits source, tests or build scripts: it delegates every implementation
 and every question about how the code works (the developer's "why does X happen?" too) and relays the answer.
-It reads issues, PRs, CI logs, plan output and the status notes. Its jobs: issues, briefs, confirming check
+It reads issues, PRs, CI logs, the issue list and the status notes. Its jobs: issues, briefs, confirming check
 receipts (`mise run check --confirm`), pushing, device scripts, status notes, telling the developer what is
 ready. Only a session with no sub-agents at all works items itself, in sequence. Read only what the task needs.
 
 ## One item
 
-1. `mise run plan` (another agent works here too: [two agents](operating/two-agents.md)); read
+1. `gh issue list` (another agent works here too: [two agents](operating/two-agents.md)); read
    your status notes (`<private>/xy-forever/status/README.md`). Setup unfinished: [ONBOARDING.md](../ONBOARDING.md) first.
 2. `uv run xyf-host --timeout 5 status`: ready `device` items go first when the device is connected.
    If the developer says it is absent, or there was no [first device install](operating/first-install.md) yet,
    skip the check and device items.
-3. Resume interrupted work (its branch or PR), else take the first item under "Next" (milestone order, then
-   issue number).
+3. Resume your own in-progress item (its worktree, branch or PR), else take the first open issue that is
+   unassigned, not blocked (no open "blocked by" link, no `blocked` label) and not a `thread` or `decision`, in
+   milestone order, then issue number. Waiting `decision` issues go to the developer.
 4. Read `gh issue view <N>`. With sub-agents, a worker does the branch, commits and checks (4–6) from your brief.
    **Branch** from up-to-date `main` in its own worktree ([two agents](operating/two-agents.md)).
 5. Work in small commits; after each change, `mise run test-changed` ([checks](operating/checks.md)).
@@ -45,7 +46,7 @@ Prefer work that reaches a device test soonest: byte matches and simulation cann
 
 | Thing | Place |
 |---|---|
-| What to do next, loose ends, questions for the developer | GitHub issues: items, `thread`, `decision` (`mise run plan`) |
+| What to do next, loose ends, questions for the developer | GitHub issues: items, `thread`, `decision` (`gh issue list`) |
 | Device state, installed build, open device problems, session notes, approvals | your status notes: `<private>/xy-forever/status/README.md` (outside the repository; detail in leaf files beside it) |
 | Research findings, decisions, rejected options, evidence and follow-ups | the relevant GitHub issue |
 | Current facts developers need (addresses, formats, design, safety) | the reference doc or code comment that owns them |

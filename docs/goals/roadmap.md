@@ -4,7 +4,7 @@ Part of [XY Forever goals](../GOALS.md).
 
 ## Roadmap
 
-The roadmap is the repository's GitHub issues, in milestones (`mise run plan`); your device's
+The roadmap is the repository's GitHub issues, in milestones (`gh issue list`); your device's
 state is in your status notes (`<private>/xy-forever/status/`); current safety lessons are in [SAFETY.md](../SAFETY.md).
 
 ### Shape (decided with the developer; the orchestrator may not change it)
