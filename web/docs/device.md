@@ -47,3 +47,13 @@ one is being saved go together in the next `config.set`, in the order made. What
 what runs now shows in orange. A `.tfw` sound pack chosen or dropped is sent to the inbox, on; an OS update, another
 file or a name already there is refused before anything is sent; the OP-XY then reads it in a job of its own, which
 the list waits out (`afterJob`: job.status followed until it ends). At most 24 packs are on.
+
+## Faster uploads (MTP)
+
+On a Mac, a firmware's `os.ldr` and a `.tfw` pack go over the OP-XY's own MTP (WebUSB, its interface beside serial),
+about four times serial's speed, when the browser may use the OP-XY over WebUSB (granted at install or here): the pack
+straight into the inbox, the image into `xy-forever/tmp/mtp-*/` and renamed into its package in the transaction. Each
+is checked over serial by `file.hash` first; a failed send or a different hash goes over serial instead, with the same
+progress (`clients/ts/src/aside.ts`, `web/src/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
+(once a load); Content offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver
+holds the interface) or with the simulator.
