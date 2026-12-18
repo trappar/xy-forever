@@ -19,11 +19,12 @@ pre-commit:
         - "web/**/*"
         - "clients/ts/**/*"
         - "scripts/*.mjs"
-        - "eslint.config.mjs"
+        - ".oxlintrc.json"
+        - ".oxfmtrc.json"
       stage_fixed: true
       run: >-
-        node_modules/.bin/prettier --write --ignore-unknown --log-level warn {staged_files} &&
-        node_modules/.bin/eslint --max-warnings 0 --no-warn-ignored --no-error-on-unmatched-pattern {staged_files}
+        node_modules/.bin/oxfmt --write --no-error-on-unmatched-pattern {staged_files} &&
+        node_modules/.bin/oxlint --deny-warnings --no-error-on-unmatched-pattern {staged_files}
     - name: c++
       glob: "*.{cpp,hpp,ipp,h}"
       stage_fixed: true

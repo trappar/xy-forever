@@ -78,7 +78,7 @@ jobs:
           evict-old-files: job   # keep only what this build used
       - run: uv sync --locked ${{ env.CODE != 'true' && '--no-group native' || '' }}
       - run: pnpm install --frozen-lockfile
-      - name: Lint and format checks (ruff, vulture, ESLint, Prettier, knip, clang-format)
+      - name: Lint and format checks (ruff, vulture, oxlint, oxfmt, knip, clang-format)
         if: env.PR == 'true'
         run: mise run lint
       - name: Doc budgets, links and the leak scan (in the suite too; here when it does not run)

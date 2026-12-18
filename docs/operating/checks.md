@@ -12,7 +12,7 @@ mise run test-failed             # what failed last time (nothing failed: nothin
 mise run check                   # once per PR, on a committed tree: the gate
 mise run test-all                # every tier but the sweeps; check and CI run it
 mise run test-sweeps             # the long simulator sweeps
-mise run lint                    # ruff, vulture, ESLint, Prettier, knip, clang-format; format, lint-fix: apply
+mise run lint                    # ruff, vulture, oxlint, oxfmt, knip, clang-format; format, lint-fix: apply
 ```
 
 "Changed" differs by tool: testmon's (`test-changed`) is what changed since its last run, so the first run in a
