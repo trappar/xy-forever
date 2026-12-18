@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
+import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
@@ -89,17 +90,30 @@ function OneLine({ text, className, ...rest }: { text: string; className: string
   useLayoutEffect(() => {
     const line = ref.current;
     if (!line?.parentElement) return;
+    let width = 0;
+    let frame = 0;
     const fit = (): void => {
+      width = line.clientWidth;
+      if (!width) return;
       line.style.fontSize = '';
-      const natural = line.scrollWidth,
-        room = line.clientWidth;
-      if (natural > room) line.style.fontSize = `${(parseFloat(getComputedStyle(line).fontSize) * room) / natural}px`;
+      const natural = line.scrollWidth;
+      if (natural > width) line.style.fontSize = `${(parseFloat(getComputedStyle(line).fontSize) * width) / natural}px`;
     };
     fit();
-    void document.fonts?.ready.then(fit);
-    const watch = new ResizeObserver(fit);
+    document.fonts.addEventListener('loadingdone', fit);
+    // Fitting changes the parent's height. Ignore that notification and write outside the layout pass.
+    // The viewport font can also outgrow a heading that's already at its maximum width.
+    const watch = new ResizeObserver(() => {
+      if (line.clientWidth === width && line.scrollWidth <= width) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     watch.observe(line.parentElement);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+      document.fonts.removeEventListener('loadingdone', fit);
+    };
   }, [text]);
   return (
     <span ref={ref} {...rest} className={cn('block whitespace-nowrap', className)}>
@@ -109,23 +123,10 @@ function OneLine({ text, className, ...rest }: { text: string; className: string
 }
 
 function WorkLine({ work }: { work: Work }) {
-  const pct = work.fraction === null ? null : Math.floor(work.fraction * 100);
   return (
     <section aria-label={work.title} aria-live="polite" className="flex flex-col gap-3" data-testid="work">
       <span className="text-xl">{work.title}</span>
-      <div
-        role="progressbar"
-        aria-label={work.title}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct ?? undefined}
-        className="h-1 bg-muted"
-      >
-        <div
-          className={cn('h-1 bg-primary transition-[width]', pct === null && 'pulse-dot')}
-          style={{ width: `${pct ?? 100}%` }}
-        />
-      </div>
+      <Progress label={work.title} value={progressPercent(work.fraction)} className="h-1" />
       <span className="text-muted-foreground" data-testid="work-line">
         {work.line}
       </span>
