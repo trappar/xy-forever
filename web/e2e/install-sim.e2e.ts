@@ -178,10 +178,12 @@ const fakes = <T>(page: Page, read: (f: Fakes) => T): Promise<T> =>
   page.evaluate(`(${read.toString()})(window.fakes)`) as Promise<T>;
 const reads = (page: Page): Promise<string[]> => fakes(page, (f) => f.usb.reads);
 
-/** The page handed the owner to the app: Manage's Device page (#393: mods off), connected, the installed notice once. */
+/** The page handed the owner to the app: every step done and the installed notice over Install, whose Open Device leads
+ * to Manage's Device page (#393: mods off), connected. */
 async function handedOff(page: Page): Promise<void> {
-  await page.waitForURL((url) => url.pathname === '/manage/');
-  expect(await page.getByTestId('installed').isVisible()).toBe(true);
+  await page.getByTestId('installed').waitFor(); // over the Install page, every step done
+  expect(new URL(page.url()).pathname).toBe('/install/');
+  await expect(page.locator('#page-install')).toHaveAttribute('data-current', '4');
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
   expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP–XY on');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);

@@ -100,9 +100,9 @@ export default function FirmwarePage() {
       const result = await makeDefault(client, row.id, {
         onProgress: (s) => setSwitching({ name: row.name, fraction: s.total ? s.done / s.total : null }),
       });
-      // A saved selection's base outranks the default: until the OP-XY takes a base pick over USB, it stays.
+      // set_default picks the base too (#457): an XY Forever from before that leaves it as it was
       if ((await configGet(client)).base !== row.id)
-        throw new Error(`To boot ${row.name} next, pick it on the Firmware page of the XY Forever menu.`);
+        throw new Error('Update XY Forever to pick what boots next from here.');
       if (result.switched) setDone(`${row.name}'s content is in place.`);
     } finally {
       setSwitching(null);

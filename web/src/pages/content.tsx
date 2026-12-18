@@ -105,21 +105,20 @@ export default function ContentPage() {
                       />
                     </td>
                     <th scope="row" className="py-2.5 text-left font-normal">
-                      <span className={cn('text-xl', marked ? 'text-muted-foreground' : 'text-soft')}>{pack.name}</span>
+                      <span
+                        className={cn(
+                          'text-xl',
+                          marked ? 'text-muted-foreground line-through decoration-primary' : 'text-soft',
+                        )}
+                      >
+                        {pack.name}
+                      </span>
                       {pack.where === 'inbox' && (
                         <span className="ml-3 text-sm text-muted-foreground">imported at the next start</span>
                       )}
                     </th>
-                    <td className={cn('py-2.5 tabular-nums', marked || changed ? 'text-primary' : 'text-soft')}>
-                      {marked
-                        ? 'delete'
-                        : changed
-                          ? isOn
-                            ? 'on'
-                            : 'off'
-                          : pack.bytes === null
-                            ? ''
-                            : bytesText(pack.bytes)}
+                    <td className="py-2.5 text-muted-foreground tabular-nums">
+                      {pack.bytes === null ? '' : bytesText(pack.bytes)}
                     </td>
                     <td className="py-2.5">
                       <div className="flex justify-end gap-1">

@@ -185,7 +185,9 @@ function Build({ v, f }: { v: View; f: InstallFlow }) {
 }
 
 function InstallView({ flow: f }: { flow: InstallFlow }) {
-  const v = useStore(f.view);
+  const installed = useConnection((s) => s.installed);
+  const flowView = useStore(f.view);
+  const v: View = installed ? { ...flowView, current: 4, work: null, problem: null } : flowView;
   const { deps } = f;
   const mac = v.computer === 'mac';
   const missing = [!deps.serial && 'Web Serial', mac && !deps.usb && 'WebUSB'].filter(Boolean);
@@ -274,7 +276,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             </p>
           )}
           {v.current === 1 && <DevMenu v={v} f={f} />}
-          {v.copied && (
+          {v.copied && !installed && (
             <Ticks>
               <Tick ok note={v.sendsDirectly ? undefined : 'you said so'}>
                 {v.sendsDirectly ? 'Copied and read back' : 'Copied'}
@@ -341,7 +343,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {v.current === 2 && (
             <p className="m-0 text-sm text-muted-foreground">This ticks itself when XY Forever answers.</p>
           )}
-          {v.current >= 2 && (
+          {v.current >= 2 && !installed && (
             <Ticks>
               {v.sendsDirectly && (
                 <Tick ok={v.leftTransfer || v.found} note={v.leftTransfer ? 'seen by the page' : undefined}>

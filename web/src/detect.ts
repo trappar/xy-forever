@@ -37,11 +37,16 @@ export function findDevice(filters?: SerialConnectOptions['filters']): Promise<C
 }
 
 /** XY Forever answered while Install showed: the app takes the connection, then Manage; right after an install
- * (installed), with the "installed" dialog, on its Mods page (#393: while mods are on). */
+ * (installed), the Install page shows every step done and the "installed" dialog, whose Open Device leads on. */
 export function toManage(found: Client, installed: boolean): void {
   if (useConnection.getState().client !== found) take(found);
   if (installed) useConnection.setState({ installed: true });
-  navigatePath(installed && modsOn() ? '/manage/mods' : '/manage');
+  else navigatePath('/manage');
+}
+
+/** The installed dialog's Open Device: Manage's Mods page while mods are on (#393), else Device. */
+export function openManage(): void {
+  navigatePath(modsOn() ? '/manage/mods' : '/manage');
 }
 
 /** Manage without a connection: looks now and whenever a port appears, and takes XY Forever when it answers. Returns

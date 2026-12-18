@@ -8,7 +8,8 @@ needs repair, the Update offer and Uninstall.
 ## Update
 
 When a newer XY Forever release is available, the page offers it with an Update button. When the site has a canary,
-a Canary builds switch (kept in this browser) offers it instead. Updating shows one bar over five steps: it downloads
+a Canary builds switch (kept in this browser) offers it instead. When the offer has the running version, the row
+names the running build (stable, canary, a dev build without a release image, or its image), so the two differ. Updating shows one bar over five steps: it downloads
 and verifies the release, sends it, writes and reads it back (from the device's own progress, sectors written then
 read back), restarts straight into the XY Forever menu and checks the running image. When the OP-XY stops answering
 for 2 s the line under the bar says so; when it does not come back after the restart, the page asks for a power-on
@@ -16,10 +17,9 @@ holding PLAY and reconnects by itself. USB control uses the usual device trust p
 
 ## Firmware
 
-The library's firmware, one per row. **Boots next** is exactly one: picking another calls `library.set_default`
-(following its content switch, if any). The row shows the saved selection's base (`config.get`), which the OP-XY
-boots; once a selection is saved, the default alone no longer moves it, and the page says to pick it in the XY Forever
-menu instead.
+The library's firmware, one per row. **Boots next** is exactly one, as `config.get` reports it: picking another calls
+`library.set_default` (following its content switch, if any), which also picks it as the base that boots next, as the
+OP-XY's own Firmware page does (saved to `config.json` at a quiet moment).
 
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
 8,257,024 bytes; an OS update `.tfw` is refused as not supported yet), name it, read the one warning, and it is sent

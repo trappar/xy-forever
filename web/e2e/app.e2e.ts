@@ -205,8 +205,29 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await saved('delete');
   await fw.getByRole('button', { name: 'Keep Understudy' }).click();
   await saved('');
+  // Boots next: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick (#457)
+  const before = fw.getByRole('radio', { checked: true });
+  const was = (await before.getAttribute('aria-label'))!.replace(/ boots next$/, '');
+  const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
+  const pick = async (name: string, id: string) => {
+    await fw.getByRole('radio', { name: `${name} boots next` }).click();
+    await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 20_000 });
+    await expect
+      .poll(async () => {
+        await advance(simControl, 500);
+        return base();
+      })
+      .toBe(id);
+  };
+  const wasId = (await before.locator('xpath=ancestor::tr').getAttribute('data-firmware'))!;
+  await pick('Understudy', 'user-stand-in');
+  await pick(was, wasId); // back, for the tests after
   await page.close();
 });
+
+interface Config {
+  desired: { base: string };
+}
 
 test('installs a newer XY Forever and restarts into its menu', async () => {
   const { image, pin } = simRelease();
@@ -280,6 +301,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     await expect(none).toHaveText('Up to date'); // Stable chosen: already running
     await canarySwitch.click();
     await expect(offer).toHaveText(`Canary ${stable.version} (0123456) available`);
+    await expect(page.getByTestId('running-build')).toHaveText('stable'); // the same version: which build runs
     await go.click();
     await expect(status).toHaveText(`${canaryName} is running in the menu.`, { timeout: 30_000 });
     expect(restart()).toBe(2);
@@ -288,6 +310,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
 
     await canarySwitch.click(); // no reload: the way back is offered, the last update's outcome cleared
     await expect(offer).toHaveText(`Stable ${stable.version} available`);
+    await expect(page.getByTestId('running-build')).toHaveText('canary');
     await expect(go).toBeEnabled();
     await expect(status).toHaveText('');
     await canarySwitch.click();

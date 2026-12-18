@@ -25,7 +25,7 @@ vi.mock('../src/device.ts', async (actual) => ({
 }));
 const { useConnection } = await import('../src/connection.ts');
 const { disconnect } = await import('../src/device.ts');
-const { findDevice, toManage, watchForDevice } = await import('../src/detect.ts');
+const { findDevice, openManage, toManage, watchForDevice } = await import('../src/detect.ts');
 
 const INFO: Record<string, string> = { type: 'firmware', name: 'OP-XY', version: '1.2.1', sha256: STOCK_121.sha256 };
 /** XY Forever as its setup leaves it: no job, the stock entry in the library and the default. */
@@ -121,20 +121,20 @@ describe('Install', () => {
     await vi.advanceTimersByTimeAsync(500);
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
   });
-  it('after an install, Manage opens on its Device page with the installed notice (#393: mods off)', async () => {
+  it('after an install, Install stays with the installed notice; Open Device leads on (#393: mods off)', async () => {
     kept.set('xyf.install', JSON.stringify({ copied: true })); // the copy done, before a reload
-    app.answering = installed();
+    const device = (app.answering = installed());
     install();
-    await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
-    expect(useConnection.getState().installed).toBe(true);
+    await vi.waitFor(() => expect(useConnection.getState()).toMatchObject({ client: device, installed: true }));
+    expect(app.paths).toEqual([]);
+    openManage();
+    expect(app.paths).toEqual(['/manage']);
   });
-  it('after an install with mods on, Manage opens on Mods', async () => {
+  it('with mods on, Open Device leads to Mods', () => {
     (globalThis as { xyfMods?: boolean }).xyfMods = true;
     try {
-      kept.set('xyf.install', JSON.stringify({ copied: true }));
-      app.answering = installed();
-      install();
-      await vi.waitFor(() => expect(app.paths).toEqual(['/manage/mods']));
+      openManage();
+      expect(app.paths).toEqual(['/manage/mods']);
     } finally {
       delete (globalThis as { xyfMods?: boolean }).xyfMods;
     }

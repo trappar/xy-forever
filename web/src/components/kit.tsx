@@ -97,7 +97,7 @@ export function Switch({
         <span
           className={cn(
             'absolute top-0.5 size-4 transition-[left]',
-            on ? 'left-5 bg-background' : changed ? 'left-0.5 bg-primary' : 'left-0.5 bg-muted-foreground',
+            on ? 'left-5 bg-background' : 'left-0.5 bg-muted-foreground', // orange fills only an on switch
           )}
         />
       </span>

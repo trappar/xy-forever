@@ -192,6 +192,18 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
         <span className="text-xl">
           XY Forever <span data-fact="version">{info.version ?? 'unknown'}</span>
+          {offer && info.version === target.version && (
+            // the same version, another image: say which build runs, or the offer reads as the same thing
+            <span data-testid="running-build" className="ml-3 text-base text-muted-foreground">
+              {info.image === stable.image
+                ? 'stable'
+                : canary && info.image === canary.image
+                  ? 'canary'
+                  : !info.image || info.image === 'unknown'
+                    ? 'dev build' // a build without a release image id (the simulator's, a local one)
+                    : `build ${info.image}`}
+            </span>
+          )}
         </span>
         {offer ? (
           <>

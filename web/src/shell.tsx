@@ -15,6 +15,7 @@ import { useConnection } from './connection.ts';
 import { bytesText, useFreeSpace, usePacks } from './data.ts';
 import { modsOn } from './flags.ts';
 import { CONNECTING, disconnect, useAction } from './device.ts';
+import { openManage } from './detect.ts';
 
 const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
@@ -169,7 +170,10 @@ const UsbMark = () => (
 /** Once, after the Install page hands over: how to open the menu later, and how to manage it from here. */
 function InstalledDialog() {
   const installed = useConnection((s) => s.installed);
-  const close = () => useConnection.setState({ installed: false });
+  const close = () => {
+    useConnection.setState({ installed: false });
+    openManage();
+  };
   return (
     <Dialog open={installed} onOpenChange={(open) => !open && close()}>
       <DialogContent data-testid="installed" aria-describedby={undefined} className="gap-6 p-8 sm:max-w-[540px]">
