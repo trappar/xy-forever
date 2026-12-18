@@ -21,7 +21,7 @@ import type { Channel, ReleasePin } from '../install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '../model.ts';
 import { navigatePath } from '../routing.ts';
 import { UNINSTALL_PROTOCOL, confirmStockBoot, uninstallAvailable, uninstallXyf } from '../uninstall.ts';
-import { UPDATE_STEPS, updateOffer, updateXyf } from '../update.ts';
+import { UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '../update.ts';
 import type { UpdateStep } from '../update.ts';
 
 async function loadDevice() {
@@ -262,7 +262,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
           </>
         ) : (
           <span className="text-muted-foreground" data-testid="update-none">
-            {info.image === target.image ? 'Up to date' : `${releaseName(target)} is not an update for your OP-XY`}
+            {upToDateNote(info, target, stable)}
           </span>
         )}
       </div>
