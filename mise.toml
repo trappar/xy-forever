@@ -177,9 +177,9 @@ description = "Apply the linters' safe fixes (ruff, ESLint), then format"
 run = ["uv run --no-sync ruff check --fix --quiet", "pnpm exec eslint --fix .", { task = "format" }]
 
 [tasks.web]
-description = "Web app dev server on 127.0.0.1:5173"
+description = "Web app dev server on 127.0.0.1:5173, after staging the release files its Update and Canary offers need"
 dir = "web"
-run = "pnpm run dev"
+run = ["uv run ../scripts/web_canary.py dev", "pnpm run dev"]
 
 [tasks.web-test]
 description = "Web app and TypeScript client tests, then their type checks (about 7 s)"

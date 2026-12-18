@@ -2,8 +2,9 @@
 // pinned release, or the site's canary while its switch is on, kept in this browser) and its progress; the content
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { firmwareName } from 'xy-forever-client';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import { DotField } from '@/components/dot-field.tsx';
@@ -14,7 +15,7 @@ import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '../ask.tsx';
 import { useConnection } from '../connection.ts';
 import { reread, useLibrary } from '../data.ts';
-import { device, readText, useAction } from '../device.ts';
+import { device, errorText, readText, useAction } from '../device.ts';
 import { channelOf, pinned, releaseName, validPin } from '../install/release.ts';
 import type { Channel, ReleasePin } from '../install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '../model.ts';
@@ -58,9 +59,11 @@ export default function DevicePage() {
         <div id="device-facts" className="relative flex max-w-[760px] flex-col gap-7">
           <div className="flex flex-col gap-1">
             <span className="text-muted-foreground">Boots next</span>
-            <span data-fact="boots" className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]">
-              {next?.name ?? lib?.saved.base ?? ''}
-            </span>
+            <OneLine
+              data-fact="boots"
+              className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
+              text={next ? firmwareName(next) : (lib?.saved.base ?? '')}
+            />
           </div>
           {repair && (
             <p data-testid="content-state" role="status" className="m-0 text-primary">
@@ -76,6 +79,32 @@ export default function DevicePage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** text on one line, as large as its class makes it or smaller: scaled down to the width it has, never wrapped or
+ * cut (a long firmware name). */
+function OneLine({ text, className, ...rest }: { text: string; className: string; 'data-fact'?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!line?.parentElement) return;
+    const fit = (): void => {
+      line.style.fontSize = '';
+      const natural = line.scrollWidth,
+        room = line.clientWidth;
+      if (natural > room) line.style.fontSize = `${(parseFloat(getComputedStyle(line).fontSize) * room) / natural}px`;
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    const watch = new ResizeObserver(fit);
+    watch.observe(line.parentElement);
+    return () => watch.disconnect();
+  }, [text]);
+  return (
+    <span ref={ref} {...rest} className={cn('block whitespace-nowrap', className)}>
+      {text}
+    </span>
   );
 }
 
@@ -133,7 +162,8 @@ const stepLine = (step: UpdateStep, silentMs: number): string =>
     ? `Your OP–XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.`
     : `${UPDATE_STEPS[Math.min(step.step, UPDATE_STEPS.length - 1)]}${step.detail ? `: ${step.detail}` : ''}`);
 
-/** XY Forever's build, the Update offer of the chosen channel, and the Canary switch when the site has a canary. */
+/** XY Forever's version (and which build, when not the release), the Update offer of the chosen channel, and the
+ * Canary switch (off, saying so, when the site has no canary). */
 function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | null) => void }) {
   const stable = pinned();
   const canary = useCanary();
@@ -157,6 +187,9 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       await updateXyf(device(), release, stable, (s) => setStep({ release, step: s }), undefined, {
         alive: () => setLastSign(Date.now()),
       });
+    } catch (error) {
+      setResult(errorText(error)); // here, where it was asked for (the notice says it too)
+      throw error;
     } finally {
       stored(() => sessionStorage, PENDING, null);
       setStep(null);
@@ -187,21 +220,26 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
     update.reset(); // a new choice: the last update's outcome no longer applies
     setResult('');
   };
+  // which build runs, when it is not the release its version names (the release is the build): a canary or a dev build
+  const build =
+    info.image && info.image === stable.image
+      ? null
+      : canary && info.image === canary.image
+        ? `canary ${canary.commit!.slice(0, 7)}`
+        : !info.image || info.image === 'unknown' || info.version === stable.version
+          ? 'dev build'
+          : null;
   return (
     <section aria-label="XY Forever" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
         <span className="text-xl">
-          XY Forever <span data-fact="version">{info.version ?? 'unknown'}</span>
-          {offer && info.version === target.version && (
-            // the same version, another image: say which build runs, or the offer reads as the same thing
+          XY Forever{' '}
+          <span data-fact="version" data-image={info.image ?? ''}>
+            {info.version ?? 'unknown'}
+          </span>
+          {build && (
             <span data-testid="running-build" className="ml-3 text-base text-muted-foreground">
-              {info.image === stable.image
-                ? 'stable'
-                : canary && info.image === canary.image
-                  ? 'canary'
-                  : !info.image || info.image === 'unknown'
-                    ? 'dev build' // a build without a release image id (the simulator's, a local one)
-                    : `build ${info.image}`}
+              {build}
             </span>
           )}
         </span>
@@ -221,13 +259,17 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
             {info.image === target.image ? 'Up to date' : `${releaseName(target)} is not an update for your OP-XY`}
           </span>
         )}
-        {canary && (
-          <span className="ml-auto">
-            <Switch on={channel === 'canary'} onChange={choose} disabled={update.isPending}>
-              Canary builds
-            </Switch>
-          </span>
-        )}
+        <span className="ml-auto">
+          <Switch
+            on={channel === 'canary' && !!canary}
+            onChange={choose}
+            disabled={update.isPending || !canary}
+            label="Canary builds"
+          >
+            Canary builds
+            {canary === null && <span className="text-muted-foreground">none available</span>}
+          </Switch>
+        </span>
       </div>
       {channel === 'canary' && canary && (
         <p className="m-0 max-w-[640px] text-sm text-primary">
@@ -238,12 +280,6 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       <p role="status" data-testid="update-status" className="m-0 text-muted-foreground empty:hidden">
         {result}
       </p>
-      <details className="text-sm text-muted-foreground">
-        <summary className="w-fit cursor-pointer">Build</summary>
-        <p className="m-0 mt-2">
-          Image <span data-fact="image">{info.image ?? 'unknown'}</span>
-        </p>
-      </details>
     </section>
   );
 }

@@ -30,7 +30,8 @@ declare module '@tanstack/react-query' {
   }
 }
 
-function describe(error: unknown): string {
+/** What went wrong, in the app's words. */
+export function errorText(error: unknown): string {
   if (error instanceof JobError) return `The build stopped: ${error.message}`;
   if (isXyfError(error, 'busy')) return 'The OP-XY is busy with a build. Wait for it to finish, then try again.';
   if (isXyfError(error)) return error.fields && 'error' in error.fields ? fileReason(error) : error.message;
@@ -40,7 +41,7 @@ function describe(error: unknown): string {
 function failed(error: unknown): void {
   const { client } = useConnection.getState();
   if (client && !client.connected) useConnection.setState({ client: null });
-  notice(describe(error), 'error');
+  notice(errorText(error), 'error');
 }
 
 export const queryClient = new QueryClient({

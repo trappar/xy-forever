@@ -1,15 +1,16 @@
 # The Device page
 
 The web app's **Device**, **Firmware** and **Content** pages (`src/pages/device.tsx`, `firmware.tsx`, `content.tsx`),
-in full; the summary is in [the web app's README](../README.md#pages). Device shows the firmware that boots next and
+in full; the summary is in [the web app's README](../README.md#pages). Device shows the firmware that boots next (its full name with its version, on one line, scaled down to fit) and
 the XY Forever build over an animated dot figure (one still frame with reduced motion), the content state only when it
 needs repair, the Update offer and Uninstall.
 
 ## Update
 
-When a newer XY Forever release is available, the page offers it with an Update button. When the site has a canary,
-a Canary builds switch (kept in this browser) offers it instead. When the offer has the running version, the row
-names the running build (stable, canary, a dev build without a release image, or its image), so the two differ. Updating shows one bar over five steps: it downloads
+When a newer XY Forever release is available, the page offers it with an Update button. The Canary builds switch
+(kept in this browser) offers the site's canary instead; with none it is off and says so. Beside the version, only a
+build that is not its release is named: a canary (by commit) or a dev build. A failed update says why in one line
+under the row. Updating shows one bar over five steps: it downloads
 and verifies the release, sends it, writes and reads it back (from the device's own progress, sectors written then
 read back), restarts straight into the XY Forever menu and checks the running image. When the OP-XY stops answering
 for 2 s the line under the bar says so; when it does not come back after the restart, the page asks for a power-on

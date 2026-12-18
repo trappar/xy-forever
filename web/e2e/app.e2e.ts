@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
-import type { Browser, Locator, Page } from '@playwright/test';
+import type { Browser, Locator, Page, Route } from '@playwright/test';
 import { advance, findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
 import { protocol as v1 } from 'xy-forever-client';
 import { verifiedBuild } from './needs.ts';
@@ -155,6 +155,9 @@ async function serveRelease(page: Page, stable: object, image?: Buffer): Promise
   if (image) await page.route('**/release/os.ldr', (route) => route.fulfill({ body: image }));
 }
 
+/** The most a firmware's name holds (47 bytes): the Device page's heading still fits it on one line. */
+const LONG = 'Understudy with the longest name a firmware has';
+
 test('Firmware: refuses what is not an image, adds one under a name, replaces, renames and marks it', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await browser!.newPage();
@@ -201,15 +204,15 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   expect(readFileSync(join(folder, 'os.ldr')).equals(newer)).toBe(true);
 
   await fw.getByRole('button', { name: 'Rename Stand-in' }).click();
-  await fw.getByLabel('Name', { exact: true }).fill('Understudy');
+  await fw.getByLabel('Name', { exact: true }).fill(LONG);
   await fw.getByLabel('Name', { exact: true }).press('Enter');
   const row = fw.locator('[data-firmware=user-stand-in]');
-  await expect(row).toContainText('Understudy', { timeout: 1000 }); // at once, saved meanwhile
+  await expect(row).toContainText(LONG, { timeout: 1000 }); // at once, saved meanwhile
   await expect
     .poll(() => (JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { name: string }).name, {
       timeout: 20_000,
     })
-    .toBe('Understudy');
+    .toBe(LONG);
   await expect(fw.getByRole('button', { name: 'Remove OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
   // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
   // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
@@ -222,10 +225,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
         return record()?.desired.deleted?.includes('user-stand-in') ?? false;
       })
       .toBe(marked);
-  await fw.getByRole('button', { name: 'Remove Understudy' }).click();
+  await fw.getByRole('button', { name: `Remove ${LONG}` }).click();
   await expect(row.locator('[data-state]')).toHaveText('delete', { timeout: 1000 });
   await written(true);
-  await fw.getByRole('button', { name: 'Keep Understudy' }).click();
+  await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
   await expect(row.locator('[data-state]')).toHaveText('', { timeout: 1000 });
   await written(false);
   // a mark made on the OP-XY itself (its Firmware page, an undo in its changes list) shows here by itself
@@ -249,7 +252,17 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       .toBe(id);
   };
   const wasId = (await before.locator('xpath=ancestor::tr').getAttribute('data-firmware'))!;
-  await pick('Understudy', 'user-stand-in');
+  await pick(LONG, 'user-stand-in');
+  // the Device page names what boots next in full, on one line however long (scaled down to fit)
+  await nav(page, 'Device').click();
+  const boots = page.locator('[data-fact=boots]');
+  await expect(boots).toHaveText(LONG, { timeout: 20_000 });
+  const fit = await boots.evaluate((e) => ({
+    cut: e.scrollWidth > e.clientWidth,
+    lines: e.getClientRects().length && Math.round(e.clientHeight / parseFloat(getComputedStyle(e).fontSize)),
+  }));
+  expect(fit).toEqual({ cut: false, lines: 1 });
+  await nav(page, 'Firmware').click();
   await pick(was, wasId); // back, for the tests after
   await page.close();
 });
@@ -265,6 +278,7 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
   const page = await browser!.newPage();
   try {
     await serveRelease(page, release, image);
+    await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
     const restart = await relayOlderFirstBoot(page, (info) => info.replace(/;version=[^;]+/, ';version=191'));
     await page.addInitScript(() => {
       // every text the update's bar shows, as it shows it (the device's write and read-back progress)
@@ -278,13 +292,23 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
     const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
     await expect(page.getByTestId('update-offer')).toHaveText(`Version ${version} available`);
-    expect(await page.getByRole('switch', { name: 'Canary builds' }).count()).toBe(0); // no canary: Stable only
+    const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
+    await expect(canarySwitch).toBeDisabled(); // no canary: Stable only, and the switch says so
+    await expect(canarySwitch).toContainText('none available');
+    // a site without the image (a dev server without it staged) says so on the page, in one line
+    const page404 = (route: Route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+    await page.route('**/release/os.ldr', page404);
+    await update.click();
+    await expect(page.getByTestId('update-status')).toHaveText(
+      `This site has no copy of XY Forever ${version} to send.`,
+    );
+    await page.unroute('**/release/os.ldr', page404);
     await update.click();
     await expect(page.getByTestId('update-status')).toHaveText(`XY Forever ${version} is running in the menu.`, {
       timeout: 30_000,
     });
     expect(restart()).toBe(2);
-    expect(await page.locator('[data-fact=image]').textContent()).toBe(release.image);
+    await expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', release.image);
     expect(await page.getByTestId('work').count()).toBe(0); // the bar gone with the update
     const bar = await page.evaluate(() => (window as unknown as { barTexts: string[] }).barTexts);
     expect(bar.some((t) => /Written \d+ of \d+ sectors/.test(t))).toBe(true);
@@ -318,7 +342,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     });
     const restart = await relayHello(page, (info) => info.replace(/;image=[^;]+/, `;image=${running}`));
     await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
-    const imageFact = page.locator('[data-fact=image]');
+    const runs = (image: string) => expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', image);
     const none = page.getByTestId('update-none');
     const status = page.getByTestId('update-status');
     const canaryName = 'Canary 2026-11-23 (0123456)';
@@ -326,20 +350,20 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     const go = page.getByRole('button', { name: 'Switch', exact: true });
     const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
 
-    await expect(imageFact).toHaveText(stable.image, { timeout: 20_000 });
+    await expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', stable.image, { timeout: 20_000 });
     await expect(none).toHaveText('Up to date'); // Stable chosen: already running
     await canarySwitch.click();
     await expect(offer).toHaveText(`Canary ${stable.version} (0123456) available`);
-    await expect(page.getByTestId('running-build')).toHaveText('stable'); // the same version: which build runs
+    await expect(page.getByTestId('running-build')).toHaveCount(0); // the stable release: its version says it all
     await go.click();
     await expect(status).toHaveText(`${canaryName} is running in the menu.`, { timeout: 30_000 });
     expect(restart()).toBe(2);
-    await expect(imageFact).toHaveText(canary.image); // read again from the restarted OP-XY
+    await runs(canary.image); // read again from the restarted OP-XY
     await expect(none).toHaveText('Up to date');
 
     await canarySwitch.click(); // no reload: the way back is offered, the last update's outcome cleared
     await expect(offer).toHaveText(`Stable ${stable.version} available`);
-    await expect(page.getByTestId('running-build')).toHaveText('canary');
+    await expect(page.getByTestId('running-build')).toHaveText('canary 0123456'); // not a release: which build
     await expect(go).toBeEnabled();
     await expect(status).toHaveText('');
     await canarySwitch.click();

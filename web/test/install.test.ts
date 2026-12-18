@@ -121,6 +121,8 @@ describe('the release pin', () => {
     await expect(fetchRelease(pin, get(other))).rejects.toThrow(/not the pinned one\. Nothing was copied/);
     await expect(fetchRelease(pin, get(IMAGE.slice(1)))).rejects.toThrow(/not the pinned one/);
     await expect(fetchRelease(pin, get(IMAGE, 404))).rejects.toThrow(/HTTP 404/);
+    const page = async () => new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } });
+    await expect(fetchRelease(pin, page)).rejects.toThrow('This site has no copy of XY Forever 0.1.0 to send.');
   });
   it('has no release without a valid pin, and refuses a newer pin format', () => {
     expect(pinned({ schema: 1, version: '', image: '', sha256: '', bytes: 0 })).toBeNull();
