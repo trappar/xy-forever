@@ -641,6 +641,37 @@ class PacksAtBoot(I.PackSetup):
             self.plan_lines()[:2], ['plan: steps | 2 | opxy-121', 'plan: step | 1/2 | Importing a content pack']
         )
 
+    def test_three_quick_pack_saves_then_boot_at_once_boot_with_all_three(self):
+        """#470, the developer's pass: every pack off, three turned on from the web app in quick succession, then m4 on
+        home at once. The OP-XY takes each pack-only save at once (no package list read, no wait for the earlier
+        save's write), so the boot's plan has all three."""
+        names = ('one', 'two', 'three')
+        for name in names:
+            rows = [
+                (I.PREFIX + 'partial_upgrade', b''),
+                (I.PREFIX + 'dlc/%s/manifest.json' % name, b'{"folder":"%s"}' % name.encode()),
+                (I.PREFIX + 'dlc/%s/samples/hand.wav' % name, I.SAMPLE),
+            ]
+            (self.inbox / ('%s.tfw' % name)).write_bytes(I.signed(I.container(I.package(rows))))
+        for name in names:  # each taken at once: the device time stands still between them
+            self.assertEqual(packs.edit(self.dev, 'enable', '%s.tfw' % name, timeout=0)[0], ids.S_OK, name)
+        self.sim.set('hold_clock', 1)  # the plan runs only as the test advances it
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        for pressed in (1, 0):
+            self.assertEqual(self.held(lambda: self.dev.call(ids.KEY, struct.pack('<II', M4, pressed)))[0], ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.sim.set('hold_clock', 0)
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.assertEqual(
+            sorted(p.name for p in (self.root / 'content/dlc').iterdir() if p.name in names), sorted(names)
+        )
+        self.assertEqual(sorted((self.saved()[0] or '').split(',')), sorted(names))
+
     def test_a_delete_mark_goes_with_its_file_or_a_new_copy(self):
         """A delete mark stays while PLAY boots without the plan. It goes when its .tfw is gone (the next reading of
         the packs) or when a new copy comes in under its name (an MTP copy): the new copy is not the one marked."""

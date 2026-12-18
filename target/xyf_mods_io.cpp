@@ -305,6 +305,7 @@ const char* memory_flip() {
 }
 
 bool saving() { return pick.stage == 1; }
+bool unsaved() { return pick.flipped || pick.stage || ppick.written != ppick.flips || ppick.stage == 1; }
 
 uint32_t pump(bool shown) {
     const uint32_t begin = units();
@@ -483,7 +484,7 @@ bool menu_state(xyf::menu::State& a) {
     a.change_values = change_values;
     a.change_keeps = change_keeps;
     if (a.changes_selected >= l.count) a.changes_selected = l.count ? l.count - 1 : 0;
-    a.pending = unsaved || ops || io.config_error || xch::total(l);
+    a.pending = mods_io::unsaved() || ops || io.config_error || xch::total(l); // #470: a pack change too
     // #293 (B7): why a boot is refused, known before any step: the saved mods cannot be built (refusal_build: Continue
     // out of safe mode, Restore Open-XY), or the packs to unpack do not fit on the disk (the Content page's figure).
     const char* refusal = listed && have && in.count && !in.off ? m::save_refusal(p) : 0;

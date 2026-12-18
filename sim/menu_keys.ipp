@@ -20,6 +20,7 @@ void sim_act(xyf::menu::Action action) {
         log_page();
         return;
     }
+    if (action == Action::continue_boot && mods_io::unsaved()) action = Action::apply; // #470: as key_ui
     const bool boots = action == Action::continue_boot || action == Action::safe_mode || action == Action::restore ||
                        action == Action::apply;
     if (boots && !mods_io::saving()) { // as key_ui (the page's own write: converge waits)
