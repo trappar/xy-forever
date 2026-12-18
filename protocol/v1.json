@@ -373,13 +373,13 @@
       "timeout_ms": 30000, "destructive": false,
       "request": {"size": [5, 4160], "fields": [
         {"name": "offset", "type": "u32", "doc": "must equal the bytes received so far"},
-        {"name": "data", "type": "rest", "min_bytes": 1, "max_bytes": 4156, "doc": "the next bytes; send `put_chunk` (1024) at a time, or (1.33) `max_data` (4096) when `hello` says `pipe` is above 1; processor B writes them before it answers"}
+        {"name": "data", "type": "rest", "min_bytes": 1, "max_bytes": 4156, "doc": "the next bytes; send `put_chunk` (1024) at a time, or (1.33) `max_data` (4096) when `hello` says `pipe` is above 1; processor B passes them to storage before it answers"}
       ]},
       "reply": {"size": [4, 4], "extensible": true, "on_error": "status", "fields": [
-        {"name": "received", "type": "u32", "doc": "bytes received and written so far"}
+        {"name": "received", "type": "u32", "doc": "bytes received so far"}
       ]},
       "errors": ["state", "range", "link", "storage"],
-      "doc": "As `stage.data`, but each piece goes to the temporary file at once: `range` when `offset` is not the bytes received so far or the data would pass the announced size; a resend inside what was received is ok and `received` stays (its bytes are not compared: `file.write_end` checks the file). `state` without a streamed write in progress. A failed storage write (`storage`, `link`; a full storage is `storage`) abandons the write and removes the temporary file when it can."
+      "doc": "As `stage.data`, but each piece goes to the temporary file at once: `range` when `offset` is not the bytes received so far or the data would pass the announced size; a resend inside what was received is ok and `received` stays (its bytes are not compared: `file.write_end` checks the file). `state` without a streamed write in progress. A failed storage write (`storage`, `link`; a full storage is `storage`) abandons the write and removes the temporary file when it can. Processor A may still be writing a piece when B answers it (#327): its failure is then the answer to the next `file.write_data` or to `file.write_end`."
     },
     {
       "type": "0x1c", "name": "file.write_end", "symbol": "write_end", "class": "product", "since": "1.18", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,

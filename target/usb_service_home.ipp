@@ -342,6 +342,14 @@ uint32_t home_pump() {
 // A pass takes up to rx_chunks_per_pass reads of what the receive ring already holds (it never waits for more): a 4 KiB
 // request (pipe=) whole, and the requests a tool sent ahead of their replies, each answered in this pass.
 const U32 rx_chunks_per_pass = 4;
+// #327: a serial burst. While transfer requests come (serial_traffic) the pass goes on taking them past
+// rx_chunks_per_pass, as mtp_burst around MTP traffic: on our composite the driver's pass between reads (timed_pump),
+// since the serial OUT urbs held while the 8 KiB receive ring was full go back to the host only there, so a pass took
+// at most two 4 KiB write pieces and four read requests, and waited a whole pass for the next. The burst ends after
+// serial_quiet_ms without a byte, or after serial_burst_ms; the menu redraws and reads its keys between bursts. Not on
+// the stock serial fallback (pipe=1: one request at a time).
+const U32 serial_burst_ms = 40, serial_quiet_ms = 3;
+bool serial_burst_on() { return pipe_depth() > 1 && serial_traffic(); } // the composite's (or the simulator's) serial
 static U32 home_receive_chunk();
 static U32 home_receive() {
     answers_from = file_client::answered();
@@ -351,6 +359,18 @@ static U32 home_receive() {
         leave = home_receive_chunk();
         if (!cdc_available()) break;
     }
+    for (U32 start = now(), moved = start; !leave && serial_burst_on() && now() - start < serial_burst_ms;) {
+#if defined(XYF_MTP_USB)
+        if (composite_on) timed_pump(); // held OUT urbs back to the host as the ring has room
+#endif
+        if (cdc_available()) {
+            leave = home_receive_chunk();
+            moved = now();
+        } else if (now() - moved >= serial_quiet_ms) break;
+    }
+#if defined(XYF_USB_FILE_WRITE)
+    stream_settle(); // never left out past the serial requests
+#endif
     host_answered();
     host_serving = 0;
     return leave;
@@ -391,6 +411,7 @@ static U32 home_receive_chunk() {
         ++r.frames;
         r.last_type = type;
 #if defined(XYF_USB_FILE_WRITE)
+        if (type != P::t_write_data) stream_settle(); // a streamed write's piece left out on A, collected first
         if (type != P::t_read_stream) read_stream_forget(); // a read stream's file closed before anything else
         if (type != P::t_list_dir) list_end(); // a listing's folder too
 #endif

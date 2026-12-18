@@ -23,14 +23,33 @@ char stream_target[file_engine::max_path] __attribute__((section(".data"))) = {0
 U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
 xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
+// #327: the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
+// USB while A writes, as MTP's writes (#144). Collected (stream_collect) at the next piece, at write_end, before any
+// other request (home_receive_chunk) and at the end of home_receive: never left out past the serial requests.
+// stream_failed: a left write's failure found after its piece was answered, reported by the next write_data or
+// write_end instead of s_state.
+uint32_t stream_left __attribute__((section(".data"))) = 0;
+uint32_t stream_failed __attribute__((section(".data"))) = 0;
 
 // An upload is in progress: a staging still receiving, or a streamed write.
 bool uploading() { return (put_expected && result.put_received != put_expected) || stream_open; }
 
 // Closes the tmp file and removes it (bounded requests; a request left out: it stays for the sweep).
+U32 stream_collect() {
+    if (!stream_left) return P::s_ok;
+    const U32 n = stream_left;
+    stream_left = 0;
+    const file_client::Reply w = file_client::left_poll(true); // bounded (op 0x2b's bound)
+    if (w.outcome) {
+        mounted = file_client::mounted_stale; // as write_more's failure
+        return file_client::status(w.outcome);
+    }
+    return w.value == int(n) ? P::s_ok : P::s_storage;
+}
 void stream_abandon() {
     if (!stream_open) return;
     stream_open = 0;
+    stream_collect(); // the write left out first: its answer no longer matters
     if (mounted == file_client::mounted_stale) return;
     file_client::close_write(stream_fd, mounted);
     file_client::remove_partial(stream_tmp, mounted);
@@ -40,11 +59,20 @@ void stream_abandon() {
 void stream_turn() { // the menu loop: a write left without data
     if (stream_open && now() - stream_ms > stream_idle_ms) stream_abandon();
 }
+// The left write's answer, before anything but the next piece: a failure ends the write (reported next, stream_failed).
+void stream_settle() {
+    if (!stream_left) return;
+    const U32 code = stream_collect();
+    if (code == P::s_ok) return;
+    stream_failed = code;
+    stream_abandon();
+}
 
 // FILE_WRITE_BEGIN: path NUL + u32 size + u32 crc + 32-byte SHA-256. Reply: u32 status.
 void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     stream_abandon();
     stream_done = 0;
+    stream_failed = 0;
     U32 n = 0;
     while (n < length && payload[n]) ++n;
     const char* path = reinterpret_cast<const char*>(payload);
@@ -75,10 +103,12 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     status_only(P::t_write_begin, seq, code);
 }
 
-// FILE_WRITE_DATA: u32 offset + bytes, written to the tmp file before the reply. Reply: u32 status, u32 received.
+// FILE_WRITE_DATA: u32 offset + bytes, written to the tmp file: left out on A (#327; its answer collected at the next
+// piece or before any other request, a failure reported there), else awaited before the reply. Reply: u32 status,
+// u32 received.
 void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
     if (!stream_open || length < 5) {
-        status_only(P::t_write_data, seq, P::s_state);
+        status_only(P::t_write_data, seq, stream_failed ? stream_failed : P::s_state);
         return;
     }
     const U32 offset = P::get32(payload), n = length - 4;
@@ -88,11 +118,22 @@ void write_data(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (offset != stream_received || offset + n > stream_size)
         code = P::s_range;
     else {
-        uint32_t written = 0;
-        code = file_client::write_more(stream_fd, payload + 4, n, written, mounted);
-        stream_received += written;
-        if (code == P::s_ok) stream_running = xyf::crc::update(stream_running, payload + 4, n);
-        else stream_abandon();
+        code = stream_collect(); // the piece before
+        if (code == P::s_ok && n <= file_client::piece_max && !file_client::left_out()) {
+            const file_client::Reply w = file_client::write_start(stream_fd, payload + 4, n); // op 0x2b, left out
+            if (!w.outcome) stream_left = n;
+            else {
+                mounted = file_client::mounted_stale; // as write_more's failure
+                code = file_client::status(w.outcome);
+            }
+        } else if (code == P::s_ok) { // another's request is out (an MTP write): this piece awaited, as before
+            uint32_t written = 0;
+            code = file_client::write_more(stream_fd, payload + 4, n, written, mounted);
+        }
+        if (code == P::s_ok) {
+            stream_received += n;
+            stream_running = xyf::crc::update(stream_running, payload + 4, n);
+        } else stream_abandon();
         writes_due = 1;
         writes_ms = stream_ms = now();
     }
@@ -115,7 +156,7 @@ void write_end(uint8_t seq) {
     if (stream_done) {
     } // a retry after a lost reply
     else if (!stream_open || stream_received != stream_size)
-        code = P::s_state;
+        code = stream_failed ? stream_failed : P::s_state;
     else {
         stream_open = 0;
         stream_ending = 1;
@@ -123,7 +164,11 @@ void write_end(uint8_t seq) {
         stream_error = 0;
         for (U32 i = 0; i != 32; ++i) stream_back_sha[i] = 0;
         xyf_core::hash::Digest digest;
-        code = file_client::close_write(stream_fd, mounted);
+        code = stream_collect(); // the last piece's write
+        if (mounted != file_client::mounted_stale) {
+            const U32 closed = file_client::close_write(stream_fd, mounted);
+            if (code == P::s_ok) code = closed;
+        }
         if (code == P::s_ok && stream_running != stream_crc) code = P::s_crc;
         uint32_t total = 0;
         stream_hash().reset();
