@@ -131,6 +131,9 @@ struct Shared {
     // set rename_fault N, rename_fault_kind K: the Nth yaffs rename on A from now fails with EIO
     // (K 1, nothing renamed), is followed by a power cut (K 2) or leaves A silent from then on (K 3: a_silent).
     std::atomic<int32_t> rename_fault, rename_fault_kind;
+    // set read_fault N, read_fault_kind K (#327): the Nth read of an upload (xy-forever/tmp/put-*) on A from now fails
+    // with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's read-back.
+    std::atomic<int32_t> read_fault, read_fault_kind;
     // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails (#178)
     std::atomic<int32_t> fail_list;
     std::atomic<uint32_t> package_gc; // B: idle collector state, for deterministic foreground/preemption tests

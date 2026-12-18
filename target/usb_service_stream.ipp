@@ -28,6 +28,9 @@ static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons fi
 // other request (home_receive_chunk) and at the end of home_receive: never left out past the serial requests.
 // stream_failed: a left write's failure found after its piece was answered, reported by the next write_data or
 // write_end instead of s_state.
+#if defined(XYF_MTP_SESSION)
+bool mtp_busy(); // usb_service_mtp_session.ipp
+#endif
 uint32_t stream_left __attribute__((section(".data"))) = 0;
 uint32_t stream_failed __attribute__((section(".data"))) = 0;
 
@@ -172,7 +175,15 @@ void write_end(uint8_t seq) {
         if (code == P::s_ok && stream_running != stream_crc) code = P::s_crc;
         uint32_t total = 0;
         stream_hash().reset();
-        if (code == P::s_ok) // 4 KiB reads into the reply buffer (free until the reply)
+        // #327: A reads the next 8 KiB while B hashes these (read_crc_ahead), when the read-ahead buffer is free (no
+        // MTP operation in flight: a package session's write may run beside one); else 4 KiB reads into the reply
+        // buffer (free until the reply), one after another.
+#if defined(XYF_MTP_SESSION) // the buffer is the MTP slot's top (usb_service_mtp_session.ipp)
+        if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
+            code = file_client::read_crc_ahead(stream_tmp, stream_size, total, stream_back, mounted, stream_hash());
+        else
+#endif
+            if (code == P::s_ok)
             code =
                 file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64, &stream_hash());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;

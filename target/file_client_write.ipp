@@ -118,6 +118,39 @@ uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& cr
     return code;
 }
 
+uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
+                        xyf_core::hash::Sha256& sha) {
+    total = 0;
+    crc = 0;
+    const Reply o = open(path, 0);                                       // op 0x29, read-only
+    if (o.outcome) return failed(o, mounted);
+    if (o.value < 0) return xyf::usbp::s_not_found;
+    U32 code = xyf::usbp::s_ok, half = 0;
+    const U32 reads = size / stream_max + 2; // the full halves, a short one, the 0-byte end
+    Reply r = read_start(o.value, 0, stream_max); // op 0x2a, left out
+    for (U32 k = 1;; ++k) {
+        if (r.outcome) return failed(r, mounted); // (not sent, or A's answer late: op 9 next)
+        r = left_poll(true); // bounded (op 0x2a's bound)
+        if (r.outcome) return failed(r, mounted);
+        if (r.value < 0 || U32(r.value) > stream_max) {
+            code = xyf::usbp::s_storage;
+            break;
+        }
+        const U32 n = U32(r.value), at = half * stream_max;
+        if (!n) break; // EOF
+        half ^= 1u;
+        if (k != reads) r = read_start(o.value, half * stream_max, stream_max); // A reads on while B hashes these
+        const uint8_t* bytes = stream(at, n); // its lines invalidated
+        crc = xyf::crc::update(crc, bytes, n);
+        sha.update(bytes, n);
+        total += n;
+        if (k == reads) break; // past size: total says so (s_crc)
+    }
+    const Reply cl = close(o.value);
+    if (cl.outcome) return failed(cl, mounted);
+    return code;
+}
+
 uint32_t write_file(const char* path, const uint8_t* bytes, uint32_t size, uint32_t crc, uint32_t& written,
                     uint32_t& readback_crc, volatile uint32_t& mounted) {
     written = 0;
@@ -133,7 +166,7 @@ uint32_t write_file(const char* path, const uint8_t* bytes, uint32_t size, uint3
     const U32 closed = close_write(fd, mounted);
     if (code == xyf::usbp::s_ok) code = closed;
     if (code != xyf::usbp::s_ok) return code;
-    uint32_t total;                                                         // read back to EOF (the open window)
+    uint32_t total; // read back to EOF (the open window)
     code = read_crc(path, size, total, readback_crc, mounted);
     if (code == xyf::usbp::s_ok && (total != size || readback_crc != crc)) code = xyf::usbp::s_crc;
     return code;
@@ -141,7 +174,7 @@ uint32_t write_file(const char* path, const uint8_t* bytes, uint32_t size, uint3
 
 uint32_t copy_target(const char* path, uint32_t& error, volatile uint32_t& mounted) {
     error = 0;
-    const uint32_t ready = mount_ready(mounted);                         // stale: op 9 first; op 8
+    const uint32_t ready = mount_ready(mounted); // stale: op 9 first; op 8
     if (ready != xyf::usbp::s_ok) return ready;
     char parent[file_engine::max_path];
     U32 n = 0, cut = 0;
@@ -151,7 +184,7 @@ uint32_t copy_target(const char* path, uint32_t& error, volatile uint32_t& mount
     }
     parent[cut] = 0;
     uint8_t record[record_bytes];
-    const Reply t = stat(path, record);                                  // op 0x22, as file.list
+    const Reply t = stat(path, record); // op 0x22, as file.list
     if (t.outcome == refused) return xyf::usbp::s_refused;
     if (t.outcome) {
         mounted = mounted_stale;
@@ -175,15 +208,15 @@ uint32_t copy_target(const char* path, uint32_t& error, volatile uint32_t& mount
 }
 
 uint32_t remove_partial(const char* path, volatile uint32_t& mounted) {
-    if (mounted == mounted_stale) return 1;                              // a request is still out
-    const Reply u = unlink(path);                                        // op 0x25, as FILE_DELETE
+    if (mounted == mounted_stale) return 1; // a request is still out
+    const Reply u = unlink(path); // op 0x25, as FILE_DELETE
     if (u.outcome == done && u.value >= 0) return 0;
     if (u.outcome) {
         if (u.outcome != refused) mounted = mounted_stale;
         return 1;
     }
     uint8_t record[record_bytes];
-    const Reply q = stat(path, record);                                  // the unlink failed: is there one?
+    const Reply q = stat(path, record); // the unlink failed: is there one?
     if (q.outcome) {
         if (q.outcome != refused) mounted = mounted_stale;
         return 1;
@@ -193,10 +226,10 @@ uint32_t remove_partial(const char* path, volatile uint32_t& mounted) {
 
 uint32_t change(uint32_t op, const char* path, uint32_t& error, volatile uint32_t& mounted) {
     error = 0;
-    if (mounted == mounted_stale) return xyf::usbp::s_state;            // the caller sends op 9 first
-    const uint32_t ready = mount_ready(mounted);                         // op 8: a's read-only mount
+    if (mounted == mounted_stale) return xyf::usbp::s_state; // the caller sends op 9 first
+    const uint32_t ready = mount_ready(mounted); // op 8: a's read-only mount
     if (ready != xyf::usbp::s_ok) return ready;
-    const Reply r = op == 0x25 ? unlink(path) : op == 0x27 ? rmdir(path) : mkdir(path);   // a opens its window
+    const Reply r = op == 0x25 ? unlink(path) : op == 0x27 ? rmdir(path) : mkdir(path); // a opens its window
     if (r.outcome == refused) return xyf::usbp::s_refused;
     if (r.outcome) {
         mounted = mounted_stale;
@@ -216,30 +249,30 @@ namespace {
 // s_refused, else the request's status.
 uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted) {
     const uint32_t s = file_engine::depth(from), t = file_engine::depth(to);
-    if (t <= s) return xyf::usbp::s_ok;                                  // nothing gets deeper (both parse)
+    if (t <= s) return xyf::usbp::s_ok; // nothing gets deeper (both parse)
     auto failed = [&mounted](const Reply& r) -> uint32_t {
         if (r.outcome == link) mounted = mounted_stale;
         return status(r.outcome);
     };
     uint8_t record[record_bytes], entry[entry_bytes + 4];
-    const Reply q = stat(from, record);                                  // op 0x22
+    const Reply q = stat(from, record); // op 0x22
     if (q.outcome) return failed(q);
     if (q.value != 0 || (xyf::usbp::get32(record + 8) & 0xf000u) != 0x4000u) return xyf::usbp::s_ok;
     if (t > file_engine::max_folders) return xyf::usbp::s_refused;
-    const U32 room = file_engine::max_folders - t;                       // folder levels allowed below the target
+    const U32 room = file_engine::max_folders - t; // folder levels allowed below the target
     char path[file_engine::max_path], child[file_engine::max_path];
     for (U32 k = 0; k != file_engine::max_path; ++k)
-        if (!(path[k] = from[k])) break;   // < max_path: it parsed
+        if (!(path[k] = from[k])) break; // < max_path: it parsed
     U32 skip[file_engine::max_folders + 1], level = 0;
     skip[0] = 0;
     for (;;) {
-        const Reply d = opendir(path);                                   // op 0x2e
+        const Reply d = opendir(path); // op 0x2e
         if (d.outcome) return failed(d);
         if (!d.value || d.value == -1) return d.error == emfile ? xyf::usbp::s_storage : xyf::usbp::s_not_found;
         U32 code = xyf::usbp::s_ok, seen = 0;
         bool down = false;
         for (; seen != 0x10000u && !down; ++seen) {
-            const Reply r = readdir(U32(d.value), entry);                // op 0x2f
+            const Reply r = readdir(U32(d.value), entry); // op 0x2f
             if (r.outcome) return failed(r);
             const U32 got = readdir_result(r.value);
             if (got == folder_end) break;
@@ -254,17 +287,17 @@ uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted)
                 break;
             }
             bool folder = entry[10] == 4;
-            if (entry[10] != 4 && entry[10] != 8 && entry[10] != 10) {   // not said: stat it
+            if (entry[10] != 4 && entry[10] != 8 && entry[10] != 10) { // not said: stat it
                 const Reply e = stat(child, record);
                 if (e.outcome) return failed(e);
                 folder = e.value == 0 && (xyf::usbp::get32(record + 8) & 0xf000u) == 0x4000u;
             }
             if (!folder) continue;
-            if (level + 1 > room) code = xyf::usbp::s_refused;           // this folder would sit too deep
+            if (level + 1 > room) code = xyf::usbp::s_refused; // this folder would sit too deep
             skip[level] = seen + 1;
             down = true;
         }
-        const Reply c = closedir(U32(d.value));                          // op 0x30
+        const Reply c = closedir(U32(d.value)); // op 0x30
         if (c.outcome) return failed(c);
         if (code != xyf::usbp::s_ok) return code;
         if (down) {
@@ -274,7 +307,7 @@ uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted)
             continue;
         }
         if (!level) return xyf::usbp::s_ok;
-        U32 cut = 0;                                                     // back up to the parent folder
+        U32 cut = 0; // back up to the parent folder
         for (U32 k = 0; path[k]; ++k)
             if (path[k] == '/') cut = k;
         path[cut] = 0;
@@ -285,9 +318,9 @@ uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted)
 
 uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint32_t& mounted, bool over) {
     error = 0;
-    if (!storage_server::valid_rename(from, to)) return xyf::usbp::s_refused;   // file_rename checks it first
-    if (mounted == mounted_stale) return xyf::usbp::s_state;            // the caller sends op 9 first
-    const uint32_t ready = mount_ready(mounted);                         // op 8: a's read-only mount
+    if (!storage_server::valid_rename(from, to)) return xyf::usbp::s_refused; // file_rename checks it first
+    if (mounted == mounted_stale) return xyf::usbp::s_state; // the caller sends op 9 first
+    const uint32_t ready = mount_ready(mounted); // op 8: a's read-only mount
     if (ready != xyf::usbp::s_ok) return ready;
     // #124: a folder moved deeper. #144: not for rename_over, whose source A takes only as a file (an upload).
     const uint32_t deep = over ? U32(xyf::usbp::s_ok) : deeper_ok(from, to, mounted);
@@ -297,7 +330,7 @@ uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint
     const bool one = over && file_engine::join_upload(from, to, joined);
     const U32 tags[2] = {file_engine::rename_from, over ? file_engine::rename_over : file_engine::rename_to};
     const char* paths[2] = {from, to};
-    for (U32 i = one ? 1 : 0; i != 2; ++i) {                           // the pair checked above: op_stat here
+    for (U32 i = one ? 1 : 0; i != 2; ++i) { // the pair checked above: op_stat here
         const Reply r = one ? path_request(to, file_engine::op_stat, 0x21, file_engine::rename_upload, 0, joined) :
                               path_request(paths[i], file_engine::op_stat, 0x21, tags[i]); // a opens its window here
         if (r.outcome == refused) return xyf::usbp::s_refused;

@@ -251,6 +251,11 @@ uint32_t close_write(int fd, volatile uint32_t& mounted);
 // too (one read-back giving both).
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                   uint8_t* buffer = 0, xyf_core::hash::Sha256* sha = 0);
+// #327: read_crc in stream_max reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
+// half while B takes the CRC-32 and SHA-256 of this one. Every byte to EOF, as read_crc's (at most size / stream_max + 2
+// reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
+uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
+                        xyf_core::hash::Sha256& sha);
 // COPY, the checks before B reads the source: op 8 when needed, then a stat of the target (as
 // file.list's; found: s_state, error eexist) and of its folder (missing: s_not_found, error enoent).
 // mounted as read_file (stale: op 9 first, in read mode).
