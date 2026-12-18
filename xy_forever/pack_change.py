@@ -175,28 +175,30 @@ def saved(dev):
     if code or f is None:
         return code or P.ids.S_BAD_REQUEST, None
     f['mods'] = f['mods'].split(',') if f['mods'] else []
-    f['on'], f['deleted'] = config_records.pack_inputs(f['packs'])
+    f['on'], f['deleted'], f['off'] = config_records.pack_inputs(f['packs'])
     return code, f
 
 
-def save_request(f, on, deleted):
+def save_request(f, on, deleted, off=None):
     """config.set version 2 for config.get version 2's fields f (its selection, Mod memory and safe mode, its base)
-    with the pack inputs on and deleted."""
+    with the pack inputs on and deleted, and (#424) off (None: f's, kept)."""
+    off = f.get('off', ()) if off is None else off
     body = struct.pack('<II', 2, f['flags']) + b''.join(
-        text.encode('ascii') + b'\0' for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted))
+        text.encode('ascii') + b'\0'
+        for text in (f['base'], ','.join(f['mods']), config_records.pack_text(on, deleted, off))
     )
     return body + hashlib.sha256(body).digest()
 
 
-def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.READ_S):
+def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=modconfig.READ_S, off=None):
     """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ([names]) and deleted
-    ([names]); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
+    ([names]) (and #424 off, when given); the selection, Mod memory and safe mode sent back as config.get version 2 has them. Sent again
     while the device reads its package list (busy). The next boot applies it; modconfig.written follows the write."""
     sleep = sleep or (lambda s: transport.pause(dev.t, s))
     code, f = saved(dev)
     if code:
         return code, ''
-    payload, start = save_request(f, on, deleted), clock()
+    payload, start = save_request(f, on, deleted, off), clock()
     while True:
         code, body = dev.call(
             P.ids.CONFIG_SET, payload, timeout=P.ids.COMMANDS[P.ids.CONFIG_SET]['timeout_ms'] / 1000.0
@@ -217,6 +219,7 @@ def print_saved(dev):
     else:
         print('on: %s' % (', '.join(f['on']) or 'none'))
     print('marked for deletion: %s' % (', '.join(f['deleted']) or 'none'))
+    print('turned off, not ours yet: %s' % (', '.join(f['off']) or 'none'))
     print('saving: %s' % modconfig.SAVING[f['saving']])
     return 0
 
@@ -230,11 +233,20 @@ def enabled(dev):
     return [raw.decode('utf-8') for kind, _, raw in children if kind == 1 and raw not in (b'.', b'..')]
 
 
+def found(dev, name):
+    """#424: whether pack name is in content/dlc without our records (put there some other way)."""
+    if name not in enabled(dev):
+        return False
+    code, _ = store.unless_busy(dev, lambda: dev.list_dir(RECORDS + '/' + name))
+    return code == P.ids.S_NOT_FOUND
+
+
 def edit(dev, action, name, timeout=modconfig.READ_S):
     """Destructive: (status, reason) of saving one pack change as the Content page does (applied at the next boot):
     enable or disable, name on or off (its delete mark kept); delete, name marked (on or off as it was, so keep puts
     it back); keep, the mark taken away. Before the first on or off the enabled packs count as on (a mark alone
-    saves no on list: they stay as they are)."""
+    saves no on list: they stay as they are). #424: a pack without our records turned off goes in the off list (the
+    next boot takes it over, then turns it off); on takes it out."""
     hang = time.monotonic() + timeout
     while (got := saved(dev))[0] == P.ids.S_BUSY and time.monotonic() < hang:
         transport.pause(dev.t, 0.2)
@@ -242,14 +254,16 @@ def edit(dev, action, name, timeout=modconfig.READ_S):
     if code:
         return code, ''
     on = None if f['on'] is None else list(f['on'])
-    deleted = list(f['deleted'])
+    deleted, off = list(f['deleted']), [n for n in f['off'] if n != name]
+    if action == 'disable' and found(dev, name):
+        off.append(name)
     if action in ('enable', 'disable'):
         on = [n for n in (enabled(dev) if on is None else on) if n != name] + ([name] if action == 'enable' else [])
     elif action == 'delete' and name not in deleted:
         deleted.append(name)
     elif action == 'keep':
         deleted = [n for n in deleted if n != name]
-    return save(dev, on, deleted, timeout=timeout)
+    return save(dev, on, deleted, timeout=timeout, off=off)
 
 
 def command(dev, args):

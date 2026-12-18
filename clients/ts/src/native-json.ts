@@ -199,8 +199,11 @@ function packLines(desired: ObjectValue): string[] {
   const packs = desired['packs'];
   if (Array.isArray(packs)) lines.push(`packs=${packNames(packs).join(',')}\n`);
   else if (packs !== undefined) object(packs);
-  const deleted = packNames(desired['deleted'] ?? []);
-  if (deleted.length) lines.push(`deleted=${deleted.join(',')}\n`);
+  for (const key of ['deleted', 'off']) {
+    // #424: off, the packs without our records turned off
+    const names = packNames(desired[key] ?? []);
+    if (names.length) lines.push(`${key}=${names.join(',')}\n`);
+  }
   return lines;
 }
 export function nativeConfigText(data: Uint8Array): Uint8Array {
@@ -272,6 +275,7 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
   const extra = {
     ...(packs !== undefined ? { packs: packs ? packs.split(',') : [] } : {}),
     ...(fields['deleted'] ? { deleted: fields['deleted'].split(',') } : {}),
+    ...(fields['off'] ? { off: fields['off'].split(',') } : {}),
   };
   let built: ObjectValue | null = null;
   if (fields['built'] && ['mods-a', 'mods-b'].includes(fields['slot'] ?? '')) {

@@ -251,7 +251,7 @@ class PacksAtBoot(I.PackSetup):
             press(k)
         page(
             [
-                'pack row: Fixture Pack | 2 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 0 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(free),
             ]
         )
@@ -262,7 +262,7 @@ class PacksAtBoot(I.PackSetup):
         on_after = free - kib(unpacked) + kib(len(data))
         page(
             [
-                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
@@ -278,7 +278,7 @@ class PacksAtBoot(I.PackSetup):
         press(KNOB1)
         page(
             [
-                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
                 "pack page: 1 rows, %s free, a pack's page" % size(on_after),
             ]
         )
@@ -331,20 +331,20 @@ class PacksAtBoot(I.PackSetup):
             press(k)
         page(
             [
-                'pack row: Fixture Pack | 11 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
+                'pack row: Fixture Pack | 9 | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked)),
                 'pack page: 1 rows, %s free, the list' % size(on_after),
             ]
         )
         listed = 'pack row: Fixture Pack | %%d | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked))
         marked = [  # #413: no line saying so: the row and the free space after the next boot show it
-            listed % 26,  # #413: still listed, marked (and its change), no longer on
+            listed % 24,  # #413: still listed, marked (and its change), no longer on
             'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),
         ]
         press(M4)  # #413: marked at once, no hold
         page(marked)
         saved(('test.tfw', 'test.tfw'))  # its on kept
         press(M4)  # undone on Content: on, as it was
-        page([listed % 11, 'pack page: 1 rows, %s free, the list' % size(on_after)])
+        page([listed % 9, 'pack page: 1 rows, %s free, the list' % size(on_after)])
         saved(('test.tfw', None))
         press(M4)
         page(marked)
@@ -360,7 +360,7 @@ class PacksAtBoot(I.PackSetup):
         # marked again: the next boot removes it (the plan's step), the mark and its on go with it
         for k in [M1] + home_row('content'):
             press(k)
-        page([listed % 11, 'pack page: 1 rows, %s free, the list' % size(on_after)])
+        page([listed % 9, 'pack page: 1 rows, %s free, the list' % size(on_after)])
         press(M4)
         saved(('test.tfw', 'test.tfw'))
         self.assertEqual(self.boot(), [(1, 2, 'Removing Fixture Pack'), (2, 2, 'Saving settings')])

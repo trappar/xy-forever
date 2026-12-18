@@ -12,10 +12,23 @@
 //   count), then its folder renamed into tmp/pkg-v1-delete-<n> and removed as a pack's. Never OP-XY 1.2.1 or the default.
 // - collect: the blob collector (xyf_blob_gc.hpp) run to its end in the foreground, in slices of job_slice_ms: the
 //   deleted packs' space freed.
+// - take (#424): a pack in content/dlc without our records made ours in place (usb_service_pack_take.ipp), before its
+//   unlink. A delete of such a pack deletes it as it is (its folder from content/dlc, no records).
 #if defined(XYF_TFW_CHECK)
 namespace xpk = xyf::packs;
 const U32 pack_error = 15, pack_phase_done = 8, pack_phase_failed = 9; // as a content switch's e_content, phases
-enum PackJobStage : U32 { pj_idle = 0, pj_import, pj_link, pj_tfw, pj_count, pj_move, pj_tree, pj_collect, pj_ended };
+enum PackJobStage : U32 {
+    pj_idle = 0,
+    pj_import,
+    pj_link,
+    pj_tfw,
+    pj_count,
+    pj_move,
+    pj_tree,
+    pj_collect,
+    pj_ended,
+    pj_take
+};
 struct PackJob {
     U32 id, op, link, stage, enable, error, code, started_ms, ended_ms, moved;
     U32 files, removed; // #418: the step's count: the pack's files (its record's; 1: unknown), the ones deleted
@@ -155,6 +168,7 @@ U32 pack_scan(xpk::Actual& a) {
     }
     return code;
 }
+#include "usb_service_pack_take.ipp"
 // The step: op (xpk::Op) of pack p; link: an import then links it. s_ok started; s_busy: ask again; else refused.
 U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     if (pack_job_running() || closing) return P::s_busy;
@@ -171,6 +185,13 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         const U32 code = pack_import_start(p.id);
         if (code) return code;
         j.stage = pj_import;
+    } else if (op == xpk::op_take) {
+        if (job_running() || closing) return P::s_busy;
+        const U32 code = take_start(p.id);
+        if (code) return code;
+        j.files = 0; // known once its folders are read
+        j.stage = pj_take;
+        pack_holding = 1;
     } else if (op == xpk::op_link || op == xpk::op_unlink) {
         char source[xpk::name_bytes];
         uint8_t runs = 0;
@@ -207,7 +228,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         j.files = files + 2; // its files, then its records (the refs, the record)
         char suffix[16];
         suffix[decimal_text(suffix, now())] = 0;
-        if (!join(j.from[0], p.kind == xpk::k_enabled ? live_packs : kept_packs, "/", p.id) ||
+        if (!join(j.from[0], p.kind == xpk::k_retained ? kept_packs : live_packs, "/", p.id) ||
             !join(j.from[1], xyf::blob::pack_records, "/", p.id) ||
             !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix) || !join(j.to[1], j.to[0], "-records"))
             return P::s_bad_request;
@@ -320,6 +341,12 @@ void pack_job_pump() {
         if (t == tree_failed) return pack_job_end(pack_error, P::s_storage);
         if (t == tree_done && ++j.moved == 1 && (!j.to[1][0] || !tree_begin(j.tree, j.to[1]))) j.moved = 2;
         return;
+    }
+    case pj_take: {
+        const U32 code = take_pump(j);
+        if (code == P::s_busy) return;
+        settle_begin();
+        return pack_job_end(code ? pack_error : 0u, code);
     }
     case pj_collect: { // as boot_sweep_turn's collection, its bounded steps in a slice per pass (#375)
         if (closing) return;

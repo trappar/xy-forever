@@ -243,17 +243,18 @@ def _pack_names(names):
 
 
 def _pack_lines(desired):
-    """#290: desired.packs (the packs turned on; #413: one list for every base) and desired.deleted (delete marks) as
-    the text view's packs= and deleted= lines; none when absent or empty. A packs object (a list per base, before
+    """#290: desired.packs (the packs turned on; #413: one list for every base), desired.deleted (delete marks) and
+    (#424) desired.off (the packs without our records turned off) as the text view's packs=, deleted= and off= lines; none when absent or empty. A packs object (a list per base, before
     #413) is left out: nothing saved."""
     lines = []
     packs = desired.get('packs')
     _need(packs is None or isinstance(packs, (list, dict)), 'JSON packs list')
     if isinstance(packs, list):
         lines.append('packs=%s\n' % ','.join(_pack_names(packs)))
-    deleted = _pack_names(desired.get('deleted', []))
-    if deleted:
-        lines.append('deleted=%s\n' % ','.join(deleted))
+    for key in ('deleted', 'off'):  # #424: off, the packs without our records turned off
+        names = _pack_names(desired.get(key, []))
+        if names:
+            lines.append('%s=%s\n' % (key, ','.join(names)))
     return lines
 
 
@@ -266,8 +267,9 @@ def config_document(fields):
     desired['mods'] = fields['mods'].split(',') if fields.get('mods') else []
     if 'packs' in fields:
         desired['packs'] = fields['packs'].split(',') if fields['packs'] else []
-    if fields.get('deleted'):
-        desired['deleted'] = fields['deleted'].split(',')
+    for key in ('deleted', 'off'):
+        if fields.get(key):
+            desired[key] = fields[key].split(',')
     built = None
     if fields.get('built') and fields.get('slot') in ('mods-a', 'mods-b'):
         parts = fields['built'].split(' ')

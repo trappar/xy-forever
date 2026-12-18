@@ -142,8 +142,10 @@ uint32_t config_set_packs(uint32_t flags, const char* base, const char* mods, co
 // Saved to config.json at a quiet moment, quiet_ms after the last change, as a Mods page flip is; the boot plan does
 // the work (converge_begin, a power-on that doubts). s_ok; s_busy: the record is not read yet or a sequence runs (ask
 // again); s_state: no base to save it for; s_too_large: the lists do not fit; s_bad_request: not a pack name.
+// #424: found, a pack without our records (in content/dlc, put there some other way): off saves it in the off list
+// (the plan takes it over, then turns it off), on takes it out again.
 enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // keep: the delete mark taken away (#293)
-uint32_t pack_save(uint32_t what, const char* name);
+uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void base_pick(uint32_t index);
@@ -162,6 +164,9 @@ void pack_marks_tidy(const xyf::packs::Actual& a);
 // #292: whether a pack (id: its folder or .tfw; source: the .tfw it was imported from, "" none) is on for the saved
 // base: named in its list, or (nothing saved for the base yet: its packs stay as they are) enabled now.
 bool pack_wanted(const char* id, const char* source, bool enabled);
+// #424: whether a pack without our records (id: its folder) is turned off (the next boot takes it over, then turns it
+// off); else it is on.
+bool pack_found_off(const char* id);
 // #293: the changes list (xyf_changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
 // back as applied and saved (the firmware the last boot started, a mod or a pack on or off again, a delete mark taken
 // away, Mod memory, safe mode): done, and what stays ("Acid Rain stays off.", for the menu log: the row going is what

@@ -414,7 +414,8 @@ static U32 home_receive_chunk() {
         else if (serial_change_blocked(type)) status_only(type, seq, P::s_busy);
         else if (type == P::t_uninstall_start) uninstall_command(seq, payload, length);
 #if defined(XYF_TFW_CHECK)
-        else if (pack_import_active && type != P::t_status && type != P::t_screen && type != P::t_key && // #291: STOP
+        else if ((pack_import_active || pack_taking) && type != P::t_status && type != P::t_screen &&
+                 type != P::t_key && // #291: STOP
                  type != P::t_menu_log && type != P::t_job_status) // #375: what reads RAM only answers too
             status_only(type, seq, P::s_busy);
         else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);

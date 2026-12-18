@@ -1,8 +1,8 @@
 """A firmware the user added (manifest.json kind user: the web app's custom firmware) is picked as any base and boots as
-it is: its plan runs no content switch and no pack step (a pack turned on or marked stays in the inbox, content/ as it
-is), only the record and the default; a firmware marked for deletion still goes. Picking OP-XY 1.2.1 again converges
-as before: the pack imported. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
-access."""
+it is: its plan runs no content switch (content/'s other files as they are) and no mod build. The content packs are
+global: a pack turned on is imported, one turned off or marked goes, whatever the base; a firmware marked for deletion
+goes too. Picking OP-XY 1.2.1 again keeps the packs as they are. Needs clang++ and the private stock 1.2.1 images
+(skipped without them). No device access."""
 
 import json
 import struct
@@ -52,26 +52,27 @@ class UserFirmware(I.PackSetup):
         slots = [json.loads((self.root / 'xy-forever' / n).read_bytes()) for n in ('state-a.json', 'state-b.json')]
         return max(slots, key=lambda s: s['seq'])['default']
 
-    def test_picked_it_boots_as_it_is_then_official_converges_again(self):
+    def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
         self.pick(MINE, 'knob2-')
-        self.assertEqual(self.boot(shown=False), [(1, 1, 'Saving settings')])  # no import, no content switch
+        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])  # no switch
         self.assertEqual(self.default(), MINE)
-        self.assertTrue((self.inbox / 'test.tfw').exists())
-        self.assertFalse(self.retained.exists() or self.live.exists())
-        self.assertEqual(self.extra.read_bytes(), ONLY_MINE)
-        self.assertEqual(self.saved(), ('test.tfw', None))  # the pack's choice kept for another base
-        self.assertEqual(self.boot(shown=False), [])  # converged: nothing to do
-        # marks: the firmware's applies, the pack's waits
-        self.save('delete', OLD, ('test.tfw', OLD))
-        self.save('delete', 'test.tfw', ('test.tfw', OLD + ',test.tfw'))
-        self.assertEqual(self.boot(), [(1, 3, 'Deleting Old'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')])
-        self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists())
-        self.assertTrue((self.inbox / 'test.tfw').exists())
-        self.assertEqual(self.saved(), ('test.tfw', 'test.tfw'))
-        self.save('keep', 'test.tfw', ('test.tfw', None))
-        # OP-XY 1.2.1 again: the pack imported as before
-        self.pick(BASE, 'knob2+')
-        self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
-        self.assertEqual(self.default(), BASE)
         self.assertTrue(self.live.exists())
+        self.assertEqual(self.extra.read_bytes(), ONLY_MINE)
+        self.assertEqual(self.boot(shown=False), [])  # converged: nothing to do
+        # a firmware marked and the pack turned off: both applied at the next boot, the base still the user's
+        self.save('delete', OLD, ('fixture', OLD))
+        self.save('disable', 'fixture', ('', OLD))
+        self.assertEqual(
+            self.boot(),
+            [(1, 4, 'Deleting Old'), (2, 4, 'Freeing space'), (3, 4, 'Turning off fixture'), (4, 4, 'Saving settings')],
+        )
+        self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists())
+        self.assertTrue(self.retained.exists() and not self.live.exists())
+        self.assertEqual(self.saved(), ('', None))
+        self.assertEqual(self.extra.read_bytes(), ONLY_MINE)
+        # OP-XY 1.2.1 again: the packs as they are
+        self.pick(BASE, 'knob2+')
+        self.boot(shown=False)
+        self.assertEqual(self.default(), BASE)
+        self.assertTrue(self.retained.exists() and not self.live.exists())

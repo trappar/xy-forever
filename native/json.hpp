@@ -81,9 +81,11 @@ struct Config {
     const char* mods;                  // comma-separated folder names
     const ConfigBuild* built;          // null before the first build
     // #290: the packs turned on, as the text view's lines (#413: packs=a,b, one for every base; other lines are
-    // skipped), and the delete marks ("a,b"; a line end ends it). 0 or "": none.
+    // skipped), the delete marks and (#424) the packs without our records turned off ("a,b"; a line end ends each).
+    // 0 or "": none.
     const char* packs;
     const char* deleted;
+    const char* off;
 };
 Status config_document(const Config& config, char* out, uint32_t capacity, uint32_t& bytes);
 const char* message(Status status);

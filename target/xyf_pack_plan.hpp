@@ -14,7 +14,10 @@
 // (content/dlc/<id>/ with its records). An imported pack's record names the `.tfw` it came from (source=), so an input
 // that names the `.tfw` still finds the pack after its import. An official firmware `.tfw` in the inbox (header byte
 // 0x44 = 1; content packs have 6) is never a pack: it is left for the firmware list (#188). Packs in content/dlc/
-// without our records (k_foreign) count as installed: always on, the plan never touches them. #425: one pack is one
+// without our records (k_foreign: teenage engineering's updater put them there) count as installed and on. #424: one
+// turned off (its name in the off list: `off=`, saved apart because the packs= lists saved before never named these
+// packs) is taken over first (op_take: its files sealed into the blob store and linked back in place, then our records,
+// usb_service_pack_take.ipp), then turned off as ours; one deleted is deleted as it is (no take-over). #425: one pack is one
 // pack, by its folder (the manifest's, which the Content page reads from a .tfw: its peek): a .tfw whose pack is on
 // the device already (duplicate()) is no pack of its own; the menu removes it quietly (usb_service_pack_list.ipp),
 // never a plan step. A .tfw turned on whose folder is there already (retained, enabled or not ours) is installed:
@@ -39,7 +42,7 @@ struct Actual {
     uint32_t count, overflow;           // overflow: more packs than max_packs (the plan refuses then)
     Pack packs[max_packs];
 };
-enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import };
+enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import, op_take };
 struct Step {
     uint8_t op, link, pack;             // pack: its index in Actual (op_collect: none); link: an import then links it
 };
@@ -100,14 +103,15 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     p.steps[p.count].link = link;
     ++p.count;
 }
-// on, on_n: the packs turned on; deleted, deleted_n: the delete marks.
+// on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n (#424): the packs without our
+// records turned off (by their folder).
 static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
-                        Plan& p) {
+                        Plan& p, const char* off = 0, uint32_t off_n = 0) {
     p.count = 0;
     bool freed = false;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (#425: a .tfw already imported: the menu's)
         const Pack& k = a.packs[i];
-        if (k.kind == k_firmware || k.kind == k_foreign) continue;
+        if (k.kind == k_firmware) continue;
         if (named(deleted, deleted_n, k)) {
             add(p, op_delete, i);
             freed = freed || k.kind != k_archive;
@@ -117,8 +121,11 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
     for (uint32_t pass = 0; pass != 3; ++pass)
         for (uint32_t i = 0; i != a.count; ++i) {
             const Pack& k = a.packs[i];
-            if (k.kind == k_firmware || k.kind == k_foreign || k.kind == k_library || named(deleted, deleted_n, k))
+            if (k.kind == k_firmware || k.kind == k_library || named(deleted, deleted_n, k)) continue;
+            if (k.kind == k_foreign) { // #424: on until turned off; then taken over, and turned off as ours
+                if (pass == 0 && listed(off, off_n, k.id)) add(p, op_take, i), add(p, op_unlink, i);
                 continue;
+            }
             const bool want = named(on, on_n, k);
             if (pass == 0 && k.kind == k_enabled && !want) add(p, op_unlink, i);
             if (pass == 1 && k.kind == k_retained && want && runs(k)) add(p, op_link, i);
@@ -134,6 +141,7 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
                        s.op == op_collect ? "Freeing space" :
                        s.op == op_unlink  ? "Turning off " :
                        s.op == op_link    ? "Turning on " :
+                       s.op == op_take    ? "Taking over " :
                                             "Importing ";
     uint32_t n = 0;
     while (*verb && n + 1 < label_bytes) out[n++] = *verb++;
@@ -157,10 +165,11 @@ static inline bool name_ok(const char* s, uint32_t n) {
     return true;
 }
 // The saved pack inputs as config.set version 2 sends them (n bytes, the record's text view lines): at most one
-// `packs=` line (#413: the packs turned on, the same for every base), then at most one `deleted=` line; each line ends
-// in LF and lists names (name_ok) comma-separated, none twice; a list may be empty.
+// `packs=` line (#413: the packs turned on, the same for every base), then at most one `deleted=` line and (#424) at
+// most one `off=` line, in either order; each line ends in LF and lists names (name_ok) comma-separated, none twice; a
+// list may be empty.
 static inline bool inputs_ok(const char* t, uint32_t n) {
-    uint32_t lines = 0; // 1: packs= seen; 2: deleted= seen
+    uint32_t lines = 0; // 1: packs= seen; 2: deleted= seen; 4: off= seen (8: any line)
     for (uint32_t at = 0; at < n;) {
         uint32_t end = at;
         while (end < n && t[end] != '\n') ++end;
@@ -172,8 +181,10 @@ static inline bool inputs_ok(const char* t, uint32_t n) {
                            t[at + 4] == 's';
         const bool marks = eq - at == 7 && t[at] == 'd' && t[at + 1] == 'e' && t[at + 2] == 'l' && t[at + 3] == 'e' &&
                            t[at + 4] == 't' && t[at + 5] == 'e' && t[at + 6] == 'd';
-        if (packs ? lines != 0 : !marks || lines == 2) return false; // packs= first, each line once
-        lines = packs ? 1u : 2u;
+        const bool offs = eq - at == 3 && t[at] == 'o' && t[at + 1] == 'f' && t[at + 2] == 'f';
+        const uint32_t bit = packs ? 1u : marks ? 2u : offs ? 4u : 0u;
+        if (!bit || (lines & bit) || (packs && lines)) return false; // packs= first, each line once
+        lines |= bit | 8u;
         for (uint32_t s = eq + 1; s < end;) {
             uint32_t e = s;
             while (e < end && t[e] != ',') ++e;

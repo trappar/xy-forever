@@ -10,8 +10,9 @@
 // #425: one pack is one row, by its folder (the manifest's). A .tfw whose pack is on the device already (imported,
 // unrecorded in content/dlc, or another .tfw's: xpk::duplicate) has no row: the menu removes it quietly when idle.
 // What a .tfw holds is read once: its peek's facts are kept on the device (inbox-packs.json, by the identity its
-// header declares and its size), so no boot reads the inbox's archives again. A pack in content/dlc without our
-// records shows as installed: always on, nothing here changes it.
+// header declares and its size), so no boot reads the inbox's archives again. #424: a pack in content/dlc without our
+// records is on until turned off (saved in the off list: the next boot takes it over, then turns it off) and can be
+// deleted as any pack.
 namespace xmenu = xyf::menu;
 struct ContentRow {
     char name[32], version[12], author[24];
@@ -372,16 +373,15 @@ static bool content_rows(xmenu::State& s) {
     bool changed = false;
     for (U32 i = 0; i != shown_packs().count; ++i) {
         const xpk::Pack& p = shown_packs().packs[i];
-        c.gone[i] = p.kind != xpk::k_firmware && p.kind != xpk::k_foreign &&
-                    (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
+        c.gone[i] = p.kind != xpk::k_firmware && (mi::pack_marked(p.id) || (p.source[0] && mi::pack_marked(p.source)));
     }
     for (U32 i = 0; i != shown_packs().count; ++i) {
         const xpk::Pack& p = shown_packs().packs[i];
         if (p.kind == xpk::k_firmware) continue;
-        const bool ours = p.kind != xpk::k_foreign; // installed without our records: always on
         // #425: a .tfw whose pack is here already: no row, and its file goes (content_drop: the disk figure frees it)
         const bool duplicate = xpk::duplicate(shown_packs(), i, c.folders, c.gone);
-        const bool on = !ours || mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
+        const bool on = p.kind == xpk::k_foreign ? !mi::pack_found_off(p.id) : // #424: on until turned off
+                                                   mi::pack_wanted(p.id, p.source, p.kind == xpk::k_enabled);
         costs[n].kind = p.kind;
         costs[n].on = on;
         costs[n].marked = c.gone[i] || duplicate;
@@ -392,7 +392,7 @@ static bool content_rows(xmenu::State& s) {
         const uint8_t f = uint8_t((c.gone[i] ? xmenu::pf_marked :
                                    on        ? xmenu::pf_on :
                                                0) |
-                                  (ours ? xmenu::pf_ours : 0) | (xpk::runs(p) ? 0 : xmenu::pf_unavailable) |
+                                  (xpk::runs(p) ? 0 : xmenu::pf_unavailable) |
                                   (mi::pack_changing(i) ? xmenu::pf_changes : 0)); // #293: the changes list's row
         if (c.shown[count] != i || c.flags[count] != f) changed = true;
         c.shown[count] = i;
@@ -459,9 +459,10 @@ static bool content_save(xmenu::State& s) {
             if (!(s.pack_flags[r] & (xmenu::pf_on | xmenu::pf_unavailable | xmenu::pf_marked))) all = false;
         for (U32 r = 0; r != s.pack_count && !code; ++r) {
             const uint8_t f = s.pack_flags[r];
-            if (!(f & xmenu::pf_ours) || (f & xmenu::pf_marked)) continue; // always on; deleted at the next boot
+            if (f & xmenu::pf_marked) continue; // deleted at the next boot
             if (all ? !(f & xmenu::pf_on) : (f & (xmenu::pf_on | xmenu::pf_unavailable)) != 0) continue;
-            code = mi::pack_save(all ? mi::pack_off : mi::pack_on, shown_packs().packs[c.shown[r]].id);
+            const xpk::Pack& p = shown_packs().packs[c.shown[r]];
+            code = mi::pack_save(all ? mi::pack_off : mi::pack_on, p.id, p.kind == xpk::k_foreign);
         }
     } else if (s.pack_selected < s.pack_count) {
         const uint8_t f = s.pack_flags[s.pack_selected];
@@ -470,7 +471,7 @@ static bool content_save(xmenu::State& s) {
                          op == xmenu::pack_op_keep   ? U32(mi::pack_keep) :
                          (f & xmenu::pf_on)          ? U32(mi::pack_off) :
                                                        U32(mi::pack_on);
-        code = mi::pack_save(what, p.id);
+        code = mi::pack_save(what, p.id, p.kind == xpk::k_foreign);
         if (!code && what == mi::pack_keep && p.source[0] && mi::pack_marked(p.source))
             code = mi::pack_save(what, p.source);
 #if defined(XYF_MENU_LOG)
