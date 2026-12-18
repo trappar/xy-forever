@@ -1040,6 +1040,25 @@ class SimulatorTest(unittest.TestCase):
         self.sim.until(lambda: marks()[-1] == 'solid', 'the mark solid again', 1000)
 
     @pytest.mark.sim
+    def test_usb_mark_stays_hollow_while_the_device_scans_its_own_content(self):
+        """Only the host's own transfers turn the USB mark: an upload stuck after its first data stays hollow while the
+        home page's content scan (the device's own storage requests) runs, and turns again once the host goes on."""
+        dev = self.connect(startup_ready=True)
+        data = bytes(3000)
+        log = lambda: (self.dir / 'log.txt').read_text(errors='replace').splitlines()
+        marks = lambda lines: [line.split('usb mark ')[1].split(' ')[0] for line in lines if 'usb mark ' in line]
+        begin = raw_path(BASE + 'log/stuck.bin') + struct.pack('<II', len(data), zlib.crc32(data))
+        self.assertEqual(dev.call(P.ids.WRITE_BEGIN, begin + hashlib.sha256(data).digest())[0], 0)
+        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 0) + data[:1000])[0], 0)
+        start = len(log())
+        self.sim.until(lambda: any('menu: home content:' in line for line in log()[start:]), 'the content scan', 3000)
+        self.assertEqual(marks(log()[start:]), [])  # hollow since the data, no turn
+        self.assertEqual(marks(log())[-1], 'hollow')
+        self.assertEqual(dev.call(P.ids.WRITE_DATA, struct.pack('<I', 1000) + data[1000:])[0], 0)
+        self.assertEqual(dev.call(P.ids.WRITE_END)[0], 0)
+        self.sim.until(lambda: marks(log())[-1] == 'solid', 'the mark solid again', 1000)
+
+    @pytest.mark.sim
     def test_file_list_pages_a_large_folder(self):
         """Kept: A listing larger than one reply pages across the link. A folder of 150 files, a subfolder and a UTF-8 name lists over several pages, each reply
         within read=; kinds and sizes come from A's stat; reads never open the write window. Each entry is read once,

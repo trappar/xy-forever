@@ -81,10 +81,19 @@ const status = async (sim: SimInfo): Promise<Record<string, unknown>> => control
 /** Until cond, the device's clock moved on between looks (it moves only when told: sim/clock.cpp); no host time waited. */
 const until = (what: string, cond: () => boolean | Promise<boolean>): Promise<boolean> =>
   simUntil(running!.sim.control, what, cond);
-/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks. */
+/** Once the page has the reply to every request it sent (the device answers on its own time, however slowly the
+ * replies travel): only then may the device's clock move on, or the page would see a later state than the one it
+ * asked about, or none (a step it was meant to see, passed). */
+const answered = async (page: Page): Promise<void> => {
+  await page.waitForFunction('window.fakes.serial.xyfPorts.every((port) => port.waiting.size === 0)');
+};
+/** Until cond, the device's clock and the page's (by its next poll, or look) moved on between looks, the page's
+ * requests answered first: for what takes device time (the setup's steps). What the device answers on its own time:
+ * nextLookHandsOver. */
 const untilPage = (page: Page, what: string, cond: () => boolean | Promise<boolean>, pageMs = POLL_MS) =>
   until(what, async () => {
     await page.clock.runFor(pageMs);
+    await answered(page);
     return cond();
   });
 const listening = async (sim: SimInfo): Promise<boolean> => (await status(sim))['listening'] === 1;
@@ -180,11 +189,20 @@ async function handedOff(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Dismiss' }).click();
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
 }
+/**
+ * Once XY Forever answers as installed, the page's next poll (or look: pageMs) hands over. Its clock is moved on once,
+ * to that poll or look, then runs as the wall clock does while the page and the device talk: the device answers a host
+ * on its own time. Moving the page's clock on again before the answer arrives would run out the page's time-out (a
+ * look's 5 s) first, a race a loaded computer loses every time.
+ */
+async function nextLookHandsOver(page: Page, pageMs: number): Promise<void> {
+  await page.clock.runFor(pageMs);
+  await handedOff(page);
+}
 /** The setup ended on the device; the page's next poll (or look: pageMs) hands over. */
 async function doneThenHandedOff(page: Page, sim: SimInfo, pageMs = POLL_MS): Promise<void> {
   await setupDone(sim);
-  await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/', pageMs);
-  await handedOff(page);
+  await nextLookHandsOver(page, pageMs);
 }
 
 /** XY Forever was already there: the page switched to Manage's Device page by itself, connected, no installed notice. */
@@ -276,8 +294,10 @@ async function simulatedTrack5(sim: SimInfo, bytes: Uint8Array): Promise<void> {
   expectActive(sim, bytes);
 }
 
-/** A device with modded content and an owner's files. Inspect the web app's requests and the resulting media. */
-async function installedWithMods(build: string, interrupted: boolean) {
+/** A device with modded content and an owner's files. Inspect the web app's requests and the resulting media.
+ * previous: instead of OS 1.2.1 (no upgrade/ copy, no library entry), only the OS it ran before XY Forever, as library
+ * entry previous under that name, version 0.0.8 (its bytes: stock's, any image the writer takes). */
+async function installedWithMods(build: string, interrupted: boolean, previous: string | null = null) {
   test.setTimeout(60_000);
   const candidate = readFileSync(build);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
@@ -286,15 +306,15 @@ async function installedWithMods(build: string, interrupted: boolean) {
   const path = 'op1_factory.json';
   const catalogHash = digestOf(Buffer.from('{"xyf_sim": "stand-in op1_factory.json"}\n'));
   const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
-  const previous = process.env['XYF_SIM_OFFICIAL_CONTENT'];
+  const official = process.env['XYF_SIM_OFFICIAL_CONTENT'];
   process.env['XYF_SIM_OFFICIAL_CONTENT'] =
     `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
   let sim: SimInfo;
   try {
     sim = await powerOn('stock');
   } finally {
-    if (previous === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
-    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = previous;
+    if (official === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
+    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = official;
   }
   await setupDone(sim); // the first start's setup
   await simulatedTrack5(sim, candidate);
@@ -334,6 +354,22 @@ async function installedWithMods(build: string, interrupted: boolean) {
     '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"mods-a","files":[\n' +
       `["uninstall-probe.txt","${digestOf(mod)}"]\n]}\n`,
   );
+  if (previous) {
+    rmSync(file(UPGRADE));
+    rmSync(file(ENTRY), { recursive: true });
+    const entry = file('xy-forever/firmware/previous');
+    mkdirSync(entry, { recursive: true });
+    const fields = { type: 'firmware', name: previous, version: '0.0.8', kind: 'custom', bytes: stock.length };
+    writeFileSync(
+      join(entry, 'manifest.json'),
+      `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...fields, crc32: wire.crc32(stock).toString(16).padStart(8, '0'), sha256: digestOf(stock) })}\n`,
+    );
+    writeFileSync(join(entry, 'os.ldr'), stock);
+    writeFileSync(
+      file('xy-forever/content-state.json'),
+      '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"previous","files":[\n]}\n',
+    );
+  }
   await control(sim.control, 'power play');
   await until('the menu after preparing content', () => listening(sim));
 
@@ -449,8 +485,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await control(sim.control, 'power play');
     showSerial();
     await until('the menu after the new install', () => listening(sim));
-    await untilPage(page, 'the hand-over', () => new URL(page.url()).pathname === '/manage/', LOOK_MS);
-    await handedOff(page);
+    await nextLookHandsOver(page, LOOK_MS);
     adopted(sim);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
     expect(relay.tapErrors).toEqual([]);
@@ -470,11 +505,33 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
 
     await press(page, 'Uninstall XY Forever');
     await press(page, 'Uninstall');
-    await expect(page.getByTestId('notice')).toHaveText(/stock boot verification failed/i, { timeout: 0 });
+    // The page's own words, the OS named in full (the device's line reaches USB cut to 31 characters)
+    await expect(page.getByTestId('notice')).toHaveText('Uninstall failed: OP-XY 1.2.1: boot partition check failed.', {
+      timeout: 0,
+    });
     expect(starts()).toBe(1);
     expectActive(sim, candidate);
     expect(existsSync(file('xy-forever/firmware'))).toBe(true);
     expect(readFileSync(file('user/project.xy'), 'utf8')).toBe('owner project');
+  } finally {
+    await page.close();
+  }
+});
+
+test('an uninstall that would restore a custom firmware with a long name names it in full when it stops', async () => {
+  const name = 'My long custom firmware build for the XY'; // the device's line over USB: 31 characters at most
+  const { page, file } = await installedWithMods(verifiedBuild(found), true, name);
+  try {
+    await nav(page, 'Device').click();
+    await press(page, 'Uninstall XY Forever');
+    await press(page, 'Uninstall');
+    await expect(page.getByTestId('notice')).toHaveText(
+      `Uninstall failed: ${name} 0.0.8: boot partition check failed.`,
+      {
+        timeout: 0,
+      },
+    );
+    expect(existsSync(file('xy-forever/firmware/previous'))).toBe(true);
   } finally {
     await page.close();
   }
@@ -507,7 +564,7 @@ test('Mac: sent, then (never granted here) Connect to your OP–XY; the page fol
   );
   const bar = step(page, 3).getByRole('status');
   await untilPage(page, 'step 2 on the page', async () =>
-    /Adding firmware to the library.*step 2 of 4/.test((await bar.textContent()) ?? ''),
+    /Adding firmware to the library.*step 2 of 5/.test((await bar.textContent()) ?? ''),
   );
   await stepIs(page, 3, 'work');
   await control(sim.control, 'set a_slow_ms 0'); // seen: the rest at full speed
@@ -550,7 +607,7 @@ test('XY Forever found mid-setup on load (a grant from before): the page goes to
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
   await expect(page.locator('#page-install')).toHaveAttribute('data-current', '3'); // jumped ahead from the first step
-  await expect(step(page, 3).getByRole('status')).toContainText(/of 4/);
+  await expect(step(page, 3).getByRole('status')).toContainText(/of 5/);
   await control(sim.control, 'set a_slow_ms 0');
   await doneThenHandedOff(page, sim);
   adopted(sim);
@@ -615,7 +672,7 @@ test('the device refuses a missing stock os.ldr with no other OS kept: the page 
   await until('the menu', () => listening(sim));
   const page = await open(running!.relay.url, true); // no click: the page looks on load
   const refusal = page.locator('[data-problem=reinstall]');
-  await untilPage(page, 'the refusal on the page', async () => (await refusal.count()) > 0);
+  await refusal.waitFor(); // the device's answer to the page's look: on its own time (nextLookHandsOver)
   await stepIs(page, 3, 'bad');
   expect(await refusal.textContent()).toContain('No OS found: put OP-XY 1.2.1 in upgrade/, then start again.');
   expect(await refusal.getByRole('link', { name: /Download official OS 1\.2\.1/ }).isVisible()).toBe(true);

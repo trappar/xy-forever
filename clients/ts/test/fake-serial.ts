@@ -63,6 +63,10 @@ export class FakePort extends EventTarget {
   isLost = false;
   /** Bytes lost because they did not fit in the port's buffer (bufferSize). */
   dropped = 0;
+  /** The seq of each request sent on this port's link whose reply has not come back. */
+  readonly waiting = new Set<number>();
+  private readonly sent = new protocol.FrameParser();
+  private readonly got = new protocol.FrameParser();
   private bufferSize = 255;
   private heldBytes = 0;
   /** Sharing the device's byte stream: the entry whose link this one uses (host), or the one using this link (guest). */
@@ -182,6 +186,8 @@ export class FakePort extends EventTarget {
           chunk instanceof ArrayBuffer
             ? new Uint8Array(chunk)
             : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        const link = this.host ?? this;
+        for (const frame of link.sent.feed(view)) if (!(frame.type & protocol.REPLY)) link.waiting.add(frame.seq);
         socket.send(view.slice());
       },
       close: () => {
@@ -213,13 +219,22 @@ export class FakePort extends EventTarget {
     this.held = [];
     this.heldBytes = 0;
     this.part = new Uint8Array(0);
+    this.forget();
     this.state = 'closed';
+  }
+
+  /** No request waits any more: the link is gone. */
+  private forget(): void {
+    this.waiting.clear();
+    this.sent.reset();
+    this.got.reset();
   }
 
   /** The device went away (the relay closed, or the endpoint stopped listening). */
   lose(): void {
     if (this.isLost) return;
     this.isLost = true;
+    this.forget();
     this.socket = null;
     this.rc?.error(lost());
     this.wc?.error(lost());
@@ -238,6 +253,7 @@ export class FakePort extends EventTarget {
 
   /** A relay message: TCP may split a frame, which the device sends in one burst; each whole frame is one burst. */
   private relayed(bytes: Uint8Array<ArrayBuffer>): void {
+    for (const frame of this.got.feed(bytes)) if (frame.type & protocol.REPLY) this.waiting.delete(frame.seq);
     let all = new Uint8Array(this.part.length + bytes.length);
     all.set(this.part);
     all.set(bytes, this.part.length);

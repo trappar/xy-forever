@@ -9,19 +9,33 @@ const info = (commands: number[]): DeviceInfo =>
     hello: { answers: (type: number) => commands.includes(type) },
   }) as DeviceInfo;
 const required = [TYPE['boot.uninstall_start'], TYPE['job.status']];
-const status = (phase: number, detail: string) => ({
+const status = (phase: number, detail: string, code = 0) => ({
   phase,
   job: 15,
   done: 1,
   total: 4,
-  error: 0,
+  error: code ? 2 : 0,
+  code,
   detail: new TextEncoder().encode(detail),
 });
+const UPGRADE = '/yaffs2/upgrade/firmware/blackfin/bin';
+const entry = (id: string): string => `/yaffs2/xy-forever/firmware/${id}`;
 const receipt = { job: 15, serial: new TextEncoder().encode('testunit\0\0') };
-function fixture() {
+/** folders: each folder holding an os.ldr; manifests: the library entries' name and version. */
+function fixture(folders: string[] = [], manifests: Record<string, Record<string, string>> = {}) {
   const call = vi.fn(),
     step = vi.fn();
-  const client = { info: info(required), call, pause: vi.fn() };
+  const notFound = () => new XyfError('not_found', 'no such file');
+  const listDir = vi.fn(async (path: string) => {
+    if (!folders.includes(path)) throw notFound();
+    return [{ name: 'os.ldr', kind: 'file', size: 1 }];
+  });
+  const libraryEntry = vi.fn(async (id: string) => {
+    const manifest = manifests[id];
+    if (!manifest) throw notFound();
+    return manifest;
+  });
+  const client = { info: info(required), call, pause: vi.fn(), listDir, libraryEntry };
   return { call, step, run: () => uninstallXyf(client as unknown as Client, step) };
 }
 
@@ -45,11 +59,46 @@ it('starts one device job, displays its progress and waits for stock boot confir
   expect(step).toHaveBeenCalledWith('Reading official OS', 0.25);
 });
 
-it('names the OS the device restored, from its last line (#417)', async () => {
-  const { call, step, run } = fixture();
-  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into Open-XY 0.0.6'));
-  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: 'Open-XY 0.0.6' });
-  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to start Open-XY 0.0.6…', null);
+it('names OS 1.2.1 from the library when no other OS could be restored', async () => {
+  const { call, step, run } = fixture([UPGRADE, entry('opxy-121')], {
+    'opxy-121': { name: 'OP-XY', version: '1.2.1' },
+  });
+  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into OP-XY 1.2.1'));
+  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: 'OP-XY 1.2.1' });
+  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to start OP-XY 1.2.1…', null);
+});
+
+it('names the one other OS in full when there is no copy of OS 1.2.1, never from the cut device line', async () => {
+  const name = 'My long custom firmware build for the XY';
+  const { call, step, run } = fixture([entry('previous')], { previous: { name, version: '0.0.8' } });
+  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into My long custom f'));
+  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: `${name} 0.0.8` });
+  expect(step).toHaveBeenLastCalledWith(`Waiting for your OP-XY to start ${name} 0.0.8…`, null);
+});
+
+it('names no OS when the device may restore either (it takes the first copy that checks)', async () => {
+  const { call, step, run } = fixture([entry('opxy-121'), entry('previous')], {
+    'opxy-121': { name: 'OP-XY', version: '1.2.1' },
+    previous: { name: 'Open-XY', version: '0.0.8' },
+  });
+  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Restarting into Open-XY 0.0.8'));
+  await expect(run()).resolves.toEqual({ serial: 'testunit', completed: true, os: null });
+  expect(step).toHaveBeenLastCalledWith('Waiting for your OP-XY to restart…', null);
+});
+
+it("says a failure in the page's own words, with the OS when certain; else the device's line", async () => {
+  const name = 'My long custom firmware build for the XY 0.0.8';
+  const named = fixture([entry('previous')], {
+    previous: { name: 'My long custom firmware build for the XY', version: '0.0.8' },
+  });
+  named.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'My long custom firmware build f', 11));
+  await expect(named.run()).rejects.toThrow(`Uninstall failed: ${name}: boot partition check failed.`);
+  const unsure = fixture([UPGRADE, entry('previous')], { previous: { name: 'Open-XY', version: '0.0.8' } });
+  unsure.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Storage close failed', 7));
+  await expect(unsure.run()).rejects.toThrow('Uninstall failed: Your OP-XY could not read or write its storage.');
+  const unknown = fixture();
+  unknown.call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Something new', 99));
+  await expect(unknown.run()).rejects.toThrow('Uninstall failed: Something new.');
 });
 
 it('surfaces a refusal or job failure without retrying the uninstall', async () => {
