@@ -1,0 +1,62 @@
+# Build the web app as the Cloudflare Pages deploy does and smoke test it served by `wrangler pages dev`: the pinned
+# release image, the pinned Open-XY kit, the newest eligible canary (deploys only), the build, the check that it holds
+# no teenage engineering material, then web/scripts/smoke-pages.ts in Chrome. Pages deploy (pages.yml) and pull
+# requests that change the site (pages-smoke.yml) both run it, so a change the smoke test fails is caught before main.
+# Runs after the mise action, `uv sync --locked --no-group native` and `pnpm install --frozen-lockfile`.
+name: pages-check
+description: Build the site as the Pages deploy does and smoke test it with wrangler pages dev
+inputs:
+  token:
+    description: GitHub token for the release downloads
+    required: true
+  canary:
+    description: Stage the newest eligible canary too ('true' on deploys; needs the full git history)
+    default: 'false'
+  wrangler-version:
+    description: The wrangler version
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Get the pinned release image
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        release_version=$(node -p "require('./web/src/install/release.json').version")
+        mkdir -p web/public/release
+        gh release download "v${release_version}" --repo "$GITHUB_REPOSITORY" --pattern os.ldr --output web/public/release/os.ldr
+        uv run scripts/web_release.py --check
+    - name: Get the newest eligible canary, if any
+      if: inputs.canary == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -o pipefail
+        uv run scripts/web_canary.py stage | tee -a "$GITHUB_STEP_SUMMARY"
+    - name: Stage the pinned Open-XY 0.0.7 kit, without teenage engineering's material
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: uv run scripts/web_open_xy.py stage
+    - shell: bash
+      run: pnpm --filter xy-forever-web run build
+    - name: Check the build holds no teenage engineering material
+      shell: bash
+      run: uv run scripts/web_open_xy.py check web/dist
+    - name: Check the build with Cloudflare Pages
+      shell: bash
+      env:
+        WRANGLER_SEND_METRICS: 'false'
+      run: |
+        preview_log="$RUNNER_TEMP/pages-preview.log"
+        npx --yes "wrangler@${{ inputs.wrangler-version }}" pages dev web/dist --ip 127.0.0.1 --port 8788 > "$preview_log" 2>&1 &
+        preview_pid=$!
+        trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+        if ! curl --fail --silent --retry 60 --retry-connrefused --retry-delay 1 --retry-max-time 60 \
+          --output /dev/null http://127.0.0.1:8788/; then
+          cat "$preview_log"
+          exit 1
+        fi
+        pnpm --filter xy-forever-web run smoke:pages
