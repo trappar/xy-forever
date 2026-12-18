@@ -2,6 +2,7 @@
 // inputs, and the firmware library with what boots next. Each is one TanStack Query, read again after a change. A
 // change saved from here shows at once (showChange, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
+import { shownEntry } from './boots-next.ts';
 import { useEffect } from 'react';
 import { MutationObserver, useQuery } from '@tanstack/react-query';
 import {
@@ -67,7 +68,7 @@ export const useLibrary = () =>
     // (a change just saved: the OP-XY writes it in a short job of its own, which each file command waits out)
     queryFn: async (): Promise<Library> => {
       const client = device();
-      const entries = (await libraryBases(client)).map((e) => ({ ...e, own: replaceable(e) }));
+      const entries = (await libraryBases(client)).map((e) => ({ ...shownEntry(e), own: replaceable(e) }));
       return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
     },
   });

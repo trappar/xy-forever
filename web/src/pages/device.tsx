@@ -4,9 +4,9 @@
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { firmwareName } from 'xy-forever-client';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
+import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
@@ -44,7 +44,6 @@ export default function DevicePage() {
   const lib = useLibrary().data;
   const [work, setWork] = useState<Work | null>(null);
   const [facts, setFacts] = useState<HTMLElement | null>(null);
-  const next = lib?.entries.find((e) => e.id === lib.saved.base);
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
   const repair = data && !/^(Official content|Mod content installed)/.test(data.content) ? data.content : null;
   return (
@@ -63,7 +62,7 @@ export default function DevicePage() {
             <OneLine
               data-fact="boots"
               className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
-              text={next ? firmwareName(next) : (lib?.saved.base ?? '')}
+              text={bootsNext(lib)}
             />
           </div>
           {repair && (
