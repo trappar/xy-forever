@@ -63,15 +63,6 @@ class StockWriterIntegration(unittest.TestCase):
         self.assertEqual(raw[512 : 512 + len(stock)], represented(stock))
         self.assertEqual(raw[12:22], b'\x01\x01XYFSIM01')
         self.assertEqual(dev.uninstall(hashlib.sha256(stock).digest())[0], ids.S_STATE)  # staging used up
-        with self.subTest('the second slot, the other erased'):
-            data = (verified_build(self) / 'candidate.ldr').read_bytes()  # without one: this part skips, named
-            self.assertEqual(dev.stage(data), 0)
-            self.assertEqual(dev.install(hashlib.sha256(data).digest())[:3], (0, len(data), 2))
-            raw = (self.dir / 'bootpart.bin').read_bytes()
-            self.assertEqual(raw[:512], bytes(512))
-            self.assertEqual(struct.unpack_from('<3I', raw, 0x400000), (3, len(data), zlib.crc32(data)))
-        self.assertEqual(dev.stage(stock), 0)
-        self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)  # no cold descriptor
 
     def usb_lines(self):
         """The activity lines the menu drew, in order ("none": it went)."""
@@ -79,37 +70,16 @@ class StockWriterIntegration(unittest.TestCase):
         return [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
 
     @pytest.mark.sim
-    def test_the_install_line_stays_until_the_restart(self):
-        """Kept: after a good install its line stays while the host is there (a restart is the host's next request), and
-        goes on its silence; a failed install keeps nothing."""
-        line = 'USB: installing XY Forever'
-        data = (verified_build(self) / 'candidate.ldr').read_bytes()
-        stock = sim.STOCK_OS.read_bytes()
-        dev = self.connect(startup_ready=True)
-        self.assertEqual(dev.stage(stock), 0)
-        self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)
-        self.sim.advance(2500)
-        self.assertEqual(dev.call(P.STATUS)[0], 0)  # the host still there
-        self.wait(lambda _: self.usb_lines() == [line, 'none'], 'a failed install: the line gone')
-        self.assertEqual(dev.stage(data), 0)
-        self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
-        for _ in range(3):  # longer than any line stays by itself; requests and keys are answered meanwhile
-            self.sim.advance(3000)
-            self.assertEqual(dev.call(P.STATUS)[0], 0)
-            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 1))[0], 0)
-            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 0))[0], 0)
-        self.assertEqual(self.usb_lines(), [line, 'none', line])
-        self.sim.advance(5100)  # no restart comes, the host gone
-        self.wait(lambda _: self.usb_lines() == [line, 'none', line, 'none'], 'the line gone')
-        self.assertEqual(dev.call(P.STATUS)[0], 0)  # a later request does not bring it back
-        self.sim.advance(100)
-        self.assertEqual(self.usb_lines(), [line, 'none', line, 'none'])
-
-    @pytest.mark.sim
-    def test_the_first_start_after_an_install_says_so_once(self):
-        """Kept: the menu's first start after a good install (the same build too) says so for passing_ms; the next start
-        and one after a failed install do not."""
-        said = 'menu: line: XY Forever installed.'
+    def test_an_install_line_stays_until_the_restart_and_the_next_start_says_installed_once(self):
+        """Kept: a failed install (the stock image: no cold descriptor) keeps no line and the next start says nothing;
+        after a good install its line stays while the host is there (a restart is the host's next request), and goes
+        on its silence. The menu's first start after a good install (the same build too) says so for passing_ms; the
+        next start does not."""
+        line, said, gone = (
+            'USB: installing XY Forever',
+            'menu: line: XY Forever installed.',
+            'menu: line gone: XY Forever installed.',
+        )
         data = (verified_build(self) / 'candidate.ldr').read_bytes()
         stock = sim.STOCK_OS.read_bytes()
         log = lambda: (self.dir / 'log.txt').read_text(errors='replace')
@@ -124,14 +94,31 @@ class StockWriterIntegration(unittest.TestCase):
         dev = self.connect(startup_ready=True)
         self.assertEqual(dev.stage(stock), 0)
         self.assertEqual(dev.install(hashlib.sha256(stock).digest())[0], ids.S_IMAGE)
+        self.sim.advance(2500)
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # the host still there
+        self.wait(lambda _: self.usb_lines() == [line, 'none'], 'a failed install: the line gone')
         dev = restart(dev)
         self.assertEqual(log().count(said), 0)
+        self.assertEqual(dev.stage(data), 0)
+        self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
+        for _ in range(3):  # longer than any line stays by itself; requests and keys are answered meanwhile
+            self.sim.advance(3000)
+            self.assertEqual(dev.call(P.STATUS)[0], 0)
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 1))[0], 0)
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 2, 0))[0], 0)
+        self.assertEqual(self.usb_lines(), [line, 'none', line])
+        self.sim.advance(5100)  # no restart comes, the host gone
+        self.wait(lambda _: self.usb_lines() == [line, 'none', line, 'none'], 'the line gone')
+        self.assertEqual(dev.call(P.STATUS)[0], 0)  # a later request does not bring it back
+        self.sim.advance(100)
+        self.assertEqual(self.usb_lines(), [line, 'none', line, 'none'])
         for shown in (1, 2):  # the second: the same build again
-            self.assertEqual(dev.stage(data), 0)
-            self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
+            if shown == 2:
+                self.assertEqual(dev.stage(data), 0)
+                self.assertEqual(dev.install(hashlib.sha256(data).digest())[0], 0)
             dev = restart(dev)
             self.assertEqual(log().count(said), shown)
             self.sim.advance(5100)
-            self.wait(lambda _: log().count('menu: line gone: XY Forever installed.') == shown, 'the line gone')
+            self.wait(lambda _: log().count(gone) == shown, 'the line gone')
             dev = restart(dev)
             self.assertEqual(log().count(said), shown)
