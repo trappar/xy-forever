@@ -84,6 +84,7 @@ from xy_forever import (
     host_write,
     library_add,
     menu_log,
+    moddev,
     pack_change,
     transport,
 )
@@ -387,8 +388,6 @@ def _run(argv, ports):
             return result
     if args.command == 'mods':
         if args.mods_command == 'dev':
-            from xy_forever import moddev
-
             return moddev.command(args, connect)
         return modsend.command(args, connect)
 
@@ -450,8 +449,9 @@ def _run(argv, ports):
         if not ID_RE.match(args.id):
             print('refused: id must be 1-31 of [a-z0-9_-]')
             return 2
-        print('Plan: the device boots firmware/%s once, as PLAY on it in the library menu: the menu closes,' % args.id)
-        print('      USB goes away and the OS does not answer this tool. The default and the state files stay.')
+        print('Plan: the device boots firmware/%s once, as PLAY on it in the library menu: the saved pack' % args.id)
+        print('      changes first, then the menu closes, USB goes away and the OS does not answer this tool (this')
+        print('      waits for that). The default and the state files stay.')
         print('      Back to XY Forever: uv run xyf menu (the OS restarts into the menu), else power off, then on')
         print('      holding PLAY, release it at the logo.')
         if not args.yes_boot:
@@ -638,6 +638,11 @@ def _run(argv, ports):
         return 1
     if args.command == 'boot':
         code = dev.library_boot(args.id)
+        if code == 0:  # #455: the saved pack changes run first, in the menu: done once USB goes away
+            booted, why = moddev.follow(dev, detail=lambda _: None)
+            if not booted:
+                print('boot %s: %s' % (args.id, why))
+                return 1
         print(
             'boot %s: %s%s'
             % (args.id, P.status_name(code), ' (the device leaves the menu and boots it once)' if code == 0 else '')
