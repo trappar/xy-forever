@@ -154,6 +154,32 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(self.local(TARGET).read_bytes(), data)
 
     @pytest.mark.sim
+    def test_file_hash_overlapped_reads_fail_or_hash_what_a_read(self):
+        """#327: file.hash reads in halves too, A reading the next while B hashes this one. The SHA-256 and size are the
+        whole file's; a read that fails (EIO) in a half read while B hashed the one before fails the hash, a wrong byte
+        changes it, and the next hash is right again."""
+        dev = self.connect(startup_ready=True)
+        path = '/yaffs2/xy-forever/tmp/hash/staged.bin'
+        data = bytes(range(256)) * 80 + b'end'  # 20 KiB and 3 bytes: 8 KiB halves (A's 4 KiB bodies: 2, 2, 2)
+        self.local(path).parent.mkdir(parents=True, exist_ok=True)
+        self.local(path).write_bytes(data)
+
+        def hashed():
+            code, body = dev.call(P.HASH_FILE, path.encode() + b'\0', timeout=bounds.WAIT_S)
+            return code, (struct.unpack_from('<I', body)[0], body[4:36]) if code == 0 else None
+
+        self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
+        self.sim.set('read_fault_kind', 1)
+        self.sim.set('read_fault', 3)  # the second half's first body
+        self.assertEqual(hashed(), (P.S_STORAGE, None))
+        self.sim.set('read_fault_kind', 2)
+        self.sim.set('read_fault', 3)
+        wrong = bytearray(data)
+        wrong[8192] ^= 1
+        self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(wrong).digest())))
+        self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
+
+    @pytest.mark.sim
     def test_power_cut_mid_write_then_the_sweep(self):
         """Kept: Power cut mid write: the old file stays and the sweep removes the leftover."""
         dev = self.connect(startup_ready=True)

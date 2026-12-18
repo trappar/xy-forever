@@ -256,6 +256,11 @@ uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& cr
 // reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                         xyf_core::hash::Sha256& sha);
+// read_crc_ahead's reads on a file the caller opened and closes (file.hash: crc 0, SHA-256 only). probe: the reads
+// stopped past size, not at EOF (finish_read's 1-byte probe due before the close, Test 041). mounted not stale on entry
+// (after mount_ready); a request that failed or went unanswered leaves it stale (A may still answer): no close then.
+uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256& sha, bool& probe,
+                    volatile uint32_t& mounted);
 // COPY, the checks before B reads the source: op 8 when needed, then a stat of the target (as
 // file.list's; found: s_state, error eexist) and of its folder (missing: s_not_found, error enoent).
 // mounted as read_file (stale: op 9 first, in read mode).
