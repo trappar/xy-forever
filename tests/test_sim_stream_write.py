@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import bounds, host_write, sim
+from xy_forever import bounds, host_write, sim, usb_proto
 from xy_forever import usb_proto_ids as P
 from xy_forever import xyf_host as host
 
@@ -178,6 +178,74 @@ class StreamWriteTest(unittest.TestCase):
         wrong[8192] ^= 1
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(wrong).digest())))
         self.assertEqual(hashed(), (0, (len(data), hashlib.sha256(data).digest())))
+
+    def raw_calls(self, dev, requests, timeout=bounds.WAIT_S):
+        """Sends every (kind, payload) at once, seq 1.., without waiting: {seq: (kind, status, body)} once all replied,
+        and the seqs in the order their replies came."""
+        for seq, (kind, payload) in enumerate(requests, 1):
+            dev.t.write(usb_proto.encode(kind, seq, payload))
+        replies, order = {}, []
+        deadline = time.monotonic() + timeout
+        while len(replies) < len(requests) and time.monotonic() < deadline:
+            for k, seq, body in dev.parser.feed(dev.t.read(0.05)):
+                if seq and seq <= len(requests) and k == requests[seq - 1][0] | usb_proto.REPLY:
+                    replies[seq] = (requests[seq - 1][0], struct.unpack_from('<I', body)[0], body[4:])
+                    order.append(seq)
+        self.assertEqual(len(replies), len(requests), replies)
+        return replies, order
+
+    def staged(self, data):
+        path = '/yaffs2/xy-forever/tmp/hash/big.bin'
+        self.local(path).parent.mkdir(parents=True, exist_ok=True)
+        self.local(path).write_bytes(data)
+        return path
+
+    @pytest.mark.sim
+    def test_file_hash_runs_in_the_menu_loop_while_other_requests_are_answered(self):
+        """#327: file.hash is a job of the menu loop's, a slice per pass, its reply at the end. Requests that came
+        meanwhile are answered before it: those that read RAM only (hello, diag.status, screen.read) as always, every
+        other one busy (a second file.hash, file.read). The hash is still the whole file's, and the service goes on."""
+        dev = self.connect(startup_ready=True)
+        data = bytes(range(256)) * 1200  # 300 KiB: 38 reads, each 5 ms late on A (a_slow_ms): many passes
+        path = self.staged(data)
+        self.sim.set('a_slow_ms', 5)
+        hashed = (P.HASH_FILE, path.encode() + b'\0')
+        replies, order = self.raw_calls(
+            dev,
+            [
+                hashed,
+                (P.HELLO, b''),
+                (P.STATUS, b''),
+                (P.SCREEN, b'\0' * 4),
+                hashed,
+                (P.READ_FILE, path.encode() + b'\0'),
+            ],
+        )
+        self.sim.set('a_slow_ms', 0)
+        self.assertEqual(order[-1], 1, order)  # the hash's reply came last
+        self.assertEqual([replies[s][1] for s in range(2, 7)], [0, 0, 0, P.S_BUSY, P.S_BUSY])
+        self.assertEqual(replies[1][1:], (0, struct.pack('<I', len(data)) + hashlib.sha256(data).digest()))
+        code, body = dev.call(P.HASH_FILE, hashed[1], timeout=bounds.WAIT_S)  # nothing left busy
+        self.assertEqual((code, body[4:36]), (0, hashlib.sha256(data).digest()))
+
+    @pytest.mark.sim
+    def test_file_hash_read_failure_in_a_later_pass_ends_in_storage(self):
+        """#327: a read that fails (EIO) in a later pass of file.hash's job ends it with storage: the file closed, the
+        other requests served again, the next hash right."""
+        dev = self.connect(startup_ready=True)
+        data = bytes(range(256)) * 1200
+        path = self.staged(data)
+        self.sim.set('a_slow_ms', 5)
+        self.sim.set('read_fault_kind', 1)
+        self.sim.set('read_fault', 41)  # the 21st 8 KiB read's first body: past the first slice
+        replies, _ = self.raw_calls(
+            dev, [(P.HASH_FILE, path.encode() + b'\0'), (P.LIST_DIR, b'/yaffs2/\0' + b'\0' * 4)]
+        )
+        self.sim.set('a_slow_ms', 0)
+        self.assertEqual((replies[1][1], replies[2][1]), (P.S_STORAGE, P.S_BUSY))
+        self.assertEqual(dev.list_dir('/yaffs2/xy-forever/tmp/hash')[0], 0)
+        code, body = dev.call(P.HASH_FILE, path.encode() + b'\0', timeout=bounds.WAIT_S)
+        self.assertEqual((code, body[:4], body[4:36]), (0, struct.pack('<I', len(data)), hashlib.sha256(data).digest()))
 
     @pytest.mark.sim
     def test_power_cut_mid_write_then_the_sweep(self):
