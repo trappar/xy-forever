@@ -105,6 +105,18 @@ class Packages(unittest.TestCase):
             self.assertLess(time.monotonic(), until, [sha for sha in orphans if (blobs / sha).exists()])
             self.sim.advance(1000)
 
+    def track_reads(self):
+        """Observe the first request for each read, whether the host collects the bytes or hashes them."""
+        reads, call = [], self.dev.call
+
+        def track(kind, payload=b'', **kwargs):
+            if kind in (P.READ_FILE, P.ids.READ_STREAM):
+                reads.append(payload.partition(b'\0')[0].decode())
+            return call(kind, payload, **kwargs)
+
+        self.dev.call = track
+        return reads
+
     @pytest.mark.sim
     def test_factory_retention_reuses_live_files_without_reading_blobs(self):
         sources = {'factory.bin': b'factory bytes', 'also-mod.bin': b'shared bytes', 'absent.bin': b'cached'}
@@ -120,13 +132,10 @@ class Packages(unittest.TestCase):
         mod.mkdir()
         (mod / 'files.sha256').write_bytes(S.list_text({'content/shared.bin': sources['also-mod.bin']}))
 
-        class Retain(S.Session):
-            def read(self, path, optional=False):
-                assert not path.startswith(S.BLOBS + '/'), path
-                return super().read(path, optional)
-
-        with Retain(self.dev) as session:
+        reads = self.track_reads()
+        with S.Session(self.dev) as session:
             session.retain(references, sources, factory=True)
+        self.assertFalse(any(path.startswith(S.BLOBS + '/') for path in reads), reads)
         for sha, rel in references:
             self.assertEqual((blobs / sha).exists(), rel != 'factory.bin')
             if rel != 'absent.bin':
@@ -140,7 +149,7 @@ class Packages(unittest.TestCase):
         staged file back."""
         root, target = self.root, S.LIBRARY + '/package-damaged'
         files = package('damaged', {'display/a.svg': b'a'})
-        reads = []
+        reads = self.track_reads()
 
         def damage(path, how):
             stored = root / path[len('/yaffs2/') :]
@@ -154,10 +163,6 @@ class Packages(unittest.TestCase):
                 super().put(path, data)
                 if self.how and path.endswith('/os.ldr'):
                     damage(path, self.how)
-
-            def read(self, path, optional=False):
-                reads.append(path)
-                return super().read(path, optional)
 
         for hashes in (True, False):
             if not hashes:  # a build before 1.32

@@ -27,6 +27,7 @@ PACK_RECORDS = ROOT + '/pack-records'  # an imported pack's records, beside its 
 PACK_REFERENCES = '/xyf-pack-v1.sha256'
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 MISSING = P.ids.S_NOT_FOUND
+READ_LIMIT = 64 * 1024 * 1024 + P.ids.MAX_READ
 
 
 class StoreError(IOError):
@@ -129,7 +130,7 @@ class Session:
 
     def read(self, path, optional=False):
         self.command(1)
-        code, data = self.dev.read_all(path, limit=64 * 1024 * 1024 + 1024)
+        code, data = self.dev.read_all(path, limit=READ_LIMIT)
         if optional and code == MISSING:
             return None
         check(code, 'read %s' % path)
@@ -144,13 +145,9 @@ class Session:
         return entries
 
     def sha256(self, path, size=0, optional=False):
-        """The SHA-256 digest of the file stored at path (None: missing, with optional); size: the bytes expected. Hashed
-        on the device (file.hash, 1.32: nothing comes back over USB), else read back whole and hashed here."""
-        if not host_write.hashes(self.dev):
-            data = self.read(path, optional)
-            return None if data is None else hashlib.sha256(data).digest()
+        """Digest of a stored file, or None if optional and missing. Use the same legacy read limit as read()."""
         self.command(1)
-        code, sha = host_write.stored_sha256(self.dev, path, size)
+        code, sha = host_write.stored_sha256(self.dev, path, size, legacy_limit=READ_LIMIT)
         if optional and code == MISSING:
             return None
         check(code, 'hash %s' % path)
