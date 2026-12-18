@@ -1,7 +1,6 @@
 """The device client every host tool shares: the connection to the XY Forever USB service (the OP-XY's CDC port, or
 the simulator's TCP endpoint), the request and reply calls (Device) and the wait for the menu (connect). xyf-host
-(xyf_host.py) and the developer package's `xyf` (xyf.py, #284) both use it, so it imports nothing beyond the
-transport, the protocol and the device lock.
+(xyf_host.py) and the developer package's `xyf` (xyf.py, #284) both use it, so its imports must ship with that package.
 
 Protocol (docs/PROTOCOL.md): the HELLO reply's `cmds` lists the commands the device answers; Device refuses to send
 any other. A device without `cmds` (pre-v1, build 153 and earlier) is assumed to answer every 1.0 command.
@@ -15,9 +14,9 @@ import struct
 import subprocess
 import sys
 import time
-import zlib
+from contextlib import closing
 
-from xy_forever import bounds, device_lock, host_trust, transport
+from xy_forever import bounds, device_lock, host_trust, host_write, transport
 from xy_forever import usb_proto as P
 from xy_forever.native_json import parse_state_slot
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
@@ -25,8 +24,8 @@ from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
 # Test 034: the stock CDC receive ring holds 0x800 bytes and the device drains it
 # 256 bytes per poll; a 4 KiB PUT_DATA frame overflowed it (no reply). One
 # 1 KiB frame (+ 20 bytes framing) is in flight at a time, unless hello says pipe= above 1 (1.33).
-PUT_CHUNK = 1024
-READ_RANGE = 1024  # device read_range_max (Test 038: 4 KiB replies hung B on the stock serial; file.read keeps it)
+PUT_CHUNK = P.ids.PUT_CHUNK
+READ_RANGE = P.ids.MAX_READ  # Test 038: 4 KiB replies hung B on the stock serial.
 RESEND_S = 3.0  # Device.pipeline: the last request in flight is sent once more when its reply has not come in this
 INSTALL_TIMEOUT = 900.0  # host bound for one INSTALL (v3 link sessions have no device cap)
 COPY_RATE = 10000.0  # file.copy: the host waits its timeout plus 1 s per this many bytes
@@ -200,79 +199,54 @@ class Device:
         return code, boot, at, end, durable, body[16:].decode('ascii', 'replace')
 
     def read_all(self, path, limit=16 << 20, progress=None):
-        """Any size: from 1.33 a read stream (file.read_stream: the file kept open, hello pipe= pieces in flight), before
-        ranged reads (file.read); until a short piece."""
-        info = self.hello_info
-        if info is not None and not info.pre_v1 and info.answers(P.ids.READ_STREAM):
-            return self.read_stream(path, limit, progress)
+        """Return the status and all bytes read, including any successful pieces before an error."""
         data = bytearray()
-        while len(data) < limit:
-            code, body = self.read_file(path, len(data))
-            if code:
-                return code, bytes(data)
-            data += body
-            if progress:
-                progress(len(data))
-            if len(body) < READ_RANGE:
-                return 0, bytes(data)
-        return P.STATUS_NAMES.index('too_large'), bytes(data)
+        code = self.read_into(path, data.extend, limit, progress)
+        return code, bytes(data)
 
     def read_stream(self, path, limit=16 << 20, progress=None):
-        """read_all over file.read_stream (1.33): max_data pieces with up to pipe in flight (max_read, one at a time,
-        on the stock serial fallback)."""
-        depth = self.hello_info.pipe
-        piece = P.ids.MAX_DATA if depth > 1 else READ_RANGE
-        head = path.encode() + b'\0'
-        timeout = P.ids.COMMANDS[P.ids.READ_STREAM]['timeout_ms'] / 1000.0
-        code, body = self.call(P.ids.READ_STREAM, head + struct.pack('<II', 0, piece), timeout=timeout)
-        data = bytearray(body)
-        if code or len(body) < piece:
-            if progress and not code:
-                progress(len(data))
-            return code, bytes(data)
-        offsets = range(piece, limit + piece, piece)
-        replies = self.pipeline(
-            P.ids.READ_STREAM, (head + struct.pack('<II', at, piece) for at in offsets), depth, timeout
-        )
-        try:
+        """Read explicitly over file.read_stream (1.33)."""
+        data = bytearray()
+        code = self.read_into(path, data.extend, limit, progress, stream=True)
+        return code, bytes(data)
+
+    def read_into(self, path, consume, limit=16 << 20, progress=None, *, stream=None):
+        """Pass each successful piece to consume and return the final status. A short piece ends the file."""
+        if stream is None:
+            info = self.hello_info
+            stream = info is not None and not info.pre_v1 and info.answers(P.ids.READ_STREAM)
+        if stream:
+            piece = P.ids.MAX_DATA if self.hello_info.pipe > 1 else READ_RANGE
+            replies = self._stream_replies(path, piece, limit)
+        else:
+            piece = READ_RANGE
+            replies = (self.read_file(path, at) for at in range(0, limit, piece))
+
+        done = 0
+        with closing(replies):
             for code, body in replies:
                 if code:
-                    return code, bytes(data)
-                data += body
+                    return code
+                consume(body)
+                done += len(body)
                 if progress:
-                    progress(len(data))
+                    progress(done)
                 if len(body) < piece:
-                    return 0, bytes(data)
-                if len(data) >= limit:
-                    break
-        finally:
-            replies.close()
-        return P.STATUS_NAMES.index('too_large'), bytes(data)
+                    return 0
+        return P.ids.S_TOO_LARGE
+
+    def _stream_replies(self, path, piece, limit):
+        # Only the first request can ask for confirmation. Start the pipeline if another piece is needed.
+        head = path.encode() + b'\0'
+        timeout = P.ids.COMMANDS[P.ids.READ_STREAM]['timeout_ms'] / 1000.0
+        yield self.call(P.ids.READ_STREAM, head + struct.pack('<II', 0, piece), timeout=timeout)
+        # A full initial reply still needs its EOF probe even when the limit is one piece.
+        stop = max(limit, piece + 1) if limit > 0 else limit
+        payloads = (head + struct.pack('<II', at, piece) for at in range(piece, stop, piece))
+        yield from self.pipeline(P.ids.READ_STREAM, payloads, self.hello_info.pipe, timeout)
 
     def stage(self, data, progress=None):
-        sha = hashlib.sha256(data).digest()
-        code, _ = self.call(P.PUT_BEGIN, struct.pack('<II', len(data), zlib.crc32(data) & 0xFFFFFFFF) + sha)
-        if code:
-            return code
-        depth = self.hello_info.pipe if self.hello_info is not None else 1
-        step = P.ids.MAX_DATA if depth > 1 else PUT_CHUNK  # 1.33 pipe=: max_data pieces, several in flight
-        offsets = range(0, len(data), step)
-        payloads = (struct.pack('<I', at) + data[at : at + step] for at in offsets)
-        replies = (
-            self.pipeline(P.PUT_DATA, payloads, depth, 5.0)
-            if depth > 1
-            else (self.call(P.PUT_DATA, p) for p in payloads)
-        )
-        try:
-            for offset, (code, _) in zip(offsets, replies):
-                if code:
-                    return code
-                if progress:
-                    progress(min(offset + step, len(data)), len(data))
-        finally:
-            replies.close()
-        code, _ = self.call(P.PUT_END, timeout=10.0)
-        return code
+        return host_write.Upload(data).stage(self, progress)
 
     def set_default(self, entry_id):
         # b waits for a's write. Busy is answered before anything is done: right after a pack change its write window

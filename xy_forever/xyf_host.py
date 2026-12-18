@@ -788,9 +788,7 @@ def files_command(dev, hello, args):
         return code
     seconds = time.monotonic() - start
     if not args.no_verify and not hashed:  # #419: a 1.40 write's read-back hashed it already
-        code, same = host_write.holds(
-            dev, args.remote, data, lambda path: dev.read_all(path, limit=len(data) + READ_RANGE)
-        )
+        code, same = host_write.holds(dev, args.remote, data)
         if code:  # the check did not run: not a difference (#371)
             print(
                 'put %s: written, CRC-32 read-back matched; SHA-256 not checked: %s'
