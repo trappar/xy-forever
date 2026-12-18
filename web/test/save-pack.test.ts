@@ -1,8 +1,9 @@
 // savePack (src/data.ts): pack switches shown at once and saved in the order made; the ones made while a save runs go
-// together in the next one; a read under way when one is made never puts the row back. A fake connection whose
-// config.get answers what config.set saved, its first config.set held until the test lets it go.
+// together in the next one; a read under way when one is made never puts the row back; one the OP-XY refuses because
+// it started booting is put back at once with one line. A fake connection whose config.get answers what config.set
+// saved, its first config.set held until the test lets it go.
 import { afterEach, expect, it, vi } from 'vitest';
-import { packInputs } from 'xy-forever-client';
+import { XyfError, packInputs } from 'xy-forever-client';
 import type { Client, ContentPack, SavedInputs } from 'xy-forever-client';
 import { useConnection } from '../src/connection.ts';
 import { savePack } from '../src/data.ts';
@@ -18,8 +19,9 @@ const [snaps, tes] = [pack('snaps'), pack('tes')];
 const shown = () => [...(queryClient.getQueryData<Packs>(['packs'])?.saved.packs?.on ?? [])].sort();
 const settled = () => vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
 
-/** A connected OP-XY with snaps and tes on; sets: the pack lists config.set saved, in order. */
-function device() {
+/** A connected OP-XY with snaps and tes on; sets: the pack lists config.set saved, in order; booted: from the second
+ * config.set on, the OP-XY has started booting (#470). */
+function device(booted = false) {
   let packs = 'packs=snaps,tes\n';
   let hold: (() => void) | null = null;
   const held = new Promise<void>((resolve) => (hold = resolve));
@@ -29,6 +31,7 @@ function device() {
       return { record: 1, count: 0, flags: 0, saving: 0, base: 'opxy-121', generation: '', mods: '', packs };
     if (name !== 'config.set_v2') throw new Error(name);
     if (!sets.length) await held;
+    else if (booted) throw new XyfError('booting', 'config.set_v2: the device answered booting', { status: 22 });
     sets.push(request.packs!);
     packs = request.packs!;
     return { reason: '' };
@@ -40,7 +43,7 @@ function device() {
 }
 
 afterEach(() => {
-  expect(failures()).toEqual([]); // no false failure
+  expect(failures()).toEqual([]); // no false failure (a test that wants one clears it)
   vi.mocked(notice).mockClear();
   useConnection.setState({ client: null });
   queryClient.clear();
@@ -77,4 +80,17 @@ it('a read of the packs under way when a switch is made does not put the switch 
   release();
   await settled();
   expect(queryClient.getQueryState(['packs'])?.isInvalidated).toBe(true); // read again
+});
+
+it('switches the OP-XY refuses because it started booting are put back at once, with one line', async () => {
+  const { sets, release } = device(true);
+  savePack(snaps, 'off');
+  savePack(tes, 'off'); // made while the first is saved: the next save, which the booting OP-XY refuses
+  await vi.waitFor(() => expect(shown()).toEqual([]));
+  release();
+  await settled();
+  expect(sets).toEqual(['packs=tes\n']);
+  expect(shown()).toEqual(['tes']); // the first saved, the refused one back
+  expect(failures()).toEqual([['Not saved: your OP-XY was already starting up.', 'error']]);
+  vi.mocked(notice).mockClear();
 });

@@ -114,11 +114,15 @@ export function rereadStopped(): void {
 type PackRef = Pick<ContentPack, 'id' | 'source' | 'where'>;
 /** Pack changes shown and not sent yet: the next save sends them all, in order, as one config.set. */
 let unsent: { pack: PackRef; change: PackChange }[] = [];
+/** The pack inputs shown before the first change in unsent: what the OP-XY has once every earlier save is done. */
+let unsentBefore: PackInputs | null = null;
 
 /** Sends every change in unsent as one config.set (a mutation in the device scope, after any earlier one). */
 async function sendUnsent(): Promise<void> {
-  const changes = unsent;
+  const changes = unsent,
+    before = unsentBefore;
   unsent = [];
+  unsentBefore = null;
   if (!changes.length) return; // sent with an earlier save
   try {
     await savePackChanges(device(), changes, queryClient.getQueryData<Packs>(['packs'])?.packs ?? [], {
@@ -126,7 +130,9 @@ async function sendUnsent(): Promise<void> {
     });
   } catch (error) {
     unsent = [];
-    await reread('packs', 'firmware');
+    unsentBefore = null;
+    if (before) showInputs(before); // at once: a booting OP-XY (#470) reads nothing more
+    if (!isXyfError(error, 'booting')) await reread('packs', 'firmware');
     throw error;
   }
   rereadStopped();
@@ -135,8 +141,9 @@ async function sendUnsent(): Promise<void> {
 /**
  * One change to a pack (or a firmware's delete mark: pack, its library id), shown at once and saved as the OP-XY's own
  * pages save it: the OP-XY takes it at once and writes it at its next quiet moment, which nothing here waits for.
- * Changes made while a save runs go together in the next one, in order. A save that fails puts back what the OP-XY
- * has (read again, the changes not sent yet dropped) and says why in the notice.
+ * Changes made while a save runs go together in the next one, in order. A save that fails puts the rows back as they
+ * were before its changes (and drops the changes not sent yet), reads them again (not from an OP-XY that refused it
+ * because it started booting, #470: the change never reaches that boot) and says why in the notice.
  */
 export function savePack(pack: PackRef, change: PackChange): void {
   showChange(
@@ -145,7 +152,10 @@ export function savePack(pack: PackRef, change: PackChange): void {
       const shown = queryClient.getQueryData<Packs>(['packs']) ?? queryClient.getQueryData<Library>(['firmware']);
       const inputs = shown?.saved.packs;
       const packs = queryClient.getQueryData<Packs>(['packs'])?.packs ?? [];
-      if (inputs) showInputs(changedInputs(inputs, packs, pack, change));
+      if (inputs) {
+        if (!unsent.length) unsentBefore = inputs;
+        showInputs(changedInputs(inputs, packs, pack, change));
+      }
       unsent.push({ pack, change });
     },
     () => void new MutationObserver(queryClient, { mutationFn: sendUnsent }).mutate().catch(() => {}), // (notice)

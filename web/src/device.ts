@@ -34,6 +34,7 @@ declare module '@tanstack/react-query' {
 export function errorText(error: unknown): string {
   if (error instanceof JobError) return `The build stopped: ${error.message}`;
   if (isXyfError(error, 'busy')) return 'The OP-XY is busy with a build. Wait for it to finish, then try again.';
+  if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.'; // #470
   if (isXyfError(error)) return error.fields && 'error' in error.fields ? fileReason(error) : error.message;
   return error instanceof Error ? error.message : String(error);
 }
