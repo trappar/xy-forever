@@ -82,8 +82,10 @@ const catalog::Catalog* catalog() { return ::xyf_boot::catalog(); }
 namespace storage_server {
 const U32 usb_mode_item = 7;
 bool ensure_mounted(TestFs&) { return true; }
-bool held_files() { return false; }
+U32 scan_folder = 0; // the menu's background pack scan's open folder, held between its passes
+bool held_files() { return scan_folder != 0; }
 }
+void pack_scan_end() { storage_server::scan_folder = 0; }
 void a_commit();
 namespace menu_link {
 bool usb_command_value(U32 command) {
@@ -123,6 +125,7 @@ void initialize() {
     storage.dirs[0] = {"/yaffs2/xy-forever/firmware", {"stock", "alt"}, {false, false}, 2};
     storage.dir_count = 1;
     write_fails = remount_fails = transfer_fails = barrier_fails = false;
+    storage_server::scan_folder = 0;
     mounted = true;
     b_lost = 0;
     a_prepared = 1;
@@ -151,6 +154,14 @@ TEST_CASE("same-session default and failure paths") {
     change("stock");
     REQUIRE(reply == P::s_ok);
     expect_default("stock");
+
+    // #470: a pack change saved starts the menu's pack scan, its folder open between passes; A writes nothing while
+    // B holds one (the reply was storage): the scan is ended first
+    initialize();
+    storage_server::scan_folder = 1;
+    change("alt");
+    REQUIRE((reply == P::s_ok && !storage_server::scan_folder));
+    expect_default("alt");
 
     initialize();
     write_fails = true;

@@ -483,6 +483,11 @@ bool content_pending(const char* id);
 #else
 bool content_pending(const char*) { return false; }
 #endif
+#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
+void pack_scan_end();
+#else
+void pack_scan_end() {}
+#endif
 // The A/B state write of the default (the entry with this id hash): eight tagged nibble commands and the commit,
 // the barrier, B's catalog fetched again and checked. Also the content switch's last step.
 U32 default_commit(U32 hash) {
@@ -517,6 +522,10 @@ void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
         code = P::s_bad_request;
     else frame_id(id, reinterpret_cast<const char*>(payload), length - 1);
     const U32 hash = code == P::s_ok ? xyf::state_write::id_hash(id) : 0;
+    // A writes the default only with no file or folder of B's open (a_set_default): the menu's background pack scan,
+    // which keeps its folder open between passes and starts after every pack change saved (content_stale), is ended
+    // first; it starts again on its own. Left open, A wrote nothing and this answered storage (#470).
+    if (code == P::s_ok) pack_scan_end();
     if (code == P::s_ok) settle_writes();
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.

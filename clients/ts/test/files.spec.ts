@@ -499,6 +499,27 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('#470: Boots next at once after two quick pack switches: the menu reading the packs again gives way to it', async () => {
+    const id = 'user-my-firmware'; // added by the test before
+    // each pack change saved has the menu read the packs again, through one open folder kept between its passes (at
+    // most 8 ms of each); A writes the default only with none of B's open (it answered storage). The OP-XY's NAND
+    // takes more than a pass with two packs; the simulator's link, with more folders than a pass reads (40 do)
+    for (let i = 0; i < 64; i++) seed(`/yaffs2/content/dlc/p${i}/manifest.json`, JSON.stringify({ name: `p${i}` }));
+    try {
+      const packs = await listPacks(client);
+      const p1 = packs.find((p) => p.id === 'p1')!;
+      const before = (await configGet(client)).base;
+      await savePackChange(client, p1, 'off', packs, { untilWritten: false });
+      await client.pause(1200); // its quiet moment passed: the OP-XY writes it, and the next change waits that out
+      await savePackChange(client, p1, 'on', packs, { untilWritten: false });
+      await makeDefault(client, id);
+      expect((await configGet(client)).base).toBe(id);
+      await makeDefault(client, before); // back, for the tests after
+    } finally {
+      rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
+    }
+  });
+
   test('an xyf dev --persist slot is replaced keeping its name and source; every entry’s name is taken; a full library takes no new one', async () => {
     const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
     const slot = '/yaffs2/xy-forever/firmware/xyf-keep-b';
