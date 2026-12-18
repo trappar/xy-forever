@@ -113,34 +113,6 @@ class UninstallBase(AdoptBase):
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class DeviceUninstall(UninstallBase):
-    @pytest.mark.sim
-    def test_web_trigger_keeps_running_after_disconnect(self):
-        """Kept: disconnect after acceptance, restore the root image and finish boot cleanup without the browser, after
-        Open-XY built from source left its files and catalog entries."""
-        (self.root / 'os.ldr').write_bytes(b'earlier installer')
-        for path, data in SOURCE_EXTRAS.items():
-            (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / 'content' / path).write_bytes(data)
-        (self.root / 'content/op1_factory.json').write_bytes(SOURCE_BUILT)
-        (self.root / 'bootloader.dev').touch()
-        folder = self.root / 'xy-forever/saved'
-        folder.mkdir()
-        (folder / 'linked').symlink_to(self.root / 'content/user', target_is_directory=True)
-        job = self.start_job()
-        code, status = self.job()
-        self.assertEqual((code, status['job']), (0, job))
-        self.dev.t.close()
-        self.dev = None
-        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'autonomous stock restore')
-        self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
-        self.assertTrue((self.root / 'bootloader.dev').exists())
-        self.assertFalse(any((self.root / 'content' / path).exists() for path in SOURCE_EXTRAS))
-        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), STOCK)
-        for path, expected in KEPT.items():
-            self.assertEqual((self.root / 'content' / path).read_bytes(), expected)
-        raw = (self.dir / 'bootpart.bin').read_bytes()
-        self.assertEqual(struct.unpack_from('<3I', raw), (3, len(self.image), zlib.crc32(self.image)))
-
     @pytest.mark.gate
     def test_settings_confirms_then_refuses_bad_stock(self):
         # #187: About's uninstall row opens its page; only m4 held to the band's end starts the same job.
@@ -204,13 +176,33 @@ class DeviceUninstall(UninstallBase):
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
 
     @pytest.mark.gate
-    def test_upgrade_os_missing_uses_the_library_copy(self):
-        """#417: with upgrade/firmware/blackfin/bin/os.ldr missing, the library's OS 1.2.1 (hash-checked as stock
-        1.2.1 again) is written."""
+    def test_web_start_goes_on_after_disconnect_from_the_library_copy(self):
+        """The web's start: the host disconnects once the job is accepted; the root image is restored and the boot
+        cleanup finishes without it, after Open-XY built from source left its files and catalog entries. #417: with
+        upgrade/firmware/blackfin/bin/os.ldr missing, the library's OS 1.2.1 (hash-checked as stock 1.2.1 again) is
+        written."""
         (self.root / sim.STOCK_UPGRADE).unlink()
-        self.start_job()
-        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'stock writer and cleanup')
+        (self.root / 'os.ldr').write_bytes(b'earlier installer')
+        for path, data in SOURCE_EXTRAS.items():
+            (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / 'content' / path).write_bytes(data)
+        (self.root / 'content/op1_factory.json').write_bytes(SOURCE_BUILT)
+        (self.root / 'bootloader.dev').touch()
+        folder = self.root / 'xy-forever/saved'
+        folder.mkdir()
+        (folder / 'linked').symlink_to(self.root / 'content/user', target_is_directory=True)
+        job = self.start_job()
+        code, status = self.job()
+        self.assertEqual((code, status['job']), (0, job))
+        self.dev.t.close()
+        self.dev = None
+        self.wait(lambda: not (self.root / 'xy-forever').exists(), 'autonomous stock restore')
         self.assertEqual((self.root / 'os.ldr').read_bytes(), self.image)
+        self.assertTrue((self.root / 'bootloader.dev').exists())
+        self.assertFalse(any((self.root / 'content' / path).exists() for path in SOURCE_EXTRAS))
+        self.assertEqual((self.root / 'content/op1_factory.json').read_bytes(), STOCK)
+        for path, expected in KEPT.items():
+            self.assertEqual((self.root / 'content' / path).read_bytes(), expected)
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(self.image), zlib.crc32(self.image)))
 
