@@ -20,7 +20,7 @@
 //    control command brings something: an idle device's own timers (keepalives, a deferred save, an idle
 //    window's close, a frame's idle reset) wait for an advance, which is how a host's pause reaches the device
 //    (xy_forever/transport.py sim_pause, Simulator.advance; Simulator.settle runs it until nothing is done).
-//  - --idle-wall (interactive runs only: python -m xy_forever.sim --idle-wall, mise run sim): where the clock
+//  - --idle-wall (interactive runs: python -m xy_forever.sim passes it unless --idle-still): where the clock
 //    would stand still, it follows the host's clock instead, in steps of up to max_rest_step, so an idle
 //    device's own timers (a deferred save, a keepalive) fire at a person's pace. Never in tests: their device
 //    time moves only by advance, until and settle, so a loaded host never changes an outcome (#240).

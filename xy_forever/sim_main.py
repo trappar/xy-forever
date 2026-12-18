@@ -73,12 +73,13 @@ def main(argv=None):
         help="processor B's OTP answers nothing (default: the private keys, when present)",
     )
     parser.add_argument(
-        '--idle-wall',
+        '--idle-still',
         action='store_true',
-        help="idle device time follows the clock on the wall, so the device's own timers (a deferred "
-        "save, a keepalive) fire at a person's pace: for interactive use (mise run sim), never "
-        'in tests (sim/clock.cpp)',
+        help='tests only (clients/ts/test/simulators.ts): idle device time stands still until the control port moves '
+        "it. Without it, idle device time follows the clock on the wall, so the device's own timers (a deferred save, "
+        "a keepalive) fire at a person's pace, as a web page or a script on the endpoint needs (sim/clock.cpp)",
     )
+    parser.add_argument('--idle-wall', action='store_true', help=argparse.SUPPRESS)  # the default now (#457)
     args = parser.parse_args(argv)
     why = available()
     if why:
@@ -123,7 +124,7 @@ def main(argv=None):
     )
     # Its own process group (the board and both processors), ended with this process however it ends:
     # Ctrl-C, SIGTERM or SIGHUP, or (tie_to_parent) the process that started this one gone (#133).
-    argv = sim.argv(listener.fileno()) + (['--idle-wall'] if args.idle_wall else [])
+    argv = sim.argv(listener.fileno()) + ([] if args.idle_still else ['--idle-wall'])
     process = procgroup.popen(argv, stdin=subprocess.PIPE if otp else None, pass_fds=(listener.fileno(),))
     listener.close()
     try:
