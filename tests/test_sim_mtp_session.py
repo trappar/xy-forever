@@ -3,6 +3,7 @@ real USB: the menu's MTP mode row starts it, the dev command diag.mtp (0x61) is 
 scripted MTP client of test_mtp_responder.py drives it. Needs clang++ and the private stock 1.2.1 images
 (skipped without them). No device access."""
 
+import hashlib
 import random
 import shutil
 import struct
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 import test_mtp_responder as R
 
-from xy_forever import bounds, mtp_read, paths, sim
+from xy_forever import bounds, mtp_read, paths, sim, usb_proto
 from xy_forever import usb_proto_ids as P
 from xy_forever import xyf_host as host
 
@@ -197,6 +198,40 @@ class MtpSessionTests(unittest.TestCase):
         self.assertIn('mtp screen: stage=1', self.log())
         self.leave()
         self.assertEqual(self.file_command(), P.S_OK)  # serial commands work again
+
+    @pytest.mark.sim
+    def test_upload_during_a_file_hash(self):
+        """#327: an MTP upload that comes while file.hash runs goes through: the hash lets go of its file for the
+        operation (A opens its write window only with nothing of B's open) and goes on after it, still right. (Before,
+        the upload failed with General_Error.)"""
+        self.enter()
+        self.opened()
+        data = random.Random(9).randbytes(1 << 20)  # 128 reads, each 10 ms late on A: past the upload
+        (self.root / 'xy-forever/tmp/hashed.bin').write_bytes(data)
+        caught, feed = [], self.dev.parser.feed
+
+        def keep_hash(chunk):  # the hash's reply, whichever call reads it
+            frames = feed(chunk)
+            caught.extend(f for f in frames if f[0] == P.HASH_FILE | P.REPLY and f[1] == 99)
+            return [f for f in frames if f not in caught]
+
+        self.dev.parser.feed = keep_hash
+        self.sim.set('a_slow_ms', 10)
+        self.dev.t.write(usb_proto.encode(P.HASH_FILE, 99, b'/yaffs2/xy-forever/tmp/hashed.bin\0'))
+        tmp = self.c.named(self.folder('xy-forever'))['tmp']
+        body = random.Random(7).randbytes(5000)
+        code, _, _ = self.c.transaction(0x100C, R.STORAGE, tmp, data=R.object_info('up.bin', len(body), parent=tmp))
+        self.assertEqual(code, R.OK, hex(code))
+        self.assertEqual(self.c.transaction(0x100D, data=body)[0], R.OK)
+        self.assertEqual((self.root / 'xy-forever/tmp/up.bin').read_bytes(), body)
+        deadline = time.monotonic() + 30
+        while not caught:
+            self.assertLess(time.monotonic(), deadline, 'no file.hash reply')
+            self.assertEqual(self.dev.call(P.STATUS)[0], P.S_OK)
+        self.sim.set('a_slow_ms', 0)
+        body = caught[0][2]
+        self.assertEqual(body[:8], struct.pack('<II', 0, len(data)))
+        self.assertEqual(body[8:40], hashlib.sha256(data).digest())
 
     @pytest.mark.sim
     def test_a_silent_clean_error_b_alive(self):

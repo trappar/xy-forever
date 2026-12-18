@@ -311,9 +311,7 @@ int collect(Files& f) {
 }
 namespace {
 // #144: the piece goes out (op 0x2b) and the call returns: B receives the next one while A writes. A's answer is
-// collected at the next write or the close (collect), whose failure fails the upload (#4: then removed). While another
-// owner's request is left out (#327: file.hash's read, across the menu loop's pass), the piece is awaited instead, as
-// ahead's reads go one by one then.
+// collected at the next write or the close (collect), whose failure fails the upload (#4: then removed).
 int write(void* c, int fd, const xyf_core::Byte* data, xyf_core::U32 n) {
     Files& f = of(c);
     const int was = collect(f);
@@ -321,16 +319,6 @@ int write(void* c, int fd, const xyf_core::Byte* data, xyf_core::U32 n) {
     if (f.link) return M::f_link;
     if (n > C::piece_max) n = C::piece_max;
     f.last_change_ms = xyf::clock::ms();
-    if (C::left_out()) {
-        Span span(f);
-        const C::Reply w = C::write(fd, data, n);                   // op 0x2b, awaited
-        span.write(w.outcome ? 0 : w.value);
-        if (w.outcome) return fail(f, w);
-        if (w.value < 0 || uint32_t(w.value) != n) return M::f_storage;
-        ++f.data_requests;
-        f.data_bytes += n;
-        return int(n);
-    }
     const C::Reply r = C::write_start(fd, data, n);                // op 0x2b, left out
     if (r.outcome) return fail(f, r);
     f.write_fd = fd;

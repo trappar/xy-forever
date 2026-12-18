@@ -169,6 +169,7 @@ U32 session_leave() {
 void mtp_pump() {
     if (!mtp_on) return;
     ms::Session& m = mslot();
+    if (mtp_busy()) hash_suspend(); // #327: a file.hash lets go of its file first
     const U32 start = now();
     if (m.stage == ms::st_running) {
         if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)

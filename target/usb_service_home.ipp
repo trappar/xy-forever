@@ -463,7 +463,11 @@ static U32 home_receive_chunk() {
 #endif
 #if defined(XYF_USB_FILE_WRITE)
         else if (hash_active && type != P::t_status && type != P::t_screen && type != P::t_key && type != P::t_peek &&
-                 type != P::t_menu_log && type != P::t_job_status)
+                 type != P::t_menu_log && type != P::t_job_status
+#if defined(XYF_MTP_SESSION)
+                 && type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
+#endif
+        )
             status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
         else if (uninstall_active() && type != P::t_job_status && type != P::t_status && type != P::t_screen)
             status_only(type, seq, P::s_busy);
