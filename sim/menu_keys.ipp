@@ -44,6 +44,7 @@ void sim_act(xyf::menu::Action action) {
     if (action != Action::none && action != Action::redraw) sim_boot_waits = 0; // as key_ui: another action
     if (action == xyf::menu::Action::continue_boot) { // as key_ui
         sim_leaving = true;                           // #455
+        usb_service::boot_claim(true);                // #456: as key_ui's set_leaving
         xyf_sim::log("menu: continue");
 #if defined(XYF_MENU_LOG)
         usb_service::menu_log_leave("leave: boot the default (PLAY)"); // as key_ui

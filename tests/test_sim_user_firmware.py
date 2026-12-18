@@ -10,9 +10,11 @@ import time
 import unittest
 
 import pytest
+import test_mtp_responder as R
 import test_sim_pack_import as I
+from test_sim_mtp_session import TunnelClient
 
-from xy_forever import bounds, moddev, sim, xyf_host
+from xy_forever import bounds, moddev, modsend, sim, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
@@ -53,6 +55,16 @@ class UserFirmware(I.PackSetup):
         slots = [json.loads(p.read_bytes()) for p in paths if p.exists()]
         return max(slots, key=lambda s: s['seq'])['default']
 
+    def refused(self, mtp):
+        """#456: while a boot runs (its plan, the clock held), the USB service takes nothing new: a file request answers
+        busy, MTP Device_Busy (a session too); those that read RAM only answer."""
+        self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever'))[0], ids.S_BUSY)
+        self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BUSY)
+        self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
+        self.assertEqual(self.held(lambda: modsend.job_status(self.dev))[0], ids.S_OK)
+        self.assertEqual(mtp.transaction(0x1007, R.STORAGE, 0, R.ROOT_PARENT)[0], R.BUSY)  # GetObjectHandles
+        self.assertEqual(mtp.transaction(0x1002, 2)[0], R.BUSY)  # OpenSession
+
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
         self.save('enable', 'test.tfw', ('test.tfw', None))  # a pack turned on, not imported yet
         self.pick(MINE, 'knob2-')
@@ -64,11 +76,14 @@ class UserFirmware(I.PackSetup):
         # a firmware marked and the pack turned off: both applied at the next boot, the base still the user's
         self.save('delete', OLD, ('fixture', OLD))
         self.save('disable', 'fixture', ('', OLD))
+        mtp = TunnelClient(self.dev, self.sim)
+        self.assertEqual(mtp.tunnel(0)[0], ids.S_OK)  # the MTP session (the product's starts with the composite)
+        self.assertEqual(mtp.transaction(0x1002, 1)[0], R.OK)
         self.assertEqual(
-            self.boot(),
+            self.boot(during=lambda: self.refused(mtp)),
             [(1, 4, 'Deleting Old'), (2, 4, 'Freeing space'), (3, 4, 'Turning off fixture'), (4, 4, 'Saving settings')],
         )
-        self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists())
+        self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists() or (self.root / 'user/new').exists())
         self.assertTrue(self.retained.exists() and not self.live.exists())
         self.assertEqual(self.saved(), ('', None))
         self.assertEqual(self.extra.read_bytes(), ONLY_MINE)

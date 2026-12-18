@@ -116,7 +116,7 @@ export function statusName(code: number): string {
 export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly except: readonly CommandName[]; readonly doc: string }[] = [
   { status: "state", except: ["hello"], doc: "the device has not answered a `hello` since it started; nothing was done" },
   { status: "unsupported", except: ["hello"], doc: "this build does not answer the type (it is not in `cmds`)" },
-  { status: "busy", except: ["hello"], doc: "a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered)" },
+  { status: "busy", except: ["hello"], doc: "a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered); and from a boot's start on the device to the OS (#456), every command but `diag.status`, `job.status`, `menu.converge`, `diag.menu_log`, `screen.read` and a key (from a trusted computer), MTP answering `Device_Busy`" },
   { status: "waiting", except: ["hello"], doc: "1.23: the device asks (`trust`); send it again" },
   { status: "declined", except: ["hello"], doc: "1.23: not allowed until unplugged or restarted" },
   { status: "serial_off", except: ["hello"], doc: "1.25: USB mode is MTP (`serial`); answered at once" },

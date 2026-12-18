@@ -140,11 +140,12 @@ class PackSetup(unittest.TestCase):
         finally:
             del port.read
 
-    def boot(self, filed=None, shown=True):
+    def boot(self, filed=None, shown=True, during=None):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
         while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
-        while the menu log's file already had their line (#376)."""
+        while the menu log's file already had their line (#376). during: called once the plan started (the clock
+        held), with the plan running."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
         self.counts = []  # #413: job.status while it ran: (step, done, total, steps)
         logged = len(self.sim.log.read_text(errors='replace').splitlines())
@@ -156,6 +157,8 @@ class PackSetup(unittest.TestCase):
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
+        if during:
+            during()
         steps = []
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             if time.monotonic() > hang_deadline:

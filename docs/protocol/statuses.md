@@ -9,9 +9,10 @@ Every reply starts with one. A tool shows a code it does not know by number and 
 come to any command, as the status alone (whatever its `on_error` says): `state`, to any command but `hello`: the device has not answered a `hello` since it
 started; nothing was done. `unsupported`, to any command but `hello`: this build does not answer the type (it is not in `cmds`). `busy`, to any command but
 `hello`: a job is running, or its write window is still closing after `job.status` said it ended: every command that needs processor A, the staging or a boot
-waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered). `waiting`, to any command but `hello`:
-1.23: the device asks (`trust`); send it again. `declined`, to any command but `hello`: 1.23: not allowed until unplugged or restarted. `serial_off`, to any
-command but `hello`: 1.25: USB mode is MTP (`serial`); answered at once.
+waits for it (`diag.status`, `diag.menu_log`, `screen.read`, `service.hold`, `job.status` and `job.cancel` are answered); and from a boot's start on the device
+to the OS (#456), every command but `diag.status`, `job.status`, `menu.converge`, `diag.menu_log`, `screen.read` and a key (from a trusted computer), MTP
+answering `Device_Busy`. `waiting`, to any command but `hello`: 1.23: the device asks (`trust`); send it again. `declined`, to any command but `hello`: 1.23:
+not allowed until unplugged or restarted. `serial_off`, to any command but `hello`: 1.25: USB mode is MTP (`serial`); answered at once.
 
 | Code | Name | Since | Meaning |
 |---|---|---|---|

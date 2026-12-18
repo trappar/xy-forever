@@ -173,8 +173,11 @@ void mtp_pump() {
     if (m.stage == ms::st_running) {
         if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)
 #if defined(XYF_SETTINGS)
-        m.responder.refuse(xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0); // #191: USB mode Serial
+        const uint16_t off = xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0; // #191: USB mode Serial
+#else
+        const uint16_t off = 0;
 #endif
+        m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off); // #456: a boot runs
         ms::Timing& timing = m.files.timing;
         for (;;) { // one file request per step
             const uint64_t step_start = xyf::clock::cycles();

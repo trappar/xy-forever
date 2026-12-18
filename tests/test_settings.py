@@ -28,7 +28,8 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }', settings)
         self.assertIn('bool mtp_off() { return settings_record.usb == xs::usb_serial; }', settings)
         session = (ROOT / 'target/usb_service_mtp_session.ipp').read_text()
-        self.assertIn('m.responder.refuse(xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0);', session)
+        self.assertIn('xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0; // #191', session)
+        self.assertIn('m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off);', session)  # #456
         home_text = (ROOT / 'target/usb_service_home.ipp').read_text()
         self.assertIn('off = type != P::t_hello && serial_refuses(type);', home_text)
         self.assertIn('else if (off) status_only(type, seq, P::s_serial_off);', home_text)
