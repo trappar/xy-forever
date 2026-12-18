@@ -1,11 +1,10 @@
 // Connect, in Manage without a connection (pages/manage.tsx): Web Serial, or the simulator with ?sim=PORT; in browsers
 // without Web Serial, the one thing to do. It looks for a granted port that answers when it shows and when a port
 // appears (detect.ts); the chooser opens only from the Find click.
-import { useEffect } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button.tsx';
 import { Key } from '@/components/checklist.tsx';
-import { watchForDevice } from '../detect.ts';
+import { useDeviceDiscovery } from '../detect.ts';
 import { CONNECTING, adopt, canConnect, openDevice, useAction } from '../device.ts';
 
 export default function ConnectPage() {
@@ -13,7 +12,7 @@ export default function ConnectPage() {
   const connect = useAction(async () => {
     adopt(await openDevice());
   }, CONNECTING);
-  useEffect(() => watchForDevice((navigator as Navigator & { serial?: EventTarget }).serial), []);
+  useDeviceDiscovery();
   if (!canConnect())
     return (
       <section className="flex max-w-[820px] flex-col gap-3.5" data-refusal="browser">

@@ -21,7 +21,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
 
 - **One dev server per run.** `playwright.config.ts` starts Vite once (`webServer`, a free port passed to the
   workers); the specs share it, so a cold dependency cache is optimized once.
-- **Projects.** `app` (`e2e/app.e2e.ts`: the switch from Install to Manage, the Device, Content and Files pages, a firmware refused, added,
+- **Projects.** `app` (`e2e/app.e2e.ts`: Home with and without a device, the Device, Content and Files pages, a firmware refused, added,
   replaced, renamed and marked on the Firmware page, an update that restarts into the menu, a switch to Canary with
   Stable offered back at once, a connection error; `e2e/open-xy.e2e.ts`: Open-XY's catalog, the kit and the
   vendored builder served by the test: a failed download, a builder that cannot be loaded, and

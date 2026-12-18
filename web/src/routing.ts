@@ -1,4 +1,4 @@
-// The app's routes (TanStack Router), in two sections (#316): Install (/install/, one page: #283; / opens it, and the
+// The app's routes (TanStack Router), Home (/), Install (/install/, one page: #283; the
 // earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/ the OP-XY itself, /manage/firmware/,
 // /manage/content/, /manage/files/, /manage/mods/: #457), always with a trailing slash so that each is a directory index on
 // static hosting. The links of the earlier pages (/connect/, /device/, /mods/, /files/) lead to their Manage pages.
@@ -38,9 +38,7 @@ const root = createRootRoute({
 const home = createRoute({
   getParentRoute: () => root,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/install/', replace: true });
-  },
+  component: lazyRouteComponent(() => import('./pages/home.tsx')),
 });
 /** Manage: its pages need a connection; without one it shows Connect in their place (pages/manage.tsx). */
 const manage = createRoute({

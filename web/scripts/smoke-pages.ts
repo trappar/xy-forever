@@ -38,10 +38,10 @@ try {
     looked();
   });
 
-  // The site's two sections (#316): / opens Install; the earlier pages' links lead to their Manage pages, the earlier
+  // Home stays at / without a device; the earlier pages' links lead to their Manage pages, the earlier
   // install stages' to the one Install page (#283). #393: with mods off, the Mods page's links lead to Device.
   const MOVED: Record<string, string> = {
-    '': 'install/',
+    '': '',
     install: 'install/',
     connect: 'manage/',
     device: 'manage/',
@@ -55,9 +55,12 @@ try {
     await page.waitForURL(site + at);
     // Install shows its page; every Manage page shows Connect in its place without a connection, and this browser
     // has no Web Serial (flags above), so Connect is its refusal: the browser section with its heading.
-    const shown = at.startsWith('install/')
-      ? '#page-install h1:text-is("Install XY Forever"):visible'
-      : '[data-refusal="browser"] h1:text-is("Use Chrome or Edge on a computer"):visible';
+    const shown =
+      at === ''
+        ? 'main h1:visible'
+        : at.startsWith('install/')
+          ? '#page-install h1:text-is("Install XY Forever"):visible'
+          : '[data-refusal="browser"] h1:text-is("Use Chrome or Edge on a computer"):visible';
     await page.locator(shown).waitFor();
     assert((await page.reload())?.ok(), `Reload must serve ${path || 'the home page'}`);
     await page.waitForURL(site + at);

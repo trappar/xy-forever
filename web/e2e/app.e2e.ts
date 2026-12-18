@@ -1,4 +1,4 @@
-// The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Install and
+// The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Home and
 // switches to Manage by itself (#316), shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
 // private folder of xy_forever/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
@@ -68,12 +68,32 @@ test.afterAll(async () => {
 /** The run's dev server (playwright.config.ts webServer). */
 const appUrl = (query = ''): string => `${process.env['XYF_E2E_URL']!}${query}`;
 
+test('without a device Home offers Install and Connect, including at phone width', async ({ page }) => {
+  await page.goto(appUrl());
+  const install = page.getByRole('link', { name: 'Install XY Forever' });
+  await expect(install).toHaveCount(2);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await install.first().click();
+  await expect(page.getByRole('heading', { name: 'Install XY Forever', exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/install/');
+  await page.goBack();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByText('Which OP-XYs are supported?').click();
+  await expect(page.getByText(/requires the 1.2.1 bootloader/)).toBeVisible();
+  await install.last().click();
+  await expect(page.locator('#page-install h1')).toBeInViewport();
+  await page.goBack();
+  await page.getByRole('link', { name: /Connect/ }).click();
+  await expect(page.locator('[data-refusal=browser]')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/manage/');
+});
+
 test('connects to the simulator and shows the device, its packs and its files', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   await page.goto(appUrl(`?sim=${simPort}`));
   expect(await page.evaluate(() => 'serial' in navigator)).toBe(false);
-  // no click: XY Forever answers, so Install switches to Manage
+  // no click: XY Forever answers, so Home switches to Manage
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
   await expect(page.getByTestId('free-space')).toContainText('MiB');
@@ -460,7 +480,7 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
         if (text && seen.at(-1) !== text) seen.push(text);
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
-    await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
+    await page.goto(appUrl(`?sim=${simPort}`)); // Home switches to Manage by itself
     const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
     await expect(page.getByTestId('update-offer')).toHaveText(`${version} ready`);
@@ -512,7 +532,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
       return route.fulfill({ body: canaryBytes });
     });
     const restart = await relayHello(page, (info) => info.replace(/;image=[^;]+/, `;image=${running}`));
-    await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
+    await page.goto(appUrl(`?sim=${simPort}`)); // Home switches to Manage by itself
     const runs = (image: string) => expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', image);
     const none = page.getByTestId('update-none');
     const status = page.getByTestId('update-status');

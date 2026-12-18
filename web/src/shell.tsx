@@ -2,7 +2,7 @@
 // its packs on, Files; Mods while mods are on) and the OP-XY's status (free space, the link and Disconnect); then the
 // page, with the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
-import { Link, Outlet, useSearch } from '@tanstack/react-router';
+import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { packOn } from 'xy-forever-client';
 import { Toaster } from '@/components/ui/sonner.tsx';
@@ -28,11 +28,16 @@ const PAGES = [
 /** The pages now (#393: no Mods with mods off). */
 const pages = () => PAGES.filter(([to]) => modsOn() || to !== '/manage/mods/');
 
-export const AppShell = () => (
-  <Shell>
+export function AppShell() {
+  const home = useMatch({ from: '/', shouldThrow: false });
+  return home ? (
     <Outlet />
-  </Shell>
-);
+  ) : (
+    <Shell>
+      <Outlet />
+    </Shell>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const connected = useConnection((s) => s.client !== null);
@@ -40,7 +45,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="relative z-10 flex shrink-0 flex-col border-b bg-background px-5 pt-7 pb-6 md:sticky md:top-0 md:h-screen md:w-[248px] md:border-r md:border-b-0">
-        <Logo className="mb-9 ml-2.5" />
+        {connected ? (
+          <Logo className="mb-9 ml-2.5" />
+        ) : (
+          <Link to="/" className="mb-9 ml-2.5 w-fit">
+            <Logo />
+          </Link>
+        )}
         {connected && <Pages />}
         <div className="grow" />
         <StockRestoredNotice />

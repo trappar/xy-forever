@@ -1,4 +1,4 @@
-// The site's two sections (#316): it opens on Install and switches to Manage by itself when XY Forever answers on a
+// Install switches to Manage by itself when XY Forever answers on a
 // port this browser was given (on load, or when a port appears), and stays where it is when nothing answers. The
 // install checklist (#283) and the app's finder (detect.ts) run as they do in the page; the router's navigation and
 // the port's opening are stand-ins.
@@ -141,7 +141,7 @@ describe('Install', () => {
   });
 });
 
-describe('Manage without a connection', () => {
+describe('Home and Manage without a connection', () => {
   it('takes XY Forever when it answers as the page shows', async () => {
     const device = (app.answering = installed());
     const stop = watchForDevice(new EventTarget());
