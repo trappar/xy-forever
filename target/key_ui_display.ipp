@@ -97,8 +97,34 @@ bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrom
 #elif defined(XYF_MODS_PAGE)
 bool uninstall_runs() { return false; }
 #endif
-void draw_screen(uint16_t* fb) {
+// #455: the screen a frame shows (xyf_screen.hpp; the simulator's frame log asks the same): leaving, set when the menu
+// leaves for a boot (only the starting screen from then on), and the kind of the last frame drawn.
+volatile uint32_t leaving __attribute__((section(".data"))) = 0;
+uint32_t drawn_kind __attribute__((section(".data"))) = xyf::screen::held;
+xyf::screen::Kind screen_kind() {
+    xyf::screen::Facts f = {};
+    f.crash = crash_shown != 0;
+    f.starting = ui_screen == 2;
+    f.leaving = leaving != 0;
+#if defined(XYF_SETTINGS)
+    f.ask = xy_forever::usb_service::trust_prompt();
+    f.uninstall = xy_forever::usb_service::uninstall_message() != 0;
+    f.saver = saver.on != 0;
+#endif
+#if defined(XYF_SERVICE_SCREEN)
+    f.service = ui_screen == 4;
+#endif
+#if defined(XYF_MODS_PAGE)
+    f.converging = xy_forever::mods_io::converging();
+    f.progress = xy_forever::mods_io::progress_shown();
+    f.page = page_shown();
+#endif
+    return xyf::screen::kind(f);
+}
+void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     using namespace xyf::ui;
+    namespace xs = xyf::screen;
+    drawn_kind = kind;
 #if defined(XYF_ONE_SESSION)
     const uint32_t marks = xy_forever::usb_service::host_marks();   // 188: bit 0 USB, bit 1 MTP
     const char* const activity = xy_forever::usb_service::host_activity();
@@ -111,7 +137,7 @@ void draw_screen(uint16_t* fb) {
 #else
     const Chrome chrome = {"", false, 0, false, "", false};
 #endif
-    if (crash_shown) {                               // key_ui_crash.ipp: the marks off (USB no longer answers)
+    if (kind == xs::crash) {                         // key_ui_crash.ipp: the marks off (USB no longer answers)
         const Chrome still = {chrome.version, false, 0, false, chrome.image, false};
 #if defined(XYF_SETTING_OPTIONS)
         xyf::crash::draw(fb, crash_text, &still);        // #187: in the frame; #387: the cause and address big
@@ -121,10 +147,9 @@ void draw_screen(uint16_t* fb) {
         return;
     }
 #if defined(XYF_SETTINGS)
-    const bool asked = xy_forever::usb_service::trust_prompt();
-    trust_drawn = asked;
+    trust_drawn = xy_forever::usb_service::trust_prompt();
 #endif
-    if (ui_screen == 2) {
+    if (kind == xs::starting) {
         log_shown(ui_status);
 #if defined(XYF_SETTING_OPTIONS)
         draw_starting(fb, starting_what, starting_why); // #187
@@ -133,11 +158,13 @@ void draw_screen(uint16_t* fb) {
         draw_message(fb, bye);
 #endif
 #if defined(XYF_SETTINGS)
-    } else if (asked) { // #65: Ask before USB control; #187: the question band, m1 no, m4 yes
+    } else if (kind == xs::ask) { // #65: Ask before USB control; #187: the question band, m1 no, m4 yes
         log_shown("USB control: allow this computer? (asked)");
         namespace st = xyf::settings;
         draw_ask(fb, st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);
-    } else if (const char* message = xy_forever::usb_service::uninstall_message()) { // #318: its step, or its end
+    } else if (kind == xs::uninstall) { // #318: its step, or its end
+        const char* message = xy_forever::usb_service::uninstall_message();
+        if (!message) message = ""; // (ended since screen_kind asked)
         log_shown(message);
 #if defined(XYF_SETTING_OPTIONS)
         const Chrome quiet = {chrome.version, chrome.usb,   0,
@@ -151,11 +178,11 @@ void draw_screen(uint16_t* fb) {
         const Message progress = {"Uninstall XY Forever", {message}, 1, "", &chrome};
         draw_message(fb, progress);
 #endif
-    } else if (saver.on) {                           // #315: the screen saver (the menu's state stays under it)
+    } else if (kind == xs::saver) {                  // #315: the screen saver (the menu's state stays under it)
         draw_saver(fb);
 #endif
 #if defined(XYF_SERVICE_SCREEN)
-    } else if (ui_screen == 4) {
+    } else if (kind == xs::service) {
         const char* const lines[4] = {service_lines[0], service_lines[1], service_lines[2], service_lines[3]};
 #if defined(XYF_SETTING_OPTIONS)
         draw_lines(fb, service_title, lines, 4, service_foot, &chrome); // #187
@@ -169,10 +196,10 @@ void draw_screen(uint16_t* fb) {
 #endif
 #endif
 #if defined(XYF_MODS_PAGE)
-    } else if (xy_forever::mods_io::converging()) {   // #197: the progress screen, from the home menu
+    } else if (kind == xs::progress) {                // #197: the progress screen, from the home menu
         xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &chrome, mods_frame); // #416: as of now
         return;
-    } else if (page_shown()) {
+    } else if (kind == xs::mods) {
         log_shown(xyf::mods::bottom_line(xy_forever::mods_io::page()));
         xyf::mods::draw(fb, xy_forever::mods_io::page(), &chrome, mods_frame);
         return;
@@ -237,6 +264,8 @@ bool frame_due(uint32_t every) { return ms_since(presented_at) >= every; }
 // the end); the next present, the menu's end and B's reset (crash_disarm) wait for it, so nothing draws into the
 // framebuffer while the DMA reads it.
 void present() {
+    const xyf::screen::Kind kind = screen_kind(); // #455: held: no frame, the screen stays as it is
+    if (kind == xyf::screen::held) return;
     Result& r = result;
     Frames& f = frames;
     const uint32_t entry = cycles_div1024();
@@ -253,7 +282,7 @@ void present() {
     const uint32_t drawing = cycles_div1024();
     flush_from = 0;
     flush_to = framebuffer_bytes;
-    draw_screen(reinterpret_cast<uint16_t*>(word(framebuffer)));   // full repaint (a saver frame: its boxes)
+    draw_screen(reinterpret_cast<uint16_t*>(word(framebuffer)), kind); // full repaint (a saver frame: its boxes)
     where_draw(reinterpret_cast<uint16_t*>(word(framebuffer)));    // a long wait's code (key_ui_where.ipp)
     flush_framebuffer(word(framebuffer), flush_from, flush_to);
     const uint32_t drawn = cycles_div1024();

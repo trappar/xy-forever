@@ -25,8 +25,9 @@ power-on after an update that turns mods off or on converges once (a mods-on bui
 no rebuild while it still holds the build).
 
 Over USB, `menu.converge` (protocol 1.30) starts the same sequence: mode 1 as the first row's PLAY, mode 2 a library
-entry booted once with its own content (since 1.31 the stock base's content set first when it has none, #284; its
-content switch, then the boot: no record, default or fingerprint written); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
+entry booted once with its own content (since 1.31 the stock base's content set first when it has none, #284; the
+content pack steps, as every boot runs them (#455: content is global; the pack lists saved with the default as it is); its
+content switch, then the boot: no record, default or fingerprint written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 
 Code: `target/usb_service.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp` (`XYF_ONE_SESSION`),
 `storage_server.cpp`, `peer_services.cpp` (RPC mode), `menu_link.cpp`. Home, reads, dry runs, reboots,

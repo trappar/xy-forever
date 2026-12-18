@@ -91,6 +91,10 @@ enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_bo
 bool menu_state(xyf::menu::State& app);
 void converge_begin(uint32_t why);
 bool converging();
+// #455: the progress screen shows (converging() is true): the plan is known and has work worth showing (a pack or
+// firmware step, a build, installing content), or the sequence is a long one before its plan (the setup, a resume, a
+// content set). Converging without it, key_ui draws nothing (xyf_screen.hpp held): the screen stays as it was.
+bool progress_shown();
 bool saving_startup();
 const xyf::mods::Progress& progress();
 // #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
@@ -100,17 +104,18 @@ uint32_t converge_state();
 const char* converge_reason(bool* passes = 0); // #413: passes: a note only for information
 void converge_done();
 bool setup_ended();
-uint32_t converge_once(const char* id);
+uint32_t converge_once(const char* id, bool content);
 uint32_t converge_entry();
 // #204, usb_service's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
-// mode 2: converge_once(id), mode 3: save the base and stay for USB readback): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
+// mode 2: converge_once(id, content: false for library.boot, whose entry has its content), mode 3: save the base and
+// stay for USB readback): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
 // serving; converge_once's statuses. converge_report: state (0 idle, 1 running, 2 it ended without booting: reason,
 // 3 booting: the menu closes on its next pass), job (the job running now, or the last: job.status), reason.
 struct ConvergeView {
     uint32_t state, job;
     const char* reason;
 };
-uint32_t converge_request(uint32_t mode, const char* id);
+uint32_t converge_request(uint32_t mode, const char* id, bool content);
 void converge_report(ConvergeView& v);
 // #26, usb_service's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), count, flags

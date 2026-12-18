@@ -16,6 +16,7 @@
 #include "usb_service.hpp"
 #include "crash_screen.hpp"      // the crash screen's lines (key_ui_crash.ipp)
 #include "xyf_saver.hpp"         // #315: the screen saver
+#include "xyf_screen.hpp"        // #455: which screen a frame shows
 // B's exception vector while the menu has the screen (key_ui_crash.ipp, asm).
 extern "C" void xyf_crash_vector() __asm__("xyf_crash_vector");
 #if defined(XYF_STAGE2)
@@ -374,6 +375,7 @@ extern "C" void xy_forever_key_ui() {
         if (run_stage2()) {         // false: stage 2 chose to boot (or the link was lost)
             last_key_ms = ms_since(r.start_cycles);
 #endif
+            leaving = 0; // #455: (a choice that could not boot comes back here)
             xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
 #if defined(XYF_ONE_SESSION)
             app.storage = xy_forever::xyf_boot::storage_view();   // 193: the first row waits for the library
@@ -433,6 +435,7 @@ extern "C" void xy_forever_key_ui() {
                 // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
                 if (const uint32_t leave = xy_forever::usb_service::home_pump()) {
                     // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
+                    leaving = 1; // #455: nothing drawn but the starting screen
                     if (leave == 1) xy_forever::xyf_boot::choose_default();
                     else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
                     r.exit_reason = exit_play;
@@ -522,6 +525,7 @@ extern "C" void xy_forever_key_ui() {
                             continue;
 #endif
                         present(); // #418: the progress screen's last frame (the plan done: every dot lit) first
+                        leaving = 1; // #455: then nothing more (the menu log's write waits draw no frame)
                         const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
                         xy_forever::mods_io::converge_done();
 #if defined(XYF_MENU_LOG)
@@ -596,10 +600,18 @@ extern "C" void xy_forever_key_ui() {
                             else status = busy;
                             continue;
                         }
+#if defined(XYF_SETTINGS)
+                        if (xy_forever::usb_service::settings_waiting()) { // #455: a setting saved now, in this boot
+                            xy_forever::usb_service::settings_now();
+                            boot_waits = action;
+                            continue;
+                        }
+#endif
                     }
                     if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
 #endif
                     if (action == uint32_t(Action::continue_boot)) {
+                        leaving = 1; // #455: nothing drawn but the starting screen
 #if defined(XYF_MENU_LOG)
                         xy_forever::usb_service::menu_log_leave("leave: boot the default (PLAY)");
 #endif
@@ -742,7 +754,10 @@ extern "C" void xy_forever_key_ui() {
 #endif
         starting_name();
         if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";
-        show(2, r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
+        // #455: a boot after its progress screen: that screen stays until the OS draws (no starting screen)
+        if (!(leaving && r.exit_reason == exit_play && drawn_kind == xyf::screen::progress))
+            show(2,
+                 r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
     }
     crash_off(); // the vector the stock code left, before any hand-off
     set_key_callback(0);

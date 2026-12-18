@@ -532,8 +532,9 @@ void set_default(uint8_t seq, const uint8_t* payload, U32 length) {
 // bytes). A boot once of that entry (key_ui.cpp: xyf_boot::choose of its catalog index, as home_pump
 // leaves the menu): no boot over a lost link (link); the entry must be in B's catalog (not_found;
 // written entries are fetched first: settle_writes) and usable, i.e. have an os.ldr, as xyf_menu's
-// usable() (state), and its content installed (no_content). Nothing is written: the default and the state slots stay. Returns the catalog
-// index + 1 to boot after the ok reply, else 0.
+// usable() (state), and its content installed (no_content). The default and the state slots stay. #455: with the
+// Mods page's sequence (the product) it runs as menu.converge mode 2 (busy while a save is written): the saved pack
+// changes first, then the boot; else returns the catalog index + 1 to boot after the ok reply, else 0.
 U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 n = 0;
     while (n < length && payload[n]) ++n;
@@ -553,6 +554,12 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
                (item->flags & xyf::catalog::flag_content_missing) ? P::s_no_content :
                                                                     P::s_state;
         if (item) chosen = U32(item - xyf_boot::catalog()->items) + 1;
+#if defined(XYF_MODS_PAGE)
+        if (code == P::s_ok) { // #455: the saved pack changes first, as on every boot: menu.converge mode 2's sequence
+            code = xy_forever::mods_io::converge_request(2, id, false); // its content is installed: no switch
+            chosen = 0; // the sequence boots it (key_ui), not home_pump
+        }
+#endif
         if (code == P::s_no_content)
             say("Its content is not installed:", "make it the default to install its content.");
     }

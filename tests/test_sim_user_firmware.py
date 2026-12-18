@@ -12,7 +12,7 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, sim, xyf_host
+from xy_forever import bounds, moddev, sim, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
@@ -49,7 +49,8 @@ class UserFirmware(I.PackSetup):
             self.sim.advance(100)
 
     def default(self):
-        slots = [json.loads((self.root / 'xy-forever' / n).read_bytes()) for n in ('state-a.json', 'state-b.json')]
+        paths = [self.root / 'xy-forever' / n for n in ('state-a.json', 'state-b.json')]
+        slots = [json.loads(p.read_bytes()) for p in paths if p.exists()]
         return max(slots, key=lambda s: s['seq'])['default']
 
     def test_picked_it_boots_as_it_is_and_its_packs_change_as_on_any_base(self):
@@ -71,8 +72,35 @@ class UserFirmware(I.PackSetup):
         self.assertTrue(self.retained.exists() and not self.live.exists())
         self.assertEqual(self.saved(), ('', None))
         self.assertEqual(self.extra.read_bytes(), ONLY_MINE)
-        # OP-XY 1.2.1 again: the packs as they are
+        # OP-XY 1.2.1 again: the packs as they are (a firmware change plans no pack step)
         self.pick(BASE, 'knob2+')
-        self.boot(shown=False)
+        self.assertEqual(self.boot(shown=False), [(1, 1, 'Saving settings')])
         self.assertEqual(self.default(), BASE)
         self.assertTrue(self.retained.exists() and not self.live.exists())
+        # #455: a boot once applies the saved pack changes too, whatever it boots, and keeps the default: xyf dev
+        # (menu.converge mode 2), then by name (library.boot: an official firmware, its content installed)
+        self.save('enable', 'fixture', ('fixture', None))
+        self.once(MINE)
+        self.assertTrue(self.live.exists())
+        self.assertEqual(self.default(), BASE)
+        self.save('disable', 'fixture', ('', None))
+        self.once(BASE, by_name=True)
+        self.assertTrue(self.retained.exists() and not self.live.exists())
+        self.assertEqual((self.default(), self.saved()), (BASE, ('', None)))
+
+    def once(self, entry, by_name=False):
+        """menu.converge mode 2 (xyf dev), or library.boot (by_name: xyf-host boot): entry booted once, until the OS
+        runs; then back to the menu."""
+        deadline = time.monotonic() + bounds.WAIT_S
+        send = (lambda: self.dev.library_boot(entry)) if by_name else (lambda: moddev.converge(self.dev, 2, entry)[0])
+        while (code := self.held(send)) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        while set(map(self.sim.status().get, 'ab')) != {'os'}:
+            self.assertLess(time.monotonic(), deadline, self.sim.status())
+            self.sim.advance(20)
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.dev = self.connect()
+        self.sim.settle()

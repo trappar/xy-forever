@@ -161,7 +161,7 @@ Settings' mod memory carries the orange dot while it has a change.
 ### Converging before boot
 
 Every action that boots (m4, SHIFT + m4) runs only the steps that
-differ, on a progress screen, then boots. It names what runs and its step ("step 2 of 4"),
+differ, on a progress screen (none for a settings save), then boots. It names what runs and its step ("step 2 of 4"),
 a grid of dots for the run, lit up to a blinking orange dot, and the step's count ("120 of
 400", "1.4 of 2.6 MiB"; "0 of ..." until its total is known). Steps get dots by expected
 time (a big import: most). A boot waits for a save; leaving home cancels it. The steps:

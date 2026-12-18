@@ -590,6 +590,9 @@ void converge_begin(uint32_t why) { // never the page: the list, its toggles and
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.noted = 0;
+    // #455: the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
+    // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
+    sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
     sv.looked = 1;
     ++sv.serial;
     sv.reason[0] = 0;
@@ -630,10 +633,11 @@ bool stays() {
     return sv.why == why_adopt || sv.why == why_tidy || sv.why == why_resume || sv.why == why_persist || sv.stay;
 }
 
-// #204: entry id booted once with its own content: the switch (always: a rebuilt entry keeps its id), then the boot.
+// #204: entry id booted once with its own content: the content packs' steps (#455), the switch (always: a rebuilt entry
+// keeps its id), then the boot.
 // #284: the stock base's content set first (#183's job, as before a build; at once when it is there): a switch from
 // the official content needs it, and an OP-XY that never saved mods has none.
-uint32_t converge_once(const char* id) {
+uint32_t converge_once(const char* id, bool content) {
     const uint32_t i = index_of(id);
     if (i == ~0u) return xyf::usbp::s_not_found;
     if (!(xyf_boot::catalog()->items[i].flags & (xyf::catalog::flag_usable | xyf::catalog::flag_content_missing)))
@@ -641,10 +645,15 @@ uint32_t converge_once(const char* id) {
     converge_begin(why_once);
     usb_service::save_log_drop(); // no record follows: the switch writes its own line in the save-time log
     copy(sv.target, id, sizeof(sv.target));
-    sv.ops = xc::op_switch;
-    sv.stage = sv_switch;
+    // #455: the content packs are global: their steps first (pack_scan_step: saved as a pack change, the default
+    // unchanged), then the switch; a user's firmware has none (its files as they are), nor a content set before it,
+    // nor a boot by name (!content: library.boot refuses an entry whose content is not installed)
+    const bool own = content && !is_user(id);
+    sv.ops = own ? uint32_t(xc::op_switch) : 0u;
+    sv.next = sv_switch;
+    sv.stage = sv_pack_scan;
     const char* base = base_entry();
-    if (!base) return s_ok;
+    if (!base || !own) return s_ok;
     copy(sv.base, base, sizeof(sv.base));
     content_set(); // sv_content_set, or failed with the build's reason (the menu says it; mode 0 reports it)
     return s_ok;
@@ -653,6 +662,7 @@ uint32_t converge_once(const char* id) {
 uint32_t converge_entry() { return sv.why == why_once ? index_of(sv.target) : ~0u; }
 
 const m::Progress& progress() { return run; }
+bool progress_shown() { return converging() && sv.shown; } // #455
 const m::Progress& progress_now() {
     if (converging()) m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
     return run;
@@ -714,7 +724,7 @@ bool setup_ended() {
     return ended;
 }
 
-uint32_t converge_request(uint32_t mode, const char* id) {
+uint32_t converge_request(uint32_t mode, const char* id, bool content) {
     if (sv.stage != sv_idle || usb_service::page_claim()) return xyf::usbp::s_busy;
     if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
     if (mode == 1) {
@@ -731,7 +741,7 @@ uint32_t converge_request(uint32_t mode, const char* id) {
         copy(sv.target, id, sizeof(sv.target));
         return s_ok;
     }
-    return converge_once(id);
+    return converge_once(id, content);
 }
 
 void converge_report(ConvergeView& v) {

@@ -126,7 +126,7 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
         else if (page_busy()) code = P::s_busy;
         else {
             if (P::get32(payload + 4) >= 2) settle_writes(); // A's window closed, the catalog fetched again
-            code = xy_forever::mods_io::converge_request(P::get32(payload + 4), id);
+            code = xy_forever::mods_io::converge_request(P::get32(payload + 4), id, true);
             if (code == P::s_ok && P::get32(payload + 4) == 3) package_closed = 0;
         }
     }

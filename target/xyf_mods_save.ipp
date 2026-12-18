@@ -53,6 +53,9 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t noted; // #293: the applied record compared (and written when it differed) before the fingerprint
+    // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
+    // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
+    uint32_t shown;
     char target[32], base[32], built[100], slot[8], stamp[65], reason[80];
 };
 xg::Record rec XYF_DATA = {};
@@ -74,12 +77,12 @@ Pick pick XYF_DATA = {};
 xpk::Actual pk_actual XYF_DATA = {}; // the packs on the device (the plan's scan)
 xpk::Plan pk_plan XYF_DATA = {};
 uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // #418: each pack step's expected time (xyf_step_times.hpp)
-uint32_t plan_ms XYF_DATA = 0;                // and the whole plan's
+uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
 char pk_label[xpk::label_bytes] XYF_DATA = {};
 const char* pk_title XYF_DATA = 0; // the sequence's own title, back after the pack steps
 static const char firmware[] = "/yaffs2/xy-forever/firmware/";
 static const char adopt_id[] = "opxy-121", previous_id[] = "previous"; // #178; #407: the previous OS
-static const char upgrade_id[] = "upgrade";                               // #417: upgrade/'s OS, not OS 1.2.1
+static const char upgrade_id[] = "upgrade"; // #417: upgrade/'s OS, not OS 1.2.1
 uint32_t index_of(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     for (uint32_t i = 0; c && id[0] && i != c->count; ++i)
@@ -432,6 +435,9 @@ uint32_t check() {
 // #290: the packs on the device and the pack steps the saved inputs need (xyf_pack_plan.hpp); then the plan's size.
 // Imports and deletes change the saved lists (an import's .tfw name becomes its folder, the marks are cleared): the
 // record is written then, as is a pack change not written yet.
+// #455: a plan worth its progress screen: a step that does work (a pack or firmware step, a build, installing content).
+// One that only saves settings (the record, the fingerprint) boots without it.
+bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & (xc::op_build | xc::op_switch)); }
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
     if (usb_service::page_claim()) return moved(false);
@@ -501,7 +507,8 @@ uint32_t pack_scan_step() {
     bool record = pack_dirty || marks_n != 0 || off_n != 0; // (#424: off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
-    if (record) {
+    if (record && sv.why == why_once) ++ppick.flips; // #455: a boot once leaves the default: saved as a pack change
+    else if (record) {
         sv.ops |= xc::op_record;
         if (sv.next == sv_mark) sv.next = sv_switch; // the switch stage composes the record (no switch op: none)
     }
@@ -532,6 +539,7 @@ uint32_t pack_scan_step() {
             plan_ms += ms;
         }
     }
+    if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // #455: the plan known: shown only with work worth showing
     sv.step_now = 0;
     sv.pack_at = 0;
     // #291: a step STOP can stop at once (a pack step, a build) makes the plan resumable: its record first
@@ -657,6 +665,7 @@ uint32_t adopt(const char* base) {
     sv.job = v.id;
     sv.adopted = base ? 1 : 2;
     sv.stage = sv_adopting;
+    sv.shown = 1; // #455: a long job before the plan
     if (sv.why != why_adopt) run.title = "Adding OP-XY 1.2.1";
     run.job_done = run.job_total = 0;
     run.mb = 1; // #412: its bytes, in MiB
@@ -837,6 +846,7 @@ uint32_t content_set() {
     usb_service::job_view(v);
     sv.job = v.id;
     sv.stage = sv_content_set;
+    sv.shown = 1; // #455: a long job before the plan
     build_title = run.title;
     run.job_phase = run.job_done = run.job_total = 0;
     return 1;
@@ -875,7 +885,7 @@ uint32_t content_setting() {
             return 1;
         }
         if (sv.why == why_once) {
-            sv.stage = sv_switch;
+            sv.stage = sv_pack_scan; // #455: the content packs, then the switch (sv.next)
             return 1;
         }
         if (run.cancel) return stopped();
@@ -894,7 +904,7 @@ uint32_t content_setting() {
         return 1;
     }
     if (sv.why == why_once && v.error == 15) { // mods' content installed: the switch uses the saved official list
-        sv.stage = sv_switch;
+        sv.stage = sv_pack_scan; // #455: the content packs first
         return 1;
     }
     if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1 (mods need its content).");
@@ -1226,6 +1236,11 @@ uint32_t converge_follow() {
     case sv_switch: { // the record made first: the switch's write window serves no reads
         // (a boot once starts here: a reading of the package list, as check() waits for it, ends first)
         if (usb_service::page_claim() || (sv.why == why_once && reading())) return moved(false);
+        if (sv.why == why_once) { // #455: the pack lists its pack steps changed, saved with the default unchanged
+            const uint32_t packs = packs_pick(true);
+            if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
+            if (packs) return moved(false);
+        }
         if (!sv.length && (sv.ops & xc::op_record)) {
             const uint32_t draw = compose();
             if (!sv.length) return draw;

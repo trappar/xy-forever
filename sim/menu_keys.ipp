@@ -32,9 +32,18 @@ void sim_act(xyf::menu::Action action) {
             } else sim_set_line(busy);
             return;
         }
+#if defined(XYF_SETTINGS)
+        if (usb_service::settings_waiting()) { // #455: as key_ui: a setting saved now, in this boot
+            usb_service::settings_now();
+            sim_boot_waits = uint32_t(action);
+            xyf_sim::log("menu: boot waits for a setting's save");
+            return;
+        }
+#endif
     }
     if (action != Action::none && action != Action::redraw) sim_boot_waits = 0; // as key_ui: another action
     if (action == xyf::menu::Action::continue_boot) { // as key_ui
+        sim_leaving = true;                           // #455
         xyf_sim::log("menu: continue");
 #if defined(XYF_MENU_LOG)
         usb_service::menu_log_leave("leave: boot the default (PLAY)"); // as key_ui
