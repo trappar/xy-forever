@@ -53,7 +53,8 @@ Boot without mods, Restore Open-XY and Continue converge to the saved inputs
 and switches content if it differs. After the switch it publishes the record and commits the default via
 `config_store`. Safe mode boots the base with official content and keeps the saved mods and slot.
 Before the build (#290) it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
-(`target/xyf_pack_plan.hpp`, run by `usb_service_pack_plan.ipp`): delete, free space, unlink, link, import.
+(`target/xyf_pack_plan.hpp`, run by `usb_service_pack_plan.ipp`): delete, free space, take over (#424, a pack in
+`desired.off`), unlink, link, import.
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.
 

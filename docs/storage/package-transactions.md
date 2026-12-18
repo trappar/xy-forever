@@ -62,6 +62,7 @@ The records live in `xy-forever/pack-records/ID/`: `xyf-pack.json` with the head
 `xyf-pack-v1.sha256` with each file’s SHA-256 and relative path, published by one rename before the tree's.
 The tree is retained under `xy-forever/packs/` and moves to or from `content/dlc/` when toggled; the records stay
 and give its blobs' reachability.
+Packs put in `content/dlc/` some other way: [pack take-over](pack-take-over.md).
 
 Host changes collect in-session. Native publication schedules idle collection. An unresolved
 `job.json` or `job.json.old` suspends all blob deletion until [replay or undo](jobs.md) completes. It holds the job

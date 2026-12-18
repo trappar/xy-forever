@@ -22,7 +22,7 @@ newer `schema_version` is treated as the table says; nothing is migrated.
 | `found.json` | `xy-forever.found` | `differs` (boolean) | nothing shown |
 | `mods/<generation>/store.json` | `xy-forever.store` | optional `development`: `true` | an older layout |
 | `inbox-packs.json` | `xy-forever.inbox-packs` | `packs`: one object per `.tfw` in `inbox/`: `id` (the first 16 hex of the ciphertext SHA-256 its header declares), `size` (the `.tfw`'s bytes), `folder`, `name`, `version`, `author` (its manifest's), `bytes` (unpacked; 0: it cannot be read) | none kept: each `.tfw` is read again |
-| `pack-records/<id>/xyf-pack.json` | `xy-forever.pack` | `sha256` (64 hex), `source` (the `.tfw`), `runs_on`: `official`, `bytes` (integer), `files` (integer, #418) | the pack is not usable |
+| `pack-records/<id>/xyf-pack.json` | `xy-forever.pack` | `sha256` (64 hex), `source` (the `.tfw`; none for a pack taken over, #424), `runs_on`: `official`, `bytes` (integer), `files` (integer, #418) | the pack is not usable |
 
 ## Exact layouts
 

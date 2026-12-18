@@ -1185,7 +1185,7 @@
             {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the stock library entry the setup is built on (empty: none in the library)"},
             {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the mod package set the selection is from (empty: none saved)"},
             {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection as saved: machine folders, then `ext-<id>`, comma-separated (empty: none)"},
-            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on)"}
+            {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), and `off=<names>` (#424), packs in `content/dlc` without our records turned off (the next boot takes them over first), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on)"}
           ]}
         }
       ],
@@ -1224,13 +1224,13 @@
       "versions": [
         {
           "version": 2, "since": "1.36",
-          "doc": "Version 2 (#290) saves the content packs with the selection, both or neither: the packs turned on and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Content page; since 1.39 one choice for every base: a base switch never changes the packs). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not `packs=` or `deleted=` with pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over 1023 bytes `refused`.",
+          "doc": "Version 2 (#290) saves the content packs with the selection, both or neither: the packs turned on and the delete marks are replaced by `packs` (a pack turned on, off or marked here is applied at the next boot, as one saved on the Content page; since 1.39 one choice for every base: a base switch never changes the packs). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way to the inbox); a line that is not `packs=`, `deleted=` or `off=` with pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over 1023 bytes `refused`.",
           "request": {"size": [43, 3144], "fields": [
             {"name": "version", "type": "u32", "doc": "API version: 2"},
             {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
             {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the base `config.get` reported (empty: none in the library)"},
             {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection, as version 1"},
-            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 1024, "doc": "the content packs in `config.get` version 2's form: a `packs=<names>` line, then `deleted=<names>`, each ending in LF (empty: nothing saved)"},
+            {"name": "packs", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 1024, "doc": "the content packs in `config.get` version 2's form: a `packs=<names>` line, then `deleted=<names>` and `off=<names>`, each ending in LF (empty: nothing saved)"},
             {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
           ]},
           "reply": {"size": [4, 84], "extensible": false, "on_error": "full", "fields": [

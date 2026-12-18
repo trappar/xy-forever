@@ -49,8 +49,10 @@ Run `uv run xyf-host packs install ID --yes` to move the folder to `/yaffs2/cont
 An occupied ID stops the install. Use `uv run xyf-host packs remove ID --yes` to remove an installed pack.
 Omit `--yes` to see the planned action.
 The menu's Content page lists every pack once, by its folder: the packs XY Forever imported, `.tfw` files in the
-inbox and plain ones in `content/dlc/` (installed, always on). A `.tfw` whose pack is on the device already gets
-no row of its own: the menu removes it from the inbox when idle (#425).
+inbox and plain ones in `content/dlc/` (put there some other way: on until turned off). A `.tfw` whose pack is on the
+device already gets no row of its own: the menu removes it from the inbox when idle (#425). Such a plain pack turned off
+(on the page, or `packs disable`) is saved in the `off` list; the next boot takes it over first (#424, [pack
+take-over](../storage/pack-take-over.md)), then turns it off as any imported pack. Deleted, it goes as it is.
 
 ### Factory content inventory
 
