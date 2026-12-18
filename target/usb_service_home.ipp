@@ -52,13 +52,26 @@ bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
 // A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
 // build being staged or installed.
 xyf::usb_pulse::Pulse host_pulse __attribute__((section(".data"))) = {};
+// The storage requests a host's own requests made (home_receive: all of a host's writes run there), never the
+// device's own (the home page's content scan): those must not turn a stuck upload's mark.
+volatile U32 host_answers __attribute__((section(".data"))) = 0;
+volatile U32 answers_from __attribute__((section(".data"))) = 0;
+volatile U32 host_serving __attribute__((section(".data"))) = 0;
+U32 host_answered() {
+    if (host_serving) {
+        const U32 answers = file_client::answered();
+        host_answers = host_answers + (answers - answers_from);
+        answers_from = answers;
+    }
+    return host_answers;
+}
 bool host_hollow() {
 #if defined(XYF_USB_FILE_WRITE)
     const bool work = package_active || stream_ending || uploading() || host_installs;
 #else
     const bool work = host_installs || (put_expected && result.put_received != put_expected);
 #endif
-    return xyf::usb_pulse::step(host_pulse, work, file_client::answered() + result.put_received + install_moves, now());
+    return xyf::usb_pulse::step(host_pulse, work, host_answered() + result.put_received + install_moves, now());
 }
 uint32_t host_marks() {
     uint32_t marks = host_seen() ? 1u : 0u;
@@ -302,11 +315,16 @@ uint32_t home_pump() {
 const U32 rx_chunks_per_pass = 4;
 static U32 home_receive_chunk();
 static U32 home_receive() {
-    for (U32 k = 0; k != rx_chunks_per_pass; ++k) {
-        if (const U32 leave = home_receive_chunk()) return leave;
+    answers_from = file_client::answered();
+    host_serving = 1;
+    U32 leave = 0;
+    for (U32 k = 0; k != rx_chunks_per_pass && !leave; ++k) {
+        leave = home_receive_chunk();
         if (!cdc_available()) break;
     }
-    return 0;
+    host_answered();
+    host_serving = 0;
+    return leave;
 }
 // INSTALL or UNINSTALL; a good INSTALL's line is held (host_activity).
 void host_install(uint8_t seq, const uint8_t* payload, U32 length, bool uninstall) {

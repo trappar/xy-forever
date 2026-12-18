@@ -1,6 +1,7 @@
 // The USB mark while a host writes to the device (key_ui draw_screen): solid and hollow in turn as the work advances,
-// held hollow while the work is open and does not. It is driven by what got done (bytes received, storage requests
-// answered), never by time alone, so a transfer that stops stops it. Solid: no host work (connected).
+// held hollow while the work is open and does not. It is driven by what the host's own requests got done (bytes
+// received, the storage requests they made answered; never the device's own), never by time alone, so a transfer that
+// stops stops it. Solid: no host work (connected).
 #ifndef XY_FOREVER_XYF_USB_PULSE_HPP
 #define XY_FOREVER_XYF_USB_PULSE_HPP
 #include <stdint.h>
