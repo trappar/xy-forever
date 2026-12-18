@@ -120,6 +120,23 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(self.local(TARGET).read_bytes(), data)
 
     @pytest.mark.sim
+    def test_a_failed_piece_write_is_reported_and_the_old_file_stays(self):
+        """#327: A writes a piece while B takes the next one from USB, so a failed write (EIO) or a full storage is
+        answered at a later piece: still a failure, the old file kept, the upload removed, the service going on."""
+        dev = self.connect(startup_ready=True)
+        old = self.old()
+        data = bytes(range(256)) * 60  # 15 KiB: four pieces of max_data
+        # The second piece's write fails: answered at the third piece, which collects it; the last one's: at write_end.
+        for fault, value, at in (('fail_write', 2, 8192), ('space', 6000, 8192), ('fail_write', 4, len(data))):
+            self.sim.set(fault, value)
+            code, written, _, _, _ = host_write.write_stream(dev, TARGET, data)
+            self.sim.set('space', -1)
+            self.assertEqual((code, written), (P.S_STORAGE, at), fault)
+            self.assertEqual((self.local(TARGET).read_bytes(), self.uploads()), (old, []), fault)
+        self.assertEqual(host_write.write_stream(dev, TARGET, data)[0], 0)
+        self.assertEqual(self.local(TARGET).read_bytes(), data)
+
+    @pytest.mark.sim
     def test_power_cut_mid_write_then_the_sweep(self):
         """Kept: Power cut mid write: the old file stays and the sweep removes the leftover."""
         dev = self.connect(startup_ready=True)
