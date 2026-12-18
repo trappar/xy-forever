@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest'
 import { Client, XyfError, addFirmware, crc32, isXyfError, sha256 } from '../src/node.ts';
 import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
+import { nativePackageDocument } from '../src/native-json.ts';
 import { libraryBases } from '../src/mods.ts';
 import { simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
@@ -401,7 +402,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(readdirSync(host('/yaffs2/xy-forever/tmp')).filter((n) => n.startsWith('pkg-v1-'))).toEqual([]);
   });
 
-  test('an xyf dev --persist slot is replaced keeping its name and source; a full library takes no new one', async () => {
+  test('an xyf dev --persist slot is replaced keeping its name and source; every entry’s name is taken; a full library takes no new one', async () => {
     const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
     const slot = '/yaffs2/xy-forever/firmware/xyf-keep-b';
     for (const [path, data] of await firmwareFiles(stock, 'Development B', 'xyf-persist'))
@@ -418,6 +419,24 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       source: 'xyf-persist',
     });
     expect(new Uint8Array(readFileSync(host(`${slot}/os.ldr`)))).toEqual(newer);
+    // an assembled mod set (generation) is no base, yet its name is taken as xyf dev --persist takes it
+    const set = '/yaffs2/xy-forever/firmware/mods-x';
+    seed(
+      `${set}/manifest.json`,
+      nativePackageDocument({
+        type: 'firmware',
+        name: 'My Mods',
+        bytes: '4',
+        crc32: '00000000',
+        sha256: 'a'.repeat(64),
+        needs_os: 'b'.repeat(64),
+        generation: 'v1',
+        profile: 'opxy-1.2.1',
+      }),
+    );
+    expect((await libraryBases(client)).map((b) => b.id)).not.toContain('mods-x');
+    await expect(addFirmware(client, stock, { name: 'my mods' })).rejects.toThrow(/named My Mods already/);
+    rmSync(host(set), { recursive: true });
     const library = host('/yaffs2/xy-forever/firmware');
     const fillers = [];
     for (let n = readdirSync(library).length; n < 16; ++n) {

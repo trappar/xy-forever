@@ -8,7 +8,7 @@ import { sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
 import type { Range } from './ldr.ts';
-import { LIBRARY_ROOT, libraryBases } from './mods.ts';
+import { LIBRARY_ROOT, infoValues, libraryBases } from './mods.ts';
 import type { BaseEntry } from './mods.ts';
 import { nativePackageDocument } from './native-json.ts';
 import { parseManifest } from './package-manifest.ts';
@@ -140,7 +140,7 @@ export interface AddedFirmware {
 /**
  * Adds data (an os.ldr) to the library: under a new name, or replacing an entry added before (`replace`: its id; its
  * name and source kept). Refused, before anything is written, for an image that is not one, a name already in the
- * library (case aside) or kept for xyf, a full library, or a replace of an entry that is not replaceable. onProgress:
+ * library (case aside: every entry's manifest name, as dev_persist.spare checks) or kept for xyf, a full library, or a replace of an entry that is not replaceable. onProgress:
  * the os.ldr's bytes sent.
  */
 export async function addFirmware(
@@ -151,25 +151,36 @@ export async function addFirmware(
 ): Promise<AddedFirmware> {
   const why = firmwareRefusal(data);
   if (why) throw new Error(`Not an OP-XY firmware: ${why}`);
-  const entries = await libraryBases(client, options);
   let id: string,
     name: string,
     source = '';
   if ('replace' in target) {
-    const entry = entries.find((e) => e.id === target.replace);
+    const entry = (await libraryBases(client, options)).find((e) => e.id === target.replace);
     if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be replaced.');
     ({ id, name, source } = entry);
   } else {
     name = target.name;
     const refused = nameRefusal(name);
     if (refused) throw new Error(refused);
-    if (entries.some((e) => e.name.toLowerCase() === name.toLowerCase()))
-      throw new Error(`Your OP-XY has a firmware named ${name} already: replace it, or choose another name.`);
-    const folders = await client.listDir(LIBRARY_ROOT, options).catch((error: unknown) => {
-      if (isXyfError(error, 'not_found')) return [];
-      throw error;
-    });
-    if (folders.filter((e) => e.kind === 'folder').length >= LIBRARY_MAX)
+    const folders = (
+      await client.listDir(LIBRARY_ROOT, options).catch((error: unknown) => {
+        if (isXyfError(error, 'not_found')) return [];
+        throw error;
+      })
+    ).filter((e) => e.kind === 'folder');
+    // Every entry's manifest name, assembled mod sets included, as xyf dev --persist checks its slot's (dev_persist.spare)
+    for (const folder of folders) {
+      const taken = await client
+        .readFile(`${LIBRARY_ROOT}/${folder.name}/manifest.json`, options)
+        .then((record) => infoValues(record)['name'] ?? '')
+        .catch((error: unknown) => {
+          if (isXyfError(error, 'not_found') || !isXyfError(error)) return ''; // no manifest, or one that is not one
+          throw error;
+        });
+      if (taken.toLowerCase() === name.toLowerCase())
+        throw new Error(`Your OP-XY has a firmware named ${taken} already: replace it, or choose another name.`);
+    }
+    if (folders.length >= LIBRARY_MAX)
       throw new Error(
         `Your OP-XY has ${LIBRARY_MAX} firmwares, as many as it holds: delete one on its Firmware page, or replace one.`,
       );
