@@ -488,15 +488,13 @@ class Simulator:
     def start(self, timeout=10.0, settle=True):
         """Starts the board; returns once B's USB endpoint listens and (settle) the device is at rest."""
         os.environ.setdefault('XYF_ASK_LIMIT_S', '30')  # #65: a host here never waits on the question unbounded
-        log = open(self.log, 'ab') if self.log else subprocess.DEVNULL
         listener = self.listen_control()
         # Its own session: stop() ends its whole group (the board and both processors).
         try:
-            self.process = procgroup.popen(
+            self.process = procgroup.spawn(
                 self.argv(listener.fileno()),
-                stdin=subprocess.PIPE if self.otp else subprocess.DEVNULL,
-                stdout=log,
-                stderr=log,
+                stdin=subprocess.PIPE if self.otp else None,
+                output=self.log and str(self.log),
                 pass_fds=(listener.fileno(),),
             )
         finally:
@@ -504,8 +502,6 @@ class Simulator:
         if self.otp:  # on a pipe: never on disk or the command line
             self.process.stdin.write(self.otp)
             self.process.stdin.close()
-        if self.log:
-            log.close()
         self.wait_listening(timeout)
         if settle:
             self.settle()

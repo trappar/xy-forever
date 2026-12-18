@@ -7,8 +7,11 @@ folder of their own) and end the Node process: by SIGTERM (its exit hooks stop t
 SIGKILL (no hooks: the wrapper sees its parent gone and ends its xyf_sim group). Then no process
 naming that state folder may remain. Skipped without Node, clients/ts/node_modules or the simulator."""
 
+import os
+import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import uuid
@@ -65,6 +68,40 @@ class RunTest(unittest.TestCase):
         )
         self.assertEqual((run.returncode, run.stdout), (0, 'up\n'))
         self.assertEqual(gone(self.marker, 5), '')
+
+
+# spawn()'s child: its session, the passed and the stray descriptor, stdin; out to stdout and stderr.
+CHILD = (
+    'import os, sys; passed, stray = map(int, sys.argv[1:]); print(os.getsid(0) == os.getpid(), sys.stdin.read()); '
+    'os.fstat(passed); print("stray open" if os.path.exists("/dev/fd/%d" % stray) else "stray closed", file=sys.stderr)'
+)
+
+
+class SpawnTest(unittest.TestCase):
+    def test_a_session_of_its_own_the_passed_descriptor_only_and_its_output_appended(self):
+        """The simulator's start (sim.Simulator.start): posix_spawn instead of a fork of the test worker."""
+        with tempfile.TemporaryDirectory() as folder, socket.socket() as passed:
+            out, (stray, keep) = Path(folder) / 'out.txt', os.pipe()
+            out.write_text('before\n')
+            os.set_inheritable(stray, True)  # close_fds would close it: spawn() does too
+            child = procgroup.spawn(
+                [sys.executable, '-c', CHILD, str(passed.fileno()), str(stray)],
+                stdin=subprocess.PIPE,
+                output=str(out),
+                pass_fds=(passed.fileno(),),
+            )
+            os.close(stray)
+            os.close(keep)
+            child.stdin.write(b'over the pipe')
+            child.stdin.close()
+            self.assertEqual(child.wait(timeout=30), 0)
+            self.assertFalse(os.get_inheritable(passed.fileno()))  # only the child's copy was
+            self.assertEqual(sorted(out.read_text().splitlines()), ['True over the pipe', 'before', 'stray closed'])
+            sleeper = procgroup.spawn(['/bin/sleep', '30'])
+            with self.assertRaises(subprocess.TimeoutExpired):
+                sleeper.wait(timeout=0.01)
+            procgroup.kill_group(sleeper, grace=1.0)
+            self.assertIsNotNone(sleeper.poll())
 
 
 if __name__ == '__main__':
