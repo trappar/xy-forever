@@ -325,6 +325,14 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_uninstall_restores(1, 4), b'no OS found')
         self.assertEqual(self.lib.flow_uninstall_restores(1, 5), b'official firmware')
 
+    def test_a_firmware_from_the_host_shows_its_name_only(self):
+        """A firmware added from the host (kind user) carries the image's hash as its version: its name alone shows. An
+        official or Open-XY entry keeps its version."""
+        self.lib.flow_start(1)
+        self.assertEqual(self.lib.flow_previous_text('Memory layout', '9374afeec8d8', 4), b'Memory layout')
+        self.assertEqual(self.lib.flow_previous_text('OP-XY', '1.2.1', 1), b'OP-XY 1.2.1')
+        self.assertEqual(self.lib.flow_previous_text('Open-XY', '0.0.8', 2), b'Open-XY 0.0.8')
+
     def test_firmware_delete_mark(self):
         """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware
         stays); a marked row shows "delete" with its dot and m4 "undo", and knob 2 does not pick it."""
