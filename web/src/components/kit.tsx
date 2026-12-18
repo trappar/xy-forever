@@ -84,12 +84,12 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className="flex min-h-11 min-w-11 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-[15px] text-soft disabled:cursor-default disabled:opacity-35"
+      className="group flex min-h-11 min-w-11 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-[15px] text-soft disabled:cursor-default disabled:text-muted-foreground"
     >
       <span
         aria-hidden
         className={cn(
-          'relative block h-[22px] w-10 border',
+          'relative block h-[22px] w-10 border group-disabled:opacity-35',
           on ? (changed ? 'border-primary bg-primary' : 'border-foreground bg-foreground') : 'bg-background',
           !on && (changed ? 'border-primary' : 'border-input'),
         )}

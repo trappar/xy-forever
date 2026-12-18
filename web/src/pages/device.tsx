@@ -43,12 +43,13 @@ export default function DevicePage() {
   const { data } = useQuery({ queryKey: ['device'], queryFn: loadDevice });
   const lib = useLibrary().data;
   const [work, setWork] = useState<Work | null>(null);
+  const [facts, setFacts] = useState<HTMLElement | null>(null);
   const next = lib?.entries.find((e) => e.id === lib.saved.base);
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
   const repair = data && !/^(Official content|Mod content installed)/.test(data.content) ? data.content : null;
   return (
     <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-16">
-      <DotField />
+      <DotField quiet={facts} />
       <PageTitle>Device</PageTitle>
       {data && !work && (
         <div className="absolute top-6 right-8">
@@ -56,7 +57,7 @@ export default function DevicePage() {
         </div>
       )}
       {data && (
-        <div id="device-facts" className="relative flex max-w-[760px] flex-col gap-7">
+        <div id="device-facts" ref={setFacts} className="relative flex max-w-[760px] flex-col gap-7">
           <div className="flex flex-col gap-1">
             <span className="text-muted-foreground">Boots next</span>
             <OneLine
@@ -249,13 +250,15 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
         </span>
         {offer ? (
           <>
-            <span className="text-primary" data-testid="update-offer">
-              {channelOf(target) === 'canary'
-                ? `Canary ${target.version} (${target.commit?.slice(0, 7) ?? target.image}) available`
-                : `${offer === 'switch' ? 'Stable' : 'Version'} ${target.version} available`}
-            </span>
+            {(channelOf(target) === 'canary' || offer === 'update') && (
+              <span className="text-primary" data-testid="update-offer">
+                {channelOf(target) === 'canary'
+                  ? `Canary ${target.version} (${target.commit?.slice(0, 7) ?? target.image}) ready`
+                  : `${target.version} ready`}
+              </span>
+            )}
             <Button variant="default" disabled={update.isPending} onClick={() => update.mutate(target)}>
-              {offer === 'switch' ? 'Switch' : 'Update'}
+              {channelOf(target) !== 'canary' && offer === 'switch' ? `Switch to stable ${target.version}` : 'Update'}
             </Button>
           </>
         ) : (
@@ -263,20 +266,14 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
             {info.image === target.image ? 'Up to date' : `${releaseName(target)} is not an update for your OP-XY`}
           </span>
         )}
-        <span className="ml-auto">
-          <Switch
-            on={channel === 'canary' && !!canary}
-            onChange={choose}
-            disabled={update.isPending || !canary}
-            label="Canary builds"
-          >
-            Canary builds
-            {canary === null && <span className="text-muted-foreground">none available</span>}
-          </Switch>
-        </span>
       </div>
+      {canary && (
+        <Switch on={channel === 'canary'} onChange={choose} disabled={update.isPending} label="Canary builds">
+          Canary builds
+        </Switch>
+      )}
       {channel === 'canary' && canary && (
-        <p className="m-0 max-w-[640px] text-sm text-primary">
+        <p className="m-0 max-w-[640px] text-sm text-muted-foreground">
           Canary is a build of the latest change to XY Forever’s main branch. It has passed the automated checks but not
           a release review. Choose Stable for everyday use.
         </p>

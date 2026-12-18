@@ -312,10 +312,9 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
     await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
     const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
-    await expect(page.getByTestId('update-offer')).toHaveText(`Version ${version} available`);
+    await expect(page.getByTestId('update-offer')).toHaveText(`${version} ready`);
     const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
-    await expect(canarySwitch).toBeDisabled(); // no canary: Stable only, and the switch says so
-    await expect(canarySwitch).toContainText('none available');
+    await expect(canarySwitch).toHaveCount(0); // no canary: nothing to opt into, so no switch
     // a site without the image (a dev server without it staged) says so on the page, in one line
     const page404 = (route: Route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
     await page.route('**/release/os.ldr', page404);
@@ -368,13 +367,14 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     const status = page.getByTestId('update-status');
     const canaryName = 'Canary 2026-11-23 (0123456)';
     const offer = page.getByTestId('update-offer');
-    const go = page.getByRole('button', { name: 'Switch', exact: true });
+    const go = page.getByRole('button', { name: 'Update', exact: true });
+    const back = page.getByRole('button', { name: `Switch to stable ${stable.version}`, exact: true });
     const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
 
     await expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', stable.image, { timeout: 20_000 });
     await expect(none).toHaveText('Up to date'); // Stable chosen: already running
     await canarySwitch.click();
-    await expect(offer).toHaveText(`Canary ${stable.version} (0123456) available`);
+    await expect(offer).toHaveText(`Canary ${stable.version} (0123456) ready`);
     await expect(page.getByTestId('running-build')).toHaveCount(0); // the stable release: its version says it all
     await go.click();
     await expect(status).toHaveText(`${canaryName} is running in the menu.`, { timeout: 30_000 });
@@ -383,9 +383,10 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
     await expect(none).toHaveText('Up to date');
 
     await canarySwitch.click(); // no reload: the way back is offered, the last update's outcome cleared
-    await expect(offer).toHaveText(`Stable ${stable.version} available`);
+    await expect(offer).toHaveCount(0); // the stable offer is the button alone
+    await expect(back).toBeVisible();
     await expect(page.getByTestId('running-build')).toHaveText('canary 0123456'); // not a release: which build
-    await expect(go).toBeEnabled();
+    await expect(back).toBeEnabled();
     await expect(status).toHaveText('');
     await canarySwitch.click();
     await expect(none).toHaveText('Up to date');

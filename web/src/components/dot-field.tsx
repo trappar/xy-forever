@@ -24,7 +24,10 @@ class Field {
   private cy = 0;
   private dots: Dot[] = [];
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly quietEl: HTMLElement | null,
+  ) {
     this.ctx = canvas.getContext('2d')!;
   }
 
@@ -56,6 +59,15 @@ class Field {
       const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
       return t * t * (3 - 2 * t);
     };
+    // the quiet zone: the text block, padded, falling off smoothly over 120 px outside it
+    const box = this.quietEl?.getBoundingClientRect(),
+      cr = el.getBoundingClientRect(),
+      pad = 32,
+      fall = 120,
+      qx0 = box ? box.left - cr.left - pad : 0,
+      qx1 = box ? box.right - cr.left + pad : 0,
+      qy0 = box ? box.top - cr.top - pad : 0,
+      qy1 = box ? box.bottom - cr.top + pad : 0;
     this.dots = [];
     for (let y = step / 2; y < h; y += step)
       for (let x = step / 2; x < w; x += step) {
@@ -82,7 +94,7 @@ class Field {
             [fs[0]!, bi[0]! / N],
             [fs[1]!, bi[1]! / N],
           ],
-          quiet: ss(h * 0.56, h * 0.7, y) * (1 - ss(w * 0.68, w * 0.92, x)),
+          quiet: box ? 1 - ss(0, fall, Math.hypot(Math.max(qx0 - x, 0, x - qx1), Math.max(qy0 - y, 0, y - qy1))) : 0,
           ph: Math.random() * TAU,
           sp: 0.0004 + Math.random() * 0.0008,
         });
@@ -138,12 +150,12 @@ class Field {
   }
 }
 
-export function DotField() {
+export function DotField({ quiet = null }: { quiet?: HTMLElement | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas?.getContext('2d')) return;
-    const field = new Field(canvas);
+    const field = new Field(canvas, quiet);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let raf = 0;
     const frame = (T: number) => {
@@ -158,12 +170,13 @@ export function DotField() {
     };
     const observer = new ResizeObserver(run);
     observer.observe(canvas);
+    if (quiet) observer.observe(quiet);
     still.addEventListener('change', run);
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
       still.removeEventListener('change', run);
     };
-  }, []);
+  }, [quiet]);
   return <canvas ref={ref} aria-hidden className="absolute inset-0 block size-full" />;
 }
