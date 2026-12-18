@@ -220,6 +220,8 @@ void write_end(uint8_t seq) {
 // same path policy, mount, open, read and close; no new stock call), in piece_max reads as the adoption's and MTP's.
 // Bounded: at most hash_max bytes (too_large past them), each request within its bound. A read ends at EOF, or with
 // finish_read's 1-byte probe before the close (Test 041), as file.read's. Reply: u32 status, u32 size, 32-byte SHA-256.
+// #327: when the read-ahead buffer is free (no MTP operation in flight, no request left out), the reads are
+// write_end's read-back's (read_ahead): A reads the next 8 KiB while B hashes these. Else 4 KiB reads, one by one.
 static const U32 hash_max = 64u << 20;
 void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
     namespace fc = file_client;
@@ -240,6 +242,17 @@ void hash_file(uint8_t seq, const uint8_t* payload, U32 length) {
         const fc::Reply o = fc::open(path, 0); // op 0x29, O_RDONLY
         if (o.outcome) code = failed(o);
         else if (o.value < 0) code = o.error == fc::emfile ? P::s_storage : P::s_not_found;
+#if defined(XYF_MTP_SESSION) // the read-ahead buffer is the MTP slot's top, as write_end's read-back
+        else if (!mtp_busy() && !fc::left_out()) {
+            bool probe;
+            uint32_t total = 0;
+            code = fc::read_ahead(o.value, hash_max, total, 0, hash, probe, mounted);
+            size = total;
+            if (code == P::s_ok && size > hash_max) code = P::s_too_large;
+            if (mounted != fc::mounted_stale) fc::finish_read(fc::Open{o.value, probe}, mounted);
+            if (code == P::s_ok && !hash.finish(digest)) code = P::s_storage;
+        }
+#endif
         else {
             uint8_t* const piece = files + 64; // the reply buffer, free until the reply
             for (U32 guard = 0; code == P::s_ok; ++guard) {
