@@ -534,7 +534,7 @@
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request", "sha", "link", "not_found", "state", "no_content"],
-      "doc": "After the ok reply the menu closes, USB goes away and the entry boots once; the default and the state files do not change. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists without an `os.ldr` (not selectable there) `state`, one whose content is not installed `no_content` (make it the default to install its content), a lost link `link`."
+      "doc": "After the ok reply the saved content pack changes are applied first, as on every boot (#455: the menu's progress screen when there are any; `menu.converge` mode 0 reports it), then the menu closes, USB goes away and the entry boots once; the default and the state files do not change. `busy` while a change is still being saved. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists without an `os.ldr` (not selectable there) `state`, one whose content is not installed `no_content` (make it the default to install its content), a lost link `link`."
     },
     {
       "type": "0x41", "name": "tfw.check", "symbol": "tfw_check", "class": "product", "since": "1.2", "switch": "XYF_TFW_CHECK", "switch_optional": true,

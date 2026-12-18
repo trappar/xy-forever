@@ -78,10 +78,12 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.default(), BASE)
         self.assertTrue(self.retained.exists() and not self.live.exists())
 
-    def once(self, entry):
-        """menu.converge mode 2 (library.boot, xyf dev): entry booted once, until the OS runs; then back to the menu."""
+    def once(self, entry, by_name=False):
+        """menu.converge mode 2 (xyf dev), or library.boot (by_name: xyf-host boot): entry booted once, until the OS
+        runs; then back to the menu."""
         deadline = time.monotonic() + bounds.WAIT_S
-        while (code := self.held(lambda: moddev.converge(self.dev, 2, entry)[0])) == ids.S_BUSY:
+        send = (lambda: self.dev.library_boot(entry)) if by_name else (lambda: moddev.converge(self.dev, 2, entry)[0])
+        while (code := self.held(send)) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
@@ -94,7 +96,7 @@ class UserFirmware(I.PackSetup):
         self.sim.settle()
 
     def test_a_boot_once_applies_the_pack_changes_and_keeps_the_default(self):
-        """#455: content is global: a boot once (library.boot, xyf dev) applies the saved pack changes as any boot
+        """#455: content is global: a boot once (xyf dev, or by name: library.boot) applies the saved pack changes as any boot
         does, whatever it boots, and leaves the default as it is."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.boot()
@@ -105,6 +107,6 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.default(), BASE)
         self.assertEqual(self.saved(), ('', None))
         self.save('enable', 'fixture', ('fixture', None))
-        self.once(BASE)  # an official firmware: its content installed too
+        self.once(BASE, by_name=True)  # an official firmware (its content installed too), by name
         self.assertTrue(self.live.exists())
         self.assertEqual(self.default(), BASE)
