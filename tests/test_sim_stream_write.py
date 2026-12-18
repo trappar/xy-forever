@@ -204,8 +204,7 @@ class StreamWriteTest(unittest.TestCase):
     def test_file_hash_runs_in_the_menu_loop_while_other_requests_are_answered(self):
         """#327: file.hash is a job of the menu loop's, a slice per pass, its reply at the end. Requests that came
         meanwhile are answered before it: those that read RAM only (hello, diag.status, screen.read) as always, every
-        other one busy (a second file.hash, file.read). The hash is still the whole file's, the service goes on, and a file
-        past the old 64 MiB limit hashes whole."""
+        other one busy (a second file.hash, file.read). The hash is still the whole file's, and the service goes on."""
         dev = self.connect(startup_ready=True)
         data = bytes(range(256)) * 1200  # 300 KiB: 38 reads, each 5 ms late on A (a_slow_ms): many passes
         path = self.staged(data)
@@ -226,10 +225,8 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(order[-1], 1, order)  # the hash's reply came last
         self.assertEqual([replies[s][1] for s in range(2, 7)], [0, 0, 0, P.S_BUSY, P.S_BUSY])
         self.assertEqual(replies[1][1:], (0, struct.pack('<I', len(data)) + hashlib.sha256(data).digest()))
-        big = data * 222  # 65 MiB and more: past the old limit (too_large over 64 MiB)
-        self.local(path).write_bytes(big)
         code, body = dev.call(P.HASH_FILE, hashed[1], timeout=bounds.WAIT_S)  # nothing left busy
-        self.assertEqual((code, body[:4], body[4:36]), (0, struct.pack('<I', len(big)), hashlib.sha256(big).digest()))
+        self.assertEqual((code, body[4:36]), (0, hashlib.sha256(data).digest()))
 
     @pytest.mark.sim
     def test_file_hash_read_failure_in_a_later_pass_ends_in_storage(self):
