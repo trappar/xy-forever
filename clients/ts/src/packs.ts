@@ -9,7 +9,7 @@
 // imported at the next start.
 import type { CallOptions, Client, DirEntry, TransferOptions } from './client.ts';
 import { afterJob } from './busy.ts';
-import { configGet, configSet } from './config.ts';
+import { configGet, configSend, configSet } from './config.ts';
 import type { SavedInputs } from './config.ts';
 import { isXyfError } from './errors.ts';
 import type { PackInputs } from './mods-config.ts';
@@ -243,32 +243,35 @@ export function changedInputs(
   return { on, deleted, ...(off.length ? { off } : {}) };
 }
 
-/** Saves inputs as the packs to apply at the next start, the saved mods and Mod memory kept as they are. */
+/** Saves inputs as the packs to apply at the next start, the saved mods and Mod memory kept as they are; untilWritten
+ * false: resolved once the device took them (config.get reports them at once), not once it wrote them. */
 async function savePackInputs(
   client: Client,
   saved: SavedInputs,
   packs: PackInputs,
-  options: CallOptions = {},
-): Promise<SavedInputs> {
-  return configSet(
-    client,
-    { mods: saved.mods, expanded: saved.expanded, unverified: saved.unverified, packs },
-    options,
-  );
+  options: CallOptions & { untilWritten?: boolean } = {},
+): Promise<void> {
+  const { untilWritten = true, ...call } = options;
+  const request = { mods: saved.mods, expanded: saved.expanded, unverified: saved.unverified, packs };
+  if (untilWritten) await configSet(client, request, call);
+  else await configSend(client, request, call);
 }
 
 /** One change to a pack (or a firmware's delete mark, pack: its library id), read and saved at once; the next start
- * applies it. */
+ * applies it. Resolves with the pack inputs saved (untilWritten false: once the device took them, not wrote them). */
 export async function savePackChange(
   client: Client,
   pack: Pick<ContentPack, 'id' | 'source' | 'where'>,
   change: PackChange,
   packs: readonly ContentPack[],
-  options: CallOptions = {},
-): Promise<SavedInputs> {
-  const saved = await configGet(client, options);
+  options: CallOptions & { untilWritten?: boolean } = {},
+): Promise<PackInputs> {
+  const { untilWritten: _wait, ...call } = options;
+  const saved = await configGet(client, call);
   if (!saved.packs) throw new Error('Update XY Forever to change content packs from here.');
-  return savePackInputs(client, saved, changedInputs(saved.packs, packs, pack, change), options);
+  const inputs = changedInputs(saved.packs, packs, pack, change);
+  await savePackInputs(client, saved, inputs, options);
+  return inputs;
 }
 
 /**
@@ -292,5 +295,10 @@ export async function sendPack(
   if (!saved.packs) throw new Error('Update XY Forever to add content packs from here.');
   await client.writeFile(`${INBOX}/${fileName}`, data, options);
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };
-  await savePackInputs(client, saved, changedInputs(saved.packs, [...packs, added], added, 'on'), call);
+  // a pack imported from a file of this name and marked for deletion: the new copy keeps it (the mark goes), and the
+  // next start finds the new copy is that pack (xyf_pack_plan.hpp duplicate) and removes it from the inbox
+  let inputs = saved.packs;
+  for (const pack of packs)
+    if (pack.source === fileName && packMarked(pack, inputs)) inputs = changedInputs(inputs, packs, pack, 'keep');
+  await savePackInputs(client, saved, changedInputs(inputs, [...packs, added], added, 'on'), call);
 }

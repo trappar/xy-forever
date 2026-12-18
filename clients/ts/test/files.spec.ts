@@ -16,6 +16,8 @@ import {
   crc32,
   isXyfError,
   listPacks,
+  packMarked,
+  packOn,
   renameFirmware,
   savePackChange,
   sendPack,
@@ -536,6 +538,18 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await savePackChange(client, now[0]!, 'delete', now);
       await savePackChange(client, now[2]!, 'off', now);
       expect((await configGet(client)).packs).toEqual({ on: ['snaps', 'field.tfw'], deleted: ['dc'], off: ['tes'] });
+      // the site's switch: the change taken at once, its write left to the device's quiet moment (never waited for)
+      const sent = await savePackChange(client, now[0]!, 'keep', now, { untilWritten: false });
+      expect(sent).toEqual({ on: ['snaps', 'field.tfw'], deleted: [], off: ['tes'] });
+      expect(await configGet(client)).toMatchObject({ packs: sent, write: 'writing' });
+      // snaps marked for deletion, then its .tfw sent again: the new copy keeps it, on, the mark gone
+      rmSync(host('/yaffs2/xy-forever/inbox/snaps.tfw'), { force: true }); // the menu removes it (a duplicate)
+      const snaps = now.find((p) => p.id === 'snaps')!;
+      await savePackChange(client, snaps, 'delete', now);
+      expect(packMarked(snaps, (await configGet(client)).packs)).toBe(true);
+      await sendPack(client, tfw(6, 900), 'snaps.tfw', now);
+      const inputs = (await configGet(client)).packs;
+      expect([packMarked(snaps, inputs), packOn(snaps, inputs)]).toEqual([false, true]);
     } finally {
       for (const path of ['content/dlc', 'xy-forever/packs', 'xy-forever/pack-records', 'xy-forever/inbox'])
         rmSync(host(`/yaffs2/${path}`), { recursive: true, force: true });

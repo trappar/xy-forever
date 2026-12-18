@@ -11,6 +11,7 @@ import {
   replaceable,
   userId,
 } from '../src/firmware.ts';
+import { firmwareName } from '../src/mods.ts';
 import type { BaseEntry } from '../src/mods.ts';
 
 /** The smallest image XY Forever boots: one instruction at the entry 0x11a00000. */
@@ -87,4 +88,14 @@ test('a rename rewrites the manifest’s name alone and its files.sha256 line, e
     [`${'f'.repeat(64)}  manifest.json`, list[1], ''].join('\n'),
   );
   expect(() => relisted(files.get('files.sha256')!, 'content.sha256', 'f'.repeat(64))).toThrow(/does not list/);
+});
+
+test('a firmware is named as the menu names it: its name and version, an added one by its name alone', () => {
+  const named = (name: string, kind: string, version?: string) => firmwareName({ name, kind, version });
+  expect(named('OP-XY', 'official', '1.2.1')).toBe('OP-XY 1.2.1'); // the adopted stock OS
+  expect(named('OP-XY 1.2.1', 'official', '1.2.1')).toBe('OP-XY 1.2.1');
+  expect(named('Open-XY', 'open-xy', '0.0.7')).toBe('Open-XY 0.0.7');
+  expect(named('Previous OS', 'custom', '')).toBe('Previous OS');
+  expect(named('My build', 'user', 'd28b760830b6')).toBe('My build');
+  expect(named('Old', '')).toBe('Old');
 });

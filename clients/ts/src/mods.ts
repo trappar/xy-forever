@@ -767,6 +767,17 @@ export interface BaseEntry {
   readonly kind: string;
   /** manifest.json's source (xyf-persist: an `xyf dev --persist` slot); '' without one */
   readonly source: string;
+  /** manifest.json's version ('' without one): the device shows it after the name (the adopted stock OS is "OP-XY"
+   * with version 1.2.1) */
+  readonly version?: string;
+}
+
+/** A firmware as the OP-XY's menu names it: its name, then its version (xyf_menu_view.cpp firmware_text); a firmware
+ * added from the website (kind user) by its name alone (its version is its image's hash), nor twice when the name has
+ * it already. */
+export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>): string {
+  const version = entry.version ?? '';
+  return version && entry.kind !== 'user' && !entry.name.includes(version) ? `${entry.name} ${version}` : entry.name;
 }
 
 /**
@@ -798,6 +809,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       contentList,
       kind: info['kind'] ?? '',
       source: info['source'] ?? '',
+      version: info['version'] ?? '',
     });
   }
   return out;

@@ -66,19 +66,13 @@ export async function configGet(client: Client, options: CallOptions = {}): Prom
   };
 }
 
-/**
- * Destructive: saves a selection and Mod memory (config.set), as flipping the toggles on the device does, safe mode as
- * saved (read with config.get first); it builds nothing (the next boot does). With packs, the content packs are saved
- * with it (config.set version 2, bound to the base config.get reported; a device before protocol 1.36 answers
- * unsupported). The device first reads its package list (busy: sent again for up to readMs). A
- * selection it cannot build is an XyfError with code 'refused' and the device's reason as its message; on success it
- * resolves with config.get once the record is written.
- */
-export async function configSet(
+/** configSet without waiting for the write: resolves once the device took the selection (config.get reports it at
+ * once; the device writes it at its next quiet moment). */
+export async function configSend(
   client: Client,
   request: InputsRequest,
   options: CallOptions & { readMs?: number; pollMs?: number } = {},
-): Promise<SavedInputs> {
+): Promise<void> {
   const packs = request.packs;
   const send = async (saved: { flags: number; base: string }) => {
     const flags =
@@ -109,7 +103,7 @@ export async function configSet(
           : await client.call('config.get', { version: 1 }, options),
       );
       await set();
-      break;
+      return;
     } catch (error) {
       if (isXyfError(error, 'busy') && waited < readMs) {
         await client.pause(pollMs, options.signal);
@@ -127,6 +121,23 @@ export async function configSet(
       throw error;
     }
   }
+}
+
+/**
+ * Destructive: saves a selection and Mod memory (config.set), as flipping the toggles on the device does, safe mode as
+ * saved (read with config.get first); it builds nothing (the next boot does). With packs, the content packs are saved
+ * with it (config.set version 2, bound to the base config.get reported; a device before protocol 1.36 answers
+ * unsupported). The device first reads its package list (busy: sent again for up to readMs). A
+ * selection it cannot build is an XyfError with code 'refused' and the device's reason as its message; on success it
+ * resolves with config.get once the record is written.
+ */
+export async function configSet(
+  client: Client,
+  request: InputsRequest,
+  options: CallOptions & { readMs?: number; pollMs?: number } = {},
+): Promise<SavedInputs> {
+  await configSend(client, request, options);
+  const pollMs = options.pollMs ?? 200;
   for (let waited = 0; ; waited += pollMs) {
     const saved = await configGet(client, options).catch((error: unknown) => {
       if (isXyfError(error, 'busy')) return null;

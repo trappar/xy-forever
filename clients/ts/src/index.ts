@@ -37,6 +37,7 @@ export {
   infoValues,
   jobFolder,
   jobStatus,
+  firmwareName,
   libraryBases,
   makeDefault,
   listPackages,
@@ -90,7 +91,7 @@ export {
   sendPack,
 } from './packs.ts';
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';
-export { CONFIG_FLAGS, configGet, configSet } from './config.ts';
+export { CONFIG_FLAGS, configGet, configSend, configSet } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { INDEX_FORMAT, checkIndex, fetchPackages, loadIndex } from './modindex.ts';
 export type { FetchOptions, IndexFile, IndexGeneration, IndexPackage, ModIndex } from './modindex.ts';
