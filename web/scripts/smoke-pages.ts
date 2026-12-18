@@ -23,6 +23,20 @@ try {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined });
   });
+  // ?sim= below makes the pages look for the simulator: WebSockets to /xyf-relay, which this build has no relay for.
+  // wrangler pages dev refuses such an upgrade with a 404, then never answers the next request on that connection,
+  // and Chrome reuses it: a navigation sent on it hangs (#475). The page gets the refusal here instead, never wrangler.
+  let upgrades = 0;
+  let looked = (): void => {};
+  const relayLooked = new Promise<void>((resolve) => (looked = resolve));
+  await page.routeWebSocket(/\/xyf-relay\b/, (relay) => {
+    looked();
+    relay.close();
+  });
+  page.on('websocket', () => {
+    upgrades++;
+    looked();
+  });
 
   // The site's two sections (#316): / opens Install; the earlier pages' links lead to their Manage pages, the earlier
   // install stages' to the one Install page (#283). #393: with mods off, the Mods page's links lead to Device.
@@ -64,6 +78,8 @@ try {
   await page.waitForURL(site + 'manage/files/?sim=smoke');
   await page.goForward();
   await page.waitForURL(site + 'install/?sim=smoke');
+  await relayLooked; // the ?sim= pages looked for the simulator
+  assert.equal(upgrades, 0, 'No WebSocket upgrade reaches wrangler pages dev');
 
   const pin = JSON.parse(await readFile(new URL('../src/install/release.json', import.meta.url), 'utf8'));
   const releaseUrl = site + 'release/os.ldr';
