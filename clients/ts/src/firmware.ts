@@ -5,6 +5,7 @@
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
 // The rules are xyf's (xy_forever/dev_entry.py): the same image check, size cap, library limit and entry files, byte
 // for byte (test/firmware-parity.spec.ts).
+import { afterJob } from './busy.ts';
 import { sha256 } from './client.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import { parseLdr, validateMemory } from './ldr.ts';
@@ -191,7 +192,8 @@ export async function renameFirmware(
   name: string,
   options: CallOptions = {},
 ): Promise<void> {
-  const entry = (await libraryBases(client, options)).find((e) => e.id === id);
+  // a change just saved: the OP-XY's job writing it ends first (busy until then)
+  const entry = (await afterJob(client, () => libraryBases(client, options), options)).find((e) => e.id === id);
   if (!entry || !replaceable(entry)) throw new Error('Only a firmware added before can be renamed.');
   if (entry.name === name) return;
   await freeName(client, name, id, options);

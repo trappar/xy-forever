@@ -51,9 +51,24 @@ async function readInputs(client: Client, options: CallOptions) {
   }
 }
 
-/** The saved inputs (config.get). */
-export async function configGet(client: Client, options: CallOptions = {}): Promise<SavedInputs> {
-  const r = await readInputs(client, options);
+/** The saved inputs (config.get). The device answers busy while it writes them (a change it took, at its quiet moment)
+ * or reads its package list for a config.set: asked again for up to readMs (0: busy is thrown). */
+export async function configGet(
+  client: Client,
+  options: CallOptions & { readMs?: number; pollMs?: number } = {},
+): Promise<SavedInputs> {
+  const { readMs = 60000, pollMs = 200, ...call } = options;
+  let r: Awaited<ReturnType<typeof readInputs>>;
+  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
+  for (let waited = 0; ; waited += pollMs) {
+    try {
+      r = await readInputs(client, call);
+      break;
+    } catch (error) {
+      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
+      await client.pause(pollMs, call.signal);
+    }
+  }
   return {
     saved: r.record === 1,
     mods: r.mods ? r.mods.split(',') : [],
@@ -139,7 +154,7 @@ export async function configSet(
   await configSend(client, request, options);
   const pollMs = options.pollMs ?? 200;
   for (let waited = 0; ; waited += pollMs) {
-    const saved = await configGet(client, options).catch((error: unknown) => {
+    const saved = await configGet(client, { ...options, readMs: 0 }).catch((error: unknown) => {
       if (isXyfError(error, 'busy')) return null;
       throw error;
     });

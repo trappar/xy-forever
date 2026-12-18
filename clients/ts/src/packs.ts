@@ -259,17 +259,30 @@ async function savePackInputs(
 
 /** One change to a pack (or a firmware's delete mark, pack: its library id), read and saved at once; the next start
  * applies it. Resolves with the pack inputs saved (untilWritten false: once the device took them, not wrote them). */
-export async function savePackChange(
+export function savePackChange(
   client: Client,
   pack: Pick<ContentPack, 'id' | 'source' | 'where'>,
   change: PackChange,
   packs: readonly ContentPack[],
   options: CallOptions & { untilWritten?: boolean } = {},
 ): Promise<PackInputs> {
+  return savePackChanges(client, [{ pack, change }], packs, options);
+}
+
+/** Several changes, in order, on the saved inputs as read now, saved in one config.set (as savePackChange). */
+export async function savePackChanges(
+  client: Client,
+  changes: readonly { pack: Pick<ContentPack, 'id' | 'source' | 'where'>; change: PackChange }[],
+  packs: readonly ContentPack[],
+  options: CallOptions & { untilWritten?: boolean } = {},
+): Promise<PackInputs> {
   const { untilWritten: _wait, ...call } = options;
   const saved = await configGet(client, call);
   if (!saved.packs) throw new Error('Update XY Forever to change content packs from here.');
-  const inputs = changedInputs(saved.packs, packs, pack, change);
+  const inputs = changes.reduce<PackInputs>(
+    (now, { pack, change }) => changedInputs(now, packs, pack, change),
+    saved.packs,
+  );
   await savePackInputs(client, saved, inputs, options);
   return inputs;
 }

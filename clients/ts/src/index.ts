@@ -22,6 +22,7 @@ export type {
   TransferOptions,
 } from './client.ts';
 export { XyfError, isXyfError } from './errors.ts';
+export { afterJob } from './busy.ts';
 export {
   JOB_ERRORS,
   JOB_PHASES,
@@ -88,6 +89,7 @@ export {
   packOn,
   packRefusal,
   savePackChange,
+  savePackChanges,
   sendPack,
 } from './packs.ts';
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';

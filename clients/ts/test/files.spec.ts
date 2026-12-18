@@ -453,6 +453,51 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await pick(before); // back, for the tests after
   });
 
+  test('#457: a change while the OP-XY writes the one before waits it out: pack switches, a delete mark, Boots next, a rename', async () => {
+    const id = 'user-my-firmware'; // added by the test before
+    const firmware = { id, source: '', where: 'retained' } as const;
+    seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
+    seed('/yaffs2/content/dlc/tes/manifest.json', JSON.stringify({ name: 'Tes' }));
+    // a second of quiet after the change before: the OP-XY writes it in a job of its own, its storage busy until it
+    // ends (device time stands still here between requests); the control: config.get answers busy then
+    const writing = async () => {
+      await client.pause(1000);
+      await expect(client.call('config.get_v2', { version: 2 })).rejects.toMatchObject({ code: 'busy' });
+    };
+    try {
+      const packs = await listPacks(client);
+      const [snaps, tes] = ['snaps', 'tes'].map((name) => packs.find((p) => p.id === name)!);
+      const before = (await configGet(client)).base;
+      await savePackChange(client, snaps!, 'off', packs, { untilWritten: false });
+      await writing();
+      await savePackChange(client, snaps!, 'on', packs, { untilWritten: false }); // the same pack again
+      await writing();
+      await savePackChange(client, tes!, 'off', packs, { untilWritten: false }); // another one
+      await writing();
+      await savePackChange(client, firmware, 'delete', packs, { untilWritten: false });
+      await writing();
+      await renameFirmware(client, id, 'My Busy Firmware');
+      await savePackChange(client, firmware, 'keep', packs, { untilWritten: false });
+      await writing();
+      await makeDefault(client, id);
+      await writing();
+      await makeDefault(client, before); // back, for the tests after
+      await writing();
+      const saved = await configGet(client);
+      expect([packOn(snaps!, saved.packs), packOn(tes!, saved.packs), packMarked(firmware, saved.packs)]).toEqual([
+        true,
+        false,
+        false,
+      ]);
+      expect(saved.base).toBe(before);
+      expect((await libraryBases(client)).find((b) => b.id === id)?.name).toBe('My Busy Firmware');
+      await renameFirmware(client, id, 'My Firmware'); // back, for the tests after
+      await savePackChange(client, tes!, 'on', packs);
+    } finally {
+      rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
+    }
+  });
+
   test('an xyf dev --persist slot is replaced keeping its name and source; every entry’s name is taken; a full library takes no new one', async () => {
     const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
     const slot = '/yaffs2/xy-forever/firmware/xyf-keep-b';
