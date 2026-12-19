@@ -1,6 +1,8 @@
 /* Home: one black surface, sections apart by space and a hairline; orange for the buttons and what matters. */
 .home {
   --gutter: max(6vw, (100vw - 1280px) / 2);
+  --header: 74px;
+  --section-pad: clamp(56px, 7vw, 112px);
   --rule: #1f1f1f;
   --dots: radial-gradient(circle, #707070 1.3px, transparent 1.8px);
   --lit: radial-gradient(circle, var(--color-primary) 1.7px, transparent 2.2px);
@@ -12,9 +14,12 @@
 .home main section {
   padding-inline: var(--gutter);
 }
+.home > header {
+  height: var(--header);
+}
 .home main section {
   position: relative;
-  padding-block: clamp(56px, 7vw, 112px);
+  padding-block: var(--section-pad);
   border-top: 1px solid var(--rule);
 }
 .home > footer {
@@ -60,8 +65,13 @@
   border-top: 0;
   isolation: isolate;
 }
+/* The first screen below the header, its copy (and the trace, dot-field.tsx) centred on the whole screen, header
+   included: the bottom padding is larger by the header's height. Between 520 and 1200 px tall. */
 .home .hero {
-  min-height: clamp(520px, 74vh, 760px);
+  --hero-pad: min(var(--section-pad), 6svh); /* less on short screens, so the copy still fits the first one */
+  min-height: clamp(520px, 100svh - var(--header), 1200px);
+  padding-top: var(--hero-pad);
+  padding-bottom: calc(var(--hero-pad) + var(--header));
   display: flex;
   align-items: center;
 }
@@ -73,6 +83,12 @@
     linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
     linear-gradient(transparent, black 22%, black 78%, transparent);
   mask-composite: intersect;
+}
+/* The hero's fade mirrors around the screen's middle: as clear at the bottom as the header is at the top. */
+.home .hero .signal {
+  mask-image:
+    linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
+    linear-gradient(transparent, black 22%, black calc(78% - var(--header)), transparent calc(100% - var(--header)));
 }
 .home .hero-copy {
   max-width: min(46vw, 640px);
@@ -355,12 +371,14 @@
     display: block;
     min-height: 0;
     padding-top: min(58vw, 360px);
+    padding-bottom: var(--section-pad);
   }
   .home .hero-copy,
   .home .install-band > div:last-child {
     max-width: 100%;
   }
-  .home .signal {
+  .home .signal,
+  .home .hero .signal {
     mask-image: linear-gradient(
       transparent,
       black 48px,

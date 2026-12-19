@@ -20,6 +20,7 @@ export class Field {
   private w = 0;
   private h = 0;
   private traceHeight = 0;
+  private traceMiddle = 0;
   private a = 0;
   private cx = 0;
   private cy = 0;
@@ -35,7 +36,13 @@ export class Field {
     return [this.cx + this.a * Math.cos(t), this.cy + this.a * 0.9 * Math.sin(t) * Math.cos(t)];
   }
 
-  resize(quiet: HTMLElement | null, dpr: number, traceHeight = this.ctx.canvas.clientHeight): boolean {
+  /** traceMiddle: where the wide homepage trace centres vertically (its copy's middle); half traceHeight by default. */
+  resize(
+    quiet: HTMLElement | null,
+    dpr: number,
+    traceHeight = this.ctx.canvas.clientHeight,
+    traceMiddle = traceHeight / 2,
+  ): boolean {
     const el = this.ctx.canvas,
       w = el.clientWidth,
       h = el.clientHeight;
@@ -46,13 +53,15 @@ export class Field {
     if (el.height !== height) el.height = height;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Only the CSS dimensions affect the curve. Text and pixel density can change independently.
-    if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight) this.layout(w, h, traceHeight);
+    if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight || traceMiddle !== this.traceMiddle)
+      this.layout(w, h, traceHeight, traceMiddle);
     this.shade(quiet);
     return true;
   }
 
-  private layout(w: number, h: number, traceHeight: number): void {
+  private layout(w: number, h: number, traceHeight: number, traceMiddle: number): void {
     this.traceHeight = traceHeight;
+    this.traceMiddle = traceMiddle;
     this.w = w;
     this.h = h;
     this.a = Math.min(w * 0.36, h * 0.58);
@@ -63,7 +72,7 @@ export class Field {
       const wide = w >= 820;
       this.a = wide ? Math.min(w * 0.192, traceHeight * 0.67) : Math.min(w * 0.37, 230);
       this.cx = wide ? w * 0.74 : w / 2;
-      this.cy = wide ? traceHeight * 0.5 : this.a * 0.8;
+      this.cy = wide ? traceMiddle : this.a * 0.8;
     }
     const N = 640,
       pts = Array.from({ length: N }, (_, i) => this.curve(i / N));

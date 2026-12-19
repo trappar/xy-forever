@@ -19,9 +19,18 @@ export function DotField({ quiet = null, hero }: { quiet?: HTMLElement | null; h
       field.draw(T, true);
       raf = requestAnimationFrame(frame);
     };
+    // The trace centres on the middle of the trace area's content box, where its copy is centred.
+    const middle = (area: HTMLElement) => {
+      const style = getComputedStyle(area),
+        top = parseFloat(style.paddingTop),
+        bottom = parseFloat(style.paddingBottom);
+      return top + (area.clientHeight - top - bottom) / 2;
+    };
     const run = () => {
       cancelAnimationFrame(raf);
-      if (!visible || !field.resize(quiet, window.devicePixelRatio || 1, traceArea?.clientHeight)) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (!visible || !field.resize(quiet, dpr, traceArea?.clientHeight, traceArea ? middle(traceArea) : undefined))
+        return;
       if (still.matches) field.draw(1600, false);
       else raf = requestAnimationFrame(frame);
     };
