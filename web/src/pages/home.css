@@ -1,8 +1,11 @@
+/* Home: one black surface, sections apart by space and a hairline; orange for the buttons and what matters. */
 .home {
-  --boot-background: #1b1b1c;
   --gutter: max(6vw, (100vw - 1280px) / 2);
+  --rule: #1f1f1f;
+  --dots: radial-gradient(circle, #707070 1.3px, transparent 1.8px);
+  --lit: radial-gradient(circle, var(--color-primary) 1.7px, transparent 2.2px);
   overflow: clip;
-  background: #0a0a0a;
+  background: #000;
 }
 .home > header,
 .home > footer,
@@ -10,59 +13,22 @@
   padding-inline: var(--gutter);
 }
 .home main section {
-  padding-block: clamp(32px, 3.6vw, 54px);
-}
-.home .opening {
   position: relative;
-  isolation: isolate;
-  background: #070707;
+  padding-block: clamp(56px, 7vw, 112px);
+  border-top: 1px solid var(--rule);
 }
-.home .opening::after {
-  content: '';
-  position: absolute;
-  inset: 39% 0 0;
-  pointer-events: none;
-  background: linear-gradient(transparent, var(--boot-background));
-}
-.home .signal {
-  position: absolute;
-  inset: 0;
-  mix-blend-mode: screen;
-  mask-image: linear-gradient(to right, #000b 0%, #0009 42%, black 55%);
-}
-.home #startup {
-  position: relative;
-  z-index: 1;
-  background: transparent;
-}
-.home .hero-copy {
-  max-width: min(39vw, 590px);
-}
-.home h1 {
-  display: flex;
-  align-items: baseline;
-  font-size: min(8.65vw, 124px);
-  font-weight: 500;
-  letter-spacing: -0.065em;
-  line-height: 1;
-  margin-left: -0.04em;
-}
-.home h1 span {
-  margin-left: 0.22em;
-  color: var(--color-primary);
-  text-transform: uppercase;
-  font-size: 0.59em;
-  letter-spacing: 0.065em;
+.home > footer {
+  border-top: 1px solid var(--rule);
 }
 .home h2 {
   font-size: clamp(30px, 3.25vw, 46px);
-  letter-spacing: -0.052em;
+  letter-spacing: -0.05em;
   line-height: 1.08;
   text-wrap: balance;
 }
 .home h3 {
-  font-size: clamp(21px, 1.8vw, 26px);
-  letter-spacing: -0.035em;
+  font-size: clamp(20px, 1.6vw, 24px);
+  letter-spacing: -0.03em;
 }
 .home p {
   font-size: clamp(16px, 1.2vw, 17px);
@@ -71,17 +37,12 @@
   text-wrap: pretty;
   margin-top: 0.8em;
 }
-.home .subtitle {
-  font-size: clamp(23px, 2.15vw, 34px);
-  line-height: 1.27;
-  letter-spacing: -0.035em;
-  color: white;
-  text-wrap: balance;
-}
-.home .requirements,
-.home .storage-note {
-  font-size: 14px;
-  color: #a5a5a5;
+.home .eyebrow {
+  display: block;
+  font: 13px var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
 }
 .home .reference {
   display: inline-flex;
@@ -93,14 +54,6 @@
   width: 16px;
   rotate: -45deg;
 }
-.home .split {
-  background: var(--boot-background);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  gap: 4vw;
-}
-
 .home kbd {
   font-size: 0.86em;
   color: white;
@@ -108,208 +61,369 @@
   border-bottom-width: 2px;
   padding: 1px 5px;
 }
-.home .sequence {
-  width: 100%;
-  max-width: 430px;
-  justify-self: center;
+
+/* The hero and the closing band: copy on the left, the dot field's figure-eight on the right. */
+.home :is(.hero, .install-band) {
+  border-top: 0;
+  isolation: isolate;
 }
-.home .sequence svg {
-  width: 100%;
-  text-anchor: middle;
-  fill: #eee;
-  color: #919191;
-  font: 16px var(--font-mono);
-}
-.home .sequence rect {
-  fill: #101011;
-  stroke: #626262;
-}
-.home .manager rect {
-  fill: #121212;
-  stroke: var(--color-primary);
-}
-.home .manager text {
-  fill: var(--color-primary);
-}
-.home .manager,
-.home .branches {
-  opacity: 0;
-  transform: translateY(-12px);
-}
-.home .sequence[data-installed='true'] :is(.manager, .branches) {
-  transition:
-    opacity 0.4s,
-    transform 0.45s;
-  opacity: 1;
-  transform: none;
-}
-.home .sequence[data-installed='true'] .official {
-  transition: transform 0.65s cubic-bezier(0.45, 0, 0.15, 1);
-  transform: translateX(-167px);
-}
-.home .sequence[data-installed='true'] .branches {
-  transition-delay: 0.45s;
-}
-.home #cli {
-  background: #0b0b0c;
-}
-.home .cli-heading,
-.home .install-band {
+.home .hero {
+  min-height: clamp(520px, 74vh, 760px);
   display: flex;
-  justify-content: space-between;
-  gap: 22px;
   align-items: center;
 }
-.home .cli-heading p {
-  margin: 0 0 10px;
-  max-width: 47ch;
+.home .signal {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(to right, #000a 0%, #0009 40%, black 56%), linear-gradient(black 70%, transparent);
+  mask-composite: intersect;
 }
-.home .cli-heading a {
+.home .hero-copy {
+  max-width: min(46vw, 640px);
+}
+.home h1 {
+  font-size: clamp(46px, 6.2vw, 96px);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.home h1 em {
+  font-style: normal;
   color: var(--color-primary);
 }
-.home .console {
-  display: grid;
-  grid-template-columns: 26% 1fr;
-  background: #141414;
-  color: white;
-  margin-top: 24px;
-  border: 1px solid #383838;
+.home .subtitle {
+  font-size: clamp(18px, 1.55vw, 22px);
+  color: #d0d0d0;
+  max-width: 32em;
+  margin-top: 1em;
 }
-.home .choices {
-  display: grid;
-  background: #242424;
-}
-.home .choices button {
-  cursor: pointer;
-  padding: 13px 10%;
-  text-align: left;
-  border-bottom: 1px solid #383838;
-  border-left: 3px solid transparent;
-  color: #ddd;
-}
-.home .choices button:hover {
-  color: white;
-  background: #333;
-}
-.home .choices button[aria-pressed='true'] {
-  border-left-color: var(--color-primary);
-  color: var(--color-primary);
-  background: #141414;
-}
-.home .terminal {
-  padding: clamp(20px, 2.25vw, 34px);
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.home .terminal code {
-  font-size: clamp(16px, 1.6vw, 23px);
-}
-.home .terminal code::before {
-  content: '$ ';
-  color: var(--color-primary);
-}
-.home .label {
-  font: 12px var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #999;
-}
-.home .terminal p {
-  border-top: 1px solid #393939;
-  padding-top: 14px;
-  font-size: 16px;
-}
-.home #usb {
-  background: #202021;
-}
-.home .tools {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4vw;
-  margin-top: 28px;
-}
-.home .tools > div > svg {
-  width: 46px;
-  fill: none;
-  stroke: var(--color-primary);
-  stroke-width: 2;
-  margin-bottom: 8px;
-}
-.home .tools p {
-  margin-top: 10px;
-}
-.home .storage-note {
-  margin-top: 24px;
-  border-top: 1px solid #444;
-  padding-top: 14px;
-}
-.home #roadmap {
-  background: #101011;
-  align-items: start;
-}
-.home #roadmap h3:not(:first-child) {
-  margin-top: 16px;
-  border-top: 1px solid #444;
-  padding-top: 16px;
-}
-.home #roadmap p {
-  margin-top: 0.5em;
+.home .requirements {
+  font-size: 14px;
+  color: #8c8c8c;
+  margin-top: 1.4em;
 }
 .home .install-band {
-  background: #242425;
+  border-top: 1px solid var(--rule);
 }
-.home .install-band p {
-  max-width: 58ch;
+.home .install-band > div:last-child {
+  max-width: min(46vw, 560px);
 }
-.home .install-band a {
-  flex-shrink: 0;
+.home .install-band .signal {
+  mask-image:
+    linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
+    linear-gradient(transparent, black 20%, black 75%, transparent);
 }
+
+/* How it works: the boot sequence. */
+.home .split {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  gap: 5vw;
+}
+.home .split > div {
+  max-width: 34em;
+}
+.home .boot {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 580px;
+  justify-self: center;
+}
+/* Room for the menu from the start, so the page does not move when it opens. */
+.home .boot-diagram {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(174px + (100cqw - 14px) * 0.45 + 14px);
+  font: 13px var(--font-mono);
+  color: #eee;
+}
+.home .boot .box {
+  border: 1px solid #4a4a4a;
+  background: #0b0b0b;
+  padding: 12px 18px;
+  text-align: center;
+  white-space: nowrap;
+}
+/* A connection is a column of dots; an orange pulse runs down it. */
+.home .wire {
+  position: relative;
+  display: block;
+  width: 6px;
+  height: 30px;
+  background: var(--dots) 0 0 / 6px 6px repeat-y;
+}
+.home .wire::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lit) 0 0 / 6px 6px repeat-y;
+  mask: linear-gradient(transparent, #000 40%, #000 60%, transparent) 0 0 / 100% 50% no-repeat;
+  animation: wire-pulse 1.6s linear infinite;
+}
+.home .node + .wire::after {
+  animation-delay: 0.5s;
+}
+@keyframes wire-pulse {
+  from {
+    mask-position: 0 -100%;
+  }
+  to {
+    mask-position: 0 200%;
+  }
+}
+/* XY Forever: no box in the stock sequence, a box, then its menu screen. */
+.home .node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 12rem;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-primary);
+  background: #000;
+  color: var(--color-primary);
+  font-size: 15px;
+  transition:
+    height 0.45s,
+    opacity 0.35s,
+    width 0.8s cubic-bezier(0.6, 0, 0.2, 1),
+    border-color 0.8s;
+}
+.home .node img {
+  position: absolute;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.home .node span {
+  transition: opacity 0.25s;
+}
+.home .boot:not([data-phase='stock']) .node {
+  height: 48px;
+  opacity: 1;
+}
+.home .boot[data-phase='menu'] .node {
+  width: 100cqw;
+  height: calc((100cqw - 14px) * 0.45 + 14px);
+  border-color: #3a3a3a;
+  transition-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  transition-duration: 0.8s;
+}
+.home .boot[data-phase='menu'] .node span {
+  opacity: 0;
+}
+.home .boot[data-phase='menu'] .node img {
+  opacity: 1;
+  transition-delay: 0.6s;
+}
+/* The fan from one line to three firmware: its middle always, its arms once XY Forever is in. */
+.home .fan {
+  position: relative;
+  width: calc((200cqw + 20px) / 3 + 6px);
+  height: 18px;
+}
+.home .fan::before,
+.home .fan::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.home .fan::before {
+  left: calc(50% - 3px);
+  width: 6px;
+  background: var(--dots) 0 0 / 6px 6px repeat-y;
+}
+.home .fan::after {
+  opacity: 0;
+  background:
+    var(--dots) 0 0 / 6px 6px repeat-x,
+    var(--dots) 0 0 / 6px 6px repeat-y,
+    var(--dots) 100% 0 / 6px 6px repeat-y;
+  transition: opacity 0.4s 0.3s;
+}
+.home .branches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.home .branches .box {
+  padding-inline: 4px;
+  opacity: 0;
+  transition: opacity 0.4s 0.45s;
+}
+.home .branches .official {
+  opacity: 1;
+  transform: translateX(calc(100% + 10px));
+  transition: transform 0.65s cubic-bezier(0.45, 0, 0.15, 1);
+}
+.home .boot:not([data-phase='stock']) .branches .box,
+.home .boot:not([data-phase='stock']) .fan::after {
+  opacity: 1;
+}
+.home .boot:not([data-phase='stock']) .branches .official {
+  transform: none;
+}
+.home .boot figcaption {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 14px;
+  color: #8c8c8c;
+  opacity: 0;
+  transition: opacity 0.5s 0.9s;
+}
+.home .boot[data-phase='menu'] figcaption {
+  opacity: 1;
+}
+
+/* For owners: three cards, each led by a dot picture. */
+.home .cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 36px);
+  margin-top: 28px;
+}
+.home .picture {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--rule);
+  margin-bottom: 20px;
+}
+.home .cards p {
+  margin-top: 0.4em;
+}
+
+/* For developers: a printing band of dots, then the CLI. */
+.home #developers .band {
+  position: relative;
+  height: clamp(110px, 11vw, 160px);
+  margin: calc(-1 * clamp(56px, 7vw, 112px)) calc(-1 * var(--gutter)) clamp(40px, 5vw, 72px);
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+.home .dev {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 5vw;
+  align-items: start;
+}
+.home .lead {
+  font-size: clamp(26px, 2.6vw, 38px);
+  color: white;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  margin-top: 0.4em;
+}
+.home .pip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #2b2b2b;
+  padding: 12px 14px;
+  margin-top: 28px;
+  font: 15px var(--font-mono);
+}
+.home .pip code::before {
+  content: '$ ';
+}
+.home .pip code::before,
+.home .terminal .prompt {
+  color: var(--color-primary);
+}
+.home .note {
+  font-size: 14px;
+  color: #8c8c8c;
+  margin-top: 8px;
+}
+.home .dev .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 24px;
+}
+.home .terminal {
+  margin: 0;
+  padding: clamp(18px, 2.2vw, 30px);
+  border: 1px solid #2b2b2b;
+  background: #0a0a0a;
+  font: 14px/1.7 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: white;
+}
+.home .terminal > span {
+  display: block;
+}
+.home .terminal > span + span {
+  margin-top: 1em;
+}
+.home .terminal .comment {
+  color: #6c6c6c;
+}
+.home .terminal samp {
+  color: #a6a6a6;
+}
+
+/* Next: the roadmap in one line. */
+.home #roadmap {
+  padding-block: 30px;
+}
+.home #roadmap p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  margin: 0;
+}
+
 @media (width < 820px) {
   .home {
-    --boot-background: #1b1b1c;
     --gutter: 6vw;
   }
-  .home .hero {
+  .home :is(.hero, .install-band) {
+    display: block;
+    min-height: 0;
     padding-top: min(58vw, 360px);
   }
-  .home .hero-copy {
+  .home .hero-copy,
+  .home .install-band > div:last-child {
     max-width: 100%;
   }
-  .home h1 {
-    font-size: min(17vw, 106px);
-  }
-  .home .signal {
+  .home .signal,
+  .home .install-band .signal {
     mask-image: linear-gradient(black min(46vw, 285px), #0009 min(65vw, 400px));
   }
-  .home .split,
-  .home .tools,
-  .home .console {
+  .home :is(.split, .dev, .cards) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .home .sequence {
-    grid-row: 2;
-    justify-self: center;
+  .home .split {
+    gap: 36px;
   }
-  .home .tools {
-    gap: 22px;
+  .home .cards {
+    gap: 40px;
   }
-  .home .cli-heading,
-  .home .install-band {
-    flex-direction: column;
-    align-items: start;
-    gap: 22px;
+  .home .picture {
+    aspect-ratio: 3 / 2;
   }
-  .home .choices {
-    grid-template-columns: repeat(2, 1fr);
+  .home .dev {
+    gap: 32px;
   }
-  .home .choices button {
-    padding: 14px;
-    font-size: 14px;
-  }
+  .home .boot-diagram,
   .home .terminal {
-    padding: 20px;
+    font-size: 12px;
   }
-  .home .hero .reference {
+  .home .branches .box {
+    font-size: 11px;
+  }
+  .home .pip {
     font-size: 14px;
   }
 }

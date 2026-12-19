@@ -87,7 +87,7 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/manage/');
 });
 
-test('Home compares boot sequences and copies just the selected command', async ({ page }) => {
+test('Home opens the boot sequence into the menu and copies the pip line', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -103,21 +103,20 @@ test('Home compares boot sequences and copies just the selected command', async 
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/XY Forever/);
+  await expect(page.locator('.boot')).toHaveAttribute('data-phase', 'menu');
+  await expect(page.locator('.boot img')).toHaveJSProperty('naturalWidth', 960);
   await page.locator('#roadmap').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/custom build/);
-  await expect(page.locator('#cli .terminal code')).toHaveText('xyf dev ./build/os.ldr');
-  for (const [name, command] of [
-    ['Watch builds', 'xyf dev --watch ./builds'],
-    ['Set default', 'xyf dev --persist ./build/os.ldr'],
-    ['Read logs', 'xyf logs'],
-    ['Boot once', 'xyf dev ./build/os.ldr'],
-  ] as const) {
-    await page.getByRole('button', { name }).click();
-    await page.getByRole('button', { name: 'Copy', exact: true }).click();
-    await expect(page.locator('body')).toHaveAttribute('data-copied', command);
-  }
+  await expect(page.locator('#developers .terminal code')).toHaveText([
+    'xyf dev ./build/os.ldr',
+    'xyf dev --watch ./builds',
+    'xyf dev --persist ./build/os.ldr',
+    'xyf logs',
+  ]);
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'pip install xy-forever');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
