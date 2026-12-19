@@ -88,6 +88,39 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/manage/');
 });
 
+test('Home previews the device menu and copies just the selected command', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await page.goto(appUrl());
+  const screens = page.getByRole('group', { name: 'Preview screen' });
+  for (const name of ['Menu', 'Firmware', 'Content', 'USB']) {
+    await screens.getByRole('button', { name }).click();
+    const image = page.locator('figure img');
+    await image.evaluate((el: HTMLImageElement) => el.decode());
+    await expect(image).toHaveJSProperty('naturalWidth', 480);
+  }
+  await expect(page.locator('#cli .terminal code')).toHaveText('uvx xy-forever dev ./build/os.ldr');
+  for (const [name, command] of [
+    ['Watch builds', 'xyf dev --watch ./builds'],
+    ['Set default', 'xyf dev --persist ./build/os.ldr'],
+    ['Read logs', 'xyf logs'],
+    ['Boot once', 'uvx xy-forever dev ./build/os.ldr'],
+  ] as const) {
+    await page.getByRole('button', { name }).click();
+    await page.getByRole('button', { name: 'Copy', exact: true }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', command);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
 test('connects to the simulator and shows the device, its packs and its files', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
