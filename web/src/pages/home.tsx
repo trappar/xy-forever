@@ -223,7 +223,7 @@ export default function HomePage() {
 
   return (
     <div className="home">
-      <header className="flex items-center justify-between gap-3 py-4">
+      <header className="flex items-center justify-between gap-3">
         <Logo className="max-sm:w-36" />
         <nav aria-label="Main" className="flex items-center gap-8 text-sm">
           <a href="#startup" className="max-md:hidden">
@@ -262,9 +262,9 @@ export default function HomePage() {
         </section>
         <section id="startup" className="split">
           <div>
-            <h2>One boot menu for every firmware.</h2>
+            <h2>Choose what boots.</h2>
             <p>
-              Switch on for your default. Hold <PlayKey /> to pick another.
+              Your OP&#8209;XY starts as usual. Hold <PlayKey /> while you turn it on to pick something else.
             </p>
           </div>
           <BootSequence />
