@@ -82,6 +82,7 @@
   text-wrap: balance;
 }
 .home h1 em {
+  display: block;
   font-style: normal;
   color: var(--color-primary);
 }

@@ -249,7 +249,7 @@ export default function HomePage() {
           </div>
           <div className="hero-copy relative z-10">
             <h1>
-              Switch firmware at <em>power&#8209;on.</em>
+              Keep your OP&#8209;XY open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
               XY Forever keeps the official OS, Open&#8209;XY and your own builds on your OP&#8209;XY. The bootloader
