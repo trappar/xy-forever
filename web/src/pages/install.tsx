@@ -1,6 +1,7 @@
 // The Install page (#178, #283): the live checklist (install/checklist.ts) in one instance kept for the document, and
 // the app's side of it: the connection it may lend, find or open, and the switch to Manage (detect.ts).
 import { useEffect } from 'react';
+import { PlayKey } from '@/components/play-key.tsx';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { CHOOSE_TEXT, RELEASE_FILTERS, grantedPorts, webSerial } from 'xy-forever-client';
@@ -236,7 +237,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-line px-6 py-5"
         >
           <p className="m-0 flex-[1_1_420px]">
-            Already have XY Forever? Switch your OP–XY on while holding <Key>PLAY</Key> and connect it by USB
+            Already have XY Forever? Switch your OP–XY on while holding <PlayKey /> and connect it by USB
             {v.granted || !deps.serial ? ': this page finds it.' : ', then select Find my OP–XY.'}
           </p>
           {deps.serial && !v.granted && v.release && (

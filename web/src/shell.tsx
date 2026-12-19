@@ -2,6 +2,7 @@
 // its packs on, Files; Mods while mods are on) and the OP-XY's status (free space, the link and Disconnect); then the
 // page, with the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
+import { PlayKey } from '@/components/play-key.tsx';
 import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { packOn } from 'xy-forever-client';
@@ -152,13 +153,6 @@ function StockRestoredNotice() {
   );
 }
 
-const PlayKey = () => (
-  <kbd className="grid size-8 place-items-center rounded-full border border-b-[3px] border-input">
-    <svg role="img" aria-label="PLAY" width="12" height="12" viewBox="0 0 10 10" fill="currentColor">
-      <path d="M3 1l6 4-6 4z" />
-    </svg>
-  </kbd>
-);
 const UsbMark = () => (
   <svg
     role="img"
@@ -193,7 +187,7 @@ function InstalledDialog() {
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
           <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
-            <PlayKey />
+            <PlayKey large />
             <span>
               <span className="block">Hold PLAY while switching your OP–XY on to open the XY Forever menu.</span>
               <span className="block text-muted-foreground">Without it, your OP-XY starts as usual.</span>

@@ -3,6 +3,7 @@ import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { Link, Navigate } from '@tanstack/react-router';
 import { Logo } from '@/components/logo.tsx';
+import { PlayKey } from '@/components/play-key.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
 import { useConnection } from '../connection.ts';
 import { useDeviceDiscovery } from '../detect.ts';
@@ -119,7 +120,7 @@ function BootSequence() {
         </div>
       </div>
       <figcaption>
-        Hold <kbd>PLAY</kbd> at power-on for the menu.
+        Hold <PlayKey /> at power-on for the menu.
       </figcaption>
     </figure>
   );

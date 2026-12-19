@@ -2,8 +2,8 @@
 // without Web Serial, the one thing to do. It looks for a granted port that answers when it shows and when a port
 // appears (detect.ts); the chooser opens only from the Find click.
 import { Link, useSearch } from '@tanstack/react-router';
+import { PlayKey } from '@/components/play-key.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { Key } from '@/components/checklist.tsx';
 import { useDeviceDiscovery } from '../detect.ts';
 import { CONNECTING, adopt, canConnect, openDevice, useAction } from '../device.ts';
 
@@ -34,7 +34,7 @@ export default function ConnectPage() {
             "Choose your OP-XY in the browser's list."
           ) : (
             <>
-              Switch your OP-XY on while holding <Key>PLAY</Key> and connect it by USB, then select Find my OP-XY.
+              Switch your OP-XY on while holding <PlayKey /> and connect it by USB, then select Find my OP-XY.
             </>
           )}
         </p>

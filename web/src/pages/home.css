@@ -54,13 +54,6 @@
   width: 16px;
   rotate: -45deg;
 }
-.home kbd {
-  font-size: 0.86em;
-  color: white;
-  border: 1px solid #666;
-  border-bottom-width: 2px;
-  padding: 1px 5px;
-}
 
 /* The hero and the closing band: copy on the left, the dot field's figure-eight on the right. */
 .home :is(.hero, .install-band) {
