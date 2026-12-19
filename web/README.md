@@ -34,12 +34,9 @@ Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) i
 `/manage/files/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
-Home speaks to owners first, developers below: the hero, the boot sequence, three owner cards, For developers (one
-`xyf` session, output excerpts without simulator timings; Copy writes the pip line), the roadmap's next line, the
-install band. The boot diagram starts on stock, switches to XY Forever soon after it is half in view, then its box opens
-into the menu screen, and resets once it is entirely offscreen; reduced motion shows the menu at once. That screen,
-`src/assets/menu-home.png`, is rendered from the device code (`mise run web-menu`), never drawn: a Python test fails
-while it is stale. The pictures are dot fields (`src/lib/dot-field.ts`, `src/lib/dot-motif.ts`), moving only in view.
+Home: owners first, then For developers. Its boot diagram switches from stock to XY Forever soon after it is half in
+view, opens into the menu screen (`src/assets/menu-home.png`, rendered by `mise run web-menu`; a test fails while it is
+stale) and resets offscreen. Its dot pictures move only in view; reduced motion stills them.
 
 The site opens on Home. When a port this browser was given before (or the simulator) answers as XY Forever, on
 load, after the install's copy or when a port appears, the app takes the connection and switches to Manage
