@@ -1,5 +1,6 @@
 """Render XY Forever screens on the host (same C++ as the device) to PNG.
-Usage: uv run tests/ui_preview.py [OUTDIR] (mise run preview)  (default: private/xy-forever/previews). Offline only."""
+Usage: uv run tests/ui_preview.py [OUTDIR] (mise run preview)  (default: private/xy-forever/previews). Offline only.
+       uv run tests/ui_preview.py --web (mise run web-menu): the website's menu screen, WEB_MENU."""
 
 import sys
 import tempfile
@@ -56,7 +57,25 @@ PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_me
 MIB = 1 << 20
 
 
+# The Home page's menu screen (web/src/pages/home.tsx), rendered, never drawn: test_ui_pages checks it is current.
+WEB_MENU = Path(__file__).resolve().parents[1] / 'web/src/assets/menu-home.png'
+
+
+def web_menu(lib, fb):
+    """The menu's home screen as a first start leaves it: OP-XY 1.2.1 the firmware, no changes waiting."""
+    lib.flow_start(1)
+    lib.flow_mods_off()
+    lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+    lib.flow_draw(fb, b'')
+    return pixels(fb)
+
+
 def main():
+    if sys.argv[1:] == ['--web']:
+        lib = build()
+        png(WEB_MENU, web_menu(lib, framebuffer(lib)))
+        print(WEB_MENU)
+        return
     if sys.argv[1:2] and sys.argv[1].startswith('-'):
         print(__doc__)
         return

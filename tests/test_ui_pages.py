@@ -49,6 +49,14 @@ class UiPagesTest(unittest.TestCase):
                 self.assertTrue(first <= selected < first + 7, (count, selected, first))
                 self.assertLessEqual(first + min(count, 7), count)
 
+    def test_web_menu_image_is_current(self):
+        from PIL import Image
+
+        fresh = b''.join(P.web_menu(self.lib, self.fb))
+        with Image.open(P.WEB_MENU) as image:
+            committed = image.convert('RGB').resize((P.WIDTH, P.HEIGHT), Image.Resampling.NEAREST).tobytes()
+        self.assertTrue(fresh == committed, 'the Home page shows an old menu: mise run web-menu')
+
     def test_pages_render_inside_visible_rows(self):
         renders = [
             lambda: self.lib.ui_render_library(self.fb, 6, 7),
