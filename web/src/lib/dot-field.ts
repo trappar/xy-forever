@@ -20,7 +20,10 @@ export class Field {
   private cy = 0;
   private dots: Dot[] = [];
 
-  constructor(private readonly ctx: CanvasRenderingContext2D) {}
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    private readonly hero = false,
+  ) {}
 
   private curve(u: number): [number, number] {
     const t = u * TAU;
@@ -49,9 +52,16 @@ export class Field {
     this.a = Math.min(w * 0.36, h * 0.58);
     this.cx = w * 0.5;
     this.cy = h * 0.35;
+    // Leave the left of the wide homepage field free for copy. On phones the copy sits below the trace.
+    if (this.hero) {
+      const wide = w >= 820;
+      this.a = wide ? Math.min(w * 0.218, h * 0.76) : Math.min(w * 0.42, 260);
+      this.cx = wide ? w * 0.74 : w / 2;
+      this.cy = wide ? h * 0.52 : this.a * 0.72;
+    }
     const N = 640,
       pts = Array.from({ length: N }, (_, i) => this.curve(i / N));
-    const step = 16,
+    const step = this.hero && w < 600 ? 11 : 16,
       th = this.a * 0.075,
       lim = 9 * th * th;
     this.dots = [];
@@ -135,9 +145,9 @@ export class Field {
         const behind = (((p - at) % 1) + 1) % 1,
           du = Math.min(behind, 1 - behind),
           hk = f * hb * Math.exp(-(du * du) / 0.0009);
-        const tr = Math.pow(Math.max(0, 1 - behind / 0.55), 1.6);
-        o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
-        glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
+        const tr = Math.pow(Math.max(0, 1 - behind / (this.hero ? 1 : 0.55)), 1.6);
+        o = Math.max(o, hk, f * Math.min(1, tr * 1.1 + (this.hero ? 0.28 : 0)));
+        glow = Math.max(glow, 2.8 * hk, f * (2.8 * tr + (this.hero ? 0.65 : 0)));
       }
       const r = 1.7 + glow + 0.8 * spark;
       let cr = g + (255 - g) * o,

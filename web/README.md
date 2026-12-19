@@ -34,9 +34,9 @@ Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) i
 `/manage/files/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
-Home's screen previews (`public/menu/`) are 480 × 216 renders from the device UI code via
-`tests/ui_preview.py` with example firmware and pack names. Its CLI examples show output excerpts without
-simulator timings. Copy only writes the example command to the clipboard.
+Home compares the stock boot sequence with XY Forever. The diagram switches once when it comes into view
+and starts on XY Forever for reduced motion. Its CLI examples show output excerpts without simulator timings.
+Copy only writes the example command to the clipboard.
 
 The site opens on Home. When a port this browser was given before (or the simulator) answers as XY Forever, on
 load, after the install's copy or when a port appears, the app takes the connection and switches to Manage

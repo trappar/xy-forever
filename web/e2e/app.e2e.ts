@@ -78,8 +78,7 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/install/');
   await page.goBack();
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByText('Which OP-XYs are supported?').click();
-  await expect(page.getByText(/requires the 1.2.1 bootloader/)).toBeVisible();
+  await expect(page.getByText(/official 1.2.5 update is incompatible/)).toBeVisible();
   await install.last().click();
   await expect(page.locator('#page-install h1')).toBeInViewport();
   await page.goBack();
@@ -88,7 +87,7 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/manage/');
 });
 
-test('Home previews the device menu and copies just the selected command', async ({ page }) => {
+test('Home compares boot sequences and copies just the selected command', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -100,19 +99,19 @@ test('Home previews the device menu and copies just the selected command', async
     });
   });
   await page.goto(appUrl());
-  const screens = page.getByRole('group', { name: 'Preview screen' });
-  for (const name of ['Menu', 'Firmware', 'Content', 'USB']) {
-    await screens.getByRole('button', { name }).click();
-    const image = page.locator('figure img');
-    await image.evaluate((el: HTMLImageElement) => el.decode());
-    await expect(image).toHaveJSProperty('naturalWidth', 480);
-  }
-  await expect(page.locator('#cli .terminal code')).toHaveText('uvx xy-forever dev ./build/os.ldr');
+  await page.locator('#startup').scrollIntoViewIfNeeded();
+  const boot = page.getByRole('img', { name: /Bootloader/ });
+  await expect(boot).toHaveAccessibleName(/XY Forever/);
+  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await page.getByRole('button', { name: 'With XY Forever' }).click();
+  await expect(boot).toHaveAccessibleName(/custom build/);
+  await expect(page.locator('#cli .terminal code')).toHaveText('xyf dev ./build/os.ldr');
   for (const [name, command] of [
     ['Watch builds', 'xyf dev --watch ./builds'],
     ['Set default', 'xyf dev --persist ./build/os.ldr'],
     ['Read logs', 'xyf logs'],
-    ['Boot once', 'uvx xy-forever dev ./build/os.ldr'],
+    ['Boot once', 'xyf dev ./build/os.ldr'],
   ] as const) {
     await page.getByRole('button', { name }).click();
     await page.getByRole('button', { name: 'Copy', exact: true }).click();
