@@ -15,6 +15,7 @@ interface Dot {
 export class Field {
   private w = 0;
   private h = 0;
+  private traceHeight = 0;
   private a = 0;
   private cx = 0;
   private cy = 0;
@@ -30,7 +31,7 @@ export class Field {
     return [this.cx + this.a * Math.cos(t), this.cy + this.a * 0.9 * Math.sin(t) * Math.cos(t)];
   }
 
-  resize(quiet: HTMLElement | null, dpr: number): boolean {
+  resize(quiet: HTMLElement | null, dpr: number, traceHeight = this.ctx.canvas.clientHeight): boolean {
     const el = this.ctx.canvas,
       w = el.clientWidth,
       h = el.clientHeight;
@@ -41,12 +42,13 @@ export class Field {
     if (el.height !== height) el.height = height;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Only the CSS dimensions affect the curve. Text and pixel density can change independently.
-    if (w !== this.w || h !== this.h) this.layout(w, h);
+    if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight) this.layout(w, h, traceHeight);
     this.shade(quiet);
     return true;
   }
 
-  private layout(w: number, h: number): void {
+  private layout(w: number, h: number, traceHeight: number): void {
+    this.traceHeight = traceHeight;
     this.w = w;
     this.h = h;
     this.a = Math.min(w * 0.36, h * 0.58);
@@ -55,9 +57,9 @@ export class Field {
     // Leave the left of the wide homepage field free for copy. On phones the copy sits below the trace.
     if (this.hero) {
       const wide = w >= 820;
-      this.a = wide ? Math.min(w * 0.192, h * 0.67) : Math.min(w * 0.37, 230);
+      this.a = wide ? Math.min(w * 0.192, traceHeight * 0.67) : Math.min(w * 0.37, 230);
       this.cx = wide ? w * 0.74 : w / 2;
-      this.cy = wide ? h * 0.52 : this.a * 0.8;
+      this.cy = wide ? traceHeight * 0.52 : this.a * 0.8;
     }
     const N = 640,
       pts = Array.from({ length: N }, (_, i) => this.curve(i / N));

@@ -125,22 +125,29 @@ function DeveloperTools() {
 // Play the comparison once when it comes into view. A manual selection always wins.
 function BootSequence() {
   const ref = useRef<HTMLElement>(null);
-  const [installed, setInstalled] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [installed, setInstalled] = useState(false);
   const [manual, setManual] = useState(false);
   useEffect(() => {
     if (manual || installed) return;
+    let inView = false;
     let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (inView && !document.hidden) timer = window.setTimeout(() => setInstalled(true), 3000);
+    };
+    const threshold = 0.9;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (!entry || entry.intersectionRatio < 0.65) return;
-        observer.disconnect();
-        timer = window.setTimeout(() => setInstalled(true), 1650);
+        inView = !!entry && entry.intersectionRatio >= threshold;
+        schedule();
       },
-      { threshold: 0.65 },
+      { threshold },
     );
     observer.observe(ref.current!);
+    document.addEventListener('visibilitychange', schedule);
     return () => {
       observer.disconnect();
+      document.removeEventListener('visibilitychange', schedule);
       window.clearTimeout(timer);
     };
   }, [manual, installed]);
@@ -204,6 +211,7 @@ function BootSequence() {
 
 export default function HomePage() {
   const connected = useConnection((s) => s.client !== null);
+  const hero = useRef<HTMLElement>(null);
   useDeviceDiscovery();
   if (connected) return <Navigate to="/manage/" replace />;
 
@@ -230,43 +238,45 @@ export default function HomePage() {
         </nav>
       </header>
       <main>
-        <section className="hero">
-          <div className="hero-copy relative z-10">
-            <h1 aria-label="XY Forever">
-              XY <span>Forever</span>
-            </h1>
-            <p className="subtitle">An open-source firmware manager for the OP‑XY.</p>
-            <p>
-              Dual-boot the original OS and custom firmware. Test a build from your terminal over USB serial or transfer
-              files over MTP.
-            </p>
+        <div className="opening">
+          <section ref={hero} className="hero">
+            <div className="hero-copy relative z-10">
+              <h1 aria-label="XY Forever">
+                XY <span>Forever</span>
+              </h1>
+              <p className="subtitle">An open-source firmware manager for the OP‑XY.</p>
+              <p>
+                Dual-boot the original OS and custom firmware. Test a build from your terminal over USB serial or
+                transfer files over MTP.
+              </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-6 max-sm:gap-4">
-              <InstallLink />
-              <a className="reference" href={source}>
-                View source <Arrow />
-              </a>
+              <div className="mt-6 flex flex-wrap items-center gap-6 max-sm:gap-4">
+                <InstallLink />
+                <a className="reference" href={source}>
+                  View source <Arrow />
+                </a>
+              </div>
+              <p className="requirements text-balance">Requires OS 1.2.1 and desktop Chrome or Edge.</p>
             </div>
-            <p className="requirements text-balance">Requires OS 1.2.1 and desktop Chrome or Edge.</p>
-          </div>
-          <div className="signal" aria-hidden>
-            <DotField hero />
-          </div>
-        </section>
-        <section id="startup" className="split">
-          <BootSequence />
-          <div>
-            <h2>Boot menu</h2>
-            <p>
-              XY Forever runs between the original bootloader and the OS. It takes the place of the dev menu for
-              everyday use and leaves the bootloader untouched.
-            </p>
-            <p>
-              Keep the official OS, Open-XY and your own builds on the device. Hold <kbd>PLAY</kbd> at power-on to
-              choose one. Switch on normally to start your default.
-            </p>
-          </div>
-        </section>
+            <div className="signal" aria-hidden>
+              <DotField hero={hero} />
+            </div>
+          </section>
+          <section id="startup" className="split">
+            <BootSequence />
+            <div>
+              <h2>Boot menu</h2>
+              <p>
+                XY Forever runs between the original bootloader and the OS. It takes the place of the dev menu for
+                everyday use and leaves the bootloader untouched.
+              </p>
+              <p>
+                Keep the official OS, Open-XY and your own builds on the device. Hold <kbd>PLAY</kbd> at power-on to
+                choose one. Switch on normally to start your default.
+              </p>
+            </div>
+          </section>
+        </div>
         <DeveloperTools />
         <section id="usb">
           <h2>USB and content</h2>

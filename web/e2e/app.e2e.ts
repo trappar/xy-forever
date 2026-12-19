@@ -99,8 +99,9 @@ test('Home compares boot sequences and copies just the selected command', async 
     });
   });
   await page.goto(appUrl());
-  await page.locator('#startup').scrollIntoViewIfNeeded();
   const boot = page.getByRole('img', { name: /Bootloader/ });
+  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await page.locator('#startup').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await page.getByRole('button', { name: 'Stock', exact: true }).click();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);

@@ -6,21 +6,21 @@
 }
 .home > header,
 .home > footer,
-.home main > section {
+.home main section {
   padding-inline: var(--gutter);
 }
-.home main > section {
+.home main section {
   padding-block: clamp(32px, 3.6vw, 54px);
 }
-.home .hero {
+.home .opening {
   position: relative;
   isolation: isolate;
   background: #070707;
 }
-.home .hero::after {
+.home .opening::after {
   content: '';
   position: absolute;
-  inset: 70% 0 0;
+  inset: 39% 0 0;
   pointer-events: none;
   background: linear-gradient(transparent, var(--boot-background));
 }
@@ -30,22 +30,10 @@
   mix-blend-mode: screen;
   mask-image: linear-gradient(to right, #000b 0%, #0009 42%, black 55%);
 }
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .home .signal {
-      animation: field-fade linear both;
-      animation-timeline: view();
-      animation-range: exit 0% exit 85%;
-    }
-  }
-}
-@keyframes field-fade {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+.home #startup {
+  position: relative;
+  z-index: 1;
+  background: transparent;
 }
 .home .hero-copy {
   max-width: min(39vw, 590px);
