@@ -63,7 +63,7 @@ export class Field {
       const wide = w >= 820;
       this.a = wide ? Math.min(w * 0.192, traceHeight * 0.67) : Math.min(w * 0.37, 230);
       this.cx = wide ? w * 0.74 : w / 2;
-      this.cy = wide ? traceHeight * 0.52 : this.a * 0.8;
+      this.cy = wide ? traceHeight * 0.5 : this.a * 0.8;
     }
     const N = 640,
       pts = Array.from({ length: N }, (_, i) => this.curve(i / N));

@@ -68,7 +68,10 @@
 .home .signal {
   position: absolute;
   inset: 0;
-  mask-image: linear-gradient(to right, #000a 0%, #0009 40%, black 56%), linear-gradient(black 70%, transparent);
+  /* Dim behind the copy; ease in below the top and out above the bottom alike, so the field sits centred. */
+  mask-image:
+    linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
+    linear-gradient(transparent, black 22%, black 78%, transparent);
   mask-composite: intersect;
 }
 .home .hero-copy {
@@ -102,11 +105,6 @@
 }
 .home .install-band > div:last-child {
   max-width: min(46vw, 560px);
-}
-.home .install-band .signal {
-  mask-image:
-    linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
-    linear-gradient(transparent, black 20%, black 75%, transparent);
 }
 
 /* How it works: the boot sequence. */
@@ -362,9 +360,15 @@
   .home .install-band > div:last-child {
     max-width: 100%;
   }
-  .home .signal,
-  .home .install-band .signal {
-    mask-image: linear-gradient(black min(46vw, 285px), #0009 min(65vw, 400px));
+  .home .signal {
+    mask-image: linear-gradient(
+      transparent,
+      black 48px,
+      black min(46vw, 285px),
+      #0009 min(65vw, 400px),
+      #0009 calc(100% - 96px),
+      transparent
+    );
   }
   .home :is(.split, .dev, .cards) {
     grid-template-columns: minmax(0, 1fr);
