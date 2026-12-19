@@ -103,9 +103,9 @@ test('Home compares boot sequences and copies just the selected command', async 
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/XY Forever/);
-  await page.getByRole('button', { name: 'Stock', exact: true }).click();
+  await page.locator('#roadmap').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
-  await page.getByRole('button', { name: 'With XY Forever' }).click();
+  await page.locator('#startup').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/custom build/);
   await expect(page.locator('#cli .terminal code')).toHaveText('xyf dev ./build/os.ldr');
   for (const [name, command] of [

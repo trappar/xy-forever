@@ -131,43 +131,21 @@
 .home .manager text {
   fill: var(--color-primary);
 }
-.home .sequence figcaption {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
-.home .sequence button {
-  padding: 7px 14px;
-  color: #bfbfbf;
-  font-size: 14px;
-  cursor: pointer;
-  border: 1px solid #444;
-}
-.home .sequence button[aria-pressed='true'] {
-  background: #0c0c0c;
-  color: var(--color-primary);
-  border-color: #666;
-}
-.home .sequence button:hover {
-  border-color: #aaa;
-}
 .home .manager,
 .home .branches {
   opacity: 0;
+  transform: translateY(-12px);
+}
+.home .sequence[data-installed='true'] :is(.manager, .branches) {
   transition:
     opacity 0.4s,
     transform 0.45s;
-  transform: translateY(-12px);
-}
-.home .official {
-  transition: transform 0.65s cubic-bezier(0.45, 0, 0.15, 1);
-}
-.home .sequence[data-installed='true'] .official {
-  transform: translateX(-167px);
-}
-.home .sequence[data-installed='true'] :is(.manager, .branches) {
   opacity: 1;
   transform: none;
+}
+.home .sequence[data-installed='true'] .official {
+  transition: transform 0.65s cubic-bezier(0.45, 0, 0.15, 1);
+  transform: translateX(-167px);
 }
 .home .sequence[data-installed='true'] .branches {
   transition-delay: 0.45s;

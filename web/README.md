@@ -34,8 +34,8 @@ Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) i
 `/manage/files/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
-Home compares the stock boot sequence with XY Forever. The diagram starts on Stock and switches once after
-three seconds in view. Reduced motion skips the transition. Its CLI examples show output excerpts without simulator timings.
+Home compares the stock boot sequence with XY Forever. The diagram starts on Stock, switches after
+three seconds in view and resets when scrolled offscreen. Reduced motion skips the transition. Its CLI examples show output excerpts without simulator timings.
 Copy only writes the example command to the clipboard.
 
 The site opens on Home. When a port this browser was given before (or the simulator) answers as XY Forever, on

@@ -122,13 +122,11 @@ function DeveloperTools() {
   );
 }
 
-// Play the comparison once when it comes into view. A manual selection always wins.
+// Wait for a clear view to start, but reset only once the diagram is entirely offscreen.
 function BootSequence() {
   const ref = useRef<HTMLElement>(null);
   const [installed, setInstalled] = useState(false);
-  const [manual, setManual] = useState(false);
   useEffect(() => {
-    if (manual || installed) return;
     let inView = false;
     let timer: number;
     const schedule = () => {
@@ -137,11 +135,14 @@ function BootSequence() {
     };
     const threshold = 0.9;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        inView = !!entry && entry.intersectionRatio >= threshold;
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry) return;
+        if (!entry.isIntersecting) setInstalled(false);
+        inView = entry.intersectionRatio >= threshold;
         schedule();
       },
-      { threshold },
+      { threshold: [0, threshold] },
     );
     observer.observe(ref.current!);
     document.addEventListener('visibilitychange', schedule);
@@ -150,7 +151,7 @@ function BootSequence() {
       document.removeEventListener('visibilitychange', schedule);
       window.clearTimeout(timer);
     };
-  }, [manual, installed]);
+  }, []);
   return (
     <figure ref={ref} className="sequence" data-installed={installed}>
       <svg
@@ -191,20 +192,6 @@ function BootSequence() {
           </text>
         </g>
       </svg>
-      <figcaption>
-        {['Stock', 'With XY Forever'].map((label, i) => (
-          <button
-            key={label}
-            aria-pressed={installed === Boolean(i)}
-            onClick={() => {
-              setManual(true);
-              setInstalled(Boolean(i));
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </figcaption>
     </figure>
   );
 }
