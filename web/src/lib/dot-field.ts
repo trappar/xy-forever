@@ -55,9 +55,9 @@ export class Field {
     // Leave the left of the wide homepage field free for copy. On phones the copy sits below the trace.
     if (this.hero) {
       const wide = w >= 820;
-      this.a = wide ? Math.min(w * 0.218, h * 0.76) : Math.min(w * 0.42, 260);
+      this.a = wide ? Math.min(w * 0.192, h * 0.67) : Math.min(w * 0.37, 230);
       this.cx = wide ? w * 0.74 : w / 2;
-      this.cy = wide ? h * 0.52 : this.a * 0.72;
+      this.cy = wide ? h * 0.52 : this.a * 0.8;
     }
     const N = 640,
       pts = Array.from({ length: N }, (_, i) => this.curve(i / N));

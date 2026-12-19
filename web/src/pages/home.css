@@ -20,7 +20,7 @@
   position: absolute;
   inset: 0;
   mix-blend-mode: screen;
-  mask-image: linear-gradient(to right, #0007 0%, #0004 42%, black 55%);
+  mask-image: linear-gradient(to right, #000b 0%, #0009 42%, black 55%);
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -304,7 +304,7 @@
     font-size: min(17vw, 106px);
   }
   .home .signal {
-    mask-image: linear-gradient(black min(46vw, 285px), #0003 min(65vw, 400px));
+    mask-image: linear-gradient(black min(46vw, 285px), #0009 min(65vw, 400px));
   }
   .home .split,
   .home .tools,
