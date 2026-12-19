@@ -266,17 +266,6 @@
 .home .boot:not([data-phase='stock']) .branches .official {
   transform: none;
 }
-.home .boot figcaption {
-  margin-top: 20px;
-  text-align: center;
-  font-size: 14px;
-  color: #8c8c8c;
-  opacity: 0;
-  transition: opacity 0.5s 0.9s;
-}
-.home .boot[data-phase='menu'] figcaption {
-  opacity: 1;
-}
 
 /* For owners: three cards, each led by a dot picture. */
 .home .cards {
@@ -295,13 +284,7 @@
   margin-top: 0.4em;
 }
 
-/* For developers: a printing band of dots, then the CLI. */
-.home #developers .band {
-  position: relative;
-  height: clamp(110px, 11vw, 160px);
-  margin: calc(-1 * clamp(56px, 7vw, 112px)) calc(-1 * var(--gutter)) clamp(40px, 5vw, 72px);
-  mask-image: linear-gradient(#000 55%, transparent);
-}
+/* For developers: the CLI. */
 .home .dev {
   display: grid;
   grid-template-columns: 5fr 7fr;
@@ -364,18 +347,6 @@
 }
 .home .terminal samp {
   color: #a6a6a6;
-}
-
-/* Next: the roadmap in one line. */
-.home #roadmap {
-  padding-block: 30px;
-}
-.home #roadmap p {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 16px;
-  margin: 0;
 }
 
 @media (width < 820px) {

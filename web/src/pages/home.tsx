@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { Link, Navigate } from '@tanstack/react-router';
@@ -119,23 +119,24 @@ function BootSequence() {
           <div className="box">Custom build</div>
         </div>
       </div>
-      <figcaption>
-        Hold <PlayKey /> at power-on for the menu.
-      </figcaption>
     </figure>
   );
 }
 
-const cards: { motif: MotifName; title: string; line: string }[] = [
+const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'firmware',
     title: 'Switch firmware',
-    line: 'Hold PLAY at power-on to choose. Otherwise your default starts.',
+    line: (
+      <>
+        Your default starts on its own. Hold <PlayKey /> at power-on to pick another.
+      </>
+    ),
   },
   {
     motif: 'packs',
-    title: 'Content packs on or off',
-    line: 'Install a pack once, then turn it on or off without copying it again.',
+    title: 'Keep every content pack',
+    line: 'Install a pack once, then turn it on or off whenever you like. Turning it off never deletes it.',
   },
   {
     motif: 'safe',
@@ -181,9 +182,6 @@ function CopyPip() {
 function Developers() {
   return (
     <section id="developers">
-      <div className="band" aria-hidden>
-        <DotMotif motif="scan" />
-      </div>
       <div className="dev">
         <div>
           <h2 className="eyebrow">For developers</h2>
@@ -264,16 +262,15 @@ export default function HomePage() {
         </section>
         <section id="startup" className="split">
           <div>
-            <h2>It starts before the OS.</h2>
+            <h2>One boot menu for every firmware.</h2>
             <p>
-              XY Forever runs between the original bootloader and the OS, in place of the dev menu. Switch on normally
-              to start your default.
+              Switch on for your default. Hold <PlayKey /> to pick another.
             </p>
           </div>
           <BootSequence />
         </section>
         <section id="owners">
-          <h2 className="eyebrow">For owners</h2>
+          <h2 className="sr-only">Features</h2>
           <div className="cards">
             {cards.map((card) => (
               <article key={card.motif}>
@@ -287,23 +284,13 @@ export default function HomePage() {
           </div>
         </section>
         <Developers />
-        <section id="roadmap">
-          <p>
-            <span className="eyebrow">Next</span>
-            Open-XY mods from the web app, and newer official OS versions with a way back.{' '}
-            <Reference href={doc('docs/goals/roadmap.md')}>Roadmap</Reference>
-          </p>
-        </section>
         <section ref={closing} className="install-band">
           <div className="signal" aria-hidden>
             <DotField hero={closing} />
           </div>
           <div className="relative z-10">
             <h2>Install on OP&#8209;XY 1.2.1</h2>
-            <p>
-              Back up your projects first. You’ll need a USB data cable and desktop Chrome or Edge. The official 1.2.5
-              update is incompatible.
-            </p>
+            <p>Back up your projects first. You’ll need a USB data cable and desktop Chrome or Edge.</p>
             <div className="mt-7">
               <InstallLink />
             </div>

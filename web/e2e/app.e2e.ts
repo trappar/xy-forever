@@ -78,7 +78,7 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/install/');
   await page.goBack();
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(page.getByText(/official 1.2.5 update is incompatible/)).toBeVisible();
+  await expect(page.getByText(/Back up your projects first/)).toBeVisible();
   await install.last().click();
   await expect(page.locator('#page-install h1')).toBeInViewport();
   await page.goBack();
@@ -105,7 +105,7 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await expect(page.locator('.boot')).toHaveAttribute('data-phase', 'menu');
   await expect(page.locator('.boot img')).toHaveJSProperty('naturalWidth', 960);
-  await page.locator('#roadmap').scrollIntoViewIfNeeded();
+  await page.locator('#developers').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/custom build/);

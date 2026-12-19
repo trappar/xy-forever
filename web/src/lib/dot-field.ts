@@ -12,6 +12,10 @@ interface Dot {
   sp: number;
 }
 
+/** How lit the curve is a fraction of a lap behind its head: the trail fades out over 55% of the lap, so the whole
+ * figure-eight never shows at once. */
+export const trail = (behind: number): number => Math.pow(Math.max(0, 1 - behind / 0.55), 1.6);
+
 export class Field {
   private w = 0;
   private h = 0;
@@ -147,9 +151,9 @@ export class Field {
         const behind = (((p - at) % 1) + 1) % 1,
           du = Math.min(behind, 1 - behind),
           hk = f * hb * Math.exp(-(du * du) / 0.0009);
-        const tr = Math.pow(Math.max(0, 1 - behind / (this.hero ? 1 : 0.55)), 1.6);
-        o = Math.max(o, hk, f * Math.min(1, tr * 1.1 + (this.hero ? 0.28 : 0)));
-        glow = Math.max(glow, 2.8 * hk, f * (2.8 * tr + (this.hero ? 0.65 : 0)));
+        const tr = trail(behind);
+        o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
+        glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
       }
       const r = 1.7 + glow + 0.8 * spark;
       let cr = g + (255 - g) * o,

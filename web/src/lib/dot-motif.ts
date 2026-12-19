@@ -1,5 +1,7 @@
 // Home's section pictures in the dot field's language (#457): a grid of grey dots that a motif lights orange (or lifts
 // toward white for its still parts). Each motif is a function of a dot's place and the time, laid out once per size.
+import { trail } from './dot-field.ts';
+
 const TAU = Math.PI * 2;
 
 /** A dot's light: [orange 0..1, white 0..1]. */
@@ -75,6 +77,7 @@ const square = (u: number): [number, number] => {
 };
 
 // Firmware comes and goes (a figure-eight, a ring, a square, morphing) over a floor that never changes: the bootloader.
+// A head traces each shape with the dot field's trail, so no shape ever shows whole.
 const safe: Layout = (w, h, step) => {
   const shapes = [lemniscate, ring, square].map((f) => Array.from({ length: 96 }, (_, i) => f(i / 96))),
     r = Math.min(w * 0.3, h * 0.42),
@@ -90,41 +93,21 @@ const safe: Layout = (w, h, step) => {
       a = shapes[j % 3]!,
       b = shapes[(j + 1) % 3]!,
       m = ease((turn - j - 0.55) / 0.45);
-    let best = Infinity;
+    const head = turn % 1;
+    let lit = 0;
     for (let i = 0; i < 96; i++) {
       const dx = x - cx - r * (a[i]![0] + (b[i]![0] - a[i]![0]) * m),
         dy = y - cy - r * (a[i]![1] + (b[i]![1] - a[i]![1]) * m);
-      best = Math.min(best, dx * dx + dy * dy);
+      lit = Math.max(
+        lit,
+        Math.exp(-(dx * dx + dy * dy) / th2) * Math.min(1, 1.6 * trail((((head - i / 96) % 1) + 1) % 1)),
+      );
     }
-    return [Math.exp(-best / th2), 0];
+    return [lit, 0];
   };
 };
 
-// A terminal printing: a scanline moves down, lines of output appear behind it and fade; the cursor blinks at its end.
-const scan: Layout = (w, h, step) => {
-  const random = (n: number) => {
-    const s = Math.sin(n * 127.1) * 43758.5453;
-    return s - Math.floor(s);
-  };
-  const margin = Math.max(step * 2, w * 0.06),
-    lap = 6000,
-    travel = h + step * 4;
-  return (x, y, t) => {
-    const line = Math.round((y - step / 2) / step),
-      end = margin + (0.12 + 0.55 * random(line + 1)) * (w - 2 * margin),
-      text = line % 2 === 1 && x >= margin && x <= end && random(line * 7 + Math.floor(x / (step * 5))) > 0.18,
-      head = ((t / lap) % 1) * travel - step * 2,
-      age = (head - y) / travel;
-    const near = Math.exp(-(((y - head) / (step * 0.8)) ** 2));
-    const cursor =
-      line % 2 === 1 && Math.abs(y - head) < step * 1.2 && x > end + step && x < end + step * 2.6 && t % 1060 < 530;
-    if (cursor) return [1, 0];
-    if (text && age >= 0) return [near * 0.6, 0.7 * (1 - age) ** 1.5];
-    return [near * 0.25, 0];
-  };
-};
-
-export const motifs = { firmware, packs, safe, scan };
+export const motifs = { firmware, packs, safe };
 export type MotifName = keyof typeof motifs;
 
 interface Dot {
