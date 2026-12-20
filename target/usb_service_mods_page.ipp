@@ -67,6 +67,7 @@ void job_view(JobView& v) {                                             // as jo
         return;
     }
     if (job_kind == 3) return adopt_view(v);                             // #178: the stock entry's adoption
+    if (job_kind == 4) return workspace_view(v);                         // #508: workspace swapper
     if (job_kind) {                                                      // a content switch (its own id)
         const ContentSlot& c = cslot();
         v.state = job_state;

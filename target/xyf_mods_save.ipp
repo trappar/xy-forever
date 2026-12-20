@@ -31,7 +31,8 @@ enum SaveStage : uint32_t {
     sv_unmarking,
     sv_applying, // #293: the applied record is written (then the fingerprint)
     sv_upgrade,  // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
-    sv_once_mark // #455: a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
+    sv_once_mark, // #455: a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
+    sv_workspace  // #508: per-firmware workspace swap for sv.target
 };
 // The sequence: why (converge_begin's: which inputs it set, for its texts only), the inputs (count, expanded, safe,
 // unverified, base, built), the plan (ops, target), the slot and stamp the record names (a build's new ones), the
@@ -55,6 +56,7 @@ struct Save {
     uint32_t marked, stay, stopping;
     uint32_t noted; // #293: the applied record compared (and written when it differed) before the fingerprint
     uint32_t doubt; // #507: A's power-on doubt (xyf_converge.hpp Doubt) for why_power_on, else 0
+    uint32_t ws_done; // #508: workspace swap completed (or skipped) for this converge sequence
     // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
@@ -1316,6 +1318,20 @@ uint32_t converge_follow() {
     case sv_record: // the record, then the default (the config job)
         if (usb_service::page_claim()) return moved(false);
         if (!(sv.ops & xc::op_record)) { // #204: no record: a boot once boots (no fingerprint), else the fingerprint
+            if (sv.why == why_once && !sv.ws_done && sv.target[0]) {
+                if (!usb_service::settings_load()) return moved(false);
+                if (usb_service::settings().workspaces) {
+                    const uint32_t code = usb_service::workspace_swap(sv.target);
+                    if (code == xyf::usbp::s_busy) return moved(false);
+                    if (code != s_ok) return fail(prefix(), "the workspace could not be swapped.");
+                    usb_service::JobView v;
+                    usb_service::job_view(v);
+                    sv.job = v.id;
+                    sv.stage = sv_workspace;
+                    return 1;
+                }
+                sv.ws_done = 1;
+            }
             m::plan_complete(run); // #418: the plan done: every dot lit before the boot
             // #455: a boot once's plan with a record ("running") ends it first, else the next start resumes it
             sv.stage = sv.why != why_once ? sv_mark : sv.marked ? sv_once_mark : sv_boot;
@@ -1361,8 +1377,35 @@ uint32_t converge_follow() {
         sv.stage = sv_marking; // written or not, it boots
         return 1;
     }
+    case sv_workspace: { // #508: per-firmware workspace swap for sv.target
+        usb_service::JobView v;
+        usb_service::job_view(v);
+        if (v.state == 1 && v.id == sv.job) return moved(false);
+        if (v.id != sv.job || v.state != 2 || v.phase != 8)
+            return fail(prefix(), "the workspace could not be swapped.");
+        sv.ws_done = 1;
+        if (sv.why == why_once) {
+            m::plan_complete(run);
+            sv.stage = sv.marked ? sv_once_mark : sv_boot;
+        } else sv.stage = sv_mark;
+        return 1;
+    }
     case sv_mark: // the record's window closed first
         if (usb_service::page_claim()) return moved(false);
+        if (!sv.ws_done && sv.target[0]) {
+            if (!usb_service::settings_load()) return moved(false);
+            if (usb_service::settings().workspaces) {
+                const uint32_t code = usb_service::workspace_swap(sv.target);
+                if (code == xyf::usbp::s_busy) return moved(false);
+                if (code != s_ok) return fail(prefix(), "the workspace could not be swapped.");
+                usb_service::JobView v;
+                usb_service::job_view(v);
+                sv.job = v.id;
+                sv.stage = sv_workspace;
+                return 1;
+            }
+            sv.ws_done = 1;
+        }
         if (run.cancel) sv.stay = 1; // #291: STOP in a step that went on: the menu, no boot
         if (!sv.noted) { // #293: the applied record first: a cut between leaves the fingerprint old (it converges again)
             const uint32_t noted = applied_note();

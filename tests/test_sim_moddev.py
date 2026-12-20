@@ -152,7 +152,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         self.mark = len(self.lines('menu: boots the default ')), len(self.lines('menu: save failed: '))
         self.sim.control('power plain')  # converges back by itself
         self.assertEqual(self.booted(), a)
-        self.assertEqual(self.lines('menu: power-on converge: doubt ')[-1], '16')
+        self.assertEqual(self.lines('menu: power-on converge: doubt ')[-1], '272')  # doubt_content | doubt_workspace
         self.saved_as(a, ['alpha'])
         self.assertEqual(self.snapshot()['xy-forever/converged.json'], before['xy-forever/converged.json'])
 

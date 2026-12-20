@@ -72,7 +72,9 @@ uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uin
     case un_restore:
     case un_switching: parts = 2; return 2;
     case un_tidy:
-    case un_tidying: part = 1, parts = 2; return 2;
+    case un_tidying:
+    case un_workspace:
+    case un_workspacing: part = 1, parts = 2; return 2;
     case un_root_check:
     case un_root_read: parts = 3; return 3;
     case un_make:
@@ -87,6 +89,8 @@ uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uin
     default: part = 1; return 5; // the close, the restart
     }
 }
+uint32_t workspace_swap(const char* target) { return workspace_begin(target, false); }
+bool workspace_needs_swap(const char* id) { return ws_needs_swap(id); }
 #endif
 uint32_t presence() {
     // 1: the stock bootloader started USB (MSC). It does so only on its "wait

@@ -223,6 +223,11 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
             !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix))
             return P::s_bad_request;
         j.from[1][0] = j.to[1][0] = 0;
+        // #508: also remove this firmware's parked workspace folder if it is not the active workspace.
+        if (!workspace_is_active(p.id)) {
+            if (!join(j.from[1], xyf::workspace::parked_root, "/", p.id) || !join(j.to[1], j.to[0], "-workspace"))
+                j.from[1][0] = j.to[1][0] = 0;
+        }
         walk_begin(j.walk, j.from[0]);
         j.stage = pj_count;
         pack_holding = 1;

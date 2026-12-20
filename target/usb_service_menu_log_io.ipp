@@ -185,8 +185,9 @@ U32 menu_log_flush(bool& opened) {
 // A job's start, phase changes (milestones) and result, from job_view: every job, started from USB or the menu.
 void menu_log_jobs() {
     if (job_state == job_none) return;
-    static const char* const kinds[4] = {"mod build", "content switch", "record write", "content adoption/cleanup"};
-    const char* kind = kinds[job_kind < 4 ? job_kind : 0];
+    static const char* const kinds[5] = {"mod build", "content switch", "record write", "content adoption/cleanup",
+                                         "workspace swap"};
+    const char* kind = kinds[job_kind < 5 ? job_kind : 0];
     JobView v;
     job_view(v);
     char id[12];
@@ -195,6 +196,7 @@ void menu_log_jobs() {
         const char* what = job_kind == 0 ? slot().target :
                            job_kind == 1 ? cslot().job.target :
                            job_kind == 2 ? gslot().path :
+                           job_kind == 4 ? wslot().target :
                                            "";
         menu_log_add(false, "job", id, kind, what);
         menu_log_job_id = v.id;

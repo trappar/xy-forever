@@ -44,7 +44,9 @@ class SettingsTests(unittest.TestCase):
             ),
         )
         a_menu = (ROOT / 'target/file_boot_a_menu.ipp').read_text()
-        self.assertLess(a_menu.index('a_power_on(storage, mounted)'), a_menu.index('xyf_boot::CheckStatus& s = '))
+        self.assertLess(
+            a_menu.index('a_settings(storage, mounted, settings)'), a_menu.index('xyf_boot::CheckStatus& s = ')
+        )
         b_menu = (ROOT / 'target/file_boot_b_menu.ipp').read_text()
         self.assertIn(
             '} else if ((reason == reason_ok || reason == reason_content) &&\n'

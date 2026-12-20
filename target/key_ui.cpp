@@ -575,9 +575,10 @@ extern "C" void xy_forever_key_ui() {
                         app.screen = xyf::menu::Screen::main;
                         continue;
                     }
-                    // #470: the key found nothing pending, then home_pump took a change over USB before the action
-                    // runs here: the boot converges, which writes the change first and plans with it
-                    if (action == uint32_t(Action::continue_boot) && xy_forever::mods_io::unsaved())
+                    // #470, #508: the key found nothing pending, then home_pump took a change over USB before the
+                    // action runs here, or the active workspace does not match the default: converge first
+                    if (action == uint32_t(Action::continue_boot) &&
+                        (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch()))
                         action = uint32_t(Action::apply);
 #endif
                     const bool boots = action == uint32_t(Action::continue_boot) ||
