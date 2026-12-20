@@ -63,4 +63,9 @@ jobs:
         with:
           name: npm-tarball
           path: npm/
-      - run: npm publish npm/*.tgz --provenance --access public
+      - name: Publish the tarball
+        run: |
+          set -eu
+          set -- ./npm/*.tgz   # "./" makes npm read it as a file; "npm/x.tgz" is a GitHub user/repo
+          [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected exactly one tarball in npm/, found: $*" >&2; exit 1; }
+          npm publish "$1" --provenance --access public
