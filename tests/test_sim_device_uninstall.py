@@ -93,8 +93,8 @@ class UninstallBase(AdoptBase):
         for marker, act in (
             ('menu: screen 0 row 4 ', lambda: self.sim.control('knob 1 2 10')),
             ('menu: screen 3 ', lambda: self.press(KNOB1)),
-            ('menu: screen 3 row 4 setting 5', lambda: self.sim.control('knob 1 2 10')),
-            ('menu: screen 3 row 4 setting 9', lambda: self.sim.control('knob 2 2 10')),
+            ('menu: screen 3 row 4 setting 6', lambda: self.sim.control('knob 1 2 10')),
+            ('menu: screen 3 row 4 setting 10', lambda: self.sim.control('knob 2 2 10')),
             (f'menu: screen {UNINSTALL_PAGE} ', lambda: self.press(KNOB2)),
         ):
             self.until_more(marker, act)

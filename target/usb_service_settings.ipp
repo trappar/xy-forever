@@ -3,13 +3,15 @@
 // settings.json (xyf_settings.hpp; usb_service.hpp).
 namespace xs = xyf::settings;
 #include "usb_service_pack_list.ipp"   // #292: the Content page
-xs::Record settings_record __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
+xs::Record settings_record
+    __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
 U32 settings_loaded __attribute__((section(".data"))) = 0;
 // #21: what settings.json holds (as read or last saved): the page marks a row whose value differs from it.
 U32 stored_power_on __attribute__((section(".data"))) = xs::power_play;
 U32 stored_usb __attribute__((section(".data"))) = xs::usb_mtp_serial;
 U32 stored_confirm __attribute__((section(".data"))) = 1;
 U32 stored_saver __attribute__((section(".data"))) = xs::saver_1;
+U32 stored_workspaces __attribute__((section(".data"))) = 1;
 bool settings_load() {
     if (settings_loaded) return true;
     if (!menu_link::usb_idle()) return false;                           // 191: not while A's catalog is on its way
@@ -29,6 +31,7 @@ bool settings_load() {
     stored_usb = settings_record.usb;   // nothing marked
     stored_confirm = settings_record.confirm;
     stored_saver = settings_record.saver;
+    stored_workspaces = settings_record.workspaces;
     settings_loaded = 1;                                                // one try: bounded
     return true;
 }
@@ -49,7 +52,8 @@ U32 settings_due __attribute__((section(".data"))) = 0;
 U32 settings_since __attribute__((section(".data"))) = 0;
 U32 settings_job __attribute__((section(".data"))) = 0;
 U32 settings_left __attribute__((section(".data"))) = 0;
-xs::Record settings_written __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1};
+xs::Record settings_written
+    __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
 // #289: the setup's end (#407: no question): 1 its record "done" due, 2 that write runs.
 U32 setup_stage __attribute__((section(".data"))) = 0;
 U32 setup_job __attribute__((section(".data"))) = 0;
@@ -100,7 +104,8 @@ U32 settings_marks() {
     const xs::Record& r = settings_record;
     return (r.power_on != stored_power_on ? 1u << xs::row_power_on : 0u) |
            (r.usb != stored_usb ? 1u << xs::row_usb : 0u) | (r.confirm != stored_confirm ? 1u << xs::row_confirm : 0u) |
-           (r.saver != stored_saver ? 1u << xs::row_saver : 0u);
+           (r.saver != stored_saver ? 1u << xs::row_saver : 0u) |
+           (r.workspaces != stored_workspaces ? 1u << xs::row_workspaces : 0u);
 }
 // #191: USB mode as B's copy holds it: a pick applies at once (usb_service.hpp serial_off, mtp_off).
 bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }
@@ -115,6 +120,7 @@ const char* settings_set(uint32_t row, uint32_t value) {
     else if (row == xs::row_usb) r.usb = value;
     else if (row == xs::row_confirm) r.confirm = value;
     else if (row == xs::row_saver) r.saver = value; // #315: key_ui's next pass uses it
+    else if (row == xs::row_workspaces) r.workspaces = value;
     else return 0;
     settings_due = 1;
     settings_since = now(); // saved once quiet
@@ -136,6 +142,7 @@ const char* settings_step(bool now_due) {
         stored_usb = settings_written.usb;
         stored_confirm = settings_written.confirm;
         stored_saver = settings_written.saver;
+        stored_workspaces = settings_written.workspaces;
         return xs::note_saved;
     }
     if (!settings_due) return 0;
@@ -185,8 +192,9 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
             if (on_page) s.settings_note = note; // on the page too
         }
     }
-    const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver}; // xs::Row from row_power_on
-    for (U32 i = 0; i != 4; ++i) {
+    const U32 values[] = {r.power_on, r.usb, r.confirm, r.saver, r.workspaces}; // xs::Row from row_power_on
+    static_assert(sizeof(values) / sizeof(values[0]) == xs::rows - xs::row_power_on, "settings values");
+    for (U32 i = 0; i != sizeof(values) / sizeof(values[0]); ++i) {
         uint8_t& v = s.setting_value[xs::row_power_on + i];
         if (v != values[i]) changed = true;
         v = uint8_t(values[i]);

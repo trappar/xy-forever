@@ -15,9 +15,13 @@ static Record parsed(const std::string& fields,
 }
 TEST_CASE("record, page and gate") {
     Record r = parsed("-");                                        // no record: the product defaults
-    CHECK((r.confirm == 1 && r.power_on == power_play && r.usb == usb_mtp_serial && !r.newer));
+    CHECK((r.confirm == 1 && r.power_on == power_play && r.usb == usb_mtp_serial && r.workspaces == 1 && !r.newer));
     r = parsed(",\"confirm\":false");                              // a missing field: its default
-    CHECK((r.confirm == 0 && r.power_on == power_play && r.usb == usb_mtp_serial && !r.newer));
+    CHECK((r.confirm == 0 && r.power_on == power_play && r.usb == usb_mtp_serial && r.workspaces == 1 && !r.newer));
+    r = parsed(",\"workspaces\":false");
+    CHECK((r.workspaces == 0 && r.confirm == 1));
+    r = parsed(",\"workspaces\":\"off\"");                          // only a boolean counts
+    CHECK(r.workspaces == 1);
     r = parsed(",\"power_on\":\"always\",\"usb\":\"serial\"");
     CHECK((r.confirm == 1 && r.power_on == power_always && r.usb == usb_serial));
     r = parsed(",\"power_on\":\"wait\",\"usb\":\"serial2\"");     // only exact values count (no "wait": #21)
@@ -38,18 +42,22 @@ TEST_CASE("record, page and gate") {
     CHECK(r.confirm == 0);
     r = parsed(",\"confirm\":0");                                   // only a boolean counts
     CHECK(r.confirm == 1);
-    char out[160];
+    char out[256];
     Record w;
     defaults(w);
     w.confirm = 0;
     uint32_t n = format(out, sizeof(out), w);
     const char want[] =
         "{\"schema\":\"xy-forever.settings\",\"schema_version\":1,\"confirm\":false,\"power_on\":\"play\","
-        "\"usb\":\"mtp_serial\",\"saver\":\"1\"}\n";
+        "\"usb\":\"mtp_serial\",\"saver\":\"1\",\"workspaces\":true}\n";
     CHECK((n == sizeof(want) - 1 && std::memcmp(out, want, n) == 0));
     Record back;
     parse(out, n, back);
-    CHECK((back.confirm == 0 && back.power_on == power_play && back.usb == usb_mtp_serial));   // round trip
+    CHECK((back.confirm == 0 && back.power_on == power_play && back.usb == usb_mtp_serial && back.workspaces == 1));
+    w.workspaces = 0;
+    n = format(out, sizeof(out), w);
+    parse(out, n, back);
+    CHECK((n && n <= max_text && back.workspaces == 0 && !back.newer));
     for (uint32_t p = 0; p != 2; ++p)
         for (uint32_t u = 0; u != usb_modes; ++u) {
             w.power_on = p;
