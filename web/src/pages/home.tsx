@@ -73,8 +73,8 @@ function BootSequence() {
       if (!inView || document.hidden) return;
       if (still.matches) return setPhase('menu');
       timers.push(
-        window.setTimeout(() => setPhase((now) => (now === 'stock' ? 'xyf' : now)), 700),
-        window.setTimeout(() => setPhase('menu'), 2000),
+        window.setTimeout(() => setPhase((now) => (now === 'stock' ? 'xyf' : now)), 1800),
+        window.setTimeout(() => setPhase('menu'), 3100),
       );
     };
     replay.current = () => {
@@ -131,13 +131,16 @@ function BootSequence() {
             aria-hidden
             width="16"
             height="16"
-            viewBox="0 0 16 16"
+            viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.5"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            <path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2" strokeLinecap="round" />
-            <path d="M4.5 1.8v3.2h3.2" strokeLinecap="round" strokeLinejoin="round" />
+            {/* Lucide rotate-ccw (ISC) */}
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
           </svg>
         </button>
       )}
