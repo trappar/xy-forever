@@ -2,7 +2,7 @@
 // pinned release, or the site's canary while its switch is on, kept in this browser) and its progress; the content
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
@@ -11,7 +11,6 @@ import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
-import { useNow } from '@/components/checklist.tsx';
 import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '../ask.tsx';
 import { useConnection } from '../connection.ts';
@@ -163,8 +162,14 @@ const stepLine = (step: UpdateStep, silentMs: number): string =>
     ? `Your OP–XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.`
     : `${UPDATE_STEPS[Math.min(step.step, UPDATE_STEPS.length - 1)]}${step.detail ? `: ${step.detail}` : ''}`);
 
+const workOf = (release: ReleasePin, step: UpdateStep, silentMs: number): Work => ({
+  title: `Updating to ${releaseName(release)}`,
+  fraction: (step.step + (step.fraction ?? 0)) / UPDATE_STEPS.length,
+  line: stepLine(step, silentMs),
+});
+
 /** XY Forever's version (and which build, when not the release), the Update offer of the chosen channel, and the
- * Canary switch (off, saying so, when the site has no canary). */
+ * Canary/Preview switch (shown only when the site offers one). */
 function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | null) => void }) {
   const stable = pinned();
   const canary = useCanary();
@@ -177,42 +182,49 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       ? `${releaseName(pending)} is running in the menu.`
       : `The update to ${releaseName(pending)} (image ${pending.image}) did not finish: your OP-XY runs image ${info.image ?? 'unknown'}.`;
   });
-  const [step, setStep] = useState<{ release: ReleasePin; step: UpdateStep } | null>(null);
-  // the OP–XY's last sign of life while it works (#283): a ref, as a sign comes with every reply (state there re-rendered
-  // the page for each, and the effect below set the work line each time: a render loop); read at each tick of now
+  // Push progress straight to DevicePage (like UninstallButton) instead of bouncing through a step state + useEffect,
+  // which could trip React's nested-update limit when rapid stage/bootInstall progress frames arrive back-to-back.
+  const currentStep = useRef<{ release: ReleasePin; step: UpdateStep } | null>(null);
   const lastSign = useRef(0);
   const update = useAction(async (release: ReleasePin) => {
     stored(() => sessionStorage, PENDING, JSON.stringify(release)); // kept fixed through a reload
     setResult('');
+    // silence counts while the OP–XY itself works: sending and writing (the restart has its own words)
+    const timer = setInterval(() => {
+      const cur = currentStep.current;
+      if (!cur || (cur.step.step !== 1 && cur.step.step !== 2)) return;
+      const silentMs = Date.now() - lastSign.current;
+      if (silentMs > 2000) onWork(workOf(cur.release, cur.step, silentMs));
+    }, 500);
     try {
-      await updateXyf(device(), release, stable, (s) => setStep({ release, step: s }), undefined, {
-        alive: () => {
-          lastSign.current = Date.now();
+      await updateXyf(
+        device(),
+        release,
+        stable,
+        (s) => {
+          currentStep.current = { release, step: s };
+          onWork(workOf(release, s, 0));
         },
-      });
+        undefined,
+        {
+          alive: () => {
+            lastSign.current = Date.now();
+          },
+        },
+      );
     } catch (error) {
       setResult(errorText(error)); // here, where it was asked for (the notice says it too)
       throw error;
     } finally {
+      clearInterval(timer);
+      currentStep.current = null;
       stored(() => sessionStorage, PENDING, null);
-      setStep(null);
+      onWork(null);
     }
     // the restarted OP-XY's own answers: what the row offers next comes from its image, never from this action
     await reread('device', 'firmware', 'packs', 'space');
     setResult(`${releaseName(release)} is running in the menu.`);
   });
-  // silence counts while the OP–XY itself works: sending and writing (the restart has its own words)
-  const silent = update.isPending && step !== null && (step.step.step === 1 || step.step.step === 2);
-  const now = useNow(500, silent);
-  useEffect(() => {
-    if (!step) onWork(null);
-    else
-      onWork({
-        title: `Updating to ${releaseName(step.release)}`,
-        fraction: (step.step.step + (step.step.fraction ?? 0)) / UPDATE_STEPS.length,
-        line: stepLine(step.step, silent ? now - lastSign.current : 0),
-      });
-  }, [step, silent, now, onWork]);
   if (!stable) return null;
   const offered = canary ? channelOf(canary) : null;
   const isPreview = offered === 'preview';

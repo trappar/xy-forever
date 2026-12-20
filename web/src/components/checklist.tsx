@@ -7,14 +7,13 @@ import { cn } from '@/lib/utils.ts';
 
 export type StepState = 'done' | 'now' | 'work' | 'bad' | 'todo';
 
-/** The time now, again every ms while on (the stall help and the silence note follow it). */
-export function useNow(ms = 1000, on = true): number {
+/** The time now, again every ms (the stall help follows it). */
+function useNow(ms = 1000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!on) return;
     const timer = setInterval(() => setNow(Date.now()), ms);
     return () => clearInterval(timer);
-  }, [ms, on]);
+  }, [ms]);
   return now;
 }
 
