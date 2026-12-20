@@ -307,15 +307,22 @@ const xo::List* official_lists(U32& n) {
     n = xo::list_count;
     return xo::lists;
 }
+// #331: op1_factory.json (n bytes) with another tool's additions dropped, in place: its new length, 0 when it cannot be.
+// xo::restore's one call site (#507: the content switch's ContentIo::put_back too): an inline function is a register
+// call on Blackfin.
+__attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n) {
+    if (n > xo::catalog_max) return 0;
+    U32 count = 0;
+    const xo::List* lists = official_lists(count);
+    return xo::restore(t, n, lists, count);
+}
 // #331: w.catalog (catalog_n bytes, not the official file) put back in place: true when that is the official file
 // (restored_n its length).
 bool catalog_put_back(ContentSetWork& w) {
     w.restored_n = 0;
     if (w.catalog_n > xo::catalog_max) return false;
     for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // #407: the bytes as found stay
-    U32 count = 0;
-    const xo::List* lists = official_lists(count);
-    const U32 n = xo::restore(w.restored, w.catalog_n, lists, count);
+    const U32 n = restore_catalog(w.restored, w.catalog_n);
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
     if (!n || !h.update(w.restored, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;

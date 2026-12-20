@@ -301,13 +301,16 @@ bool role1_menu_boot(U32& bytes) {
 #endif
         r.menu.refused = reason | b_status().index << 8 | (reason == reason_ok ? 0u : 0x10000u);
 #if defined(XYF_MENU_LOG)
-        usb_service::menu_log_event(b_lost     ? "boot: storage link lost" :
-                                    b_onboard  ? "boot: the menu: the first start's setup is due" :
-                                    b_power_on ? "boot: the menu: Menu at power-on is Always" :
-                                    b_doubt    ? "boot: the saved setup is not applied: the menu converges first" :
-                                    boot_item  ? "boot: the default checked: booting it" :
-                                                 "boot: the menu: the default cannot boot:",
-                                    b_failed ? b_notice : "");
+        usb_service::menu_log_event(
+            b_lost     ? "boot: storage link lost" :
+            b_onboard  ? "boot: the menu: the first start's setup is due" :
+            b_power_on ? "boot: the menu: Menu at power-on is Always" :
+            b_doubt & xyf::converge::doubt_catalog ?
+                         "boot: another tool changed op1_factory.json: the menu converges first" :
+            b_doubt   ? "boot: the saved setup is not applied: the menu converges first" :
+            boot_item ? "boot: the default checked: booting it" :
+                        "boot: the menu: the default cannot boot:",
+            b_failed ? b_notice : "");
 #endif
     }
 #if defined(XYF_ONE_SESSION)

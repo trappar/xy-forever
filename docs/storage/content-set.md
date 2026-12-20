@@ -51,8 +51,9 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
   official file's SHA-256 in the firmware (8 KiB), which its module window has no room for.
 
 An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
-installed for it (as a mod set), and the content switch installs its `files.sha256` like one. From the official state,
-a live catalog no stock list matches takes the first stock list with its catalog line replaced (stock boots as found).
+installed for it (as a mod set), and the content switch installs its `files.sha256` like one. The first start's set
+records the catalog as found, so stock boots with it. A catalog changed later, by another tool, is not kept: the switch
+takes the saved official copy or puts it back (#507, [content state](content-state.md)).
 On the device's Firmware page knob 2 picks the selected base (on home, knob 2 turned on the firmware row steps
 through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
 boots it with its content. The mod build alone still needs OS 1.2.1's own catalog ("Build failed: mods need

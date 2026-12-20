@@ -18,14 +18,16 @@
 //   int mkdir(const char* path)                   0 made or already a folder, < 0 failed
 //   int rename(const char* from, const char* to)  0 ok, < 0 failed (A's engine never replaces a file at `to`)
 //   bool lost()                                   processor A stopped answering: nothing more is sent
+//   uint32_t put_back(uint8_t* t, uint32_t n)     #331: op1_factory.json with another tool's additions dropped, in
+//                                                 place: its new length, 0 when it cannot be (any SHA-256 then checked)
 // Steps: the target (manifest.json: an assembled mod set has `generation`; else the official content), the record;
 // from the official state: the stock entry's content.sha256 whose op1_factory.json line is the live catalog's SHA-256
-// (candidates; #407: else the first one with that line, which then names the live catalog: the content as found is
-// what the stock entry gets back); else the saved official list is loaded. The target's content/ lines of
-// files.sha256 (each path through `allowed`; one the official list names is refused). Every refusal comes
-// before the first write. Then: from the official state, that list and the catalog saved under
-// content-official/ (unless the same copies are there); the record "switching" (its files: the target's and
-// the previous ones); remove assets absent from the target, link prepared assets into place, install the
+// (candidates; #507: else the one whose line is XY Forever's saved copy's, content-official/, else the live catalog's
+// put back: never another tool's catalog saved as official; none: refused); else the saved official list is loaded.
+// The target's content/ lines of files.sha256 (each path through `allowed`; one the official list names is
+// refused). Every refusal comes before the first write. Then: from the official state, that list and the catalog
+// saved under content-official/ (unless the same copies are there); the record "switching" (its files: the target's
+// and the previous ones); remove assets absent from the target, link prepared assets into place, install the
 // catalog, then publish the final record. Existing asset aliases are compared by filesystem identity.
 // Older entries establish their association with a sealed blob during first adoption. The staged alias
 // and pending state let the same steps resume after a cut.
@@ -53,13 +55,15 @@ enum Refusal : uint32_t {                                // job.status `code` wi
     r_not_official = 1,   // no stock entry has a content set (content.sha256) to save
     r_official_file = 2,  // the target would replace an official file
     r_no_saved = 3,       // not the official state, and no saved official list
-    r_no_catalog = 4      // the target lists no content/op1_factory.json
+    r_no_catalog = 4,     // the target lists no content/op1_factory.json
+    r_catalog = 5         // #507: official state, a catalog another tool changed and no official one to put back
 };
 enum Stage : uint32_t {
     st_info = 0,
     st_record,
     st_live,
     st_candidate,
+    st_source,
     st_load_saved,
     st_target,
     st_saved_list,
@@ -86,7 +90,8 @@ struct Job {
     char target[32];
     char candidates[max_candidates][32];
     uint32_t candidate_count, candidate;
-    uint32_t fallback; // #407: 1 + the first candidate with a catalog line (0: none); its line takes the live catalog
+    uint32_t source; // #507: the catalog matched: 0 the live one, 1 the saved copy, 2 the live one put back
+    uint32_t lined;  // a stock list with a catalog line was seen (none: no stock content set)
     bool mods;                                           // the target is an assembled mod set
     bool record_on_disk;                                 // the record file exists (store renames it to .old)
     uint32_t stage, leg, sub, error, code, done, total, steps, peak;
@@ -102,7 +107,7 @@ struct Job {
     uint32_t official_count, list_count, record_count;
     uint32_t official_catalog;                           // the catalog line's hash in official.data, ~0: none
     uint8_t target_catalog[64];                          // hex SHA-256 of the catalog the target installs
-    uint8_t live[32];                                    // SHA-256 of the live catalog (official state)
+    uint8_t live[32];                     // SHA-256 of the catalog matched (official state; file holds its bytes)
     int fd;
     uint32_t offset, index, cursor;
     xyf_core::hash::Sha256 sha;
@@ -432,12 +437,12 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
         j.stage = st_candidate;
         break;
     case st_candidate:                                   // ... is the catalog line of a stock entry's list
-        if (j.candidate == j.candidate_count && j.fallback && j.fallback <= j.candidate_count) {
-            j.candidate = j.fallback - 1; // #407: none: the first, its line the live catalog's
-            j.fallback = j.candidate_count + 1;
-        }
         if (j.candidate == j.candidate_count) {
-            fail(j, e_content, r_not_official, "no stock content set");
+            if (!j.lined) {
+                fail(j, e_content, r_not_official, "no stock content set");
+                break;
+            }
+            j.stage = st_source; // #507: no list names this catalog: the next source
             break;
         }
         if (!join(p, firmware, bytes(j.candidates[j.candidate]), length(j.candidates[j.candidate]),
@@ -447,21 +452,55 @@ template<class Io> static uint32_t step(Job& j, Io& io) {
         }
         r = load(j, io, p, j.official, j.official.capacity);
         if (r == x_more || r == x_failed) break;
-        if (r == x_done && index_official(j) && j.official_catalog != ~0u && j.fallback > j.candidate_count) {
-            static const char hex[] = "0123456789abcdef";
-            for (uint32_t i = 0; i != 32; ++i) {
-                j.official.data[j.official_catalog + 2 * i] = uint8_t(hex[j.live[i] >> 4]);
-                j.official.data[j.official_catalog + 2 * i + 1] = uint8_t(hex[j.live[i] & 15u]);
+        if (r == x_done && index_official(j) && j.official_catalog != ~0u) {
+            j.lined = 1;
+            if (hash_equal(j.official.data + j.official_catalog, j.live)) {
+                j.stage = st_target;
+                note(j, "files.sha256");
+                break;
             }
         }
-        if (r == x_done && index_official(j) && j.official_catalog != ~0u &&
-            hash_equal(j.official.data + j.official_catalog, j.live)) {
-            j.stage = st_target;
-            note(j, "files.sha256");
-        } else {
-            if (r == x_done && j.official_catalog != ~0u && !j.fallback) j.fallback = j.candidate + 1;
-            ++j.candidate;
+        ++j.candidate;
+        break;
+    case st_source: // #507: the saved official copy, else the live catalog put back (#331): its bytes and SHA-256
+        if (j.source == 2) {
+            fail(j, e_content, r_catalog, "op1_factory.json changed");
+            break;
         }
+        if (j.source == 0) {
+            r = load(j, io, saved_catalog, j.file, j.file.capacity);
+            if (r == x_more || r == x_failed) break;
+            j.source = 1; // the saved copy matched next; none saved: the live one put back
+            if (r == x_missing) break;
+            for (uint32_t i = 0; i != 32; ++i) j.live[i] = j.digest.bytes[i];
+            j.candidate = 0;
+            j.stage = st_candidate;
+            break;
+        }
+        if (j.leg == 0) { // the live catalog again (the saved copy took its place)
+            if (!join(p, root, bytes(catalog), length(catalog))) {
+                fail(j, e_path, 0, catalog);
+                break;
+            }
+            r = load(j, io, p, j.file, j.file.capacity);
+            if (r == x_more || r == x_failed) break;
+            if (r == x_missing) {
+                fail(j, e_content, r_not_official, "no op1_factory.json");
+                break;
+            }
+            j.leg = 1;
+            break;
+        }
+        j.leg = 0;
+        j.source = 2;
+        j.file.length = io.put_back(j.file.data, j.file.length);
+        if (!j.file.length) break; // cannot be: refused at the next step
+        j.sha.reset();
+        j.sha.update(j.file.data, j.file.length);
+        j.sha.finish(j.digest);
+        for (uint32_t i = 0; i != 32; ++i) j.live[i] = j.digest.bytes[i];
+        j.candidate = 0;
+        j.stage = st_candidate;
         break;
     case st_saved_list:                                  // the same copies saved already? (then nothing to write)
         r = load(j, io, saved_list, j.plan, j.plan.capacity);

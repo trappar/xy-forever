@@ -164,6 +164,14 @@ struct FakeIo {
         return 0;
     }
     bool lost() const { return silent; }
+    std::map<std::string, std::string>
+        put_backs; // #331: a catalog another tool added to, and the bytes it puts back to
+    uint32_t put_back(uint8_t* data, uint32_t n) {
+        const auto f = put_backs.find(std::string(reinterpret_cast<const char*>(data), n));
+        if (f == put_backs.end()) return 0;
+        memcpy(data, f->second.data(), f->second.size());
+        return uint32_t(f->second.size());
+    }
 };
 
 static const std::string C = "/yaffs2/content/", F = "/yaffs2/xy-forever/firmware/";
@@ -483,13 +491,9 @@ static void faults(const char* from, const char* to) {
                               n));
         }
 }
-// Refusals before any change: no stock content set; an entry replacing an official file; dlc; no catalog. #407: an
-// edited catalog is not one (the stock set as found: the first stock entry's list, its catalog line the live one).
+// Refusals before any change: no stock content set; an entry replacing an official file; dlc; no catalog.
 static void refusals() {
     FakeIo io;
-    io.t = seed();
-    io.t.files[C + "op1_factory.json"] = "{\"edited\": 1}";
-    REQUIRE(run(io, "mods-a") == st_done);
     io.t = seed();
     io.t.files.erase(F + "opxy-121-stock/content.sha256");
     Tree before = io.t;
@@ -714,8 +718,72 @@ static void previous_kept() {
         }
 }
 
+// #507: the catalog's line in a list, fed in pieces as A reads it (every split of the text), and what is no match.
+static std::string line_of(const std::string& text, const char* path, size_t piece) {
+    LineFinder f;
+    find_begin(f, path);
+    for (size_t at = 0; at < text.size(); at += piece)
+        find_feed(f, reinterpret_cast<const uint8_t*>(text.data()) + at, uint32_t(std::min(piece, text.size() - at)));
+    return f.found ? std::string(reinterpret_cast<const char*>(f.hex), 64) : std::string();
+}
+static void list_lines() {
+    const Tree t = seed();
+    const std::string official = t.files.at(F + "opxy-121-stock/content.sha256");
+    const std::string entry = t.files.at(F + "mods-a/files.sha256");
+    for (size_t piece : {size_t(1), size_t(7), size_t(64), official.size()}) {
+        REQUIRE(line_of(official, catalog, piece) == hex(official_files.at("op1_factory.json")));
+        REQUIRE(line_of(entry, list_catalog, piece) == hex("{\"mods\": \"a\"}"));
+    }
+    REQUIRE(line_of(entry, catalog, 1).empty()); // files.sha256 names it under content/ only
+    const std::string h = hex("x");
+    REQUIRE(line_of(h + "  op1_factory.json.bak\n" + h + " *op1_factory.json\n", catalog, 3) == h);
+    REQUIRE(line_of(h + "  op1_factory.json", catalog, 5).empty());                  // not LF-ended
+    REQUIRE(line_of(h.substr(1) + "   op1_factory.json\n", catalog, 5).empty());     // 63 hex digits
+    REQUIRE(line_of(h + "  content/op1_factory.jso\n", list_catalog, 2).empty());    // a shorter path
+    REQUIRE(line_of("G" + h.substr(1) + "  op1_factory.json\n", catalog, 9).empty()); // not hex
+}
+// #507: in the official state, a catalog another tool wrote is never saved as official. Without XY Forever's saved
+// copy it is put back (#331) or the switch is refused before any change; with it, the saved copy is the official one:
+// a switch to the stock entry (the power-on repair) puts it back, and a switch away saves nothing new.
+static void outside_catalog() {
+    const std::string foreign = "{\"official\": 1, \"opxy\": 2}", official = official_files.at("op1_factory.json");
+    FakeIo io;
+    io.t = seed();
+    io.t.files[C + "op1_factory.json"] = foreign;
+    Tree before = io.t;
+    REQUIRE((run(io, "mods-a") == st_failed && job.error == e_content && job.code == r_catalog && io.t == before));
+    REQUIRE((run(io, "opxy-121") == st_failed && job.code == r_catalog && io.t == before));
+    io.put_backs[foreign] = official; // Open-XY's additions dropped: the official bytes
+    REQUIRE((run(io, "mods-a") == st_done && io.t.files.at(saved_catalog) == official));
+    REQUIRE(io.t.files.at(saved_list) == list_text(official_files));
+    REQUIRE((run(io, "opxy-121") == st_done && io.t == expected(seed(), "official")));
+    // The saved copy: the stock entry gets its catalog back, nothing else changes; a switch away saves nothing new.
+    io.put_backs.clear();
+    for (const char* target : {"opxy-121", "mods-a"}) {
+        io.t = expected(seed(), "official");
+        io.t.files[C + "op1_factory.json"] = foreign;
+        io.written.clear();
+        REQUIRE(run(io, target) == st_done);
+        REQUIRE(io.t == expected(seed(), strcmp(target, "mods-a") ? "official" : "mods-a"));
+        REQUIRE(!count_of(io.written, saved_catalog));
+        REQUIRE(!count_of(io.written, std::string(saved_catalog) + ".part"));
+    }
+    // A saved copy another tool changed too: no list names it: as without one.
+    io.t = expected(seed(), "official");
+    io.t.files[C + "op1_factory.json"] = io.t.files[saved_catalog] = foreign;
+    before = io.t;
+    REQUIRE((run(io, "opxy-121") == st_failed && job.code == r_catalog && io.t == before));
+    // Installed: the switch to the same entry writes its own catalog again.
+    io.t = seed();
+    REQUIRE(run(io, "mods-a") == st_done);
+    io.t.files[C + "op1_factory.json"] = foreign;
+    REQUIRE((run(io, "mods-a") == st_done && io.t == expected(seed(), "mods-a")));
+}
+
 } // namespace
 
+TEST_CASE("content: the catalog's line in a list, in pieces (#507)") { list_lines(); }
+TEST_CASE("content: another tool's catalog is never saved as official (#507)") { outside_catalog(); }
 TEST_CASE("content: the path rule") { path_rule(); }
 TEST_CASE("content: the record's head") { head(); }
 TEST_CASE("content: official -> mods-a -> mods-b -> official") { round_trip(); }

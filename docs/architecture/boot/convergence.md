@@ -8,7 +8,12 @@ Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/x
 SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration) and the default it
 converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
 at once, writing nothing. B opens the menu on the progress screen if the fingerprint differs or is missing, a
-journal or unfinished switch exists, or the default or its content is missing. The menu replays the journal, runs
+journal or unfinished switch exists, or the default or its content is missing. It also does when another tool
+changed `content/op1_factory.json` (#507, `doubt_catalog`: A reads it, about 8 KB, and hashes it): its SHA-256 differs
+from the catalog line of the installed entry's `files.sha256`, or, in the official state, of the stock default's
+`content.sha256` while `content-official/` holds that catalog. The plan then switches to the same target again, which
+writes the right catalog back. User firmware and the previous OS (content as found) are never checked; a failed read
+is no doubt. The menu replays the journal, runs
 the operations returned by `plan()`, stores the
 fingerprint and boots. With no setup saved, that plan is the switch back
 to the default's own content alone (nothing saved is written; the switch ends its journal). Menu at power-on set to

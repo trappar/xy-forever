@@ -242,7 +242,7 @@ bool direct_identity() {
 }
 }
 int Stock121ReadOnlySession::direct_open(const char* path) {
-    if (!direct_ready() || !services::loader_path(path)) return -1;
+    if (!direct_ready() || !services::read_path(path)) return -1;
     const int fd = call<int(const char*, int, int)>(0x889fbfe6u)(path, 0, 0);
     if (fd >= 0) ++diagnostic_.handles;
     return fd;

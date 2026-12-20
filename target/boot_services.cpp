@@ -34,6 +34,15 @@ bool loader_path(const char* path) {
     return true;
 }
 
+bool read_path(const char* path) {
+    if (loader_path(path)) return true;
+    static const char catalog[] = "/yaffs2/content/op1_factory.json";
+    if (!path) return false;
+    for (U32 i = 0; i != sizeof(catalog); ++i)
+        if (path[i] != catalog[i]) return false;
+    return true;
+}
+
 bool read_update_key(const OtpIO& io, U32 index, Byte key32[32]) {
     if (!key32) return false;
     volatile Byte* key = key32;

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <utility>
 namespace xc = xyf::converge;
 namespace xg = xyf::config;
 namespace {
@@ -26,7 +27,8 @@ xc::Actual actual(const World& w) {
                       w.def,
                       0,
                       w.rec.slot[0] && strcmp(w.installed, w.rec.slot) == 0,
-                      w.def[0] && strcmp(w.installed, w.def) == 0};
+                      w.def[0] && strcmp(w.installed, w.def) == 0,
+                      0};
 }
 // The actual state for the inputs: their base's content installed or not.
 xc::Actual actual_for(const World& w, const xc::Inputs& in) {
@@ -120,7 +122,7 @@ void table() {
     // The slot gone from the library ("(rebuild)"), another selection, another base: a build.
     World gone = applied;
     gone.stamp[0][0] = 0;
-    CHECK(xc::plan(two, xc::Actual{&gone.rec, "", "mods-a", 0, 0, 1}).ops == (B | S | R | D));
+    CHECK(xc::plan(two, xc::Actual{&gone.rec, "", "mods-a", 0, 0, 1, 0}).ops == (B | S | R | D));
     CHECK(ops(applied, xc::Inputs{base, "C", 2, 0, 0, 0}) == (B | S | R | D));
     CHECK(ops(applied, xc::Inputs{other_base, "", 2, 0, 0, 0}) == (B | S | R | D));
     // Only the default differs (set over USB): the default; its content gone too: the switch, record, default.
@@ -149,6 +151,22 @@ void table() {
     CHECK(ops(in_safe, xc::Inputs{base, "A", 2, 0, 1, 1}) == 0);
     // No setup saved: as with mods on.
     CHECK(ops(world(0, 0, 2, "", 0, 0, 0, base, "mods-a", "mods-b"), xc::Inputs{base, "", 0, 0, 0, 1}) == S);
+    // #507: another tool changed the catalog (A's doubt_catalog): the switch to the same target again, then nothing.
+    const World nothing_saved = world(0, 0, 2, "", 0, 0, 0, base, "mods-a", "mods-a");
+    const std::pair<World, xc::Inputs> drifted[] = {{applied, two}, {nothing_saved, none}, {in_safe, safe}};
+    for (const auto& c : drifted) {
+        const World& w = c.first;
+        const xc::Inputs& in = c.second;
+        xc::Actual a = actual_for(w, in);
+        a.catalog_changed = 1;
+        const xc::Plan p = xc::plan(in, a);
+        CHECK(p.ops == (w.rec.state == xg::present ? (S | R | D) : S));
+        CHECK(std::string(p.target) == w.def);
+        World after = w;
+        run(p, in, after);
+        CHECK(std::string(after.installed) == w.installed);
+        CHECK(ops(after, in) == 0);
+    }
 }
 // Every combination: the plan's rules hold, and after running it nothing is left to do.
 void every() {
@@ -184,7 +202,13 @@ void every() {
                                                                                        ie,
                                                                                        is,
                                                                                        ibase >> 1};
-                                                                const xc::Plan p = xc::plan(in, actual_for(w, in));
+                                                                xc::Actual now = actual_for(w, in);
+                                                                now.catalog_changed =
+                                                                    (d + i + ib + is) &
+                                                                    1; // #507: half the cases, both ways
+                                                                const xc::Plan p = xc::plan(in, now);
+                                                                CHECK((!now.catalog_changed || (p.ops & S) ||
+                                                                       (!state && !ic && !ie && !w.def[0])));
                                                                 CHECK((!(p.ops & B) ||
                                                                        (p.ops & S))); // a build is switched to
                                                                 // a switch: the record and default after it, or

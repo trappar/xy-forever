@@ -28,6 +28,8 @@ struct Actual {
     const char* default_id; // the library's default entry ("": none)
     uint32_t base_installed, slot_installed; // the base's / the record's slot's content is installed
     uint32_t default_installed;              // the default's content is installed
+    uint32_t catalog_changed; // #507: A's doubt_catalog: another tool changed the catalog, so no content counts as
+                              // installed and the switch to the target runs again (it puts the right catalog back)
 };
 struct Plan {
     uint32_t ops; // Op bits
@@ -49,9 +51,10 @@ static inline bool built(const Inputs& in, const Actual& a) {
 }
 static inline Plan plan(const Inputs& in, const Actual& a) {
     const config::Record& r = *a.record;
+    const bool sound = !a.catalog_changed;
     Plan p = {0, a.default_id};
     if (r.state != config::present && !in.count && !in.expanded) { // no setup: the default boots as it is
-        if (a.default_id[0] && !a.default_installed) p.ops = op_switch;   // its content back first (#204)
+        if (a.default_id[0] && !(sound && a.default_installed)) p.ops = op_switch; // its content back first (#204)
         return p;
     }
     const bool mods = in.count && !in.safe && !in.off; // safe mode, mods off: the base with its official content
@@ -61,7 +64,7 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
         return p;
     }
     p.target = mods ? r.slot : in.base;
-    if (!(mods ? a.slot_installed : a.base_installed)) p.ops |= op_switch | op_record | op_default;
+    if (!(sound && (mods ? a.slot_installed : a.base_installed))) p.ops |= op_switch | op_record | op_default;
     if (!recorded(in, r)) p.ops |= op_record;
     if (!config::same(a.default_id, p.target)) p.ops |= op_default;
     return p;
@@ -77,6 +80,11 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // doubt_content_set (#289): the default is an official entry whose content is installed, in the official content state,
 // without firmware/ID/content.sha256 (as the earlier web install left it, with no firmware.version either): B converges
 // first, and the sequence writes both from the live content (no upload).
+// doubt_catalog (#507): /yaffs2/content/op1_factory.json is not the default's own (another tool wrote it, as
+// open-xy.com's install does): its SHA-256 differs from the catalog line of the installed entry's files.sha256, or in
+// the official state of the default's content.sha256 when content-official/ holds that catalog to put back. B converges
+// (Actual::catalog_changed): the switch to the same target runs again. User firmware and the previous OS (their content
+// as found) are never checked; a read that fails is no doubt.
 static const char mark_path[] = "/yaffs2/xy-forever/converged.json";
 static const char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
 static const char mark_part[] = "/yaffs2/xy-forever/converged.json.part";
@@ -89,7 +97,8 @@ enum Doubt : uint32_t {
     doubt_default = 8,
     doubt_content = 16,
     doubt_onboard = 64,
-    doubt_content_set = 128
+    doubt_content_set = 128,
+    doubt_catalog = 256
 };
 // #289: the first start's setup (onboarding). Its first write is setup_path with state "running"; its last, after
 // power_on is in settings.json, state "done". Written by the config job as config.json is (.part, .old: a cut leaves the

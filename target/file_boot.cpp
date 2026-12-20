@@ -328,7 +328,7 @@ U32 a_power_on(cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
 #if defined(XYF_POWER_ON_CONVERGE)
 // #197: why a plain power-on converges before it boots (xyf_converge.hpp Doubt; 0: it boots at once): the journal
 // (job.json or job.json.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
-// entry booted once with its own content), or a stored fingerprint that is not the one
+// entry booted once with its own content), its catalog changed by another tool (#507), or a stored fingerprint that is not the one
 // the selected configuration record and the default make. Reads go into the scan scratch,
 // as a_power_on; never the image again. Not mounted: 0 (the check failed; the menu says why).
 // One call site each for the library's file templates: a weak function is a register call, which the build's call
@@ -395,6 +395,65 @@ bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const
     return xyf::library::detail::path(path, "/yaffs2/xy-forever/firmware/", e.id, "/content.sha256") &&
            !a_present(storage, path);
 }
+// #507: file's SHA-256 in pieces through the scan scratch: 1 hashed, 0 no such file, -1 unreadable or past 2.5 MiB.
+int a_file_sha(cold_storage::Stock121ReadOnlySession& storage, const char* file, xyf_core::hash::Digest& d) {
+    const int fd = storage.direct_open(file);
+    if (fd < 0) return storage.direct_error() == -2 ? 0 : -1;
+    Byte* piece = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
+    xyf_core::hash::Sha256 h;
+    bool ok = false;
+    for (U32 guard = 0; guard != 64; ++guard) {
+        const int got = storage.direct_read(fd, piece, xyf_boot::scan_capacity);
+        if (got < 0 || U32(got) > xyf_boot::scan_capacity) break;
+        if (!got) {
+            ok = h.finish(d);
+            break;
+        }
+        if (!h.update(piece, U32(got))) break;
+    }
+    return storage.direct_close(fd) == 0 && ok ? 1 : -1;
+}
+// #507: the hex SHA-256 of rel's line in list (a shasum list, read in pieces): false when unreadable or not there.
+bool a_list_line(cold_storage::Stock121ReadOnlySession& storage, const char* list, const char* rel, Byte* hex) {
+    const int fd = storage.direct_open(list);
+    if (fd < 0) return false;
+    Byte* piece = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
+    xyf::content::LineFinder f;
+    xyf::content::find_begin(f, rel);
+    for (U32 guard = 0; guard != 64 && !f.found; ++guard) { // 2.5 MiB: a list holds at most 4096 lines
+        const int got = storage.direct_read(fd, piece, xyf_boot::scan_capacity);
+        if (got <= 0 || U32(got) > xyf_boot::scan_capacity) break; // the end, or unreadable: not found
+        xyf::content::find_feed(f, piece, U32(got));
+    }
+    if (storage.direct_close(fd) != 0 || !f.found) return false;
+    for (U32 i = 0; i != 64; ++i) hex[i] = f.hex[i];
+    return true;
+}
+// #507: another tool changed the catalog (xyf_converge.hpp doubt_catalog). e: the default, its content installed. Its
+// own content (installed for it): the catalog line of its files.sha256, a missing catalog changed too. A stock entry in
+// the official state: its content.sha256's line, and only while content-official/ holds that catalog (the switch's
+// source to put it back; without it the switch away puts Open-XY's additions back, #331). User firmware and the previous
+// OS boot their content as found: never. A read that fails is no doubt: the default boots as it always did.
+bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
+                       const xyf::library::Entry& e) {
+    namespace xn = xyf::content;
+    if (!e.has_info || e.info.kind == xyf::store::kind_user || xn::same(e.id, xn::previous_entry)) return false;
+    const bool own = e.info.has_generation || e.info.has_content;
+    if (own ? lib.content.kind != xn::installed || !xn::same(lib.content.entry, e.id) :
+              lib.content.kind != xn::official)
+        return false;
+    char path[xyf::library::detail::path_capacity];
+    Byte want[64];
+    if (!xyf::library::detail::path(path, "/yaffs2/xy-forever/firmware/", e.id,
+                                    own ? "/files.sha256" : "/content.sha256") ||
+        !a_list_line(storage, path, own ? xn::list_catalog : xn::catalog, want))
+        return false;
+    xyf_core::hash::Digest d;
+    const int live = a_file_sha(storage, "/yaffs2/content/op1_factory.json", d);
+    if (live < 0 || (live && xn::hash_equal(want, d.bytes))) return false;
+    if (own) return true;
+    return live && a_file_sha(storage, xn::saved_catalog, d) == 1 && xn::hash_equal(want, d.bytes);
+}
 U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib) {
     namespace xc = xyf::converge;
     if (!mounted || !storage.direct_ready()) return 0;
@@ -405,6 +464,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     if (def < 0) doubt |= xc::doubt_default;
     else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // #204: another entry's content, booted once
     else if (a_content_set_missing(storage, lib, lib.entries[def])) doubt |= xc::doubt_content_set; // #289
+    else if (a_catalog_changed(storage, lib, lib.entries[def])) doubt |= xc::doubt_catalog; // #507
     Byte* text = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
     uint32_t length = 0;
     if (a_setup_due(storage, lib, text)) doubt |= xc::doubt_onboard; // #289: the first start's setup

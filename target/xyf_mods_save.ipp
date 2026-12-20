@@ -54,6 +54,7 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t noted; // #293: the applied record compared (and written when it differed) before the fingerprint
+    uint32_t doubt; // #507: A's power-on doubt (xyf_converge.hpp Doubt) for why_power_on, else 0
     // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
@@ -417,7 +418,8 @@ uint32_t check() {
                           c && c->default_index < c->count ? c->items[c->default_index].id : "",
                           installed(index_of(sv.base)),
                           installed(have ? index_of(rec.slot) : ~0u),
-                          installed(c ? c->default_index : ~0u)};
+                          installed(c ? c->default_index : ~0u),
+                          sv.doubt & xc::doubt_catalog}; // #507: the switch runs again
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
     if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input

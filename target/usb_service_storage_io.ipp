@@ -1,4 +1,7 @@
 // Included by usb_service.cpp: existing bounded storage IO shared by its jobs.
+#if defined(XYF_CONTENT_SWITCH)
+U32 restore_catalog(uint8_t* t, U32 n); // usb_service_adopt.ipp
+#endif
 struct ContentIo {
     U32 link;
     int fail(const file_client::Reply& r) {
@@ -91,6 +94,9 @@ struct ContentIo {
     int publish_blob_link(const char* from, const char* to) {
         return writable(from) && writable(to) ? rename(from, to, true) : -1;
     }
+    // #331, #507: op1_factory.json with another tool's additions dropped, in place (the content switch checks the
+    // SHA-256): its new length, 0 when it cannot be put back.
+    U32 put_back(uint8_t* t, U32 n) { return restore_catalog(t, n); }
 #endif
     int list_one(const char* folder, U32 skip, char* name, uint32_t& kind) {
         if (link || file_engine::decide_engine(file_engine::op_list, folder) != file_engine::allow) return -1;
