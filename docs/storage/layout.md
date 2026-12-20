@@ -27,7 +27,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
   tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (#178; jobs.md); swept by the next one
   tmp/cset-<id>             a base's content.sha256 until its rename into firmware/<id>/ (#183; content-set.md); replaced by the next
   blobs/<sha256>            verified content referenced by firmware and imported sound packs (package-transactions.md)
-  tmp/put-<size>-<tag>      an upload (file.write_*, MTP SendObject) until A renames it onto its name; swept (below)
+  tmp/put-<size>-<tag>      an upload (file.write_*, MTP SendObject) until A renames it onto its name (/yaffs2 targets only: /fat32 uploads are written in place); swept (below)
   job.json, job.json.old     content intent; menu/service replay or previous-entry undo (jobs.md)
   content-state.json        what /yaffs2/content/ matches, and what XY Forever installed there (below)
   content-official/         the official op1_factory.json and content.sha256, saved before the first content change
@@ -42,7 +42,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced, #407), which the first sta
 Every record is JSON, replaced through `.part` and `.old` as `config.json` is (state slots alternate instead):
 [device records](native-json/device-records.md) has each one's fields.
 
-Changes by hand (MTP, serial file commands; protocol 1.13) may touch all of `/yaffs2` except
+Changes by hand (MTP, serial file commands; protocol 1.13; all of `/fat32` too: hardware/fat32.md) may touch all of `/yaffs2` except
 `bootloader.dev` and `upgrade/` (the stock updater's inbox), both readable, never changed, renamed or
 deleted, nothing written into or renamed onto either. Details and XY Forever's own narrower rules:
 [SAFETY.md](../SAFETY.md).

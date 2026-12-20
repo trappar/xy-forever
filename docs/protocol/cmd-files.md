@@ -35,7 +35,7 @@ file is `not_found`; a folder (error 21) or any other failure `storage`.
 
 | Request field (42 to 272 bytes) | Type | Meaning |
 |---|---|---|
-| `path` | cstr UTF-8, 10..240 B | absolute path of a file in the write area (`file.write_staged`; 1.13: all of `/yaffs2/` but the marker and `upgrade/`), NUL-terminated |
+| `path` | cstr UTF-8, 10..240 B | absolute path of a file in the write area (`file.write_staged`; 1.13: all of `/yaffs2/` but the marker and `upgrade/`; also all of `/fat32/`), NUL-terminated |
 | `sha256` | bytes[32] | confirmation: the SHA-256 of the path bytes, without the NUL |
 
 | Reply field, after the status (4 bytes) | Type | Meaning |
