@@ -24,7 +24,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    (remembered in `localStorage`, since Chrome lists the port only while it is there), the page connects by itself;
    otherwise **Connect to your OP-XY** opens the chooser. A write that did not happen cannot be seen (the usual OS
    has no serial port): the step's help says how to tell, and a Connect that finds no XY Forever after the copy says
-   so.
+   so. A write stuck on "looking for /os.ldr" after file transfer has its own help (closed until asked): off, then COM,
+   3, 5 without file transfer; the looks then find XY Forever as usual.
 3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there (#289): it adopts that
    stock file (hashed, copied into library entry `opxy-121`; `docs/storage/jobs.md`) and the previous OS (entry
    `previous` with the content as found, the default; #407), reads the add-ons and saves the base, asking nothing

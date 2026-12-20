@@ -10,7 +10,7 @@ import type { Client } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import { channelOf } from '../install/release.ts';
 import type { Channel } from '../install/release.ts';
-import { Bar, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
+import { Bar, Disclosure, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
@@ -347,14 +347,23 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {v.current === 2 && !deps.serial && (
             <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
           )}
+          {v.current === 2 && (
+            <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
+              <Dos>
+                <Do>Switch your OP–XY off.</Do>
+                <Do k="COM">Hold it while switching your OP–XY on.</Do>
+                <Do k="3">Open the dev menu.</Do>
+                <Do k="5">Write. Don’t open file transfer this time: os.ldr is already there.</Do>
+                <Do>Wait for “firmware written ok!”, then switch your OP–XY off and on.</Do>
+              </Dos>
+            </Disclosure>
+          )}
           {bar(2)}
           <ProblemBox v={v} group={2} f={f} />
           {help(
             2,
             <>
-              <p className="m-0">
-                Stopped at “looking for /os.ldr”? Copy it again. Never switch off before “firmware written ok!”.
-              </p>
+              <p className="m-0">Once it writes, never switch off before “firmware written ok!”.</p>
               <p className="m-0">
                 Your usual OS started instead? The write didn’t happen: hold COM while switching on, press 3, then 5.
               </p>

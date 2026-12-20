@@ -127,6 +127,10 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
       .getByTestId('stall-help')
       .evaluate((d) => (d as HTMLDetailsElement).open),
   ).toBe(false);
+  const stuck = step(page, 2).getByTestId('stuck-help'); // the write's own help: closed until asked
+  await expect(stuck).toHaveJSProperty('open', false);
+  await stuck.locator('summary').click();
+  await expect(stuck).toContainText('Don’t open file transfer this time');
   const copy = await fakes(page, (f) => ({ copied: [...f.usb.find('os.ldr')!.data], reads: f.usb.reads }));
   expect(Buffer.from(copy.copied).equals(IMAGE)).toBe(true);
   expect(copy.reads).toEqual(['os.ldr']); // our copy read back; the stock file never
