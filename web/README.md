@@ -36,7 +36,7 @@ The build emits an HTML index for each route so direct links and reloads work on
 
 Home: owners first, then For developers. Its boot diagram switches from stock to XY Forever soon after it is half in
 view, opens into the menu screen (`src/assets/menu-home.png`, rendered by `mise run web-menu`; a test fails while it is
-stale) and resets offscreen. Its dot pictures move only in view; reduced motion stills them.
+stale), offers Replay and resets offscreen. Its dot pictures move only in view; reduced motion stills them.
 
 The site opens on Home, or on Manage in a browser that connected before (first load only). When a granted port (or
 the simulator) answers as XY Forever, on load, after the install's copy or when a port appears, the app takes the

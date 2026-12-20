@@ -59,6 +59,7 @@ type Phase = 'stock' | 'xyf' | 'menu';
 function BootSequence() {
   const ref = useRef<HTMLElement>(null);
   const [phase, setPhase] = useState<Phase>('stock');
+  const replay = useRef<() => void>(() => {});
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let inView = false;
@@ -75,6 +76,10 @@ function BootSequence() {
         window.setTimeout(() => setPhase((now) => (now === 'stock' ? 'xyf' : now)), 700),
         window.setTimeout(() => setPhase('menu'), 2000),
       );
+    };
+    replay.current = () => {
+      setPhase('stock');
+      schedule();
     };
     const threshold = 0.5;
     const observer = new IntersectionObserver(
@@ -120,6 +125,22 @@ function BootSequence() {
           <div className="box">Custom build</div>
         </div>
       </div>
+      {phase === 'menu' && (
+        <button type="button" className="replay" aria-label="Replay" title="Replay" onClick={() => replay.current()}>
+          <svg
+            aria-hidden
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          >
+            <path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2" strokeLinecap="round" />
+            <path d="M4.5 1.8v3.2h3.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      )}
     </figure>
   );
 }

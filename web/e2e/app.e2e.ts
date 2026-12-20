@@ -106,6 +106,12 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await expect(page.locator('.boot')).toHaveAttribute('data-phase', 'menu');
   await expect(page.locator('.boot img')).toHaveJSProperty('naturalWidth', 960);
+  // Replay, once the menu shows: back to stock, then the menu again
+  const replay = page.getByRole('button', { name: 'Replay' });
+  await replay.click();
+  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await expect(replay).toHaveCount(0); // hidden while it plays
+  await expect(page.locator('.boot')).toHaveAttribute('data-phase', 'menu');
   await page.locator('#developers').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
