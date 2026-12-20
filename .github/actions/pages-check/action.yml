@@ -1,7 +1,7 @@
 # Build the web app as the Cloudflare Pages deploy does and smoke test it served by `wrangler pages dev`: the pinned
-# release image, the pinned Open-XY kit, the newest eligible canary (deploys only), the build, the check that it holds
-# no teenage engineering material, then web/scripts/smoke-pages.ts in Chrome. Pages deploy (pages.yml) and pull
-# requests that change the site (pages-smoke.yml) both run it, so a change the smoke test fails is caught before main.
+# release image, the built firmware artifact staged as canary or preview (#477), the pinned Open-XY kit, the build,
+# the check that it holds no teenage engineering material, then web/scripts/smoke-pages.ts in Chrome. Pages deploy
+# (pages.yml) and pull requests (pages-smoke.yml) both run it, so a change the smoke test fails is caught before main.
 # Runs after the mise action, `uv sync --locked --no-group native` and `pnpm install --frozen-lockfile`.
 name: pages-check
 description: Build the site as the Pages deploy does and smoke test it with wrangler pages dev
@@ -9,9 +9,15 @@ inputs:
   token:
     description: GitHub token for the release downloads
     required: true
-  canary:
-    description: Stage the newest eligible canary too ('true' on deploys; needs the full git history)
-    default: 'false'
+  artifact:
+    description: Built firmware artifact folder (os.ldr, manifest.json) to stage
+    default: ''
+  channel:
+    description: Channel to stage the artifact under ('canary' or 'preview')
+    default: ''
+  commit:
+    description: Full 40-hex commit SHA for the staged artifact pin
+    default: ''
   wrangler-version:
     description: The wrangler version
     required: true
@@ -27,14 +33,16 @@ runs:
         mkdir -p web/public/release
         gh release download "v${release_version}" --repo "$GITHUB_REPOSITORY" --pattern os.ldr --output web/public/release/os.ldr
         uv run scripts/web_release.py --check
-    - name: Get the newest eligible canary, if any
-      if: inputs.canary == 'true'
+    - name: Stage the built firmware artifact
+      if: inputs.artifact != '' && inputs.channel != ''
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.token }}
+        ARTIFACT: ${{ inputs.artifact }}
+        CHANNEL: ${{ inputs.channel }}
+        COMMIT_SHA: ${{ inputs.commit }}
       run: |
         set -o pipefail
-        uv run scripts/web_canary.py stage | tee -a "$GITHUB_STEP_SUMMARY"
+        uv run scripts/web_canary.py stage "$ARTIFACT" --commit "$COMMIT_SHA" --channel "$CHANNEL" | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Stage the pinned Open-XY 0.0.7 kit, without teenage engineering's material
       shell: bash
       env:

@@ -1,6 +1,6 @@
 # The Pages deploy's build and smoke test (.github/actions/pages-check) on a pull request that changes what the site
-# build reads (#475), followed by a Cloudflare Pages preview deployment for same-repo pull requests (never forks,
-# never production). The paths are pages.yml's, less its deploy-only files. No canary: that is staged on main only.
+# or firmware build reads (#475, #477), with the PR's built os.ldr baked in as a preview build, followed by a
+# Cloudflare Pages preview deployment for same-repo pull requests (never forks, never production).
 name: Pages preview and smoke test
 
 on:
@@ -8,12 +8,23 @@ on:
     paths:
       - 'web/**'
       - 'clients/ts/**'
+      - 'target/**'
+      - 'native/**'
+      - 'xy_forever/**'
+      - 'third_party/**'
+      - 'toolchains.json'
+      - 'stock.json'
+      - 'stock_facts.json'
       - 'LICENSE'
-      - 'third_party/tiny-json/LICENSE'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'mise.toml'
+      - 'mise.lock'
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'scripts/web_release.py'
+      - 'scripts/web_canary.py'
       - 'scripts/web_open_xy.py'
       - '.github/workflows/pages.yml'
       - '.github/workflows/pages-smoke.yml'
@@ -25,6 +36,7 @@ on:
 
 permissions:
   contents: read
+  packages: read   # the build image (GHCR)
   pull-requests: write
 
 concurrency:
@@ -35,7 +47,7 @@ jobs:
   smoke:
     name: Build and smoke test the site
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       UV_NO_SYNC: '1'
       WRANGLER_SEND_METRICS: 'false'
@@ -47,9 +59,16 @@ jobs:
       - uses: ./.github/actions/mise
       - run: uv sync --locked --no-group native
       - run: pnpm install --frozen-lockfile
+      - id: firmware
+        uses: ./.github/actions/build-firmware
+        with:
+          token: ${{ github.token }}
       - uses: ./.github/actions/pages-check
         with:
           token: ${{ github.token }}
+          artifact: ${{ steps.firmware.outputs.artifact }}
+          channel: preview
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
           wrangler-version: ${{ env.WRANGLER_VERSION }}
       - name: Publish preview to Cloudflare Pages
         id: preview
