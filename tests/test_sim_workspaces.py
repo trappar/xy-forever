@@ -5,15 +5,19 @@ and uninstall restoration even when workspaces is toggled off. No device access.
 
 import json
 import struct
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import test_sim_device_uninstall as U
 import test_sim_pack_import as I
+import test_simulator as S
 
 from xy_forever import bounds, library_add, moddev, native_json, sim, xyf_host
+from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 
@@ -35,8 +39,15 @@ def settings_record(**fields):
 @pytest.mark.gate
 @pytest.mark.uses('sim/')
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
-class WorkspacesSim(I.PackSetup):
-    def seeded(self):
+class WorkspacesSim(unittest.TestCase):
+    connect = S.SimulatorTest.connect
+    wait = S.SimulatorTest.wait
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='xyf-workspaces-')
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name)
+        self.root = sim.seed(path / 'yaffs2')
         image = sim.STOCK_OS.read_bytes()
         for entry_id, name in ((MINE, 'Mine'), (OLD, 'Old')):
             entry = self.root / 'xy-forever/firmware' / entry_id
@@ -47,6 +58,48 @@ class WorkspacesSim(I.PackSetup):
         proj.mkdir(exist_ok=True)
         (proj / 'workspace.xy').write_bytes(b'stock-xy-v1')
         (proj / 'workspace.oxy').write_bytes(b'stock-oxy-v1')
+        self.sim = sim.Simulator(self.root, path / 'bootpart.bin', log=path / 'sim.log').start()
+        self.addCleanup(self.sim.stop)
+        self.links = []
+        self.addCleanup(lambda: [link.t.close() for link in self.links])
+        self.dev = self.connect()
+        self.sim.settle()
+
+    def tearDown(self):
+        if self.dev:
+            self.dev.t.close()
+            self.dev = None
+
+    def held(self, action):
+        self.sim.control('clock hold')
+        try:
+            return action()
+        finally:
+            self.sim.control('clock release')
+
+    def save(self, op, name, want):
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (code := packs.edit(self.dev, op, name, timeout=0)[0]) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(20)
+        self.assertEqual(code, ids.S_OK)
+        while True:
+            self.assertLess(time.monotonic(), deadline)
+            path = self.root / 'xy-forever/config.json'
+            if path.exists():
+                view = native_json.config_text(path.read_bytes()).decode()
+                fields = dict(line.split('=', 1) for line in view.splitlines() if '=' in line)
+                if (fields.get('packs'), fields.get('deleted')) == want:
+                    return
+            self.sim.advance(100)
+
+    def boot(self):
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (code := self.held(lambda: moddev.converge(self.dev, 1)[0])) == ids.S_BUSY:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.assertEqual(code, ids.S_OK)
+        self.wait_os()
 
     def lines(self, prefix):
         return [
