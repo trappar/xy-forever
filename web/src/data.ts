@@ -14,8 +14,8 @@ import {
   packOn,
   replaceable,
   savePackChanges,
-} from 'xy-forever-client';
-import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever-client';
+} from 'xy-forever';
+import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
 import { useConnection } from './connection.ts';
 import { device, deviceBusy, errorText, queryClient } from './device.ts';
 import { notice } from './notice.ts';

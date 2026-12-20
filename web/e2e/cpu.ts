@@ -2,7 +2,7 @@
 // annotation (cpu-ms) for e2e/budgets.ts: this worker's own, plus every process it started (Chrome and its
 // renderers, the simulators, a nested run), from the test's first fixture to its last.
 import { test as base } from '@playwright/test';
-import { DrivenCpu, ownCpuMs } from 'xy-forever-client/test/cpu.ts';
+import { DrivenCpu, ownCpuMs } from 'xy-forever/test/cpu.ts';
 
 export { expect } from '@playwright/test';
 

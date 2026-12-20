@@ -3,19 +3,10 @@
 // what the pages show. A failure goes to the notice line; a lost link ends the
 // connection (Manage then shows Connect).
 import { MutationCache, QueryCache, QueryClient, useMutation } from '@tanstack/react-query';
-import {
-  ASK_TEXT,
-  Client,
-  JobError,
-  SERIAL_OFF_TEXT,
-  connectWebSerial,
-  fileReason,
-  isXyfError,
-  readModsConfig,
-  webSerial,
-} from 'xy-forever-client';
-import type { SerialConnectOptions } from 'xy-forever-client';
-import { webSocketOpener } from 'xy-forever-client/dev';
+import { Client, JobError, connectWebSerial, fileReason, isXyfError, readModsConfig, webSerial } from 'xy-forever';
+import type { SerialConnectOptions } from 'xy-forever';
+import { ASK_TEXT, SERIAL_OFF_TEXT } from 'xy-forever/app';
+import { webSocketOpener } from 'xy-forever/dev';
 import { remember, useConnection } from './connection.ts';
 import { parseConfig } from './model.ts';
 import type { SavedConfig } from './model.ts';

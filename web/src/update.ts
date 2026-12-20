@@ -1,5 +1,5 @@
-import { TYPE } from 'xy-forever-client';
-import type { Client, DeviceInfo } from 'xy-forever-client';
+import { TYPE } from 'xy-forever';
+import type { Client, DeviceInfo } from 'xy-forever';
 import { channelOf, fetchRelease, releaseName } from './install/release.ts';
 import type { ReleasePin } from './install/release.ts';
 

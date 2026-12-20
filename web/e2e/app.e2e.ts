@@ -9,8 +9,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
-import { advance, findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
-import { STOCK_SHA256, crc32, protocol as v1 } from 'xy-forever-client';
+import { advance, findSimulator, startAll } from 'xy-forever/test/simulators.ts';
+import { STOCK_SHA256, crc32, protocol as v1 } from 'xy-forever';
 import { verifiedBuild } from './needs.ts';
 
 /** A page's link; Content's name goes on with its packs on ("Content 0 of 0 packs on"). */

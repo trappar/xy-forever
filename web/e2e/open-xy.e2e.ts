@@ -12,7 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import { dirname, extname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Page } from '@playwright/test';
-import { findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
+import { findSimulator, startAll } from 'xy-forever/test/simulators.ts';
 
 const found = findSimulator();
 const state = join(found.sessions, `web-e2e-open-xy-${process.pid}`);

@@ -3,8 +3,8 @@
 // it started booting is put back at once with one line. A fake connection whose config.get answers what config.set
 // saved, its first config.set held until the test lets it go.
 import { afterEach, expect, it, vi } from 'vitest';
-import { XyfError, packInputs } from 'xy-forever-client';
-import type { Client, ContentPack, SavedInputs } from 'xy-forever-client';
+import { XyfError, packInputs } from 'xy-forever';
+import type { Client, ContentPack, SavedInputs } from 'xy-forever';
 import { useConnection } from '../src/connection.ts';
 import { savePack } from '../src/data.ts';
 import type { Packs } from '../src/data.ts';

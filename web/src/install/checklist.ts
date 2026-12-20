@@ -18,7 +18,7 @@
 // your OP-XY" (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
 // after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
 // (Stable or Canary, #301) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
-import type { Client } from 'xy-forever-client';
+import type { Client } from 'xy-forever';
 import { create } from 'zustand';
 import { STOCK_WRONG } from './checks.ts';
 import type { Computer, Verdict } from './checks.ts';

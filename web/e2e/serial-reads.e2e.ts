@@ -5,13 +5,13 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from './cpu.ts';
-import { startRelay } from 'xy-forever-client/test/relay.ts';
-import { findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
+import { startRelay } from 'xy-forever/test/relay.ts';
+import { findSimulator, startAll } from 'xy-forever/test/simulators.ts';
 
 const found = findSimulator();
 const STATE = join(found.sessions, `web-serial-reads-${process.pid}`);
-const FAKE_SERIAL = fileURLToPath(import.meta.resolve('xy-forever-client/test/fake-serial.ts'));
-const CLIENT = fileURLToPath(import.meta.resolve('xy-forever-client'));
+const FAKE_SERIAL = fileURLToPath(import.meta.resolve('xy-forever/test/fake-serial.ts'));
+const CLIENT = fileURLToPath(import.meta.resolve('xy-forever'));
 const READS = 3000;
 
 test.afterAll(() => {

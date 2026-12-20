@@ -17,8 +17,8 @@ import {
   packMarked,
   parseOpenXyZip,
   renameFirmware,
-} from 'xy-forever-client';
-import type { FirmwareStage, OpenXyBundle } from 'xy-forever-client';
+} from 'xy-forever';
+import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { ChooseFile, DropZone, IconButton, PageTitle, ProgressPanel, Refused, useFileDrop } from '@/components/kit.tsx';
 import { cn } from '@/lib/utils.ts';

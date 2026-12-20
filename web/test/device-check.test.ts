@@ -1,7 +1,7 @@
 // checkDevice (src/data.ts): a change made on the OP-XY itself (its Content or Firmware page, an undo in its changes
 // list) shows on the site; a fake connection whose config.get answers the OP-XY's saved inputs.
 import { expect, it, vi } from 'vitest';
-import type { Client, ContentPack, SavedInputs } from 'xy-forever-client';
+import type { Client, ContentPack, SavedInputs } from 'xy-forever';
 import { useConnection } from '../src/connection.ts';
 import { checkDevice } from '../src/data.ts';
 import type { Library, Packs } from '../src/data.ts';

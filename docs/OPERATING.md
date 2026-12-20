@@ -18,3 +18,4 @@ with the developer at the device. The rules in [SAFETY.md](SAFETY.md) are bindin
 - [Host C++](operating/host-build.md): the one CMake build of the tests', host tools' and simulator's C++ (`hosttest/`)
 - [Development tools](operating/dev-tools.md): mise, uv, pnpm, the private folder (`xyf.local.json`), Docker and the build image, Open-XY upstream
 - [The developer package](operating/pypi.md): `xy-forever` on PyPI (`xyf`): what goes in, its check, versions and publishing
+- [The TypeScript client on npm](operating/npm.md): `xy-forever` on npm (`clients/ts`): what goes in, its check, publishing on a tag

@@ -90,6 +90,9 @@ jobs:
       - name: Client tests, web tests, web type check
         if: env.WEB == 'true'
         run: mise run web-test
+      - name: The client's npm package from outside the repository (pack, install, type checks, imports)
+        if: env.WEB == 'true'
+        run: node clients/ts/scripts/pack-check.ts
       - name: Web build
         if: env.WEB == 'true'
         run: pnpm --filter xy-forever-web run build

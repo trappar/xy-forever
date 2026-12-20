@@ -5,7 +5,7 @@ import { Fragment, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import type { DirEntry } from 'xy-forever-client';
+import type { DirEntry } from 'xy-forever';
 import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { IconButton, PageTitle, ProgressPanel } from '@/components/kit.tsx';

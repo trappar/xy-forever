@@ -5,7 +5,7 @@
 // they appear and when a port appears (watchForDevice). One look at a time, so two never open two links on one OP-XY;
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).
 import { useEffect } from 'react';
-import type { Client, SerialConnectOptions } from 'xy-forever-client';
+import type { Client, SerialConnectOptions } from 'xy-forever';
 import { useConnection } from './connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from './device.ts';
 import { modsOn } from './flags.ts';

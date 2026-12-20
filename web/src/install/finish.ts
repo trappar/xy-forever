@@ -9,8 +9,9 @@
 // OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's
 // content as found differs from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
 // Serial, then hands the owner to the app.
-import { FOUND_SCHEMA, JOB_ERRORS, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever-client';
-import type { Client } from 'xy-forever-client';
+import { JOB_ERRORS, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever';
+import type { Client } from 'xy-forever';
+import { FOUND_SCHEMA } from 'xy-forever/app';
 import { STOCK_121 } from './checks.ts';
 import type { Verdict } from './checks.ts';
 import { InstallStop } from './installer.ts';
