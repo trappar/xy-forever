@@ -66,8 +66,8 @@ const mods = createRoute({
   },
   component: lazyRouteComponent(() => import('./pages/mods.tsx')),
 });
-/** Files: ?dir= the folder shown, below /yaffs2 ("content/dlc"; none: /yaffs2 itself), so that a link, a reload and
- * back and forward land on it. */
+/** Files: ?dir= the folder shown, by its storage's name ("system/content/dlc", "user/projects"; none: both storages),
+ * so that a link, a reload and back and forward land on it. */
 export interface FilesSearch {
   dir?: string;
 }

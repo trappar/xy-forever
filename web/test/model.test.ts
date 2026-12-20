@@ -10,6 +10,7 @@ import {
   joinPath,
   nameProblem,
   parentOf,
+  TOP,
   parseConfig,
   parseKeyValues,
 } from '../src/model.ts';
@@ -124,10 +125,22 @@ describe('path rules', () => {
     expect(folderWritable('/yaffs2/upgrade/sub')).toBe(false);
     expect(folderWritable('/etc')).toBe(false);
   });
-  it('joins and climbs paths without leaving /yaffs2', () => {
+  it('joins and climbs paths, the two storages under TOP (#513)', () => {
     expect(joinPath('/yaffs2/content/', 'a')).toBe('/yaffs2/content/a');
+    expect(joinPath(TOP, 'system')).toBe('/yaffs2');
+    expect(joinPath(TOP, 'user')).toBe('/fat32');
     expect(parentOf('/yaffs2/content/a')).toBe('/yaffs2/content');
-    expect(parentOf('/yaffs2')).toBe('/yaffs2');
+    expect(parentOf('/fat32/projects')).toBe('/fat32');
+    expect(parentOf('/yaffs2')).toBe(TOP);
+    expect(parentOf('/fat32/')).toBe(TOP);
+    expect(parentOf(TOP)).toBe(TOP);
+  });
+  it('allows changes anywhere in /fat32, at any depth, never above the storages (#513)', () => {
+    expect(changeRefusal('/fat32/projects/workspace.xy')).toBeNull();
+    expect(changeRefusal('/fat32/upgrade/a/b/c/d/e/f/g/x.wav')).toBeNull();
+    expect(changeRefusal('/fat32/a/../x')).toMatch(/not allowed/);
+    expect(folderWritable('/fat32')).toBe(true);
+    expect(folderWritable(TOP)).toBe(false);
   });
   it('checks typed names', () => {
     expect(nameProblem('ok.txt')).toBeNull();

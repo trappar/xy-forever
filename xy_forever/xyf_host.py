@@ -145,9 +145,9 @@ TFW_CHECK_TIMEOUT = 60.0
 
 
 def device_path(path):
-    """An absolute device path under /yaffs2 (the device checks it again), or SystemExit."""
-    if path != '/yaffs2' and not path.startswith('/yaffs2/'):
-        raise SystemExit('refused: %r is not an absolute device path under /yaffs2' % path)
+    """An absolute device path under /yaffs2 or (#513) /fat32 (the device checks it again), or SystemExit."""
+    if not any(path == root or path.startswith(root + '/') for root in ('/yaffs2', '/fat32')):
+        raise SystemExit('refused: %r is not an absolute device path under /yaffs2 or /fat32' % path)
     return path
 
 
@@ -408,6 +408,9 @@ def _run(argv, ports):
         return 2
     if args.command == 'mv' and not (in_write_area(args.source.rstrip('/')) and in_write_area(args.target.rstrip('/'))):
         print('refused: mv moves only %s (file.rename)' % AREA_TEXT)
+        return 2
+    if args.command == 'mv' and args.source.split('/')[1] != args.target.split('/')[1]:
+        print('refused: mv moves within /yaffs2 or within /fat32, never between them (file.rename)')
         return 2
     if args.command == 'cp':
         source, target = device_path(args.source).rstrip('/'), args.target.rstrip('/')

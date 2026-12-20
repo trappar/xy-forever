@@ -28,8 +28,9 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`) (#513), 
 - The 1.2.1 bootloader installs no eMMC lock: A's single loop makes every yaffs and FAT access one at a time.
 - Never formatted: a failed mount is an error. The mount reads the MBR, the boot sector and FSINFO only; FSINFO is
   written back only after a change. No call while a boot partition is selected.
-- MTP: the whole volume, read and write, none of `/yaffs2`'s write rules (marker, `upgrade/`, depth). Uploads are
-  written in place (no `tmp/` rename); a failed one is removed. Renames never replace (EEXIST).
+- MTP and the serial file commands (the website's Files page, `xyf-host`): the whole volume, read and write, none of
+  `/yaffs2`'s write rules (marker, `upgrade/`, depth). Uploads and `file.write_begin`'s streamed writes go in place
+  (no `tmp/` rename); a failed one is removed. Renames never replace (EEXIST) and never cross volumes.
 - A's own code (#508): the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
   `.oxy` and anything below `xy-forever/workspaces/`.
 - The read-only build (`FAT_READ_ONLY` in `xy_forever/xyf_build.py`) links the two reads only.

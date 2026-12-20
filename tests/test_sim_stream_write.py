@@ -102,6 +102,30 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(host_write.put_checked(dev, data[::-1], TARGET, say=lambda _: None), (0, True))
         self.assertEqual(self.local(TARGET).read_bytes(), data[::-1])
 
+    @pytest.mark.sim
+    def test_user_files_on_fat32(self):
+        """#513: /fat32 (another volume: no rename from /yaffs2's tmp/) takes the streamed write in place, read back and
+        checked as any other; then renamed (never over a file) and deleted over serial, with nothing staged on /yaffs2."""
+        dev = self.connect(startup_ready=True)
+        target = '/fat32/xyf-test/song.bin'
+        data = bytes(range(256)) * 70  # 17.5 KiB: three pieces
+        code, written, back, _, sha = host_write.write_stream(dev, target, data)
+        self.assertEqual((code, written, back), (0, len(data), zlib.crc32(data) & 0xFFFFFFFF))
+        self.assertEqual(sha, hashlib.sha256(data).digest())
+        self.assertEqual(self.uploads(), [])
+        self.assertEqual(host_write.write_stream(dev, target, data[::-1])[0], 0)  # replaced
+        code, entries = dev.list_dir('/fat32/xyf-test')
+        self.assertEqual((code, [(name, size) for _, size, name in entries]), (0, [(b'song.bin', len(data))]))
+        self.assertEqual(dev.rename(target, '/fat32/projects/workspace.xy')[0], P.S_STATE)  # never replaces
+        self.assertEqual(dev.rename(target, '/yaffs2/song.bin')[0], P.S_REFUSED)  # never across volumes
+        self.assertEqual(dev.rename(target, '/fat32/xyf-test/moved.bin')[0], 0)
+        self.assertEqual(
+            host_write.stored_sha256(dev, '/fat32/xyf-test/moved.bin'), (0, hashlib.sha256(data[::-1]).digest())
+        )
+        self.assertEqual(dev.change(P.DELETE_FILE, '/fat32/xyf-test/moved.bin')[0], 0)
+        self.assertEqual(dev.change(P.REMOVE_DIR, '/fat32/xyf-test')[0], 0)
+        self.assertEqual([name for _, _, name in dev.list_dir('/fat32')[1]], [b'projects'])
+
     # -- faults ---------------------------------------------------------------------------------
     @pytest.mark.sim
     def test_cable_pull_mid_write_leaves_the_old_file_and_removes_the_upload(self):

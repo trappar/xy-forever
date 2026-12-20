@@ -64,10 +64,11 @@ header: [Home and the site's flow](docs/site.md).
   saved on/off state; add packages from a folder (a `modkit split` generation folder); remove a package or a whole set;
   **Mods on the OP-XY**: the mods it runs and Mod memory, saved as the device's Mods menu does
   (`config.set`: checked and kept, or refused with the reason; built the next time XY Forever starts).
-- **Files**: browse `/yaffs2` (OP-XY in the breadcrumbs; the folder shown is `?dir=`, a folder's chevron unfolds it in
-  place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
-  Manual transfers can change `user/` and most of the drive. The page and device keep `bootloader.dev` and the stock
-  `upgrade/` inbox read-only.
+- **Files**: browse the two storages, named as MTP names them: `system` (`/yaffs2`) and `user` (`/fat32`, the OS's
+  user files) under OP-XY in the breadcrumbs (the folder shown is `?dir=`, `system/content`; a folder's chevron unfolds
+  it in place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
+  Manual transfers can change all of `user`, and `user/` and most of `system`. The page and device keep `bootloader.dev`
+  and the stock `upgrade/` inbox read-only.
 
 File and package removals ask first in plain words. The sidebar shows the pages, the free space (`storage.space`)
 and the link with Disconnect; the Device page links to Firmware and Content.

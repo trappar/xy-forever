@@ -6,7 +6,7 @@ import type { HeldPackage } from 'xy-forever';
 export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
 export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
 
-/** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names. */
+/** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names; #513: and /fat32. */
 export const WRITE_RULE = `under ${WRITE_ROOTS.join(' and ')}, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;
 
 const head = (text: string): Record<string, string> | null => contentStateHead(new TextEncoder().encode(text));
@@ -160,18 +160,27 @@ export function groupMods(packages: readonly HeldPackage[], config: SavedConfig 
 
 // ---- Paths ------------------------------------------------------------------------------------------
 
-export const ROOT = '/yaffs2';
+/** The top of the Files page: the two storages, named as MTP names them (#513). */
+export const TOP = '/';
+export const STORAGES = [
+  { name: 'system', path: '/yaffs2' },
+  { name: 'user', path: '/fat32' },
+] as const;
 
-/** dir + '/' + name, without doubled slashes. */
+/** The storage path is in, or undefined (TOP, or outside both). */
+export const storageOf = (path: string) => STORAGES.find((s) => path === s.path || path.startsWith(`${s.path}/`));
+
+/** dir + '/' + name, without doubled slashes; in TOP, a storage's name gives its path. */
 export function joinPath(dir: string, name: string): string {
+  if (dir === TOP) return STORAGES.find((s) => s.name === name)?.path ?? `/${name}`;
   return `${dir.replace(/\/+$/, '')}/${name.replace(/^\/+/, '')}`;
 }
 
-/** The parent folder, never above /yaffs2. */
+/** The parent folder: a storage's is TOP, and nothing is above TOP. */
 export function parentOf(path: string): string {
+  const storage = storageOf(path);
   const cut = path.replace(/\/+$/, '').lastIndexOf('/');
-  const up = cut > 0 ? path.slice(0, cut) : ROOT;
-  return up.length < ROOT.length ? ROOT : up;
+  return storage && path.length > storage.path.length && cut >= storage.path.length ? path.slice(0, cut) : TOP;
 }
 
 /** Whether a folder's contents can be changed (the client's inWriteArea for a name inside it). */

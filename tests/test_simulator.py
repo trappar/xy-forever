@@ -1239,7 +1239,7 @@ class SimulatorTest(unittest.TestCase):
         )
         self.assertEqual(
             cp(BASE + 'cli/a.txt', '/yaffs2/upgrade/a.txt'),
-            (2, 'refused: cp writes only under /yaffs2/, never bootloader.dev or upgrade/ (file.copy)\n'),
+            (2, 'refused: cp writes only under /yaffs2/ (never bootloader.dev or upgrade/) or /fat32/ (file.copy)\n'),
         )
         code, out = cp(BASE + 'cli/a.txt', BASE + 'cli/z.txt')
         self.assertEqual(code, ids.S_STATE, out)

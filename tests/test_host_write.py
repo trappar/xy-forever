@@ -214,5 +214,32 @@ class HostWriteTests(unittest.TestCase):
         self.assertIn('SHA-256 differs', out)
 
 
+class WriteAreaTests(unittest.TestCase):
+    """#513: the write area is /yaffs2 (but bootloader.dev and upgrade/) and all of /fat32; the depth rule is /yaffs2's."""
+
+    def test_fat32_is_writable_whole(self):
+        for path in ('/fat32/projects/workspace.xy', '/fat32/xyf-test', '/fat32/upgrade', '/fat32/bootloader.dev'):
+            self.assertTrue(host_write.in_write_area(path), path)
+        for path in ('/fat32', '/fat32/', '/fat32/a/../b', '/fat320/x', '/yaffs2/upgrade/x', '/yaffs2/bootloader.dev'):
+            self.assertFalse(host_write.in_write_area(path), path)
+
+    def test_depth_rule_is_yaffs2_only(self):
+        from xy_forever import depth
+
+        deep = '/a/b/c/d/e/f/g/h.bin'
+        self.assertIsNone(depth.refusal('/fat32' + deep))
+        self.assertIsNotNone(depth.refusal('/yaffs2' + deep))
+
+    def test_device_paths_and_moves(self):
+        self.assertEqual(xyf_host.device_path('/fat32/projects'), '/fat32/projects')
+        self.assertEqual(xyf_host.device_path('/fat32'), '/fat32')
+        with self.assertRaises(SystemExit):
+            xyf_host.device_path('/fat320/x')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(xyf_host.run(['mv', '/fat32/a.bin', '/yaffs2/a.bin']), 2)
+        self.assertIn('never between them', out.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

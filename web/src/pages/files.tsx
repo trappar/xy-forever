@@ -1,6 +1,7 @@
-// Files: browse /yaffs2 (named OP-XY here), download, upload, new folder, rename/move, copy, delete. A folder opens by
-// its name (its path in the address: ?dir=) or unfolds in place by its chevron. Changes are allowed only in the write
-// area (model.ts: the device refuses the rest too); removals ask first.
+// Files: browse the OP-XY's two storages, system (/yaffs2) and user (/fat32, #513), named as MTP names them; download,
+// upload, new folder, rename/move, copy, delete. A folder opens by its name (its path in the address: ?dir=) or unfolds
+// in place by its chevron. Changes are allowed only in the write area (model.ts: the device refuses the rest too);
+// removals ask first.
 import { Fragment, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -14,9 +15,26 @@ import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '../ask.tsx';
 import { device, queryClient, useAction } from '../device.ts';
-import { ROOT, WRITE_RULE, changeRefusal, folderWritable, joinPath, nameProblem, parentOf } from '../model.ts';
+import {
+  STORAGES,
+  TOP,
+  WRITE_RULE,
+  changeRefusal,
+  folderWritable,
+  joinPath,
+  nameProblem,
+  parentOf,
+  storageOf,
+} from '../model.ts';
 
 async function list(path: string): Promise<DirEntry[]> {
+  if (path === TOP)
+    return STORAGES.map((s) => ({
+      kind: 'folder',
+      name: s.name,
+      nameBytes: new TextEncoder().encode(s.name),
+      size: 0,
+    }));
   const entries = await device().listDir(path);
   return entries.sort(
     (a, b) => Number(a.kind !== 'folder') - Number(b.kind !== 'folder') || a.name.localeCompare(b.name),
@@ -27,11 +45,18 @@ const refuse = (why: string | null): void => {
   if (why) throw new Error(why);
 };
 
-/** What the breadcrumbs call /yaffs2. */
-const ROOT_NAME = 'OP-XY';
-/** The folder for ?dir= (below /yaffs2), and back. */
-const folderOf = (dir: string | undefined): string => (dir ? `${ROOT}/${dir}` : ROOT);
-const dirOf = (path: string): string | undefined => path.slice(ROOT.length).replace(/^\/+|\/+$/g, '') || undefined;
+/** What the breadcrumbs call TOP. */
+const TOP_NAME = 'OP-XY';
+/** The folder for ?dir= ("system/content": the storage's name, then the path inside it; none: TOP), and back. */
+const folderOf = (dir: string | undefined): string => {
+  const [name = '', ...rest] = (dir ?? '').split('/');
+  const storage = STORAGES.find((s) => s.name === name);
+  return storage ? [storage.path, ...rest].join('/') : TOP;
+};
+const dirOf = (path: string): string | undefined => {
+  const storage = storageOf(path);
+  return storage && storage.name + path.slice(storage.path.length).replace(/\/+$/, '');
+};
 
 export default function FilesPage() {
   const { dir } = useSearch({ from: '/manage/files' });
@@ -60,7 +85,12 @@ export default function FilesPage() {
       return next;
     });
   const writable = folderWritable(cwd);
-  const parts = cwd.split('/').filter(Boolean);
+  /** The breadcrumbs: TOP, then the storage by its name, then each folder inside it. */
+  const crumbs = [{ name: TOP_NAME, path: TOP }];
+  for (let at = cwd; at !== TOP; at = parentOf(at)) {
+    const storage = STORAGES.find((s) => s.path === at);
+    crumbs.splice(1, 0, { name: storage ? storage.name : at.slice(at.lastIndexOf('/') + 1), path: at });
+  }
 
   const download = useAction(async ({ path, e }: { path: string; e: DirEntry }) => {
     setProgress(null);
@@ -152,24 +182,24 @@ export default function FilesPage() {
       <PageTitle>Files</PageTitle>
       <div className="flex flex-wrap items-center gap-4">
         <nav aria-label="Folder" className="flex flex-1 flex-wrap items-center gap-1 font-mono text-[15px]">
-          {parts.map((p, i) => (
-            <span key={i} className="contents">
+          {crumbs.map((c, i) => (
+            <span key={c.path} className="contents">
               {i > 0 && <span className="text-muted-foreground">/</span>}
-              {i === parts.length - 1 ? (
-                <span aria-current="page">{i === 0 ? ROOT_NAME : p}</span>
+              {i === crumbs.length - 1 ? (
+                <span aria-current="page">{c.name}</span>
               ) : (
                 <button
                   type="button"
                   className="cursor-pointer border-0 bg-transparent p-0 font-mono text-soft hover:text-primary"
-                  onClick={() => open('/' + parts.slice(0, i + 1).join('/'))}
+                  onClick={() => open(c.path)}
                 >
-                  {i === 0 ? ROOT_NAME : p}
+                  {c.name}
                 </button>
               )}
             </span>
           ))}
         </nav>
-        {writable ? (
+        {cwd === TOP ? null : writable ? (
           <>
             <Button asChild>
               <label className="cursor-pointer">
@@ -207,7 +237,7 @@ export default function FilesPage() {
           </tr>
         </thead>
         <tbody id="files-body">
-          {cwd !== ROOT && (
+          {cwd !== TOP && (
             <tr>
               <td colSpan={3} className="py-2.5">
                 <button
@@ -227,7 +257,8 @@ export default function FilesPage() {
               depth={0}
               row={(e, path, depth, children) => {
                 const editing = renaming?.path === path;
-                const here = folderWritable(parentOf(path));
+                const here = folderWritable(parentOf(path)),
+                  storage = parentOf(path) === TOP;
                 const open_ = unfolded.has(path);
                 return (
                   <>
@@ -313,7 +344,7 @@ export default function FilesPage() {
                                   onClick={() => download.mutate({ path, e })}
                                 />
                               )}
-                              {e.kind !== 'other' && (
+                              {e.kind !== 'other' && !storage && (
                                 <IconButton
                                   icon="copy"
                                   label={`Duplicate ${e.name}`}

@@ -6,8 +6,10 @@ import type { DirEntry } from './client.ts';
 
 export const MAX_FOLDERS = 6;
 
-/** The folders below /yaffs2 that a device path sits in (a folder: counting itself). */
+/** The folders below /yaffs2 that a device path sits in (a folder: counting itself); 0 elsewhere (#513: /fat32 has
+ * no depth rule). */
 export function foldersOf(path: string, folder = false): number {
+  if (path !== '/yaffs2' && !path.startsWith('/yaffs2/')) return 0;
   return (
     path
       .slice('/yaffs2'.length)

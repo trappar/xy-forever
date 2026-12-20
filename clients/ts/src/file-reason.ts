@@ -37,14 +37,14 @@ export function fileReason(error: XyfError): string {
 function plainReason(error: XyfError): string {
   const change = error.command !== null && CHANGES.has(error.command);
   const errno = typeof error.fields?.['error'] === 'number' ? error.fields['error'] : 0;
-  const roots = `/yaffs2/, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;
+  const roots = `/yaffs2/ or /fat32/, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;
   switch (error.code) {
     case 'refused':
       return change
-        ? `the OP-XY changes files only under ${roots}, at most 6 folders deep`
+        ? `the OP-XY changes files only under ${roots}, at most 6 folders deep in /yaffs2`
         : error.command === 'file.copy'
           ? `the OP-XY copies only a file it may read, to a path under ${roots}`
-          : 'the OP-XY refuses this path (outside /yaffs2, an empty, "." or ".." part, or a control character)';
+          : 'the OP-XY refuses this path (outside /yaffs2 and /fat32, an empty, "." or ".." part, or a control character)';
     case 'not_found':
       return error.command === 'file.mkdir'
         ? 'the parent folder does not exist'
