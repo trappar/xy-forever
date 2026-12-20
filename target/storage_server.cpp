@@ -1,6 +1,7 @@
 #include "tfw_device_check.hpp"
 #include "tfw_role_probe.hpp"
 #include "storage_server.hpp"
+#include "xyf_workspace.hpp"
 #include "cold_heap.hpp"
 #include "xyf_clock.hpp"
 #include "boot_partition_probe.hpp"
@@ -88,6 +89,12 @@ uint32_t own_area(const char* path) {
         if (!word[k]) return 0;
     }
     return root;
+}
+bool workspace_mkdir_allowed(const char* path) {
+    return valid_path(path) && xyf::workspace::mkdir_allowed(path) && valid_change_path(path, file_engine::op_mkdir);
+}
+bool workspace_file_allowed(const char* path) {
+    return valid_path(path) && xyf::workspace::file_allowed(path) && valid_change_path(path, file_engine::op_unlink);
 }
 bool valid_change_path(const char* path, file_engine::Operation op) {
     return write_root(path) && file_engine::decide_engine(op, path) == file_engine::allow;
