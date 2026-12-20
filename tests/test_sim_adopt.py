@@ -333,7 +333,7 @@ class Onboarding(AdoptBase):
         self.start(play=False, seed=updated)
         self.wait(self.in_os, 'both in the OS')
         # the content set written on the way (no upload), then the default booted, as before
-        self.assertEqual(self.lines('menu: power-on converge: doubt '), ['128'])  # xyf_converge.hpp doubt_content_set
+        self.assertEqual(self.lines('menu: power-on converge: doubt '), ['640'])  # doubt_content_set | doubt_workspace
         self.assertEqual((self.root / ENTRY / 'content.sha256').read_bytes(), official_list())
         self.assertEqual((self.root / ENTRY / 'firmware.version').read_bytes(), b'1.2.1+0\n')
         self.assertEqual(self.lines('menu: boots the default '), ['opxy-121'])

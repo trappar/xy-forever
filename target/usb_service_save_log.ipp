@@ -155,6 +155,7 @@ void wipe_step(JobSlot& s) {                                             // js_w
 void content_pump();
 void config_pump();
 void adopt_pump();
+void workspace_pump();
 #endif
 void job_pump() {
     // The slot's job only (#195: job_running() also covers the pack import, and the slot keeps its last
@@ -164,6 +165,7 @@ void job_pump() {
     if (job_kind == uninstall_kind) return; // uninstall_turn owns the outer job
     if (job_kind == 2) return config_pump();                             // the config job
     if (job_kind == 3) return adopt_pump();                              // #178: the stock entry's adoption
+    if (job_kind == 4) return workspace_pump();                          // #508: workspace swapper
     if (job_kind) return content_pump();
 #endif
     if (!xyf::mods_on()) return; // #414: no mod job without mods

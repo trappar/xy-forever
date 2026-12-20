@@ -18,6 +18,8 @@
 //                          host tool, no web app) or Serial (MTP operations answer Access_Denied): usb_service_settings.ipp.
 //   "saver": "1"|"2"|"5"|"10"|"off"   Screen saver (#315): minutes without a key, knob or USB activity before the menu
 //                          gives way to the bouncing mark (xyf_saver.hpp), or off; default 1.
+//   "workspaces": true|false   Per-firmware workspace swapping (#508): keep workspace.{xy,oxy} per library entry;
+//                          default true.
 // A higher schema_version is a newer XY Forever's record: it reads as the defaults with newer set (the page says so and
 // changes nothing); anything else unreadable: the defaults.
 // Replaced as config.json is: settings.json.part, settings.json -> settings.json.old, .part -> settings.json, old removed.
@@ -37,7 +39,7 @@ enum Usb : uint32_t { usb_mtp_serial = 0, usb_mtp_only = 1, usb_serial = 2, usb_
 // #315: the screen saver's start, an option index (saver_options; saver_values the record's words, saver_ms the time).
 enum Saver : uint32_t { saver_1 = 0, saver_2, saver_5, saver_10, saver_off, saver_modes };
 struct Record {
-    uint32_t confirm, power_on, usb, newer, saver;
+    uint32_t confirm, power_on, usb, newer, saver, workspaces;
 };
 static inline void defaults(Record& r) {
     r.confirm = 1;
@@ -45,6 +47,7 @@ static inline void defaults(Record& r) {
     r.usb = usb_mtp_serial;
     r.newer = 0;
     r.saver = saver_1;
+    r.workspaces = 1;
 }
 static const char* const saver_values[saver_modes] = {"1", "2", "5", "10", "off"};
 static const char* const usb_values[usb_modes] = {"mtp_serial", "mtp_only", "serial"};
@@ -75,6 +78,8 @@ static inline void parse(char* text, uint32_t length, Record& r) {
     r.power_on = word(json::text_field(d.root, "power_on"), power_values, 2, power_play);
     r.usb = word(json::text_field(d.root, "usb"), usb_values, usb_modes, usb_mtp_serial);
     r.saver = word(json::text_field(d.root, "saver"), saver_values, saver_modes, saver_1);
+    bool workspaces = true;
+    if (json::bool_value(json::get(d.root, "workspaces"), workspaces)) r.workspaces = workspaces ? 1u : 0u;
 }
 // The whole record; bytes, 0 when it does not fit.
 static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
@@ -84,6 +89,7 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
     w.text("power_on", r.power_on == power_always ? "always" : "play");
     w.text("usb", usb_values[r.usb < usb_modes ? r.usb : usb_mtp_serial]);
     w.text("saver", saver_values[r.saver < saver_modes ? r.saver : saver_1]);
+    w.boolean("workspaces", r.workspaces != 0);
     return w.end();
 }
 
@@ -107,6 +113,7 @@ enum Row : uint32_t {
     row_usb,
     row_confirm,
     row_saver,
+    row_workspaces,
     rows,
     info_version = rows,
     info_image,
@@ -118,23 +125,25 @@ enum Row : uint32_t {
 enum Section : uint32_t { section_startup = 0, section_usb, section_screen, section_mods, section_about, sections };
 static const char* const section_names[sections] = {"start-up", "USB", "screen", "mods", "about"};
 // Each section's rows in page order: order[section_first[s]] up to order[section_first[s + 1]].
-static const uint8_t order[infos] = {row_power_on, row_usb,    row_confirm,     row_saver,     row_memory,
-                                     info_version, info_image, info_bootloader, info_firmware, row_uninstall};
-static const uint8_t section_first[sections + 1] = {0, 1, 3, 4, 5, infos};
-static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "USB mode", "ask before control",
-                                             "screen saver", "XY Forever",       "image",    "bootloader",
-                                             "firmware",     "uninstall"};
-// A setting's values in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver), and the
-// line on what each does. Mod memory: the base's reserved region, 2 MiB (reserved_bytes 0x200000,
-// mod_known_bases.inc), or its 4 MiB layout.
+static const uint8_t order[infos] = {row_power_on,    row_workspaces, row_usb,      row_confirm,
+                                     row_saver,       row_memory,     info_version, info_image,
+                                     info_bootloader, info_firmware,  row_uninstall};
+static const uint8_t section_first[sections + 1] = {0, 2, 4, 5, 6, infos};
+static const char* const row_names[infos] = {"mod memory",   "menu at power-on", "USB mode",   "ask before control",
+                                             "screen saver", "workspaces",       "XY Forever", "image",
+                                             "bootloader",   "firmware",         "uninstall"};
+// A setting's values in value order (Memory - memory_standard; PowerOn; Usb; confirm 0 off, 1 on; Saver; workspaces
+// 0 off, 1 on), and the line on what each does. Mod memory: the base's reserved region, 2 MiB (reserved_bytes
+// 0x200000, mod_known_bases.inc), or its 4 MiB layout.
 static const char* const memory_options[] = {"2 MiB", "4 MiB"};
 static const char* const power_on_options[] = {"play held", "always"};
 static const char* const usb_options[usb_modes] = {"MTP + serial", "MTP", "serial"};
 static const char* const confirm_options[] = {"off", "on"};
 static const char* const saver_options[saver_modes] = {"1 min", "2 min", "5 min", "10 min", "off"};
-static const char* const* const options[rows] = {memory_options, power_on_options, usb_options, confirm_options,
-                                                 saver_options};
-static const uint8_t option_counts[rows] = {2, 2, usb_modes, 2, saver_modes};
+static const char* const workspaces_options[] = {"off", "on"};
+static const char* const* const options[rows] = {memory_options,  power_on_options, usb_options,
+                                                 confirm_options, saver_options,    workspaces_options};
+static const uint8_t option_counts[rows] = {2, 2, usb_modes, 2, saver_modes, 2};
 static const char* const effects[rows][saver_modes] = {
     {"mods get 2 MiB, from the next boot.", "mods get 4 MiB (experimental), from the next boot."},
     {"the OS starts; hold PLAY at power-on for this menu.", "this menu opens at every power-on."},
@@ -142,7 +151,8 @@ static const char* const effects[rows][saver_modes] = {
     {"a computer takes control without asking.", "the OP-XY asks before a computer takes control."},
     {"the saver starts after 1 minute idle.", "the saver starts after 2 minutes idle.",
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
-     "no screen saver: the screen stays on."}};
+     "no screen saver: the screen stays on."},
+    {"all firmwares share one workspace.", "each firmware keeps its own workspace."}};
 static inline uint32_t section_rows(uint32_t s) { return s < sections ? section_first[s + 1] - section_first[s] : 0; }
 // Row i of section s (a Row or an info_ value).
 static inline uint32_t section_row(uint32_t s, uint32_t i) { return order[section_first[s] + i]; }

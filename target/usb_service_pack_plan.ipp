@@ -223,6 +223,11 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
             !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix))
             return P::s_bad_request;
         j.from[1][0] = j.to[1][0] = 0;
+        // #508: also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
+        // Kept with empty j.to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
+        if (!workspace_is_active(p.id)) {
+            if (!join(j.from[1], xyf::workspace::parked_root, "/", p.id)) j.from[1][0] = 0;
+        }
         walk_begin(j.walk, j.from[0]);
         j.stage = pj_count;
         pack_holding = 1;
@@ -320,6 +325,10 @@ void pack_job_pump() {
         for (; j.moved != 2; ++j.moved) {
             if (!j.from[j.moved][0]) { // a firmware: no records
                 j.to[j.moved][0] = 0;
+                continue;
+            }
+            if (!j.to[j.moved][0]) { // #508: parked workspace on /fat32
+                if (!workspace_remove_parked(io, j.name)) return pack_job_end(pack_error, P::s_link);
                 continue;
             }
             uint8_t record[file_client::record_bytes];

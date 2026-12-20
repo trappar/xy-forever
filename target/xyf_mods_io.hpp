@@ -102,6 +102,8 @@ bool saving_startup();
 // #470: a change taken and not written yet (a flip of the page's own, a pack change, a USB config.set's): a boot
 // converges to write it first (key_ui: PLAY's continue_boot taken after a key becomes apply).
 bool unsaved();
+// #508: workspaces enabled and workspace-state.json does not match the default entry: continue_boot converges.
+bool workspace_mismatch();
 const xyf::mods::Progress& progress();
 // #416: the progress screen's frame: the bar and the motion as of now (key_ui draws it every frame_ms while a plan runs).
 const xyf::mods::Progress& progress_now();

@@ -406,7 +406,9 @@ U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0) { 
     for (U32 i = 0; i != name; ++i) t.path[n + 1 + i] = char(page[6 + i]);
     t.path[n + 1 + name] = 0;
     if (uninstall) {
-        if (!inside(t.path, "/yaffs2/xy-forever") || !storage_server::valid_write_path(t.path)) return tree_failed;
+        if ((!inside(t.path, "/yaffs2/xy-forever") && !inside(t.path, "/fat32/xy-forever/workspaces")) ||
+            !storage_server::valid_write_path(t.path))
+            return tree_failed;
     } else if (!tmp_ok(t.path)) return tree_failed;
     if (page[0] == 1) return tree_more; // a folder: into it
     const U32 code = tree_change(0x25u, t.path); // unlink

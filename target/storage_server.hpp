@@ -115,6 +115,12 @@ uint32_t write_root(const char* path);
 // "/yaffs2/content/" with a non-empty rest, no name holding "bootloader" (ASCII case ignored), never user/.
 // The root's length (19 or 16), else 0.
 uint32_t own_area(const char* path);
+// Narrow allowlist for workspace swapping (#508): permits only /fat32/projects (mkdir),
+// /fat32/projects/workspace.{xy,oxy}, /fat32/xy-forever (mkdir/rmdir), /fat32/xy-forever/workspaces (mkdir/rmdir),
+// and /fat32/xy-forever/workspaces/<id> (mkdir/rmdir + workspace.{xy,oxy}).
+bool workspace_mkdir_allowed(const char* path);
+bool workspace_rmdir_allowed(const char* path);
+bool workspace_file_allowed(const char* path);
 // file.delete / file.rmdir / file.mkdir: the write area and the engine's policy for op.
 bool valid_change_path(const char* path, file_engine::Operation op);
 // FILE_WRITE's paths: the write area, allowed by the engine's policy for a write open.

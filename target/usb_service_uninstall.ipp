@@ -15,6 +15,8 @@ enum UninstallStep : U32 {
     un_switching,
     un_tidy,
     un_tidying,
+    un_workspace,
+    un_workspacing,
     un_root_check,
     un_root_read,
     un_make,
@@ -24,6 +26,7 @@ enum UninstallStep : U32 {
     un_close,
     un_hash_stage,
     un_flash,
+    un_fat_remove,
     un_count,
     un_remove,
     un_sync,
@@ -130,11 +133,11 @@ void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length) {
 void uninstall_view(JobView& v) {
     const auto& u = uninstall_job;
     v.id = u.id;
-    v.phase = u.step == un_done    ? xc::phase_done :
-              u.step == un_failed  ? xc::phase_failed :
-              u.step < un_restore  ? xc::phase_inputs :
-              u.step <= un_tidying ? xc::phase_content :
-                                     xc::phase_finish;
+    v.phase = u.step == un_done        ? xc::phase_done :
+              u.step == un_failed      ? xc::phase_failed :
+              u.step < un_restore      ? xc::phase_inputs :
+              u.step <= un_workspacing ? xc::phase_content :
+                                         xc::phase_finish;
     v.total = (u.step == un_read && u.stock) || u.step == un_copy || u.step == un_back ||
                       (u.step == un_root_read || u.step == un_hash_stage) ?
                   u.bytes :
@@ -210,13 +213,13 @@ void uninstall_restore(UninstallJob& u) {
     }
     if (code != P::s_ok && code != P::s_not_found) return uninstall_fail(code, "Can't read content state");
     if (u.from == uninstall_upgrade) { // #417: the upgrade entry has no content of its own: the content stays as it is
-        uninstall_stage(un_root_check, named(u, "Checking os.ldr for "));
+        uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
         return;
     }
     if (!u.stock) { // #417: the previous entry's content, as a switch to it puts it back
         if (code == P::s_ok && state.kind == xc::installed && same_text(state.entry, xa::previous_id) &&
             !journal_present) {
-            uninstall_stage(un_root_check, named(u, "Checking os.ldr for "));
+            uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
             return;
         }
         job_state = job_ended;
@@ -291,6 +294,16 @@ bool uninstall_previous_entry(UninstallJob& u) {
     if (!uninstall_name(u, xa::check_ids[u.from - uninstall_previous], "Previous OS")) return false;
     return record_sha(xa::check_manifests[u.from - uninstall_previous], u.sha);
 }
+// #508: the library entry id whose workspace should be restored before uninstall wipes /yaffs2/xy-forever/.
+const char* uninstall_workspace_id(const UninstallJob& u) {
+    if (!u.stock) return xa::check_ids[u.from - uninstall_previous];
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    const char* ids[] = {"opxy-121", "opxy-121-stock"};
+    for (const char* id : ids)
+        for (U32 i = 0; c && i != c->count; ++i)
+            if (same_text(c->items[i].id, id)) return id;
+    return "opxy-121";
+}
 void uninstall_step(UninstallJob& u) {
     switch (u.step) {
     case un_root:
@@ -362,7 +375,7 @@ void uninstall_step(UninstallJob& u) {
             return uninstall_fail(P::s_storage, named(u, "", " content: restore failed"));
         job_kind = uninstall_kind;
         job_state = job_busy;
-        if (!u.stock) return uninstall_stage(un_root_check, named(u, "Checking os.ldr for ")); // #417: no official tidy
+        if (!u.stock) return uninstall_stage(un_workspace, named(u, "Restoring ", " workspace")); // #417, #508
         u.step = un_tidy;
         return;
     case un_tidy: {
@@ -378,6 +391,24 @@ void uninstall_step(UninstallJob& u) {
         if (aslot().error)
             return uninstall_fail(aslot().code ? aslot().code : U32(P::s_storage),
                                   named(u, "", " content: check failed"));
+        job_kind = uninstall_kind;
+        job_state = job_busy;
+        uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
+        return;
+    case un_workspace: { // #508: restore u.from's workspace if workspace-state.json exists (even if workspaces is off)
+        const char* target = uninstall_workspace_id(u);
+        job_state = job_ended;
+        const U32 code = workspace_begin(target, true);
+        if (code) return uninstall_fail(code, named(u, "Can't restore ", " workspace"));
+        u.step = un_workspacing;
+        return;
+    }
+    case un_workspacing:
+        if (job_state == job_busy) return;
+        if (uninstall_close_failed) return uninstall_fail(P::s_storage, "Storage close failed");
+        if (wslot().error)
+            return uninstall_fail(wslot().code ? wslot().code : U32(P::s_storage),
+                                  named(u, "", " workspace: restore failed"));
         job_kind = uninstall_kind;
         job_state = job_busy;
         uninstall_stage(un_root_check, named(u, "Checking os.ldr for "));
@@ -461,11 +492,59 @@ void uninstall_step(UninstallJob& u) {
         // The stock writer switches partitions; reopen the user filesystem afterwards.
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+        uninstall_stage(un_fat_remove, "Removing XY Forever files");
+        return;
+    }
+    case un_fat_remove: { // #508: remove /fat32/xy-forever/workspaces/ (and /fat32/xy-forever/ if empty) first
+        if (u.at == 0) {
+            if (!storage_server::workspace_rmdir_allowed(xw::parked_root)) {
+                u.at = 3;
+            } else {
+                const U32 ready = file_client::mount_ready(mounted);
+                if (ready == P::s_link) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+                if (ready != P::s_ok) {
+                    u.at = 3;
+                } else {
+                    uint8_t record[file_client::record_bytes];
+                    const file_client::Reply st = file_client::stat(xw::parked_root, record);
+                    if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+                    if (st.value == 0) {
+                        join(u.tree.path, xw::parked_root, "");
+                        u.tree.root = text_bytes(xw::parked_root);
+                        u.at = 1;
+                        return;
+                    }
+                    u.at = 2;
+                }
+            }
+        }
+        if (u.at == 1) {
+            const U32 step = tree_step(u.tree, files, true);
+            if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
+            if (step == tree_done) u.at = 2;
+            return;
+        }
+        if (u.at == 2) {
+            uint8_t record[file_client::record_bytes];
+            const file_client::Reply st = file_client::stat(xw::fat_root, record);
+            if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+            if (st.value == 0 && storage_server::workspace_rmdir_allowed(xw::fat_root))
+                tree_change(0x27u, xw::fat_root); // rmdir if empty; ignore non-empty
+            u.at = 3;
+        }
         join(u.tree.path, xa::root, "");
         u.tree.root = text_bytes(xa::root);
         walk_begin(u.walk, xa::root);
         u.removed = 0;
-        uninstall_stage(u.manager ? un_count : un_sync, "Removing XY Forever files");
+        if (u.manager) {
+            u.step = un_count;
+        } else {
+            if (writes_due) {
+                settle_quiet = 1;
+                settle_begin();
+            }
+            u.step = un_sync;
+        }
         return;
     }
     case un_count: { // #418: the files listed first, for the count (a list that fails: removed without one)
@@ -510,7 +589,8 @@ bool uninstall_turn() {
     do {
         const auto previous = u.step;
         uninstall_step(u);
-        if (previous != u.step || u.step == un_switching || u.step == un_tidying || closing) break;
+        if (previous != u.step || u.step == un_switching || u.step == un_tidying || u.step == un_workspacing || closing)
+            break;
     } while (now() - start < job_slice_ms);
     return false;
 }

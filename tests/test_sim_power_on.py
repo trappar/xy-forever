@@ -156,7 +156,9 @@ class CatalogChanged(Switch, unittest.TestCase):
         self.assertEqual(self.saved(), official)
         (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')  # never put back
         self.plain()
-        self.assertEqual(self.converges(), [CATALOG_CHANGED | 1])  # the fixture never converged: no fingerprint (1)
+        self.assertEqual(
+            self.converges(), [CATALOG_CHANGED | 1 | 512]
+        )  # the fixture never converged: no fingerprint (1) or workspace-state (512)
         self.assertEqual(content(self.root), self.official)
         self.assertEqual(self.saved(), official)
         self.assertEqual((self.root / XD.SET / 'content.sha256').read_bytes(), self.official_text.encode())
@@ -181,7 +183,9 @@ class CatalogChanged(Switch, unittest.TestCase):
         self.menu_again()
         self.assertIsNone(self.saved())
         self.plain()
-        self.assertEqual(self.converges(), [1])  # no fingerprint yet, the catalog not in doubt
+        self.assertEqual(
+            self.converges(), [1 | 512]
+        )  # no fingerprint (1) or workspace-state (512) yet, the catalog not in doubt
         self.assertEqual(self.live_catalog(), b'{"catalog": "another tool"}\n')
         self.menu_again()
         lines = []

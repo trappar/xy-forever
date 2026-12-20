@@ -306,6 +306,11 @@ const char* memory_flip() {
 
 bool saving() { return pick.stage == 1; }
 bool unsaved() { return pick.flipped || pick.stage || ppick.written != ppick.flips || ppick.stage == 1; }
+bool workspace_mismatch() {
+    const xyf::catalog::Catalog* c = xyf_boot::catalog();
+    if (!c || c->default_index >= c->count) return false;
+    return usb_service::workspace_needs_swap(c->items[c->default_index].id);
+}
 
 uint32_t pump(bool shown) {
     const uint32_t begin = units();
@@ -592,7 +597,7 @@ void converge_begin(uint32_t why, uint32_t doubt) { // never the page: the list,
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.noted = 0;
+    sv.marked = sv.stay = sv.stopping = sv.noted = sv.ws_done = 0;
     // #455: the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
     sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;

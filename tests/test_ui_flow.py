@@ -182,7 +182,7 @@ class UiFlowTest(unittest.TestCase):
                     self.lib.flow_settings_rows(power_on, usb, 0)
                     self.drawn()
             self.lib.flow_turn(1, 1)
-        self.assertEqual(self.lib.flow_setting()[:2], (4, 5))  # about: its first fact (settings::info_version)
+        self.assertEqual(self.lib.flow_setting()[:2], (4, 6))  # about: its first fact (settings::info_version)
         save('settings-about.png')
         self.lib.flow_turn(1, -1)  # mods: Mod memory in each state, pending or not (the dot)
         for memory in range(4):

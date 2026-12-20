@@ -16,6 +16,7 @@
 #if defined(XYF_MENU_ON_FAILURE) && defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
 #define XYF_POWER_ON_CONVERGE 1 // #197: the menu converges (the Mods page's build: xyf_mods_io.hpp XYF_MODS_PAGE)
 #include "xyf_converge.hpp" // the fingerprint a plain power-on compares (a_converge)
+#include "xyf_workspace.hpp" // #508: per-firmware workspace state
 #include "xyf_mods_switch.hpp" // #393: mods off (the fingerprint says so)
 #include "xyf_job_journal.hpp"
 #endif
@@ -309,20 +310,19 @@ U32 a_content_reason(const xyf::library::Library& lib, U32& index) {
     return lib.content.kind == xyf::content::switching ? reason_content_repair : reason_content;
 }
 
-// #21: Menu at power-on for B's check of the default: settings.json, else its .old (absent: the menu's reader
-// takes .old too), parsed as the menu does (xyf_settings.hpp). Absent, unreadable, too long or a newer record:
-// power_play (the stock-speed boot). The library's bounded read-only text read into the scan scratch, free here
-// (the check's status is built there afterwards: xyf_boot status_buffer).
-U32 a_power_on(cold_storage::Stock121ReadOnlySession& storage, bool mounted) {
+// #21, #508: read settings.json (else .old) once for B's check of the default: power_on and workspaces.
+// Absent, unreadable, too long or a newer record: the defaults (power_play, workspaces on). Uses the scan scratch,
+// free here (the check's status is built there afterwards: xyf_boot status_buffer).
+void a_settings(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xyf::settings::Record& record) {
     namespace xs = xyf::settings;
-    if (!mounted || !storage.direct_ready()) return xs::power_play;
+    xs::defaults(record);
+    if (!mounted || !storage.direct_ready()) return;
     Byte* text = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
     uint32_t length = 0;
     const char* file = xyf::library::detail::present(storage, xs::path) ? xs::path : xs::old_path;
-    if (!xyf::library::detail::read_text(storage, file, text, xs::max_text, length)) return xs::power_play;
-    xs::Record record;
+    if (!xyf::library::detail::read_text(storage, file, text, xs::max_text, length)) return;
     xs::parse(reinterpret_cast<char*>(text), length, record);
-    return record.newer ? U32(xs::power_play) : record.power_on;
+    if (record.newer) xs::defaults(record);
 }
 
 #if defined(XYF_POWER_ON_CONVERGE)
@@ -455,7 +455,8 @@ bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf
     if (own) return true;
     return live && a_file_sha(storage, xn::saved_catalog, d) == 1 && xn::hash_equal(want, d.bytes);
 }
-U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib) {
+U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, const xyf::library::Library& lib,
+               bool workspaces_on) {
     namespace xc = xyf::converge;
     if (!mounted || !storage.direct_ready()) return 0;
     U32 doubt = 0;
@@ -468,6 +469,18 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     else if (a_catalog_changed(storage, lib, lib.entries[def])) doubt |= xc::doubt_catalog; // #507
     Byte* text = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
     uint32_t length = 0;
+    if (workspaces_on && def >= 0) { // #508: workspace-state.json (else .old) must be active for the default
+        namespace xw = xyf::workspace;
+        const bool live = a_present(storage, xw::state_path);
+        uint32_t ws_len = 0;
+        xw::Record ws;
+        xw::clear(ws);
+        if (live && a_read(storage, xw::state_path, text, xw::max_text, ws_len))
+            xw::parse(reinterpret_cast<char*>(text), ws_len, ws);
+        else if (!live && a_read(storage, xw::state_old, text, xw::max_text, ws_len))
+            xw::parse(reinterpret_cast<char*>(text), ws_len, ws);
+        if (xw::needs_converge(true, live, ws, lib.state.default_id)) doubt |= xc::doubt_workspace;
+    }
     if (a_setup_due(storage, lib, text)) doubt |= xc::doubt_onboard; // #289: the first start's setup
     if (!a_config(storage, text, length)) return doubt | xc::doubt_mark;
     xyf_core::hash::Sha256 h;
@@ -482,7 +495,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     return doubt;
 }
 #else
-U32 a_converge(cold_storage::Stock121ReadOnlySession&, bool, const xyf::library::Library&) { return 0; }
+U32 a_converge(cold_storage::Stock121ReadOnlySession&, bool, const xyf::library::Library&, bool) { return 0; }
 #endif
 
 // Read, match against manifest.json and admit entry index into staging; storage stays

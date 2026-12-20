@@ -3,6 +3,7 @@ import { sha256 } from './client.ts';
 import type { Client, CallOptions, TransferOptions } from './client.ts';
 import { isXyfError } from './errors.ts';
 import { remoteTree } from './modstore.ts';
+import { WORKSPACE_STATE_SCHEMA, parseRecord } from './native-json.ts';
 const ROOT = '/yaffs2/xy-forever',
   TMP = `${ROOT}/tmp`;
 
@@ -140,6 +141,24 @@ export class PackageSession {
     await this.client.renamePath(scratch, target, this.options);
     if (existing) await this.erase(`${scratch}-old`);
   }
+  private async workspaceActive(entryId: string): Promise<boolean> {
+    for (const suffix of ['', '.old']) {
+      try {
+        await this.command(1);
+        const raw = await this.client.readFile(`${ROOT}/workspace-state.json${suffix}`, this.options);
+        const rec = parseRecord(raw, WORKSPACE_STATE_SCHEMA);
+        if (!rec) return false;
+        const state = rec['state'];
+        if (state === 'active') return rec['entry'] === entryId;
+        if (state === 'parking') return rec['from'] === entryId;
+        if (state === 'restoring') return rec['to'] === entryId;
+        return false;
+      } catch {
+        // missing file: try .old or treat as absent
+      }
+    }
+    return false;
+  }
   async remove(target: string): Promise<void> {
     const scratch = await this.scratch();
     await this.command(1);
@@ -147,6 +166,18 @@ export class PackageSession {
     await this.command(1);
     await this.client.renamePath(target, scratch, this.options);
     await this.erase(scratch);
+    const fwPrefix = `${ROOT}/firmware/`;
+    if (target.startsWith(fwPrefix)) {
+      const id = target.slice(fwPrefix.length);
+      if (id && !id.includes('/') && !(await this.workspaceActive(id))) {
+        const wsPath = `/fat32/xy-forever/workspaces/${id}`;
+        try {
+          if (await remoteTree(this.client, wsPath, this.options)) await this.erase(wsPath);
+        } catch {
+          // /fat32 unavailable: never fail firmware removal
+        }
+      }
+    }
   }
 }
 

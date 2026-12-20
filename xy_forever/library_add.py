@@ -22,6 +22,8 @@ from .xyf_entry import ListError, firmware_document, read_files_sha256
 ID_RE = re.compile(r'^[a-z0-9_-]{1,31}$')
 INFO_TEXT_RE = re.compile(r'^[ -<>-~]{1,47}$')  # printable ASCII except '='
 LIBRARY = '/yaffs2/xy-forever/firmware/'
+WORKSPACES = '/fat32/xy-forever/workspaces/'
+WORKSPACE_STATE = '/yaffs2/xy-forever/workspace-state.json'
 HOW = (
     "Give --content DIR: the official package's extracted content folder (firmware/blackfin/content, its "
     'firmware.version two folders up, or --version-file FILE), or a folder holding content.sha256 + '
@@ -144,12 +146,49 @@ def plan(args, capacity, out=print):
     return 0, files
 
 
+def _workspace_active(session, entry_id):
+    """True when entry_id is currently active (or mid-park/restore) in workspace-state.json."""
+    from . import native_json
+
+    for suffix in ('', '.old'):
+        raw = session.read(WORKSPACE_STATE + suffix, optional=True)
+        if raw is None:
+            continue
+        try:
+            rec = native_json.parse(raw, native_json.WORKSPACE_STATE_SCHEMA)
+        except native_json.RecordError:
+            return False
+        state = rec.get('state')
+        if state == 'active':
+            return rec.get('entry') == entry_id
+        if state == 'parking':
+            return rec.get('from') == entry_id
+        if state == 'restoring':
+            return rec.get('to') == entry_id
+        return False
+    return False
+
+
+def _remove_workspace(session, entry_id):
+    """Remove /fat32/xy-forever/workspaces/<id> if present and not the active workspace."""
+    if _workspace_active(session, entry_id):
+        return
+    root = WORKSPACES.rstrip('/')
+    try:
+        names = {name.decode('utf-8', 'strict') for kind, _, name in session.entries(root) if kind == 1}
+    except package_store.StoreError:
+        return  # /fat32 unavailable: never fail firmware removal
+    if entry_id in names:
+        session.erase(root + '/' + entry_id)
+
+
 def write(dev, args, files, fresh, put, out=print):
     """One host job over the device's existing single-job exclusion and file primitives."""
     try:
         with package_store.Session(dev) as session:
             if getattr(args, 'command', 'library-add') == 'library-remove':
                 session.remove(LIBRARY.rstrip('/') + '/' + args.id)
+                _remove_workspace(session, args.id)
             elif getattr(args, 'command', 'library-add') == 'library-add':
                 base = LIBRARY + args.id + '/'
                 body = {path[len(base) :]: data for path, data in files}
