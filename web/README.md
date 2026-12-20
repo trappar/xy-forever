@@ -43,7 +43,7 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
   one thing to do.
 - **Install** (#178, #283): installs XY Forever on a stock OP-XY as one live checklist that ticks itself (the dev
   menu's MTP over WebUSB, or a drag into Explorer on Windows; te-boot over Web MIDI only behind "I don't see 3. dev
-  menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or Canary when the site has one and the owner chooses it. The whole flow: [the Install page](docs/install.md).
+  menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage (**Mods** with mods on, else Device). It installs Stable, or the site's Canary (opt-in) or Preview (default on PR previews) build. The whole flow: [the Install page](docs/install.md).
 - **Device**: what boots next and the XY Forever build, with the Update offer and Uninstall:
   [the Device page](docs/device.md).
 - **Firmware**: the firmware library. Boots next, add a bare `os.ldr` under a name, replace, rename, mark for

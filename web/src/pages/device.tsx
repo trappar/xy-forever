@@ -2,7 +2,7 @@
 // pinned release, or the site's canary while its switch is on, kept in this browser) and its progress; the content
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
@@ -11,7 +11,6 @@ import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
-import { useNow } from '@/components/checklist.tsx';
 import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '../ask.tsx';
 import { useConnection } from '../connection.ts';
@@ -163,14 +162,18 @@ const stepLine = (step: UpdateStep, silentMs: number): string =>
     ? `Your OP–XY stopped answering ${Math.floor(silentMs / 1000)} s ago. Keep it connected: this page waits.`
     : `${UPDATE_STEPS[Math.min(step.step, UPDATE_STEPS.length - 1)]}${step.detail ? `: ${step.detail}` : ''}`);
 
+const workOf = (release: ReleasePin, step: UpdateStep, silentMs: number): Work => ({
+  title: `Updating to ${releaseName(release)}`,
+  fraction: (step.step + (step.fraction ?? 0)) / UPDATE_STEPS.length,
+  line: stepLine(step, silentMs),
+});
+
 /** XY Forever's version (and which build, when not the release), the Update offer of the chosen channel, and the
- * Canary switch (off, saying so, when the site has no canary). */
+ * Canary/Preview switch (shown only when the site offers one). */
 function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | null) => void }) {
   const stable = pinned();
   const canary = useCanary();
-  const [channel, setChannel] = useState<Channel>(() =>
-    stored(() => localStorage, CHANNEL) === 'canary' ? 'canary' : 'stable',
-  );
+  const [savedChannel, setSavedChannel] = useState<string | null>(() => stored(() => localStorage, CHANNEL));
   const [result, setResult] = useState(() => {
     // reloaded mid-update: the OP-XY's image now says whether it took the chosen one
     const pending = pendingUpdate();
@@ -179,58 +182,68 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       ? `${releaseName(pending)} is running in the menu.`
       : `The update to ${releaseName(pending)} (image ${pending.image}) did not finish: your OP-XY runs image ${info.image ?? 'unknown'}.`;
   });
-  const [step, setStep] = useState<{ release: ReleasePin; step: UpdateStep } | null>(null);
-  // the OP–XY's last sign of life while it works (#283): a ref, as a sign comes with every reply (state there re-rendered
-  // the page for each, and the effect below set the work line each time: a render loop); read at each tick of now
+  // Push progress straight to DevicePage (like UninstallButton) instead of bouncing through a step state + useEffect,
+  // which could trip React's nested-update limit when rapid stage/bootInstall progress frames arrive back-to-back.
+  const currentStep = useRef<{ release: ReleasePin; step: UpdateStep } | null>(null);
   const lastSign = useRef(0);
   const update = useAction(async (release: ReleasePin) => {
     stored(() => sessionStorage, PENDING, JSON.stringify(release)); // kept fixed through a reload
     setResult('');
+    // silence counts while the OP–XY itself works: sending and writing (the restart has its own words)
+    const timer = setInterval(() => {
+      const cur = currentStep.current;
+      if (!cur || (cur.step.step !== 1 && cur.step.step !== 2)) return;
+      const silentMs = Date.now() - lastSign.current;
+      if (silentMs > 2000) onWork(workOf(cur.release, cur.step, silentMs));
+    }, 500);
     try {
-      await updateXyf(device(), release, stable, (s) => setStep({ release, step: s }), undefined, {
-        alive: () => {
-          lastSign.current = Date.now();
+      await updateXyf(
+        device(),
+        release,
+        stable,
+        (s) => {
+          currentStep.current = { release, step: s };
+          onWork(workOf(release, s, 0));
         },
-      });
+        undefined,
+        {
+          alive: () => {
+            lastSign.current = Date.now();
+          },
+        },
+      );
     } catch (error) {
       setResult(errorText(error)); // here, where it was asked for (the notice says it too)
       throw error;
     } finally {
+      clearInterval(timer);
+      currentStep.current = null;
       stored(() => sessionStorage, PENDING, null);
-      setStep(null);
+      onWork(null);
     }
     // the restarted OP-XY's own answers: what the row offers next comes from its image, never from this action
     await reread('device', 'firmware', 'packs', 'space');
     setResult(`${releaseName(release)} is running in the menu.`);
   });
-  // silence counts while the OP–XY itself works: sending and writing (the restart has its own words)
-  const silent = update.isPending && step !== null && (step.step.step === 1 || step.step.step === 2);
-  const now = useNow(500, silent);
-  useEffect(() => {
-    if (!step) onWork(null);
-    else
-      onWork({
-        title: `Updating to ${releaseName(step.release)}`,
-        fraction: (step.step.step + (step.step.fraction ?? 0)) / UPDATE_STEPS.length,
-        line: stepLine(step.step, silent ? now - lastSign.current : 0),
-      });
-  }, [step, silent, now, onWork]);
   if (!stable) return null;
-  const target = channel === 'canary' && canary ? canary : stable;
+  const offered = canary ? channelOf(canary) : null;
+  const isPreview = offered === 'preview';
+  const useOffered = isPreview ? savedChannel !== 'stable' : savedChannel === 'canary';
+  const target = useOffered && canary ? canary : stable;
   const offer = updateOffer(info, target, stable);
   const choose = (on: boolean): void => {
-    const next: Channel = on ? 'canary' : 'stable';
-    setChannel(next);
+    const next: Channel = on ? (offered && offered !== 'stable' ? offered : 'canary') : 'stable';
+    setSavedChannel(next);
     stored(() => localStorage, CHANNEL, next);
     update.reset(); // a new choice: the last update's outcome no longer applies
     setResult('');
   };
-  // which build runs, when it is not the release its version names (the release is the build): a canary or a dev build
+  // which build runs, when it is not the release its version names (the release is the build): a canary, preview or dev build
   const build =
     info.image && info.image === stable.image
       ? null
       : canary && info.image === canary.image
-        ? `canary ${canary.commit!.slice(0, 7)}`
+        ? `${isPreview ? 'preview' : 'canary'} ${canary.commit!.slice(0, 7)}`
         : !info.image || info.image === 'unknown' || info.version === stable.version
           ? 'dev build'
           : null;
@@ -250,15 +263,15 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
         </span>
         {offer ? (
           <>
-            {(channelOf(target) === 'canary' || offer === 'update') && (
+            {(channelOf(target) !== 'stable' || offer === 'update') && (
               <span className="text-primary" data-testid="update-offer">
-                {channelOf(target) === 'canary'
-                  ? `Canary ${target.version} (${target.commit?.slice(0, 7) ?? target.image}) ready`
+                {channelOf(target) !== 'stable'
+                  ? `${channelOf(target) === 'preview' ? 'Preview' : 'Canary'} ${target.version} (${target.commit?.slice(0, 7) ?? target.image}) ready`
                   : `${target.version} ready`}
               </span>
             )}
             <Button variant="default" disabled={update.isPending} onClick={() => update.mutate(target)}>
-              {channelOf(target) !== 'canary' && offer === 'switch' ? `Switch to stable ${target.version}` : 'Update'}
+              {channelOf(target) === 'stable' && offer === 'switch' ? `Switch to stable ${target.version}` : 'Update'}
             </Button>
           </>
         ) : (
@@ -268,14 +281,20 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
         )}
       </div>
       {canary && (
-        <Switch on={channel === 'canary'} onChange={choose} disabled={update.isPending} label="Canary builds">
-          Canary builds
+        <Switch
+          on={useOffered}
+          onChange={choose}
+          disabled={update.isPending}
+          label={isPreview ? 'Preview build' : 'Canary builds'}
+        >
+          {isPreview ? 'Preview build' : 'Canary builds'}
         </Switch>
       )}
-      {channel === 'canary' && canary && (
+      {useOffered && canary && (
         <p className="m-0 max-w-[640px] text-sm text-muted-foreground">
-          Canary is a build of the latest change to XY Forever’s main branch. It has passed the automated checks but not
-          a release review. Choose Stable for everyday use.
+          {isPreview
+            ? 'Preview is the build included with this preview deployment, not the tip of main. Choose Stable for everyday use.'
+            : 'Canary is a build of the latest change to XY Forever’s main branch. It has passed the automated checks but not a release review. Choose Stable for everyday use.'}
         </p>
       )}
       <p role="status" data-testid="update-status" className="m-0 text-muted-foreground empty:hidden">

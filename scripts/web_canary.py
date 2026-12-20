@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""Canary XY Forever builds for the web app (#301): GitHub prereleases tagged canary-<commit>.
+"""Canary and preview XY Forever builds for the web app (#301, #477).
 
-    uv run scripts/web_canary.py publish ARTIFACT --commit SHA
-        CI on main (firmware.yml), after the product build: publishes ARTIFACT/os.ldr as prerelease canary-SHA
-        with its pin, release.json, unless it is the os.ldr the current canary already has.
-    uv run scripts/web_canary.py stage
-        The Pages deploy (pages.yml): copies the newest eligible canary's os.ldr and pin into web/public/canary/,
-        checked against each other, and the stable pin to web/public/release/release.json. No eligible canary:
-        web/public/canary/ stays empty and the app offers Stable only.
+    uv run scripts/web_canary.py stage ARTIFACT --commit SHA --channel {canary,preview} [--date ISO]
+        The Pages deploy (pages.yml: canary) and PR preview (pages-smoke.yml: preview): validates ARTIFACT/os.ldr
+        against ARTIFACT/manifest.json and the stable pin, copies the stable pin to web/public/release/release.json,
+        and stages web/public/canary/{os.ldr,release.json}. For canary, skips staging (emptying web/public/canary/)
+        when the built image matches the pinned stable image; for preview, always stages.
     uv run scripts/web_canary.py dev
-        The dev server's (mise run web) the same way: the pinned release's os.ldr (downloaded once) and the newest
-        eligible canary, so that the Device page's Update and Canary builds work locally. What it cannot get (no gh,
-        offline) it says in one line, and the dev server starts anyway.
+        The dev server (mise run web): downloads the pinned release's os.ldr once if missing, then fetches the live
+        site's canary from https://xy-forever.trappar.com/canary/ so Update and Canary builds work locally. What it
+        cannot get (no gh, offline, 404) it logs in one line, and the dev server starts anyway.
 
-A canary's pin is the stable pin's format (web_release.py) plus channel, commit and date (the commit's, UTC). It
-is eligible when its tag names a commit on the deployed main that the stable release (tag v<version>) does not
-contain, its pin matches its tag and its os.ldr, and its image is not the stable one. Newest: the latest created.
-The firmware workflow builds without stock files; this script publishes only os.ldr and the pin it writes.
+A canary or preview pin is the stable pin's format (web_release.py) plus channel ('canary' or 'preview'), commit
+(40-hex SHA) and date (UTC ISO 8601).
 """
 
 import argparse
@@ -25,7 +21,8 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,67 +33,54 @@ from xy_forever import release
 ROOT = Path(__file__).resolve().parents[1]
 CANARY = ROOT / 'web/public/canary'
 STABLE_PIN = ROOT / 'web/public/release/release.json'
-TAG = re.compile(r'canary-([0-9a-f]{40})')
 PIN = 'release.json'
+CHANNELS = ('canary', 'preview')
+LIVE_CANARY = 'https://xy-forever.trappar.com/canary'
+COMMIT_RE = re.compile(r'[0-9a-f]{40}')
+DATE_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')
 
 
-class GitHub:
-    """The gh and git calls this script makes (tests pass a fake)."""
-
-    def __init__(self, cwd=ROOT):
-        self.cwd = cwd
-
-    def _run(self, *args):
-        return subprocess.run(args, cwd=self.cwd, check=True, capture_output=True, text=True).stdout
-
-    def canaries(self):
-        """Published canary prereleases, newest first: [tag]."""
-        found = json.loads(
-            self._run(
-                'gh',
-                'release',
-                'list',
-                '--exclude-drafts',
-                '--limit',
-                '200',
-                '--json',
-                'tagName,isPrerelease,createdAt',
-            )
-        )
-        found = [r for r in found if r['isPrerelease'] and TAG.fullmatch(r['tagName'])]
-        return [r['tagName'] for r in sorted(found, key=lambda r: r['createdAt'], reverse=True)]
-
-    def download(self, tag, name, folder):
-        self._run('gh', 'release', 'download', tag, '--pattern', name, '--dir', str(folder), '--clobber')
-        return Path(folder) / name
-
-    def create(self, tag, commit, title, notes, files):
-        self._run(
-            'gh', 'release', 'create', tag, '--prerelease', '--latest=false', '--target', commit,
-            '--title', title, '--notes', notes, *map(str, files),
-        )  # fmt: skip
-
-    def contains(self, ancestor, commit):
-        """Whether commit's history holds ancestor (both on this clone)."""
-        git = subprocess.run(['git', 'merge-base', '--is-ancestor', ancestor, commit], cwd=self.cwd)
-        if git.returncode > 1:
-            raise RuntimeError('git merge-base failed for %s and %s' % (ancestor, commit))
-        return git.returncode == 0
-
-    def commit_date(self, commit):
-        stamp = int(self._run('git', 'show', '-s', '--format=%ct', commit))
-        return datetime.fromtimestamp(stamp, UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+def commit_date(commit, cwd=ROOT):
+    """The commit's UTC ISO 8601 timestamp, falling back to HEAD in shallow checkouts."""
+    for ref in (commit, 'HEAD'):
+        try:
+            out = subprocess.run(
+                ['git', 'show', '-s', '--format=%ct', ref], cwd=cwd, check=True, capture_output=True, text=True
+            ).stdout
+            return datetime.fromtimestamp(int(out.strip()), UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+        except subprocess.CalledProcessError:
+            if ref == 'HEAD':
+                raise
+    raise RuntimeError('unreachable')
 
 
-def canary_pin(data, commit, date):
-    return dict(web_release.pin_of(data), channel='canary', commit=commit, date=date)
+def download_release(tag, name, folder, cwd=ROOT):
+    subprocess.run(
+        ['gh', 'release', 'download', tag, '--pattern', name, '--dir', str(folder), '--clobber'],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return Path(folder) / name
 
 
-def why_not(pin, data, tag):
-    """None when a canary's pin matches its tag and its os.ldr, else why not."""
-    if pin.get('channel') != 'canary' or 'canary-%s' % pin.get('commit') != tag:
-        return 'its pin names another channel or commit'
-    if not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', str(pin.get('date'))):
+def fetch_url(url, timeout=10):
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        return response.read()
+
+
+def canary_pin(data, commit, date, channel='canary'):
+    if channel not in CHANNELS:
+        raise ValueError('unknown channel %r' % (channel,))
+    return dict(web_release.pin_of(data), channel=channel, commit=commit, date=date)
+
+
+def why_not(pin, data):
+    """None when a canary or preview pin matches its os.ldr, else why not."""
+    if pin.get('channel') not in CHANNELS or not COMMIT_RE.fullmatch(str(pin.get('commit', ''))):
+        return 'its pin names an invalid channel or commit'
+    if not DATE_RE.fullmatch(str(pin.get('date', ''))):
         return 'its pin has no date'
     actual = web_release.pin_of(data)
     if any(pin.get(key) != actual[key] for key in ('schema', 'sha256', 'image', 'bytes')):
@@ -115,109 +99,105 @@ def built(artifact):
     return data
 
 
-def publish(artifact, commit, gh):
-    """Publishes the build as canary-<commit> unless the current canary has the same os.ldr; returns its pin."""
-    data = built(artifact)
-    pin = canary_pin(data, commit, gh.commit_date(commit))
-    tag = 'canary-%s' % commit
-    with tempfile.TemporaryDirectory() as tmp:
-        current = gh.canaries()
-        if current:
-            previous = json.loads(gh.download(current[0], PIN, tmp).read_text())
-            if previous.get('sha256') == pin['sha256']:
-                return None, 'unchanged: %s already has image %s' % (current[0], pin['image'])
-        (Path(tmp) / 'os.ldr').write_bytes(data)
-        (Path(tmp) / PIN).write_text(json.dumps(pin, indent=2) + '\n')
-        notes = 'Experimental XY Forever %s build of %s (image %s, SHA-256 %s). Offered as Canary in the web app.' % (
-            pin['version'], commit, pin['image'], pin['sha256'],
-        )  # fmt: skip
-        title = 'Canary %s (%s)' % (commit[:7], pin['date'][:10])
-        gh.create(tag, commit, title, notes, [Path(tmp) / 'os.ldr', Path(tmp) / PIN])
-    return pin, 'published %s: image %s, %d bytes' % (tag, pin['image'], pin['bytes'])
-
-
-def stage(stable, gh, head='HEAD', folder=CANARY, log=print):
-    """Copies the newest eligible canary into folder and returns its pin; None (folder emptied) when there is none."""
+def _clear(folder):
     folder.mkdir(parents=True, exist_ok=True)
     for name in ('os.ldr', PIN):
         (folder / name).unlink(missing_ok=True)
-    stable_tag = 'v%s' % stable['version']
-    with tempfile.TemporaryDirectory() as tmp:
-        for tag in gh.canaries():
-            commit = TAG.fullmatch(tag).group(1)
-            if not gh.contains(commit, head):
-                log('%s: not on the deployed main, skipped' % tag)
-                continue
-            if gh.contains(commit, stable_tag):
-                log('%s: the stable release %s contains it: no newer canary' % (tag, stable_tag))
-                return None
-            try:
-                pin = json.loads(gh.download(tag, PIN, tmp).read_text())
-                data = gh.download(tag, 'os.ldr', tmp).read_bytes()
-            except (subprocess.CalledProcessError, OSError, ValueError) as error:
-                log('%s: its assets could not be read (%s), skipped' % (tag, error))
-                continue
-            why = why_not(pin, data, tag)
-            if why:
-                log('%s: %s, skipped' % (tag, why))
-                continue
-            if pin['image'] == stable['image']:
-                log('%s: the stable image %s: no newer canary' % (tag, stable['image']))
-                return None
-            (folder / 'os.ldr').write_bytes(data)
-            (folder / PIN).write_text(json.dumps(pin, indent=2) + '\n')
-            return pin
-    log('no canary on the deployed main')
-    return None
 
 
-def dev(gh, folder=CANARY, log=print):
-    """What the Pages deploy stages, for the dev server: the pinned release's os.ldr when it is not staged yet, then
-    the newest eligible canary. Never fails: what it could not get is logged."""
+def stage(artifact, stable, commit, date, *, channel='canary', folder=CANARY, log=print):
+    """Stages a built artifact into folder and returns its pin; None (folder emptied) when canary matches stable."""
+    if channel not in CHANNELS:
+        raise ValueError('unknown channel %r' % (channel,))
+    if not COMMIT_RE.fullmatch(commit):
+        raise ValueError('commit must be a 40-hex SHA')
+    if not DATE_RE.fullmatch(date):
+        raise ValueError('date must be UTC ISO 8601 (YYYY-MM-DDTHH:MM:SSZ)')
+    data = built(artifact)
+    pin = canary_pin(data, commit, date, channel=channel)
+    _clear(folder)
+    if channel == 'canary' and pin['image'] == stable['image']:
+        log('canary: matches stable image %s, skipped' % stable['image'])
+        return None
+    (folder / 'os.ldr').write_bytes(data)
+    (folder / PIN).write_text(json.dumps(pin, indent=2) + '\n')
+    return pin
+
+
+def fetch_live_canary(stable, fetch=fetch_url, base=LIVE_CANARY, folder=CANARY, log=print):
+    """Fetches and validates the live site's canary into folder; returns its pin or None."""
+    _clear(folder)
     try:
-        pin_path, staged = web_release.PIN, web_release.STAGED
+        raw_pin = fetch(base + '/' + PIN)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+    pin = json.loads(raw_pin.decode('utf-8'))
+    data = fetch(base + '/os.ldr')
+    why = why_not(pin, data)
+    if why:
+        log('live canary ignored: %s' % why)
+        return None
+    if pin['channel'] == 'canary' and pin['image'] == stable['image']:
+        return None
+    (folder / 'os.ldr').write_bytes(data)
+    (folder / PIN).write_text(json.dumps(pin, indent=2) + '\n')
+    return pin
+
+
+def dev(download=download_release, fetch=fetch_url, folder=CANARY, log=print):
+    """Stages the pinned release and live canary for the dev server. Never fails: logs what it could not get."""
+    pin_path, staged = web_release.PIN, web_release.STAGED
+    try:
+        stable = json.loads(pin_path.read_text())
         if web_release.check(pin_path, staged):
-            pin = json.loads(pin_path.read_text())
             staged.parent.mkdir(parents=True, exist_ok=True)
-            gh.download('v%s' % pin['version'], staged.name, staged.parent)
+            download('v%s' % stable['version'], staged.name, staged.parent)
         log('release: %s' % (web_release.check(pin_path, staged) or 'staged'))
-        canary = stage(json.loads(pin_path.read_text()), gh, folder=folder, log=log)
-        log('canary: %s' % ('%s (image %s)' % (canary['commit'][:7], canary['image']) if canary else 'none'))
     except (subprocess.CalledProcessError, OSError, ValueError, RuntimeError) as error:
-        log('releases not staged for the dev server (%s): its Update and Canary offers need them' % error)
+        log('release not staged for the dev server (%s): its Update offer needs it' % error)
+        return
+    try:
+        canary = fetch_live_canary(stable, fetch=fetch, folder=folder, log=log)
+        log('canary: %s' % ('%s (image %s)' % (canary['commit'][:7], canary['image']) if canary else 'none'))
+    except (urllib.error.URLError, OSError, ValueError, RuntimeError) as error:
+        log('canary not staged for the dev server (%s): offline or unavailable' % error)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    p = commands.add_parser('publish')
-    p.add_argument('artifact', type=Path, help="the firmware workflow's artifact: os.ldr, manifest.json")
-    p.add_argument('--commit', required=True, help='the full commit SHA it was built from')
-    commands.add_parser('stage')
+    p = commands.add_parser('stage')
+    p.add_argument('artifact', type=Path, help='the built firmware artifact folder: os.ldr, manifest.json')
+    p.add_argument('--commit', required=True, help='the full 40-hex commit SHA it was built from')
+    p.add_argument('--channel', required=True, choices=CHANNELS, help='canary (main deploy) or preview (PR preview)')
+    p.add_argument('--date', help='UTC ISO 8601 timestamp (defaults to the commit date)')
     commands.add_parser('dev')
     args = parser.parse_args()
-    gh = GitHub()
     if args.command == 'dev':
-        dev(gh)
+        dev()
         return 0
-    if args.command == 'publish':
-        if not re.fullmatch(r'[0-9a-f]{40}', args.commit):
-            parser.error('--commit takes a full commit SHA')
-        try:
-            _, said = publish(args.artifact, args.commit, gh)
-        except ValueError as error:
-            print('refused: %s' % error)
-            return 1
-        print(said)
-        return 0
+    if not COMMIT_RE.fullmatch(args.commit):
+        parser.error('--commit takes a full 40-hex commit SHA')
+    date = args.date or commit_date(args.commit)
+    if not DATE_RE.fullmatch(date):
+        parser.error('--date takes a UTC ISO 8601 timestamp (YYYY-MM-DDTHH:MM:SSZ)')
     why = web_release.check()
     if why:
         print('refused: %s' % why)
         return 1
     stable = json.loads(web_release.PIN.read_text())
+    STABLE_PIN.parent.mkdir(parents=True, exist_ok=True)
     STABLE_PIN.write_text(json.dumps(stable, indent=2) + '\n')
-    pin = stage(stable, gh)
-    print('canary: %s' % ('%s (image %s, %s)' % (pin['commit'], pin['image'], pin['date']) if pin else 'none'))
+    try:
+        pin = stage(args.artifact, stable, args.commit, date, channel=args.channel)
+    except ValueError as error:
+        print('refused: %s' % error)
+        return 1
+    print(
+        '%s: %s' % (args.channel, '%s (image %s, %s)' % (pin['commit'], pin['image'], pin['date']) if pin else 'none')
+    )
     return 0
 
 

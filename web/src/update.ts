@@ -36,7 +36,7 @@ export function updateOffer(
     !info.hello.answers(TYPE['device.reboot'])
   )
     return null;
-  if (channelOf(target) === 'canary') return stable && info.image === stable.image ? 'switch' : 'update';
+  if (channelOf(target) !== 'stable') return stable && info.image === stable.image ? 'switch' : 'update';
   return available > installed ? 'update' : 'switch';
 }
 

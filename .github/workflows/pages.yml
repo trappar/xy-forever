@@ -1,8 +1,7 @@
-# The live site follows main (#312): a push to main that changes what the site build or this deploy reads (the paths
-# below) deploys it, and the firmware workflow's Canary job starts a run on main after it publishes a canary. Pull
-# requests never deploy production (same-repo PRs deploy previews in pages-smoke.yml). The newest run cancels one in
-# progress: it builds a newer main and stages the newest eligible canary, so it deploys everything the cancelled run
-# would have.
+# The live site follows main (#312, #477): a push to main that changes what the site or firmware build reads builds
+# os.ldr for that commit, stages it as canary (unless its image matches the pinned stable release), smoke-tests the
+# site with Wrangler, and deploys to Cloudflare Pages. Pull requests never deploy production (same-repo PRs deploy
+# previews in pages-smoke.yml). The newest run cancels one in progress.
 name: Deploy web app to Cloudflare Pages
 
 on:
@@ -11,8 +10,14 @@ on:
     paths:
       - 'web/**'
       - 'clients/ts/**'
+      - 'target/**'
+      - 'native/**'
+      - 'xy_forever/**'
+      - 'third_party/**'
+      - 'toolchains.json'
+      - 'stock.json'
+      - 'stock_facts.json'
       - 'LICENSE'
-      - 'third_party/tiny-json/LICENSE'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -23,9 +28,6 @@ on:
       - 'scripts/web_release.py'
       - 'scripts/web_canary.py'
       - 'scripts/web_open_xy.py'
-      - 'xy_forever/__init__.py'
-      - 'xy_forever/paths.py'
-      - 'xy_forever/release.py'
       - '.github/workflows/pages.yml'
       - '.github/actions/**'
       - '!web/test/**'
@@ -39,12 +41,13 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read   # the build image (GHCR)
 
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       UV_NO_SYNC: '1'
       WRANGLER_SEND_METRICS: 'false'
@@ -52,16 +55,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # the canary must be on main and newer than the stable release's tag
           persist-credentials: false
       - uses: ./.github/actions/mise
       - run: uv sync --locked --no-group native
       - run: pnpm install --frozen-lockfile
+      - id: firmware
+        uses: ./.github/actions/build-firmware
+        with:
+          token: ${{ github.token }}
       - name: Build and check the site with Cloudflare Pages
         uses: ./.github/actions/pages-check
         with:
           token: ${{ github.token }}
-          canary: 'true'
+          artifact: ${{ steps.firmware.outputs.artifact }}
+          channel: canary
+          commit: ${{ github.sha }}
           wrangler-version: ${{ env.WRANGLER_VERSION }}
       - name: Publish the checked build to Cloudflare Pages
         env:

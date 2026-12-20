@@ -23,6 +23,7 @@ const CANARY = {
   commit: '0123456789abcdef0123456789abcdef01234567',
   date: '2026-11-23T10:00:00Z',
 };
+const PREVIEW = { ...CANARY, channel: 'preview' };
 const OK_121 = 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.2.1+0';
 const STOCK = 'upgrade/firmware/blackfin/bin/os.ldr';
 const STOCK_SIZE = 'size:2373336'; // a stand-in of the stock 1.2.1 size: the page never reads it
@@ -39,7 +40,7 @@ async function open(
   fields = OK_121,
   files: Record<string, string> = { [STOCK]: STOCK_SIZE },
   free = 64 * 1024 * 1024,
-  canary = false,
+  offered: false | 'canary' | 'preview' = false,
 ): Promise<Page> {
   const base = process.env['XYF_E2E_URL']!; // the run's dev server (playwright.config.ts webServer)
   const page = await browser!.newPage({ acceptDownloads: true });
@@ -50,8 +51,10 @@ async function open(
   await page.route('**/release/os.ldr', (route) =>
     route.fulfill({ contentType: 'application/octet-stream', body: IMAGE }),
   );
-  if (canary) {
-    await page.route('**/canary/release.json', (route) => route.fulfill({ json: CANARY }));
+  if (offered) {
+    await page.route('**/canary/release.json', (route) =>
+      route.fulfill({ json: offered === 'preview' ? PREVIEW : CANARY }),
+    );
     await page.route('**/canary/os.ldr', (route) =>
       route.fulfill({ contentType: 'application/octet-stream', body: CANARY_IMAGE }),
     );
@@ -224,7 +227,7 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
 });
 
 test('installs the canary when chosen, and keeps it over a reload and a newer deploy', async () => {
-  const page = await open('Windows', OK_121, {}, undefined, true);
+  const page = await open('Windows', OK_121, {}, undefined, 'canary');
   const identity = page.getByTestId('release-identity');
   await expect(identity).toHaveAttribute('data-image', PIN.image); // Stable by default
   await press(page, 'Canary');
@@ -237,6 +240,27 @@ test('installs the canary when chosen, and keeps it over a reload and a newer de
   const download = page.waitForEvent('download');
   await press(page, 'Download os.ldr');
   expect(readFileSync((await (await download).path())!).equals(CANARY_IMAGE)).toBe(true);
+  await page.close();
+});
+
+test('selects the preview build by default on preview deployments, and lets the user switch to Stable', async () => {
+  const page = await open('Windows', OK_121, {}, undefined, 'preview');
+  const identity = page.getByTestId('release-identity');
+  await expect(identity).toHaveAttribute('data-image', PREVIEW.image); // Preview by default
+  await expect(page.getByRole('button', { name: 'Preview', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Preview build', { exact: true })).toBeVisible();
+  const previewDownload = page.waitForEvent('download');
+  await press(page, 'Download os.ldr');
+  expect(readFileSync((await (await previewDownload).path())!).equals(CANARY_IMAGE)).toBe(true);
+
+  await press(page, 'Stable');
+  await expect(identity).toHaveAttribute('data-image', PIN.image);
+  await expect(page.getByRole('button', { name: 'Stable', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.reload(); // explicit Stable choice survives reload
+  await expect(identity).toHaveAttribute('data-image', PIN.image);
+  const stableDownload = page.waitForEvent('download');
+  await press(page, 'Download os.ldr');
+  expect(readFileSync((await (await stableDownload).path())!).equals(IMAGE)).toBe(true);
   await page.close();
 });
 

@@ -7,6 +7,7 @@ import { CHOOSE_TEXT, RELEASE_FILTERS, grantedPorts, webSerial } from 'xy-foreve
 import type { Client } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import { channelOf } from '../install/release.ts';
+import type { Channel } from '../install/release.ts';
 import { Bar, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
@@ -153,14 +154,15 @@ function stateOf(v: View, group: 1 | 2 | 3): StepState {
   return v.work || v.setup ? 'work' : 'now';
 }
 
-/** Stable or Canary: a two-way switch, shown only when the site has a canary. */
+/** Stable or Canary/Preview: a two-way switch, shown only when the site offers a canary or preview build. */
 function Build({ v, f }: { v: View; f: InstallFlow }) {
   if (!v.release) return null;
-  const canary = channelOf(v.release) === 'canary';
-  const option = (value: 'stable' | 'canary', label: string) => (
+  const selected = channelOf(v.release);
+  const offered = v.canary ? channelOf(v.canary) : null;
+  const option = (value: Channel, label: string) => (
     <button
       type="button"
-      aria-pressed={canary === (value === 'canary')}
+      aria-pressed={selected === value}
       disabled={v.busy}
       onClick={() => f.choose(value)}
       className="min-h-9 cursor-pointer border-0 bg-transparent px-3.5 text-sm text-soft aria-pressed:bg-foreground aria-pressed:text-background disabled:cursor-default"
@@ -173,14 +175,15 @@ function Build({ v, f }: { v: View; f: InstallFlow }) {
       <span data-testid="release-identity" data-image={v.release.image}>
         XY Forever {v.release.version}
       </span>
-      {f.stable && v.canary && !v.copied && (
+      {f.stable && v.canary && offered && offered !== 'stable' && !v.copied && (
         <fieldset data-testid="channel" className="m-0 flex min-w-0 border border-line p-0">
           <legend className="sr-only">Build</legend>
           {option('stable', 'Stable')}
-          {option('canary', 'Canary')}
+          {option(offered, offered === 'preview' ? 'Preview' : 'Canary')}
         </fieldset>
       )}
-      {canary && <span className="text-sm text-primary">Experimental</span>}
+      {selected === 'canary' && <span className="text-sm text-primary">Experimental</span>}
+      {selected === 'preview' && <span className="text-sm text-primary">Preview build</span>}
     </div>
   );
 }

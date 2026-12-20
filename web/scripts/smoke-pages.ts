@@ -82,9 +82,19 @@ try {
   assert.equal(upgrades, 0, 'No WebSocket upgrade reaches wrangler pages dev');
 
   const pin = JSON.parse(await readFile(new URL('../src/install/release.json', import.meta.url), 'utf8'));
+  const digest = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
+  const staged = new URL('../dist/canary/release.json', import.meta.url);
+  const canary = existsSync(staged) ? JSON.parse(await readFile(staged, 'utf8')) : null;
   const releaseUrl = site + 'release/os.ldr';
   await page.goto(site + 'install/transfer/'); // an earlier per-stage link: the one page
   await page.waitForURL(site + 'install/');
+  // On a preview deployment, Preview is selected by default; switch to Stable before checking the release download.
+  if (canary?.channel === 'preview') {
+    const previewButton = page.getByRole('button', { name: 'Preview', exact: true });
+    await previewButton.waitFor();
+    assert.equal(await previewButton.getAttribute('aria-pressed'), 'true', 'Preview must be selected by default');
+    await page.getByRole('button', { name: 'Stable', exact: true }).click();
+  }
   const [, file] = await Promise.all([
     page.waitForRequest((request) => request.url() === releaseUrl),
     page.waitForEvent('download'),
@@ -92,25 +102,30 @@ try {
   ]);
   assert.equal(file.suggestedFilename(), 'os.ldr');
   const bytes = await readFile(await file.path());
-  const digest = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
   assert.equal(bytes.length, pin.bytes);
   assert.equal(digest(bytes), pin.sha256);
   if (existsSync(new URL('../dist/release/release.json', import.meta.url)))
     assert.deepEqual(await (await page.request.get(site + 'release/release.json')).json(), pin);
 
-  // The canary (scripts/web_canary.py stage): when this deploy has one, the site serves it and Install offers it.
-  const staged = new URL('../dist/canary/release.json', import.meta.url);
+  // The canary or preview build (scripts/web_canary.py stage): when this deploy has one, the site serves it and
+  // Install offers it (Preview selected by default, Canary opt-in).
   let said = 'no canary';
-  if (existsSync(staged)) {
-    const canary = JSON.parse(await readFile(staged, 'utf8'));
+  if (canary) {
     assert.deepEqual(await (await page.request.get(site + 'canary/release.json')).json(), canary);
     const image = await (await page.request.get(site + 'canary/os.ldr')).body();
     assert.equal(image.length, canary.bytes);
     assert.equal(digest(image), canary.sha256);
     await page.evaluate(() => sessionStorage.clear());
     await page.goto(site + 'install/');
-    await page.getByRole('button', { name: 'Canary', exact: true }).waitFor();
-    said = `canary ${canary.commit.slice(0, 7)} (${canary.image})`;
+    const label = canary.channel === 'preview' ? 'Preview' : 'Canary';
+    const button = page.getByRole('button', { name: label, exact: true });
+    await button.waitFor();
+    assert.equal(
+      await button.getAttribute('aria-pressed'),
+      canary.channel === 'preview' ? 'true' : 'false',
+      `${label} default selection mismatch`,
+    );
+    said = `${canary.channel} ${canary.commit.slice(0, 7)} (${canary.image})`;
   } else {
     assert.equal((await page.request.get(site + 'canary/release.json')).status(), 404, 'No canary: a real 404');
   }

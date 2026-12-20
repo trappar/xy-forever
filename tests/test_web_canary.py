@@ -1,9 +1,10 @@
-"""scripts/web_canary.py: canary prereleases from main and the one the Pages deploy offers (#301)."""
+"""scripts/web_canary.py: staging built canary/preview artifacts for Pages and fetching live canary in dev (#301, #477)."""
 
 import hashlib
 import json
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -19,126 +20,118 @@ def stable_of(data):
     return dict(web_canary.web_release.pin_of(data), notes='First preview.')
 
 
-class FakeGitHub:
-    """Releases as {tag: {name: bytes}}, newest first; main's history as an ordered list of commits."""
-
-    def __init__(self, releases=(), history=(A, B, C), stable_at=A):
-        self.releases = dict(releases)
-        self.history = list(history)
-        self.stable_at = stable_at
-        self.created = []
-
-    def canaries(self):
-        return [tag for tag in self.releases if tag.startswith('canary-')]
-
-    def download(self, tag, name, folder):
-        if name not in self.releases[tag]:
-            raise OSError('no asset %s' % name)
-        (Path(folder) / name).write_bytes(self.releases[tag][name])
-        return Path(folder) / name
-
-    def create(self, tag, commit, title, notes, files):
-        self.created.append((tag, commit, title, {Path(f).name: Path(f).read_bytes() for f in files}))
-
-    def contains(self, ancestor, commit):
-        commit = {'HEAD': self.history[-1], 'v%s' % release.VERSION: self.stable_at}.get(commit, commit)
-        return ancestor in self.history and self.history.index(ancestor) <= self.history.index(commit)
-
-    def commit_date(self, commit):
-        return DATE
-
-
-def canary(commit, data, **change):
-    pin = dict(web_canary.canary_pin(data, commit, DATE), **change)
-    return {'os.ldr': data, 'release.json': json.dumps(pin).encode()}
-
-
-class PublishTest(unittest.TestCase):
-    def artifact(self, tmp, data, **change):
-        manifest = {
-            'mode': 'xyf-product',
-            'version': release.VERSION,
-            'candidate_sha256': hashlib.sha256(data).hexdigest(),
-        }
-        (Path(tmp) / 'os.ldr').write_bytes(data)
-        (Path(tmp) / 'manifest.json').write_text(json.dumps(dict(manifest, **change)))
-        return Path(tmp)
-
-    def test_publishes_only_an_image_the_current_canary_lacks(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            gh = FakeGitHub()
-            pin, _ = web_canary.publish(self.artifact(tmp, b'first'), A, gh)
-            [(tag, commit, title, files)] = gh.created
-            self.assertEqual((tag, commit), ('canary-' + A, A))
-            self.assertEqual(title, 'Canary aaaaaaa (2026-11-23)')
-            self.assertEqual(files['os.ldr'], b'first')
-            self.assertEqual(json.loads(files['release.json']), pin)
-            self.assertEqual((pin['channel'], pin['commit'], pin['date']), ('canary', A, DATE))
-            self.assertEqual(pin['sha256'], hashlib.sha256(b'first').hexdigest())
-
-            gh = FakeGitHub({'canary-' + A: files})  # a docs-only or same-bytes change on main
-            pin, said = web_canary.publish(self.artifact(tmp, b'first'), B, gh)
-            self.assertIsNone(pin)
-            self.assertIn('unchanged', said)
-            self.assertEqual(gh.created, [])
-            web_canary.publish(self.artifact(tmp, b'second'), B, gh)
-            self.assertEqual([c[0] for c in gh.created], ['canary-' + B])
-
-    def test_refuses_a_build_its_manifest_does_not_name(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            gh = FakeGitHub()
-            for change in ({'candidate_sha256': '0' * 64}, {'mode': 'xyf-dev'}, {'version': '9.9.9'}):
-                with self.subTest(change), self.assertRaises(ValueError):
-                    web_canary.publish(self.artifact(tmp, b'first', **change), A, gh)
-            self.assertEqual(gh.created, [])
+def make_artifact(folder, data, **change):
+    manifest = {
+        'mode': 'xyf-product',
+        'version': release.VERSION,
+        'candidate_sha256': hashlib.sha256(data).hexdigest(),
+    }
+    (Path(folder) / 'os.ldr').write_bytes(data)
+    (Path(folder) / 'manifest.json').write_text(json.dumps(dict(manifest, **change)))
+    return Path(folder)
 
 
 class StageTest(unittest.TestCase):
-    def stage(self, gh, stable=b'stable'):
-        logged = []
+    def test_stages_canary_when_image_differs_from_stable(self):
         with tempfile.TemporaryDirectory() as tmp:
+            art = Path(tmp) / 'art'
+            art.mkdir()
+            make_artifact(art, b'newer')
             folder = Path(tmp) / 'canary'
-            pin = web_canary.stage(stable_of(stable), gh, folder=folder, log=logged.append)
-            staged = {p.name: p.read_bytes() for p in folder.iterdir()}
-        return pin, staged, logged
+            logged = []
+            pin = web_canary.stage(
+                art, stable_of(b'stable'), C, DATE, channel='canary', folder=folder, log=logged.append
+            )
+            self.assertEqual((pin['channel'], pin['commit'], pin['date']), ('canary', C, DATE))
+            self.assertEqual((folder / 'os.ldr').read_bytes(), b'newer')
+            self.assertEqual(json.loads((folder / 'release.json').read_text()), pin)
 
-    def test_offers_the_newest_canary_on_main_after_the_stable_release(self):
-        gh = FakeGitHub({'canary-' + C: canary(C, b'third'), 'canary-' + B: canary(B, b'second')})
-        pin, staged, _ = self.stage(gh)
-        self.assertEqual(pin['commit'], C)
-        self.assertEqual(staged['os.ldr'], b'third')
-        self.assertEqual(json.loads(staged['release.json']), pin)
+    def test_skips_canary_and_empties_folder_when_image_matches_stable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            art = Path(tmp) / 'art'
+            art.mkdir()
+            make_artifact(art, b'stable')
+            folder = Path(tmp) / 'canary'
+            folder.mkdir()
+            (folder / 'os.ldr').write_bytes(b'old')
+            (folder / 'release.json').write_text('{}')
+            logged = []
+            pin = web_canary.stage(
+                art, stable_of(b'stable'), C, DATE, channel='canary', folder=folder, log=logged.append
+            )
+            self.assertIsNone(pin)
+            self.assertEqual(list(folder.iterdir()), [])
+            self.assertTrue(any('matches stable image' in line for line in logged))
 
-    def test_skips_canaries_that_are_off_main_or_do_not_match_their_pin(self):
-        off_main = 'd' * 40
-        gh = FakeGitHub({
-            'canary-' + off_main: canary(off_main, b'other'),
-            'canary-' + C: canary(C, b'third', bytes=1),
-            'canary-' + B: canary(B, b'second'),
-        })  # fmt: skip
-        pin, staged, logged = self.stage(gh)
-        self.assertEqual(pin['commit'], B)
-        self.assertEqual(staged['os.ldr'], b'second')
-        self.assertTrue(any('not on the deployed main' in line for line in logged))
-        self.assertTrue(any('not the one its pin names' in line for line in logged))
+    def test_always_stages_preview_even_when_image_matches_stable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            art = Path(tmp) / 'art'
+            art.mkdir()
+            make_artifact(art, b'stable')
+            folder = Path(tmp) / 'canary'
+            pin = web_canary.stage(art, stable_of(b'stable'), B, DATE, channel='preview', folder=folder)
+            self.assertEqual((pin['channel'], pin['commit'], pin['date']), ('preview', B, DATE))
+            self.assertEqual((folder / 'os.ldr').read_bytes(), b'stable')
+            self.assertEqual(json.loads((folder / 'release.json').read_text()), pin)
 
-    def test_a_tag_and_pin_that_disagree_are_skipped(self):
-        gh = FakeGitHub({'canary-' + C: canary(B, b'third'), 'canary-' + B: {'os.ldr': b'second'}})
-        self.assertEqual(self.stage(gh)[:2], (None, {}))
+    def test_refuses_bad_manifest_channel_commit_or_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            art = Path(tmp) / 'art'
+            art.mkdir()
+            for change in ({'candidate_sha256': '0' * 64}, {'mode': 'xyf-dev'}, {'version': '9.9.9'}):
+                make_artifact(art, b'first', **change)
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    web_canary.stage(art, stable_of(b'stable'), A, DATE, folder=Path(tmp) / 'canary')
+            make_artifact(art, b'first')
+            for kwargs in (
+                {'channel': 'nightly'},
+                {'commit': 'short'},
+                {'date': '2026-11-23'},
+            ):
+                with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                    params = {'commit': A, 'date': DATE, 'channel': 'canary', **kwargs}
+                    web_canary.stage(
+                        art,
+                        stable_of(b'stable'),
+                        params['commit'],
+                        params['date'],
+                        channel=params['channel'],
+                        folder=Path(tmp) / 'canary',
+                    )
 
-    def test_offers_none_when_stable_is_as_new(self):
-        gh = FakeGitHub({'canary-' + B: canary(B, b'second')}, stable_at=B)
-        self.assertEqual(self.stage(gh)[:2], (None, {}))
-        gh = FakeGitHub({'canary-' + C: canary(C, b'stable')})  # the stable image itself
-        self.assertEqual(self.stage(gh)[:2], (None, {}))
-        self.assertEqual(self.stage(FakeGitHub())[:2], (None, {}))
+
+class WhyNotTest(unittest.TestCase):
+    def test_validates_canary_and_preview_pins(self):
+        for channel in ('canary', 'preview'):
+            pin = web_canary.canary_pin(b'payload', C, DATE, channel=channel)
+            self.assertIsNone(web_canary.why_not(pin, b'payload'))
+            self.assertIsNotNone(web_canary.why_not(pin, b'other'))
+        self.assertIsNotNone(web_canary.why_not(dict(web_canary.canary_pin(b'p', C, DATE), channel='stable'), b'p'))
+        self.assertIsNotNone(web_canary.why_not(dict(web_canary.canary_pin(b'p', C, DATE), commit='c1'), b'p'))
+        self.assertIsNotNone(web_canary.why_not(dict(web_canary.canary_pin(b'p', C, DATE), date='today'), b'p'))
 
 
 class DevTest(unittest.TestCase):
-    """The dev server's releases (mise run web): the pinned os.ldr downloaded once, then the canary as the deploy's."""
+    """The dev server's releases (mise run web): pinned os.ldr downloaded once, then the live site's canary."""
 
-    def dev(self, gh, staged_before=None):
+    def dev(self, *, release_bytes=b'stable', staged_before=None, live=None, download_error=None, fetch_error=None):
         logged = []
+        downloaded = []
+
+        def fake_download(tag, name, folder):
+            downloaded.append((tag, name))
+            if download_error:
+                raise download_error
+            (Path(folder) / name).write_bytes(release_bytes)
+            return Path(folder) / name
+
+        def fake_fetch(url):
+            if fetch_error:
+                raise fetch_error
+            if live is None or url not in live:
+                raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+            return live[url]
+
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.multiple(
@@ -149,23 +142,58 @@ class DevTest(unittest.TestCase):
             if staged_before is not None:
                 web_canary.web_release.STAGED.parent.mkdir()
                 web_canary.web_release.STAGED.write_bytes(staged_before)
-            web_canary.dev(gh, folder=Path(tmp) / 'canary', log=logged.append)
+            canary_dir = Path(tmp) / 'canary'
+            web_canary.dev(download=fake_download, fetch=fake_fetch, folder=canary_dir, log=logged.append)
             staged = web_canary.web_release.STAGED.read_bytes() if web_canary.web_release.STAGED.exists() else None
-        return staged, logged
+            staged_canary = {p.name: p.read_bytes() for p in canary_dir.iterdir()} if canary_dir.exists() else {}
+        return staged, staged_canary, downloaded, logged
 
-    def test_downloads_the_pinned_release_once_then_stages_the_canary(self):
-        tag = 'v%s' % release.VERSION
-        gh = FakeGitHub({tag: {'os.ldr': b'stable'}, 'canary-' + C: canary(C, b'third')})
-        image = web_canary.web_release.pin_of(b'third')['image']
-        self.assertEqual(self.dev(gh), (b'stable', ['release: staged', 'canary: %s (image %s)' % (C[:7], image)]))
-        gh = FakeGitHub({'canary-' + C: canary(C, b'third')})  # staged before: nothing downloaded again
-        self.assertEqual(self.dev(gh, b'stable')[0], b'stable')
+    def test_downloads_pinned_release_once_then_fetches_live_canary(self):
+        pin = web_canary.canary_pin(b'third', C, DATE, channel='canary')
+        live = {
+            web_canary.LIVE_CANARY + '/release.json': json.dumps(pin).encode(),
+            web_canary.LIVE_CANARY + '/os.ldr': b'third',
+        }
+        staged, staged_canary, downloaded, logged = self.dev(live=live)
+        self.assertEqual(staged, b'stable')
+        self.assertEqual(staged_canary['os.ldr'], b'third')
+        self.assertEqual(json.loads(staged_canary['release.json']), pin)
+        self.assertEqual(downloaded, [('v%s' % release.VERSION, 'os.ldr')])
+        self.assertEqual(logged, ['release: staged', 'canary: %s (image %s)' % (C[:7], pin['image'])])
 
-    def test_says_what_it_could_not_get_and_goes_on(self):
-        staged, logged = self.dev(FakeGitHub({'v%s' % release.VERSION: {}}))
+        # Staged before: does not re-download release
+        staged, _, downloaded, _ = self.dev(staged_before=b'stable', live=live)
+        self.assertEqual(staged, b'stable')
+        self.assertEqual(downloaded, [])
+
+    def test_handles_missing_live_canary_404_and_bad_bytes(self):
+        _, staged_canary, _, logged = self.dev(staged_before=b'stable', live={})
+        self.assertEqual(staged_canary, {})
+        self.assertEqual(logged, ['release: staged', 'canary: none'])
+
+        # Mismatched bytes are rejected
+        pin = web_canary.canary_pin(b'third', C, DATE, channel='canary')
+        live = {
+            web_canary.LIVE_CANARY + '/release.json': json.dumps(pin).encode(),
+            web_canary.LIVE_CANARY + '/os.ldr': b'tampered',
+        }
+        _, staged_canary, _, logged = self.dev(staged_before=b'stable', live=live)
+        self.assertEqual(staged_canary, {})
+        self.assertTrue(any('live canary ignored' in line for line in logged))
+
+    def test_degrades_gracefully_when_offline_or_gh_fails(self):
+        staged, _, _, logged = self.dev(download_error=OSError('no gh'))
         self.assertIsNone(staged)
         self.assertEqual(len(logged), 1)
-        self.assertIn('releases not staged for the dev server', logged[0])
+        self.assertIn('release not staged for the dev server', logged[0])
+
+        staged, staged_canary, _, logged = self.dev(
+            staged_before=b'stable', fetch_error=urllib.error.URLError('offline')
+        )
+        self.assertEqual(staged, b'stable')
+        self.assertEqual(staged_canary, {})
+        self.assertEqual(len(logged), 2)
+        self.assertIn('canary not staged for the dev server', logged[1])
 
 
 if __name__ == '__main__':

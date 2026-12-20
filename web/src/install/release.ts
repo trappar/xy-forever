@@ -1,8 +1,9 @@
 // Our os.ldr, served from this app's own origin (release/os.ldr, staged by scripts/web_release.py) and pinned here
 // by its SHA-256 (release.json, written by that script from a verified build; committed in a release pull request).
 // The page refuses any other bytes. Builds are deterministic, so anyone can rebuild the pinned image from its commit.
-// Canary (#301): the Pages deploy may add the newest eligible canary prerelease of main (scripts/web_canary.py) as
-// canary/os.ldr with its pin, canary/release.json, read at run time; without one the app offers Stable only.
+// Canary and preview (#301, #477): the Pages deploy bakes the commit's built os.ldr (scripts/web_canary.py) as
+// canary/os.ldr with its pin, canary/release.json (channel 'canary' on main, 'preview' on PR previews), read at run
+// time; without one the app offers Stable only.
 import pin from './release.json';
 import { sha256Hex } from './checks.ts';
 
@@ -13,21 +14,23 @@ export interface ReleasePin {
   readonly sha256: string;
   readonly bytes: number;
   readonly notes?: string;
-  /** Set on a canary: its source commit (full SHA) and that commit's date (ISO 8601, UTC). */
-  readonly channel?: 'canary';
+  /** Set on a canary or preview build: its source commit (full SHA) and that commit's date (ISO 8601, UTC). */
+  readonly channel?: OfferedChannel;
   readonly commit?: string;
   readonly date?: string;
 }
-export type Channel = 'stable' | 'canary';
+type OfferedChannel = 'canary' | 'preview';
+export type Channel = 'stable' | OfferedChannel;
 const CANARY_PIN = `${import.meta.env.BASE_URL}canary/release.json`;
 const noStore = (url: string): Promise<Response> => fetch(url, { cache: 'no-store' });
 
-export const channelOf = (release: ReleasePin): Channel => (release.channel === 'canary' ? 'canary' : 'stable');
+export const channelOf = (release: ReleasePin): Channel =>
+  release.channel === 'canary' || release.channel === 'preview' ? release.channel : 'stable';
 /** Where this origin serves a channel's os.ldr. */
 export const releaseUrl = (release: ReleasePin): string =>
-  `${import.meta.env.BASE_URL}${channelOf(release) === 'canary' ? 'canary' : 'release'}/os.ldr`;
+  `${import.meta.env.BASE_URL}${channelOf(release) === 'stable' ? 'release' : 'canary'}/os.ldr`;
 
-/** The pin a stable or canary release must have, else null. */
+/** The pin a stable, canary or preview release must have, else null. */
 export function validPin(value: unknown): ReleasePin | null {
   const v = value as Partial<ReleasePin> | null;
   if (!v || typeof v !== 'object' || v.schema !== 1 || typeof v.version !== 'string') return null;
@@ -35,28 +38,33 @@ export function validPin(value: unknown): ReleasePin | null {
   if (typeof v.bytes !== 'number' || !(v.bytes > 0)) return null;
   if (v.channel === undefined) return v as ReleasePin;
   const dated = typeof v.date === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(v.date);
-  return v.channel === 'canary' && typeof v.commit === 'string' && /^[0-9a-f]{40}$/.test(v.commit) && dated
+  return (v.channel === 'canary' || v.channel === 'preview') &&
+    typeof v.commit === 'string' &&
+    /^[0-9a-f]{40}$/.test(v.commit) &&
+    dated
     ? (v as ReleasePin)
     : null;
 }
 
-/** The canary this site offers, or null when it has none (or its pin cannot be read). */
+/** The canary or preview build this site offers, or null when it has none (or its pin cannot be read). */
 export async function fetchCanary(get: (url: string) => Promise<Response> = noStore): Promise<ReleasePin | null> {
   try {
     const response = await get(CANARY_PIN);
     if (!response.ok) return null;
     const pin = validPin(await response.json());
-    return pin && channelOf(pin) === 'canary' ? pin : null;
+    return pin && channelOf(pin) !== 'stable' ? pin : null;
   } catch {
     return null; // a dev server answers a missing file with the app's HTML
   }
 }
 
-/** How the page names a release: "XY Forever 0.1.0" or "Canary 2026-11-23 (abc1234)". */
-export const releaseName = (release: ReleasePin): string =>
-  channelOf(release) === 'canary'
-    ? `Canary ${release.date!.slice(0, 10)} (${release.commit!.slice(0, 7)})`
-    : `XY Forever ${release.version}`;
+/** How the page names a release: "XY Forever 0.1.0", "Canary 2026-11-23 (abc1234)" or "Preview 2026-11-23 (abc1234)". */
+export const releaseName = (release: ReleasePin): string => {
+  const channel = channelOf(release);
+  if (channel === 'preview') return `Preview ${release.date!.slice(0, 10)} (${release.commit!.slice(0, 7)})`;
+  if (channel === 'canary') return `Canary ${release.date!.slice(0, 10)} (${release.commit!.slice(0, 7)})`;
+  return `XY Forever ${release.version}`;
+};
 
 /** The pinned release, or null when this app has none yet (install is then unavailable, and says so). */
 export function pinned(value: ReleasePin = pin): ReleasePin | null {
