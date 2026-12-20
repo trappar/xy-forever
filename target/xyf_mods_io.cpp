@@ -450,7 +450,8 @@ bool menu_state(xyf::menu::State& a) {
                             c && def < c->count ? c->items[def].id : "",
                             installed(index_of(in.base)),
                             installed(slot),
-                            installed(def)};
+                            installed(def),
+                            0};
     const bool read = have || rec.state == xg::none;
     const uint32_t ops = read ? xc::plan(in, act).ops : 0u;
     const bool unsaved = pick.flipped || pick.stage; // a flip not written yet: PLAY writes it, then converges
@@ -585,9 +586,10 @@ bool menu_state(xyf::menu::State& a) {
     return !same_text || !same_row || row_moved || rows_moved || home_moved;
 }
 
-void converge_begin(uint32_t why) { // never the page: the list, its toggles and views stay as they are
+void converge_begin(uint32_t why, uint32_t doubt) { // never the page: the list, its toggles and views stay as they are
     if (sv.stage != sv_idle) return;
     sv.why = why;
+    sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
     sv.marked = sv.stay = sv.stopping = sv.noted = 0;

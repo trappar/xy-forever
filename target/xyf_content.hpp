@@ -235,5 +235,45 @@ static inline bool hash_equal(const uint8_t* hex, const uint8_t* digest) {
     for (uint32_t i = 0; i != 32; ++i) d |= (unhex(hex[2 * i]) << 4 | unhex(hex[2 * i + 1])) ^ digest[i];
     return !d;
 }
+// #507: the catalog's line in a list: files.sha256 names it as list_catalog, content.sha256 as catalog. A reads the
+// list in pieces (find_feed, any split): hex is the first well-formed LF-ended line with exactly that path's hash.
+static const char list_catalog[] = "content/op1_factory.json";
+struct LineFinder {
+    const char* path;
+    uint32_t column, length;
+    bool alive, found;
+    uint8_t line[64], hex[64];
+};
+static inline void find_begin(LineFinder& f, const char* path) {
+    f.path = path;
+    f.length = 0;
+    while (path[f.length]) ++f.length;
+    f.column = 0;
+    f.alive = true;
+    f.found = false;
+}
+static inline void find_feed(LineFinder& f, const uint8_t* t, uint32_t n) {
+    for (uint32_t i = 0; i != n && !f.found; ++i) {
+        const uint8_t c = t[i];
+        if (c == '\n') {
+            if (f.alive && f.column == 66 + f.length) {
+                for (uint32_t k = 0; k != 64; ++k) f.hex[k] = f.line[k];
+                f.found = true;
+            }
+            f.column = 0;
+            f.alive = true;
+            continue;
+        }
+        if (!f.alive) continue;
+        const uint32_t at = f.column;
+        if (at < 64) {
+            f.alive = hex_digit(c);
+            f.line[at] = c;
+        } else if (at == 64) f.alive = c == ' ';
+        else if (at == 65) f.alive = c == ' ' || c == '*';
+        else f.alive = at - 66 < f.length && uint8_t(f.path[at - 66]) == c;
+        ++f.column;
+    }
+}
 }}
 #endif

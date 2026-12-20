@@ -386,8 +386,8 @@ extern "C" void xy_forever_key_ui() {
 #endif
 #if defined(XYF_MODS_PAGE)
             // #197: A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
-            if (xy_forever::xyf_boot::take_converge())
-                xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_power_on);
+            if (const uint32_t doubt = xy_forever::xyf_boot::take_converge())
+                xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_power_on, doubt);
 #endif
             show(0, status);
             xy_forever::knob_input::start(!r.identity_mismatch && (r.stages & stage_identity));

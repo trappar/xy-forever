@@ -17,7 +17,10 @@ and hashes those files (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 cont
 the content as found, a changed file at its own hash, a missing one left out. A catalog Open-XY added to (#331) is put
 back by keeping each official list's official entries and dropping every other member, only at the official SHA-256;
 anything else stays as found. Then, in A's write window, it writes `firmware.version`, the list (`content.sha256`) and
-the put-back catalog, each to an upload name, read back and renamed in, the list last (phase 7). Errors (status
+the put-back catalog, each to an upload name, read back and renamed in, the list last (phase 7). In the official
+state it also saves the list and that catalog to `content-official/` (#507). An older install's set without that
+copy (`official_copy_due`: none saved, the official state) gets it from the same job at the menu's start: the list
+read, and the live catalog copied only when it hashes to the list's line (another tool's: nothing). Errors (status
 `refused`): 9 not an OS 1.2.1 entry, 7 more than the list holds. `detail` is `content <id>`. `config.set` refuses a
 selection only when its base is not OS 1.2.1 and has no content set.
 
@@ -44,15 +47,16 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
   already there) and makes the entry the default.
 - **Content found** (`adopt_found`, detail `content opxy-121`): the stock entry's set as above, from the files found
   (a missing official file is left out; a put-back catalog is listed with its official hash); its catalog is put back
-  only when content is official or installed for the stock entry. When the previous entry holds the content, the
-  official list and catalog are saved to `content-official/` for the switch back. It writes `xy-forever/found.json`
+  only when content is official or installed for the stock entry. The official list and catalog are saved to
+  `content-official/` for the switch back (from the official state, or when the previous entry holds the content). It writes `xy-forever/found.json`
   (`differs`: the list made is not the official one, its SHA-256 compared: a file changed or missing), which the base's
   page ("content: differs from official", else "official") and the install page show. An exact count would need every
   official file's SHA-256 in the firmware (8 KiB), which its module window has no room for.
 
 An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
-installed for it (as a mod set), and the content switch installs its `files.sha256` like one. From the official state,
-a live catalog no stock list matches takes the first stock list with its catalog line replaced (stock boots as found).
+installed for it (as a mod set), and the content switch installs its `files.sha256` like one. The first start's set
+records the catalog as found, so stock boots with it. A catalog changed later, by another tool, is not kept: the switch
+takes the saved official copy or puts it back (#507, [content state](content-state.md)).
 On the device's Firmware page knob 2 picks the selected base (on home, knob 2 turned on the firmware row steps
 through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
 boots it with its content. The mod build alone still needs OS 1.2.1's own catalog ("Build failed: mods need

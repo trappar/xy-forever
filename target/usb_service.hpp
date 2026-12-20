@@ -419,6 +419,9 @@ uint32_t adopt_stop();
 // state, the 1.2.1 catalog) so the build's adopt_content can make it; s_refused with why (a sentence); else the status
 // (busy, link, storage). Reads only.
 uint32_t content_set_check(const char* id, const char*& why);
+// #507: XY Forever's official copy (content-official/op1_factory.json) is missing and the content state is official,
+// so adopt_content saves it from the stock set (when the live catalog is its list's). Reads only; false when unsure.
+bool official_copy_due();
 // The save-time log (xyf_save_log.hpp). save_log_begin: the Save key (the times start; the build, the
 // switch and the record add theirs; the record's job writes the line); save_log_selection: what was asked;
 // save_log_lap: the part from now (xyf::save_log::Part); save_log_drop: the Save failed (no line).

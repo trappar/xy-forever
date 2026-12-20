@@ -169,9 +169,10 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.uses('sim/')
     def test_persist_a_user_image_boots_as_given(self):
         """Mode 3 saves a user base; the save and every plain power-on after it leave content/ as it is: a changed file
-        stays changed, and the content state record is not rewritten."""
+        stays changed (#507: the catalog too, never in doubt), and the content state record is not rewritten."""
         sample = self.root / 'content' / 'samples/kick/one.wav'
         sample.write_bytes(sample.read_bytes() + b'!')
+        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')
         record = self.root / dev_entry.CONTENT_STATE[len('/yaffs2/') :]
         found, state = content(self.root), record.exists() and record.read_bytes()  # none: official
         lines = []
@@ -184,6 +185,7 @@ class DevEntry(Switch, unittest.TestCase):
         self.wait_os(previous)
         self.assertEqual(content(self.root), found)
         self.assertEqual(record.exists() and record.read_bytes(), state)
+        self.assertNotIn('op1_factory.json changed', self.sim.log.read_text(errors='replace'))
         self.menu_again()
         self.assertEqual(self.default(), dev_persist.BUILDS[0])
 

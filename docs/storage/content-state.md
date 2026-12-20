@@ -26,11 +26,14 @@ record, `.old` removed; only a `.old` (a cut between) reads as switching, never 
 state; an assembled mod set only when the record is installed for it; a firmware the owner added (kind `user`,
 [package files](packages.md)) in any state: nothing is switched for it. A plain power-on never writes: an unusable default opens the menu with the reason
 ("Default <id>: content not installed" or "content needs repair"), except that a default whose content is missing
-converges (#204: `menu.converge` mode 2 installed another entry's content for a boot once; [convergence](../architecture/boot/convergence.md)).
+converges (#204: `menu.converge` mode 2 installed another entry's content for a boot once), and so does one whose
+catalog another tool changed (#507: the switch to it runs again; [convergence](../architecture/boot/convergence.md)).
 
 The switch (B's job, `target/xyf_content_job.hpp`; one file request per step, USB live): the target's manifest (`generation` or `content`: its own content), the record (or its
-`.old`); in the official state the live catalog's SHA-256 matches the `op1_factory.json` line of a library entry's `content.sha256` (#407: none does, the
-first such list with that line set to the live catalog's hash; no stock list at all: refused), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
+`.old`); in the official state the live catalog's SHA-256 matches the `op1_factory.json` line of a library entry's `content.sha256` (#507: none does,
+then the saved `content-official/op1_factory.json`, then the live one put back as #331 does; another tool's catalog is
+never saved as official; none matches, so the saved copy is missing or damaged: refused, code 5; no stock list at
+all: code 1), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
 rule refuses). Every refusal comes before the first write. Then: the official list and catalog saved under `content-official/` (official state, unless the same
 copies are there); installed for `previous` (#407: its files only in `content/`), each moved into
 `firmware/previous/content/` unless there already (after the durable intent; a file that cannot move refuses);

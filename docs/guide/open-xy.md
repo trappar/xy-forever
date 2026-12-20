@@ -35,9 +35,9 @@ Keep the ZIP as it is: XY Forever checks every file in it against the build's ow
 Open-XY's own install writes its firmware where XY Forever's start file is, so the OP-XY starts that build
 directly and XY Forever's menu no longer opens. It also leaves its catalog in your content.
 
-1. Install XY Forever again from the website. Your library and settings are kept.
-2. Add the build as a ZIP as above, and pick it in **Boots next**. Switching firmware puts the right content back in
-   place.
+1. Install XY Forever again from the website. Your library and settings are kept, and the next start puts your
+   firmware's own catalog back.
+2. To run that build, add it as a ZIP as above and pick it in **Boots next**.
 
 ## Switching between Open-XY and stock
 

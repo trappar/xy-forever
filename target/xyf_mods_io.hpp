@@ -89,7 +89,7 @@ enum Why : uint32_t {
 };
 enum ConvergeState : uint32_t { converge_idle = 0, converge_running, converge_boot, converge_failed, converge_note };
 bool menu_state(xyf::menu::State& app);
-void converge_begin(uint32_t why);
+void converge_begin(uint32_t why, uint32_t doubt = 0); // doubt: why_power_on's (A's Doubt bits, #507)
 bool converging();
 // #455: the progress screen shows (converging() is true): the plan is known and has work worth showing (a pack or
 // firmware step, a build, installing content), or the sequence is a long one before its plan (the setup, a resume, a

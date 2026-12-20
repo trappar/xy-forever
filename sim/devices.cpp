@@ -21,6 +21,7 @@
 #include "xyf_menu.hpp"
 #include "xyf_mods_io.hpp"
 #include "xyf_mods_switch.hpp"
+#include "xyf_converge.hpp" // #507: doubt_catalog, named in the power-on line
 #include "key_repeat.hpp"
 #include "knob_input.hpp"
 #include "xyf_crc32.hpp"
@@ -451,8 +452,9 @@ extern "C" void xy_forever_key_ui() {
     if (const char* note = usb_service::start_note()) sim_set_line(note, false, true);
 #if defined(XYF_MODS_PAGE)
     if (const uint32_t doubt = xyf_boot::take_converge()) { // #197: as key_ui.cpp (a plain power-on A doubted)
-        xyf_sim::log("menu: power-on converge: doubt %u", doubt);
-        mods_io::converge_begin(mods_io::why_power_on);
+        xyf_sim::log("menu: power-on converge: doubt %u%s", doubt, // #507: the reason a test cannot guess
+                     doubt & xyf::converge::doubt_catalog ? " (op1_factory.json changed)" : "");
+        mods_io::converge_begin(mods_io::why_power_on, doubt);
     }
 #endif
     sim_menu = true;

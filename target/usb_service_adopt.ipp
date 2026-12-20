@@ -121,6 +121,7 @@ enum AdoptStep : U32 {
     cs_open,
     cs_read,
     cs_catalog, // #334: the uninstall's check reads only op1_factory.json
+    cs_keep,    // #507: only the saved official copies: the set's list, then the live catalog
     cs_compare,
     cs_window,
     cs_sweep,
@@ -138,7 +139,7 @@ enum AdoptStep : U32 {
 enum CsOutput : U32 {
     out_catalog = 0,  // the official op1_factory.json put back over the live one (#331: only when it was)
     out_list,         // firmware/ID/content.sha256 (the set's last file)
-    out_saved_list,   // content-official/content.sha256, op1_factory.json (the previous entry's content installed)
+    out_saved_list,   // content-official/content.sha256, op1_factory.json (a.record, a.keep)
     out_saved_catalog,
     out_record,       // content-state.json: installed for the previous entry
     out_manifest,     // tmp/adopt-ID/manifest.json, files.sha256
@@ -159,6 +160,8 @@ struct AdoptSlot {
     // official copies (adopt_found); the live catalog may be put back (live: the official state); whether the set
     // differs from official; the plan of outputs (CsOutput), the next one.
     U32 image_bytes, mark_xyf, mark_open, label_n, label_on, kept_at, stock, record, live, differ, plan_n, plan_at;
+    // #507: XY Forever's saved official copies due from the stock set (the official state, the catalog its list's)
+    U32 keep;
     U32 leg; // #407: what ad_copy copies: 0 os.ldr, 1 the previous entry's kept file kept_at
     U32 moved; // #407: the previous os.ldr is in tmp/adopt-previous/ already (a cut first start moved it)
     U32 from, differs; // #417: the copy checked (xa::stock_sources, xa::previous_sources); upgrade/'s was there and not
@@ -307,15 +310,22 @@ const xo::List* official_lists(U32& n) {
     n = xo::list_count;
     return xo::lists;
 }
+// #331: op1_factory.json (n bytes) with another tool's additions dropped, in place: its new length, 0 when it cannot be.
+// xo::restore's one call site (#507: the content switch's ContentIo::put_back too): an inline function is a register
+// call on Blackfin.
+__attribute__((noinline)) U32 restore_catalog(uint8_t* t, U32 n) {
+    if (n > xo::catalog_max) return 0;
+    U32 count = 0;
+    const xo::List* lists = official_lists(count);
+    return xo::restore(t, n, lists, count);
+}
 // #331: w.catalog (catalog_n bytes, not the official file) put back in place: true when that is the official file
 // (restored_n its length).
 bool catalog_put_back(ContentSetWork& w) {
     w.restored_n = 0;
     if (w.catalog_n > xo::catalog_max) return false;
     for (U32 i = 0; i != w.catalog_n; ++i) w.restored[i] = w.catalog[i]; // #407: the bytes as found stay
-    U32 count = 0;
-    const xo::List* lists = official_lists(count);
-    const U32 n = xo::restore(w.restored, w.catalog_n, lists, count);
+    const U32 n = restore_catalog(w.restored, w.catalog_n);
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
     if (!n || !h.update(w.restored, n) || !h.finish(d) || !sha_equal(d.bytes, official_digest(true))) return false;
@@ -377,7 +387,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     a.in = a.out = -1;
     a.at = a.error = a.code = a.bytes = a.crc = a.sub = a.debris = a.half = a.ahead = a.removed = a.restored = 0;
     a.image_bytes = a.mark_xyf = a.mark_open = a.label_n = a.label_on = a.kept_at = a.stock = a.record = 0;
-    a.live = a.differ = a.plan_n = a.plan_at = a.from = a.differs = 0;
+    a.live = a.differ = a.plan_n = a.plan_at = a.from = a.differs = a.keep = 0;
     a.version[0] = 0;
     a.copy = mode;
     a.total = 0;
@@ -1133,7 +1143,15 @@ void adopt_step(AdoptSlot& a) {
             }
             a.record = r.value != 0; // the saved official copies, when the previous entry's content is installed
         }
-        if (!a.stock && !a.record) {
+        if (stock && !a.stock && !a.record) { // #507: a set made before XY Forever saved the official copies
+            const file_client::Reply r = file_client::stat(xyf::content::saved_catalog, record);
+            if (r.outcome) {
+                a.io.fail(r);
+                return adopt_fail(a, xc::e_link, P::s_link);
+            }
+            a.keep = r.value != 0;
+        }
+        if (!a.stock && !a.record && !a.keep) {
             a.step = ad_closing;
             return;
         }
@@ -1152,7 +1170,7 @@ void adopt_step(AdoptSlot& a) {
             return adopt_fail(a, xc::e_link, P::s_link);
         }
         const bool tidy = a.copy == us::adopt_uninstall_tidy; // #334: mods' content (or none known): nothing to clean
-        const bool quiet = tidy || a.copy == us::adopt_found;
+        const bool quiet = tidy || a.copy == us::adopt_found || a.keep;
         if (r.value == 0 && previous) { // #407: a switch cut: the previous entry is made, its content not installed
             a.record = 0;
             a.step = cs_root;
@@ -1169,6 +1187,11 @@ void adopt_step(AdoptSlot& a) {
         else if (code != P::s_not_found) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
         a.live = st.kind == xyf::content::official;
         const bool own = st.kind == xyf::content::installed && same_text(st.entry, xa::previous_id);
+        if (a.keep) { // #507: only in the official state
+            a.leg = 0;
+            a.step = a.live ? cs_keep : ad_closing;
+            return;
+        }
         if (a.copy == us::adopt_found) { // #407: the previous entry's content installed, or the official state
             if (!own) a.record = 0;
             if (!own && !a.live) a.stock = 0;
@@ -1233,6 +1256,47 @@ void adopt_step(AdoptSlot& a) {
                               sha_equal(d.bytes, official_digest(true));
         if (!official && !catalog_put_back(w)) return adopt_fail(a, xc::e_catalog, P::s_refused);
         a.step = w.extras || w.restored_n ? cs_window : ad_closing;
+        return;
+    }
+    case cs_keep: { // #507: the set's list (leg 0), then the live catalog: copied when it hashes to the list's line
+        ContentSetWork& w = cwork();
+        if (a.in < 0) {
+            if (a.leg) join(a.path, xa::live_catalog, "");
+            else {
+                join(a.path, xa::firmware, "/", a.target);
+                join(a.path, a.path, "/content.sha256");
+            }
+            a.in = a.io.open(a.path, false);
+            if (a.in < 0) return adopt_fail(a, xc::e_read, P::s_storage);
+            return;
+        }
+        const U32 n = adopt_read(a, xc::e_read);
+        if (n == ~0u) return;
+        uint8_t* const to = a.leg ? w.catalog : reinterpret_cast<uint8_t*>(w.text);
+        U32& got = a.leg ? w.catalog_n : w.text_n;
+        const U32 room = a.leg ? xo::catalog_max : xa::text_bytes;
+        if (n) {
+            if (got + n > room) got = room + 1; // too large: nothing is copied
+            else
+                for (U32 i = 0; i != n; ++i) to[got++] = a.piece[i];
+            return;
+        }
+        const int fd = a.in;
+        a.in = -1;
+        if (a.io.close(fd) < 0) return adopt_fail(a, xc::e_read, P::s_storage);
+        if (!a.leg++) return;
+        xyf::content::LineFinder f;
+        xyf::content::find_begin(f, xyf::content::catalog);
+        if (w.text_n <= xa::text_bytes) xyf::content::find_feed(f, reinterpret_cast<const uint8_t*>(w.text), w.text_n);
+        xyf_core::hash::Sha256 h;
+        xyf_core::hash::Digest d;
+        const bool same = f.found && w.text_n <= xa::text_bytes && w.catalog_n <= xo::catalog_max &&
+                          h.update(w.catalog, w.catalog_n) && h.finish(d) && xyf::content::hash_equal(f.hex, d.bytes);
+        if (!same) return void(a.step = ad_closing); // another tool's catalog: never saved as official
+        a.plan_n = a.plan_at = 0;
+        a.plan[a.plan_n++] = out_saved_list;
+        a.plan[a.plan_n++] = out_saved_catalog;
+        a.step = cs_window;
         return;
     }
     case cs_open: {
@@ -1304,7 +1368,9 @@ void adopt_step(AdoptSlot& a) {
         const bool lines = w.text_n != 0;
         if (a.stock && lines) a.plan[a.plan_n++] = out_version;
         if (a.stock && lines && a.live && w.restored_n) a.plan[a.plan_n++] = out_catalog;
-        if (a.record && lines && w.catalog_ref != ~0u && w.catalog_n <= xo::catalog_max) {
+        // the saved official copies (#507: a stock set's too, in the official state: its catalog line is the one kept)
+        a.keep = (a.record || (a.stock && a.live)) && lines && w.catalog_ref != ~0u && w.catalog_n <= xo::catalog_max;
+        if (a.keep) {
             a.plan[a.plan_n++] = out_saved_list;
             a.plan[a.plan_n++] = out_saved_catalog;
         }
@@ -1323,7 +1389,7 @@ void adopt_step(AdoptSlot& a) {
         save_lap(xl::p_cset_write);
         if (!adopt_window(a)) return;
         if (a.io.mkdir(xa::tmp) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
-        if (a.record && a.io.mkdir(xyf::content::saved_folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
+        if (a.keep && a.io.mkdir(xyf::content::saved_folder) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         if (a.copy != us::adopt_uninstall_tidy) return cs_next(a);
         if (cwork().restored_n) a.step = cs_sweep, a.sub = out_catalog;
         else a.step = cs_extras, a.at = 0;

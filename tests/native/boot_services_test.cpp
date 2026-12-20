@@ -32,6 +32,11 @@ static void path_tests() {
     memset(long_path, 'a', sizeof(long_path));
     long_path[299] = 0;
     REQUIRE(!loader_path(long_path));
+    // #507: A's direct reads: the loader's folder and the OS's catalog, nothing else of content/
+    REQUIRE((read_path("/yaffs2/xy-forever/state.txt") && read_path("/yaffs2/content/op1_factory.json")));
+    const char* other[] = {"/yaffs2/content/op1_factory.json.part", "/yaffs2/content/op1_factory.jso",
+                           "/yaffs2/content/presets/x.json", "/yaffs2/os.ldr", 0};
+    for (const char* path : other) REQUIRE(!read_path(path));
 }
 struct FakeOtp {
     unsigned prepares, reads;

@@ -54,6 +54,7 @@ struct Save {
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
     uint32_t noted; // #293: the applied record compared (and written when it differed) before the fingerprint
+    uint32_t doubt; // #507: A's power-on doubt (xyf_converge.hpp Doubt) for why_power_on, else 0
     // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
@@ -310,7 +311,8 @@ uint32_t setup_mark() {
 }
 // #289: base (an official OS 1.2.1 entry whose content is installed, the content state official) has no content.sha256,
 // and the live content looks official (usb_service content_set_check: its catalog, without reading the rest): the
-// content set's job (adopt_content) writes it and firmware.version from the live content. Once per sequence.
+// content set's job (adopt_content) writes it and firmware.version from the live content. #507: or it has one, and
+// XY Forever saved no official copy yet (an older install): the same job saves it. Once per sequence.
 bool cset_due(const char* base) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = index_of(base);
@@ -321,8 +323,9 @@ bool cset_due(const char* base) {
         return false;
     const char* parts[3] = {firmware, base, "/content.sha256"};
     const char* why = 0;
-    return path_of(parts, 3) && !present(io.path) && io.why == s_ok &&
-           usb_service::content_set_check(base, why) == s_ok && !why;
+    if (!path_of(parts, 3)) return false;
+    if (present(io.path)) return usb_service::official_copy_due();
+    return io.why == s_ok && usb_service::content_set_check(base, why) == s_ok && !why;
 }
 // #289, #407: the first start's setup is due: its record (setup_path, else its .old: a cut mid-replace) says it is
 // running, or there is no record and no base.
@@ -417,7 +420,8 @@ uint32_t check() {
                           c && c->default_index < c->count ? c->items[c->default_index].id : "",
                           installed(index_of(sv.base)),
                           installed(have ? index_of(rec.slot) : ~0u),
-                          installed(c ? c->default_index : ~0u)};
+                          installed(c ? c->default_index : ~0u),
+                          sv.doubt & xc::doubt_catalog}; // #507: the switch runs again
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
     if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input
@@ -1305,6 +1309,8 @@ uint32_t converge_follow() {
             sv.stage = sv_record;
             return 1;
         }
+        if (v.id == sv.job && v.error == 15 && v.status == 5) // #507: xyf_content_job.hpp r_catalog: again cannot
+            return fail("Installing content failed: another tool changed op1_factory.json.");
         return fail("Installing content failed: ", again(), " again repairs it.");
     }
     case sv_record: // the record, then the default (the config job)
