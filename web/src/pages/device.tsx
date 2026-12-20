@@ -4,6 +4,7 @@
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import type { DeviceInfo } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
@@ -14,7 +15,7 @@ import { useCanary } from '@/components/channel-choice.tsx';
 import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '../ask.tsx';
 import { useConnection } from '../connection.ts';
-import { reread, useLibrary } from '../data.ts';
+import { reread, useLibrary, usePacksOn } from '../data.ts';
 import { device, errorText, readText, useAction } from '../device.ts';
 import { channelOf, pinned, releaseName, validPin } from '../install/release.ts';
 import type { Channel, ReleasePin } from '../install/release.ts';
@@ -57,13 +58,28 @@ export default function DevicePage() {
       )}
       {data && (
         <div id="device-facts" ref={setFacts} className="relative flex max-w-[760px] flex-col gap-7">
-          <div className="flex flex-col gap-1">
-            <span className="text-muted-foreground">Boots next</span>
-            <OneLine
-              data-fact="boots"
-              className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
-              text={bootsNext(lib)}
-            />
+          <div className="flex flex-col gap-4">
+            <Link
+              to="/manage/firmware/"
+              data-testid="to-firmware"
+              className="group flex flex-col gap-1 text-foreground no-underline hover:text-foreground"
+            >
+              <span className="text-muted-foreground">
+                Boots next{' '}
+                <span
+                  aria-hidden
+                  className="inline-block transition-transform group-hover:translate-x-1 group-hover:text-primary"
+                >
+                  →
+                </span>
+              </span>
+              <OneLine
+                data-fact="boots"
+                className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
+                text={bootsNext(lib)}
+              />
+            </Link>
+            <PacksLine />
           </div>
           {repair && (
             <p data-testid="content-state" role="status" className="m-0 text-primary">
@@ -79,6 +95,27 @@ export default function DevicePage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The packs on, a way to Content. */
+function PacksLine() {
+  const packs = usePacksOn();
+  if (!packs) return null;
+  return (
+    <Link
+      to="/manage/content/"
+      data-testid="to-content"
+      className="group w-fit text-muted-foreground no-underline hover:text-foreground"
+    >
+      {packs.on} content {packs.on === 1 ? 'pack' : 'packs'} on{' '}
+      <span
+        aria-hidden
+        className="inline-block transition-transform group-hover:translate-x-1 group-hover:text-primary"
+      >
+        →
+      </span>
+    </Link>
   );
 }
 

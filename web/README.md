@@ -38,10 +38,12 @@ Home: owners first, then For developers. Its boot diagram switches from stock to
 view, opens into the menu screen (`src/assets/menu-home.png`, rendered by `mise run web-menu`; a test fails while it is
 stale) and resets offscreen. Its dot pictures move only in view; reduced motion stills them.
 
-The site opens on Home. When a port this browser was given before (or the simulator) answers as XY Forever, on
-load, after the install's copy or when a port appears, the app takes the connection and switches to Manage
-(`src/detect.ts`). Without a connection, Manage shows **Connect** in place of its pages and looks the same way;
-after **Disconnect** (beside the link status) nothing reconnects without a click until a reload.
+The site opens on Home, or on Manage in a browser that connected before (first load only). When a granted port (or
+the simulator) answers as XY Forever, on load, after the install's copy or when a port appears, the app takes the
+connection and switches to Manage (`src/detect.ts`). Without a connection, Manage shows **Connect** (waiting for the
+OP-XY in a browser that connected before) and looks the same way. **Disconnect** leads Home; nothing reconnects
+without a click until a reload. Home, Install and Connect share Home's header (`site-header.tsx`); the sidebar shows
+only while connected.
 
 - **Connect**: Find my OP-XY over Web Serial, or the simulator with `?sim=PORT`; in browsers without Web Serial, the
   one thing to do.
@@ -74,8 +76,8 @@ after **Disconnect** (beside the link status) nothing reconnects without a click
   Manual transfers can change `user/` and most of the drive. The page and device keep `bootloader.dev` and the stock
   `upgrade/` inbox read-only.
 
-File and package removals ask first in plain words. The sidebar shows the pages while an OP-XY is connected, its free
-space (`storage.space`) and the link with Disconnect; notices show over it.
+File and package removals ask first in plain words. The sidebar shows the pages, the free space (`storage.space`)
+and the link with Disconnect; the Device page links to Firmware and Content.
 
 ## Uninstall
 

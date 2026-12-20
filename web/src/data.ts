@@ -11,6 +11,7 @@ import {
   isXyfError,
   libraryBases,
   listPacks,
+  packOn,
   replaceable,
   savePackChanges,
 } from 'xy-forever-client';
@@ -48,6 +49,12 @@ export const usePacks = (enabled = true) =>
     },
     enabled,
   });
+
+/** How many packs are on, of how many (the sidebar's Content count, the Device page's line); undefined until read. */
+export function usePacksOn(): { on: number; total: number } | undefined {
+  const packs = usePacks().data;
+  return packs && { on: packs.packs.filter((p) => packOn(p, packs.saved.packs)).length, total: packs.packs.length };
+}
 
 export interface FirmwareRow extends BaseEntry {
   /** Added here or by xyf dev --persist: it can be replaced and renamed. */

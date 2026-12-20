@@ -2,6 +2,7 @@
 // the app's side of it: the connection it may lend, find or open, and the switch to Manage (detect.ts).
 import { useEffect } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
+import { COLUMN_TITLE } from '@/components/site-header.tsx';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { CHOOSE_TEXT, RELEASE_FILTERS, grantedPorts, webSerial } from 'xy-forever-client';
@@ -13,7 +14,7 @@ import { Bar, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/compon
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
-import { useConnection } from '../connection.ts';
+import { remembered, useConnection } from '../connection.ts';
 import { findDevice, toManage } from '../detect.ts';
 import { askNotice, canConnect, openDevice } from '../device.ts';
 import { OFFICIAL_121_TFW, STOCK_KB, STOCK_PATH } from '../install/checks.ts';
@@ -39,24 +40,6 @@ const lease = (found: Client): Lease => {
     },
   };
 };
-
-/** This browser connected to XY Forever before. Chrome keeps that grant, but lists the port only while the OP–XY is
- * there: not in te-boot or file transfer, when the Install page asks. */
-const GRANT = 'xyf.granted';
-function remembered(): boolean {
-  try {
-    return localStorage.getItem(GRANT) === '1';
-  } catch {
-    return false; // private mode
-  }
-}
-function remember(): void {
-  try {
-    localStorage.setItem(GRANT, '1');
-  } catch {
-    /* private mode: the live grant only */
-  }
-}
 
 function appDeps(): InstallDeps {
   const nav = navigator as Navigator & {
@@ -95,10 +78,9 @@ function appDeps(): InstallDeps {
 
 let flow: InstallFlow | null = null;
 const theFlow = (): InstallFlow => (flow ??= installFlow(appDeps()));
-// Uninstalled: the install starts over. Connected: this browser has the grant.
+// Uninstalled: the install starts over.
 useConnection.subscribe((now, before) => {
   if (now.restoredOs !== null && before.restoredOs === null) flow?.reset();
-  if (now.client?.connected && !remembered()) remember();
 });
 
 export default function InstallPage() {
@@ -207,19 +189,15 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       </StallHelp>
     ) : null;
   return (
-    <section
-      id="page-install"
-      data-current={v.current}
-      aria-busy={v.busy}
-      className="flex max-w-[820px] flex-col gap-8"
-    >
-      <header className="flex flex-col gap-2.5">
-        <h1 className="m-0 text-4xl font-normal tracking-[-0.02em]">Install XY Forever</h1>
-        <p className="m-0 max-w-[640px] text-pretty text-soft">
+    <section id="page-install" data-current={v.current} aria-busy={v.busy} className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4">
+        <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
+        <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
           For an OP–XY with teenage engineering’s OS 1.2.1. You need this page in Chrome or Edge on a Mac or Windows
           computer, and a USB-C data cable: no other apps.
         </p>
       </header>
+      <StockRestoredNotice />
       {!v.release && (
         <p role="alert" data-refusal="no-release" className="m-0 border border-destructive px-6 py-4">
           This copy of the web app has no XY Forever release to install.
@@ -452,5 +430,16 @@ function DevMenu({ v, f }: { v: View; f: InstallFlow }) {
       )}
       <p className="m-0 text-muted-foreground">No MIDI permission? Allow MIDI for this site, reload, and try again.</p>
     </div>
+  );
+}
+
+/** After an uninstall, until the next connection: which OS the OP-XY runs now. */
+function StockRestoredNotice() {
+  const restored = useConnection((s) => s.restoredOs);
+  if (restored === null) return null;
+  return (
+    <p data-testid="stock-restored" role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
+      Your OP-XY is running {restored}.
+    </p>
   );
 }

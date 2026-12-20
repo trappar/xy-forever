@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
-import { Link, Navigate } from '@tanstack/react-router';
-import { Logo } from '@/components/logo.tsx';
+import { Link } from '@tanstack/react-router';
+import { SiteHeader } from '@/components/site-header.tsx';
 import { PlayKey } from '@/components/play-key.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
 import { useConnection } from '../connection.ts';
 import { useDeviceDiscovery } from '../detect.ts';
+import { navigatePath } from '../routing.ts';
 // Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while it is stale.
 import menu from '@/assets/menu-home.png';
 import './home.css';
@@ -214,32 +215,37 @@ function Developers() {
   );
 }
 
+/** A connection made while Home shows (found by itself, or the header's button): on to Manage. Home shows while
+ * connected too (the logo), and then stays. */
+function useOnToManage(): void {
+  useEffect(
+    () =>
+      useConnection.subscribe((now, before) => {
+        if (now.client && !before.client) navigatePath('/manage');
+      }),
+    [],
+  );
+}
+
 export default function HomePage() {
-  const connected = useConnection((s) => s.client !== null);
   const hero = useRef<HTMLElement>(null);
   const closing = useRef<HTMLElement>(null);
   useDeviceDiscovery();
-  if (connected) return <Navigate to="/manage/" replace />;
+  useOnToManage();
 
   return (
     <div className="home">
-      <header className="flex items-center justify-between gap-3">
-        <Logo className="max-sm:w-36" />
-        <nav aria-label="Main" className="flex items-center gap-8 text-sm">
-          <a href="#startup" className="max-md:hidden">
-            How it works
-          </a>
-          <a href="#owners" className="max-md:hidden">
-            Features
-          </a>
-          <a href="#developers" className="max-md:hidden">
-            Developers
-          </a>
-          <Link to="/manage/" className="border border-input px-4 py-2.5 hover:border-primary">
-            Connect<span className="max-sm:hidden"> device</span>
-          </Link>
-        </nav>
-      </header>
+      <SiteHeader>
+        <a href="#startup" className="max-md:hidden">
+          How it works
+        </a>
+        <a href="#owners" className="max-md:hidden">
+          Features
+        </a>
+        <a href="#developers" className="max-md:hidden">
+          Developers
+        </a>
+      </SiteHeader>
       <main>
         <section ref={hero} className="hero">
           <div className="signal" aria-hidden>

@@ -16,7 +16,7 @@ import {
 } from 'xy-forever-client';
 import type { SerialConnectOptions } from 'xy-forever-client';
 import { webSocketOpener } from 'xy-forever-client/dev';
-import { useConnection } from './connection.ts';
+import { remember, useConnection } from './connection.ts';
 import { parseConfig } from './model.ts';
 import type { SavedConfig } from './model.ts';
 import { notice } from './notice.ts';
@@ -103,9 +103,10 @@ export async function openDevice(
 export const askNotice = (asking: boolean): void =>
   notice(asking ? `${ASK_TEXT}: it asks to allow this computer (m4 allows).` : '', 'busy');
 
-/** Makes found this app's connection. */
+/** Makes found this app's connection; this browser now has the grant (remembered). */
 export function adopt(found: Client): void {
   found.onAsk(askNotice); // #65
+  remember();
   useConnection.setState({ client: found, restoredOs: null, held: false });
   if (!found.info.serial) notice(SERIAL_OFF_TEXT, 'error'); // #191: hello serial=off
 }
