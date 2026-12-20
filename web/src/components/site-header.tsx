@@ -1,7 +1,6 @@
 // The header of the pages without the sidebar (Home, Install, Manage before it connects): the logo, which leads Home,
-// the page's own links (Home's sections), and one button to the OP-XY: "Open my OP-XY" once this browser has
-// connected to it (or is now), else "Connect device". With status, the link's state beside it.
-import type { ReactNode } from 'react';
+// the user guide and the source (from tablet width up), and one button to the OP-XY: "Open my OP-XY" once this
+// browser has connected to it (or is now), else "Connect device". With status, the link's state beside it.
 import { Link } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
 import { Logo } from '@/components/logo.tsx';
@@ -9,15 +8,10 @@ import { cn } from '@/lib/utils.ts';
 import { remembered, useConnection } from '../connection.ts';
 import { CONNECTING } from '../device.ts';
 
-export function SiteHeader({
-  children,
-  action = true,
-  status = false,
-}: {
-  children?: ReactNode;
-  action?: boolean;
-  status?: boolean;
-}) {
+export const SOURCE = 'https://github.com/trappar/xy-forever';
+export const doc = (path: string) => `${SOURCE}/blob/main/${path}`;
+
+export function SiteHeader({ action = true, status = false }: { action?: boolean; status?: boolean }) {
   const connected = useConnection((s) => s.client !== null);
   const known = connected || remembered();
   return (
@@ -26,7 +20,12 @@ export function SiteHeader({
         <Logo className="max-sm:w-32" />
       </Link>
       <nav aria-label="Main" className="flex items-center gap-8 text-sm max-sm:gap-3">
-        {children}
+        <a href={doc('docs/GUIDE.md')} className="max-md:hidden">
+          User guide
+        </a>
+        <a href={SOURCE} className="max-md:hidden">
+          GitHub ↗
+        </a>
         {status && <LinkStatus />}
         {action && (
           <Link

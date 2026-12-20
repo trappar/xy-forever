@@ -10,7 +10,6 @@
   background: #000;
 }
 .home > header,
-.home > footer,
 .home main section {
   padding-inline: var(--gutter);
 }
@@ -22,8 +21,9 @@
   padding-block: var(--section-pad);
   border-top: 1px solid var(--rule);
 }
-.home > footer {
-  border-top: 1px solid var(--rule);
+/* No footer: room below the closing band, so its Install button is not pinned to the window's edge. */
+.home main {
+  padding-bottom: var(--section-pad);
 }
 .home h2 {
   font-size: clamp(30px, 3.25vw, 46px);

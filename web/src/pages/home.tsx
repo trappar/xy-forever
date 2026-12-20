@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { Link } from '@tanstack/react-router';
-import { SiteHeader } from '@/components/site-header.tsx';
+import { doc, SiteHeader, SOURCE } from '@/components/site-header.tsx';
 import { cn } from '@/lib/utils.ts';
 import { PlayKey } from '@/components/play-key.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
@@ -14,9 +14,6 @@ import menuOfficial from '@/assets/menu-official.png';
 import menuOpenXy from '@/assets/menu-open-xy.png';
 import menuCustom from '@/assets/menu-custom.png';
 import './home.css';
-
-const source = 'https://github.com/trappar/xy-forever';
-const doc = (path: string) => `${source}/blob/main/${path}`;
 
 function Arrow({ className }: { className?: string }) {
   return (
@@ -267,8 +264,8 @@ function Developers() {
             <Reference href={doc('docs/protocol/transport.md')}>Serial</Reference>
             <Reference href={doc('docs/GUIDE.md#settings')}>MTP</Reference>
             <Reference href={doc('docs/PROTOCOL.md')}>Protocol</Reference>
-            <Reference href={`${source}/tree/main/xy_forever`}>Python</Reference>
-            <Reference href={`${source}/tree/main/clients/ts`}>TypeScript</Reference>
+            <Reference href={`${SOURCE}/tree/main/xy_forever`}>Python</Reference>
+            <Reference href={`${SOURCE}/tree/main/clients/ts`}>TypeScript</Reference>
           </nav>
         </div>
         <pre className="terminal">
@@ -308,17 +305,7 @@ export default function HomePage() {
 
   return (
     <div className="home">
-      <SiteHeader>
-        <a href="#startup" className="max-md:hidden">
-          How it works
-        </a>
-        <a href="#owners" className="max-md:hidden">
-          Features
-        </a>
-        <a href="#developers" className="max-md:hidden">
-          Developers
-        </a>
-      </SiteHeader>
+      <SiteHeader />
       <main>
         <section ref={hero} className="hero">
           <div className="signal" aria-hidden>
@@ -334,7 +321,7 @@ export default function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
-              <Reference href={source}>View source</Reference>
+              <Reference href={SOURCE}>View source</Reference>
             </div>
             <p className="requirements">Requires OS 1.2.1 and desktop Chrome or Edge.</p>
           </div>
@@ -376,11 +363,6 @@ export default function HomePage() {
           </div>
         </section>
       </main>
-      <footer className="flex flex-wrap items-center gap-6 py-8 text-sm text-muted-foreground">
-        <span className="mr-auto">XY Forever · Independent open-source project</span>
-        <a href={doc('docs/GUIDE.md')}>User guide</a>
-        <a href={source}>GitHub ↗</a>
-      </footer>
     </div>
   );
 }
