@@ -69,6 +69,7 @@ modules = [
     "mtp_read",
     "native_json",
     "no_device",
+    "open_xy_zip",
     "package_records",
     "package_store",
     "paths",

@@ -2,8 +2,8 @@
 
 Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other full firmware image, on an OP-XY running
 [XY Forever](https://xy-forever.trappar.com), without cloning XY Forever. `xyf` checks the image for the
-library, uploads it with its content and boots it once by default. Use `xyf dev --persist BUILD` (protocol 1.41+)
-to keep it across restarts. Hold PLAY at power-on and pick the previous build in Firmware to switch back.
+library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` (protocol 1.41+) to keep a build across
+restarts; hold PLAY at power-on to switch back in Firmware.
 
 ## Needs
 
@@ -42,7 +42,7 @@ numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --
 ../builds/mine-001/layout.json --out ../builds/mine-002`, then `xyf dev ../builds/mine-002`. Or leave `xyf dev --watch
 ../builds` running: it does the same for every new build in that folder.
 
-Any other firmware works too: `xyf dev FOLDER` (holding `os.ldr`) or `xyf dev path/to/os.ldr`. The push line says
+Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip`. The push line says
 `open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile):
 only it may ship `content/`, and without it boots with the official content. Any other image is `user`: it boots as
 given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs (the stock OS writes one
@@ -101,5 +101,5 @@ again.
 ## Compatibility
 
 `xyf --version` lists the minimum XY Forever protocol within the 1.x series. Use 1.31 or later for a one-time
-boot, 1.41 or later for `xyf dev --persist` and 1.5 or later for the other commands. The package has separate
+boot, 1.41 or later for `xyf add` and `xyf dev --persist` and 1.5 or later for the other commands. The package has separate
 versions. Use `pip install xy-forever` for a release or `pip install --pre xy-forever` for a development build.

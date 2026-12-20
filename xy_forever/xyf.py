@@ -1,10 +1,12 @@
 """xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (#284; its page: pypi/README.md).
 
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
-  xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, or any other): checked as
-                               the device checks library images, pushed as library entry xyf-dev with its content
-                               (if any: Open-XY builds only; any other image boots as given), booted once
-                               (dev_entry.py)
+  xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
+                               with automatic content management when switching to or from it (--replace ID to update)
+  xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, an Open-XY .zip, or any
+                               other): checked as the device checks library images, pushed as library entry xyf-dev
+                               with its content (if any: Open-XY builds only; any other image boots as given), booted
+                               once (dev_entry.py)
   xyf dev --persist BUILD      save the image and its content as the startup choice, verify it, then boot
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
@@ -34,7 +36,7 @@ from xy_forever import usb_proto as P
 MAJOR = 1  # every later 1.x answers what an earlier one did
 # The oldest protocol each command needs: dev, menu.converge mode 2 making the base's content set first (1.31, #284);
 # logs and stock-os, file.list (1.5) and file.read.
-NEEDS = {'dev': (1, 31), 'persist': (1, 41), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
+NEEDS = {'dev': (1, 31), 'persist': (1, 41), 'add': (1, 41), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
 SITE = 'https://xy-forever.trappar.com'
 UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  # ASCII: a Windows pipe is cp1252
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
@@ -306,16 +308,47 @@ def stock_os(args, out=print, connect=None):
     return session(name, args, work, out, connect or connector('stock-os'))
 
 
+# -- xyf add --------------------------------------------------------------------------------------------
+def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
+    """Import an Open-XY builder .zip into the OP-XY's firmware library (add or --replace)."""
+    from xy_forever import dev_entry, open_xy_zip
+
+    if args.replace and args.name is not None:
+        out('xyf add: refused: give --name or --replace, not both')
+        return 2
+    if args.name is not None:
+        why = open_xy_zip.name_refusal(args.name)
+        if why:
+            out('xyf add: refused: %s' % why)
+            return 2
+    try:
+        bundle = open_xy_zip.parse_zip(args.archive)
+    except (dev_entry.Refused, OSError) as error:
+        out('xyf add: refused: %s' % error)
+        return 2
+
+    def work(dev, detail):
+        return open_xy_zip.add_bundle(dev, bundle, name=args.name, replace=args.replace, out=out, detail=detail)
+
+    request = menu or midi_request
+    return session('xyf add', args, work, out, connect or connector('add'), request, follows(request, os_port))
+
+
 # -- xyf dev --------------------------------------------------------------------------------------------
 def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
-    """Check one build, then try it once or save it as the startup choice."""
-    from xy_forever import dev_entry, dev_persist
+    """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup choice."""
+    from xy_forever import dev_entry, dev_persist, open_xy_zip
 
     persist = getattr(args, 'persist', False)
+    watch = getattr(args, 'watch', False)
     try:
-        image, content = dev_entry.read_build(folder, persist=persist, watch=getattr(args, 'watch', False))
-        dev_entry.check_image(image)
-        kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
+        if not watch and open_xy_zip.is_zip_path(folder):
+            bundle = open_xy_zip.parse_zip(folder)
+            image, content, kind = bundle.os_ldr, bundle.content, dev_entry.KIND_OPEN_XY
+        else:
+            image, content = dev_entry.read_build(folder, persist=persist, watch=watch)
+            dev_entry.check_image(image)
+            kind = dev_entry.entry_kind(image, content, args.stock_os or default_stock(), args.sdk or Path.cwd())
         if persist and content and 'op1_factory.json' not in content:
             raise dev_entry.Refused('a persistent build with content requires content/op1_factory.json')
         files = dev_entry.entry_files(image, content, kind)
@@ -614,7 +647,7 @@ def parser():
     p.add_argument(
         '--version',
         action='version',
-        version='xyf %s (XY Forever protocol %s for dev, %s for dev --persist, %s for menu, logs and stock-os)'
+        version='xyf %s (XY Forever protocol %s for dev, %s for add and dev --persist, %s for menu, logs and stock-os)'
         % (version(), speaks(), speaks(NEEDS['persist']), speaks(NEEDS['logs'])),
     )
     sub = p.add_subparsers(dest='command', required=True, metavar='COMMAND')
@@ -625,17 +658,31 @@ def parser():
         "1.2.1's), checked, to OUT (default: %s, where xyf dev looks for it)." % default_stock(),
     )
     s.add_argument('out', nargs='?', type=Path, help='the file or folder to write it to')
+    a = sub.add_parser(
+        'add',
+        help="import an Open-XY .zip (from open-xy.com) into the OP-XY's firmware library",
+        description='Import an Open-XY builder .zip downloaded from open-xy.com into the firmware library. XY Forever '
+        'manages its content automatically when you switch to or from it.',
+    )
+    a.add_argument('archive', type=Path, help='the Open-XY .zip file downloaded from open-xy.com')
+    a.add_argument('--name', help='display name in the firmware library (default: Open-XY <version>)')
+    a.add_argument(
+        '--replace',
+        metavar='ID',
+        help='replace an existing added firmware entry in place (keeps its name; re-switches content if active)',
+    )
     d = sub.add_parser(
         'dev',
         help='boot a build once, or save it with --persist',
-        description='Upload the firmware and content from sdk.py build. By default the next plain start returns '
-        'to the saved setup. With --persist the OP-XY starts this build until you select another in Firmware.',
+        description='Upload the firmware and content from sdk.py build or an Open-XY .zip. By default the next plain '
+        'start returns to the saved setup. With --persist the OP-XY starts this build until you select another in '
+        'Firmware.',
     )
     d.add_argument(
         'folder',
         type=Path,
-        help='the build folder (sdk.py build --out BUILD; it holds candidate/os.ldr); with --watch, the folder new '
-        'builds appear in',
+        help='the build folder (sdk.py build --out BUILD), an Open-XY .zip, or an os.ldr; with --watch, the folder '
+        'new builds appear in',
     )
     d.add_argument(
         '--persist',
@@ -667,7 +714,7 @@ def parser():
         '(python-rtmidi required on Windows). With no matching port or OS response, follow the power-on '
         'instructions. Use --verbose to see the reason.',
     )
-    for command in (s, d, lg, m):
+    for command in (s, a, d, lg, m):
         command.add_argument(
             '--wait', type=float, default=600.0, metavar='S', help='seconds to wait for the OP-XY (default 600)'
         )
@@ -680,7 +727,7 @@ def main(argv=None):
         if hasattr(stream, 'reconfigure'):  # each line as it is said, also into a pipe (an agent's, a log's)
             stream.reconfigure(errors='replace', line_buffering=True)
     args = parser().parse_args(argv)
-    return {'stock-os': stock_os, 'dev': dev, 'logs': logs, 'menu': menu}[args.command](args)
+    return {'stock-os': stock_os, 'add': add_firmware_zip, 'dev': dev, 'logs': logs, 'menu': menu}[args.command](args)
 
 
 if __name__ == '__main__':

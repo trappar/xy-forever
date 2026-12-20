@@ -77,8 +77,24 @@ export { packInputs, packText, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
 export { withFileSession } from './package-store.ts';
 export type { FileSender } from './aside.ts';
-export { addFirmware, firmwareRefusal, nameRefusal, renameFirmware, replaceable } from './firmware.ts';
-export type { AddedFirmware, FirmwareTarget } from './firmware.ts';
+export {
+  addFirmware,
+  addOpenXyFirmware,
+  firmwareRefusal,
+  nameRefusal,
+  openXyFirmwareFiles,
+  renameFirmware,
+  replaceable,
+} from './firmware.ts';
+export type {
+  AddFirmwareOptions,
+  AddedFirmware,
+  AddedOpenXyFirmware,
+  FirmwareStage,
+  FirmwareTarget,
+} from './firmware.ts';
+export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip } from './open-xy-zip.ts';
+export type { OpenXyBundle } from './open-xy-zip.ts';
 export {
   MAX_PACKS,
   TFW_HEAD,

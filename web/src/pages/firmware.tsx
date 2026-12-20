@@ -1,19 +1,24 @@
 // Firmware (#457): the OP-XY's firmware library. Boots next is exactly one (library.set_default); a firmware added here
-// (a bare os.ldr, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped on its row) and
-// renamed; any other firmware but OP-XY 1.2.1, the default and the one that boots next is marked for deletion, saved at
-// once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
+// (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
+// on its row) and renamed; any other firmware but OP-XY 1.2.1, the default and the one that boots next is marked for
+// deletion, saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 import {
   addFirmware,
+  addOpenXyFirmware,
   configGet,
+  defaultOpenXyName,
   firmwareName,
   firmwareRefusal,
+  isZipData,
   makeDefault,
   nameRefusal,
   packMarked,
+  parseOpenXyZip,
   renameFirmware,
 } from 'xy-forever-client';
+import type { FirmwareStage, OpenXyBundle } from 'xy-forever-client';
 import { Button } from '@/components/ui/button.tsx';
 import { ChooseFile, DropZone, IconButton, PageTitle, ProgressPanel, Refused, useFileDrop } from '@/components/kit.tsx';
 import { cn } from '@/lib/utils.ts';
@@ -26,20 +31,47 @@ const WARNING = "XY Forever doesn't check what this firmware does. Only install 
 /** The firmware the OP-XY keeps whatever happens: uninstall and mods need it. */
 const STOCK = 'opxy-121';
 
-/** A file chosen or dropped: to add (replace: '') or to put in place of an added firmware's image. */
+/** A file chosen or dropped: to add (replace: null) or to put in place of an added firmware's image. */
 interface Chosen {
   file: string;
   data: Uint8Array;
+  bundle: OpenXyBundle | null;
   replace: FirmwareRow | null;
   refusal: string | null;
 }
 
-/** Why a file is no firmware the page adds: an OS update package (.tfw) is not taken yet; else the image check. */
-function refusal(file: string, data: Uint8Array): string | null {
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** Concise one-line summary of what an Open-XY .zip holds. */
+function bundleSummary(bundle: OpenXyBundle): string {
+  const parts: string[] = [];
+  if (bundle.version) parts.push(`Open-XY ${bundle.version}`);
+  if (bundle.machines.length) parts.push(plural(bundle.machines.length, 'machine'));
+  if (bundle.extensions.length) parts.push(plural(bundle.extensions.length, 'extension'));
+  parts.push(plural(bundle.content.size, 'content file'));
+  return parts.join(' · ');
+}
+
+/** Parses and checks a dropped/chosen firmware file (.ldr or Open-XY .zip). */
+async function inspectFile(
+  file: string,
+  data: Uint8Array,
+): Promise<{ bundle: OpenXyBundle | null; refusal: string | null }> {
   const tfw = data.length >= 4 && [0xba, 0xbe, 0xca, 0xfe].every((b, i) => data[i] === b);
-  if (tfw || /\.tfw$/i.test(file)) return "OS update files (.tfw) aren't supported here yet. Add a bare .ldr file.";
+  if (tfw || /\.tfw$/i.test(file))
+    return {
+      bundle: null,
+      refusal: "OS update files (.tfw) aren't supported here yet. Add a bare .ldr or Open-XY .zip.",
+    };
+  if (isZipData(data) || /\.zip$/i.test(file)) {
+    try {
+      return { bundle: await parseOpenXyZip(data), refusal: null };
+    } catch (error) {
+      return { bundle: null, refusal: (error as Error).message };
+    }
+  }
   const why = firmwareRefusal(data);
-  return why && `It isn't an OP-XY firmware: ${why}`;
+  return { bundle: null, refusal: why && `It isn't an OP-XY firmware: ${why}` };
 }
 
 /** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
@@ -54,7 +86,7 @@ export default function FirmwarePage() {
   const { data: lib } = useLibrary();
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [name, setName] = useState('');
-  const [sending, setSending] = useState<{ name: string; fraction: number } | null>(null);
+  const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
   const [switching, setSwitching] = useState<{ name: string; fraction: number | null } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const [dropRow, setDropRow] = useState<string | null>(null);
@@ -62,23 +94,44 @@ export default function FirmwarePage() {
 
   const take = async (file: File, replace: FirmwareRow | null = null): Promise<void> => {
     const data = new Uint8Array(await file.arrayBuffer());
+    const { bundle, refusal } = await inspectFile(file.name, data);
     setDone('');
-    setName('');
-    setChosen({ file: file.name, data, replace, refusal: refusal(file.name, data) });
+    setName(!replace && bundle ? defaultOpenXyName(bundle) : '');
+    setChosen({ file: file.name, data, bundle, replace, refusal });
   };
   const install = useAction(
-    async ({ data, replace, name }: { data: Uint8Array; replace: FirmwareRow | null; name: string }) => {
+    async ({
+      data,
+      bundle,
+      replace,
+      name,
+    }: {
+      data: Uint8Array;
+      bundle: OpenXyBundle | null;
+      replace: FirmwareRow | null;
+      name: string;
+    }) => {
       const sender = await uploadSender(true); // this click asks for the USB permission (MTP), once
-      setSending({ name: replace?.name ?? name, fraction: 0 });
+      const label = replace?.name ?? name;
+      const onStage = (stage: FirmwareStage): void => {
+        if (stage.kind === 'restore-official')
+          setSending({ title: 'Restoring official content', fraction: stage.fraction });
+        else if (stage.kind === 'install-content')
+          setSending({ title: `Putting ${label}'s content in place`, fraction: stage.fraction });
+        else setSending({ title: `Sending ${label}`, fraction: stage.total ? stage.done / stage.total : 0 });
+      };
+      setSending({ title: `Sending ${label}`, fraction: 0 });
       try {
-        const result = await addFirmware(device(), data, replace ? { replace: replace.id } : { name }, {
-          sender,
-          onProgress: (n) => setSending({ name: replace?.name ?? name, fraction: n / data.length }),
-        });
+        const target = replace ? { replace: replace.id } : { name };
+        const result = bundle
+          ? await addOpenXyFirmware(device(), bundle, target, { sender, onStage })
+          : await addFirmware(device(), data, target, { sender, onStage });
         setChosen(null);
         setDone(
           result.replaced
-            ? `${result.name} is replaced: your OP-XY starts the new one the next time it starts ${result.name}.`
+            ? 'switched' in result && result.switched
+              ? `${result.name} is replaced and its content is in place.`
+              : `${result.name} is replaced: your OP-XY starts the new one the next time it starts ${result.name}.`
             : `${result.name} is on your OP-XY.`,
         );
       } finally {
@@ -278,7 +331,7 @@ export default function FirmwarePage() {
                             {row.own && (
                               <label
                                 className="ib"
-                                aria-label={`Replace ${firmwareName(row)} with another .ldr`}
+                                aria-label={`Replace ${firmwareName(row)} with another .ldr or .zip`}
                                 title="Replace"
                               >
                                 <svg
@@ -296,7 +349,7 @@ export default function FirmwarePage() {
                                 </svg>
                                 <input
                                   type="file"
-                                  accept=".ldr"
+                                  accept=".ldr,.zip"
                                   className="sr-only"
                                   onChange={(e) => {
                                     const file = e.target.files?.[0];
@@ -340,13 +393,17 @@ export default function FirmwarePage() {
         {switching ? (
           <ProgressPanel title={`Putting ${switching.name}'s content in place`} fraction={switching.fraction} />
         ) : sending ? (
-          <ProgressPanel title={`Sending ${sending.name}`} fraction={sending.fraction} />
+          <ProgressPanel title={sending.title} fraction={sending.fraction} />
         ) : chosen?.refusal ? (
           <Refused
             title={`${chosen.file} can't be added`}
             actions={
               <>
-                <ChooseFile label="Choose another file" accept=".ldr" onFile={(f) => void take(f, chosen.replace)} />
+                <ChooseFile
+                  label="Choose another file"
+                  accept=".ldr,.zip"
+                  onFile={(f) => void take(f, chosen.replace)}
+                />
                 <Button variant="ghost" onClick={() => setChosen(null)}>
                   Cancel
                 </Button>
@@ -361,15 +418,22 @@ export default function FirmwarePage() {
             data-testid="add-firmware"
             className="flex flex-col gap-[18px] border border-foreground px-8 py-7"
           >
-            <h2 id="fw-add" className="m-0 text-[22px] font-normal">
-              {chosen.replace ? `Replace ${chosen.replace.name} with ${chosen.file}` : `Add ${chosen.file}`}
-            </h2>
+            <div className="flex flex-col gap-1">
+              <h2 id="fw-add" className="m-0 text-[22px] font-normal">
+                {chosen.replace ? `Replace ${chosen.replace.name} with ${chosen.file}` : `Add ${chosen.file}`}
+              </h2>
+              {chosen.bundle && (
+                <p className="m-0 text-sm text-muted-foreground" data-testid="bundle-summary">
+                  {bundleSummary(chosen.bundle)}
+                </p>
+              )}
+            </div>
             {!chosen.replace && (
               <label className="flex max-w-[420px] flex-col gap-1.5">
                 <span className="text-sm text-muted-foreground">Name it</span>
                 <input
                   value={name}
-                  placeholder="My build"
+                  placeholder={chosen.bundle ? defaultOpenXyName(chosen.bundle) : 'My build'}
                   maxLength={47}
                   onChange={(e) => setName(e.target.value)}
                   className="min-h-11 border border-input bg-background px-3 py-2 text-lg outline-none focus:border-foreground"
@@ -378,16 +442,26 @@ export default function FirmwarePage() {
             )}
             {nameWhy && <p className="m-0 text-destructive">{nameWhy}</p>}
             <p className="m-0 max-w-[620px] text-pretty text-soft">
-              {chosen.replace
-                ? `It keeps the name ${chosen.replace.name}. `
-                : 'XY Forever starts it exactly as it is. '}
+              {chosen.replace ? `It keeps the name ${chosen.replace.name}. ` : ''}
+              {chosen.bundle
+                ? 'XY Forever manages its content automatically when you switch to or from it. '
+                : !chosen.replace
+                  ? 'XY Forever starts it exactly as it is. '
+                  : ''}
               {WARNING}
             </p>
             <div className="flex gap-3">
               <Button
                 variant="default"
                 disabled={!chosen.replace && (!name.trim() || !!nameWhy)}
-                onClick={() => install.mutate({ data: chosen.data, replace: chosen.replace, name: name.trim() })}
+                onClick={() =>
+                  install.mutate({
+                    data: chosen.data,
+                    bundle: chosen.bundle,
+                    replace: chosen.replace,
+                    name: name.trim(),
+                  })
+                }
               >
                 {chosen.replace ? 'Replace' : 'Add'}
               </Button>
@@ -398,11 +472,13 @@ export default function FirmwarePage() {
           <DropZone
             over={drop.over && !dropRow}
             label="Add firmware"
-            accept=".ldr"
+            accept=".ldr,.zip"
             onFile={(f) => void take(f)}
             disabled={working}
             text={
-              own ? 'Drop an .ldr file here to add it' : 'No custom firmware yet. Drop an .ldr file here to add one.'
+              own
+                ? 'Drop an .ldr or Open-XY .zip file here to add it'
+                : 'No custom firmware yet. Drop an .ldr or Open-XY .zip file here to add one.'
             }
           />
         )}

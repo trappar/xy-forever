@@ -1,0 +1,299 @@
+"""Open-XY builder ZIP import (`xy_forever/open_xy_zip.py`, `xyf add`, `xyf dev <zip>`)."""
+
+import hashlib
+import io
+import json
+import shutil
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import pytest
+from test_ldr import image
+from test_modpatch import stock
+
+from xy_forever import dev_entry, open_xy_zip, package_records, sim, xyf
+from xy_forever import xyf_host as host
+
+UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
+
+
+def make_zip(members, compression=zipfile.ZIP_STORED):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', compression=compression) as zf:
+        for name, data in members:
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def open_xy_bundle_bytes(
+    os_ldr=None,
+    content=None,
+    *,
+    version='0.0.8',
+    source_sha256=None,
+    build_format='opxy-kit-build/1',
+    layout='default',
+    extra=None,
+    compression=zipfile.ZIP_STORED,
+):
+    os_ldr = stock() if os_ldr is None else os_ldr
+    content = (
+        {
+            'op1_factory.json': b'{"openxy": 1}\n',
+            'display/fm2op.svg': b'<svg id="fm2op"/>',
+            'aux_presets/conductor/init.json': b'{"init": true}\n',
+        }
+        if content is None
+        else content
+    )
+    files = {'os.ldr': dev_entry.sha256(os_ldr)}
+    members = [('os.ldr', os_ldr)]
+    for rel, data in content.items():
+        files['content/' + rel] = dev_entry.sha256(data)
+        members.append(('content/' + rel, data))
+    build = {
+        'format': build_format,
+        'source_sha256': dev_entry.STOCK_SHA256 if source_sha256 is None else source_sha256,
+        'files': files,
+    }
+    if version is not None:
+        build['version'] = version
+    members.append(('build.json', json.dumps(build).encode('utf-8')))
+    if layout == 'default':
+        layout_doc = {
+            'format': 'opxy-layout/1',
+            'profile': 'opxy-1.2.1',
+            'selected': ['fm2op', 'conductor'],
+            'extensions': ['capture'],
+        }
+        members.append(('layout.json', json.dumps(layout_doc).encode('utf-8')))
+    elif layout is not None:
+        members.append(('layout.json', json.dumps(layout).encode('utf-8')))
+    for name, data in (extra or {}).items():
+        members.append((name, data))
+    return make_zip(members, compression=compression)
+
+
+class TestOpenXyZip(unittest.TestCase):
+    def test_parses_stored_and_deflated_zips(self):
+        for compression in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raw = open_xy_bundle_bytes(compression=compression)
+            self.assertTrue(open_xy_zip.is_zip_data(raw))
+            bundle = open_xy_zip.parse_zip_bytes(raw)
+            self.assertEqual(bundle.version, '0.0.8')
+            self.assertEqual(bundle.machines, ('fm2op', 'conductor'))
+            self.assertEqual(bundle.extensions, ('capture',))
+            self.assertEqual(
+                sorted(bundle.content),
+                ['aux_presets/conductor/init.json', 'display/fm2op.svg', 'op1_factory.json'],
+            )
+            self.assertEqual(open_xy_zip.default_name(bundle), 'Open-XY 0.0.8')
+
+    def test_refuses_invalid_zips(self):
+        cases = [
+            (b'not a zip', 'not a ZIP'),
+            (make_zip([('os.ldr', stock())]), 'missing build.json'),
+            (open_xy_bundle_bytes(build_format='other/1'), 'unsupported Open-XY build format'),
+            (open_xy_bundle_bytes(source_sha256='0' * 64), 'stock OP-XY OS 1.2.1'),
+            (open_xy_bundle_bytes(content={'display/fm2op.svg': b'<svg/>'}), 'missing content/op1_factory.json'),
+            (open_xy_bundle_bytes(extra={'notes.txt': b'hi'}), 'unexpected files: notes.txt'),
+            (open_xy_bundle_bytes(os_ldr=b'bad image' * 10), 'not an OS image'),
+            (
+                open_xy_bundle_bytes(content={'op1_factory.json': b'{}', 'dlc/p/a.wav': b'x'}),
+                'may not touch dlc/',
+            ),
+            (
+                open_xy_bundle_bytes(content={'op1_factory.json': b'{}', 'user/a.wav': b'x'}),
+                'may not touch user/',
+            ),
+            (
+                open_xy_bundle_bytes(content={'op1_factory.json': b'{}', 'a/b/c/deep.json': b'{}'}),
+                'too deep',
+            ),
+            (
+                open_xy_bundle_bytes(content={'op1_factory.json': b'{}', 'BootLoader.bin': b'x'}),
+                'not allowed',
+            ),
+            (
+                open_xy_bundle_bytes(layout={'format': 'opxy-layout/1', 'profile': 'opxy-1.2.5'}),
+                'targets opxy-1.2.5',
+            ),
+        ]
+        for raw, pattern in cases:
+            with self.subTest(pattern=pattern), self.assertRaisesRegex(dev_entry.Refused, pattern):
+                open_xy_zip.parse_zip_bytes(raw)
+
+    def test_entry_files_valid_manifest_and_sorted_list(self):
+        bundle = open_xy_zip.parse_zip_bytes(open_xy_bundle_bytes())
+        files = open_xy_zip.entry_files(bundle, 'Open-XY 0.0.8')
+        fields = package_records.parse(files['manifest.json'])
+        self.assertEqual(fields['kind'], 'open-xy')
+        self.assertEqual(fields['content'], 'open-xy')
+        self.assertEqual(fields['name'], 'Open-XY 0.0.8')
+        self.assertEqual(fields['machines'], 2)
+        self.assertNotIn('version', fields)
+        self.assertIn('content/aux_presets/conductor/init.json', files)
+        self.assertIn('files.sha256', files)
+
+
+class TestXyfAddAndDevZip(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='xyf-zip-test-'))
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def test_xyf_add_refuses_bad_arguments_before_connecting(self):
+        archive = self.tmp / 'open-xy.zip'
+        archive.write_bytes(open_xy_bundle_bytes())
+        lines = []
+        connect = mock.Mock()
+        args = SimpleNamespace(archive=archive, name='A', replace='user-a', wait=1.0, verbose=False)
+        self.assertEqual(xyf.add_firmware_zip(args, out=lines.append, connect=connect), 2)
+        self.assertIn('not both', lines[-1])
+        connect.assert_not_called()
+
+        lines.clear()
+        args = SimpleNamespace(archive=archive, name='Development A', replace=None, wait=1.0, verbose=False)
+        self.assertEqual(xyf.add_firmware_zip(args, out=lines.append, connect=connect), 2)
+        self.assertIn('xyf dev --persist', lines[-1])
+        connect.assert_not_called()
+
+        bad = self.tmp / 'bad.zip'
+        bad.write_bytes(b'not a zip at all')
+        lines.clear()
+        args = SimpleNamespace(archive=bad, name=None, replace=None, wait=1.0, verbose=False)
+        self.assertEqual(xyf.add_firmware_zip(args, out=lines.append, connect=connect), 2)
+        self.assertIn('not a ZIP', lines[-1])
+        connect.assert_not_called()
+
+    def test_xyf_dev_accepts_open_xy_zip_without_sdk_or_stock(self):
+        archive = self.tmp / 'open-xy.zip'
+        archive.write_bytes(open_xy_bundle_bytes())
+        lines = []
+        captured = {}
+
+        def fake_connect(*_args, **_kwargs):
+            dev = SimpleNamespace(t=mock.Mock())
+            return dev, 'sim', 'XYF1;service=usb;role=b;proto=1.42;version=0.1.0;image=00000000;mode=product'
+
+        def fake_run(_dev, files, _out, _detail, content_first=False):
+            captured['files'] = files
+            captured['content_first'] = content_first
+            return 0
+
+        args = SimpleNamespace(
+            folder=archive,
+            sdk=self.tmp / 'no-sdk',
+            stock_os=self.tmp / 'no-stock.ldr',
+            wait=1.0,
+            verbose=False,
+            watch=False,
+            persist=False,
+        )
+        with (
+            mock.patch('xy_forever.moddev.ready'),
+            mock.patch('xy_forever.xyf.os_log_names', return_value=[]),
+            mock.patch('xy_forever.xyf.remember_dev'),
+            mock.patch('xy_forever.dev_entry.preflight', return_value=False),
+            mock.patch('xy_forever.dev_entry.run', side_effect=fake_run),
+        ):
+            rc = xyf.dev_build(args, archive, out=lines.append, connect=fake_connect, menu=lambda *_: False)
+        self.assertEqual(rc, 0, lines)
+        fields = package_records.parse(captured['files']['manifest.json'])
+        self.assertEqual(fields['kind'], dev_entry.KIND_OPEN_XY)
+        self.assertIn('content/op1_factory.json', captured['files'])
+        self.assertIn('content/display/fm2op.svg', captured['files'])
+
+    def test_parser_registers_add_subcommand(self):
+        parsed = xyf.parser().parse_args(['add', 'open-xy.zip', '--name', 'My Open-XY'])
+        self.assertEqual(parsed.command, 'add')
+        self.assertEqual(parsed.archive, Path('open-xy.zip'))
+        self.assertEqual(parsed.name, 'My Open-XY')
+        self.assertIsNone(parsed.replace)
+
+
+@unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
+class TestOpenXyZipSim(unittest.TestCase):
+    @pytest.mark.sim
+    @pytest.mark.uses('sim/')
+    def test_xyf_add_and_active_replace_on_simulator(self):
+        """Kept: verifies xyf add, automatic content switching and active replace against the simulator."""
+        with tempfile.TemporaryDirectory(prefix='xyf-zip-sim-') as tmp:
+            work = Path(tmp)
+            seeded = sim.seed(work / 'seed')
+            official_catalog = (seeded / 'content/op1_factory.json').read_bytes()
+            official_sha = hashlib.sha256(official_catalog).hexdigest()
+            base_dir = seeded / 'xy-forever/firmware/opxy-121'
+            (base_dir / 'content.sha256').write_text('%s  op1_factory.json\n' % official_sha)
+            (base_dir / 'firmware.version').write_text('1.2.1\n')
+
+            os1 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x01\x00\x00\x00')], dev_entry.ENTRY_POINT)
+            os2 = image([(4, dev_entry.ENTRY_POINT, 4, 0, b'\x02\x00\x00\x00')], dev_entry.ENTRY_POINT)
+            zip1 = work / 'open-xy-1.zip'
+            zip2 = work / 'open-xy-2.zip'
+            zip1.write_bytes(
+                open_xy_bundle_bytes(
+                    os_ldr=os1,
+                    content={
+                        'op1_factory.json': b'{"build":1}\n',
+                        'display/fm2op.svg': b'<svg id="1"/>',
+                        'aux_presets/conductor/init.json': b'{"v":1}\n',
+                    },
+                )
+            )
+            zip2.write_bytes(
+                open_xy_bundle_bytes(
+                    os_ldr=os2,
+                    content={
+                        'op1_factory.json': b'{"build":2}\n',
+                        'display/ether.svg': b'<svg id="2"/>',
+                        'aux_presets/conductor/init.json': b'{"v":2}\n',
+                    },
+                )
+            )
+
+            s = sim.Simulator(seeded, work / 'bootpart.bin', log=work / 'sim.log').start()
+            self.addCleanup(s.stop)
+            dev = host.Device(host.TcpPort(s.address), on_log=None)
+            self.addCleanup(dev.t.close)
+            self.assertEqual(dev.hello()[0], 0)
+            s.settle()
+
+            # Add Open-XY build 1
+            lines = []
+            rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), out=lines.append)
+            self.assertEqual(rc, 0, lines)
+            entry_id = 'user-open-xy-0-0-8'
+            entry_dir = seeded / 'xy-forever/firmware' / entry_id
+            self.assertTrue((entry_dir / 'os.ldr').is_file())
+            self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+
+            # Switch to it: automatic content switch installs its files
+            ok, note = open_xy_zip._set_default(dev, entry_id)
+            self.assertTrue(ok, note)
+            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":1}\n')
+            self.assertEqual((seeded / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+            self.assertEqual((seeded / 'content/aux_presets/conductor/init.json').read_bytes(), b'{"v":1}\n')
+
+            # Replace while active: automatically restores official, publishes build 2, installs build 2's content
+            lines.clear()
+            rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip2), replace=entry_id, out=lines.append)
+            self.assertEqual(rc, 0, lines)
+            self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
+            self.assertEqual((seeded / 'content/display/ether.svg').read_bytes(), b'<svg id="2"/>')
+            self.assertEqual((seeded / 'content/aux_presets/conductor/init.json').read_bytes(), b'{"v":2}\n')
+            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), b'{"build":2}\n')
+
+            # Switch back to opxy-121: removes Open-XY files and restores official catalog
+            ok, note = open_xy_zip._set_default(dev, 'opxy-121')
+            self.assertTrue(ok, note)
+            self.assertFalse((seeded / 'content/display/ether.svg').exists())
+            self.assertFalse((seeded / 'content/aux_presets/conductor/init.json').exists())
+            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+
+
+if __name__ == '__main__':
+    unittest.main()
