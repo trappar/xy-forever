@@ -32,6 +32,7 @@ file or output that answers the question. A doc over its budget is split into a 
 | On-device files and formats | [docs/STORAGE.md](docs/STORAGE.md) |
 | Product scope and decisions | [docs/GOALS.md](docs/GOALS.md) |
 | Safety constraints, device lessons, host access | [docs/SAFETY.md](docs/SAFETY.md) |
+| What owners and firmware developers read | [README.md](README.md), `docs/guide/`, `docs/develop/` |
 
 ## Rules for this repository
 
@@ -49,6 +50,8 @@ file or output that answers the question. A doc over its budget is split into a 
 - **Git:** one branch per plan item and one pull request per branch ([docs/ORCHESTRATION.md](docs/ORCHESTRATION.md)),
   each in its own worktree outside the workspace folder; never `git stash`
   ([two agents](docs/operating/two-agents.md)). Never push to `main`. No AI attribution in commits or PRs.
+- **Human docs** (`README.md`, `docs/guide/`, `docs/develop/`) describe only what ships, in plain words, and change
+  with any behaviour they describe; internals belong in the reference (the rest of `docs/`).
 - **Current facts belong in their owning reference or code comment.** Research findings, decisions and
   follow-ups belong in GitHub issues; use Git history for derivation.
 - **Keep your status notes current** whenever a build is installed or tested, or the

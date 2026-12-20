@@ -1,6 +1,6 @@
 # Try a mod you are writing: `mods dev`
 
-Part of [Writing mods for XY Forever](../MODS-DEV.md) (#204). A mod writer's `xyf dev` (#284) boots Open-XY's own build instead, with the same converge once.
+Part of [Operating the device](../OPERATING.md) (#204). A firmware developer's [`xyf dev`](../develop/firmware.md) (#284) boots Open-XY's own build instead, with the same converge once.
 
 `mods dev` builds on the device: it needs firmware built with mods on (`XYF_MODS` 1, #414); the launch build answers
 its mods.apply `unsupported`.

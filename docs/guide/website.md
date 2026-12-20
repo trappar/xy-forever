@@ -1,0 +1,49 @@
+# The website
+
+[← XY Forever](../../README.md)
+
+[xy-forever.trappar.com](https://xy-forever.trappar.com) installs XY Forever and manages it afterwards. It runs in
+desktop Chrome or Edge and talks to the OP-XY over USB; nothing is installed on your computer.
+
+## Connecting
+
+Power on holding ▶ (PLAY) so the XY Forever menu is open, plug in USB, and choose **Connect device**. The first
+time a computer sends a command, the OP-XY asks whether to allow it: press m4 (allow). A browser that has connected
+before connects by itself when the menu opens.
+
+## Device
+
+Shows the firmware that boots next and the version of XY Forever.
+
+- **Update:** when a newer XY Forever is out, the page offers it. The update writes the new version, restarts into
+  the menu and checks it, with one progress bar for the whole thing.
+- **Uninstall:** see [troubleshooting](troubleshooting.md#uninstall).
+
+## Firmware
+
+Your firmware library, one row each. Pick **Boots next** to choose the one that starts.
+
+- **Add a firmware:** drop or choose a file.
+  - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build
+    ([Open-XY](open-xy.md#install-a-new-open-xy-build)).
+  - A bare **`os.ldr`** is added as a custom firmware: give it a name, read the warning, and it is sent. A custom
+    firmware starts exactly as it is, with no content changes.
+- **Replace:** drop a newer file on a firmware you added; it keeps its name.
+- **Rename** a firmware you added.
+- **Remove** marks a firmware for deletion; the OP-XY deletes it at its next start. **Keep** takes the mark away.
+  OP-XY 1.2.1, the firmware that starts by default and the one that boots next can't be removed.
+
+The library holds up to 16 firmware.
+
+## Content
+
+Your sound packs, on or off, with their sizes. Packs are shared by every firmware.
+
+- **Add a pack:** drop or choose its `.tfw` file. It is sent to the OP-XY and unpacked at its next start.
+- **On / off:** turning a pack off keeps it on the OP-XY, ready to turn back on.
+- **Delete** removes a pack at the next start; **Keep** undoes that.
+
+What will change at the next start shows in orange. Up to 24 packs can be on at once.
+
+**Faster uploads:** on a Mac, choose **Allow faster uploads** once and files go over the OP-XY's file transfer
+connection, about four times faster.

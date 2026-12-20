@@ -1,79 +1,72 @@
-# XY Forever
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img alt="XY Forever" src="docs/assets/logo-light.svg" width="352">
+  </picture>
+</p>
 
-**Source preview.** XY Forever is in development and has been tested on one OP-XY.
-The public firmware release and hosted installer are pending.
+<p align="center">
+  <b>Keep your OP-XY open. Forever.</b><br>
+  Dual boot stock firmware, Open-XY and your own builds, and manage your sound packs, from a menu that runs before
+  the OS.
+</p>
 
-A firmware and mod manager for the OP-XY. It runs at power-on, before the OS: pick
-which firmware boots from a library on the device and keep everything updated, all without touching the
-bootloader. With no key held, the default firmware boots at close to stock speed; hold PLAY at power-on to open the
-menu. Mods are planned as an Open-XY feature, with XY Forever as their manager; this release has them off (#393).
+<p align="center">
+  <a href="https://github.com/trappar/xy-forever/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/trappar/xy-forever/actions/workflows/checks.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/trappar/xy-forever/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/trappar/xy-forever?label=release&color=ffa500"></a>
+  <a href="https://pypi.org/project/xy-forever/"><img alt="PyPI" src="https://img.shields.io/pypi/v/xy-forever?label=xyf"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/trappar/xy-forever"></a>
+</p>
 
-XY Forever is a chain-loaded second-stage `os.ldr`, not a bootloader: the real 1.2.1
-bootloader stays untouched and loads it from the NAND boot partition, and the dev menu
-(hold COM) remains available for recovery.
+<p align="center">
+  <a href="https://xy-forever.trappar.com"><b>Install from the website</b></a> ·
+  <a href="docs/guide/install.md">Install guide</a> ·
+  <a href="docs/develop/firmware.md">Firmware development</a>
+</p>
 
-## Try the source
+---
 
-Clone the repository and run a host-only check. These commands need git and
-[mise](https://mise.jdx.dev/installing-mise.html), which installs every other pinned tool.
+XY Forever is a firmware manager for the teenage engineering OP-XY. It keeps a library of firmware on the device
+and lets you pick which one starts: the official OS 1.2.1, an [Open-XY](https://open-xy.com) build, or a
+custom image of your own. Each firmware gets the content it needs, and your sound packs stay installed whichever
+one boots.
 
-```sh
-git clone https://github.com/trappar/xy-forever.git
-cd xy-forever
-mise trust && mise install
-mise run test tests/test_setup.py tests/test_protocol_spec.py
-```
+- **Normal start-up stays normal.** Power on and your chosen firmware starts at close to stock speed. Hold ▶ (PLAY)
+  at power-on to open the menu.
+- **The bootloader is never touched.** XY Forever is loaded by the OP-XY's own 1.2.1 bootloader, so holding COM at
+  power-on still reaches teenage engineering's recovery menu.
+- **Manage it from your browser.** The [website](https://xy-forever.trappar.com) installs XY Forever, adds and
+  removes firmware, turns sound packs on and off, updates XY Forever and uninstalls it.
+- **Built for developers too.** `xyf` sends a firmware build to the OP-XY and boots it from your terminal, with no
+  hands on the device.
 
-Full development setup needs no OP-XY, about six commands: `xcode-select --install`,
-`brew install mise libusb`, clone and `mise trust && mise install`, `mise run setup`, `gh auth login`
-([ONBOARDING.md](ONBOARDING.md)). `mise tasks` lists the commands. Device work and the offline build modes
-need the stock files from your own OP-XY on stock 1.2.1
-([first device install](docs/operating/first-install.md)); the built-in updater cannot downgrade a 1.2.5 device.
-The product firmware builds without them, from the facts in `stock_facts.json`.
-The GitHub issues and milestones track work toward the first firmware release.
+## For OP-XY owners
 
-## Contributing with a coding agent
+| | |
+|---|---|
+| [Install](docs/guide/install.md) | What you need, installing from the website, and what the first start does |
+| [The menu](docs/guide/menu.md) | Keys and knobs, picking firmware, sound packs, settings |
+| [The website](docs/guide/website.md) | Firmware, content, updates and uninstall from your browser |
+| [Open-XY](docs/guide/open-xy.md) | Using XY Forever alongside Open-XY, and installing new Open-XY builds |
+| [Troubleshooting](docs/guide/troubleshooting.md) | When something goes wrong, going back to stock, uninstalling |
 
-Make an empty workspace folder, open your coding agent in it and paste this prompt:
+## For developers
 
-> Set me up to develop XY Forever in this folder. Clone https://github.com/trappar/xy-forever.git,
-> read xy-forever/AGENTS.md, and follow xy-forever/ONBOARDING.md. Run each command and ask
-> me only for what needs my hands or my decision. When setup is done, tell me how to
-> start the next session, and whether to do the first device install now.
+| | |
+|---|---|
+| [Firmware development](docs/develop/firmware.md) | Build Open-XY or your own firmware and boot it with `xyf`; live testing with `opxy-dev` |
+| [Talking to XY Forever](docs/develop/clients.md) | The `xyf` command line, the Python and TypeScript clients, and the serial protocol |
+| [Contributing](docs/develop/contributing.md) | Working on XY Forever itself |
 
-Later sessions: open your agent in the workspace folder (or `xy-forever/`) and say "Continue
-development". `AGENTS.md` is the entry point; if your harness does not load it automatically,
-ask it to read that file first. Bootstrap also writes a workspace `CLAUDE.md` for Claude Code.
-The [workflow](docs/ORCHESTRATION.md) also supports agents without delegation.
-For OP-XY owners: [docs/GUIDE.md](docs/GUIDE.md) (the menu, the Mods page, the host
-tool). For mod writers: [docs/MODS-DEV.md](docs/MODS-DEV.md).
+## How it works
 
-## Layout and requirements
+XY Forever is a second-stage `os.ldr`, not a bootloader. The real 1.2.1 bootloader loads it from the OP-XY's boot
+partition, exactly as it would load the stock OS; XY Forever then starts the firmware you picked from its library
+in `xy-forever/` on the device. The deep reference (hardware, storage formats, the protocol, the boot path) is
+written for contributors and their coding agents, starting at [AGENTS.md](AGENTS.md).
 
-Where code lives: [docs/architecture/code-map.md](docs/architecture/code-map.md). Supported hosts and
-everything setup installs: [ONBOARDING.md](ONBOARDING.md). Firmware builds run in a pinned Linux container
-(Docker, on every OS: Open-XY's Blackfin toolchain built from its source, `toolchains.json`), so a tree builds the
-same `os.ldr` everywhere. The checks also read private inputs outside the repository: the stock 1.2.1 `os.ldr`
-and `bootloader.ldr` from your own OP-XY, which are not distributed. Tests that need them skip when they are absent.
-
-## Build and verify after the first device install
-
-`mise run build` and `mise run verify` build the product and run its audits; the tests and the PR gate:
-[checks](docs/operating/checks.md). Installing on a device:
-[docs/operating/build-install.md](docs/operating/build-install.md), under the rules in
-[docs/SAFETY.md](docs/SAFETY.md).
-
-## Native codec limits
-
-- **ZIP:** ZIP32 only, stored or DEFLATE, with bounded portable ASCII names. ZIP64,
-  encrypted entries and Unicode paths are refused.
-- **LDR:** supports the observed RAM stream subset (no INIT, CALLBACK or compressed
-  records), with an 8 MiB payload limit.
-- **TFW:** decryption checks integrity and format; the vendor ECDSA P-224 header
-  signature is verified natively (`p224`, `tfw_signature`). No keys are embedded.
-- **Companions:** a companion update counts as done only when a runtime handshake or
-  version check confirms it, never from simulated values. Companion programming is
-  not wired into any build.
+XY Forever is an independent project, not made or endorsed by teenage engineering. Back up your projects before you
+install it.
 
 ## Licence
 

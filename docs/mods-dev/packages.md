@@ -1,7 +1,7 @@
 # The mod package tools (XY Forever contributors)
 
-Part of [Writing mods for XY Forever](../MODS-DEV.md). These need an XY Forever checkout; a mod writer uses `xyf`
-instead. Your computer never builds firmware for the device: it turns an open-xy kit into packages, one per machine or
+Part of [Operating the device](../OPERATING.md). These need an XY Forever checkout; a firmware developer uses
+[`xyf`](../develop/firmware.md) instead. Your computer never builds firmware for the device: it turns an open-xy kit into packages, one per machine or
 extension, and copies them to the OP-XY, which links the chosen packages into the stock 1.2.1 firmware itself,
 installs the matching content, and boots the result.
 
