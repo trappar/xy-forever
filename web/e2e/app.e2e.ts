@@ -99,22 +99,34 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
       },
     });
   });
+  // the page's clock: the diagram's hold and steps take no real time (and the dot fields draw only when it moves)
+  await page.clock.install();
+  /** Moves the page's clock on, a second at a time, until the diagram reaches phase. */
+  const play = (phase: string) =>
+    expect
+      .poll(async () => {
+        await page.clock.fastForward(1000);
+        return page.locator('.boot').getAttribute('data-phase');
+      })
+      .toBe(phase);
   await page.goto(appUrl());
   const boot = page.getByRole('img', { name: /Bootloader/ });
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
+  await play('xyf');
   await expect(boot).toHaveAccessibleName(/XY Forever/);
-  await expect(page.locator('.boot')).toHaveAttribute('data-phase', 'menu');
+  await play('menu');
   await expect(page.locator('.boot img')).toHaveJSProperty('naturalWidth', 960);
   // Replay, once the menu shows: back to stock, then the menu again
   const replay = page.getByRole('button', { name: 'Replay' });
   await replay.click();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await expect(replay).toHaveCount(0); // hidden while it plays
-  await expect(page.locator('.boot')).toHaveAttribute('data-phase', 'menu');
+  await play('menu');
   await page.locator('#developers').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
   await page.locator('#startup').scrollIntoViewIfNeeded();
+  await play('xyf');
   await expect(boot).toHaveAccessibleName(/custom build/);
   await expect(page.locator('#developers .terminal code')).toHaveText([
     'xyf dev ./build/os.ldr',
