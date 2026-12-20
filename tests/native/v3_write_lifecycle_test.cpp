@@ -83,6 +83,8 @@ void close_handles() {
     ++handles_closed;
     result.open_fds = 0;
 }
+U32 fat_closed = 0;
+void fat_close() { ++fat_closed; }                         // #513: /fat32 closed with B's handles
 U32 window_touched = 0, library_dirty = 0;                   // the idle timer and the rescan flag
 void note(U32, U32, U32) {}
 bool mount(cold_storage::Stock121ReadOnlySession& storage) {
@@ -103,7 +105,7 @@ void reset() {
     denied = 0;
     identities = true;
     fail_rw = fail_ro = partial_ro = fail_unmount = false;
-    mounted = used = window_open = window_step = window_result = selected = held = 0;
+    mounted = used = window_open = window_step = window_result = selected = held = fat_closed = 0;
     engine = entry_write;
     handles_closed = 0;
 }
@@ -122,6 +124,7 @@ TEST_CASE("write window: success and fault paths") {
     }
     REQUIRE((mounts == std::vector<int>{0, 1, 0, 1}));
     REQUIRE(handles_closed == 2);
+    REQUIRE(fat_closed == 2); // #513: /fat32 closed (flushed) whenever B's handles are
 
     reset();
     Stock121ReadOnlySession run;

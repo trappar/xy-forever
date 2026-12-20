@@ -70,9 +70,10 @@ Part of [XY Forever goals](../GOALS.md).
   instead. A real hang needs a manual power cycle.
 - **Keys on the device need no protection** (no peek exclusion, no key hiding in the
   firmware); keys stay out of the repository, commits and published files.
-- **Not planned:** reading the owner's projects and samples from XY Forever (the OS's
-  own MTP covers it); a fix for projects that use a mod which is off (at most a
-  notice before boot).
+- **The owner's files are in scope** (#513): MTP shows `/fat32` (projects, samples, presets) as the
+  `user` storage next to `system` (`/yaffs2`), read and write, and A's own code may use it (#508's
+  workspaces). Never formatted. **Not planned:** a fix for projects that use a mod which is off (at most
+  a notice before boot).
 - **Stock code stays a driver layer.** File-engine stock calls are scoped and audited; see
   [code rules](../architecture/code-rules.md). A first A-side boot write needs the developer's
   explicit yes and a dev-menu recovery kit.

@@ -94,7 +94,7 @@ enum InstallAction : uint32_t {
 // Pure decision for install-mode requests (host-tested). argument = word +8.
 // Returns install_none for requests the read-only allowlist handles.
 InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t selected);
-// b's READ_FILE path format: "/yaffs2/<...>", NUL within max_path, no empty, "." or ".."
+// b's READ_FILE path format: "/yaffs2/<...>" or "/fat32/<...>" (#513), NUL within max_path, no empty, "." or ".."
 // components (file.read's bad_request). b then applies the engine's path policy (refused).
 bool valid_path(const char* path);
 #if defined(XYF_MTP)
@@ -106,9 +106,10 @@ static const uint32_t engine_run_item = 6;
 // write entry (one read-write window). b writes only in the write area below (a's policy is the engine's).
 static const uint32_t file_write_item = 10;
 static const uint32_t write_open_flags = 0x8301u;   // 0803c928 for "wb": table[2]=1 | 0x200 | 0x100 | 0x8000
-// The USB write area (since 1.13): every valid_path() below /yaffs2/;
-// decide_engine refuses changing the marker and anything in /yaffs2/upgrade (file_engine.hpp), and A also
-// refuses a change that reaches either through a link. write_root: the root's length (8), else 0.
+// The USB write area (since 1.13): every valid_path() below /yaffs2/ and (#513) below /fat32/ (not with
+// XYF_FAT_READ_ONLY); decide_engine refuses changing the marker and anything in /yaffs2/upgrade (file_engine.hpp),
+// and A also refuses a change that reaches either through a link. write_root: the root's length with its '/'
+// (8 /yaffs2/, 7 /fat32/), else 0.
 uint32_t write_root(const char* path);
 // XY Forever's own content job keeps the old, narrower area: under "/yaffs2/xy-forever/" or
 // "/yaffs2/content/" with a non-empty rest, no name holding "bootloader" (ASCII case ignored), never user/.

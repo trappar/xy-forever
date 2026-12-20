@@ -618,13 +618,18 @@ export class Client {
 
   /**
    * Destructive: renames or moves a file or a whole folder (file.rename, 1.8). Both paths under
-   * WRITE_ROOTS (else `refused` here, nothing sent); the target must not exist (`state`, nothing
-   * replaced) and its parent must (`not_found`); a folder into itself is `storage`. Ask first.
+   * WRITE_ROOTS (else `refused` here, nothing sent), and (#513) on the same one: never between /yaffs2 and /fat32;
+   * the target must not exist (`state`, nothing replaced) and its parent must (`not_found`); a folder into itself is
+   * `storage`. Ask first.
    */
   async renamePath(source: string, target: string, options: CallOptions = {}): Promise<void> {
     const label = `${source} -> ${target}`;
     checkChange('file.rename', source, label);
     checkChange('file.rename', target, label);
+    if (source.split('/')[1] !== target.split('/')[1])
+      throw new XyfError('refused', `file.rename ${label}: the OP-XY never moves between /yaffs2 and /fat32`, {
+        command: 'file.rename',
+      });
     await this.fileCall(
       'file.rename',
       { source, target, sha256: await sha256(pathPair(source, target)) },

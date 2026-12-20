@@ -7,7 +7,8 @@
 // rename_over: A checks the upload's size against its name and replaces the target in one yaffs rename
 // (storage_server_marker.ipp rename_now). A cut cable or a power cut leaves the target old or new; only the tmp file
 // can be left, and it is removed when the abandoned write is noticed (stream_turn, the next write_begin) or at the
-// next USB start (boot_sweep_turn).
+// next USB start (boot_sweep_turn). #513: on /fat32 (another volume: no rename from tmp/) the bytes go into the
+// target itself, as MTP's uploads (stream_tmp empty); a failed or abandoned write removes it (and a file it replaced).
 volatile U32 stream_open __attribute__((section(".data"))) = 0;       // a streamed write is in progress
 volatile U32 stream_done __attribute__((section(".data"))) = 0;       // the last write_end succeeded (its retry: ok)
 volatile U32 stream_ms __attribute__((section(".data"))) = 0;         // now() at the last piece
@@ -22,6 +23,7 @@ char stream_tmp[file_engine::upload_bytes] __attribute__((section(".data"))) = {
 char stream_target[file_engine::max_path] __attribute__((section(".data"))) = {0};
 U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
 xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
+const char* stream_file() { return stream_tmp[0] ? stream_tmp : stream_target; } // the file written: tmp/'s, or #513's
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
 // #327: the last piece's write left out on A (file_client::write_start: its bytes), so B takes the next piece from
 // USB while A writes, as MTP's writes (#144). Collected (stream_collect) at the next piece, at write_end, before any
@@ -55,7 +57,7 @@ void stream_abandon() {
     stream_collect(); // the write left out first: its answer no longer matters
     if (mounted == file_client::mounted_stale) return;
     file_client::close_write(stream_fd, mounted);
-    file_client::remove_partial(stream_tmp, mounted);
+    file_client::remove_partial(stream_file(), mounted);
     writes_due = 1;
     writes_ms = now();
 }
@@ -88,9 +90,10 @@ void write_begin(uint8_t seq, const uint8_t* payload, U32 length) {
         stream_crc = P::get32(payload + n + 5);
         for (U32 i = 0; i != 32; ++i) stream_sha[i] = payload[n + 9 + i];
         for (U32 i = 0; i <= n; ++i) stream_target[i] = path[i];
-        file_engine::upload_name(stream_tmp, stream_size, stream_crc);
+        if (file_engine::volume(path) == file_engine::volume_fat) stream_tmp[0] = 0;
+        else file_engine::upload_name(stream_tmp, stream_size, stream_crc);
         say("Writing a file...", path, "Do not unplug or power off.");
-        code = file_client::open_write(stream_tmp, stream_fd, mounted); // op 8, mkdir -p, open "wb"
+        code = file_client::open_write(stream_file(), stream_fd, mounted); // op 8, mkdir -p, open "wb"
         if (code == P::s_ok && (code = file_client::make_folders(path, mounted)) != P::s_ok) {
             if (mounted != file_client::mounted_stale) file_client::close_write(stream_fd, mounted);
         }
@@ -180,12 +183,12 @@ void write_end(uint8_t seq) {
         // buffer (free until the reply), one after another.
 #if defined(XYF_MTP_SESSION) // the buffer is the MTP slot's top (usb_service_mtp_session.ipp)
         if (code == P::s_ok && !mtp_busy() && !file_client::left_out())
-            code = file_client::read_crc_ahead(stream_tmp, stream_size, total, stream_back, mounted, stream_hash());
+            code = file_client::read_crc_ahead(stream_file(), stream_size, total, stream_back, mounted, stream_hash());
         else
 #endif
             if (code == P::s_ok)
-            code =
-                file_client::read_crc(stream_tmp, stream_size, total, stream_back, mounted, files + 64, &stream_hash());
+            code = file_client::read_crc(stream_file(), stream_size, total, stream_back, mounted, files + 64,
+                                         &stream_hash());
         if (code == P::s_ok && (total != stream_size || stream_back != stream_crc)) code = P::s_crc;
         if (code == P::s_ok) { // #419: the stored bytes against write_begin's SHA-256
             if (!stream_hash().finish(digest)) code = P::s_sha;
@@ -194,8 +197,10 @@ void write_end(uint8_t seq) {
                 if (!sha_equal(digest.bytes, stream_sha)) code = P::s_sha;
             }
         }
-        if (code == P::s_ok) code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
-        if (code != P::s_ok && mounted != file_client::mounted_stale) file_client::remove_partial(stream_tmp, mounted);
+        if (code == P::s_ok && stream_tmp[0])
+            code = file_client::rename(stream_tmp, stream_target, stream_error, mounted, true);
+        if (code != P::s_ok && mounted != file_client::mounted_stale)
+            file_client::remove_partial(stream_file(), mounted);
         stream_done = code == P::s_ok;
 #if defined(XYF_CONTENT_SWITCH)
         if (stream_done) inbox_put(stream_target);
@@ -235,10 +240,10 @@ static const U32 hash_max = 0xffff0000u, hash_slice_ms = 20;
 volatile U32 hash_active __attribute__((section(".data"))) = 0;
 U32 hash_seq __attribute__((section(".data"))) = 0;
 int hash_fd __attribute__((section(".data"))) = -1;
-U32 hash_epoch __attribute__((section(".data"))) = 0;  // file_client::mount_epoch() at the open
+U32 hash_epoch __attribute__((section(".data"))) = 0; // file_client::mount_epoch() at the open
 uint32_t hash_size __attribute__((section(".data"))) = 0; // the bytes hashed so far
 char hash_path[file_engine::max_path] __attribute__((section(".data"))) = {0};
-U32 hash_out __attribute__((section(".data"))) = 0;    // a read left out on A, into the half hash_half
+U32 hash_out __attribute__((section(".data"))) = 0; // a read left out on A, into the half hash_half
 U32 hash_half __attribute__((section(".data"))) = 0;
 U32 hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
 xyf_core::hash::Sha256& hash_sha() { return *reinterpret_cast<xyf_core::hash::Sha256*>(hash_storage); }

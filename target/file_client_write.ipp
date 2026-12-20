@@ -10,7 +10,7 @@ uint32_t failed(const Reply& r, volatile uint32_t& mounted) {
 uint32_t make_folders(const char* path, volatile uint32_t& mounted) {
     // Test 050: create the missing folders below the write area's root (mkdir -p; existing ones fail
     // EEXIST, which is fine: the open after it decides).
-    const U32 root_bytes = storage_server::write_root(path);             // 8: /yaffs2/
+    const U32 root_bytes = storage_server::write_root(path);             // 8: /yaffs2/, 7: /fat32/
     char folder[file_engine::max_path];
     for (U32 k = 0; path[k] && k + 1 != file_engine::max_path; ++k) {
         folder[k] = path[k];
@@ -258,7 +258,7 @@ namespace {
 // s_refused, else the request's status.
 uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted) {
     const uint32_t s = file_engine::depth(from), t = file_engine::depth(to);
-    if (t <= s) return xyf::usbp::s_ok; // nothing gets deeper (both parse)
+    if (t <= s || file_engine::volume(from) == file_engine::volume_fat) return xyf::usbp::s_ok; // (#513: no depth rule)
     auto failed = [&mounted](const Reply& r) -> uint32_t {
         if (r.outcome == link) mounted = mounted_stale;
         return status(r.outcome);

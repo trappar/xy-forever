@@ -144,11 +144,31 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await client.deleteFile(`${DIR}/huge.bin`);
   }, 120_000);
 
+  test('#513: the user files (/fat32): list, write in place, read, rename (never over a file), copy, delete', async () => {
+    const dir = '/fat32/files-spec',
+      deep = `${dir}/a/b/c/d/e/f/g`; // deeper than /yaffs2 allows: /fat32 has no depth rule
+    expect((await client.listDir('/fat32')).map((e) => e.name)).toContain('projects');
+    const data = new Uint8Array(randomBytes(70_000)); // three FAT clusters and a part
+    await client.writeFile(`${deep}/a.bin`, data); // its folders made as it goes
+    await client.writeFile(`${deep}/a.bin`, data.slice().reverse()); // replaced
+    expect(await client.readFile(`${deep}/a.bin`)).toEqual(data.slice().reverse());
+    await expect(client.renamePath(`${deep}/a.bin`, '/fat32/projects/workspace.xy')).rejects.toMatchObject({
+      code: 'state',
+    });
+    await client.renamePath(`${deep}/a.bin`, `${deep}/moved.bin`);
+    await client.copyFile(`${deep}/moved.bin`, `${DIR}/from-user.bin`);
+    expect(new Uint8Array(readFileSync(host(`${DIR}/from-user.bin`)))).toEqual(data.slice().reverse());
+    rmSync(host(`${DIR}/from-user.bin`));
+    await client.deleteFile(`${deep}/moved.bin`);
+    for (let d = deep; d !== '/fat32'; d = d.slice(0, d.lastIndexOf('/'))) await client.removeDir(d);
+    expect((await client.listDir('/fat32')).map((e) => e.name)).toEqual(['projects']);
+  });
+
   test('changes outside the write area: refused here with the reason, nothing sent (nothing staged)', async () => {
     // Since 1.13 all of /yaffs2 is writable by hand except bootloader.dev and anything in upgrade/ (inWriteArea).
     const roots =
-      'the OP-XY changes files only under /yaffs2/, never /yaffs2/bootloader.dev or /yaffs2/upgrade (or inside it), ' +
-      'at most 6 folders deep';
+      'the OP-XY changes files only under /yaffs2/ or /fat32/, never /yaffs2/bootloader.dev or /yaffs2/upgrade ' +
+      '(or inside it), at most 6 folders deep in /yaffs2';
     const call = vi.spyOn(client, 'call');
     try {
       const write = await failure(client.writeFile('/yaffs2/bootloader.dev', new Uint8Array(16)));
@@ -186,7 +206,11 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(copy).toMatchObject({ code: 'refused', command: 'file.copy', status: null });
       expect(copy.message).toBe(
         `file.copy ${DIR}/v.txt -> /yaffs2/upgrade/v.txt: the OP-XY copies only a file it may read, to a path under ` +
-          '/yaffs2/, never /yaffs2/bootloader.dev or /yaffs2/upgrade (or inside it)',
+          '/yaffs2/ or /fat32/, never /yaffs2/bootloader.dev or /yaffs2/upgrade (or inside it)',
+      );
+      const across = await failure(client.renamePath(`${DIR}/v.txt`, '/fat32/v.txt'));
+      expect(across.message).toBe(
+        `file.rename ${DIR}/v.txt -> /fat32/v.txt: the OP-XY never moves between /yaffs2 and /fat32`,
       );
       expect(call).not.toHaveBeenCalled();
     } finally {

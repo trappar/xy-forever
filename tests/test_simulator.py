@@ -170,7 +170,8 @@ class SimulatorTest(unittest.TestCase):
         data = b''.join(dev.read_file(os_ldr, offset)[1] for offset in range(0, 8192, 1024))
         self.assertEqual(data, self.file(os_ldr)[:8192])
         self.assertEqual(dev.read_file(BASE + 'missing.txt')[0], ids.S_NOT_FOUND)
-        self.assertEqual(dev.read_file('/fat32/x')[0], ids.S_BAD_REQUEST)
+        self.assertEqual(dev.read_file('/fat320/x')[0], ids.S_BAD_REQUEST)
+        self.assertEqual(dev.read_file('/fat32/x')[0], ids.S_NOT_FOUND)  # #513: /fat32 is served (no such file)
         self.assertEqual(dev.read_file(os_ldr)[0], ids.S_TOO_LARGE)  # whole form above 4096 B
         code, body = dev.call(P.SCREEN, struct.pack('<I', 0))
         self.assertEqual((code, len(body)), (0, 4 + 1024))
@@ -345,7 +346,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.a_request(PATH_CLASS, 0x27, path='/yaffs2'), (-1, EACCES))
         self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-1'), (-1, EROFS))
         self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0x8301, path='/yaffs2/probe-1'), (-1, EROFS))
-        self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0, path='/fat32/x'), (-1, EACCES))
+        self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0, path='/fat320/x'), (-1, EACCES))
         for cls, op, argument, body in REFUSED_RAW:
             self.assertEqual(self.a_request(cls, op, argument, body=body), (-1, EACCES), (hex(cls), hex(op)))
         # The run entry (diag.engine_test's held read-write window): every brick path refused...
@@ -354,7 +355,7 @@ class SimulatorTest(unittest.TestCase):
             for op in (0x25, 0x27):  # unlink, rmdir
                 self.assertEqual(self.a_request(PATH_CLASS, op, path=path), (-1, EACCES), (path, hex(op)))
         for path in (
-            '/fat32/bootloader.dev',
+            '/fat320/bootloader.dev',
             '/yaffs2/a/../bootloader.dev',
             '/yaffs2/./bootloader.dev',
             '/YAFFS2/bootloader.dev',
@@ -514,7 +515,13 @@ class SimulatorTest(unittest.TestCase):
         for path in MARKER_SPELLINGS + ROOT_SPELLINGS:
             for op in (0x25, 0x27):
                 self.assertEqual(self.a_request(PATH_CLASS, op, path=path), (-1, EACCES), (path, hex(op)))
-        for path in ('/fat32/x', '/yaffs2/../x', '/yaffs2/./bootloader.dev', '/YAFFS2/bootloader.dev', '/yaffs2/a\x1b'):
+        for path in (
+            '/fat320/x',
+            '/yaffs2/../x',
+            '/yaffs2/./bootloader.dev',
+            '/YAFFS2/bootloader.dev',
+            '/yaffs2/a\x1b',
+        ):
             self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0x8301, path=path), (-1, EACCES), path)
         for cls, op, argument, body in REFUSED_RAW:  # refused (boot requests: b's restart, F1)
             self.assertEqual(self.a_request(cls, op, argument, body=body), (-1, EACCES), (hex(cls), hex(op)))
@@ -1114,7 +1121,7 @@ class SimulatorTest(unittest.TestCase):
         for path in MARKER_SPELLINGS + ROOT_SPELLINGS:
             for kind in (P.DELETE_FILE, P.REMOVE_DIR):
                 self.assertEqual(dev.change(kind, path), (ids.S_REFUSED, 0), (path, kind))
-        for path in ('/fat32/x', '/yaffs2/../x', '/yaffs2/./bootloader.dev', '/YAFFS2/x', '/yaffs2/a\x01'):
+        for path in ('/fat320/x', '/yaffs2/../x', '/yaffs2/./bootloader.dev', '/YAFFS2/x', '/yaffs2/a\x01'):
             for kind in (P.DELETE_FILE, P.REMOVE_DIR, P.MAKE_DIR):
                 self.assertEqual(dev.change(kind, path), (ids.S_REFUSED, 0), (path, kind))
             self.assertEqual(dev.list_page(path)[0], ids.S_REFUSED, path)
@@ -1232,11 +1239,31 @@ class SimulatorTest(unittest.TestCase):
         )
         self.assertEqual(
             cp(BASE + 'cli/a.txt', '/yaffs2/upgrade/a.txt'),
-            (2, 'refused: cp writes only under /yaffs2/, never bootloader.dev or upgrade/ (file.copy)\n'),
+            (2, 'refused: cp writes only under /yaffs2/ (never bootloader.dev or upgrade/) or /fat32/ (file.copy)\n'),
         )
         code, out = cp(BASE + 'cli/a.txt', BASE + 'cli/z.txt')
         self.assertEqual(code, ids.S_STATE, out)
         self.assertIn('state (error 17)', out)
+
+    def test_xyf_host_rmdir(self):
+        """#513: xyf-host rmdir removes an empty folder (file.rmdir, as rm --dir) on /yaffs2 and /fat32; a folder with
+        something in it is state, and it stays."""
+        self.connect(startup_ready=True).t.close()
+
+        def run(*argv):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = host.main(['--sim', self.sim.address] + list(argv))
+            return code, out.getvalue().splitlines()[-1]
+
+        for folder in (BASE + 'cli-rmdir', '/fat32/xyf-test'):
+            self.assertEqual(run('mkdir', folder)[0], 0)
+            self.assertEqual(run('mkdir', folder + '/inner')[0], 0)
+            code, line = run('rmdir', folder)  # not empty (the error number: A's)
+            self.assertEqual((code, line.split(' (')[0]), (ids.S_STATE, 'rmdir %s: state' % folder))
+            self.assertEqual(run('rmdir', folder + '/inner'), (0, 'rmdir %s/inner: ok' % folder))
+            self.assertEqual(run('rmdir', folder), (0, 'rmdir %s: ok' % folder))
+            self.assertEqual(run('rmdir', folder)[0], ids.S_NOT_FOUND)
 
     # -- the depth rule (#124) --------------------------------------------------------------
     @pytest.mark.sim

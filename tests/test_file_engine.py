@@ -89,6 +89,19 @@ DOTS = [
     '/yaffs2/../yaffs2/bootloader.dev',
     '/yaffs2//./',
     '/yaffs2/./',
+    '/fat32/.',
+    '/fat32/..',
+    '/fat32/a/../b',
+]
+# #513: /fat32, the OS's user volume: no marker, no inbox, no tmp, no depth rule (yaffs's protections).
+FAT_ROOTS = ['/fat32', '/fat32/', '/fat32//']
+FAT = [
+    '/fat32/bootloader.dev',
+    '/fat32/upgrade/x.tfw',
+    '/fat32/projects/workspace.xy',
+    '/fat32//projects///song.xy/',
+    '/fat32/xy-forever/tmp/a.part',
+    '/fat32/' + '/'.join(['d'] * 40),
 ]
 OUTSIDE = [
     '',
@@ -98,8 +111,10 @@ OUTSIDE = [
     '/yaffs20/bootloader.dev',
     '/yaffs2bootloader.dev',
     'yaffs2/bootloader.dev',
-    '/fat32',
-    '/fat32/bootloader.dev',
+    '/fat320',
+    '/fat32x/a',
+    '/FAT32/a',
+    'fat32/a',
     '/YAFFS2/bootloader.dev',
     '/Yaffs2',
     '//yaffs2/bootloader.dev',
@@ -163,6 +178,10 @@ class FileEngineTest(unittest.TestCase):
             return 'refuse_raw'
         if kind in ('outside', 'path'):
             return 'refuse_' + kind
+        if op in ('unlink', 'rmdir', 'rename') and kind == 'fat_root':
+            return 'refuse_protected'
+        if op == 'rename' and kind == 'fat':  # to /yaffs2/renamed: across volumes
+            return 'refuse_outside'
         if op in ('unlink', 'rmdir', 'rename') and kind in ('root', 'marker', 'inbox'):
             return 'refuse_protected'
         if op in ('write', 'mkdir') and kind in ('marker', 'inbox'):  # the write rule
@@ -180,6 +199,8 @@ class FileEngineTest(unittest.TestCase):
             + [(p, 'path') for p in DOTS]
             + [(p, 'outside') for p in OUTSIDE]
             + [(TMP + 'a.part', 'tmp'), (TMP + 'sub//b/', 'tmp')]
+            + [(p, 'fat_root') for p in FAT_ROOTS]
+            + [(p, 'fat') for p in FAT]
         )
         for (path, kind), op in itertools.product(kinds, OPS):
             with self.subTest(op=op, path=path):
@@ -360,7 +381,10 @@ class FileEngineTest(unittest.TestCase):
         self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, ok, window=0), 'run_rename_from')
         for path in MARKERS + ROOTS:
             self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, path), 'refuse_protected_path', path)
-        self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, '/fat32/a'), 'refuse_outside_path')
+        self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, '/fat320/a'), 'refuse_outside_path')
+        self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, '/fat32/a', window=0), 'run_rename_from')  # #513
+        for path in FAT_ROOTS:
+            self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, path), 'refuse_protected_path', path)
         self.assertEqual(self.request(PATH, 0x21, RNFR, 0x1000, ok), 'refuse_bad_path')
         lib = self.lib
 
@@ -490,7 +514,7 @@ class FileEngineTest(unittest.TestCase):
             self.assertEqual(self.request(vt, op, 0, BUFFER + 4, '/yaffs2/a'), 'refuse_bad_path')
             self.assertEqual(self.request(vt, op, 0, 0, None), 'refuse_bad_path')
             self.assertEqual(self.request(vt, op, 0, BUFFER, None), 'refuse_bad_path')
-            self.assertEqual(self.request(vt, op, 0, BUFFER, '/fat32/a'), 'refuse_outside_path')
+            self.assertEqual(self.request(vt, op, 0, BUFFER, '/fat320/a'), 'refuse_outside_path')
             self.assertEqual(self.request(vt, op, 0, BUFFER, '/yaffs2/../a'), 'refuse_bad_path')
             self.assertEqual(self.request(vt, op, 0, BUFFER, '/yaffs2/a\x1b'), 'refuse_bad_path')
             self.assertEqual(self.request(vt, op, 0, BUFFER, '/yaffs2/' + 'a' * 232), 'refuse_bad_path')
@@ -565,7 +589,7 @@ class FileEngineTest(unittest.TestCase):
     def test_order_policy_before_state(self):
         """A refused path is refused whatever the state (the policy is not a mount question)."""
         for state in itertools.product((0, 1), repeat=6):
-            self.assertEqual(self.request(PATH, 0x29, 0, BUFFER, '/fat32/x', 1, *state), 'refuse_outside_path')
+            self.assertEqual(self.request(PATH, 0x29, 0, BUFFER, '/fat320/x', 1, *state), 'refuse_outside_path')
 
     def test_upload_name_and_size(self):
         """#4: an upload's temporary file name, tmp/put-<size>-<tag> (8 lowercase hex digits each)."""

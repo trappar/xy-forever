@@ -117,6 +117,7 @@ char link_text[max_path] __attribute__((section(".data"))) = {0};
 // noinline: the builder's scope (A_FIND_CALLERS). no-move-loop-invariants: the wrapper's address is loaded beside its
 // call inside the loop, where the builder's straight-line call audit resolves it (hoisted, it was "unresolved").
 __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_reaches_inbox(const char* path) {
+    if (file_engine::volume(path) == file_engine::volume_fat) return false; // #513: /fat32 has no links
     const CheckSpan span;
     if (!spans_match()) return true;                                   // the lookup only while its spans match
     const char* const names[3] = {"/yaffs2", inbox_path, path};
@@ -155,6 +156,8 @@ __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_r
 // within this request; no storage operation can run between its ancestry checks and its mutation.
 // A link directly to an inbox FILE: final_link_reaches_inbox (writable opens) resolves its target's parents.
 __attribute__((noinline)) bool reaches_protected(char* path, U32* record = marker_record[1], bool* found = 0) {
+    // #513: no /fat32 object is the marker or the inbox (yaffs objects). rename_now sends /fat32 pairs to fat_rename.
+    if (file_engine::volume(path) == file_engine::volume_fat) return false;
     const bool marker = marker_exists(), inbox = inbox_exists();
     const bool got = (marker || inbox || found) && stat_into(path, record);
     if (found) *found = got;
@@ -176,6 +179,9 @@ U32 rename_now(char* to, bool over) {
     const char* from = rename_source;
     uint32_t size = 0;
     if (!valid_rename(from, to)) return error_access;
+#if defined(XYF_MTP)
+    if (file_engine::volume(to) == file_engine::volume_fat) return fat_rename(from, to); // #513 (never over: tmp/)
+#endif
     // #144: each path stat'ed once (its record's mode and size kept), the marker and the inbox once (reaches_protected).
     bool source = false, target = false;
     if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;

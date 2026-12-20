@@ -13,16 +13,19 @@ bool named(const char* s, uint32_t n, const char* name, bool folded) {
     return !name[k];
 }
 
-// A path as the policy sees it: names below /yaffs2 ('/' runs are one separator, a trailing
+// A path as the policy sees it: its volume, names below its root ('/' runs are one separator, a trailing
 // '/' ends nothing), whether it is the dev-menu marker, whether it lies inside the engine's
 // tmp folder (/yaffs2/xy-forever/tmp/<name>...), whether it is the stock updater's inbox /yaffs2/upgrade
-// or below it (first name "upgrade", ASCII case ignored: over-refuses, as the marker).
+// or below it (first name "upgrade", ASCII case ignored: over-refuses, as the marker). Marker, tmp and
+// inbox are yaffs names: on /fat32 all three stay false.
 struct Parsed {
     uint32_t names;
+    Volume volume;
     bool marker, tmp, inbox;
 };
 Verdict parse(const char* path, Parsed& p) {
     p.names = 0;
+    p.volume = volume_none;
     p.marker = false;
     p.tmp = false;
     p.inbox = false;
@@ -33,12 +36,11 @@ Verdict parse(const char* path, Parsed& p) {
         if (c < 0x20 || c == 0x7f) return refuse_path;            // control bytes
     }
     if (length == max_path) return refuse_path;                     // no NUL within max_path
-    static const char root[] = "/yaffs2";
-    for (uint32_t i = 0; i != sizeof(root) - 1; ++i)
-        if (path[i] != root[i]) return refuse_outside;
-    if (path[7] && path[7] != '/') return refuse_outside;          // "/yaffs20" is another name
+    const uint32_t root = root_length(path);
+    if (!root) return refuse_outside;
+    const bool yaffs = root == 7;
     bool tmp_folder = false;
-    for (uint32_t i = 7; path[i];) {
+    for (uint32_t i = root; path[i];) {
         if (path[i] == '/') {
             ++i;
             continue;
@@ -49,6 +51,7 @@ Verdict parse(const char* path, Parsed& p) {
         const uint32_t n = i - start;
         if (name[0] == '.' && (n == 1 || (n == 2 && name[1] == '.'))) return refuse_path;
         ++p.names;
+        if (!yaffs) continue;
         if (p.names == 1) {
             p.marker = named(name, n, "bootloader.dev", true);   // case ignored: over-refuses (.hpp)
             p.inbox = named(name, n, "upgrade", true);
@@ -59,8 +62,23 @@ Verdict parse(const char* path, Parsed& p) {
             else if (tmp_folder) p.tmp = true;
         }
     }
+    p.volume = yaffs ? volume_yaffs : volume_fat;
     return allow;
 }
+}
+
+uint32_t root_length(const char* path) {
+    static const char yaffs[] = "/yaffs2", fat[] = "/fat32";
+    if (!path || path[0] != '/') return 0;
+    const char* root = path[1] == 'y' ? yaffs : fat;
+    uint32_t i = 0;
+    for (; root[i]; ++i)
+        if (path[i] != root[i]) return 0;
+    return !path[i] || path[i] == '/' ? i : 0;   // "/yaffs20", "/fat320" are other names
+}
+Volume volume(const char* path) {
+    Parsed p;
+    return parse(path, p) == allow ? p.volume : volume_none;
 }
 
 Verdict decide_engine(Operation op, const char* path, const char* second) {
@@ -69,21 +87,23 @@ Verdict decide_engine(Operation op, const char* path, const char* second) {
     Parsed p;
     const Verdict v = parse(path, p);
     if (v != allow) return v;
-    const bool protected_name = p.names == 0 || p.marker || p.inbox;   // /yaffs2, the marker, the inbox
+    const bool protected_name = p.names == 0 || p.marker || p.inbox;   // a root, the marker, the inbox
+    const uint32_t deep = p.volume == volume_yaffs ? max_folders : max_path;   // the depth rule: yaffs only
     switch (op) {
     case op_unlink:
     case op_rmdir: return protected_name ? refuse_protected : allow;
     case op_mkdir:
-    case op_write:                                    // /yaffs2 itself: harmless (EEXIST, EISDIR)
+    case op_write:                                    // a root itself: harmless (EEXIST, EISDIR)
         if (p.marker || p.inbox) return refuse_protected;
-        return p.names > max_folders + (op == op_write) ? refuse_depth : allow;
+        return p.names > deep + (op == op_write) ? refuse_depth : allow;
     case op_rename: {
         if (protected_name) return refuse_protected;
         Parsed q;
         const Verdict w = parse(second, q);
         if (w != allow) return w;
+        if (q.volume != p.volume) return refuse_outside;   // no rename across volumes
         if (q.names == 0 || q.marker || q.inbox) return refuse_protected;
-        return p.names > max_folders + 1 || q.names > max_folders + 1 ? refuse_depth : allow; // A: rename_from (q = p)
+        return p.names > deep + 1 || q.names > deep + 1 ? refuse_depth : allow; // A: rename_from (q = p)
     }
     case op_stream: return !p.tmp ? refuse_tmp : p.names > max_folders + 1 ? refuse_depth : allow;
     default: return allow; // read, list, stat
@@ -213,7 +233,8 @@ Action decide_request(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t 
             operation = op_rmdir;
         } else return refuse_op; // 0x28 sync, 0x35 set times, unknown
     } else if (vtable == query_class) {
-        if (op != 0x22 && op != 0x23 && op != 0x31) return refuse_op;
+        // 0x31 (free space) runs yaffs directly (889f72e4 -> 889fb184): never for /fat32 (B never sends it).
+        if (op != 0x22 && op != 0x23 && (op != 0x31 || volume(path) == volume_fat)) return refuse_op;
         run = run_query;
         operation = op_stat;
     } else if (vtable == read_class) {

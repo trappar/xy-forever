@@ -15,8 +15,10 @@
 // restore_marker re-creates a marker that vanished during an operation):
 //  - a path that does not parse (fail closed): none, no NUL within max_path bytes (239 + NUL:
 //    the stock path buffer), a "." or ".." name, a control byte (below 0x20, or 0x7f);
-//  - anything outside /yaffs2: the path must start with "/yaffs2" followed by '/' or its end
-//    (relative paths, "/fat32" (the stock update RAM disk), "/yaffs20", "/YAFFS2" are outside);
+//  - anything outside the two volumes: the path must start with "/yaffs2" (the system volume) or "/fat32"
+//    (the stock OS's user volume, #513: A serves it with its own FAT layer, storage_server_fat.ipp), followed
+//    by '/' or its end (relative paths, "/yaffs20", "/fat320", "/YAFFS2" are outside); a rename never crosses
+//    from one volume to the other (refuse_outside);
 //  - the write rule (since 1.13): everything on /yaffs2 may be changed
 //    except (1) /yaffs2/bootloader.dev, never changed, replaced, renamed or deleted, nothing renamed onto
 //    it, and (2) the stock updater's inbox /yaffs2/upgrade: nothing written, created, renamed into or
@@ -31,13 +33,15 @@
 //    what a re-creates (storage_server.cpp marker_path); do not "fix" one to match the other;
 //  - every raw boot-partition operation (the boot partition is written by INSTALL only);
 //  - a streamed write open (op_stream, #4) outside /yaffs2/xy-forever/tmp/;
-//  - the depth rule (#124, docs/SAFETY.md): no folder made more than max_folders below /yaffs2 and no
+//  - the depth rule (#124, docs/SAFETY.md; /yaffs2 only): no folder made more than max_folders below /yaffs2 and no
 //    file written, created or renamed into one (refuse_depth): after the stock dev-menu MTP (10-entry
 //    stacks, 889f1ff6) has walked a file 7 folders deep, Track 5 in that boot hangs and the next boot
 //    needs a storage repair; 8 cannot be read or deleted, 9 crashes it. Reads, listing and removals stay allowed
 //    at any depth, so an older deep tree can be deleted. A rename checks both names as files (A's
 //    rename_from sees only the source); a folder target, and a folder moved deeper, are B's check
 //    (file_client::rename walks the folder).
+//  - on /fat32 only the root itself is protected (not removed, renamed or renamed onto); the marker, the
+//    inbox and the tmp folder are yaffs names. 0x31 (free space, stock yaffs only) is refused for it.
 // Spelling: '/' runs count as one and a trailing '/' is ignored before the names are compared,
 // so "/yaffs2//BOOTLOADER.DEV/" is the marker. Bytes 0x80..0xff pass (UTF-8 names: the device
 // compares bytes and does not check UTF-8).
@@ -106,7 +110,7 @@ enum Operation : uint32_t {
 enum Verdict : uint32_t {
     allow = 0,
     refuse_path,        // does not parse: none, too long, ".", "..", a control byte
-    refuse_outside,     // not under /yaffs2
+    refuse_outside,     // not under /yaffs2 or /fat32, or a rename from one to the other
     refuse_protected,   // changes /yaffs2, /yaffs2/bootloader.dev or /yaffs2/upgrade (see above)
     refuse_tmp,         // a streamed write open outside /yaffs2/xy-forever/tmp/
     refuse_raw,         // the raw boot-partition layer
@@ -126,8 +130,14 @@ void upload_name(char* out, uint32_t size, uint32_t tag);
 // the source into source (max_path bytes); false when path is not of that form.
 bool join_upload(const char* source, const char* target, char* out);
 bool split_upload(char* path, char* source);
-// The names below /yaffs2 in path (a file's folders are this minus one); 0xffffffff when it does not parse.
+// The names below the volume's root in path (a file's folders are this minus one); 0xffffffff when it does not
+// parse.
 uint32_t depth(const char* path);
+// A path's volume (as the policy parses it; volume_none when it does not parse), and its root's length when path
+// starts with one ("/yaffs2" 7, "/fat32" 6, followed by '/' or the end; else 0).
+enum Volume : uint32_t { volume_none = 0, volume_yaffs, volume_fat };
+Volume volume(const char* path);
+uint32_t root_length(const char* path);
 
 // The raw boot-partition layer as stock requests: partition class 4 / 0x14 trim / 0x18 select,
 // sector class 0x11 / 0x12 reads, write class 0x15 / 0x16 writes.

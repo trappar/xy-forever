@@ -12,6 +12,7 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 - [Keys, display, storage](hardware/devices.md): keys (B, through the PSoC), the display (B), storage (A, yaffs)
 - [Boot partition and USB](hardware/usb.md): the boot partition and USB (B), the stock USB function-driver API and ownership rules
 - [USB identity](hardware/usb-identity.md): ids, names and the serial in each mode, who sets them, what a browser remembers a permission by
+- [/fat32](hardware/fat32.md): the OS's user volume on the eMMC, its layout, how A serves it (MTP `user`), hazards
 - [Stock storage server requests](hardware/storage-server.md): role 0 requests, as MTP uses them; protected inbox paths
 - [The stock OS over USB MIDI](hardware/os-midi.md): SysEx framings, te-serial types, engine numbers, delivery, remote-mode key presses, what the device confirmed
 - [Stock contracts](hardware/stock-contracts.md): restart order, B's fetch and request calls, WDOG0, the dev-menu marker, upgrade resume

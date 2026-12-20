@@ -18,7 +18,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 | `target/key_ui.cpp`, `key_ui_*.ipp`, `crash_screen.hpp`, `where.hpp` | B's hold-key UI loop, keys from the PSoC, screen present; B's crash screen (its exception vector while the menu has the screen); where codes of B's waits |
 | `target/usb_service.cpp`, `usb_proto.cpp` | USB CDC service on B (install, files, reboot, screen, key) |
 | `target/usb_service_*.ipp` | `usb_service.cpp`'s parts, one per section, included in place: one translation unit |
-| `target/storage_server.cpp`, `file_engine.cpp`, `file_client.cpp` | A's storage server (the file engine's entries and window, install mode); the engine's path policy and request decision (both processors); B's timed file client |
+| `target/storage_server.cpp`, `file_engine.cpp`, `file_client.cpp` | A's storage server (the file engine's entries and window, install mode, `/fat32`'s provider in `storage_server_fat.ipp`); the engine's path policy and request decision (both processors); B's timed file client |
 | `target/cold_storage.cpp`, `boot_services.cpp`, `retained_lookup.cpp`, `cold_heap.cpp` | cold-time yaffs session, stock fs prefixes, retained device lookup, allocator guard |
 | `target/xyf_library.cpp`, `xyf_cold_library.cpp`, `xyf_catalog.cpp`, `xyf_store.cpp`, `xyf_info.cpp` | library scan, catalog blob, native key=value parsers |
 | `target/xyf_state*.cpp` | A/B state slots and the set-default write |
@@ -39,4 +39,4 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 | `hosttest/` | the C++ built for the host for the tests: one nanobind extension (`xyf_hosttest._native`, a submodule per `bind/NAME.cpp`) and the doctest binary of the C++ unit tests (`tests/native/`); `uv sync` builds it |
 | `host/` | host-only C++ around the device code: the `.tfw` extractor (`tfw_extract.cpp`) and mod assembly (`mod_assemble.cpp`) |
 | `web/` | the web app (Chrome, Web Serial): mod package manager and file manager; `web/README.md` |
-| `third_party/` | vendored C++ with its licences: doctest (the C++ unit tests), tiny-json, micro-ecc (`p224`), rijndael-alg-fst (`aes`) |
+| `third_party/` | vendored C++ with its licences: doctest (the C++ unit tests), tiny-json, micro-ecc (`p224`), rijndael-alg-fst (`aes`), FatFs (`/fat32`: `native/fat_volume.cpp` over `native/fat_region.hpp`) |

@@ -116,7 +116,15 @@ bool prefix(const char* s, const char* p) {
         if (*s++ != *p++) return false;
     return true;
 }
-const char root[] = "/yaffs2";
+const char* const roots[storages] = {"/yaffs2", "/fat32"};
+const char* const descriptions[storages] = {"system", "user"};
+const char* const volumes[storages] = {"yaffs2", "fat32"};
+const U32 storage_ids[storages] = {system_storage, user_storage};
+#if defined(XYF_FAT_READ_ONLY)
+const bool user_read_only = true;
+#else
+const bool user_read_only = false;
+#endif
 const U16 operations[] = {op_get_device_info,
                           op_open_session,
                           op_close_session,
@@ -164,6 +172,7 @@ const U32 no_params[3] = {0, 0, 0};
 }
 
 bool writable(const char* path) {
+    if (prefix(path, "/fat32/")) return path[7] && !user_read_only;
     if (!prefix(path, "/yaffs2/") || !path[8]) return false;
     const char* name = path + 8;
     U32 n = 0;
@@ -201,6 +210,7 @@ void Responder::init(const FileOps& file_ops) {
     serial = 0;
     refusal = 0;
     clock = 0;
+    store = 0;
     clear_objects();
 }
 
@@ -365,14 +375,26 @@ void Responder::command(const Byte* data, U32 count_in) {
     start();
 }
 
-bool Responder::parent_of(U32 param, U32& parent) const {
+bool Responder::parent_of(U32 param, U32& parent) {
     if (param == 0 || param == 0xffffffffu) {
         parent = 0;
         return true;
     }
     if (!valid(param) || objects[param - 1].kind != 1) return false;
     parent = param;
+    store = objects[param - 1].store;
     return true;
+}
+
+bool Responder::store_of(U32 id) {
+    store = 0;
+    if (id == 0xffffffffu) return true;
+    for (U32 i = 0; i != storages; ++i)
+        if (storage_ids[i] == id) {
+            store = i;
+            return true;
+        }
+    return false;
 }
 
 bool Responder::path_of(U32 handle, char* destination) const {
@@ -382,7 +404,7 @@ bool Responder::path_of(U32 handle, char* destination) const {
         chain[depth++] = h;
     }
     U32 n = 0;
-    for (const char* r = root; *r; ++r) destination[n++] = *r;
+    for (const char* r = roots[handle ? objects[handle - 1].store : store]; *r; ++r) destination[n++] = *r;
     while (depth) {
         const Object& o = objects[chain[--depth] - 1];
         if (n + 1 + o.name_len >= max_path) return false;
@@ -394,10 +416,10 @@ bool Responder::path_of(U32 handle, char* destination) const {
 }
 
 U32 Responder::find(U32 parent, const char* name) const {
-    const U32 n = length(name);
+    const U32 n = length(name), in = parent ? objects[parent - 1].store : store;
     for (U32 i = 0; i != max_handles; ++i) {
         const Object& o = objects[i];
-        if (!o.used || o.parent != parent || o.name_len != n) continue;
+        if (!o.used || o.parent != parent || o.store != in || o.name_len != n) continue;
         U32 k = 0;
         while (k != n && names[o.name_at + k] == name[k]) ++k;
         if (k == n) return i + 1;
@@ -423,6 +445,7 @@ U32 Responder::add(U32 parent, const char* name, U32 kind, U32 size) {
         }
         Object& o = objects[h - 1];
         o.parent = U16(parent);
+        o.store = Byte(parent ? objects[parent - 1].store : store);
         o.name_at = U16(names_used);
         o.name_len = Byte(n);
         o.used = 1;
@@ -601,19 +624,19 @@ void Responder::start() {
         return;
     }
     case op_get_storage_ids: {
-        Byte* p = begin_data(8);
-        put32(p, 1);
-        put32(p + 4, storage_id);
-        end_data(8);
+        Byte* p = begin_data(4 + 4 * storages);
+        put32(p, storages);
+        for (U32 i = 0; i != storages; ++i) put32(p + 4 + 4 * i, storage_ids[i]);
+        end_data(4 + 4 * storages);
         respond(r_ok);
         return;
     }
     case op_get_storage_info:
-        if (params[0] != storage_id) respond(r_invalid_storage_id);
+        if (params[0] == 0xffffffffu || !store_of(params[0])) respond(r_invalid_storage_id);
         else phase = p_work;
         return;
     case op_get_object_handles:
-        if (params[0] != storage_id && params[0] != 0xffffffffu) respond(r_invalid_storage_id);
+        if (!store_of(params[0])) respond(r_invalid_storage_id);
         else if (!parent_of(params[2], target)) respond(r_invalid_parent);
         else phase = p_work;
         return;
@@ -737,7 +760,7 @@ U32 Responder::prop_value(Byte* p, U32 handle, U32 prop) {
     name[o.name_len] = 0;
     Writer w = {p, 0};
     switch (prop) {
-    case p_storage_id: w.u32(storage_id); break;
+    case p_storage_id: w.u32(storage_ids[o.store]); break;
     case p_object_format: w.u16(o.kind ? f_association : f_undefined); break;
     case p_protection_status: w.u16(writable(where) ? 0 : 1); break;
     case p_object_size:
@@ -777,7 +800,7 @@ void Responder::object_info(U32 handle, const char* where) {
     for (U32 i = 0; i != o.name_len; ++i) name[i] = names[o.name_at + i];
     name[o.name_len] = 0;
     Writer w = {out + out_len + 12, 0};
-    w.u32(storage_id);
+    w.u32(storage_ids[o.store]);
     w.u16(o.kind ? f_association : f_undefined);
     w.u16(writable(where) ? 0 : 1);
     w.u32(o.kind ? 0 : o.size);
@@ -882,21 +905,21 @@ bool Responder::work() {
     switch (code) {
     case op_get_storage_info: {
         U32 block = 0, blocks = 0, free_blocks = 0, th = 0, tl = 0, fh = 0, fl = 0;
-        if (ops.space(ops.context, root, block, blocks, free_blocks) >= 0) {
+        if (ops.space(ops.context, roots[store], block, blocks, free_blocks) >= 0) {
             mul64(block, blocks, th, tl);
             mul64(block, free_blocks, fh, fl);
         }
         Writer w = {out + out_len + 12, 0};
         w.u16(3);
         w.u16(2);
-        w.u16(0);                            // fixed RAM, generic hierarchical, read-write
+        w.u16(store && user_read_only ? 1 : 0); // fixed RAM, generic hierarchical, read-write (1: read-only)
         w.u32(tl);
         w.u32(th);
         w.u32(fl);
         w.u32(fh);
         w.u32(0xffffffffu);
-        w.str("OP-XY");
-        w.str("yaffs2");
+        w.str(descriptions[store]);
+        w.str(volumes[store]);
         begin_data(w.n);
         end_data(w.n);
         respond(r_ok);
@@ -1023,14 +1046,14 @@ bool Responder::work() {
             const U32 h = add(target, entries[0].name, 1, 0);
             if (h) objects[h - 1].fresh = 1;
             if (!h) respond(r_store_full);
-            else respond(r_ok, 3, storage_id, outside(target), outside(h));
+            else respond(r_ok, 3, storage_ids[store], outside(target), outside(h));
             return true;
         }
         if (failed) {
             respond(U16(failed));
             return true;
         }
-        if (params[0] != storage_id && params[0] != 0) {
+        if (!store_of(params[0] ? params[0] : system_storage)) {
             respond(r_invalid_storage_id);
             return true;
         }
@@ -1076,7 +1099,7 @@ bool Responder::work() {
         objects[h - 1].fresh = 0;                                 // fresh once SendObject wrote it
         pending_handle = h;
         pending_size = size;
-        respond(r_ok, 3, storage_id, outside(target), outside(h));
+        respond(r_ok, 3, storage_ids[store], outside(target), outside(h));
         return true;
     }
     case op_set_object_prop_value: {                             // T2c: ObjectFileName, a rename

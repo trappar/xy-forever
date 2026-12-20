@@ -16,7 +16,10 @@ TEXT = (
 
 
 def folders(path, folder=False):
-    """The folders below /yaffs2 that a device path sits in (a folder: counting itself)."""
+    """The folders below /yaffs2 that a device path sits in (a folder: counting itself); 0 elsewhere (#513: /fat32
+    has no depth rule)."""
+    if path != '/yaffs2' and not path.startswith('/yaffs2/'):
+        return 0
     names = [n for n in path[len('/yaffs2') :].split('/') if n]
     return len(names) - (0 if folder else 1)
 

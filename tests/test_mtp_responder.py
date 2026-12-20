@@ -15,6 +15,7 @@ OK, GENERAL, NO_SESSION, NOT_SUPPORTED = 0x2001, 0x2002, 0x2003, 0x2005
 INVALID_HANDLE, WRITE_PROTECTED, ACCESS_DENIED, PARTIAL_DELETION = 0x2009, 0x200D, 0x200F, 0x2012
 NO_OBJECT_INFO, SESSION_OPEN, BUSY = 0x2015, 0x201E, 0x2019
 STORAGE, ROOT_PARENT = 0x00010001, 0xFFFFFFFF
+USER = 0x00020001  # #513: /fat32
 FOLDER, FILE = 0x3001, 0x3000
 
 
@@ -156,10 +157,16 @@ class MtpResponderTests(unittest.TestCase):
         self.open()
         self.assertEqual(c.transaction(0x1002, 2)[:2], (SESSION_OPEN, (1,)))
         code, _, data = c.transaction(0x1004)
-        self.assertEqual((code, data), (OK, struct.pack('<II', 1, STORAGE)))
+        self.assertEqual((code, data), (OK, struct.pack('<III', 2, STORAGE, USER)))
         code, _, data = c.transaction(0x1005, STORAGE)
         self.assertEqual(code, OK)
         self.assertEqual(struct.unpack_from('<HHHQQI', data), (3, 2, 0, 4096 * 65536, 4096 * 32768, 0xFFFFFFFF))
+        self.assertEqual(read_string(data, 26)[0], 'system')
+        code, _, data = c.transaction(0x1005, USER)
+        self.assertEqual(code, OK)
+        self.assertEqual(struct.unpack_from('<HHH', data), (3, 2, 0))  # read-write (the host build)
+        description, at = read_string(data, 26)
+        self.assertEqual((description, read_string(data, at)[0]), ('user', 'fat32'))
         self.assertEqual(c.transaction(0x1005, 7)[0], 0x2008)
         self.assertEqual(c.transaction(0x1014, 0x5001)[0], 0x200A)  # DeviceProp_Not_Supported
         code, _, data = c.transaction(0x1015, 0xD402)  # the friendly name
@@ -293,6 +300,53 @@ class MtpResponderTests(unittest.TestCase):
         self.assertFalse((self.folder / 'content/kits').exists())
         self.assertEqual((c.info(kits), c.info(inner)), (INVALID_HANDLE, INVALID_HANDLE))
         self.assertEqual(c.transaction(0x100D, data=b'x')[0], NO_OBJECT_INFO)
+
+    def test_user_storage(self):
+        """#513: /fat32 is the second storage, user: its own root and handles, written in place (no tmp/ upload),
+        and none of /yaffs2's protections (the marker and upgrade/ are plain names there)."""
+        user = Path(str(self.folder) + '.fat32')
+        (user / 'projects').mkdir()
+        (user / 'projects/workspace.xy').write_bytes(b'song')
+        (user / 'bootloader.dev').write_bytes(b'not the marker')
+        (user / 'upgrade').mkdir()
+        (user / 'upgrade/x.tfw').write_bytes(b'tfw')
+        self.open()
+        c = self.client
+
+        def named(parent=ROOT_PARENT):
+            code, _, data = c.transaction(0x1007, USER, 0, parent)
+            self.assertEqual(code, OK)
+            handles = struct.unpack_from('<%dI' % struct.unpack_from('<I', data)[0], data, 4)
+            return {c.info(h)['name']: h for h in handles}
+
+        root = named()
+        self.assertEqual(set(root), {'projects', 'bootloader.dev', 'upgrade'})
+        self.assertNotIn('projects', c.named())  # the system root is /yaffs2's
+        self.assertEqual(set(c.named()) & set(root), {'bootloader.dev', 'upgrade'})
+        self.assertNotEqual(c.named()['bootloader.dev'], root['bootloader.dev'])
+        workspace = named(root['projects'])['workspace.xy']
+        code, _, data = c.transaction(0x1008, workspace)
+        self.assertEqual((code, struct.unpack_from('<I', data)[0]), (OK, USER))
+        self.assertEqual(c.transaction(0x1009, workspace)[2], b'song')
+        # an upload is written in place: nothing in /yaffs2's tmp/
+        code, params, _ = c.transaction(0x100C, USER, ROOT_PARENT, data=object_info('new.txt', 5))
+        self.assertEqual((code, params[:2]), (OK, (USER, 0)))  # parent 0: the root
+        c.out(c.command(0x100D))
+        c.send_data(0x100D, b'hello')
+        self.assertEqual(c.answers(c.take())[-1][1], OK)
+        self.assertEqual((user / 'new.txt').read_bytes(), b'hello')
+        self.assertFalse((self.folder / 'xy-forever/tmp').exists() and any((self.folder / 'xy-forever/tmp').iterdir()))
+        # yaffs's protections are not /fat32's
+        self.assertEqual(c.transaction(0x9804, root['bootloader.dev'], 0xDC07, data=ptp_string('b.dev'))[0], OK)
+        self.assertEqual((user / 'b.dev').read_bytes(), b'not the marker')
+        self.assertEqual(c.transaction(0x100B, named(root['upgrade'])['x.tfw'])[0], OK)
+        self.assertFalse((user / 'upgrade/x.tfw').exists())
+        code, params, _ = c.transaction(0x100C, USER, root['upgrade'], data=object_info('kits', fmt=FOLDER))
+        self.assertEqual(code, OK)
+        self.assertTrue((user / 'upgrade/kits').is_dir())
+        self.assertEqual(c.transaction(0x100B, root['upgrade'])[0], OK)
+        self.assertFalse((user / 'upgrade').exists())
+        self.assertEqual((self.folder / 'bootloader.dev').read_bytes(), b'dev')  # /yaffs2's untouched
 
     def test_refused_writes_outside_the_write_area(self):
         """The write rule (since 1.13): only the marker and /yaffs2/upgrade are read only."""

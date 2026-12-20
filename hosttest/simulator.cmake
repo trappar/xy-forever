@@ -33,6 +33,8 @@ set_property(SOURCE ${SIM_HOST_CPP} APPEND PROPERTY INCLUDE_DIRECTORIES ${ROOT}/
 
 # native/: no product defines, so one build serves every variant.
 add_library(sim_native OBJECT ${SIM_NATIVE_CPP})
+# #513: with the format function: sim/stock_fat.ipp makes /fat32's image (as the device's) the first time.
+set_source_files_properties(${SIMSRC}/native/fat_volume.cpp PROPERTIES COMPILE_DEFINITIONS XYF_FAT_MKFS=1)
 set_target_properties(sim_native PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS OFF)
 target_compile_options(sim_native PRIVATE ${SIM_FLAGS})
 

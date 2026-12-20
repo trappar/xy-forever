@@ -8,11 +8,14 @@
 // device status (device_status). All storage work happens in step(), at most one file call per step,
 // so B's main loop can run it between USB services (docs/hardware/usb.md).
 //
-// One storage (storage_id) rooted at /yaffs2. Changes (SendObjectInfo, SendObject, DeleteObject, renames)
-// anywhere below /yaffs2/ (the write rule, since 1.13) except /yaffs2/bootloader.dev
-// (the dev-menu marker) and /yaffs2/upgrade and below (the stock updater's inbox), both ASCII case ignored:
-// those are read-only (ProtectionStatus 1): creating answers Access_Denied, deleting Object_WriteProtected.
-// The engine's policy (B, then A, which also follows links) refuses the same.
+// Two storages (#513): "system" (system_storage) rooted at /yaffs2, "user" (user_storage) rooted at /fat32, the
+// stock OS's own files (projects, samples, presets), which A serves with its own FAT layer. A storage id of
+// 0xffffffff (all) names system. Changes (SendObjectInfo, SendObject, DeleteObject, renames) anywhere below
+// /yaffs2/ (the write rule, since 1.13) except /yaffs2/bootloader.dev (the dev-menu marker) and /yaffs2/upgrade
+// and below (the stock updater's inbox), both ASCII case ignored: those are read-only (ProtectionStatus 1):
+// creating answers Access_Denied, deleting Object_WriteProtected; and anywhere below /fat32/ (none in a build with
+// XYF_FAT_READ_ONLY, whose user storage says read-only). The engine's policy (B, then A, which also follows
+// links) refuses the same. A rename stays in its storage (the name changes, never the folder).
 //
 // Object handles are assigned when a folder is listed (or an object created), from a bounded table
 // (max_handles, names in a name_pool); the same path keeps its handle while it stays in the table. OpenSession
@@ -94,7 +97,8 @@ static const U32 buffer_bytes = 4096;                    // largest OUT transfer
 static const U32 default_piece = buffer_bytes;
 static const U32 max_handles = 512, name_pool = 16384, page = 16;   // page: entries per list call
 static const U32 max_path = 240;                         // with the NUL (file_engine::max_path)
-static const U32 storage_id = 0x00010001u;
+static const U32 system_storage = 0x00010001u, user_storage = 0x00020001u;
+static const U32 storages = 2;                           // 0 system (/yaffs2), 1 user (/fat32)
 // Container types, operation and response codes (PTP 1.1 / MTP 1.1).
 enum : U16 { t_command = 1, t_data = 2, t_response = 3 };
 enum : U16 {
@@ -160,15 +164,16 @@ enum : U16 {
 };
 enum : U16 { f_undefined = 0x3000, f_association = 0x3001 };
 // The write rule (pure): below /yaffs2/, first name not "upgrade", not the marker /yaffs2/bootloader.dev
-// (ASCII case ignored).
+// (ASCII case ignored); or below /fat32/ (never with XYF_FAT_READ_ONLY).
 bool writable(const char* path);
 // Left out of every listing (pure): /yaffs2/xy-forever/blobs, the imported packs' files by hash (thousands of them:
 // nothing to browse, and a client that walks the whole tree would list every one).
 bool hidden(const char* folder, const char* name, U32 kind);
-// The depth rule (#124, target/file_engine.hpp): a new folder at most 6 names below /yaffs2, a new
+// The depth rule (#124, target/file_engine.hpp; /yaffs2 only): a new folder at most 6 names below /yaffs2, a new
 // file at most 7 (deeper hangs the stock dev-menu MTP, then Track 5). SendObjectInfo answers Access_Denied
 // past it; B's policy refuses the same when the folder is made or the file opened.
 inline bool within_depth(const char* path, bool folder) {
+    if (path[1] != 'y') return true;                     // /fat32: no depth rule
     U32 names = 0;
     for (U32 i = 7; path[i]; ++i)
         if (path[i] != '/' && path[i - 1] == '/') ++names;
@@ -217,6 +222,7 @@ private:
         U16 parent;
         U16 name_at;
         Byte name_len, kind, used, fresh; // used: 1 listed, 2 asked about (an operation named it)
+        Byte store;                       // its storage (0 system, 1 user), the same as its parent's
         U32 size;
         U16 gen, stamp; // the slot's generation (the handle's high half); the clock of the last operation that used it
     }; // fresh: kind, size known
@@ -254,7 +260,8 @@ private:
     void command(const Byte* data, U32 count);
     void start();
     bool work();
-    bool path_of(U32 handle, char* out) const;
+    U32 store; // the storage of the operation's root (a storage id parameter; an object's own otherwise)
+    bool path_of(U32 handle, char* out) const; // handle 0: store's root
     U32 find(U32 parent, const char* name) const;
     U32 add(U32 parent, const char* name, U32 kind, U32 size);
     void forget(U32 handle); // a deleted object (and what was below it)
@@ -265,7 +272,8 @@ private:
     U32 inside(U32 handle) const; // a client's handle as the table's (0 and 0xffffffff as they are; stale: invalid)
     U32 outside(U32 handle) const; // the table's handle as the client sees it
     bool valid(U32 handle) const { return handle && handle <= max_handles && objects[handle - 1].used; }
-    bool parent_of(U32 param, U32& parent) const;
+    bool parent_of(U32 param, U32& parent); // the root: store stays as the storage parameter set it
+    bool store_of(U32 id); // a storage id (0xffffffff: system) into store; false: none of ours
     Byte* begin_data(U32 payload); // reserves header + payload in out
     void end_data(U32 payload);
     bool stream(); // GetObject / GetPartialObject reads
