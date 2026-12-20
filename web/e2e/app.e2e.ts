@@ -101,14 +101,15 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   });
   // the page's clock: the diagram's hold and steps take no real time (and the dot fields draw only when it moves)
   await page.clock.install();
-  /** Moves the page's clock on, a second at a time, until the diagram reaches phase. */
-  const play = (phase: string) =>
+  /** Moves the page's clock on, a second at a time, until the diagram's attribute reaches value. */
+  const until = (attribute: string, value: string) =>
     expect
       .poll(async () => {
         await page.clock.fastForward(1000);
-        return page.locator('.boot').getAttribute('data-phase');
+        return page.locator('.boot').getAttribute(attribute);
       })
-      .toBe(phase);
+      .toBe(value);
+  const play = (phase: string) => until('data-phase', phase);
   await page.goto(appUrl());
   const boot = page.getByRole('img', { name: /Bootloader/ });
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
@@ -116,7 +117,15 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   await play('xyf');
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await play('menu');
-  await expect(page.locator('.boot img')).toHaveJSProperty('naturalWidth', 960);
+  // one rendered menu screen per firmware, all loaded: the menu boots each in turn, showing it selected
+  for (const image of await page.locator('.boot img').all()) await expect(image).toHaveJSProperty('naturalWidth', 960);
+  const shown = page.locator('.boot img[data-on]');
+  for (const id of ['official', 'open-xy', 'custom', 'official']) {
+    await until('data-boots', id);
+    await expect(shown).toHaveAttribute('src', new RegExp(`menu-${id}`));
+    await expect(page.locator(`.branches .box.${id}`)).toHaveAttribute('data-lit', 'true');
+    await expect(page.locator('.branches .box[data-lit]')).toHaveCount(1);
+  }
   // Replay, once the menu shows: back to stock, then the menu again
   const replay = page.getByRole('button', { name: 'Replay' });
   await replay.click();
@@ -128,6 +137,13 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   await page.locator('#startup').scrollIntoViewIfNeeded();
   await play('xyf');
   await expect(boot).toHaveAccessibleName(/custom build/);
+  // reduced motion: the menu at once, Official OS booting, no cycle
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('#developers').scrollIntoViewIfNeeded();
+  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await page.clock.fastForward(4000); // a cycle's step: still Official OS
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
   await expect(page.locator('#developers .terminal code')).toHaveText([
     'xyf dev ./build/os.ldr',
     'xyf dev --watch ./builds',

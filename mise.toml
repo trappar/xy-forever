@@ -214,7 +214,7 @@ description = "Render the menu screens (../private/xy-forever/previews)"
 run = "uv run tests/ui_preview.py"
 
 [tasks.web-menu]
-description = "Render the Home page's menu screen into web/src/assets (test_ui_pages fails while it is stale)"
+description = "Render the Home page's menu screens into web/src/assets (test_ui_pages fails while one is stale)"
 run = "uv run tests/ui_preview.py --web"
 
 [tasks.clean]

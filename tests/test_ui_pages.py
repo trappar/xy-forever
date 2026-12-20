@@ -52,10 +52,12 @@ class UiPagesTest(unittest.TestCase):
     def test_web_menu_image_is_current(self):
         from PIL import Image
 
-        fresh = b''.join(P.web_menu(self.lib, self.fb))
-        with Image.open(P.WEB_MENU) as image:
-            committed = image.convert('RGB').resize((P.WIDTH, P.HEIGHT), Image.Resampling.NEAREST).tobytes()
-        self.assertTrue(fresh == committed, 'the Home page shows an old menu: mise run web-menu')
+        for key, (path, firmware) in P.WEB_MENUS.items():
+            with self.subTest(key):
+                fresh = b''.join(P.web_menu(self.lib, self.fb, firmware))
+                with Image.open(path) as image:
+                    committed = image.convert('RGB').resize((P.WIDTH, P.HEIGHT), Image.Resampling.NEAREST).tobytes()
+                self.assertTrue(fresh == committed, f'the Home page shows an old {path.name}: mise run web-menu')
 
     def test_pages_render_inside_visible_rows(self):
         renders = [

@@ -3,13 +3,16 @@ import { DotField } from '@/components/dot-field.tsx';
 import { DotMotif } from '@/components/dot-motif.tsx';
 import { Link } from '@tanstack/react-router';
 import { SiteHeader } from '@/components/site-header.tsx';
+import { cn } from '@/lib/utils.ts';
 import { PlayKey } from '@/components/play-key.tsx';
 import type { MotifName } from '@/lib/dot-motif.ts';
 import { useConnection } from '../connection.ts';
 import { useDeviceDiscovery } from '../detect.ts';
 import { navigatePath } from '../routing.ts';
-// Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while it is stale.
-import menu from '@/assets/menu-home.png';
+// Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while one is stale.
+import menuOfficial from '@/assets/menu-official.png';
+import menuOpenXy from '@/assets/menu-open-xy.png';
+import menuCustom from '@/assets/menu-custom.png';
 import './home.css';
 
 const source = 'https://github.com/trappar/xy-forever';
@@ -52,33 +55,55 @@ function Reference({ href, children }: { href: string; children: string }) {
 }
 
 // Stock: the bootloader starts the OS. Then XY Forever steps in between, the OS moves aside for Open-XY and a custom
-// build, and XY Forever's box opens into its menu. Starts soon after the figure is half in view; resets only once it
-// is entirely offscreen. Reduced motion: the menu at once.
+// build, and XY Forever's box opens into its menu. Then it boots each firmware in turn: the menu shows it selected,
+// lit dots run down to its box and the box lights. Starts soon after the figure is half in view and waits while it is
+// not (or the tab is hidden); resets only once it is entirely offscreen. Reduced motion: the menu at once, Official OS
+// booting, no cycle.
 type Phase = 'stock' | 'xyf' | 'menu';
+/** The sequence: its phase, and in the menu the boot under way (n: counts up, firmware n % 3; -1 before the first). */
+interface Boot {
+  phase: Phase;
+  n: number;
+}
+const FIRMWARE = [
+  { id: 'official', name: 'Official OS', menu: menuOfficial },
+  { id: 'open-xy', name: 'Open-XY', menu: menuOpenXy },
+  { id: 'custom', name: 'Custom build', menu: menuCustom },
+] as const;
+const STOCK: Boot = { phase: 'stock', n: -1 };
+/** The step after b, and how long b shows first. */
+const after = (b: Boot): [number, Boot] =>
+  b.phase === 'stock'
+    ? [1800, { phase: 'xyf', n: -1 }]
+    : b.phase === 'xyf'
+      ? [1300, { phase: 'menu', n: -1 }]
+      : [b.n < 0 ? 1400 : 3200, { phase: 'menu', n: b.n + 1 }];
 
 function BootSequence() {
   const ref = useRef<HTMLElement>(null);
-  const [phase, setPhase] = useState<Phase>('stock');
+  const [boot, setBoot] = useState<Boot>(STOCK);
   const replay = useRef<() => void>(() => {});
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let now = STOCK;
     let inView = false;
-    let timers: number[] = [];
-    const clear = () => {
-      timers.forEach((t) => window.clearTimeout(t));
-      timers = [];
+    let timer = 0;
+    const show = (b: Boot) => {
+      now = b;
+      setBoot(b);
     };
     const schedule = () => {
-      clear();
+      window.clearTimeout(timer);
       if (!inView || document.hidden) return;
-      if (still.matches) return setPhase('menu');
-      timers.push(
-        window.setTimeout(() => setPhase((now) => (now === 'stock' ? 'xyf' : now)), 1800),
-        window.setTimeout(() => setPhase('menu'), 3100),
-      );
+      if (still.matches) return show({ phase: 'menu', n: 0 });
+      const [ms, next] = after(now);
+      timer = window.setTimeout(() => {
+        show(next);
+        schedule();
+      }, ms);
     };
     replay.current = () => {
-      setPhase('stock');
+      show(STOCK);
       schedule();
     };
     const threshold = 0.5;
@@ -86,7 +111,7 @@ function BootSequence() {
       (entries) => {
         const entry = entries.at(-1);
         if (!entry) return;
-        if (!entry.isIntersecting) setPhase('stock');
+        if (!entry.isIntersecting) show(STOCK);
         inView = entry.intersectionRatio >= threshold;
         schedule();
       },
@@ -97,32 +122,46 @@ function BootSequence() {
     return () => {
       observer.disconnect();
       document.removeEventListener('visibilitychange', schedule);
-      clear();
+      window.clearTimeout(timer);
     };
   }, []);
+  const { phase, n } = boot;
+  const target = n < 0 ? null : FIRMWARE[n % FIRMWARE.length]!;
+  const selected = target ?? FIRMWARE[0];
   return (
-    <figure ref={ref} className="boot" data-phase={phase}>
+    <figure ref={ref} className="boot" data-phase={phase} data-boots={target?.id}>
       <div
         role="img"
         className="boot-diagram"
         aria-label={
           phase === 'stock'
             ? 'Bootloader directly to Official OS'
-            : 'Bootloader to XY Forever and its menu, then Official OS, Open-XY or a custom build'
+            : `Bootloader to XY Forever and its menu, then Official OS, Open-XY or a custom build${target ? `: ${target.name} boots` : ''}`
         }
       >
         <div className="box">OP-XY bootloader 1.2.1</div>
         <i className="wire" />
-        <div className="node">
+        <div className="node" data-first={n <= 0 || undefined}>
           <span>XY Forever</span>
-          <img src={menu} alt="" width={960} height={432} />
+          {FIRMWARE.map((f) => (
+            <img key={f.id} src={f.menu} alt="" width={960} height={432} data-on={f === selected || undefined} />
+          ))}
         </div>
-        <i className="wire" />
-        <div className="fan" />
+        <i className="wire">{target && <b key={n} className="fill" />}</i>
+        <div className="fan">
+          {target && (
+            <span key={n} className="route" data-to={target.id}>
+              <b className="h" />
+              <b className="v" />
+            </span>
+          )}
+        </div>
         <div className="branches">
-          <div className="box official">Official OS</div>
-          <div className="box">Open-XY</div>
-          <div className="box">Custom build</div>
+          {FIRMWARE.map((f) => (
+            <div key={f.id} className={cn('box', f.id)} data-lit={f === target || undefined}>
+              {f.name}
+            </div>
+          ))}
         </div>
       </div>
       {phase === 'menu' && (
