@@ -168,14 +168,17 @@
     display: none;
   }
 }
-/* Room for the menu from the start, so the page does not move when it opens. */
+/* Room for the menu from the start, so the page does not move when it opens. Every wire is dots on one 6 px grid:
+   --span, the menu's and the branches' width, is cut so that the middle of each outer branch sits a whole number of
+   dots from the middle one ((span + 10px) / 3, a multiple of 6), so the fan's corners and ends land on single dots. */
 .home .boot-diagram {
+  --span: calc(round(down, 100cqw + 10px, 18px) - 10px);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: calc(174px + (100cqw - 14px) * 0.45 + 14px);
+  min-height: calc(174px + (var(--span) - 14px) * 0.45 + 14px);
   font: 13px var(--font-mono);
   color: #eee;
 }
@@ -204,6 +207,27 @@
 }
 .home .node + .wire::after {
   animation-delay: 0.5s;
+}
+/* Stock: no XY Forever between, so the bootloader's line runs on unbroken to the OS (the node takes no room, not
+   even its border) and one pulse runs its whole length: the first wire's, over both wires and the fan's middle. */
+.home .boot[data-phase='stock'] .node {
+  border-width: 0;
+}
+.home .boot[data-phase='stock'] .node + .wire::after {
+  display: none;
+}
+.home .boot[data-phase='stock'] .wire:first-of-type::after {
+  bottom: -48px;
+  mask-size: 100% 24px;
+  animation: trunk-pulse 2.2s linear infinite;
+}
+@keyframes trunk-pulse {
+  from {
+    mask-position: 0 -24px;
+  }
+  to {
+    mask-position: 0 calc(100% + 24px);
+  }
 }
 @keyframes wire-pulse {
   from {
@@ -247,8 +271,8 @@
   opacity: 1;
 }
 .home .boot[data-phase='menu'] .node {
-  width: 100cqw;
-  height: calc((100cqw - 14px) * 0.45 + 14px);
+  width: var(--span);
+  height: calc((var(--span) - 14px) * 0.45 + 14px);
   border-color: #3a3a3a;
   transition-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
   transition-duration: 0.8s;
@@ -268,7 +292,7 @@
 /* The fan from one line to three firmware: its middle always, its arms once XY Forever is in. */
 .home .fan {
   position: relative;
-  width: calc((200cqw + 20px) / 3 + 6px);
+  width: calc((var(--span) + 10px) * 2 / 3 + 6px);
   height: 18px;
 }
 .home .fan::before,
@@ -294,7 +318,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  width: 100%;
+  width: var(--span);
 }
 .home .branches .box {
   padding-inline: 4px;
@@ -331,6 +355,7 @@
 .home .route {
   position: absolute;
   inset: 0;
+  z-index: 1; /* over the fan's grey dots (its ::after), on the same grid */
 }
 .home .wire .fill,
 .home .route b {
