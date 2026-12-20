@@ -217,7 +217,7 @@ class TestXyfAddAndDevZip(unittest.TestCase):
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class TestOpenXyZipSim(unittest.TestCase):
-    @pytest.mark.sim
+    @pytest.mark.gate
     @pytest.mark.uses('sim/')
     def test_xyf_add_and_active_replace_on_simulator(self):
         """Kept: verifies xyf add, automatic content switching and active replace against the simulator."""
