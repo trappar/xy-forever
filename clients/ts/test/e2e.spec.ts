@@ -123,17 +123,26 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     await client.readFile(path);
     // B closes the file after its reply: at rest first, so a_silent keeps only the next request from A.
     await control(sim!.control, 'settle');
+    // The clock held until the read's request is out: B's keepalive echo (every 250 ms of device time) would
+    // otherwise go first whenever a control command ran the clock past it, A would drop it too, and the read would
+    // end on that echo's 500 ms bound (the link lost), not the request's own.
+    await control(sim!.control, 'set hold_clock 1');
     await control(sim!.control, 'set a_silent 1');
     try {
+      const silenced = (await control(sim!.control, 'status'))['a_silenced'] as number;
+      const link = client.readRange(path, 0, 64).catch((e: unknown) => e);
+      let status = await control(sim!.control, 'status');
+      while (status['a_silenced'] === silenced) status = await control(sim!.control, 'status');
       // B gives up on A after 5 s of its own clock. B waiting on A runs that clock on, in no host time
       // (sim/clock.cpp): device time, never the host's, measures it.
-      const before = (await control(sim!.control, 'status'))['clock_ms'] as number;
-      const link = await client.readRange(path, 0, 64).catch((e: unknown) => e);
-      expect(isXyfError(link, 'link')).toBe(true);
+      const before = status['clock_ms'] as number;
+      await control(sim!.control, 'set hold_clock 0');
+      expect(isXyfError(await link, 'link')).toBe(true);
       const spent = ((await control(sim!.control, 'status'))['clock_ms'] as number) - before;
       expect(spent).toBeGreaterThan(4900); // about 5 s (status and B's clock count from different starts)
       expect(spent).toBeLessThan(6000);
     } finally {
+      await control(sim!.control, 'set hold_clock 0');
       await control(sim!.control, 'set a_silent 0');
       await control(sim!.control, 'advance 6000');
     }

@@ -10,17 +10,21 @@ Budgets (BUDGETS), on CPU time: one test's, and the sum of a tier's tests'. A te
 call and teardown: this process (every thread) and the child processes it waited for (a simulator it stopped,
 a binary it ran); the host C++ is built before the run (`uv sync`), never in a test. A busy machine stretches wall
 time; CPU time grows with the tests running at once, so `-n auto` runs at most WORKERS (auto_workers). Every limit
-scales by probe_s() against PROBE_S, at most MAX_SCALE: slower hardware raises them (never below the table);
-XYF_BUDGETS_SCALE=N fixes the scale instead. --testmon's coverage tracing scales them by TRACING. Going over fails the
-run, everywhere (CI too), and names the test or tier: make the test faster, or move it to a slower
-tier. Wall time is only reported (the run's, against its tiers' wall figures): the hard bounds (xyf_bounds.py)
-end a hang. XYF_BUDGETS=off only reports.
+scales by probe_s() against PROBE_S, at most MAX_SCALE: slower hardware raises them (never below the table); with
+xdist, the probe is also run in the controller every PROBE_EVERY_S while the workers run, and the median of those
+counts when higher: a busy machine raises the tests' CPU time (other runs, this run's own workers), which a probe on
+an idle controller before and after the run misses. XYF_BUDGETS_SCALE=N fixes the scale instead. --testmon's
+coverage tracing scales them by TRACING. Going over fails the run, everywhere (CI too), and names the test or tier:
+make the test faster, or move it to a slower tier. Wall time is only reported (the run's, against its tiers' wall
+figures): the hard bounds (xyf_bounds.py) end a hang. XYF_BUDGETS=off only reports.
 """
 
 import hashlib
 import os
+import statistics
 import struct
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -42,16 +46,17 @@ os.chdir(ROOT)
 
 # tier: (the CPU seconds of all its tests, one test's CPU seconds, the run's wall seconds: reported only). The
 # limits are about 1.3x what -n auto measured on the reference machine (fast 3.8 s, slowest 0.2; gate 77 s, slowest
-# 5.5; sim 10 s, slowest 1.35; sweep 22 s, slowest 5.2: a class's setup runs once in each worker that takes one
-# of its tests). A fast test's 0.3 s is the tier's definition.
+# 5.5; sim 11.5 s, slowest 0.6; sweep 22 s, slowest 5.2: a class's setup runs once in each worker that takes one
+# of its tests), and hold beside a second such run (sim 14.4 s at most). A fast test's 0.3 s is the tier's definition.
 BUDGETS = {
     'fast': (5.0, 0.3, 3.0),
     'gate': (100.0, 7.5, 15.0),
-    'sim': (13.0, 1.8, 5.0),  # the simulator core (#233); hard-killed at bounds.SIM_TEST_S
+    'sim': (15.0, 1.8, 5.0),  # the simulator core (#233); hard-killed at bounds.SIM_TEST_S
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
 TIERS = tuple(BUDGETS)
 PROBE_S = 0.015  # probe_s() on the reference machine (Apple M5 Max): more scales the limits
+PROBE_EVERY_S = 0.5  # the controller's probe while xdist workers run the tests (Budgets.sample)
 MAX_SCALE = 3.0  # CI's Linux runners probe at about 2x
 FAILURES = ROOT / 'build' / 'test-failures.log'  # every run's failures, appended (FailureLog)
 TRACING = 2.5  # --testmon: coverage tracing took 1.6x a test's CPU time (median), 2.2x at worst
@@ -167,18 +172,20 @@ def cpu_s():
     return time.process_time() + (children.ru_utime + children.ru_stime if children else 0.0)
 
 
+def probe_once():
+    """CPU seconds of a fixed workload (Python and hashing, as the fast tests mix them), on this thread: PROBE_S on
+    the reference machine, more on slower hardware or slower cores. CPU time, as the budgets: a wall-time probe read
+    a busy machine's queueing as up to 9x."""
+    start, total = time.thread_time(), 0
+    for i in range(50_000):
+        digest = hashlib.sha256(struct.pack('<II', i, total & 0xFFFFFFFF)).digest()
+        total += sum(digest[:8]) + len({i: digest})
+    return time.thread_time() - start
+
+
 def probe_s():
-    """CPU seconds of a fixed workload (Python and hashing, as the fast tests mix them), the least of three: PROBE_S
-    on the reference machine, more on slower hardware. CPU time, as the budgets: a wall-time probe read a busy
-    machine's queueing as up to 9x, while the tests' CPU time grew 1.25x at most."""
-    times = []
-    for _ in range(3):
-        start, total = time.process_time(), 0
-        for i in range(50_000):
-            digest = hashlib.sha256(struct.pack('<II', i, total & 0xFFFFFFFF)).digest()
-            total += sum(digest[:8]) + len({i: digest})
-        times.append(time.process_time() - start)
-    return min(times)
+    """The least of three probe_once(): the hardware's speed, before and after the run."""
+    return min(probe_once() for _ in range(3))
 
 
 class CpuClock:
@@ -222,7 +229,18 @@ class Budgets:
             TRACING if config.getoption('testmon', False) or config.getoption('testmon_forceselect', False) else 1.0
         )
         self.probe = probe_s()  # before the workers start, and again after they end
+        self.during, self.done = [], threading.Event()  # probes while xdist workers run the tests (sample)
         self.start, self.tests, self.lines, self.failed = time.monotonic(), {}, [], False
+
+    def pytest_sessionstart(self, session):
+        """With xdist the controller only collects reports: a thread there probes the machine as the tests find it.
+        Never in a run without workers, where its CPU time would count in the tests' (cpu_s)."""
+        if session.config.pluginmanager.getplugin('dsession') is not None and not self.fixed:
+            threading.Thread(target=self.sample, name='xyf-probe', daemon=True).start()
+
+    def sample(self):
+        while not self.done.wait(PROBE_EVERY_S):
+            self.during.append(probe_once())
 
     def pytest_runtest_logreport(self, report):
         if hasattr(report, 'context'):  # a subtest's report: its time is in its test's call phase
@@ -233,7 +251,8 @@ class Budgets:
 
     def pytest_sessionfinish(self, session):
         wall = time.monotonic() - self.start
-        self.probe = max(self.probe, probe_s())
+        self.done.set()
+        self.probe = max(self.probe, probe_s(), statistics.median(self.during) if self.during else 0.0)
         scale = (self.fixed or min(MAX_SCALE, max(1.0, self.probe / PROBE_S))) * self.tracing
         tiers = {}
         for nodeid, (tier, cpu) in sorted(self.tests.items()):

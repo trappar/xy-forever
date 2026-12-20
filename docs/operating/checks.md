@@ -38,8 +38,8 @@ Budgets are enforced on CPU time everywhere, CI too: one test's and each tier's 
 `tests/conftest.py`, the one place they live). A test's CPU time is its phases in its worker plus the child
 processes it waited for (a simulator it stopped); the host C++ is built before the run, never in a test. Going
 over fails the run, naming the test or tier: make it faster or move it a tier. A busy machine stretches wall
-time far more than CPU time; a probe raises the limits on slower hardware, and `--testmon` by its tracing. Wall time is
-only reported. The TS suites' budgets (Vitest, Playwright) are on CPU time too: a test's process plus, sampled, the
+time far more than CPU time; a probe raises the limits on slower hardware and, rerun as the tests run, on a busy
+machine; `--testmon` by its tracing. Wall time is only reported. The TS suites' budgets (Vitest, Playwright) are on CPU time too: a test's process plus, sampled, the
 simulator and Chrome processes it drives (`clients/ts/test/cpu.ts`). Every test is also bounded, to end a hang,
 never a slow run (`xy_forever/bounds.py`): past it the run prints HUNG with every thread's traceback and its
 worker's process group ends. `test-changed` adds to testmon's Python tracking the C++ each test used (a
