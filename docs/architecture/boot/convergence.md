@@ -37,12 +37,13 @@ content switch, then the boot: no record, default or fingerprint written; `libra
 
 **Per-firmware workspaces** (#508, `target/xyf_workspace.hpp`, `target/usb_service_workspace.ipp`): when
 `settings.json` has `workspaces` enabled (the default), A's `a_converge` shares the `settings.json` read
-with `power_on` and checks `workspace-state.json` (else `.old`). If `workspace-state.json` is present and
-`active` for `default_id`, zero doubt is added (zero-write fast path); otherwise (absent, `.old`-only,
-`parking`/`restoring`, malformed, or another entry) A sets `doubt_workspace`. A newer `schema_version` never
-sets `doubt_workspace` and is never overwritten. On B, convergence swaps `/yaffs2/projects/workspace.{xy,oxy}`
-with `/yaffs2/xy-forever/workspaces/<id>/` by pure `rename` for every boot target (including Boot Once and
-`user`-kind firmwares), and `Action::continue_boot` in the menu promotes to converge when the active
+with `power_on` and checks `/yaffs2/xy-forever/workspace-state.json` (else `.old`), never mounting `/fat32`.
+If `workspace-state.json` is present and `active` for `default_id`, zero doubt is added (zero-write fast
+path); otherwise (absent, `.old`-only, `parking`/`restoring`, malformed, or another entry) A sets
+`doubt_workspace`. A newer `schema_version` never sets `doubt_workspace` and is never overwritten. On B,
+convergence swaps `/fat32/projects/workspace.{xy,oxy}` with `/fat32/xy-forever/workspaces/<id>/` by pure
+`rename` for every boot target (including Boot Once and `user`-kind firmwares), skipping gracefully if
+`/fat32` is absent or unmountable; `Action::continue_boot` in the menu promotes to converge when the active
 workspace does not match the default.
 
 Code: `target/usb_service.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp` (`XYF_ONE_SESSION`),

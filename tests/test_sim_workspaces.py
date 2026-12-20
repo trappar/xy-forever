@@ -1,7 +1,8 @@
-"""Per-firmware workspace swapping (#508) in the simulator: adoption, swap on switch and Boot Once,
+"""Per-firmware workspace swapping (#508) in the simulator on /fat32: adoption, swap on switch and Boot Once,
 zero-write fast path, menu continue_boot promotion, power-cut recovery (parking, restoring same/changed
-target, .old fallback, newer schema), settings toggle off, library entry deletion (on-device and host),
-and uninstall restoration even when workspaces is toggled off. No device access."""
+target, .old fallback, newer schema), unmountable /fat32 graceful skip, settings toggle off, library entry
+deletion (on-device and host), and uninstall restoration + /fat32/xy-forever cleanup even when workspaces
+is toggled off. No device access."""
 
 import json
 import struct
@@ -16,13 +17,15 @@ import test_sim_device_uninstall as U
 import test_sim_pack_import as I
 import test_simulator as S
 
-from xy_forever import bounds, library_add, moddev, native_json, sim, xyf_host
+from xy_forever import bounds, host_write, library_add, moddev, native_json, sim, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
 
 MINE, OLD, BASE = 'mine', 'a-old', 'opxy-121'
 WS_STATE = 'xy-forever/workspace-state.json'
+FAT_PROJECTS = '/fat32/projects'
+FAT_WS = '/fat32/xy-forever/workspaces'
 M4 = xyf_host.KEYS['track4']
 
 
@@ -36,10 +39,32 @@ def settings_record(**fields):
     return native_json.record(native_json.SETTINGS_SCHEMA, base)
 
 
+class FatHelpers:
+    """Read/write /fat32 through the connected menu USB device."""
+
+    def fat_write(self, path, data):
+        self.assertEqual(host_write.write_stream(self.dev, path, data)[0], ids.S_OK)
+
+    def fat_read(self, path):
+        code, data = self.dev.read_file(path)
+        return data if code == ids.S_OK else None
+
+    def fat_unlink(self, path):
+        code, _ = self.dev.change(ids.DELETE_FILE, path)
+        self.assertIn(code, (ids.S_OK, ids.S_NOT_FOUND))
+
+    def fat_list(self, path):
+        code, entries = self.dev.list_dir(path)
+        if code == ids.S_NOT_FOUND:
+            return None
+        self.assertEqual(code, ids.S_OK)
+        return [name.decode('utf-8') for _, _, name in entries]
+
+
 @pytest.mark.gate
 @pytest.mark.uses('sim/')
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
-class WorkspacesSim(unittest.TestCase):
+class WorkspacesSim(FatHelpers, unittest.TestCase):
     connect = S.SimulatorTest.connect
     wait = S.SimulatorTest.wait
 
@@ -48,22 +73,22 @@ class WorkspacesSim(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name)
         self.root = sim.seed(path / 'yaffs2')
+        self.bootpart = path / 'bootpart.bin'
+        self.fat_image = Path(str(self.bootpart) + '.fat32')
         image = sim.STOCK_OS.read_bytes()
         for entry_id, name in ((MINE, 'Mine'), (OLD, 'Old')):
             entry = self.root / 'xy-forever/firmware' / entry_id
             entry.mkdir(parents=True)
             (entry / 'os.ldr').write_bytes(image)
             (entry / 'manifest.json').write_bytes(firmware_document(name, '', 'user', image))
-        proj = self.root / 'projects'
-        proj.mkdir(exist_ok=True)
-        (proj / 'workspace.xy').write_bytes(b'stock-xy-v1')
-        (proj / 'workspace.oxy').write_bytes(b'stock-oxy-v1')
-        self.sim = sim.Simulator(self.root, path / 'bootpart.bin', log=path / 'sim.log').start()
+        self.sim = sim.Simulator(self.root, self.bootpart, log=path / 'sim.log').start()
         self.addCleanup(self.sim.stop)
         self.links = []
         self.addCleanup(lambda: [link.t.close() for link in self.links])
         self.dev = self.connect()
         self.sim.settle()
+        self.fat_write(FAT_PROJECTS + '/workspace.xy', b'stock-xy-v1')
+        self.fat_write(FAT_PROJECTS + '/workspace.oxy', b'stock-oxy-v1')
 
     def tearDown(self):
         if self.dev:
@@ -138,10 +163,8 @@ class WorkspacesSim(unittest.TestCase):
         self.wait_os()
 
     def test_adopt_swap_boot_once_menu_continue_and_fast_path(self):
-        # First-time adoption on plain power-on: preserves live workspace.{xy,oxy} in place.
+        # First-time adoption on plain power-on: preserves live /fat32/projects/workspace.{xy,oxy} in place.
         self.power_plain()
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'stock-xy-v1')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'stock-oxy-v1')
         state = json.loads((self.root / WS_STATE).read_bytes())
         self.assertEqual((state['state'], state['entry']), ('active', BASE))
 
@@ -150,84 +173,95 @@ class WorkspacesSim(unittest.TestCase):
         self.power_plain()
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts_before)
 
-        # Boot Once (menu.converge mode 2) to a user firmware sharing content/: swaps workspace.
+        # Verify live files preserved on /fat32, then Boot Once (menu.converge mode 2) to a user firmware: swaps.
         self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
         self.boot_once(MINE)
         state = json.loads((self.root / WS_STATE).read_bytes())
         self.assertEqual((state['state'], state['entry']), ('active', MINE))
-        self.assertEqual((self.root / 'xy-forever/workspaces' / BASE / 'workspace.xy').read_bytes(), b'stock-xy-v1')
-        self.assertEqual((self.root / 'xy-forever/workspaces' / BASE / 'workspace.oxy').read_bytes(), b'stock-oxy-v1')
-        self.assertFalse((self.root / 'projects/workspace.xy').exists())
-        self.assertFalse((self.root / 'projects/workspace.oxy').exists())
 
-        # Create only workspace.xy (no .oxy) for MINE, then plain power-on -> doubt_workspace swaps back to BASE.
-        (self.root / 'projects/workspace.xy').write_bytes(b'mine-xy-only')
+        # Inspect /fat32 and create only workspace.xy (no .oxy) for MINE, then plain power-on -> doubt_workspace.
+        self.power_menu()
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{BASE}/workspace.xy'), b'stock-xy-v1')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{BASE}/workspace.oxy'), b'stock-oxy-v1')
+        self.assertIsNone(self.fat_read(FAT_PROJECTS + '/workspace.xy'))
+        self.assertIsNone(self.fat_read(FAT_PROJECTS + '/workspace.oxy'))
+        self.fat_write(FAT_PROJECTS + '/workspace.xy', b'mine-xy-only')
+
         doubts_before = len(self.lines('menu: power-on converge: doubt '))
         self.power_plain()
         doubts = self.lines('menu: power-on converge: doubt ')
         self.assertEqual(len(doubts), doubts_before + 1)
-        self.assertEqual(int(doubts[-1]) & 256, 256)
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'stock-xy-v1')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'stock-oxy-v1')
-        self.assertEqual((self.root / 'xy-forever/workspaces' / MINE / 'workspace.xy').read_bytes(), b'mine-xy-only')
-        self.assertFalse((self.root / 'xy-forever/workspaces' / MINE / 'workspace.oxy').exists())
+        self.assertEqual(int(doubts[-1]) & 512, 512)
+
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy-only')
+        self.assertIsNone(self.fat_read(f'{FAT_WS}/{MINE}/workspace.oxy'))
 
         # library.boot (by name) to MINE, then open menu and press m4 (continue_boot) -> promotes to converge & swaps back.
-        self.power_menu()
         self.boot_once(MINE, by_name=True)
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'mine-xy-only')
         self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'mine-xy-only')
         for pressed in (1, 0):
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', M4, pressed))[0], ids.S_OK)
         self.wait_os()
         state = json.loads((self.root / WS_STATE).read_bytes())
         self.assertEqual((state['state'], state['entry']), ('active', BASE))
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'stock-xy-v1')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'stock-oxy-v1')
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-oxy-v1')
 
     def test_power_cut_recovery_parking_restoring_and_newer_schema(self):
         # Adopt first so converged.json is valid for BASE.
         self.power_plain()
 
         # Case A: interrupted mid-parking (from=MINE, to=BASE): .xy already parked, .oxy still live.
-        (self.root / 'xy-forever/workspaces' / MINE).mkdir(parents=True, exist_ok=True)
-        (self.root / 'xy-forever/workspaces' / BASE).mkdir(parents=True, exist_ok=True)
-        (self.root / 'xy-forever/workspaces' / MINE / 'workspace.xy').write_bytes(b'mine-xy')
-        (self.root / 'projects/workspace.xy').unlink()
-        (self.root / 'projects/workspace.oxy').write_bytes(b'mine-oxy')
-        (self.root / 'xy-forever/workspaces' / BASE / 'workspace.xy').write_bytes(b'base-xy')
-        (self.root / 'xy-forever/workspaces' / BASE / 'workspace.oxy').write_bytes(b'base-oxy')
+        self.power_menu()
+        self.fat_write(f'{FAT_WS}/{MINE}/workspace.xy', b'mine-xy')
+        self.fat_unlink(FAT_PROJECTS + '/workspace.xy')
+        self.fat_write(FAT_PROJECTS + '/workspace.oxy', b'mine-oxy')
+        self.fat_write(f'{FAT_WS}/{BASE}/workspace.xy', b'base-xy')
+        self.fat_write(f'{FAT_WS}/{BASE}/workspace.oxy', b'base-oxy')
         (self.root / WS_STATE).write_bytes(ws_record(state='parking', **{'from': MINE, 'to': BASE}))
         self.power_plain()
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'base-xy')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'base-oxy')
-        self.assertEqual((self.root / 'xy-forever/workspaces' / MINE / 'workspace.xy').read_bytes(), b'mine-xy')
-        self.assertEqual((self.root / 'xy-forever/workspaces' / MINE / 'workspace.oxy').read_bytes(), b'mine-oxy')
         self.assertEqual(json.loads((self.root / WS_STATE).read_bytes())['state'], 'active')
 
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'base-xy')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.oxy'), b'mine-oxy')
+
         # Case B: interrupted mid-restoring (same target BASE): .xy restored, .oxy still parked.
-        (self.root / 'projects/workspace.oxy').unlink()
-        (self.root / 'xy-forever/workspaces' / BASE / 'workspace.oxy').write_bytes(b'base-oxy-2')
+        self.fat_unlink(FAT_PROJECTS + '/workspace.oxy')
+        self.fat_write(f'{FAT_WS}/{BASE}/workspace.oxy', b'base-oxy-2')
         (self.root / WS_STATE).write_bytes(ws_record(state='restoring', **{'from': MINE, 'to': BASE}))
         self.power_plain()
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'base-xy')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'base-oxy-2')
         self.assertEqual(json.loads((self.root / WS_STATE).read_bytes())['entry'], BASE)
+
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'base-xy')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy-2')
 
         # Case C: interrupted mid-restoring (changed target: was restoring MINE, now booting BASE).
         # MINE's .xy is already in projects/, MINE's .oxy is still in workspaces/mine/, BASE's files are parked.
-        (self.root / 'xy-forever/workspaces' / BASE / 'workspace.xy').write_bytes(b'base-xy-3')
-        (self.root / 'xy-forever/workspaces' / BASE / 'workspace.oxy').write_bytes(b'base-oxy-3')
-        (self.root / 'projects/workspace.xy').write_bytes(b'mine-xy-partial')
-        (self.root / 'projects/workspace.oxy').unlink()
-        (self.root / 'xy-forever/workspaces' / MINE / 'workspace.xy').unlink()
-        (self.root / 'xy-forever/workspaces' / MINE / 'workspace.oxy').write_bytes(b'mine-oxy-kept')
+        self.fat_write(f'{FAT_WS}/{BASE}/workspace.xy', b'base-xy-3')
+        self.fat_write(f'{FAT_WS}/{BASE}/workspace.oxy', b'base-oxy-3')
+        self.fat_write(FAT_PROJECTS + '/workspace.xy', b'mine-xy-partial')
+        self.fat_unlink(FAT_PROJECTS + '/workspace.oxy')
+        self.fat_unlink(f'{FAT_WS}/{MINE}/workspace.xy')
+        self.fat_write(f'{FAT_WS}/{MINE}/workspace.oxy', b'mine-oxy-kept')
         (self.root / WS_STATE).write_bytes(ws_record(state='restoring', **{'from': BASE, 'to': MINE}))
         self.power_plain()
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'base-xy-3')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'base-oxy-3')
-        self.assertEqual((self.root / 'xy-forever/workspaces' / MINE / 'workspace.xy').read_bytes(), b'mine-xy-partial')
-        self.assertEqual((self.root / 'xy-forever/workspaces' / MINE / 'workspace.oxy').read_bytes(), b'mine-oxy-kept')
+
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'base-xy-3')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'base-oxy-3')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.xy'), b'mine-xy-partial')
+        self.assertEqual(self.fat_read(f'{FAT_WS}/{MINE}/workspace.oxy'), b'mine-oxy-kept')
 
         # Case D: newer schema_version > 1 is never overwritten and does not trigger doubt_workspace.
         newer = b'{"schema":"xy-forever.workspace-state","schema_version":2,"state":"active","entry":"other"}\n'
@@ -237,6 +271,16 @@ class WorkspacesSim(unittest.TestCase):
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts_before)
         self.assertEqual((self.root / WS_STATE).read_bytes(), newer)
 
+    def test_unmountable_fat32_skips_swap_and_still_boots(self):
+        self.power_plain()
+        # Corrupt the FAT32 image so mount fails with EIO, and ask to swap from MINE to BASE.
+        self.fat_image.write_bytes(b'\x00' * 4096)
+        (self.root / WS_STATE).write_bytes(ws_record(state='active', entry=MINE))
+        # Plain power-on must still boot the OS cleanly without bricking or mutating workspace-state.json.
+        self.power_plain()
+        state = json.loads((self.root / WS_STATE).read_bytes())
+        self.assertEqual((state['state'], state['entry']), ('active', MINE))
+
     def test_settings_off_disables_swapping_and_doubt(self):
         self.power_plain()
         (self.root / 'xy-forever/settings.json').write_bytes(settings_record(workspaces=False))
@@ -245,43 +289,38 @@ class WorkspacesSim(unittest.TestCase):
         self.power_plain()
         self.assertEqual(len(self.lines('menu: power-on converge: doubt ')), doubts_before)
         self.assertEqual(json.loads((self.root / WS_STATE).read_bytes())['entry'], MINE)
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'stock-xy-v1')
+        self.power_menu()
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-xy-v1')
 
     def test_delete_library_entry_removes_parked_workspace(self):
         self.power_plain()
-        # Seed parked workspaces for OLD (deleted on-device) and MINE (deleted via host library-remove).
-        for entry_id in (OLD, MINE):
-            ws = self.root / 'xy-forever/workspaces' / entry_id
-            ws.mkdir(parents=True, exist_ok=True)
-            (ws / 'workspace.xy').write_bytes(entry_id.encode())
-        # On-device delete of OLD via delete mark + boot.
+        # Seed parked workspaces on /fat32 for OLD (deleted on-device) and MINE (deleted via host library-remove).
         self.power_menu()
+        for entry_id in (OLD, MINE):
+            self.fat_write(f'{FAT_WS}/{entry_id}/workspace.xy', entry_id.encode())
+        # On-device delete of OLD via delete mark + boot.
         self.save('delete', OLD, (None, OLD))
         self.boot()
         self.assertFalse((self.root / 'xy-forever/firmware' / OLD).exists())
-        self.assertFalse((self.root / 'xy-forever/workspaces' / OLD).exists())
-        # Host library-remove of MINE removes its parked workspace too.
         self.power_menu()
+        self.assertIsNone(self.fat_list(f'{FAT_WS}/{OLD}'))
+        # Host library-remove of MINE removes its parked workspace on /fat32 too.
         args = SimpleNamespace(command='library-remove', id=MINE)
         self.assertEqual(library_add.write(self.dev, args, None, False, None, out=lambda *_: None), 0)
         self.assertFalse((self.root / 'xy-forever/firmware' / MINE).exists())
-        self.assertFalse((self.root / 'xy-forever/workspaces' / MINE).exists())
+        self.assertIsNone(self.fat_list(f'{FAT_WS}/{MINE}'))
 
 
 @pytest.mark.gate
 @pytest.mark.uses('sim/')
 @unittest.skipIf(U.UNAVAILABLE, U.UNAVAILABLE)
-class WorkspacesUninstall(U.UninstallBase):
+class WorkspacesUninstall(FatHelpers, U.UninstallBase):
     def test_uninstall_restores_stock_workspace_even_when_disabled(self):
-        # Active workspace is another entry, stock's workspace is parked, AND workspaces setting is OFF.
-        proj = self.root / 'projects'
-        proj.mkdir(exist_ok=True)
-        (proj / 'workspace.xy').write_bytes(b'other-live-xy')
-        (proj / 'workspace.oxy').write_bytes(b'other-live-oxy')
-        parked = self.root / 'xy-forever/workspaces/opxy-121'
-        parked.mkdir(parents=True, exist_ok=True)
-        (parked / 'workspace.xy').write_bytes(b'stock-parked-xy')
-        (parked / 'workspace.oxy').write_bytes(b'stock-parked-oxy')
+        # Active workspace is another entry, stock's workspace is parked on /fat32, AND workspaces setting is OFF.
+        self.fat_write(FAT_PROJECTS + '/workspace.xy', b'other-live-xy')
+        self.fat_write(FAT_PROJECTS + '/workspace.oxy', b'other-live-oxy')
+        self.fat_write(f'{FAT_WS}/opxy-121/workspace.xy', b'stock-parked-xy')
+        self.fat_write(f'{FAT_WS}/opxy-121/workspace.oxy', b'stock-parked-oxy')
         (self.root / WS_STATE).write_bytes(ws_record(state='active', entry='other'))
         (self.root / 'xy-forever/settings.json').write_bytes(settings_record(workspaces=False))
 
@@ -297,8 +336,20 @@ class WorkspacesUninstall(U.UninstallBase):
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)
         self.assertFalse((self.root / 'xy-forever').exists())
-        self.assertEqual((self.root / 'projects/workspace.xy').read_bytes(), b'stock-parked-xy')
-        self.assertEqual((self.root / 'projects/workspace.oxy').read_bytes(), b'stock-parked-oxy')
+        # Re-enter menu on the same simulator (during un_done, file commands return S_BUSY) to inspect /fat32.
+        self.dev.t.close()
+        self.dev = None
+        self.sim.control('power play')
+        self.sim.wait_listening(30.0)
+        self.connect()
+        self.sim.settle()
+        deadline = time.monotonic() + bounds.WAIT_S
+        while self.dev.read_file(FAT_PROJECTS + '/workspace.xy')[0] == ids.S_BUSY:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(50)
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-parked-xy')
+        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-parked-oxy')
+        self.assertIsNone(self.fat_list('/fat32/xy-forever'))
 
 
 if __name__ == '__main__':

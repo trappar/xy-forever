@@ -1,6 +1,6 @@
 // Part of usb_service.cpp, included after usb_service_content.ipp: per-firmware workspace swapper (#508, job_kind 4).
-// Pure rename(..., over=false) swaps between /yaffs2/projects/workspace.{xy,oxy} and
-// /yaffs2/xy-forever/workspaces/<id>/workspace.{xy,oxy}, journaled in /yaffs2/xy-forever/workspace-state.json.
+// Pure rename(..., over=false) swaps between /fat32/projects/workspace.{xy,oxy} and
+// /fat32/xy-forever/workspaces/<id>/workspace.{xy,oxy}, journaled in /yaffs2/xy-forever/workspace-state.json.
 #if defined(XYF_CONTENT_SWITCH)
 namespace xw = xyf::workspace;
 const U32 ws_kind = 4;
@@ -18,6 +18,7 @@ WorkspaceSlot& wslot() {
 }
 enum WorkspaceStep : U32 {
     ws_read = 0,
+    ws_probe_fat,
     ws_enter_write,
     ws_write_open,
     ws_write_data,
@@ -53,6 +54,33 @@ int ws_unlink(ContentIo& io, const char* p) {
     const file_client::Reply r = file_client::unlink(p);
     if (r.outcome) return io.fail(r);
     return r.value >= 0 ? 0 : r.error == file_client::enoent ? 1 : -1;
+}
+int ws_rmdir(ContentIo& io, const char* p) {
+    if (io.link || !storage_server::workspace_rmdir_allowed(p)) return -1;
+    const file_client::Reply r = file_client::rmdir(p);
+    if (r.outcome) return io.fail(r);
+    return r.value >= 0 ? 0 : r.error == file_client::enoent ? 1 : -1;
+}
+// Remove /fat32/xy-forever/workspaces/<id> (workspace.{xy,oxy} and the folder) if present.
+// Ignores missing/unmountable /fat32 so firmware deletion never fails when FAT32 is unavailable;
+// returns false only when the link to A is lost.
+bool workspace_remove_parked(ContentIo& io, const char* id) {
+    char dir[file_engine::max_path];
+    if (!xw::parked_dir(dir, sizeof(dir), id) || !storage_server::workspace_rmdir_allowed(dir)) return true;
+    uint8_t record[file_client::record_bytes];
+    const file_client::Reply st = file_client::stat(dir, record);
+    if (st.outcome) {
+        io.fail(st);
+        return false;
+    }
+    if (st.value != 0) return true; // ENOENT or /fat32 unavailable
+    char file[file_engine::max_path];
+    for (U32 which = 0; which != 2; ++which) {
+        if (xw::parked_file(file, sizeof(file), id, which)) ws_unlink(io, file);
+        if (io.lost()) return false;
+    }
+    ws_rmdir(io, dir);
+    return !io.lost();
 }
 int ws_rename(ContentIo& io, const char* from, const char* to) {
     if (io.link || !storage_server::workspace_file_allowed(from) || !storage_server::workspace_file_allowed(to))
@@ -145,7 +173,7 @@ void workspace_step(WorkspaceSlot& w) {
             xw::copy_id(w.to, w.target);
             w.length = xw::format_phase(w.text, sizeof(w.text), false, w.from, w.to);
             w.write_next = ws_park_dirs;
-            w.step = ws_enter_write;
+            w.step = ws_probe_fat;
             return;
         }
         if (r.state == xw::st_parking) {
@@ -154,12 +182,12 @@ void workspace_step(WorkspaceSlot& w) {
             if (live && xyf_core::json::same(r.to, w.target)) {
                 w.length = 0;
                 w.write_next = ws_park_dirs;
-                w.step = ws_enter_write;
+                w.step = ws_probe_fat;
                 return;
             }
             w.length = xw::format_phase(w.text, sizeof(w.text), false, w.from, w.to);
             w.write_next = ws_park_dirs;
-            w.step = ws_enter_write;
+            w.step = ws_probe_fat;
             return;
         }
         // st_restoring: if target changed mid-restore, park partially-restored r.to first.
@@ -168,13 +196,24 @@ void workspace_step(WorkspaceSlot& w) {
             xw::copy_id(w.to, r.to);
             w.length = live ? 0u : xw::format_phase(w.text, sizeof(w.text), true, w.from, w.to);
             w.write_next = ws_restore_dir;
-            w.step = ws_enter_write;
+            w.step = ws_probe_fat;
             return;
         }
         xw::copy_id(w.from, r.to);
         xw::copy_id(w.to, w.target);
         w.length = xw::format_phase(w.text, sizeof(w.text), false, w.from, w.to);
         w.write_next = ws_park_dirs;
+        w.step = ws_probe_fat;
+        return;
+    }
+    case ws_probe_fat: {
+        // Never brick booting if /fat32 is absent, unmountable, or read-only: skip swap gracefully
+        // before modifying workspace-state.json or opening a write window.
+        if (!storage_server::workspace_mkdir_allowed(xw::fat_root)) return workspace_finish_now(w, 0, 0);
+        uint8_t record[file_client::record_bytes];
+        const file_client::Reply r = file_client::stat("/fat32", record);
+        if (r.outcome) return workspace_finish_now(w, xc::e_link, P::s_link);
+        if (r.value != 0) return workspace_finish_now(w, 0, 0);
         w.step = ws_enter_write;
         return;
     }
@@ -227,7 +266,8 @@ void workspace_step(WorkspaceSlot& w) {
         break;
     case ws_park_dirs: {
         char dir[file_engine::max_path];
-        if (xw::parked_dir(dir, sizeof(dir), w.from) && !ws_mkdir(w.io, xw::parked_root) && !ws_mkdir(w.io, dir)) {
+        if (xw::parked_dir(dir, sizeof(dir), w.from) && !ws_mkdir(w.io, xw::fat_root) &&
+            !ws_mkdir(w.io, xw::parked_root) && !ws_mkdir(w.io, dir)) {
             w.which = 0;
             w.step = ws_park_file;
         }

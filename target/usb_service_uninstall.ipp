@@ -26,6 +26,7 @@ enum UninstallStep : U32 {
     un_close,
     un_hash_stage,
     un_flash,
+    un_fat_remove,
     un_count,
     un_remove,
     un_sync,
@@ -491,11 +492,59 @@ void uninstall_step(UninstallJob& u) {
         // The stock writer switches partitions; reopen the user filesystem afterwards.
         mounted = 0;
         if (!a_serving()) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+        uninstall_stage(un_fat_remove, "Removing XY Forever files");
+        return;
+    }
+    case un_fat_remove: { // #508: remove /fat32/xy-forever/workspaces/ (and /fat32/xy-forever/ if empty) first
+        if (u.at == 0) {
+            if (!storage_server::workspace_rmdir_allowed(xw::parked_root)) {
+                u.at = 3;
+            } else {
+                const U32 ready = file_client::mount_ready(mounted);
+                if (ready == P::s_link) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+                if (ready != P::s_ok) {
+                    u.at = 3;
+                } else {
+                    uint8_t record[file_client::record_bytes];
+                    const file_client::Reply st = file_client::stat(xw::parked_root, record);
+                    if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+                    if (st.value == 0) {
+                        join(u.tree.path, xw::parked_root, "");
+                        u.tree.root = text_bytes(xw::parked_root);
+                        u.at = 1;
+                        return;
+                    }
+                    u.at = 2;
+                }
+            }
+        }
+        if (u.at == 1) {
+            const U32 step = tree_step(u.tree, files, true);
+            if (step == tree_failed) return uninstall_fail(P::s_storage, named(u, "", " written; cleanup failed"));
+            if (step == tree_done) u.at = 2;
+            return;
+        }
+        if (u.at == 2) {
+            uint8_t record[file_client::record_bytes];
+            const file_client::Reply st = file_client::stat(xw::fat_root, record);
+            if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
+            if (st.value == 0 && storage_server::workspace_rmdir_allowed(xw::fat_root))
+                tree_change(0x27u, xw::fat_root); // rmdir if empty; ignore non-empty
+            u.at = 3;
+        }
         join(u.tree.path, xa::root, "");
         u.tree.root = text_bytes(xa::root);
         walk_begin(u.walk, xa::root);
         u.removed = 0;
-        uninstall_stage(u.manager ? un_count : un_sync, "Removing XY Forever files");
+        if (u.manager) {
+            u.step = un_count;
+        } else {
+            if (writes_due) {
+                settle_quiet = 1;
+                settle_begin();
+            }
+            u.step = un_sync;
+        }
         return;
     }
     case un_count: { // #418: the files listed first, for the count (a list that fails: removed without one)

@@ -5,23 +5,25 @@
 // Per-firmware workspace swapping (#508): cut-safe workspace-state.json record, parked/live path builders, and narrow
 // workspace path allowlist. Freestanding, header-only, pure.
 //
-// Live workspace files (owned by the booted OS):
-//   /yaffs2/projects/workspace.xy
-//   /yaffs2/projects/workspace.oxy
-// Parked workspace files (3 folders below /yaffs2, within the 6-folder depth limit):
-//   /yaffs2/xy-forever/workspaces/<id>/workspace.xy
-//   /yaffs2/xy-forever/workspaces/<id>/workspace.oxy
+// Live workspace files (owned by the booted OS, on /fat32):
+//   /fat32/projects/workspace.xy
+//   /fat32/projects/workspace.oxy
+// Parked workspace files (same /fat32 volume for instant zero-copy rename, outside /fat32/projects/):
+//   /fat32/xy-forever/workspaces/<id>/workspace.xy
+//   /fat32/xy-forever/workspaces/<id>/workspace.oxy
 //
-// State record: /yaffs2/xy-forever/workspace-state.json (replaced atomically via .part -> .old -> live -> unlink .old;
-// readers fall back to .old). Schema "xy-forever.workspace-state", schema_version 1.
+// State record stays on /yaffs2 so A's plain power-on check never mounts /fat32:
+//   /yaffs2/xy-forever/workspace-state.json (replaced atomically via .part -> .old -> live -> unlink .old;
+//   readers fall back to .old). Schema "xy-forever.workspace-state", schema_version 1.
 // A higher schema_version reads as st_newer: never overwritten and never blocks booting.
 namespace xyf { namespace workspace {
 static const char state_path[] = "/yaffs2/xy-forever/workspace-state.json";
 static const char state_old[] = "/yaffs2/xy-forever/workspace-state.json.old";
 static const char state_part[] = "/yaffs2/xy-forever/workspace-state.json.part";
-static const char parked_root[] = "/yaffs2/xy-forever/workspaces";
-static const char live_root[] = "/yaffs2/projects";
-static const char* const live_files[2] = {"/yaffs2/projects/workspace.xy", "/yaffs2/projects/workspace.oxy"};
+static const char fat_root[] = "/fat32/xy-forever";
+static const char parked_root[] = "/fat32/xy-forever/workspaces";
+static const char live_root[] = "/fat32/projects";
+static const char* const live_files[2] = {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy"};
 static const char* const file_names[2] = {"workspace.xy", "workspace.oxy"};
 static const uint32_t max_text = 256;
 static const uint32_t id_bytes = 32;
@@ -142,25 +144,32 @@ static inline bool parked_file(char* out, uint32_t capacity, const char* id, uin
     return append_text(out, capacity, at, "/") && append_text(out, capacity, at, file_names[which]);
 }
 
-// Narrow allowlist for workspace mkdir: /yaffs2/projects, /yaffs2/xy-forever/workspaces,
-// or /yaffs2/xy-forever/workspaces/<valid_id>.
-static inline bool mkdir_allowed(const char* path) {
+// Narrow allowlist for workspace rmdir: /fat32/xy-forever, /fat32/xy-forever/workspaces,
+// or /fat32/xy-forever/workspaces/<valid_id>. Never /fat32/projects.
+static inline bool rmdir_allowed(const char* path) {
     namespace json = xyf_core::json;
     if (!path) return false;
-    if (json::same(path, live_root) || json::same(path, parked_root)) return true;
-    static const char prefix[] = "/yaffs2/xy-forever/workspaces/";
+    if (json::same(path, fat_root) || json::same(path, parked_root)) return true;
+    static const char prefix[] = "/fat32/xy-forever/workspaces/";
     for (uint32_t i = 0; i != sizeof(prefix) - 1; ++i)
         if (path[i] != prefix[i]) return false;
     return valid_id(path + sizeof(prefix) - 1);
 }
 
-// Narrow allowlist for workspace unlink / rename endpoints: /yaffs2/projects/workspace.{xy,oxy}
-// or /yaffs2/xy-forever/workspaces/<valid_id>/workspace.{xy,oxy}.
+// Narrow allowlist for workspace mkdir: /fat32/projects, /fat32/xy-forever,
+// /fat32/xy-forever/workspaces, or /fat32/xy-forever/workspaces/<valid_id>.
+static inline bool mkdir_allowed(const char* path) {
+    if (!path) return false;
+    return xyf_core::json::same(path, live_root) || rmdir_allowed(path);
+}
+
+// Narrow allowlist for workspace unlink / rename endpoints: /fat32/projects/workspace.{xy,oxy}
+// or /fat32/xy-forever/workspaces/<valid_id>/workspace.{xy,oxy}.
 static inline bool file_allowed(const char* path) {
     namespace json = xyf_core::json;
     if (!path) return false;
     if (json::same(path, live_files[0]) || json::same(path, live_files[1])) return true;
-    static const char prefix[] = "/yaffs2/xy-forever/workspaces/";
+    static const char prefix[] = "/fat32/xy-forever/workspaces/";
     for (uint32_t i = 0; i != sizeof(prefix) - 1; ++i)
         if (path[i] != prefix[i]) return false;
     const char* rest = path + sizeof(prefix) - 1;

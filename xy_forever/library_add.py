@@ -22,7 +22,7 @@ from .xyf_entry import ListError, firmware_document, read_files_sha256
 ID_RE = re.compile(r'^[a-z0-9_-]{1,31}$')
 INFO_TEXT_RE = re.compile(r'^[ -<>-~]{1,47}$')  # printable ASCII except '='
 LIBRARY = '/yaffs2/xy-forever/firmware/'
-WORKSPACES = '/yaffs2/xy-forever/workspaces/'
+WORKSPACES = '/fat32/xy-forever/workspaces/'
 WORKSPACE_STATE = '/yaffs2/xy-forever/workspace-state.json'
 HOW = (
     "Give --content DIR: the official package's extracted content folder (firmware/blackfin/content, its "
@@ -170,13 +170,16 @@ def _workspace_active(session, entry_id):
 
 
 def _remove_workspace(session, entry_id):
-    """Remove /yaffs2/xy-forever/workspaces/<id> if present and not the active workspace."""
+    """Remove /fat32/xy-forever/workspaces/<id> if present and not the active workspace."""
     if _workspace_active(session, entry_id):
         return
     root = WORKSPACES.rstrip('/')
-    names = {name.decode('utf-8', 'strict') for kind, _, name in session.entries(root) if kind == 1}
+    try:
+        names = {name.decode('utf-8', 'strict') for kind, _, name in session.entries(root) if kind == 1}
+    except package_store.StoreError:
+        return  # /fat32 unavailable: never fail firmware removal
     if entry_id in names:
-        session.remove(root + '/' + entry_id)
+        session.erase(root + '/' + entry_id)
 
 
 def write(dev, args, files, fresh, put, out=print):

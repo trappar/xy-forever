@@ -84,36 +84,51 @@ TEST_CASE("workspace-state: parse, format, bounds and schema version") {
 
 TEST_CASE("workspace: narrow path allowlist and path builders") {
     char p[128];
-    CHECK((parked_dir(p, sizeof(p), "opxy-121") && std::strcmp(p, "/yaffs2/xy-forever/workspaces/opxy-121") == 0));
+    CHECK((parked_dir(p, sizeof(p), "opxy-121") && std::strcmp(p, "/fat32/xy-forever/workspaces/opxy-121") == 0));
     CHECK((parked_file(p, sizeof(p), "opxy-121", 0) &&
-           std::strcmp(p, "/yaffs2/xy-forever/workspaces/opxy-121/workspace.xy") == 0));
+           std::strcmp(p, "/fat32/xy-forever/workspaces/opxy-121/workspace.xy") == 0));
     CHECK((parked_file(p, sizeof(p), "opxy-121", 1) &&
-           std::strcmp(p, "/yaffs2/xy-forever/workspaces/opxy-121/workspace.oxy") == 0));
+           std::strcmp(p, "/fat32/xy-forever/workspaces/opxy-121/workspace.oxy") == 0));
     CHECK(!parked_file(p, sizeof(p), "opxy-121", 2));
     CHECK(!parked_dir(p, sizeof(p), "../bad"));
 
     // mkdir allowlist
-    CHECK(mkdir_allowed("/yaffs2/projects"));
-    CHECK(mkdir_allowed("/yaffs2/xy-forever/workspaces"));
-    CHECK(mkdir_allowed("/yaffs2/xy-forever/workspaces/opxy-121"));
-    CHECK(!mkdir_allowed("/yaffs2/projects/sub"));
-    CHECK(!mkdir_allowed("/yaffs2/projects/workspace.xy"));
-    CHECK(!mkdir_allowed("/yaffs2/xy-forever/workspaces/opxy-121/sub"));
-    CHECK(!mkdir_allowed("/yaffs2/xy-forever/workspaces/.."));
-    CHECK(!mkdir_allowed("/yaffs2/xy-forever/workspaces/BootLoader"));
+    CHECK(mkdir_allowed("/fat32/projects"));
+    CHECK(mkdir_allowed("/fat32/xy-forever"));
+    CHECK(mkdir_allowed("/fat32/xy-forever/workspaces"));
+    CHECK(mkdir_allowed("/fat32/xy-forever/workspaces/opxy-121"));
+    CHECK(!mkdir_allowed("/fat32/projects/sub"));
+    CHECK(!mkdir_allowed("/fat32/projects/workspace.xy"));
+    CHECK(!mkdir_allowed("/fat32/xy-forever/workspaces/opxy-121/sub"));
+    CHECK(!mkdir_allowed("/fat32/xy-forever/workspaces/.."));
+    CHECK(!mkdir_allowed("/fat32/xy-forever/workspaces/BootLoader"));
+    CHECK(!mkdir_allowed("/fat32/samples"));
+    CHECK(!mkdir_allowed("/yaffs2/projects"));
+    CHECK(!mkdir_allowed("/yaffs2/xy-forever/workspaces"));
     CHECK(!mkdir_allowed("/yaffs2/upgrade"));
 
+    // rmdir allowlist (never /fat32/projects)
+    CHECK(!rmdir_allowed("/fat32/projects"));
+    CHECK(rmdir_allowed("/fat32/xy-forever"));
+    CHECK(rmdir_allowed("/fat32/xy-forever/workspaces"));
+    CHECK(rmdir_allowed("/fat32/xy-forever/workspaces/opxy-121"));
+    CHECK(!rmdir_allowed("/fat32/xy-forever/workspaces/opxy-121/sub"));
+    CHECK(!rmdir_allowed("/fat32/xy-forever/other"));
+    CHECK(!rmdir_allowed("/fat32"));
+
     // file allowlist (unlink / rename endpoints)
-    CHECK(file_allowed("/yaffs2/projects/workspace.xy"));
-    CHECK(file_allowed("/yaffs2/projects/workspace.oxy"));
-    CHECK(file_allowed("/yaffs2/xy-forever/workspaces/opxy-121/workspace.xy"));
-    CHECK(file_allowed("/yaffs2/xy-forever/workspaces/opxy-121/workspace.oxy"));
-    CHECK(!file_allowed("/yaffs2/projects"));
-    CHECK(!file_allowed("/yaffs2/projects/other.xy"));
-    CHECK(!file_allowed("/yaffs2/projects/song/workspace.xy"));
-    CHECK(!file_allowed("/yaffs2/xy-forever/workspaces/opxy-121"));
-    CHECK(!file_allowed("/yaffs2/xy-forever/workspaces/opxy-121/other.xy"));
-    CHECK(!file_allowed("/yaffs2/xy-forever/workspaces/opxy-121/sub/workspace.xy"));
+    CHECK(file_allowed("/fat32/projects/workspace.xy"));
+    CHECK(file_allowed("/fat32/projects/workspace.oxy"));
+    CHECK(file_allowed("/fat32/xy-forever/workspaces/opxy-121/workspace.xy"));
+    CHECK(file_allowed("/fat32/xy-forever/workspaces/opxy-121/workspace.oxy"));
+    CHECK(!file_allowed("/fat32/projects"));
+    CHECK(!file_allowed("/fat32/projects/other.xy"));
+    CHECK(!file_allowed("/fat32/projects/song/workspace.xy"));
+    CHECK(!file_allowed("/fat32/xy-forever/workspaces/opxy-121"));
+    CHECK(!file_allowed("/fat32/xy-forever/workspaces/opxy-121/other.xy"));
+    CHECK(!file_allowed("/fat32/xy-forever/workspaces/opxy-121/sub/workspace.xy"));
+    CHECK(!file_allowed("/yaffs2/projects/workspace.xy"));
+    CHECK(!file_allowed("/yaffs2/xy-forever/workspaces/opxy-121/workspace.xy"));
     CHECK(!file_allowed("/yaffs2/bootloader.dev"));
 }
 

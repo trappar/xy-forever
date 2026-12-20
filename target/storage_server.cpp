@@ -93,6 +93,9 @@ uint32_t own_area(const char* path) {
 bool workspace_mkdir_allowed(const char* path) {
     return valid_path(path) && xyf::workspace::mkdir_allowed(path) && valid_change_path(path, file_engine::op_mkdir);
 }
+bool workspace_rmdir_allowed(const char* path) {
+    return valid_path(path) && xyf::workspace::rmdir_allowed(path) && valid_change_path(path, file_engine::op_rmdir);
+}
 bool workspace_file_allowed(const char* path) {
     return valid_path(path) && xyf::workspace::file_allowed(path) && valid_change_path(path, file_engine::op_unlink);
 }

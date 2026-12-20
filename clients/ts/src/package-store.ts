@@ -170,8 +170,12 @@ export class PackageSession {
     if (target.startsWith(fwPrefix)) {
       const id = target.slice(fwPrefix.length);
       if (id && !id.includes('/') && !(await this.workspaceActive(id))) {
-        const wsPath = `${ROOT}/workspaces/${id}`;
-        if (await remoteTree(this.client, wsPath, this.options)) await this.remove(wsPath);
+        const wsPath = `/fat32/xy-forever/workspaces/${id}`;
+        try {
+          if (await remoteTree(this.client, wsPath, this.options)) await this.erase(wsPath);
+        } catch {
+          // /fat32 unavailable: never fail firmware removal
+        }
       }
     }
   }
