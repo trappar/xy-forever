@@ -75,8 +75,11 @@ every mode. A Web Serial grant given once in XY Forever's menu was the one remem
 recovery menu and back in XY Forever, across two power cycles; the recovery menu's CDC port "OP-XY Boot" is
 that same port, though it does not speak XY Forever's protocol. A WebUSB grant was the same remembered device
 in both modes. Each API needs its own grant, and none is lost when the mode changes. Chrome's settings list
-each API's grant under the name it had, which looked like two devices. Windows is untested: from the source,
-Web Serial there keeps the two modes' ports apart (the interface number differs) and WebUSB does not.
+each API's grant under the name it had, which looked like two devices. On Windows 11 in Chrome (2026-12-20) Windows
+bound a serial port to XY Forever's menu composite (CDC interfaces 0-1 plus MTP interface 2), Web Serial worked
+and the port chooser listed one OP-XY entry. Not checked there: whether a page reload reconnects by itself (that
+the grant persists), and whether the grant carries over to the recovery menu's port. From the source, Web Serial
+keeps the two modes' ports apart (the interface number differs) and WebUSB does not.
 
 `web/device-test.html` (dev only: `pnpm --dir web dev`, then `/device-test.html`) asks each API once and lists
 what the page may use; rerun it after any change to the USB descriptors or on another OS.
