@@ -8,6 +8,7 @@ own journal replay included), store the fingerprint and boot; so does a catalog 
 power-on only opens the menu. Synthetic
 packages (test_sim_config). Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import shutil
 import unittest
 
 import pytest
@@ -137,53 +138,66 @@ class CatalogChanged(Switch, unittest.TestCase):
         self.assertIn('"entry":"%s"' % dev_persist.BUILDS[0], self.record())
         self.plain_writes_nothing()
 
-    @pytest.mark.gate  # a simulator chain: two plain power-ons
+    def saved(self):
+        """XY Forever's official copy: (its catalog, its list), None when there is none."""
+        saved = self.root / SAVED
+        if not (saved / 'op1_factory.json').exists():
+            return None
+        return (saved / 'op1_factory.json').read_bytes(), (saved / 'content.sha256').read_bytes()
+
+    @pytest.mark.gate  # a simulator chain: the menu, two plain power-ons, a save, a save back
     @pytest.mark.uses('sim/')
     def test_the_stock_default_gets_the_official_catalog_back(self):
-        """With XY Forever's saved copy (a switch away from official content saved it), the power-on puts it back; the
-        saved copy and the stock entry's content set stay as they were."""
-        saved = self.root / SAVED
-        saved.mkdir()
-        (saved / 'content.sha256').write_bytes(self.official_text.encode())
-        (saved / 'op1_factory.json').write_bytes(CATALOG)
-        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')
+        """An older install (a content set, no saved copy): the menu's start saves the copy from the official state.
+        Then a plain power-on puts it back over another tool's catalog, and the switch away keeps it as official."""
+        official = CATALOG, self.official_text.encode()
+        shutil.rmtree(self.root / SAVED, ignore_errors=True)
+        self.menu_again()
+        self.assertEqual(self.saved(), official)
+        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')  # never put back
         self.plain()
         self.assertEqual(self.converges(), [CATALOG_CHANGED | 1])  # the fixture never converged: no fingerprint (1)
         self.assertEqual(content(self.root), self.official)
-        self.assertEqual(
-            ((saved / 'op1_factory.json').read_bytes(), (saved / 'content.sha256').read_bytes()),
-            (CATALOG, self.official_text.encode()),
-        )
+        self.assertEqual(self.saved(), official)
         self.assertEqual((self.root / XD.SET / 'content.sha256').read_bytes(), self.official_text.encode())
         self.assertEqual(self.state(), 'official')
         self.plain_writes_nothing()
+        self.menu_again()
+        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')
+        lines = []
+        self.assertEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0, lines)
+        self.wait_os()
+        self.assertEqual(self.saved(), official)
+        self.menu_again()
+        self.switched(self.base, official=True)  # the official content back, byte for byte
 
-    @pytest.mark.gate  # a simulator chain: a plain power-on, a save, a save back
+    @pytest.mark.gate  # a simulator chain: the menu, a plain power-on, two saves, a save back
     @pytest.mark.uses('sim/')
     def test_another_tools_catalog_is_never_saved_as_official(self):
-        """No saved copy yet: the power-on has nothing to put back and boots as found. The switch away puts Open-XY's
-        additions back (#331) before it saves the official catalog, so the switch back gives the official one."""
-        (self.root / 'content/op1_factory.json').write_bytes(open_xy())
+        """No saved copy and another tool's catalog: the menu saves none, the power-on boots as found, the switch away
+        refuses. A damaged copy: the switch away puts Open-XY's additions back (#331) and saves that instead."""
+        shutil.rmtree(self.root / SAVED, ignore_errors=True)
+        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')  # never put back
+        self.menu_again()
+        self.assertIsNone(self.saved())
         self.plain()
         self.assertEqual(self.converges(), [1])  # no fingerprint yet, the catalog not in doubt
-        self.assertEqual(self.live_catalog(), open_xy())
+        self.assertEqual(self.live_catalog(), b'{"catalog": "another tool"}\n')
         self.menu_again()
         lines = []
-        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')  # never put back
         self.assertNotEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0)
         self.assertIn('another tool changed op1_factory.json', '\n'.join(lines))
-        self.assertFalse((self.root / SAVED).exists())
+        self.assertIsNone(self.saved())
+        (self.root / SAVED).mkdir(parents=True)
+        (self.root / SAVED / 'op1_factory.json').write_bytes(b'{"damaged": true}\n')
+        (self.root / SAVED / 'content.sha256').write_bytes(self.official_text.encode())
         (self.root / 'content/op1_factory.json').write_bytes(open_xy())
         self.menu_again()
         self.assertEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0, lines)
         self.wait_os()
-        saved = self.root / SAVED
-        self.assertEqual(
-            ((saved / 'op1_factory.json').read_bytes(), (saved / 'content.sha256').read_bytes()),
-            (CATALOG, self.official_text.encode()),
-        )
+        self.assertEqual(self.saved(), (CATALOG, self.official_text.encode()))
         self.menu_again()
-        self.switched(self.base, official=True)  # the official content back, byte for byte
+        self.switched(self.base, official=True)
 
 
 if __name__ == '__main__':

@@ -432,8 +432,9 @@ bool a_list_line(cold_storage::Stock121ReadOnlySession& storage, const char* lis
 // #507: another tool changed the catalog (xyf_converge.hpp doubt_catalog). e: the default, its content installed. Its
 // own content (installed for it): the catalog line of its files.sha256, a missing catalog changed too. A stock entry in
 // the official state: its content.sha256's line, and only while content-official/ holds that catalog (the switch's
-// source to put it back; without it the switch away puts Open-XY's additions back, #331). User firmware and the previous
-// OS boot their content as found: never. A read that fails is no doubt: the default boots as it always did.
+// source to put it back: the first start saves it, an older install's menu start too; none means none to put back, and
+// a failed repair would open the menu at every start). User firmware and the previous OS boot their content as found:
+// never. A read that fails is no doubt: the default boots as it always did.
 bool a_catalog_changed(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
                        const xyf::library::Entry& e) {
     namespace xn = xyf::content;

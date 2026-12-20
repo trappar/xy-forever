@@ -11,7 +11,8 @@ at once, writing nothing. B opens the menu on the progress screen if the fingerp
 journal or unfinished switch exists, or the default or its content is missing. It also does when another tool
 changed `content/op1_factory.json` (#507, `doubt_catalog`: A reads it, about 8 KB, and hashes it): its SHA-256 differs
 from the catalog line of the installed entry's `files.sha256`, or, in the official state, of the stock default's
-`content.sha256` while `content-official/` holds that catalog. The plan then switches to the same target again, which
+`content.sha256` while `content-official/` holds that catalog (the first start saves it; an older install's menu
+start does, [content set](../../storage/content-set.md)). The plan then switches to the same target again, which
 writes the right catalog back. User firmware and the previous OS (content as found) are never checked; a failed read
 is no doubt. The menu replays the journal, runs
 the operations returned by `plan()`, stores the

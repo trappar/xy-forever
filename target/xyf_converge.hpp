@@ -82,7 +82,8 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // first, and the sequence writes both from the live content (no upload).
 // doubt_catalog (#507): /yaffs2/content/op1_factory.json is not the default's own (another tool wrote it, as
 // open-xy.com's install does): its SHA-256 differs from the catalog line of the installed entry's files.sha256, or in
-// the official state of the default's content.sha256 when content-official/ holds that catalog to put back. B converges
+// the official state of the default's content.sha256 when content-official/ holds that catalog to put back (saved by
+// the first start, or an older install's menu start: xyf_mods_save.ipp cset_due). B converges
 // (Actual::catalog_changed): the switch to the same target runs again. User firmware and the previous OS (their content
 // as found) are never checked; a read that fails is no doubt.
 static const char mark_path[] = "/yaffs2/xy-forever/converged.json";

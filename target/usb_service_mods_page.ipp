@@ -177,6 +177,24 @@ uint32_t content_set_check(const char* id, const char*& why) {
     } else if (code != P::s_not_found) return code;
     return why ? P::s_refused : P::s_ok; // #407: the content as it is (the build reads it all)
 }
+bool official_copy_due() {
+    if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return false;
+    if (file_client::mount_ready(mounted) != P::s_ok) return false;
+    const char* const probes[2] = {xyf::content::saved_catalog, xa::state_old};
+    for (U32 k = 0; k != 2; ++k) {
+        uint8_t record[file_client::record_bytes];
+        const file_client::Reply r = file_client::stat(probes[k], record);
+        if (r.outcome || r.value == 0 || r.error != file_client::enoent) return false;
+    }
+    uint32_t got = 0;
+    const U32 code = file_client::read_file(xyf::content::record_path, 0, true, cwork().page, xyf::content::head_bytes,
+                                            got, mounted);
+    xyf::content::State st;
+    st.kind = xyf::content::official;
+    if (code == P::s_ok) xyf::content::parse(cwork().page, got, st);
+    else if (code != P::s_not_found) return false;
+    return st.kind == xyf::content::official;
+}
 uint32_t config_store(const char* text, uint32_t length, const char* default_id) {
     return config_begin(text, length, default_id);
 }

@@ -311,7 +311,8 @@ uint32_t setup_mark() {
 }
 // #289: base (an official OS 1.2.1 entry whose content is installed, the content state official) has no content.sha256,
 // and the live content looks official (usb_service content_set_check: its catalog, without reading the rest): the
-// content set's job (adopt_content) writes it and firmware.version from the live content. Once per sequence.
+// content set's job (adopt_content) writes it and firmware.version from the live content. #507: or it has one, and
+// XY Forever saved no official copy yet (an older install): the same job saves it. Once per sequence.
 bool cset_due(const char* base) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = index_of(base);
@@ -322,8 +323,9 @@ bool cset_due(const char* base) {
         return false;
     const char* parts[3] = {firmware, base, "/content.sha256"};
     const char* why = 0;
-    return path_of(parts, 3) && !present(io.path) && io.why == s_ok &&
-           usb_service::content_set_check(base, why) == s_ok && !why;
+    if (!path_of(parts, 3)) return false;
+    if (present(io.path)) return usb_service::official_copy_due();
+    return io.why == s_ok && usb_service::content_set_check(base, why) == s_ok && !why;
 }
 // #289, #407: the first start's setup is due: its record (setup_path, else its .old: a cut mid-replace) says it is
 // running, or there is no record and no base.

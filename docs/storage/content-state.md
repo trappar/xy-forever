@@ -32,7 +32,8 @@ catalog another tool changed (#507: the switch to it runs again; [convergence](.
 The switch (B's job, `target/xyf_content_job.hpp`; one file request per step, USB live): the target's manifest (`generation` or `content`: its own content), the record (or its
 `.old`); in the official state the live catalog's SHA-256 matches the `op1_factory.json` line of a library entry's `content.sha256` (#507: none does,
 then the saved `content-official/op1_factory.json`, then the live one put back as #331 does; another tool's catalog is
-never saved as official; none matches: refused, code 5; no stock list at all: code 1), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
+never saved as official; none matches, so the saved copy is missing or damaged: refused, code 5; no stock list at
+all: code 1), otherwise the saved list is used; the target's `content/` lines of `files.sha256` (a path the official list names is refused, as is any path the
 rule refuses). Every refusal comes before the first write. Then: the official list and catalog saved under `content-official/` (official state, unless the same
 copies are there); installed for `previous` (#407: its files only in `content/`), each moved into
 `firmware/previous/content/` unless there already (after the durable intent; a file that cannot move refuses);

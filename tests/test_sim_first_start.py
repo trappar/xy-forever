@@ -314,6 +314,12 @@ class FirstStart(A.AdoptBase):
                     None if differs is None else sim.found_text(differs),
                 )
                 self.assertEqual(self.content(), found)  # nothing removed, nothing moved
+                if stock_entry:  # #507: XY Forever's official copy, the OS 1.2.1 entry's list and the catalog it names
+                    saved = self.root / 'xy-forever/content-official'
+                    self.assertEqual(
+                        ((saved / 'op1_factory.json').read_bytes(), (saved / 'content.sha256').read_bytes()),
+                        (CATALOG, (self.root / 'xy-forever/firmware' / STOCK / 'content.sha256').read_bytes()),
+                    )
                 kept = self.kept(found, bound) if previous else set()
                 if previous:
                     image, inode = self.previous_file
