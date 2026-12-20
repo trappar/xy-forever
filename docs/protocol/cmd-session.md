@@ -60,7 +60,7 @@ reply holds fewer. An offset at or past the end of the file is ok with no data; 
 
 | Request field (10 to 248 bytes) | Type | Meaning |
 |---|---|---|
-| `path` | cstr UTF-8, 10..240 B | absolute path under `/yaffs2/`, NUL-terminated; no empty, `.` or `..` parts; no control bytes |
+| `path` | cstr UTF-8, 10..240 B | absolute path under `/yaffs2/` or `/fat32/`, NUL-terminated; no empty, `.` or `..` parts; no control bytes |
 | `offset` | u32 | Optional. First byte to read |
 | `length` | u32 | Optional. Bytes to read, at most `max_read` (1..1024) |
 
