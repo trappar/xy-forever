@@ -1,7 +1,7 @@
 # The developer package on PyPI
 
 Part of [Operating the device](../OPERATING.md). The package: `xy-forever` on PyPI, the `xyf` command (#284;
-[MODS-DEV.md](../MODS-DEV.md)). Its page is `pypi/README.md`.
+[firmware development](../develop/firmware.md)). Its page is `pypi/README.md`.
 
 ## What goes in
 

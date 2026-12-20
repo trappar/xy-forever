@@ -1,0 +1,42 @@
+# Troubleshooting
+
+[← XY Forever](../../README.md)
+
+## A firmware won't start or crashes
+
+Power on holding ▶ (PLAY): the XY Forever menu opens whatever the firmware did. Pick another firmware on the
+Firmware page and boot it (m4). If the firmware you picked is missing or fails its checks, the menu opens by itself
+and says why.
+
+## The menu says something needs repair
+
+- **"Installing content failed: Boot again repairs it."** Boot again (m4); the same install repairs it.
+- **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
+  "Source missing. m4 undoes: …", m4 puts that file back.
+- **"Too little space for the packs"**: turn a pack off, or delete one, then boot.
+- **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
+  again.
+
+## The website can't find the OP-XY
+
+- Use desktop Chrome or Edge, and a USB cable that carries data.
+- Open the XY Forever menu first (power on holding ▶ PLAY): the OP-XY's own OS doesn't talk to the website.
+- Close other apps that hold the OP-XY's USB connection (Field Kit, OpenMTP, Android File Transfer).
+- If the OP-XY asked "Allow this computer?", press m4 (allow).
+- If **Settings → usb → usb mode** is **mtp**, set it back to **mtp + serial**.
+
+## Uninstall
+
+Either:
+
+- **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
+- **On the website:** Device → **Uninstall XY Forever**.
+
+The OP-XY goes back to the official OS 1.2.1 with its official content, removes XY Forever and its firmware library,
+and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
+it, so keep a copy of any build you want back.
+
+## The last resort
+
+XY Forever never touches the OP-XY's bootloader. Hold COM at power-on to reach teenage engineering's recovery menu,
+and reinstall the official OS 1.2.1 from there.

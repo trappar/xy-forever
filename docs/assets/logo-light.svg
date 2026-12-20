@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="XY Forever" viewBox="0 0 176 28" width="352" height="56">
+  <path d="M26 14c-5-7-9-10.5-14-10.5S2.5 8 2.5 14 7 24.5 12 24.5 21 21 26 14s9-10.5 14-10.5 9.5 4.5 9.5 10.5-4.5 10.5-9.5 10.5S31 21 26 14z" fill="none" stroke="#ffa500" stroke-width="5"/>
+  <text x="60" y="22" fill="#1a1a1a" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="500" letter-spacing="-0.5">XY</text>
+  <text x="92" y="22" fill="#ffa500" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" letter-spacing="1.5">FOREVER</text>
+</svg>

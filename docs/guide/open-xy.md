@@ -1,0 +1,46 @@
+# XY Forever and Open-XY
+
+[← XY Forever](../../README.md)
+
+[Open-XY](https://open-xy.com) builds custom OP-XY firmware with new machines and extensions. XY Forever keeps
+Open-XY builds in its firmware library next to the official OS, so you can switch between them and each one gets
+its own content.
+
+## Already running Open-XY? Install XY Forever
+
+Nothing special is needed: [install XY Forever](install.md) as usual. The install keeps the Open-XY build you were
+running, and the first start adds it to the library with its content, as the firmware that starts by default. The
+official OS 1.2.1 is added beside it, ready to pick.
+
+## Install a new Open-XY build
+
+Once XY Forever is installed, add new Open-XY builds through XY Forever, not with open-xy.com's own install steps.
+
+1. Build your firmware with the [open-xy.com](https://open-xy.com) firmware builder.
+2. At **Ready to install**, download the build as a ZIP:
+   - **On a Mac:** click **Change computer**, choose **Windows**, then download the ZIP.
+   - **On Windows:** download the ZIP.
+3. Open the XY Forever menu (power on holding ▶ PLAY) and connect to it from
+   [xy-forever.trappar.com](https://xy-forever.trappar.com).
+4. Go to **Firmware** and drop the `.zip` onto the page.
+
+XY Forever checks the build, adds it to the library named after its version, and installs its content whenever it
+boots. Pick **Boots next** to start it. To replace a build you added before, drop the new ZIP on its row instead: it
+keeps its name. Older builds can be removed from the same page.
+
+Keep the ZIP as it is: XY Forever checks every file in it against the build's own list.
+
+### If you used open-xy.com's install by mistake
+
+Open-XY's own install writes its firmware where XY Forever's start file is, so the OP-XY starts that build
+directly and XY Forever's menu no longer opens. It also leaves its catalog in your content.
+
+1. Install XY Forever again from the website. Your library and settings are kept.
+2. Add the build as a ZIP as above, and pick it in **Boots next**. Switching firmware puts the right content back in
+   place.
+
+## Switching between Open-XY and stock
+
+Pick the firmware on the menu's Firmware page or on the website. Each switch puts the right content in place:
+an Open-XY build gets its machines and presets, and OP-XY 1.2.1 gets the official content back. Your sound packs
+and projects stay as they are.

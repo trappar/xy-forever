@@ -43,3 +43,14 @@ role byte, not a cold-time GPIO strap. Every boot path needs its peer side.
 Every new on-device file and wire format carries a version, and its reader refuses a newer version with a
 message, never a crash. For example, an older XY Forever reading a mods list written by a newer one shows
 "made by a newer version" instead of crashing at boot.
+
+## Native codec limits
+
+- **ZIP:** ZIP32 only, stored or DEFLATE, with bounded portable ASCII names. ZIP64, encrypted entries and Unicode
+  paths are refused.
+- **LDR:** supports the observed RAM stream subset (no INIT, CALLBACK or compressed records), with an 8 MiB payload
+  limit.
+- **TFW:** decryption checks integrity and format; the vendor ECDSA P-224 header signature is verified natively
+  (`p224`, `tfw_signature`). No keys are embedded.
+- **Companions:** a companion update counts as done only when a runtime handshake or version check confirms it,
+  never from simulated values. Companion programming is not wired into any build.

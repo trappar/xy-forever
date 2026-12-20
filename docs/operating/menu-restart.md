@@ -18,4 +18,4 @@ connection confirms that it opened. If the OS starts again instead, does not res
 answers within a minute, `xyf` stops at once with the power-on line below.
 
 If the menu never opens, or on Linux, power off and then on holding PLAY. Release PLAY at the logo.
-Return to [the development workflow](../MODS-DEV.md).
+Return to [firmware development](../develop/firmware.md).
