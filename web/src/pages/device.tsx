@@ -168,9 +168,7 @@ const stepLine = (step: UpdateStep, silentMs: number): string =>
 function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | null) => void }) {
   const stable = pinned();
   const canary = useCanary();
-  const [channel, setChannel] = useState<Channel>(() =>
-    stored(() => localStorage, CHANNEL) === 'canary' ? 'canary' : 'stable',
-  );
+  const [savedChannel, setSavedChannel] = useState<string | null>(() => stored(() => localStorage, CHANNEL));
   const [result, setResult] = useState(() => {
     // reloaded mid-update: the OP-XY's image now says whether it took the chosen one
     const pending = pendingUpdate();
@@ -216,21 +214,24 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       });
   }, [step, silent, now, onWork]);
   if (!stable) return null;
-  const target = channel === 'canary' && canary ? canary : stable;
+  const offered = canary ? channelOf(canary) : null;
+  const isPreview = offered === 'preview';
+  const useOffered = isPreview ? savedChannel !== 'stable' : savedChannel === 'canary';
+  const target = useOffered && canary ? canary : stable;
   const offer = updateOffer(info, target, stable);
   const choose = (on: boolean): void => {
-    const next: Channel = on ? 'canary' : 'stable';
-    setChannel(next);
+    const next: Channel = on ? (offered && offered !== 'stable' ? offered : 'canary') : 'stable';
+    setSavedChannel(next);
     stored(() => localStorage, CHANNEL, next);
     update.reset(); // a new choice: the last update's outcome no longer applies
     setResult('');
   };
-  // which build runs, when it is not the release its version names (the release is the build): a canary or a dev build
+  // which build runs, when it is not the release its version names (the release is the build): a canary, preview or dev build
   const build =
     info.image && info.image === stable.image
       ? null
       : canary && info.image === canary.image
-        ? `canary ${canary.commit!.slice(0, 7)}`
+        ? `${isPreview ? 'preview' : 'canary'} ${canary.commit!.slice(0, 7)}`
         : !info.image || info.image === 'unknown' || info.version === stable.version
           ? 'dev build'
           : null;
@@ -250,15 +251,15 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
         </span>
         {offer ? (
           <>
-            {(channelOf(target) === 'canary' || offer === 'update') && (
+            {(channelOf(target) !== 'stable' || offer === 'update') && (
               <span className="text-primary" data-testid="update-offer">
-                {channelOf(target) === 'canary'
-                  ? `Canary ${target.version} (${target.commit?.slice(0, 7) ?? target.image}) ready`
+                {channelOf(target) !== 'stable'
+                  ? `${channelOf(target) === 'preview' ? 'Preview' : 'Canary'} ${target.version} (${target.commit?.slice(0, 7) ?? target.image}) ready`
                   : `${target.version} ready`}
               </span>
             )}
             <Button variant="default" disabled={update.isPending} onClick={() => update.mutate(target)}>
-              {channelOf(target) !== 'canary' && offer === 'switch' ? `Switch to stable ${target.version}` : 'Update'}
+              {channelOf(target) === 'stable' && offer === 'switch' ? `Switch to stable ${target.version}` : 'Update'}
             </Button>
           </>
         ) : (
@@ -268,14 +269,20 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
         )}
       </div>
       {canary && (
-        <Switch on={channel === 'canary'} onChange={choose} disabled={update.isPending} label="Canary builds">
-          Canary builds
+        <Switch
+          on={useOffered}
+          onChange={choose}
+          disabled={update.isPending}
+          label={isPreview ? 'Preview build' : 'Canary builds'}
+        >
+          {isPreview ? 'Preview build' : 'Canary builds'}
         </Switch>
       )}
-      {channel === 'canary' && canary && (
+      {useOffered && canary && (
         <p className="m-0 max-w-[640px] text-sm text-muted-foreground">
-          Canary is a build of the latest change to XY Forever’s main branch. It has passed the automated checks but not
-          a release review. Choose Stable for everyday use.
+          {isPreview
+            ? 'Preview is the build included with this preview deployment, not the tip of main. Choose Stable for everyday use.'
+            : 'Canary is a build of the latest change to XY Forever’s main branch. It has passed the automated checks but not a release review. Choose Stable for everyday use.'}
         </p>
       )}
       <p role="status" data-testid="update-status" className="m-0 text-muted-foreground empty:hidden">

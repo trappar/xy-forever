@@ -203,6 +203,26 @@ describe('the live checklist', () => {
     expect(v().problem).toMatchObject({ group: 3, title: 'Another XY Forever is running' });
   });
 
+  it('selects a preview build by default, allows switching to Stable, and resets to Preview on startOver', async () => {
+    const preview: ReleasePin = {
+      ...PIN,
+      channel: 'preview',
+      commit: 'd'.repeat(40),
+      date: '2026-11-24T10:00:00Z',
+    };
+    const { flow, v } = setup({ canary: async () => preview });
+    await vi.waitFor(() => expect(v().release?.channel).toBe('preview'));
+    flow.choose('stable');
+    expect(v().release?.channel).toBeUndefined();
+    // switching even when preview has the same bytes as stable still updates the channel
+    flow.choose('preview');
+    expect(v().release?.channel).toBe('preview');
+    flow.choose('stable');
+    expect(v().release?.channel).toBeUndefined();
+    flow.startOver();
+    expect(v().release?.channel).toBe('preview');
+  });
+
   it('XY Forever already there before any copy: Manage (not the installed notice)', async () => {
     const { device, handed, answer } = setup();
     device.entry = true;

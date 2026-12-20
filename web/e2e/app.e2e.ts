@@ -547,6 +547,58 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
   }
 });
 
+test('selects the preview build by default on preview deployments, and lets the user toggle back to Stable', async () => {
+  const { image, pin: stable } = simRelease();
+  const previewBytes = otherBuild(image);
+  const sha256 = createHash('sha256').update(previewBytes).digest('hex');
+  const preview = {
+    ...stable,
+    sha256,
+    image: sha256.slice(0, 8),
+    channel: 'preview',
+    commit: '0123456789abcdef0123456789abcdef01234567',
+    date: '2026-11-23T10:00:00Z',
+  };
+  const page = await newPage();
+  try {
+    let running = stable.image;
+    await serveRelease(page, stable, image);
+    await page.route('**/canary/release.json', (route) => route.fulfill({ json: preview }));
+    await page.route('**/canary/os.ldr', (route) => {
+      running = preview.image;
+      return route.fulfill({ body: previewBytes });
+    });
+    await relayHello(page, (info) => info.replace(/;image=[^;]+/, `;image=${running}`));
+    await page.goto(appUrl(`?sim=${simPort}`));
+    const previewSwitch = page.getByRole('switch', { name: 'Preview build' });
+    const offer = page.getByTestId('update-offer');
+    const none = page.getByTestId('update-none');
+    const back = page.getByRole('button', { name: `Switch to stable ${stable.version}`, exact: true });
+
+    await expect(previewSwitch).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
+    await expect(offer).toHaveText(`Preview ${stable.version} (0123456) ready`);
+    await expect(page.getByText(/not the tip of main/)).toBeVisible();
+
+    // Toggling off switches to Stable (already running)
+    await previewSwitch.click();
+    await expect(previewSwitch).toHaveAttribute('aria-checked', 'false');
+    await expect(none).toHaveText('Up to date');
+
+    // Toggling back on and updating installs the preview build and names it as preview
+    await previewSwitch.click();
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
+    await expect(page.getByTestId('update-status')).toHaveText('Preview 2026-11-23 (0123456) is running in the menu.', {
+      timeout: 30_000,
+    });
+    await previewSwitch.click();
+    await expect(back).toBeVisible();
+    await expect(page.getByTestId('running-build')).toHaveText('preview 0123456');
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('xyf.channel')).catch(() => {});
+    await page.close();
+  }
+});
+
 test('a connection error shows in the notice', async () => {
   const page = await newPage();
   const failure = 'synthetic port selection error';

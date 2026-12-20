@@ -33,7 +33,15 @@ import {
   otherImage,
 } from '../src/install/finish.ts';
 import { InstallStop, TeBoot, copyOverMtp } from '../src/install/installer.ts';
-import { fetchCanary, fetchRelease, pinned, releaseUrl, validPin } from '../src/install/release.ts';
+import {
+  channelOf,
+  fetchCanary,
+  fetchRelease,
+  pinned,
+  releaseName,
+  releaseUrl,
+  validPin,
+} from '../src/install/release.ts';
 import type { ReleasePin } from '../src/install/release.ts';
 import { staticPaths } from '../src/routing.ts';
 
@@ -133,9 +141,10 @@ describe('the release pin', () => {
     expect(pinned({ schema: 1, version: '', image: '', sha256: '', bytes: 0 })).toBeNull();
     expect(() => pinned({ schema: 2, version: '', image: '', sha256: '', bytes: 0 })).toThrow(/newer/);
   });
-  it("reads the site's canary pin, and none when it is missing or malformed", async () => {
+  it("reads the site's canary or preview pin, and none when it is missing or malformed", async () => {
     const stable = await pinOf(IMAGE);
     const canary = { ...stable, channel: 'canary', commit: 'c'.repeat(40), date: '2026-11-23T10:00:00Z' } as const;
+    const preview = { ...stable, channel: 'preview', commit: 'd'.repeat(40), date: '2026-11-24T10:00:00Z' } as const;
     const answer =
       (body: unknown, status = 200) =>
       async (url: string) => {
@@ -143,13 +152,26 @@ describe('the release pin', () => {
         return new Response(JSON.stringify(body), { status });
       };
     expect(await fetchCanary(answer(canary))).toEqual(canary);
+    expect(await fetchCanary(answer(preview))).toEqual(preview);
     expect(await fetchCanary(answer(canary, 404))).toBeNull();
-    expect(await fetchCanary(answer(stable))).toBeNull(); // not a canary
+    expect(await fetchCanary(answer(stable))).toBeNull(); // not a canary or preview
+    expect(await fetchCanary(answer({ ...canary, channel: 'other' }))).toBeNull();
     expect(await fetchCanary(answer({ ...canary, commit: 'c1' }))).toBeNull();
     expect(await fetchCanary(answer({ ...canary, image: 'ffffffff' }))).toBeNull();
     expect(await fetchCanary(async () => new Response('<!doctype html>'))).toBeNull(); // a dev server's fallback
-    expect([releaseUrl(stable), releaseUrl(canary)]).toEqual(['/release/os.ldr', '/canary/os.ldr']);
+    expect([channelOf(stable), channelOf(canary), channelOf(preview)]).toEqual(['stable', 'canary', 'preview']);
+    expect([releaseUrl(stable), releaseUrl(canary), releaseUrl(preview)]).toEqual([
+      '/release/os.ldr',
+      '/canary/os.ldr',
+      '/canary/os.ldr',
+    ]);
+    expect([releaseName(stable), releaseName(canary), releaseName(preview)]).toEqual([
+      'XY Forever 0.1.0',
+      'Canary 2026-11-23 (ccccccc)',
+      'Preview 2026-11-24 (ddddddd)',
+    ]);
     expect(validPin({ ...canary, date: 'today' })).toBeNull();
+    expect(validPin({ ...preview, date: 'today' })).toBeNull();
   });
   it('the committed pin is well formed', () => {
     const pin = JSON.parse(readFileSync(new URL('../src/install/release.json', import.meta.url), 'utf8')) as ReleasePin;

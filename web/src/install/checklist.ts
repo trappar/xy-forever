@@ -26,7 +26,7 @@ import { installState, otherImage } from './finish.ts';
 import type { Setup } from './finish.ts';
 import { BUSY, InstallStop, TeBoot, copyOverMtp } from './installer.ts';
 import type { MidiAccess } from './installer.ts';
-import { fetchCanary, fetchRelease, pinned, validPin } from './release.ts';
+import { channelOf, fetchCanary, fetchRelease, pinned, validPin } from './release.ts';
 import type { Channel, ReleasePin } from './release.ts';
 import { downloadBlob } from '../lib/download.ts';
 
@@ -153,6 +153,7 @@ export function installFlow(deps: InstallDeps) {
   })();
   let release: ReleasePin | null = (stable && validPin(kept['release'])) || stable;
   let canary: ReleasePin | null = null;
+  let chose = kept['chose'] === true;
   let copied = kept['copied'] === true,
     downloaded = kept['downloaded'] === true,
     leftTransfer = false,
@@ -202,7 +203,7 @@ export function installFlow(deps: InstallDeps) {
   };
   function save(): void {
     try {
-      sessionStorage.setItem(STORE, JSON.stringify({ copied, downloaded, release }));
+      sessionStorage.setItem(STORE, JSON.stringify({ copied, downloaded, release, chose }));
     } catch {
       /* private mode: kept in this page only */
     }
@@ -373,11 +374,18 @@ export function installFlow(deps: InstallDeps) {
   }
   const ourImage = async (): Promise<Uint8Array> => (image ??= await fetchRelease(release!));
 
+  const defaultRelease = (offered: ReleasePin | null = canary): ReleasePin | null =>
+    offered && channelOf(offered) === 'preview' ? offered : stable;
+
   /** The channel, until the copy is done: from there on the chosen release is fixed. */
   function choose(channel: Channel): void {
     if (busy || copied || !stable) return;
-    const next = channel === 'canary' && canary ? canary : stable;
-    if (next.sha256 === release?.sha256) return;
+    chose = true;
+    const next = channel !== 'stable' && canary ? canary : stable;
+    if (release && next.sha256 === release.sha256 && channelOf(next) === channelOf(release)) {
+      save();
+      return;
+    }
     release = next;
     image = null;
     save();
@@ -386,11 +394,16 @@ export function installFlow(deps: InstallDeps) {
   if (stable) {
     void (deps.canary ?? fetchCanary)().then((offered) => {
       canary = offered;
-      // before the copy, a kept release the site no longer offers goes back to Stable
-      if (!copied && release && ![stable.sha256, offered?.sha256].includes(release.sha256)) {
-        release = stable;
-        image = null;
-        save();
+      if (!copied) {
+        if (offered && channelOf(offered) === 'preview' && !chose) {
+          release = offered;
+          image = null;
+        } else if (release && ![stable.sha256, offered?.sha256].includes(release.sha256)) {
+          // before the copy, a kept release the site no longer offers goes back to the default build
+          release = defaultRelease(offered);
+          image = null;
+          save();
+        }
       }
       render();
     });
@@ -473,12 +486,13 @@ export function installFlow(deps: InstallDeps) {
   function startOver(): void {
     if (busy) return;
     copied = downloaded = leftTransfer = found = false;
+    chose = false;
     setup = null;
     problem = null;
     devMenu = null;
     work = null;
     image = null;
-    release = stable;
+    release = defaultRelease();
     teBoot?.close();
     save();
     render();

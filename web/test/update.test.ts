@@ -88,14 +88,20 @@ describe('web update', () => {
     expect(updateOffer({ ...device('0.1.12'), serial: false }, release, release)).toBe(null);
   });
 
-  it('tells canaries of one version apart by image, and names channel switches', () => {
+  it('tells canaries and previews of one version apart by image, and names channel switches', () => {
     const [first, second] = [canary(1), canary(2)];
+    const preview: ReleasePin = { ...canary(5), channel: 'preview' };
     expect(updateOffer(device('0.2.0', first.image), second, release)).toBe('update'); // a newer canary
     expect(updateOffer(device('0.2.0', second.image), second, release)).toBe(null);
     expect(updateOffer(device('0.1.0'), second, release)).toBe('update');
     expect(updateOffer(device('0.2.0', release.image), second, release)).toBe('switch'); // Stable to Canary
     expect(updateOffer(device('0.2.0', first.image), release, release)).toBe('switch'); // Canary back to Stable
     expect(updateOffer(device('0.3.0', first.image), canary(3, '0.2.0'), release)).toBe(null);
+    // Preview behaves the same as Canary for updateOffer
+    expect(updateOffer(device('0.2.0', release.image), preview, release)).toBe('switch');
+    expect(updateOffer(device('0.2.0', first.image), preview, release)).toBe('update');
+    expect(updateOffer(device('0.2.0', preview.image), preview, release)).toBe(null);
+    expect(updateOffer(device('0.2.0', preview.image), release, release)).toBe('switch');
   });
 
   it('stages verified bytes, verifies the installation, and restarts straight into the menu', async () => {
