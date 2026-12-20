@@ -1307,6 +1307,8 @@ uint32_t converge_follow() {
             sv.stage = sv_record;
             return 1;
         }
+        if (v.id == sv.job && v.error == 15 && v.status == 5) // #507: xyf_content_job.hpp r_catalog: again cannot
+            return fail("Installing content failed: another tool changed op1_factory.json.");
         return fail("Installing content failed: ", again(), " again repairs it.");
     }
     case sv_record: // the record, then the default (the config job)

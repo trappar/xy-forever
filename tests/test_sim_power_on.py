@@ -169,6 +169,12 @@ class CatalogChanged(Switch, unittest.TestCase):
         self.assertEqual(self.live_catalog(), open_xy())
         self.menu_again()
         lines = []
+        (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')  # never put back
+        self.assertNotEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0)
+        self.assertIn('another tool changed op1_factory.json', '\n'.join(lines))
+        self.assertFalse((self.root / SAVED).exists())
+        (self.root / 'content/op1_factory.json').write_bytes(open_xy())
+        self.menu_again()
         self.assertEqual(dev_persist.run(self.dev, self.image, XD.BUILD, XD.OPEN_XY, lines.append), 0, lines)
         self.wait_os()
         saved = self.root / SAVED
