@@ -7,9 +7,10 @@ needs repair, the Update offer and Uninstall.
 
 ## Update
 
-When a newer XY Forever release is available, the page offers it with an Update button. The Canary builds switch
-(kept in this browser) offers the site's canary instead; with none it is off and says so. Beside the version, only a
-build that is not its release is named: a canary (by commit) or a dev build. A failed update says why in one line
+When a newer XY Forever release is available, the page offers it with an Update button. When the site offers a canary
+or preview build, a switch (kept in this browser) selects it: **Canary builds** (opt-in) on the live site, or
+**Preview build** (selected by default) on PR preview deployments. Beside the version, only a build that is not its
+release is named: a canary or preview (by commit) or a dev build. A failed update says why in one line
 under the row. Updating shows one bar over five steps: it downloads
 and verifies the release, sends it, writes and reads it back (from the device's own progress, sectors written then
 read back), restarts straight into the XY Forever menu and checks the running image. When the OP-XY stops answering

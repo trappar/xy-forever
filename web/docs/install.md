@@ -43,7 +43,7 @@ Device page (no notice). What the page knows (the copy done, the download, the c
 `sessionStorage` for a reload. The pure checks: `src/install/checks.ts`. The earlier per-stage links
 (`/install/<stage>/`) lead to the one page.
 
-When the site has a canary ([release](release.md#canary)), the page offers Stable (the default) or Canary before the
-copy, and shows the chosen release's version and image (a canary's date and commit too). The choice, its pin, is
-kept with the rest and stays fixed for the rest of the install: a reload or a newer deployment never swaps the image,
-and bytes that differ from the kept pin are refused.
+When the site offers a canary or preview build ([release](release.md#canary-and-preview-builds)), the page shows a
+build selector before the copy: Stable (the default) or Canary on the live site, and Stable or Preview (selected by
+default) on PR preview deployments. The choice, its pin, is kept with the rest and stays fixed for the rest of the
+install: a reload or a newer deployment never swaps the image, and bytes that differ from the kept pin are refused.
