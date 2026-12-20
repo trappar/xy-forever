@@ -74,7 +74,7 @@ requests until the reply. Changes nothing. The host waits 60 s plus 1 s per 2000
 
 | Request field (10 to 240 bytes) | Type | Meaning |
 |---|---|---|
-| `path` | cstr UTF-8, 10..240 B | absolute path under `/yaffs2/`, NUL-terminated, as `file.read`'s |
+| `path` | cstr UTF-8, 10..240 B | absolute path under `/yaffs2/` or `/fat32/`, NUL-terminated, as `file.read`'s |
 
 | Reply field, after the status (36 bytes) | Type | Meaning |
 |---|---|---|
@@ -93,7 +93,7 @@ offset or command), or no request for 1 s, closes it first; a resend of an earli
 
 | Request field (18 to 248 bytes) | Type | Meaning |
 |---|---|---|
-| `path` | cstr UTF-8, 10..240 B | absolute path under `/yaffs2/`, NUL-terminated, as `file.read`'s |
+| `path` | cstr UTF-8, 10..240 B | absolute path under `/yaffs2/` or `/fat32/`, NUL-terminated, as `file.read`'s |
 | `offset` | u32 | first byte to read |
 | `length` | u32 | bytes to read: at most `max_data` (4096) when `hello` says `pipe` is above 1, else at most `max_read` (1024) (1..4096) |
 
