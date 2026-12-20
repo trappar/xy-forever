@@ -25,7 +25,7 @@ export function SiteHeader({ action = true, status = false }: { action?: boolean
         <Logo className="max-sm:w-32 max-[359px]:w-24!" />
       </Link>
       <nav aria-label="Main" className="flex items-center gap-8 text-sm max-sm:gap-3">
-        <a href={doc('docs/GUIDE.md')} aria-label="User guide" className={ICON_LINK}>
+        <a href={`${SOURCE}#for-op-xy-owners`} aria-label="User guide" className={ICON_LINK}>
           <span className="max-md:hidden">User guide</span>
           <svg
             aria-hidden

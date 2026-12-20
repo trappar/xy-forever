@@ -262,7 +262,7 @@ function Developers() {
           <nav aria-label="Developer docs" className="links">
             <Reference href={doc('pypi/README.md')}>CLI</Reference>
             <Reference href={doc('docs/protocol/transport.md')}>Serial</Reference>
-            <Reference href={doc('docs/GUIDE.md#settings')}>MTP</Reference>
+            <Reference href={doc('docs/guide/menu.md#settings')}>MTP</Reference>
             <Reference href={doc('docs/PROTOCOL.md')}>Protocol</Reference>
             <Reference href={`${SOURCE}/tree/main/xy_forever`}>Python</Reference>
             <Reference href={`${SOURCE}/tree/main/clients/ts`}>TypeScript</Reference>
