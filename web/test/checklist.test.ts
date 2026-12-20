@@ -140,6 +140,20 @@ describe('the live checklist', () => {
     expect(handed).toEqual([[true, BOOTS_121]]); // Mods, while the OP-XY stays in its menu
   });
 
+  it('a write stuck on "looking for /os.ldr", redone from the dev menu without file transfer: XY Forever answering still ticks and hands off', async () => {
+    const { flow, usb, device, handed, v, answer } = setup();
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    usb.leave(); // 2: exit file transfer; the write then stalls
+    const reads = usb.reads.length;
+    // switched off, COM, 3, 5: written without file transfer, then the first start
+    device.entry = true;
+    answer();
+    await vi.advanceTimersByTimeAsync(3000); // the page's next look
+    expect(handed).toEqual([[true, BOOTS_121]]);
+    expect(usb.reads.length).toBe(reads); // nothing asked of file transfer again
+  });
+
   it('restarts the stall clock with each new step', async () => {
     const { flow, v } = setup();
     const first = v().since;

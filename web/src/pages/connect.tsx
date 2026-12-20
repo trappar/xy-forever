@@ -1,47 +1,78 @@
-// Connect, in Manage without a connection (pages/manage.tsx): Web Serial, or the simulator with ?sim=PORT; in browsers
-// without Web Serial, the one thing to do. It looks for a granted port that answers when it shows and when a port
-// appears (detect.ts); the chooser opens only from the Find click.
-import { useEffect } from 'react';
+// Manage without a connection (pages/manage.tsx), under Home's header: Web Serial, or the simulator with ?sim=PORT. A
+// browser that connected before waits for its OP-XY (it connects by itself when one answers); a first visit gets the
+// chooser (Find my OP-XY); a browser without Web Serial, the one thing to do. It looks for a granted port that answers
+// when it shows and when a port appears (detect.ts); the chooser opens only from the Find click.
 import { Link, useSearch } from '@tanstack/react-router';
+import { PlayKey } from '@/components/play-key.tsx';
+import { COLUMN_TITLE } from '@/components/site-header.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { Key } from '@/components/checklist.tsx';
-import { watchForDevice } from '../detect.ts';
+import { remembered } from '../connection.ts';
+import { useDeviceDiscovery } from '../detect.ts';
 import { CONNECTING, adopt, canConnect, openDevice, useAction } from '../device.ts';
+
+const CHOOSING = "Choose your OP-XY in the browser's list.";
 
 export default function ConnectPage() {
   const { sim } = useSearch({ strict: false });
   const connect = useAction(async () => {
     adopt(await openDevice());
   }, CONNECTING);
-  useEffect(() => watchForDevice((navigator as Navigator & { serial?: EventTarget }).serial), []);
+  useDeviceDiscovery();
   if (!canConnect())
     return (
-      <section className="flex max-w-[820px] flex-col gap-3.5" data-refusal="browser">
-        <h1 className="m-0 text-[56px] leading-[1.05] font-normal tracking-[-0.03em]">
-          Use Chrome or Edge on a computer
-        </h1>
+      <section className="flex flex-col gap-5" data-refusal="browser">
+        <h1 className={COLUMN_TITLE}>Use Chrome or Edge on a computer</h1>
         <p className="m-0 max-w-[640px] text-lg text-soft">
           XY Forever talks to your OP-XY over USB with Web Serial, and this browser doesn't have it.
         </p>
         <InstallLink />
       </section>
     );
+  const find = (
+    <Button disabled={connect.isPending} onClick={() => connect.mutate()}>
+      Find my OP-XY
+    </Button>
+  );
+  // the OP-XY this browser connected to before: it connects by itself once it answers
+  if (remembered())
+    return (
+      <section className="flex flex-col gap-8" data-connect="waiting">
+        <h1 className={COLUMN_TITLE}>Waiting for your OP&#8209;XY</h1>
+        <p className="m-0 flex max-w-[640px] items-baseline gap-3 text-lg text-soft">
+          <span aria-hidden className="pulse-dot size-2 shrink-0 -translate-y-0.5 rounded-full bg-primary" />
+          <span>
+            {connect.isPending ? (
+              CHOOSING
+            ) : (
+              <>
+                Turn on your OP&#8209;XY while holding <PlayKey /> and plug it in.
+              </>
+            )}
+          </span>
+        </p>
+        <div className="flex flex-col gap-4 border-t border-line pt-6 text-muted-foreground">
+          <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-2">
+            A different OP&#8209;XY, or it isn't found?
+            {find}
+          </p>
+          <InstallLink sim={sim} />
+        </div>
+      </section>
+    );
   return (
-    <section className="flex max-w-[820px] flex-col gap-8">
-      <h1 className="m-0 text-4xl font-normal tracking-[-0.02em]">Connect your OP-XY</h1>
+    <section className="flex flex-col gap-8" data-connect="first">
+      <h1 className={COLUMN_TITLE}>Connect your OP&#8209;XY</h1>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-line px-6 py-5">
         <p className="m-0 flex-[1_1_420px]">
           {connect.isPending ? (
-            "Choose your OP-XY in the browser's list."
+            CHOOSING
           ) : (
             <>
-              Switch your OP-XY on while holding <Key>PLAY</Key> and connect it by USB, then select Find my OP-XY.
+              Switch your OP-XY on while holding <PlayKey /> and connect it by USB, then select Find my OP-XY.
             </>
           )}
         </p>
-        <Button disabled={connect.isPending} onClick={() => connect.mutate()}>
-          Find my OP-XY
-        </Button>
+        {find}
       </div>
       <InstallLink sim={sim} />
     </section>

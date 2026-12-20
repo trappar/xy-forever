@@ -1,9 +1,10 @@
-// Finding XY Forever without a click (#316). The site opens on Install; when an OP-XY this browser was given before (a
+// Finding XY Forever without a click (#316). When an OP-XY this browser was given before (a
 // granted Web Serial port: never the chooser) or the simulator answers as XY Forever, the app takes the connection
 // and switches to Manage. Install looks through its checklist (install/checklist.ts: on load, when a port
-// appears), which also follows XY Forever's first setup, then calls toManage; Manage without a connection looks when
-// it shows and when a port appears (watchForDevice). One look at a time, so two never open two links on one OP-XY;
+// appears), which also follows XY Forever's first setup, then calls toManage; Home and disconnected Manage look when
+// they appear and when a port appears (watchForDevice). One look at a time, so two never open two links on one OP-XY;
 // none while a device call runs, or after the owner disconnected (until the next connection or a reload).
+import { useEffect } from 'react';
 import type { Client, SerialConnectOptions } from 'xy-forever';
 import { useConnection } from './connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from './device.ts';
@@ -49,7 +50,12 @@ export function openManage(): void {
   navigatePath(modsOn() ? '/manage/mods' : '/manage');
 }
 
-/** Manage without a connection: looks now and whenever a port appears, and takes XY Forever when it answers. Returns
+/** Home and Connect listen only while mounted. */
+export function useDeviceDiscovery(): void {
+  useEffect(() => watchForDevice((navigator as Navigator & { serial?: EventTarget }).serial), []);
+}
+
+/** Without a connection: looks now and whenever a port appears, and takes XY Forever when it answers. Returns
  * the stop. */
 export function watchForDevice(serial: EventTarget | null | undefined): () => void {
   let live = true;

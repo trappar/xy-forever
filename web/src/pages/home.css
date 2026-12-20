@@ -1,0 +1,582 @@
+/* Home: one black surface, sections apart by space and a hairline; orange for the buttons and what matters. */
+.home {
+  --gutter: max(6vw, (100vw - 1280px) / 2);
+  --header: 74px;
+  --section-pad: clamp(56px, 7vw, 112px);
+  --rule: #1f1f1f;
+  --dots: radial-gradient(circle, #707070 1.3px, transparent 1.8px);
+  --lit: radial-gradient(circle, var(--color-primary) 1.7px, transparent 2.2px);
+  overflow: clip;
+  background: #000;
+}
+.home > header,
+.home main section {
+  padding-inline: var(--gutter);
+}
+.home > header {
+  height: var(--header);
+}
+.home main section {
+  position: relative;
+  padding-block: var(--section-pad);
+  border-top: 1px solid var(--rule);
+}
+/* No footer: room below the closing band, so its Install button is not pinned to the window's edge. */
+.home main {
+  padding-bottom: var(--section-pad);
+}
+.home h2 {
+  font-size: clamp(30px, 3.25vw, 46px);
+  letter-spacing: -0.05em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.home h3 {
+  font-size: clamp(20px, 1.6vw, 24px);
+  letter-spacing: -0.03em;
+}
+.home p {
+  font-size: clamp(16px, 1.2vw, 17px);
+  line-height: 1.5;
+  color: #bfbfbf;
+  text-wrap: pretty;
+  margin-top: 0.8em;
+}
+.home .eyebrow {
+  display: block;
+  font: 13px var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+.home .reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+.home .reference svg {
+  width: 16px;
+  rotate: -45deg;
+}
+
+/* The hero and the closing band: copy on the left, the dot field's figure-eight on the right. */
+.home :is(.hero, .install-band) {
+  border-top: 0;
+  isolation: isolate;
+}
+/* The first screen below the header, its copy (and the trace, dot-field.tsx) centred on the whole screen, header
+   included: the bottom padding is larger by the header's height. Between 520 and 1200 px tall. */
+.home .hero {
+  --hero-pad: min(var(--section-pad), 6svh); /* less on short screens, so the copy still fits the first one */
+  min-height: clamp(520px, 100svh - var(--header), 1200px);
+  padding-top: var(--hero-pad);
+  padding-bottom: calc(var(--hero-pad) + var(--header));
+  display: flex;
+  align-items: center;
+}
+.home .signal {
+  position: absolute;
+  inset: 0;
+  /* Dim behind the copy; ease in below the top and out above the bottom alike, so the field sits centred. */
+  mask-image:
+    linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
+    linear-gradient(transparent, black 22%, black 78%, transparent);
+  mask-composite: intersect;
+}
+/* The hero's fade mirrors around the screen's middle: as clear at the bottom as the header is at the top. */
+.home .hero .signal {
+  mask-image:
+    linear-gradient(to right, #000a 0%, #0009 40%, black 56%),
+    linear-gradient(transparent, black 22%, black calc(78% - var(--header)), transparent calc(100% - var(--header)));
+}
+.home .hero-copy {
+  max-width: min(46vw, 640px);
+}
+.home h1 {
+  font-size: clamp(46px, 6.2vw, 96px);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.home h1 em {
+  display: block;
+  font-style: normal;
+  color: var(--color-primary);
+}
+.home .subtitle {
+  font-size: clamp(18px, 1.55vw, 22px);
+  color: #d0d0d0;
+  max-width: 32em;
+  margin-top: 1em;
+}
+.home .requirements {
+  font-size: 14px;
+  color: #8c8c8c;
+  margin-top: 1.4em;
+}
+.home .install-band {
+  border-top: 1px solid var(--rule);
+}
+.home .install-band > div:last-child {
+  max-width: min(46vw, 560px);
+}
+
+/* How it works: the boot sequence. */
+.home .split {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  gap: 5vw;
+}
+.home .split > div {
+  max-width: 34em;
+}
+.home .boot {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 580px;
+  justify-self: center;
+}
+/* Replay, once the menu shows: small and quiet in the corner. Reduced motion has nothing to replay. */
+.home .boot .replay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #6a6a6a;
+  cursor: pointer;
+  animation: replay-in 0.4s 0.6s both;
+}
+.home .boot .replay:hover,
+.home .boot .replay:focus-visible {
+  color: var(--color-foreground);
+}
+@keyframes replay-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home .boot .replay {
+    display: none;
+  }
+}
+/* Room for the menu from the start, so the page does not move when it opens. Every wire is dots on one 6 px grid:
+   --span, the menu's and the branches' width, is cut so that the middle of each outer branch sits a whole number of
+   dots from the middle one ((span + 10px) / 3, a multiple of 6), so the fan's corners and ends land on single dots. */
+.home .boot-diagram {
+  --span: calc(round(down, 100cqw + 10px, 18px) - 10px);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(174px + (var(--span) - 14px) * 0.45 + 14px);
+  font: 13px var(--font-mono);
+  color: #eee;
+}
+.home .boot .box {
+  border: 1px solid #4a4a4a;
+  background: #0b0b0b;
+  padding: 12px 18px;
+  text-align: center;
+  white-space: nowrap;
+}
+/* A connection is a column of dots; an orange pulse runs down it. */
+.home .wire {
+  position: relative;
+  display: block;
+  width: 6px;
+  height: 30px;
+  background: var(--dots) 0 0 / 6px 6px repeat-y;
+}
+.home .wire::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lit) 0 0 / 6px 6px repeat-y;
+  mask: linear-gradient(transparent, #000 40%, #000 60%, transparent) 0 0 / 100% 50% no-repeat;
+  animation: wire-pulse 1.6s linear infinite;
+}
+.home .node + .wire::after {
+  animation-delay: 0.5s;
+}
+/* Stock: no XY Forever between, so the bootloader's line runs on unbroken to the OS (the node takes no room, not
+   even its border) and one pulse runs its whole length: the first wire's, over both wires and the fan's middle. */
+.home .boot[data-phase='stock'] .node {
+  border-width: 0;
+}
+.home .boot[data-phase='stock'] .node + .wire::after {
+  display: none;
+}
+.home .boot[data-phase='stock'] .wire:first-of-type::after {
+  bottom: -48px;
+  mask-size: 100% 24px;
+  animation: trunk-pulse 2.2s linear infinite;
+}
+@keyframes trunk-pulse {
+  from {
+    mask-position: 0 -24px;
+  }
+  to {
+    mask-position: 0 calc(100% + 24px);
+  }
+}
+@keyframes wire-pulse {
+  from {
+    mask-position: 0 -100%;
+  }
+  to {
+    mask-position: 0 200%;
+  }
+}
+/* XY Forever: no box in the stock sequence, a box, then its menu screen. */
+.home .node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 12rem;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-primary);
+  background: #000;
+  color: var(--color-primary);
+  font-size: 15px;
+  transition:
+    height 0.45s,
+    opacity 0.35s,
+    width 0.8s cubic-bezier(0.6, 0, 0.2, 1),
+    border-color 0.8s;
+}
+.home .node img {
+  position: absolute;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  opacity: 0;
+}
+.home .node span {
+  transition: opacity 0.25s;
+}
+.home .boot:not([data-phase='stock']) .node {
+  height: 48px;
+  opacity: 1;
+}
+.home .boot[data-phase='menu'] .node {
+  width: var(--span);
+  height: calc((var(--span) - 14px) * 0.45 + 14px);
+  border-color: #3a3a3a;
+  transition-timing-function: cubic-bezier(0.6, 0, 0.2, 1);
+  transition-duration: 0.8s;
+}
+.home .boot[data-phase='menu'] .node span {
+  opacity: 0;
+}
+/* One screen per firmware, all loaded from the start: the selected one shows, swapped at once as a screen does (it
+   fades in only as the menu opens). */
+.home .boot[data-phase='menu'] .node img[data-on] {
+  opacity: 1;
+}
+.home .boot[data-phase='menu'] .node[data-first] img {
+  transition-duration: 0.5s;
+  transition-delay: 0.6s;
+}
+/* The fan from one line to three firmware: its middle always, its arms once XY Forever is in. */
+.home .fan {
+  position: relative;
+  width: calc((var(--span) + 10px) * 2 / 3 + 6px);
+  height: 18px;
+}
+.home .fan::before,
+.home .fan::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.home .fan::before {
+  left: calc(50% - 3px);
+  width: 6px;
+  background: var(--dots) 0 0 / 6px 6px repeat-y;
+}
+.home .fan::after {
+  opacity: 0;
+  background:
+    var(--dots) 0 0 / 6px 6px repeat-x,
+    var(--dots) 0 0 / 6px 6px repeat-y,
+    var(--dots) 100% 0 / 6px 6px repeat-y;
+  transition: opacity 0.4s 0.3s;
+}
+.home .branches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: var(--span);
+}
+.home .branches .box {
+  padding-inline: 4px;
+  opacity: 0;
+  transition: opacity 0.4s 0.45s;
+}
+.home .branches .official {
+  opacity: 1;
+  transform: translateX(calc(100% + 10px));
+  transition: transform 0.65s cubic-bezier(0.45, 0, 0.15, 1);
+}
+.home .boot:not([data-phase='stock']) .branches .box,
+.home .boot:not([data-phase='stock']) .fan::after {
+  opacity: 1;
+}
+.home .boot:not([data-phase='stock']) .branches .official {
+  transform: none;
+}
+
+/* A boot, once the menu shows: lit dots fill the line below it, then the branch to that firmware, whose box lights.
+   One run at one speed (0.2 px a ms): the line's 30 px, the half across (--half, from its width: home.tsx), the 18 px
+   down. Reduced motion shows the end at once. */
+.home .boot {
+  --trunk: 150ms;
+  --across: var(--half, 1000ms);
+  --down: 90ms;
+}
+.home .boot[data-boots='open-xy'] {
+  --across: 0ms;
+}
+.home .boot[data-boots] .node + .wire::after {
+  display: none;
+}
+.home .route {
+  position: absolute;
+  inset: 0;
+  z-index: 1; /* over the fan's grey dots (its ::after), on the same grid */
+}
+.home .wire .fill,
+.home .route b {
+  position: absolute;
+  background: var(--lit) 0 0 / 6px 6px;
+}
+.home .wire .fill {
+  inset: 0;
+  background-repeat: repeat-y;
+  animation: fill-down var(--trunk) linear both;
+}
+.home .route .v {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background-repeat: repeat-y;
+  animation: fill-down var(--down) linear calc(var(--trunk) + var(--across)) both;
+}
+/* The horizontal: only the half from the middle toward the firmware's box, filled from the middle outward. */
+.home .route .h {
+  top: 0;
+  height: 6px;
+  background-repeat: repeat-x;
+  animation: var(--across) linear var(--trunk) both;
+}
+.home .route[data-to='official'] .h {
+  left: 0;
+  right: calc(50% - 3px);
+  animation-name: fill-left;
+}
+.home .route[data-to='custom'] .h {
+  left: calc(50% - 3px);
+  right: 0;
+  background-position: 100% 0;
+  animation-name: fill-right;
+}
+.home .route[data-to='official'] .v {
+  left: 0;
+}
+.home .route[data-to='custom'] .v {
+  right: 0;
+}
+.home .route[data-to='open-xy'] .h {
+  display: none;
+}
+.home .route[data-to='open-xy'] .v {
+  left: calc(50% - 3px);
+}
+.home .branches .box[data-lit] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  animation: box-lit 0.3s calc(var(--trunk) + var(--across) + var(--down)) both;
+}
+@keyframes fill-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes fill-left {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes fill-right {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes box-lit {
+  from {
+    border-color: #4a4a4a;
+    color: #eee;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home .wire .fill,
+  .home .route b,
+  .home .branches .box[data-lit] {
+    animation: none;
+  }
+}
+
+/* For owners: three cards, each led by a dot picture. */
+.home .cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 2.4vw, 36px);
+  margin-top: 28px;
+}
+.home .picture {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--rule);
+  margin-bottom: 20px;
+}
+.home .cards p {
+  margin-top: 0.4em;
+}
+
+/* For developers: the CLI. */
+.home .dev {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 5vw;
+  align-items: start;
+}
+.home .lead {
+  font-size: clamp(26px, 2.6vw, 38px);
+  color: white;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  margin-top: 0.4em;
+}
+.home .pip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #2b2b2b;
+  padding: 12px 14px;
+  margin-top: 28px;
+  font: 15px var(--font-mono);
+}
+.home .pip code::before {
+  content: '$ ';
+}
+.home .pip code::before,
+.home .terminal .prompt {
+  color: var(--color-primary);
+}
+.home .note {
+  font-size: 14px;
+  color: #8c8c8c;
+  margin-top: 8px;
+}
+.home .dev .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 24px;
+}
+.home .terminal {
+  margin: 0;
+  padding: clamp(18px, 2.2vw, 30px);
+  border: 1px solid #2b2b2b;
+  background: #0a0a0a;
+  font: 14px/1.7 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: white;
+}
+.home .terminal > span {
+  display: block;
+}
+.home .terminal > span + span {
+  margin-top: 1em;
+}
+.home .terminal .comment {
+  color: #6c6c6c;
+}
+.home .terminal samp {
+  color: #a6a6a6;
+}
+
+@media (width < 820px) {
+  .home {
+    --gutter: 6vw;
+  }
+  .home :is(.hero, .install-band) {
+    display: block;
+    min-height: 0;
+    padding-top: min(58vw, 360px);
+    padding-bottom: var(--section-pad);
+  }
+  .home .hero-copy,
+  .home .install-band > div:last-child {
+    max-width: 100%;
+  }
+  .home .signal,
+  .home .hero .signal {
+    mask-image: linear-gradient(
+      transparent,
+      black 48px,
+      black min(46vw, 285px),
+      #0009 min(65vw, 400px),
+      #0009 calc(100% - 96px),
+      transparent
+    );
+  }
+  .home :is(.split, .dev, .cards) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home .split {
+    gap: 36px;
+  }
+  .home .cards {
+    gap: 40px;
+  }
+  .home .picture {
+    aspect-ratio: 3 / 2;
+  }
+  .home .dev {
+    gap: 32px;
+  }
+  .home .boot-diagram,
+  .home .terminal {
+    font-size: 12px;
+  }
+  .home .branches .box {
+    font-size: 11px;
+  }
+  .home .pip {
+    font-size: 14px;
+  }
+}

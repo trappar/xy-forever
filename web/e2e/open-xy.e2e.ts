@@ -76,7 +76,7 @@ async function modsPage(serve: () => Buffer | null, builder = true, pinned: Pinn
     if (!pinned) return route.abort('internetdisconnected');
     return route.fulfill({ body: url.endsWith('op1_factory.json') ? pinned.catalog : pinned.profile });
   });
-  await page.goto(`${process.env['XYF_E2E_URL']!}?sim=${simPort}`); // Install switches to Manage by itself
+  await page.goto(`${process.env['XYF_E2E_URL']!}?sim=${simPort}`); // Home switches to Manage by itself
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Mods', exact: true }).click();
   return page;

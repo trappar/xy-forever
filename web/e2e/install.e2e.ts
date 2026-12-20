@@ -58,6 +58,9 @@ async function open(
     await page.route('**/canary/os.ldr', (route) =>
       route.fulfill({ contentType: 'application/octet-stream', body: CANARY_IMAGE }),
     );
+  } else {
+    // A local preview (mise run web) may have staged a real Canary in public/.
+    await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
   }
   await page.goto(`${base}manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
   await page.getByRole('link', { name: 'Install XY Forever' }).waitFor(); // its look done before the fakes
@@ -124,6 +127,10 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
       .getByTestId('stall-help')
       .evaluate((d) => (d as HTMLDetailsElement).open),
   ).toBe(false);
+  const stuck = step(page, 2).getByTestId('stuck-help'); // the write's own help: closed until asked
+  await expect(stuck).toHaveJSProperty('open', false);
+  await stuck.locator('summary').click();
+  await expect(stuck).toContainText('Don’t open file transfer this time');
   const copy = await fakes(page, (f) => ({ copied: [...f.usb.find('os.ldr')!.data], reads: f.usb.reads }));
   expect(Buffer.from(copy.copied).equals(IMAGE)).toBe(true);
   expect(copy.reads).toEqual(['os.ldr']); // our copy read back; the stock file never

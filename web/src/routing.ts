@@ -1,4 +1,4 @@
-// The app's routes (TanStack Router), in two sections (#316): Install (/install/, one page: #283; / opens it, and the
+// The app's routes (TanStack Router), Home (/), Install (/install/, one page: #283; the
 // earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/ the OP-XY itself, /manage/firmware/,
 // /manage/content/, /manage/files/, /manage/mods/: #457), always with a trailing slash so that each is a directory index on
 // static hosting. The links of the earlier pages (/connect/, /device/, /mods/, /files/) lead to their Manage pages.
@@ -12,7 +12,7 @@ import {
   redirect,
   retainSearchParams,
 } from '@tanstack/react-router';
-import { useConnection } from './connection.ts';
+import { remembered, useConnection } from './connection.ts';
 import { modsOn } from './flags.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
@@ -35,12 +35,16 @@ const root = createRootRoute({
   component: lazyRouteComponent(() => import('./shell.tsx'), 'AppShell'),
 });
 
+/** The site's first load only: a browser that connected before skips Home for Manage (its OP-XY, or the wait for it).
+ * Every later visit to Home (the logo, after Disconnect) shows it. */
+let entry = true;
 const home = createRoute({
   getParentRoute: () => root,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/install/', replace: true });
+    if (entry && remembered()) throw redirect({ to: '/manage/', replace: true });
   },
+  component: lazyRouteComponent(() => import('./pages/home.tsx')),
 });
 /** Manage: its pages need a connection; without one it shows Connect in their place (pages/manage.tsx). */
 const manage = createRoute({
@@ -132,6 +136,10 @@ export const router = createRouter({
   defaultPreload: false,
 });
 
+router.subscribe('onResolved', () => {
+  entry = false;
+});
+
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
@@ -153,10 +161,10 @@ export function simPort(): string | null {
   return typeof sim === 'string' ? sim : null;
 }
 
-/** Goes to an app path ('/install', '/manage/mods'); the query is kept. */
+/** Goes to an app path ('/', '/install', '/manage/mods'); the query is kept. */
 export function navigatePath(path: string, options: { replace?: boolean } = {}): void {
   void router.navigate({
-    to: (path.endsWith('/') ? path : path + '/') as '/install/' | '/manage/' | '/manage/mods/' | '/manage/files/',
+    to: (path.endsWith('/') ? path : path + '/') as '/' | '/install/' | '/manage/' | '/manage/mods/' | '/manage/files/',
     replace: options.replace ?? false,
   });
 }

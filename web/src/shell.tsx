@@ -1,10 +1,11 @@
-// The app's frame (#457): a sidebar with the logo, the pages while an OP-XY is connected (Device, Firmware, Content with
-// its packs on, Files; Mods while mods are on) and the OP-XY's status (free space, the link and Disconnect); then the
-// page, with the dialog after an install, the notices and questions.
+// The app's frame (#457). Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
+// Firmware, Content with its packs on, Files; Mods while mods are on) and the OP-XY's status (free space, the link and
+// Disconnect, which leads Home). Install and Manage without a connection: Home's header over one centred column.
+// Home has its own page. Every page has the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
-import { Link, Outlet, useSearch } from '@tanstack/react-router';
+import { PlayKey } from '@/components/play-key.tsx';
+import { Link, Outlet, useMatch, useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
-import { packOn } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';
@@ -13,10 +14,12 @@ import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { AskDialog } from './ask.tsx';
 import { useConnection } from './connection.ts';
-import { useDeviceCheck, useFreeSpace, usePacks } from './data.ts';
+import { useDeviceCheck, useFreeSpace, usePacksOn } from './data.ts';
 import { modsOn } from './flags.ts';
-import { CONNECTING, disconnect, useAction } from './device.ts';
+import { disconnect, useAction } from './device.ts';
 import { openManage } from './detect.ts';
+import { navigatePath } from './routing.ts';
+import { SiteHeader } from '@/components/site-header.tsx';
 
 const PAGES = [
   ['/manage/', 'Device', 'manage/device'],
@@ -28,37 +31,63 @@ const PAGES = [
 /** The pages now (#393: no Mods with mods off). */
 const pages = () => PAGES.filter(([to]) => modsOn() || to !== '/manage/mods/');
 
-export const AppShell = () => (
-  <Shell>
-    <Outlet />
-  </Shell>
-);
-
-export function Shell({ children }: { children: ReactNode }) {
+export function AppShell() {
   const connected = useConnection((s) => s.client !== null);
+  const home = useMatch({ from: '/', shouldThrow: false });
+  const manage = useMatch({ from: '/manage', shouldThrow: false });
   useDeviceCheck(connected);
+  const page = home ? (
+    <Outlet />
+  ) : connected && manage ? (
+    <Sidebar>
+      <Outlet />
+    </Sidebar>
+  ) : (
+    <Column manage={!!manage}>
+      <Outlet />
+    </Column>
+  );
+  return (
+    <>
+      {page}
+      <InstalledDialog />
+      <Toaster />
+      <AskDialog />
+    </>
+  );
+}
+
+/** Install, and Manage before it connects: Home's header (with the link's state; Manage leaves out the button that
+ * leads to it) over one centred column. */
+function Column({ manage, children }: { manage: boolean; children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader status action={!manage} />
+      <main className="relative mx-auto flex w-full max-w-[880px] min-w-0 flex-1 flex-col px-[6vw] pt-[clamp(32px,6vw,72px)] pb-20 md:px-0">
+        {children}
+      </main>
+    </div>
+  );
+}
+
+function Sidebar({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="relative z-10 flex shrink-0 flex-col border-b bg-background px-5 pt-7 pb-6 md:sticky md:top-0 md:h-screen md:w-[248px] md:border-r md:border-b-0">
-        <Logo className="mb-9 ml-2.5" />
-        {connected && <Pages />}
+        <Link to="/" className="mb-9 ml-2.5 w-fit">
+          <Logo />
+        </Link>
+        <Pages />
         <div className="grow" />
-        <StockRestoredNotice />
-        <Status connected={connected} />
+        <Status />
       </aside>
-      <main className="relative flex min-w-0 flex-1 flex-col px-[clamp(20px,5vw,64px)] pt-14 pb-16">
-        {children}
-        <InstalledDialog />
-      </main>
-      <Toaster />
-      <AskDialog />
+      <main className="relative flex min-w-0 flex-1 flex-col px-[clamp(20px,5vw,64px)] pt-14 pb-16">{children}</main>
     </div>
   );
 }
 
 function Pages() {
-  const packs = usePacks().data;
-  const on = packs?.packs.filter((p) => packOn(p, packs.saved.packs)).length;
+  const packs = usePacksOn();
   return (
     <nav aria-label="Pages" className="flex flex-col gap-1 text-lg max-md:mb-4">
       {pages().map(([to, name, page]) => (
@@ -71,8 +100,8 @@ function Pages() {
         >
           <span>{name}</span>
           {to === '/manage/content/' && packs && (
-            <span aria-label={`${on} of ${packs.packs.length} packs on`} className="text-muted-foreground tabular-nums">
-              <span className="text-primary">{on}</span>/{packs.packs.length}
+            <span aria-label={`${packs.on} of ${packs.total} packs on`} className="text-muted-foreground tabular-nums">
+              <span className="text-primary">{packs.on}</span>/{packs.total}
             </span>
           )}
         </Link>
@@ -86,43 +115,39 @@ const Dot = ({ className }: { className: string }) => (
 );
 
 /** The OP-XY's status: its free space, and the link (working while a device action runs) with Disconnect. */
-function Status({ connected }: { connected: boolean }) {
+function Status() {
   const { sim } = useSearch({ strict: false });
   const working = useIsMutating() > 0;
-  const connecting = useIsMutating({ predicate: (m) => m.meta?.label === CONNECTING }) > 0;
-  const free = useFreeSpace(connected);
+  const free = useFreeSpace(true);
   return (
     <section aria-label="OP-XY status" className="flex flex-col gap-[18px] border-t px-2.5 pt-[18px] text-sm">
-      {connected && free !== null && (
+      {free !== null && (
         <div className="flex justify-between gap-2" data-testid="free-space">
           <span className="text-muted-foreground">Free space</span>
           <span>{bytesText(free)}</span>
         </div>
       )}
-      {connected ? (
-        <div className="flex min-h-8 items-center justify-between gap-2">
-          <span
-            className="flex items-center gap-2"
-            data-testid="link"
-            title={sim ? `Simulator on 127.0.0.1:${sim}` : undefined}
-          >
-            <Dot className={working ? 'pulse-dot bg-primary' : 'bg-connected'} />
-            {working ? 'Working' : 'Connected'}
-          </span>
-          <DisconnectButton />
-        </div>
-      ) : (
-        <div className="flex min-h-8 items-center gap-2 text-muted-foreground" data-testid="link">
-          <Dot className={connecting ? 'pulse-dot bg-primary' : 'bg-input'} />
-          {connecting ? 'Connecting' : 'Not connected'}
-        </div>
-      )}
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <span
+          className="flex items-center gap-2"
+          data-testid="link"
+          title={sim ? `Simulator on 127.0.0.1:${sim}` : undefined}
+        >
+          <Dot className={working ? 'pulse-dot bg-primary' : 'bg-connected'} />
+          {working ? 'Working' : 'Connected'}
+        </span>
+        <DisconnectButton />
+      </div>
     </section>
   );
 }
 
+/** Disconnect leads Home; nothing reconnects without a click until a reload (held). */
 function DisconnectButton() {
-  const close = useAction(disconnect);
+  const close = useAction(async () => {
+    await disconnect();
+    navigatePath('/');
+  });
   return (
     <Button size="sm" disabled={close.isPending} onClick={() => close.mutate()}>
       Disconnect
@@ -130,24 +155,6 @@ function DisconnectButton() {
   );
 }
 
-/** After an uninstall, until the next connection: a small line over the status. */
-function StockRestoredNotice() {
-  const restored = useConnection((s) => s.restoredOs);
-  if (restored === null) return null;
-  return (
-    <p data-testid="stock-restored" role="status" className="m-0 mb-4 px-2.5 text-sm text-soft">
-      Your OP-XY is running {restored}.
-    </p>
-  );
-}
-
-const PlayKey = () => (
-  <kbd className="grid size-8 place-items-center rounded-full border border-b-[3px] border-input">
-    <svg role="img" aria-label="PLAY" width="12" height="12" viewBox="0 0 10 10" fill="currentColor">
-      <path d="M3 1l6 4-6 4z" />
-    </svg>
-  </kbd>
-);
 const UsbMark = () => (
   <svg
     role="img"
@@ -182,7 +189,7 @@ function InstalledDialog() {
         <DialogTitle className="text-[26px]">XY Forever is installed</DialogTitle>
         <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
           <li className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-4">
-            <PlayKey />
+            <PlayKey large />
             <span>
               <span className="block">Hold PLAY while switching your OP–XY on to open the XY Forever menu.</span>
               <span className="block text-muted-foreground">Without it, your OP-XY starts as usual.</span>

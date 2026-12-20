@@ -1,6 +1,8 @@
 // The Install page (#178, #283): the live checklist (install/checklist.ts) in one instance kept for the document, and
 // the app's side of it: the connection it may lend, find or open, and the switch to Manage (detect.ts).
 import { useEffect } from 'react';
+import { PlayKey } from '@/components/play-key.tsx';
+import { COLUMN_TITLE } from '@/components/site-header.tsx';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { grantedPorts, webSerial } from 'xy-forever';
@@ -9,11 +11,11 @@ import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { channelOf } from '../install/release.ts';
 import type { Channel } from '../install/release.ts';
-import { Bar, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
+import { Bar, Disclosure, Do, Dos, Key, StallHelp, Step, Steps, Tick, Ticks } from '@/components/checklist.tsx';
 import type { StepState } from '@/components/checklist.tsx';
 import { explorerSize } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
-import { useConnection } from '../connection.ts';
+import { remembered, useConnection } from '../connection.ts';
 import { findDevice, toManage } from '../detect.ts';
 import { askNotice, canConnect, openDevice } from '../device.ts';
 import { OFFICIAL_121_TFW, STOCK_KB, STOCK_PATH } from '../install/checks.ts';
@@ -39,24 +41,6 @@ const lease = (found: Client): Lease => {
     },
   };
 };
-
-/** This browser connected to XY Forever before. Chrome keeps that grant, but lists the port only while the OP–XY is
- * there: not in te-boot or file transfer, when the Install page asks. */
-const GRANT = 'xyf.granted';
-function remembered(): boolean {
-  try {
-    return localStorage.getItem(GRANT) === '1';
-  } catch {
-    return false; // private mode
-  }
-}
-function remember(): void {
-  try {
-    localStorage.setItem(GRANT, '1');
-  } catch {
-    /* private mode: the live grant only */
-  }
-}
 
 function appDeps(): InstallDeps {
   const nav = navigator as Navigator & {
@@ -95,10 +79,9 @@ function appDeps(): InstallDeps {
 
 let flow: InstallFlow | null = null;
 const theFlow = (): InstallFlow => (flow ??= installFlow(appDeps()));
-// Uninstalled: the install starts over. Connected: this browser has the grant.
+// Uninstalled: the install starts over.
 useConnection.subscribe((now, before) => {
   if (now.restoredOs !== null && before.restoredOs === null) flow?.reset();
-  if (now.client?.connected && !remembered()) remember();
 });
 
 export default function InstallPage() {
@@ -207,19 +190,15 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
       </StallHelp>
     ) : null;
   return (
-    <section
-      id="page-install"
-      data-current={v.current}
-      aria-busy={v.busy}
-      className="flex max-w-[820px] flex-col gap-8"
-    >
-      <header className="flex flex-col gap-2.5">
-        <h1 className="m-0 text-4xl font-normal tracking-[-0.02em]">Install XY Forever</h1>
-        <p className="m-0 max-w-[640px] text-pretty text-soft">
+    <section id="page-install" data-current={v.current} aria-busy={v.busy} className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4">
+        <h1 className={COLUMN_TITLE}>Install XY Forever</h1>
+        <p className="m-0 max-w-[640px] text-lg text-pretty text-soft">
           For an OP–XY with teenage engineering’s OS 1.2.1. You need this page in Chrome or Edge on a Mac or Windows
           computer, and a USB-C data cable: no other apps.
         </p>
       </header>
+      <StockRestoredNotice />
       {!v.release && (
         <p role="alert" data-refusal="no-release" className="m-0 border border-destructive px-6 py-4">
           This copy of the web app has no XY Forever release to install.
@@ -237,7 +216,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border border-line px-6 py-5"
         >
           <p className="m-0 flex-[1_1_420px]">
-            Already have XY Forever? Switch your OP–XY on while holding <Key>PLAY</Key> and connect it by USB
+            Already have XY Forever? Switch your OP–XY on while holding <PlayKey /> and connect it by USB
             {v.granted || !deps.serial ? ': this page finds it.' : ', then select Find my OP–XY.'}
           </p>
           {deps.serial && !v.granted && v.release && (
@@ -369,14 +348,23 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           {v.current === 2 && !deps.serial && (
             <p className="m-0 text-sm">This browser has no Web Serial: open this page in Chrome or Edge to go on.</p>
           )}
+          {v.current === 2 && (
+            <Disclosure summary="Stuck on “looking for /os.ldr”?" testId="stuck-help">
+              <Dos>
+                <Do>Switch your OP–XY off.</Do>
+                <Do k="COM">Hold it while switching your OP–XY on.</Do>
+                <Do k="3">Open the dev menu.</Do>
+                <Do k="5">Write. Don’t open file transfer this time: os.ldr is already there.</Do>
+                <Do>Wait for “firmware written ok!”, then switch your OP–XY off and on.</Do>
+              </Dos>
+            </Disclosure>
+          )}
           {bar(2)}
           <ProblemBox v={v} group={2} f={f} />
           {help(
             2,
             <>
-              <p className="m-0">
-                Stopped at “looking for /os.ldr”? Copy it again. Never switch off before “firmware written ok!”.
-              </p>
+              <p className="m-0">Once it writes, never switch off before “firmware written ok!”.</p>
               <p className="m-0">
                 Your usual OS started instead? The write didn’t happen: hold COM while switching on, press 3, then 5.
               </p>
@@ -452,5 +440,16 @@ function DevMenu({ v, f }: { v: View; f: InstallFlow }) {
       )}
       <p className="m-0 text-muted-foreground">No MIDI permission? Allow MIDI for this site, reload, and try again.</p>
     </div>
+  );
+}
+
+/** After an uninstall, until the next connection: which OS the OP-XY runs now. */
+function StockRestoredNotice() {
+  const restored = useConnection((s) => s.restoredOs);
+  if (restored === null) return null;
+  return (
+    <p data-testid="stock-restored" role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
+      Your OP-XY is running {restored}.
+    </p>
   );
 }

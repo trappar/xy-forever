@@ -27,3 +27,21 @@ const store = () =>
   }));
 export const useConnection: ReturnType<typeof store> = import.meta.hot?.data.connection ?? store();
 if (import.meta.hot) import.meta.hot.data.connection = useConnection;
+
+/** This browser connected to XY Forever before (Web Serial: Chrome keeps the port's grant). Read synchronously, so the
+ * first load can skip Home without a flash (routing.ts), and the header and Manage know a returning visitor. */
+const GRANT = 'xyf.granted';
+export function remembered(): boolean {
+  try {
+    return localStorage.getItem(GRANT) === '1';
+  } catch {
+    return false; // private mode
+  }
+}
+export function remember(): void {
+  try {
+    localStorage.setItem(GRANT, '1');
+  } catch {
+    /* private mode: the live grant only */
+  }
+}

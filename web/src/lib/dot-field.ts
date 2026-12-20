@@ -12,22 +12,37 @@ interface Dot {
   sp: number;
 }
 
+/** How lit the curve is a fraction of a lap behind its head: the trail fades out over 55% of the lap, so the whole
+ * figure-eight never shows at once. */
+export const trail = (behind: number): number => Math.pow(Math.max(0, 1 - behind / 0.55), 1.6);
+
 export class Field {
   private w = 0;
   private h = 0;
+  private traceHeight = 0;
+  private traceMiddle = 0;
   private a = 0;
   private cx = 0;
   private cy = 0;
   private dots: Dot[] = [];
 
-  constructor(private readonly ctx: CanvasRenderingContext2D) {}
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    private readonly hero = false,
+  ) {}
 
   private curve(u: number): [number, number] {
     const t = u * TAU;
     return [this.cx + this.a * Math.cos(t), this.cy + this.a * 0.9 * Math.sin(t) * Math.cos(t)];
   }
 
-  resize(quiet: HTMLElement | null, dpr: number): boolean {
+  /** traceMiddle: where the wide homepage trace centres vertically (its copy's middle); half traceHeight by default. */
+  resize(
+    quiet: HTMLElement | null,
+    dpr: number,
+    traceHeight = this.ctx.canvas.clientHeight,
+    traceMiddle = traceHeight / 2,
+  ): boolean {
     const el = this.ctx.canvas,
       w = el.clientWidth,
       h = el.clientHeight;
@@ -38,20 +53,30 @@ export class Field {
     if (el.height !== height) el.height = height;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Only the CSS dimensions affect the curve. Text and pixel density can change independently.
-    if (w !== this.w || h !== this.h) this.layout(w, h);
+    if (w !== this.w || h !== this.h || traceHeight !== this.traceHeight || traceMiddle !== this.traceMiddle)
+      this.layout(w, h, traceHeight, traceMiddle);
     this.shade(quiet);
     return true;
   }
 
-  private layout(w: number, h: number): void {
+  private layout(w: number, h: number, traceHeight: number, traceMiddle: number): void {
+    this.traceHeight = traceHeight;
+    this.traceMiddle = traceMiddle;
     this.w = w;
     this.h = h;
     this.a = Math.min(w * 0.36, h * 0.58);
     this.cx = w * 0.5;
     this.cy = h * 0.35;
+    // Leave the left of the wide homepage field free for copy. On phones the copy sits below the trace.
+    if (this.hero) {
+      const wide = w >= 820;
+      this.a = wide ? Math.min(w * 0.192, traceHeight * 0.67) : Math.min(w * 0.37, 230);
+      this.cx = wide ? w * 0.74 : w / 2;
+      this.cy = wide ? traceMiddle : this.a * 0.8;
+    }
     const N = 640,
       pts = Array.from({ length: N }, (_, i) => this.curve(i / N));
-    const step = 16,
+    const step = this.hero && w < 600 ? 11 : 16,
       th = this.a * 0.075,
       lim = 9 * th * th;
     this.dots = [];
@@ -135,7 +160,7 @@ export class Field {
         const behind = (((p - at) % 1) + 1) % 1,
           du = Math.min(behind, 1 - behind),
           hk = f * hb * Math.exp(-(du * du) / 0.0009);
-        const tr = Math.pow(Math.max(0, 1 - behind / 0.55), 1.6);
+        const tr = trail(behind);
         o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
         glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
       }

@@ -143,12 +143,33 @@ export function StallHelp({ since, stallMs, children }: { since: number; stallMs
   const [choice, setChoice] = useState<boolean | null>(null); // the owner's own open or close, once made
   const open = choice ?? now - since >= stallMs;
   return (
+    <Disclosure summary="Taking a while?" open={open} onToggle={setChoice} testId="stall-help">
+      {children}
+    </Disclosure>
+  );
+}
+
+/** A step's help behind one quiet line (summary), opened by the owner; open (with onToggle) to drive it. */
+export function Disclosure({
+  summary,
+  open,
+  onToggle,
+  testId,
+  children,
+}: {
+  summary: string;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
     <details
-      data-testid="stall-help"
+      data-testid={testId}
       open={open}
       onToggle={(e) => {
         const now = (e.target as HTMLDetailsElement).open;
-        if (now !== open) setChoice(now);
+        if (onToggle && now !== open) onToggle(now);
       }}
       className="group text-sm text-soft"
     >
@@ -162,7 +183,7 @@ export function StallHelp({ since, stallMs, children }: { since: number; stallMs
         >
           <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
-        Taking a while?
+        {summary}
       </summary>
       <div className="flex flex-col gap-2 text-pretty">{children}</div>
     </details>

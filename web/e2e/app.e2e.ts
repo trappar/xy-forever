@@ -1,5 +1,6 @@
-// The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Install and
-// switches to Manage by itself (#316), shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
+// The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Home and
+// switches to Manage by itself (#316); Disconnect leads Home, and a browser that connected before skips it on its first
+// load; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
 // private folder of xy_forever/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
@@ -68,12 +69,98 @@ test.afterAll(async () => {
 /** The run's dev server (playwright.config.ts webServer). */
 const appUrl = (query = ''): string => `${process.env['XYF_E2E_URL']!}${query}`;
 
+test('without a device Home offers Install and Connect, including at phone width', async ({ page }) => {
+  await page.goto(appUrl());
+  const install = page.getByRole('link', { name: 'Install XY Forever' });
+  await expect(install).toHaveCount(2);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await install.first().click();
+  await expect(page.getByRole('heading', { name: 'Install XY Forever', exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/install/');
+  await page.goBack();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByText(/Back up your projects first/)).toBeVisible();
+  await install.last().click();
+  await expect(page.locator('#page-install h1')).toBeInViewport();
+  await page.goBack();
+  await page.getByRole('link', { name: /Connect/ }).click();
+  await expect(page.locator('[data-refusal=browser]')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/manage/');
+});
+
+test('Home opens the boot sequence into the menu and copies the pip line', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  // the page's clock: the diagram's hold and steps take no real time (and the dot fields draw only when it moves)
+  await page.clock.install();
+  /** Moves the page's clock on, a second at a time, until the diagram's attribute reaches value. */
+  const until = (attribute: string, value: string) =>
+    expect
+      .poll(async () => {
+        await page.clock.fastForward(1000);
+        return page.locator('.boot').getAttribute(attribute);
+      })
+      .toBe(value);
+  const play = (phase: string) => until('data-phase', phase);
+  await page.goto(appUrl());
+  const boot = page.getByRole('img', { name: /Bootloader/ });
+  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await play('xyf');
+  await expect(boot).toHaveAccessibleName(/XY Forever/);
+  await play('menu');
+  // one rendered menu screen per firmware, all loaded: the menu boots each in turn, showing it selected
+  for (const image of await page.locator('.boot img').all()) await expect(image).toHaveJSProperty('naturalWidth', 960);
+  const shown = page.locator('.boot img[data-on]');
+  for (const id of ['official', 'open-xy', 'custom', 'official']) {
+    await until('data-boots', id);
+    await expect(shown).toHaveAttribute('src', new RegExp(`menu-${id}`));
+    await expect(page.locator(`.branches .box.${id}`)).toHaveAttribute('data-lit', 'true');
+    await expect(page.locator('.branches .box[data-lit]')).toHaveCount(1);
+  }
+  // Replay, once the menu shows: back to stock, then the menu again
+  const replay = page.getByRole('button', { name: 'Replay' });
+  await replay.click();
+  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await expect(replay).toHaveCount(0); // hidden while it plays
+  await play('menu');
+  await page.locator('#developers').scrollIntoViewIfNeeded();
+  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await play('xyf');
+  await expect(boot).toHaveAccessibleName(/custom build/);
+  // reduced motion: the menu at once, Official OS booting, no cycle
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('#developers').scrollIntoViewIfNeeded();
+  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await page.clock.fastForward(4000); // a cycle's step: still Official OS
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await expect(page.locator('#developers .terminal code')).toHaveText([
+    'xyf dev ./build/os.ldr',
+    'xyf dev --watch ./builds',
+    'xyf dev --persist ./build/os.ldr',
+    'xyf logs',
+  ]);
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'pip install xy-forever');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
 test('connects to the simulator and shows the device, its packs and its files', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
   await page.goto(appUrl(`?sim=${simPort}`));
   expect(await page.evaluate(() => 'serial' in navigator)).toBe(false);
-  // no click: XY Forever answers, so Install switches to Manage
+  // no click: XY Forever answers, so Home switches to Manage
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
   await expect(page.getByTestId('free-space')).toContainText('MiB');
@@ -97,8 +184,23 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await page.goBack();
   await expect(crumbs).toHaveText('OP-XY');
   await expect(nav(page, 'Mods')).toHaveCount(0); // #393: mods off (open-xy.e2e.ts turns them on for the Mods page)
+  // Disconnect leads Home, which stays: no look without a click
   await page.getByRole('button', { name: 'Disconnect' }).click();
-  await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible(); // and stays: no look
+  await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+  // the header's button, a click: Manage looks again; the Device page leads to Firmware and Content
+  await page.getByRole('link', { name: 'Open my OP-XY' }).click();
+  await expect(page.getByTestId('to-content')).toHaveText(/^0 content packs on/, { timeout: 20_000 });
+  await page.getByTestId('to-firmware').click();
+  await expect(nav(page, 'Firmware')).toHaveAttribute('data-status', 'active');
+  // while connected the logo shows Home, and stays there
+  await page.getByRole('link', { name: 'XY Forever' }).first().click();
+  await expect(page.getByRole('link', { name: 'Open my OP-XY' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+  // a returning browser's first load skips Home for Manage
+  await page.goto(appUrl(`?sim=${simPort}`));
+  await expect(page.locator('[data-fact=version]')).toBeVisible({ timeout: 20_000 });
+  expect(new URL(page.url()).pathname).toBe('/manage/');
   await page.close();
 });
 
@@ -460,7 +562,7 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
         if (text && seen.at(-1) !== text) seen.push(text);
       }).observe(document, { subtree: true, childList: true, characterData: true });
     });
-    await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
+    await page.goto(appUrl(`?sim=${simPort}`)); // Home switches to Manage by itself
     const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
     await expect(page.getByTestId('update-offer')).toHaveText(`${version} ready`);
@@ -512,7 +614,7 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
       return route.fulfill({ body: canaryBytes });
     });
     const restart = await relayHello(page, (info) => info.replace(/;image=[^;]+/, `;image=${running}`));
-    await page.goto(appUrl(`?sim=${simPort}`)); // Install switches to Manage by itself
+    await page.goto(appUrl(`?sim=${simPort}`)); // Home switches to Manage by itself
     const runs = (image: string) => expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', image);
     const none = page.getByTestId('update-none');
     const status = page.getByTestId('update-status');
@@ -618,5 +720,25 @@ test('a connection error shows in the notice', async () => {
   await page.getByRole('button', { name: 'Find my OP-XY' }).click();
   await expect(page.getByTestId('notice')).toHaveText(failure);
   await expect(page.getByTestId('link')).toHaveText('Not connected');
+  await page.close();
+});
+
+test('a browser that connected before opens on Manage, waiting for its OP-XY, with Find and Install', async () => {
+  const page = await newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('xyf.granted', '1');
+    Object.defineProperty(navigator, 'serial', {
+      value: { addEventListener: () => {}, removeEventListener: () => {}, getPorts: async () => [] },
+    });
+  });
+  await page.goto(appUrl());
+  await expect(page.getByRole('heading', { level: 1, name: 'Waiting for your OP‑XY' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/manage/');
+  await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Install XY Forever' })).toBeVisible();
+  await expect(page.getByTestId('link')).toHaveText('Not connected');
+  await page.getByRole('link', { name: 'XY Forever' }).first().click(); // the logo: Home, no redirect
+  await expect(page.getByRole('link', { name: 'Open my OP-XY' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
   await page.close();
 });

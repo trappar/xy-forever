@@ -1,0 +1,368 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { DotField } from '@/components/dot-field.tsx';
+import { DotMotif } from '@/components/dot-motif.tsx';
+import { Link } from '@tanstack/react-router';
+import { doc, SiteHeader, SOURCE } from '@/components/site-header.tsx';
+import { cn } from '@/lib/utils.ts';
+import { PlayKey } from '@/components/play-key.tsx';
+import type { MotifName } from '@/lib/dot-motif.ts';
+import { useConnection } from '../connection.ts';
+import { useDeviceDiscovery } from '../detect.ts';
+import { navigatePath } from '../routing.ts';
+// Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while one is stale.
+import menuOfficial from '@/assets/menu-official.png';
+import menuOpenXy from '@/assets/menu-open-xy.png';
+import menuCustom from '@/assets/menu-custom.png';
+import './home.css';
+
+function Arrow({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      className={className}
+    >
+      <path d="M2 10h15M11 3.5l6.5 6.5-6.5 6.5" />
+    </svg>
+  );
+}
+
+function InstallLink() {
+  return (
+    <Link
+      to="/install/"
+      className="inline-flex items-center justify-center gap-6 bg-primary px-5 py-3.5 max-sm:px-4 max-sm:gap-3 font-medium text-black transition-colors hover:bg-[#ffba3c] hover:text-black"
+    >
+      Install XY Forever <Arrow />
+    </Link>
+  );
+}
+
+function Reference({ href, children }: { href: string; children: string }) {
+  return (
+    <a className="reference" href={href}>
+      {children} <Arrow />
+    </a>
+  );
+}
+
+// Stock: the bootloader starts the OS. Then XY Forever steps in between, the OS moves aside for Open-XY and a custom
+// build, and XY Forever's box opens into its menu. Then it boots each firmware in turn: the menu shows it selected,
+// lit dots run down to its box and the box lights. Starts soon after the figure is half in view and waits while it is
+// not (or the tab is hidden); resets only once it is entirely offscreen. Reduced motion: the menu at once, Official OS
+// booting, no cycle.
+type Phase = 'stock' | 'xyf' | 'menu';
+/** The sequence: its phase, and in the menu the boot under way (n: counts up, firmware n % 3; -1 before the first). */
+interface Boot {
+  phase: Phase;
+  n: number;
+}
+const FIRMWARE = [
+  { id: 'official', name: 'Official OS', menu: menuOfficial },
+  { id: 'open-xy', name: 'Open-XY', menu: menuOpenXy },
+  { id: 'custom', name: 'Custom build', menu: menuCustom },
+] as const;
+const STOCK: Boot = { phase: 'stock', n: -1 };
+/** The step after b, and how long b shows first. */
+const after = (b: Boot): [number, Boot] =>
+  b.phase === 'stock'
+    ? [1800, { phase: 'xyf', n: -1 }]
+    : b.phase === 'xyf'
+      ? [1300, { phase: 'menu', n: -1 }]
+      : [b.n < 0 ? 1400 : 3600, { phase: 'menu', n: b.n + 1 }];
+
+function BootSequence() {
+  const ref = useRef<HTMLElement>(null);
+  const [boot, setBoot] = useState<Boot>(STOCK);
+  const replay = useRef<() => void>(() => {});
+  const fan = useRef<HTMLDivElement>(null);
+  // the lit run's time across half the fan, at its speed (home.css: 0.2 px a ms), as wide as the fan is now
+  useLayoutEffect(() => {
+    const figure = ref.current!;
+    const measure = new ResizeObserver(() => {
+      figure.style.setProperty('--half', `${Math.round((fan.current!.clientWidth - 6) / 2 / 0.2)}ms`);
+    });
+    measure.observe(fan.current!);
+    return () => measure.disconnect();
+  }, []);
+  useEffect(() => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let now = STOCK;
+    let inView = false;
+    let timer = 0;
+    const show = (b: Boot) => {
+      now = b;
+      setBoot(b);
+    };
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!inView || document.hidden) return;
+      if (still.matches) return show({ phase: 'menu', n: 0 });
+      const [ms, next] = after(now);
+      timer = window.setTimeout(() => {
+        show(next);
+        schedule();
+      }, ms);
+    };
+    replay.current = () => {
+      show(STOCK);
+      schedule();
+    };
+    const threshold = 0.5;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry) return;
+        if (!entry.isIntersecting) show(STOCK);
+        inView = entry.intersectionRatio >= threshold;
+        schedule();
+      },
+      { threshold: [0, threshold] },
+    );
+    observer.observe(ref.current!);
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', schedule);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  const { phase, n } = boot;
+  const target = n < 0 ? null : FIRMWARE[n % FIRMWARE.length]!;
+  const selected = target ?? FIRMWARE[0];
+  return (
+    <figure ref={ref} className="boot" data-phase={phase} data-boots={target?.id}>
+      <div
+        role="img"
+        className="boot-diagram"
+        aria-label={
+          phase === 'stock'
+            ? 'Bootloader directly to Official OS'
+            : `Bootloader to XY Forever and its menu, then Official OS, Open-XY or a custom build${target ? `: ${target.name} boots` : ''}`
+        }
+      >
+        <div className="box">OP-XY bootloader 1.2.1</div>
+        <i className="wire" />
+        <div className="node" data-first={n <= 0 || undefined}>
+          <span>XY Forever</span>
+          {FIRMWARE.map((f) => (
+            <img key={f.id} src={f.menu} alt="" width={960} height={432} data-on={f === selected || undefined} />
+          ))}
+        </div>
+        <i className="wire">{target && <b key={n} className="fill" />}</i>
+        <div className="fan" ref={fan}>
+          {target && (
+            <span key={n} className="route" data-to={target.id}>
+              <b className="h" />
+              <b className="v" />
+            </span>
+          )}
+        </div>
+        <div className="branches">
+          {FIRMWARE.map((f) => (
+            <div key={f.id} className={cn('box', f.id)} data-lit={f === target || undefined}>
+              {f.name}
+            </div>
+          ))}
+        </div>
+      </div>
+      {phase === 'menu' && (
+        <button type="button" className="replay" aria-label="Replay" title="Replay" onClick={() => replay.current()}>
+          <svg
+            aria-hidden
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {/* Lucide rotate-ccw (ISC) */}
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+      )}
+    </figure>
+  );
+}
+
+const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
+  {
+    motif: 'firmware',
+    title: 'Switch firmware',
+    line: (
+      <>
+        Your default starts on its own. Hold <PlayKey /> at power-on to pick another.
+      </>
+    ),
+  },
+  {
+    motif: 'packs',
+    title: 'Keep every content pack',
+    line: 'Install a pack once, then turn it on or off whenever you like. Turning it off never deletes it.',
+  },
+  {
+    motif: 'safe',
+    title: 'Try builds safely',
+    line: 'Open-XY or your own builds. The bootloader stays untouched, and you can uninstall any time.',
+  },
+];
+
+// One session of the CLI's four uses. Outputs are excerpts from dev_entry, xyf.watch, dev_persist and xyf.logs.
+const session = [
+  [
+    'boot a build once',
+    'xyf dev ./build/os.ldr',
+    'xyf-dev started once; the next plain start goes back to the saved setup',
+  ],
+  ['boot each new build', 'xyf dev --watch ./builds', 'xyf dev: watching builds for new builds (Ctrl-C stops)'],
+  ['make it the default', 'xyf dev --persist ./build/os.ldr', 'boot requested. Hold PLAY at power-on for Firmware'],
+  ['copy the logs', 'xyf logs', 'xyf logs: 4 new of 4 on the OP-XY'],
+] as const;
+
+const PIP = 'pip install xy-forever';
+
+function CopyPip() {
+  const [status, setStatus] = useState('Copy');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(PIP);
+      setStatus('Copied');
+    } catch {
+      setStatus('Copy failed');
+    }
+  }
+  return (
+    <div className="pip">
+      <code>{PIP}</code>
+      <button className="cursor-pointer text-sm text-soft hover:text-primary" onClick={copy} aria-live="polite">
+        {status}
+      </button>
+    </div>
+  );
+}
+
+function Developers() {
+  return (
+    <section id="developers">
+      <div className="dev">
+        <div>
+          <h2 className="eyebrow">For developers</h2>
+          <p className="lead">Test a build from your terminal.</p>
+          <CopyPip />
+          <p className="note">Python 3.11 or later.</p>
+          <nav aria-label="Developer docs" className="links">
+            <Reference href={doc('pypi/README.md')}>CLI</Reference>
+            <Reference href={doc('docs/protocol/transport.md')}>Serial</Reference>
+            <Reference href={doc('docs/guide/menu.md#settings')}>MTP</Reference>
+            <Reference href={doc('docs/PROTOCOL.md')}>Protocol</Reference>
+            <Reference href={`${SOURCE}/tree/main/xy_forever`}>Python</Reference>
+            <Reference href={`${SOURCE}/tree/main/clients/ts`}>TypeScript</Reference>
+          </nav>
+        </div>
+        <pre className="terminal">
+          {session.map(([what, command, output]) => (
+            <span key={command}>
+              <span className="comment"># {what}</span>
+              {'\n'}
+              <span className="prompt">$ </span>
+              <code>{command}</code>
+              {'\n'}
+              <samp>{output}</samp>
+            </span>
+          ))}
+        </pre>
+      </div>
+    </section>
+  );
+}
+
+/** A connection made while Home shows (found by itself, or the header's button): on to Manage. Home shows while
+ * connected too (the logo), and then stays. */
+function useOnToManage(): void {
+  useEffect(
+    () =>
+      useConnection.subscribe((now, before) => {
+        if (now.client && !before.client) navigatePath('/manage');
+      }),
+    [],
+  );
+}
+
+export default function HomePage() {
+  const hero = useRef<HTMLElement>(null);
+  const closing = useRef<HTMLElement>(null);
+  useDeviceDiscovery();
+  useOnToManage();
+
+  return (
+    <div className="home">
+      <SiteHeader />
+      <main>
+        <section ref={hero} className="hero">
+          <div className="signal" aria-hidden>
+            <DotField hero={hero} />
+          </div>
+          <div className="hero-copy relative z-10">
+            <h1>
+              Keep your OP&#8209;XY open. <em>Forever.</em>
+            </h1>
+            <p className="subtitle">
+              XY Forever keeps the official OS, Open&#8209;XY and your own builds on your OP&#8209;XY. The bootloader
+              stays untouched.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
+              <InstallLink />
+              <Reference href={SOURCE}>View source</Reference>
+            </div>
+            <p className="requirements">Requires OS 1.2.1 and desktop Chrome or Edge.</p>
+          </div>
+        </section>
+        <section id="startup" className="split">
+          <div>
+            <h2>Choose what boots.</h2>
+            <p>
+              Your OP&#8209;XY starts as usual. Hold <PlayKey /> while you turn it on to pick something else.
+            </p>
+          </div>
+          <BootSequence />
+        </section>
+        <section id="owners">
+          <h2 className="sr-only">Features</h2>
+          <div className="cards">
+            {cards.map((card) => (
+              <article key={card.motif}>
+                <div className="picture" aria-hidden>
+                  <DotMotif motif={card.motif} />
+                </div>
+                <h3>{card.title}</h3>
+                <p>{card.line}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <Developers />
+        <section ref={closing} className="install-band">
+          <div className="signal" aria-hidden>
+            <DotField hero={closing} />
+          </div>
+          <div className="relative z-10">
+            <h2>Install on OP&#8209;XY 1.2.1</h2>
+            <p>Back up your projects first. You’ll need a USB data cable and desktop Chrome or Edge.</p>
+            <div className="mt-7">
+              <InstallLink />
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
