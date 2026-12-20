@@ -238,7 +238,6 @@
   width: calc(100% - 12px);
   height: calc(100% - 12px);
   opacity: 0;
-  transition: opacity 0.25s;
 }
 .home .node span {
   transition: opacity 0.25s;
@@ -257,7 +256,8 @@
 .home .boot[data-phase='menu'] .node span {
   opacity: 0;
 }
-/* One screen per firmware, all loaded from the start: the selected one shows. */
+/* One screen per firmware, all loaded from the start: the selected one shows, swapped at once as a screen does (it
+   fades in only as the menu opens). */
 .home .boot[data-phase='menu'] .node img[data-on] {
   opacity: 1;
 }
@@ -340,19 +340,23 @@
   background-repeat: repeat-y;
   animation: fill-down 0.2s linear 0.6s both;
 }
+/* The horizontal: only the half from the middle toward the firmware's box, filled from the middle outward. */
 .home .route .h {
   top: 0;
-  left: 0;
-  right: 0;
   height: 6px;
   background-repeat: repeat-x;
-  animation: fill-across 0.25s linear 0.35s both;
+  animation: 0.25s linear 0.35s both;
 }
 .home .route[data-to='official'] .h {
-  clip-path: inset(0 calc(50% - 3px) 0 0);
+  left: 0;
+  right: calc(50% - 3px);
+  animation-name: fill-left;
 }
 .home .route[data-to='custom'] .h {
-  clip-path: inset(0 0 0 calc(50% - 3px));
+  left: calc(50% - 3px);
+  right: 0;
+  background-position: 100% 0;
+  animation-name: fill-right;
 }
 .home .route[data-to='official'] .v {
   left: 0;
@@ -376,10 +380,24 @@
   from {
     clip-path: inset(0 0 100% 0);
   }
+  to {
+    clip-path: inset(0);
+  }
 }
-@keyframes fill-across {
+@keyframes fill-left {
   from {
-    clip-path: inset(0 calc(50% - 3px));
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes fill-right {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
   }
 }
 @keyframes box-lit {

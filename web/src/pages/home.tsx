@@ -77,7 +77,7 @@ const after = (b: Boot): [number, Boot] =>
     ? [1800, { phase: 'xyf', n: -1 }]
     : b.phase === 'xyf'
       ? [1300, { phase: 'menu', n: -1 }]
-      : [b.n < 0 ? 1400 : 3200, { phase: 'menu', n: b.n + 1 }];
+      : [b.n < 0 ? 1400 : 3400, { phase: 'menu', n: b.n + 1 }];
 
 function BootSequence() {
   const ref = useRef<HTMLElement>(null);
