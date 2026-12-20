@@ -81,7 +81,7 @@ uv run xyf-host ls /yaffs2/xy-forever [--json]       # type, size, name (paged; 
 uv run xyf-host get /yaffs2/xy-forever/log/x.bin x.bin   # any size; size (ls) and 4 ranges re-read
 uv run xyf-host put x.bin /yaffs2/xy-forever/x.bin   # any size; SHA-256 checked on the device [--no-verify]
 uv run xyf-host mkdir /yaffs2/xy-forever/new         # the parent must exist
-uv run xyf-host rm /yaffs2/xy-forever/x.bin          # rm --dir: an empty folder only
+uv run xyf-host rm /yaffs2/xy-forever/x.bin          # rmdir PATH (or rm --dir): an empty folder only
 uv run xyf-host mv /yaffs2/xy-forever/a /yaffs2/content/b   # file or folder; no overwrite (state)
 uv run xyf-host cp [-r] /yaffs2/xy-forever/a /yaffs2/content/b   # <= 7 MiB per file; no overwrite (state)
 uv run xyf-host mods apply --base opxy-121 --generation opxy-1.2.1/GEN fm2op [--ext ID...] --wait   # B assembles into tmp/job-N/

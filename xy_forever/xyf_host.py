@@ -18,6 +18,7 @@ Usage (macOS /dev/cu.usbmodem*):
                                                its SHA-256 checked, on the device from 1.32; --no-verify skips it)
   uv run xyf-host rm /yaffs2/PATH              delete a file (or an empty folder with --dir)
   uv run xyf-host mkdir /yaffs2/PATH           create a folder (its parent must exist)
+  uv run xyf-host rmdir /yaffs2/PATH           remove an empty folder (as rm --dir)
   uv run xyf-host mv /yaffs2/xy-forever/a.txt /yaffs2/xy-forever/b.txt   move or rename
   uv run xyf-host cp -r /yaffs2/xy-forever/firmware/a /yaffs2/xy-forever/firmware/b   copy (-r: a folder)
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER [--content DIR]   DRY RUN: plan
@@ -312,6 +313,7 @@ def _run(argv, ports):
     rmp.add_argument('--dir', action='store_true')
     mkd = sub.add_parser('mkdir', help='create a device folder (its parent must exist)')
     mkd.add_argument('path')
+    sub.add_parser('rmdir', help='remove an empty device folder (as rm --dir)').add_argument('path')
     mvp = sub.add_parser(
         'mv',
         help='rename or move a device file or folder (both under /yaffs2/xy-forever/ or '
@@ -400,7 +402,7 @@ def _run(argv, ports):
         if not args.yes_install:
             print('DRY RUN: nothing sent. Re-run with --yes-install to install.')
             return 0
-    if args.command in ('ls', 'get', 'rm', 'mkdir'):
+    if args.command in ('ls', 'get', 'rm', 'mkdir', 'rmdir'):
         device_path(args.path if args.command != 'get' else args.remote)
     deep = depth.command_refusal(args)
     if deep:
@@ -578,7 +580,7 @@ def _run(argv, ports):
         return code
     if args.command == 'put-file':
         return put(dev, args.local.read_bytes(), args.remote)
-    if args.command in ('ls', 'get', 'put', 'rm', 'mkdir', 'mv'):
+    if args.command in ('ls', 'get', 'put', 'rm', 'mkdir', 'rmdir', 'mv'):
         return files_command(dev, hello, args)
     if args.command == 'cp':
         from xy_forever import filecopy
@@ -745,8 +747,14 @@ def files_command(dev, hello, args):
         return code
     if args.command == 'ls':
         return host_inventory.list_directory(dev, args.path, args.json)
-    if args.command in ('rm', 'mkdir'):
-        kind = P.ids.MAKE_DIR if args.command == 'mkdir' else P.ids.REMOVE_DIR if args.dir else P.ids.DELETE_FILE
+    if args.command in ('rm', 'mkdir', 'rmdir'):
+        kind = (
+            P.ids.MAKE_DIR
+            if args.command == 'mkdir'
+            else P.ids.REMOVE_DIR
+            if args.command == 'rmdir' or args.dir
+            else P.ids.DELETE_FILE
+        )
         code, error = dev.change(kind, args.path)
         print('%s %s: %s%s' % (args.command, args.path, P.status_name(code), ' (error %d)' % error if error else ''))
         return code

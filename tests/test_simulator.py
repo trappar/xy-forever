@@ -1245,6 +1245,26 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(code, ids.S_STATE, out)
         self.assertIn('state (error 17)', out)
 
+    def test_xyf_host_rmdir(self):
+        """#513: xyf-host rmdir removes an empty folder (file.rmdir, as rm --dir) on /yaffs2 and /fat32; a folder with
+        something in it is state, and it stays."""
+        self.connect(startup_ready=True).t.close()
+
+        def run(*argv):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = host.main(['--sim', self.sim.address] + list(argv))
+            return code, out.getvalue().splitlines()[-1]
+
+        for folder in (BASE + 'cli-rmdir', '/fat32/xyf-test'):
+            self.assertEqual(run('mkdir', folder)[0], 0)
+            self.assertEqual(run('mkdir', folder + '/inner')[0], 0)
+            code, line = run('rmdir', folder)  # not empty (the error number: A's)
+            self.assertEqual((code, line.split(' (')[0]), (ids.S_STATE, 'rmdir %s: state' % folder))
+            self.assertEqual(run('rmdir', folder + '/inner'), (0, 'rmdir %s/inner: ok' % folder))
+            self.assertEqual(run('rmdir', folder), (0, 'rmdir %s: ok' % folder))
+            self.assertEqual(run('rmdir', folder)[0], ids.S_NOT_FOUND)
+
     # -- the depth rule (#124) --------------------------------------------------------------
     @pytest.mark.sim
     def test_depth_rule_on_every_write_command(self):
