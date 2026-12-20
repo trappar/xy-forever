@@ -34,16 +34,9 @@ Each page has its own path (TanStack Router, `src/routing.ts`). **Home** (`/`) i
 `/manage/files/`). The earlier pages' links (`/connect`, `/device`, `/mods`, `/files`) lead to their Manage pages.
 The build emits an HTML index for each route so direct links and reloads work on static hosting at `/`.
 
-Home: owners first, then For developers. Its boot diagram goes from stock to XY Forever's menu once half in view,
-then boots each firmware in turn, the menu showing it (`src/assets/menu-*.png`, rendered by `mise run web-menu`; a test
-fails while one is stale); Replay, reset offscreen. Its dot pictures move only in view; reduced motion stills them.
-
-The site opens on Home, or on Manage in a browser that connected before (first load only). When a granted port (or
-the simulator) answers as XY Forever, on load, after the install's copy or when a port appears, the app takes the
-connection and switches to Manage (`src/detect.ts`). Without a connection, Manage shows **Connect** (waiting, in a
-browser that connected before) and looks the same way. **Disconnect** leads Home; nothing reconnects
-without a click until a reload. Home, Install and Connect share Home's header (`site-header.tsx`); the sidebar shows
-only while connected.
+The site opens on Home, or on Manage in a browser that connected before; a granted port (or the simulator) answering
+as XY Forever switches it to Manage by itself (`src/detect.ts`). Home, the flow between the pages and the shared
+header: [Home and the site's flow](docs/site.md).
 
 - **Connect**: Find my OP-XY over Web Serial, or the simulator with `?sim=PORT`; in browsers without Web Serial, the
   one thing to do.
