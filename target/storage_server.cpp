@@ -22,6 +22,8 @@
 #endif
 #if defined(XYF_MTP)
 #include "xyf_boot.hpp"                 // run_engine's clock
+#include "../native/fat_region.hpp"     // #513: /fat32 (storage_server_fat.ipp)
+#include "../native/fat_volume.hpp"
 #endif
 // Processor a's storage server and the file engine (see storage_server.hpp). Stock addresses:
 // the authenticated 1.2.1 bootloader, mapped offline (docs/hardware/storage-server.md, Stock storage server requests).
@@ -40,9 +42,10 @@ bool prefix(const char* s, const char* p) {
 }
 
 bool valid_path(const char* path) {
-    if (!path || !prefix(path, "/yaffs2/")) return false;
-    uint32_t component = 8;
-    for (uint32_t i = 8; i != max_path; ++i) {
+    const uint32_t root = file_engine::root_length(path);
+    if (!root || path[root] != '/') return false;
+    uint32_t component = root + 1;
+    for (uint32_t i = component; i != max_path; ++i) {
         const char c = path[i];
         if (c == '/' || !c) {
             const uint32_t n = i - component;
@@ -64,8 +67,15 @@ static_assert(max_path == file_engine::max_path && path_buffer == file_engine::p
 
 #if defined(XYF_USB_FILE_WRITE)
 // The write rule (since 1.13): the USB write area is all of /yaffs2; decide_engine refuses
-// the marker's changes and /yaffs2/upgrade (file_engine.hpp).
-uint32_t write_root(const char* path) { return valid_path(path) ? 8 : 0; }
+// the marker's changes and /yaffs2/upgrade (file_engine.hpp). #513: and all of /fat32 (none with XYF_FAT_READ_ONLY).
+uint32_t write_root(const char* path) {
+    if (!valid_path(path)) return 0;
+    const uint32_t root = file_engine::root_length(path) + 1;
+#if defined(XYF_FAT_READ_ONLY)
+    if (root == 7) return 0;
+#endif
+    return root;
+}
 uint32_t own_area(const char* path) {
     static const char xyf[] = "/yaffs2/xy-forever/", content[] = "/yaffs2/content/";
     if (!valid_path(path)) return 0;
@@ -127,6 +137,24 @@ __attribute__((noinline)) int rename_object(const char* from, const char* to) {
     return stock<0x889fa834u, int>(from, to);
 }
 #endif
+#if defined(XYF_MTP)
+// #513: the bootloader's eMMC sector calls (xyf_build.py A_FAT_CALLS: one sector 88a08558 / 88a08566, a run
+// 88a08574 / 88a08582; (sector, buffer[, count]), 0 done), on the user area, only for a run inside the /fat32 region
+// (native/fat_region.hpp) of at most 128 sectors (the driver's limit). The FAT layer's one way to the eMMC
+// (storage_server_fat.ipp); its buffer is 32-byte aligned (the driver's DMA). The read-only build links no write.
+__attribute__((noinline)) bool fat_sectors(U32 physical, uint8_t* buffer, U32 count, bool write) {
+    if (!xyf_core::fat_region::inside(physical, count) || count > 128) return false;
+#if defined(XYF_FAT_READ_ONLY)
+    if (write) return false;
+#else
+    if (write)
+        return (count == 1 ? stock<0x88a08566u, int>(physical, buffer) :
+                             stock<0x88a08582u, int>(physical, buffer, count)) == 0;
+#endif
+    return (count == 1 ? stock<0x88a08558u, int>(physical, buffer) :
+                         stock<0x88a08574u, int>(physical, buffer, count)) == 0;
+}
+#endif
 }}}
 namespace {
 using namespace xy_forever;
@@ -177,6 +205,8 @@ volatile U32 provider_registered __attribute__((section(".data"))) = 0;
 // The files and folders a opened for b (the engine admits handle requests only for these).
 volatile int fds[max_fds] __attribute__((section(".data"))) = {-1, -1, -1, -1};
 volatile U32 dirs[max_fds] __attribute__((section(".data"))) = {0, 0, 0, 0};       // stock DIR pointers
+bool boot_selected();
+#include "storage_server_fat.ipp" // #513: /fat32's provider
 
 bool known(int fd) {
     for (U32 i = 0; i != max_fds; ++i)
@@ -268,7 +298,7 @@ bool mount(cold_storage::Stock121ReadOnlySession& storage) {
             stock<0x889f3910u, void>(&provider_object, 0x119073acu);          // "/yaffs2"
             const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);
             r.registered = end - begin == 8 && word(begin) == reinterpret_cast<U32>(&provider_object) &&
-                           word(begin + 4) == 0x119073acu;
+                           word(begin + 4) == 0x119073acu && register_fat();
             if (!r.registered) return false;
             provider_registered = 1;
         }
@@ -297,8 +327,8 @@ bool mount(cold_storage::Stock121ReadOnlySession& storage) {
     provider_object = 0x11906448u;
     stock<0x889f3910u, void>(&provider_object, 0x119073acu);              // "/yaffs2"
     const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);       // Test 033: was +0/+4 (always failed)
-    r.registered =
-        end - begin == 8 && word(begin) == reinterpret_cast<U32>(&provider_object) && word(begin + 4) == 0x119073acu;
+    r.registered = end - begin == 8 && word(begin) == reinterpret_cast<U32>(&provider_object) &&
+                   word(begin + 4) == 0x119073acu && register_fat();
     if (!r.registered) {
         r.mount_end = U32(storage.end());
         return false;
@@ -504,6 +534,7 @@ __attribute__((noinline)) void close_engine(cold_storage::Stock121ReadOnlySessio
 #endif
     if (!mounted) return;
     close_handles();
+    fat_close(); // #513: B's /fat32 files closed above; A's own too
 #if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     if (window_open) {
         window_result = U32(storage.close_write_window());

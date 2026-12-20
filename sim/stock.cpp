@@ -10,6 +10,8 @@
 #include "boot_crypto.hpp"
 #include "usb_service.hpp"
 #include "managed_blob_link.hpp"
+#define XYF_FAT_MKFS 1                                 // #513: the sim's /fat32 image (stock_fat.ipp)
+#include "../native/fat_volume.hpp"
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
@@ -184,6 +186,7 @@ void irq_unregister(uint32_t id) {
 
 #include "stock_files.ipp"
 #include "stock_find.ipp"                              // A's final-link guard: the yaffs lookup
+#include "stock_fat.ipp"                               // #513: /fat32's provider and eMMC
 
 // yaffs device construction (889f963e): the fresh device shape cold_storage checks, allocated at
 // the stock heap's break and linked into the retained device list (sentinel 0x11907f8c).
@@ -272,6 +275,15 @@ int unmount(uint32_t device) {
 bool provider() { return r32(0x8803f6bcu) != r32(0x8803f6c0u); }
 void register_provider(uintptr_t object, uint32_t name) {
     const uint32_t table = 0x88b189c0u;                // as Test 033 saw it
+    if (provider()) {                                  // #513: another provider (/fat32) after yaffs: appended
+        const uint32_t end = r32(0x8803f6c0u);
+        w32(end, device(object));
+        w32(end + 4, name);
+        w32(0x8803f6c0u, end + 8);
+        w32(0x8803f6c4u, end + 8);
+        if (!strcmp(static_cast<const char*>(host(name)), "/fat32")) fat_format();
+        return;
+    }
     w32(table, device(object));
     w32(table + 4, name);
     w32(0x8803f6bcu, table);
@@ -280,6 +292,7 @@ void register_provider(uintptr_t object, uint32_t name) {
 }
 int posix_open(const char* path, uint32_t flags) {      // newlib flags: "wb" = 0x8301 (write, 0x200, 0x100)
     if (!provider()) return fail(19);
+    if (fat_path(path)) return fat_open(path, flags);
     const bool write = (flags & 3u) != 0, create = (flags & 0x300u) != 0;
     return open_file(path, write, create, create, false);
 }
@@ -468,10 +481,11 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
         return uint64_t(int64_t(posix_open(s(1), u(2))));
     case 0x889f3516u: // posix stat
         if (role) crash("B called the stock posix stat (B uses its own timed file client)");
+        if (fat_path(s(0))) return uint64_t(int64_t(fat_stat(s(0), static_cast<uint8_t*>(p(1)))));
         return uint64_t(int64_t(stat_record(s(0), static_cast<uint32_t*>(p(1)))));
     case 0x889f44f4u: // posix closedir
         if (role) crash("B called the stock posix closedir (B uses its own timed file client)");
-        return uint64_t(int64_t(close_directory(u(0))));
+        return uint64_t(int64_t(fat_folder(u(0)) ? fat_closedir(u(0)) : close_directory(u(0))));
     case 0x889fa2beu: // yaffs lookup (A's final-link guard)
         if (role) crash("B called the yaffs lookup (A's only)");
         return find_object(u(0), s(1), int(u(2)), static_cast<uint32_t*>(p(4)), static_cast<int*>(p(5)),
@@ -486,7 +500,17 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
         return uint64_t(int64_t(rename_object(s(0), s(1))));
     case 0x889f285au: // posix close
         if (role) crash("B called the stock posix close (B uses its own timed file client)");
-        return uint64_t(int64_t(close_file(int(u(0)))));
+        return uint64_t(int64_t(fat_handle(int(u(0))) ? fat_close(int(u(0))) : close_file(int(u(0)))));
+    // #513: the bootloader's eMMC sector calls, A's /fat32 only (storage_server::a_side::fat_sectors)
+    case 0x88a08558u:
+    case 0x88a08574u:
+    case 0x88a08566u:
+    case 0x88a08582u: {
+        if (role) crash("B called the bootloader's eMMC sector calls (A's only)");
+        const bool run = address == 0x88a08574u || address == 0x88a08582u;
+        return uint64_t(int64_t(fat_sectors(address == 0x88a08566u || address == 0x88a08582u, u(0),
+                                            static_cast<uint8_t*>(p(1)), run ? u(2) : 1)));
+    }
     // Role-dispatched stock boot-partition wrappers (A local MMC, B synchronous RPC).
     case 0x889f65f0u: return boot_capacity();
     case 0x88a06a7eu:

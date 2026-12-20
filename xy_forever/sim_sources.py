@@ -58,6 +58,7 @@ NATIVE_SOURCES = (
     'mod_patch',
     'mod_content',  # the job on B
     'mtp_responder',
+    'fat_volume',  # #513: FatFs, /fat32's provider on A
 )  # the MTP responder; not memory.cpp: the host's libc serves memcpy and the rest (its byte loops took every copy, the
 # stock image's at each processor start among them, a byte at a time)
 SIM_SOURCES = ('clock', 'runtime', 'link', 'stock', 'devices', 'boot', 'stage2')

@@ -384,7 +384,9 @@ int move(void* c, const char* from, const char* to, bool over) {
 }
 int rename(void* c, const char* from, const char* to) { return move(c, from, to, false); }
 // #4 SendObject: the upload is tmp/put-<size>-<handle> (file_engine::upload_name; its folders made as FILE_WRITE's),
-// renamed onto path with rename_over (A checks its size against the name), or unlinked.
+// renamed onto path with rename_over (A checks its size against the name), or unlinked. #513: on /fat32 (another
+// volume: no rename from tmp/) the upload is path itself, written in place; a failed one is removed (!keep), so a
+// file it was replacing is gone too.
 static_assert(sizeof(Files::upload) == file_engine::upload_bytes, "an upload's name");
 int upload(void* c, const char* path, xyf_core::U32 size, xyf_core::U32 tag) {
     Files& f = of(c);
@@ -393,11 +395,13 @@ int upload(void* c, const char* path, xyf_core::U32 size, xyf_core::U32 tag) {
     uint32_t slot = 0;
     while (slot != max_open && f.open[slot] >= 0) ++slot;
     if (slot == max_open) return M::f_storage;
-    file_engine::upload_name(f.upload, size, tag);
-    if (!may_change(f, path, file_engine::op_write) || !may_change(f, f.upload, file_engine::op_write))
+    const bool direct = file_engine::volume(path) == file_engine::volume_fat;
+    if (direct) f.upload[0] = 0;
+    else file_engine::upload_name(f.upload, size, tag);
+    if (!may_change(f, path, file_engine::op_write) || (!direct && !may_change(f, f.upload, file_engine::op_write)))
         return f.link ? M::f_link : M::f_refused;
     int fd = -1;
-    const uint32_t code = C::open_write(f.upload, fd, *f.mounted);   // mkdir -p, op 0x29 "wb"
+    const uint32_t code = C::open_write(direct ? path : f.upload, fd, *f.mounted);   // mkdir -p, op 0x29 "wb"
     if (code == P::s_link) {
         f.link = 1;
         return M::f_link;
@@ -410,6 +414,7 @@ int upload(void* c, const char* path, xyf_core::U32 size, xyf_core::U32 tag) {
 }
 int commit(void* c, const char* path, bool keep) {
     Files& f = of(c);
+    if (!f.upload[0]) return keep ? 0 : change(c, 0x25u, path);   // #513: written in place (/fat32)
     if (!keep) return change(c, 0x25u, f.upload);
     const int code = move(c, f.upload, path, true);
     static const char inbox[] = "/yaffs2/xy-forever/inbox/";

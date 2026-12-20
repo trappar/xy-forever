@@ -121,12 +121,13 @@ does (#338).
 ## User storage and recovery hazards
 
 The OS owns `/fat32` on the same eMMC user area as yaffs; its MTP exposes projects,
-samples and presets there. XY Forever and dev-menu MTP expose `/yaffs2`, and cannot
-read those files through the bootloader's FatFs (which serves a RAM disk only).
-XY Forever access to projects/samples is outside the product scope.
+samples and presets there. Dev-menu MTP exposes `/yaffs2` only: the bootloader's FatFs
+serves a RAM disk. XY Forever serves `/fat32` itself, as MTP's `user` storage
+([/fat32](fat32.md)).
 
 The stock OS formats `/fat32` automatically if its mount fails. FAT-sector damage or
 factory reset can therefore destroy projects without a confirmation at the next boot;
 this is not a repair path for user data. The stock dev-menu factory reset erases the
 FAT boot sector as well as `/yaffs2/user`, logs and content packs. No raw FAT write,
-erase or partition-select path is authorized by these observations.
+erase or partition-select path is authorized by these observations; `/fat32` is written only through
+FatFs inside its region ([/fat32](fat32.md)).

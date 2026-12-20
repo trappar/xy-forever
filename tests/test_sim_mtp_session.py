@@ -200,6 +200,39 @@ class MtpSessionTests(unittest.TestCase):
         self.assertEqual(self.file_command(), P.S_OK)  # serial commands work again
 
     @pytest.mark.sim
+    def test_user_storage_fat32(self):
+        """#513: the user storage is /fat32, served by A's FatFs provider over the simulated eMMC (a FAT32 image made
+        as the device's: an MBR, /projects/workspace.xy): browse, download, upload in place, rename, delete."""
+        self.enter()
+        self.opened()
+        code, _, data = self.c.transaction(0x1004)
+        self.assertEqual((code, data), (R.OK, struct.pack('<III', 2, R.STORAGE, R.USER)))
+
+        def named(parent=0xFFFFFFFF):
+            code, _, data = self.c.transaction(0x1007, R.USER, 0, parent)
+            self.assertEqual(code, R.OK, hex(code))
+            handles = struct.unpack_from('<%dI' % struct.unpack_from('<I', data)[0], data, 4)
+            return {self.c.info(h)['name']: h for h in handles}
+
+        projects = named()['projects']
+        workspace = named(projects)['workspace.xy']
+        self.assertEqual(self.c.transaction(0x1009, workspace)[2], b'song')
+        body = random.Random(9).randbytes(70000)  # three FAT clusters and a part
+        code, params, _ = self.c.transaction(0x100C, R.USER, projects, data=R.object_info('up.bin', len(body)))
+        self.assertEqual(code, R.OK, hex(code))
+        self.assertEqual(self.c.transaction(0x100D, data=body)[0], R.OK)
+        handle = named(projects)['up.bin']
+        self.assertEqual(self.c.transaction(0x1009, handle)[2], body)
+        self.assertEqual(self.c.transaction(0x9804, handle, 0xDC07, data=R.ptp_string('moved.bin'))[0], R.OK)
+        self.assertEqual(self.c.transaction(0x9804, handle, 0xDC07, data=R.ptp_string('workspace.xy'))[0], 0xA803)
+        moved = named(projects)['moved.bin']
+        self.assertEqual(self.c.transaction(0x1009, moved)[2], body)
+        self.assertEqual(self.c.transaction(0x100B, moved)[0], R.OK)
+        self.assertEqual(set(named(projects)), {'workspace.xy'})
+        self.assertFalse(any((self.root / 'xy-forever/tmp').glob('put-*')))  # nothing staged on /yaffs2
+        self.leave()
+
+    @pytest.mark.sim
     def test_upload_during_a_file_hash(self):
         """#327: an MTP upload that comes while file.hash runs goes through: the hash lets go of its file for the
         operation (A opens its write window only with nothing of B's open) and goes on after it, still right. (Before,

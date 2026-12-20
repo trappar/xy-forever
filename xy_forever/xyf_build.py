@@ -228,6 +228,16 @@ A_RENAME_CALLS = {'889fa834'}
 # explicit yes (docs/SAFETY.md), that one caller only. CRC gate: the server spans (889f9300+2e00).
 A_FIND_CALLS = {'889fa2be'}
 A_FIND_CALLERS = ('24final_link_reaches_inbox',)
+# #513: the bootloader's eMMC sector calls on a (one sector 88a08558 read / 88a08566 write, a run 88a08574 read /
+# 88a08582 write), for /fat32 only: called only from storage_server::a_side::fat_sectors, which refuses any run
+# outside the /fat32 region (native/fat_region.hpp). Admitted for #513 with the developer's yes (docs/SAFETY.md).
+# CRC gate: the FAT spans (storage_server_fat.ipp). FAT_READ_ONLY: the read-only build (the first device test)
+# links the two reads only.
+A_FAT_READS = {'88a08558', '88a08574'}
+A_FAT_CALLS = A_FAT_READS | {'88a08566', '88a08582'}
+A_FAT_CALLERS = ('11fat_sectors',)
+FAT_READ_ONLY = False
+FAT_DEFINES = ('-DXYF_FAT_READ_ONLY=1',) if FAT_READ_ONLY else ()
 # B's own timed file client (file_client.cpp; changing this list needs the
 # developer's explicit yes, docs/SAFETY.md) builds its requests with the five stock request builders (path 889f8d22, read
 # 889f6c5c, write 889f8c10, query 889f8e36, readdir 889f88ac; the partition builder 889f87d4 is a
@@ -546,6 +556,11 @@ def usb_spans():
     return parse_spans(target_source('usb_spans.hpp'), (50,), 'USB')
 
 
+def fat_spans():
+    text = target_source('storage_server_fat.ipp')
+    return parse_spans(text[text.index('const U32 fat_spans[][3]') : text.index('U32 fat_mismatch()')], 5, 'FAT')
+
+
 def mtp_spans():
     return parse_spans(target_source('mtp_spans.hpp'), (50,), 'MTP')
 
@@ -597,6 +612,10 @@ def check_server_spans(boot):
         SERVER_CALLS | A_MARKER_CALLS | A_RENAME_CALLS | A_FIND_CALLS,
         server_spans() + peer_spans(),
     )
+
+
+def check_fat_spans(boot):
+    check_spans(boot, fat_spans(), 'FAT', A_FAT_CALLS)
 
 
 def check_client_spans(boot):
@@ -1049,6 +1068,7 @@ def verify(out, stock, boot):
         | PEER_CALLS
         | STORAGE_CALLS
         | (remote_calls | A_RENAME_CALLS | A_FIND_CALLS if remote_read else set())
+        | (A_FAT_CALLS if mtp else set())
         | (USB_CALLS if usb else set())
         | (FILE_CLIENT_CALLS if usb else set())
         | (MTP_CALLS if mtp else set())
@@ -1139,6 +1159,16 @@ def verify(out, stock, boot):
     check_scoped_calls(raw, A_MARKER_CALLS - SERVER_CALLS, '14storage_server6a_side', A_MARKER_CALLERS, 'Marker check')
     check_scoped_calls(raw, {'889f285a'}, '14storage_server6a_side', A_MARKER_CALLERS, 'Leftover close')
     check_scoped_calls(raw, A_RENAME_CALLS, '14storage_server6a_side', ('14storage_server',), 'Rename')
+    check_scoped_calls(raw, A_FAT_CALLS, '14storage_server6a_side', A_FAT_CALLERS, 'FAT sector')
+    if mtp:
+        check_fat_spans(boot)
+        linked = A_FAT_CALLS & targets
+        require(
+            linked == (A_FAT_READS if FAT_READ_ONLY else A_FAT_CALLS),
+            'FAT sector calls differ from the build: ' + ', '.join(sorted(linked)),
+        )
+    else:
+        require(not A_FAT_CALLS & targets, 'FAT sector calls linked outside the product')
     check_hardlink_scope(raw, has, managed_link)
     if managed_link:
         check_scoped_calls(
@@ -1400,6 +1430,8 @@ def build(out, stock, boot, mode):
         flags = [*flags, '-DXYF_USB_FILE_WRITE=1']
     if mode in TFW_CHECK_MODES:
         flags = [*flags, '-DXYF_TFW_CHECK=1']
+    if features(mode)['mtp']:
+        flags = [*flags, *FAT_DEFINES]  # #513: every module sees /fat32's write switch
     if mode in PLAIN_IMAGE_MODES:
         flags = [*flags, '-DXYF_PLAIN_IMAGES=1']
     if mode in SERVICE_SCREEN_MODES:
@@ -1554,6 +1586,10 @@ def build(out, stock, boot, mode):
     cpp('xyf_crc32', SOURCE / 'target/xyf_crc32.cpp')  # cold admission uses CRC in every mode
     if remote_read:
         names += ['storage_server', 'file_engine']
+    if mtp:
+        # #513: FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
+        # direct (the call audit resolves them)
+        cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
     if usb:
         names += ['usb_service', 'file_client']
         for name in USB_STORAGE_MODULES:
@@ -1683,6 +1719,7 @@ def build(out, stock, boot, mode):
             'boot_services',
         )
         + (('storage_server', 'file_engine') if remote_read else ())
+        + (('fat_volume',) if mtp else ())
         + (('usb_service', 'file_client', 'xyf_crc32') + USB_STORAGE_MODULES if usb else ())
         + (('xyf_stage2', 'xyf_stage2_enter') if stage2 or stage2_service else ())
         + (
