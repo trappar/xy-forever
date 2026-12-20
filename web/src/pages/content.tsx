@@ -3,8 +3,8 @@
 // at once as the OP-XY's own Content page saves it, and the next start carries it out; a pack sent here goes into the
 // inbox, on, and is imported at the next start.
 import { useState } from 'react';
-import { MAX_PACKS, packMarked, packOn, packRefusal, sendPack } from 'xy-forever-client';
-import type { ContentPack, PackChange } from 'xy-forever-client';
+import { MAX_PACKS, packMarked, packOn, packRefusal, sendPack } from 'xy-forever';
+import type { ContentPack, PackChange } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import {
   ChooseFile,

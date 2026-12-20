@@ -4,7 +4,7 @@
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { DeviceInfo } from 'xy-forever-client';
+import type { DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { bootsNext } from '@/boots-next.ts';

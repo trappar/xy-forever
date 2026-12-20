@@ -202,7 +202,7 @@ async function grantedHere(p: Page): Promise<{ mine: number; all: number }> {
     if (!s) throw new Error('this Chrome has no Web Serial');
     return (await s.getPorts()).map((x) => x.getInfo());
   });
-  const { USB_FILTERS } = await import('xy-forever-client');
+  const { USB_FILTERS } = await import('xy-forever');
   const ours = (x: { usbVendorId?: number; usbProductId?: number }) =>
     USB_FILTERS.some((f) => x.usbVendorId === f.usbVendorId && x.usbProductId === f.usbProductId);
   return { mine: ports.filter(ours).length, all: ports.length };

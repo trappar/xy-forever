@@ -3,8 +3,8 @@
 // install checklist (#283) and the app's finder (detect.ts) run as they do in the page; the router's navigation and
 // the port's opening are stand-ins.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { XyfError } from 'xy-forever-client';
-import type { Client } from 'xy-forever-client';
+import { XyfError } from 'xy-forever';
+import type { Client } from 'xy-forever';
 import { STOCK_121 } from '../src/install/checks.ts';
 import { ENTRY } from '../src/install/finish.ts';
 import { installFlow } from '../src/install/checklist.ts';

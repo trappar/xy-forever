@@ -486,7 +486,7 @@ const ERROR_WORDS: Readonly<Record<string, string>> = {
   catalog: "op1_factory.json can't be put back to OS 1.2.1's own",
 };
 /** mods.apply `missing` (with not_found) -> plain words. */
-export const MISSING_WORDS = [
+const MISSING_WORDS = [
   '',
   'the base entry has no os.ldr (or there is no such entry)',
   "the base entry has no content.sha256 (the firmware's content list)",

@@ -2,14 +2,9 @@
 // (fake-serial.ts) keeps Chrome's receive buffer: bufferSize, 255 bytes unless open() names one, and a burst that
 // does not fit is lost. And Chrome on a Mac lists one OP-XY twice (cu. and tty.): two open entries split its replies.
 import { afterEach, beforeEach, describe, expect, inject, test, vi } from 'vitest';
-import {
-  Client,
-  RELEASE_FILTERS,
-  SERIAL_OPEN,
-  USB_FILTERS,
-  WebSerialTransport,
-  connectWebSerial,
-} from '../src/index.ts';
+import { Client, USB_FILTERS, WebSerialTransport, connectWebSerial } from '../src/index.ts';
+import { RELEASE_FILTERS } from '../src/serial-connect.ts';
+import { SERIAL_OPEN } from '../src/webserial.ts';
 import type { Opener, Transport, TransportSink } from '../src/index.ts';
 import { advanceWhile, fakeTime } from './clock.ts';
 import { FakeSerial } from './fake-serial.ts';

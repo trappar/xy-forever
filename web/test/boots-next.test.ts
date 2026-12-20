@@ -1,6 +1,6 @@
 // The Device page's "Boots next" heading and the names the site shows for firmware: by name and version, never an id.
 import { describe, expect, it } from 'vitest';
-import type { BaseEntry } from 'xy-forever-client';
+import type { BaseEntry } from 'xy-forever';
 import { bootsNext, shownEntry, UNNAMED } from '../src/boots-next.ts';
 
 const entry = (over: Partial<BaseEntry>): BaseEntry => ({

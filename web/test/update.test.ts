@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { protocol } from 'xy-forever-client';
-import type { DeviceInfo } from 'xy-forever-client';
+import { protocol } from 'xy-forever';
+import type { DeviceInfo } from 'xy-forever';
 import { sha256Hex } from '../src/install/checks.ts';
 import type { ReleasePin } from '../src/install/release.ts';
 import { NOT_BACK, UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '../src/update.ts';

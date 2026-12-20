@@ -4,8 +4,8 @@
 // skipped write, the 1.2.5 bootloader behind "I don't see 3. dev menu", an older image) and the hand-over. Fakes:
 // test/fake-devices.ts (te-boot MIDI, the dev menu's MTP) and a scripted XY Forever over job.status.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { XyfError } from 'xy-forever-client';
-import type { Client } from 'xy-forever-client';
+import { XyfError } from 'xy-forever';
+import type { Client } from 'xy-forever';
 import { STOCK_121, STOCK_PATH, sha256Hex } from '../src/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY } from '../src/install/finish.ts';
 

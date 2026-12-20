@@ -19,3 +19,5 @@ web/public/open-xy/
 # Turborepo: the local cache and its run logs (scripts/firmware_cache.py); it holds Teenage Engineering-derived bytes
 .turbo/
 .wrangler/
+# the TypeScript client's build (clients/ts: pnpm run build, npm pack)
+clients/ts/dist/

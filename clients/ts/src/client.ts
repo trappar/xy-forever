@@ -86,10 +86,10 @@ export interface Staged {
   readonly sha256: Uint8Array;
 }
 
-export const STATE_FILES = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'] as const;
+const STATE_FILES = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'] as const;
 
 /** tfw.check reasons (protocol/v1.json). */
-export const TFW_REASONS = [
+const TFW_REASONS = [
   'pass',
   'a read failed',
   'not a package, or its sizes differ from the file',

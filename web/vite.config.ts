@@ -7,7 +7,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
-import { xyfRelay } from 'xy-forever-client/test/relay.ts';
+import { xyfRelay } from 'xy-forever/test/relay.ts';
 
 export const alias = [{ find: /^@\//, replacement: fileURLToPath(new URL('./src/', import.meta.url)) }];
 

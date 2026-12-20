@@ -1,5 +1,5 @@
-import { TYPE, isXyfError, jobStatus } from 'xy-forever-client';
-import type { Client, DeviceInfo } from 'xy-forever-client';
+import { TYPE, isXyfError, jobStatus } from 'xy-forever';
+import type { Client, DeviceInfo } from 'xy-forever';
 
 export const UNINSTALL_PROTOCOL = '1.38';
 

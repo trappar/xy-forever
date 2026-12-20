@@ -2,7 +2,8 @@
 // install's "Connect and finish"; here the fake navigator.serial (fake-serial.ts) adds a stale entry with XY
 // Forever's USB ids that opens and never answers, next to the simulator's live port.
 import { afterEach, beforeEach, describe, expect, inject, test, vi } from 'vitest';
-import { CHOOSE_TEXT, RELEASE_FILTERS, USB_FILTERS, connectWebSerial } from '../src/index.ts';
+import { USB_FILTERS, connectWebSerial } from '../src/index.ts';
+import { CHOOSE_TEXT, RELEASE_FILTERS } from '../src/serial-connect.ts';
 import type { Client } from '../src/index.ts';
 import { advanceWhile, fakeTime } from './clock.ts';
 import { FakeSerial } from './fake-serial.ts';
