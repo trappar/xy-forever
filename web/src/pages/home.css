@@ -315,7 +315,16 @@
 }
 
 /* A boot, once the menu shows: lit dots fill the line below it, then the branch to that firmware, whose box lights.
-   Each fills from its start to the end it shows (the base clip); reduced motion shows the end at once. */
+   One run at one speed (0.2 px a ms): the line's 30 px, the half across (--half, from its width: home.tsx), the 18 px
+   down. Reduced motion shows the end at once. */
+.home .boot {
+  --trunk: 150ms;
+  --across: var(--half, 1000ms);
+  --down: 90ms;
+}
+.home .boot[data-boots='open-xy'] {
+  --across: 0ms;
+}
 .home .boot[data-boots] .node + .wire::after {
   display: none;
 }
@@ -331,21 +340,21 @@
 .home .wire .fill {
   inset: 0;
   background-repeat: repeat-y;
-  animation: fill-down 0.35s linear both;
+  animation: fill-down var(--trunk) linear both;
 }
 .home .route .v {
   top: 0;
   bottom: 0;
   width: 6px;
   background-repeat: repeat-y;
-  animation: fill-down 0.2s linear 0.6s both;
+  animation: fill-down var(--down) linear calc(var(--trunk) + var(--across)) both;
 }
 /* The horizontal: only the half from the middle toward the firmware's box, filled from the middle outward. */
 .home .route .h {
   top: 0;
   height: 6px;
   background-repeat: repeat-x;
-  animation: 0.25s linear 0.35s both;
+  animation: var(--across) linear var(--trunk) both;
 }
 .home .route[data-to='official'] .h {
   left: 0;
@@ -369,12 +378,11 @@
 }
 .home .route[data-to='open-xy'] .v {
   left: calc(50% - 3px);
-  animation-delay: 0.35s;
 }
 .home .branches .box[data-lit] {
   border-color: var(--color-primary);
   color: var(--color-primary);
-  animation: box-lit 0.3s 0.8s both;
+  animation: box-lit 0.3s calc(var(--trunk) + var(--across) + var(--down)) both;
 }
 @keyframes fill-down {
   from {
