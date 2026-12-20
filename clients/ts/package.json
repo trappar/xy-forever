@@ -1,6 +1,6 @@
 {
   "name": "xy-forever",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "TypeScript client for XY Forever on the OP-XY: Web Serial in the browser, TCP in Node",
   "license": "MIT",

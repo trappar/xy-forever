@@ -36,13 +36,10 @@ TREES = {
     'docs/OPERATING.md': 'docs/operating',
 }
 
-# Read on demand (bytes). SAFETY and GUIDE are over LEAF and stay whole on purpose: SAFETY is binding and must be read
-# in full before device work; GUIDE is for OP-XY owners and mod writers, who read it end to end.
+# Read on demand (bytes). SAFETY is over LEAF and stays whole on purpose: it is binding and must be read in full
+# before device work.
 CAPS = {
     'docs/SAFETY.md': 10200,  # holds host access too (first-install links to it)
-    'docs/GUIDE.md': 14100,  # for OP-XY owners and mod writers, not agents (#65: Ask before USB control; #293: Changes;
-    # a firmware's delete mark; custom firmware)
-    'docs/MODS-DEV.md': 5500,
 }
 
 # Files outside docs/ whose relative links must resolve.
