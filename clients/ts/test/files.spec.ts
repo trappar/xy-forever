@@ -3,14 +3,16 @@
 // their plain reasons (outside the write area: here, before anything is sent), and library.boot last
 // (it leaves the menu). Seeded and checked through the simulator's /yaffs2 folder
 // on the Mac. Runs in order (one client at a time).
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, inject, test, vi } from 'vitest';
 import {
   Client,
+  STOCK_SHA256,
   XyfError,
   addFirmware,
+  addOpenXyFirmware,
   configGet,
   makeDefault,
   crc32,
@@ -18,12 +20,14 @@ import {
   listPacks,
   packMarked,
   packOn,
+  parseOpenXyZip,
   renameFirmware,
   savePackChange,
   sendPack,
   sha256,
 } from '../src/node.ts';
 import type { FileSender } from '../src/aside.ts';
+import type { FirmwareStage } from '../src/firmware.ts';
 import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
@@ -744,6 +748,165 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });
     }
   });
+
+  test('Open-XY .zip: added with content, switched in/out, automatically re-switched on active replace, and renamed', async () => {
+    const stock = new Uint8Array(readFileSync(sims.fixtures['stock_os_ldr']!));
+    const officialCatalog = readFileSync(host('/yaffs2/content/op1_factory.json'));
+    const officialSha = createHash('sha256').update(officialCatalog).digest('hex');
+    const contentListPath = host('/yaffs2/xy-forever/firmware/opxy-121/content.sha256');
+    const hadContentList = existsSync(contentListPath);
+    if (!hadContentList) {
+      writeFileSync(contentListPath, `${officialSha}  op1_factory.json\n`);
+      writeFileSync(host('/yaffs2/xy-forever/firmware/opxy-121/firmware.version'), '1.2.1\n');
+    }
+
+    const storedZip = (osLdr: Uint8Array, content: Record<string, string>, selected: string[]) => {
+      const enc = new TextEncoder();
+      const files: Record<string, string> = { 'os.ldr': createHash('sha256').update(osLdr).digest('hex') };
+      const members: [string, Uint8Array][] = [['os.ldr', osLdr]];
+      for (const [rel, text] of Object.entries(content)) {
+        const bytes = enc.encode(text);
+        files[`content/${rel}`] = createHash('sha256').update(bytes).digest('hex');
+        members.push([`content/${rel}`, bytes]);
+      }
+      members.push([
+        'build.json',
+        enc.encode(
+          JSON.stringify({ format: 'opxy-kit-build/1', version: '0.0.8', source_sha256: STOCK_SHA256, files }),
+        ),
+      ]);
+      members.push([
+        'layout.json',
+        enc.encode(
+          JSON.stringify({ format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected, extensions: ['capture'] }),
+        ),
+      ]);
+      const locals: Uint8Array[] = [];
+      const centrals: Uint8Array[] = [];
+      let offset = 0;
+      for (const [name, body] of members) {
+        const p = enc.encode(name);
+        const crc = crc32(body) >>> 0;
+        const l = new Uint8Array(30 + p.length);
+        const lv = new DataView(l.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, body.length, true);
+        lv.setUint32(22, body.length, true);
+        lv.setUint16(26, p.length, true);
+        l.set(p, 30);
+        const c = new Uint8Array(46 + p.length);
+        const cv = new DataView(c.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, body.length, true);
+        cv.setUint32(24, body.length, true);
+        cv.setUint16(28, p.length, true);
+        cv.setUint32(42, offset, true);
+        c.set(p, 46);
+        locals.push(l, body);
+        centrals.push(c);
+        offset += l.length + body.length;
+      }
+      const cdSize = centrals.reduce((n, b) => n + b.length, 0);
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(8, centrals.length, true);
+      ev.setUint16(10, centrals.length, true);
+      ev.setUint32(12, cdSize, true);
+      ev.setUint32(16, offset, true);
+      return Buffer.concat([...locals, ...centrals, eocd]);
+    };
+
+    const build1 = otherBuild(stock);
+    const build2 = otherBuild(build1);
+    const bundle1 = await parseOpenXyZip(
+      storedZip(
+        build1,
+        {
+          'op1_factory.json': '{"openxy":1}\n',
+          'display/fm2op.svg': '<svg id="1"/>',
+          'aux_presets/conductor/init.json': '{"v":1}\n',
+        },
+        ['fm2op', 'conductor'],
+      ),
+    );
+    const bundle2 = await parseOpenXyZip(
+      storedZip(
+        build2,
+        {
+          'op1_factory.json': '{"openxy":2}\n',
+          'display/ether.svg': '<svg id="2"/>',
+          'aux_presets/conductor/init.json': '{"v":2}\n',
+        },
+        ['ether', 'conductor'],
+      ),
+    );
+
+    const added = await addOpenXyFirmware(client, bundle1, { name: 'Open-XY 0.0.8' });
+    expect(added).toEqual({ id: 'user-open-xy-0-0-8', name: 'Open-XY 0.0.8', replaced: false, switched: false });
+    const folder = host(`/yaffs2/xy-forever/firmware/${added.id}`);
+    expect(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({
+      name: 'Open-XY 0.0.8',
+      kind: 'open-xy',
+      content: 'open-xy',
+      machines: 2,
+    });
+    expect(readFileSync(join(folder, 'content/aux_presets/conductor/init.json'), 'utf8')).toBe('{"v":1}\n');
+
+    // Rename preserves content/ subtree cleanly.
+    await renameFirmware(client, added.id, 'Open-XY Live');
+    expect(readFileSync(join(folder, 'content/aux_presets/conductor/init.json'), 'utf8')).toBe('{"v":1}\n');
+    expect((await libraryBases(client)).find((b) => b.id === added.id)?.name).toBe('Open-XY Live');
+
+    // Selecting it automatically switches /yaffs2/content/ to its files.
+    const activated = await makeDefault(client, added.id);
+    expect(activated.switched).toBe(true);
+    expect(readFileSync(host('/yaffs2/content/op1_factory.json'), 'utf8')).toBe('{"openxy":1}\n');
+    expect(readFileSync(host('/yaffs2/content/display/fm2op.svg'), 'utf8')).toBe('<svg id="1"/>');
+    expect(readFileSync(host('/yaffs2/content/aux_presets/conductor/init.json'), 'utf8')).toBe('{"v":1}\n');
+
+    // Replacing while active automatically restores official, publishes the new bundle, and installs the new content.
+    const stages: FirmwareStage['kind'][] = [];
+    const replaced = await addOpenXyFirmware(
+      client,
+      bundle2,
+      { replace: added.id },
+      {
+        onStage: (s) => {
+          if (stages.at(-1) !== s.kind) stages.push(s.kind);
+        },
+      },
+    );
+    expect(replaced).toEqual({ id: added.id, name: 'Open-XY Live', replaced: true, switched: true });
+    expect(stages).toEqual(['restore-official', 'upload', 'install-content']);
+    expect(existsSync(host('/yaffs2/content/display/fm2op.svg'))).toBe(false);
+    expect(readFileSync(host('/yaffs2/content/display/ether.svg'), 'utf8')).toBe('<svg id="2"/>');
+    expect(readFileSync(host('/yaffs2/content/aux_presets/conductor/init.json'), 'utf8')).toBe('{"v":2}\n');
+    expect(readFileSync(host('/yaffs2/content/op1_factory.json'), 'utf8')).toBe('{"openxy":2}\n');
+
+    // Switching back to OP-XY 1.2.1 removes the Open-XY files and restores the official catalog.
+    const restored = await makeDefault(client, 'opxy-121');
+    expect(restored.switched).toBe(true);
+    expect(existsSync(host('/yaffs2/content/display/ether.svg'))).toBe(false);
+    expect(existsSync(host('/yaffs2/content/aux_presets/conductor/init.json'))).toBe(false);
+    expect(readFileSync(host('/yaffs2/content/op1_factory.json'))).toEqual(officialCatalog);
+
+    // Replacing an active Open-XY entry with a bare .ldr restores official content so no stale files remain.
+    await makeDefault(client, added.id);
+    expect(existsSync(host('/yaffs2/content/display/ether.svg'))).toBe(true);
+    await addFirmware(client, build1, { replace: added.id });
+    expect(existsSync(host('/yaffs2/content/display/ether.svg'))).toBe(false);
+    expect(readFileSync(host('/yaffs2/content/op1_factory.json'))).toEqual(officialCatalog);
+
+    // Back to opxy-121 and tidy up.
+    await makeDefault(client, 'opxy-121');
+    rmSync(folder, { recursive: true, force: true });
+  }, 60_000);
 
   test('library.boot: only with confirm; a missing entry boots nothing; then the link drops', async () => {
     const call = vi.spyOn(client, 'call');

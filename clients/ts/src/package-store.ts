@@ -1,6 +1,6 @@
 // Host package transactions over the existing file service, session ABI 1.
 import { sha256 } from './client.ts';
-import type { Client, CallOptions } from './client.ts';
+import type { Client, CallOptions, TransferOptions } from './client.ts';
 import { isXyfError } from './errors.ts';
 import { remoteTree } from './modstore.ts';
 const ROOT = '/yaffs2/xy-forever',
@@ -73,9 +73,10 @@ export class PackageSession {
     return path;
   }
   /** True: the write's own read-back gave data's SHA-256 (1.40, #419), so the stored file needs no holds. */
-  async write(path: string, data: Uint8Array): Promise<boolean> {
+  async write(path: string, data: Uint8Array, onProgress?: TransferOptions['onProgress']): Promise<boolean> {
     await this.command(1);
-    return (await this.client.writeFile(path, data, this.options)).hashed;
+    const options: TransferOptions = onProgress ? { ...this.options, onProgress } : this.options;
+    return (await this.client.writeFile(path, data, options)).hashed;
   }
   /** True: source renamed to target; false: it could not be (sent instead). */
   async move(source: string, target: string): Promise<boolean> {
@@ -109,6 +110,7 @@ export class PackageSession {
     target: string,
     files: ReadonlyMap<string, Uint8Array>,
     moved: ReadonlyMap<string, string> = new Map(),
+    onFileProgress?: (path: string, done: number, total: number) => void,
   ): Promise<void> {
     const name = target.split('/').at(-1)!;
     if (!/^[\x20-\x7e]{1,127}$/.test(name) || /[\\:]/.test(name) || /[. ]$/.test(name) || /bootloader/i.test(name))
@@ -121,7 +123,9 @@ export class PackageSession {
     for (const [name, data] of sorted) {
       const from = moved.get(name);
       if (from && (await this.move(from, `${scratch}/${name}`))) continue;
-      if (!(await this.write(`${scratch}/${name}`, data))) unhashed.push([name, data]);
+      const progress = onFileProgress && ((done: number) => onFileProgress(name, done, data.length));
+      if (!(await this.write(`${scratch}/${name}`, data, progress))) unhashed.push([name, data]);
+      onFileProgress?.(name, data.length, data.length);
     }
     for (const [name, data] of unhashed)
       if (!(await this.holds(`${scratch}/${name}`, data))) throw new Error(`package read-back differs: ${name}`);

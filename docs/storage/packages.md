@@ -15,12 +15,12 @@ Packages use `manifest.json` with schema `xy-forever.package` and an independent
 | `type` | `firmware`, `mod-base`, `mod`; `companion` is read only to be refused; any other value is refused (stage 2 and vendor content packs have separate formats) |
 | `name` | display name, at most 47 bytes, such as `OP-XY 1.2.5` |
 | `version` | version text (display and equality only), at most 31 bytes |
-| `kind` | `official`, `open-xy`, `custom` (the previous OS and upgrade/'s OS only) or `user`. A firmware added to the library, from the web app's Firmware page or by `xyf dev` (one rule: `xy_forever/dev_entry.py` `entry_kind`, `clients/ts/src/firmware.ts`), is `open-xy` when it is exactly Open-XY's build on stock OS 1.2.1, which alone may carry `content=development`, else `user`. XY Forever boots a `user` firmware as it is: its content counts as installed whatever `/yaffs2/content/` holds, and while it is the selected base the boot plan runs no content switch or mod build. The content packs are global: their steps (on, off, import, delete, take-over) run whatever the base |
+| `kind` | `official`, `open-xy`, `custom` (the previous OS and upgrade/'s OS only) or `user`. A firmware added to the library, from the web app's Firmware page or by `xyf` (one rule: `xy_forever/dev_entry.py`, `xy_forever/open_xy_zip.py`, `clients/ts/src/firmware.ts`), is `open-xy` when it is an Open-XY build on stock OS 1.2.1 (an `sdk.py build` output or an Open-XY builder `.zip`), which alone may carry `content=development` or `content=open-xy`, else `user`. XY Forever boots a `user` firmware as it is: its content counts as installed whatever `/yaffs2/content/` holds, and while it is the selected base the boot plan runs no content switch or mod build. The content packs are global: their steps (on, off, import, delete, take-over) run whatever the base |
 | `bytes` | size of `os.ldr`: unsigned integer below 2^32 |
 | `machines` | optional integer count, 0..65535: selected machines for firmware, catalog machines for a mod-base; absent means unknown |
 | `crc32` | CRC-32 of `os.ldr`, 8 lowercase hex digits (checked before boot) |
 | `sha256`, `needs_os` | 64 lowercase hex digits: the `os.ldr` SHA-256; the one this package needs |
-| `content` | `found` for the previous OS or `development` for a saved Open-XY development image. Its own content is listed in `files.sha256` |
+| `content` | `found` for the previous OS, `development` for a saved Open-XY development image, or `open-xy` for an imported Open-XY builder `.zip`. Its own content is listed in `files.sha256` |
 | `generation`, `profile` | kit export and OS profile (`opxy-1.2.1`): `[a-z0-9][a-z0-9._-]*`, at most 31 bytes |
 | `machine` | `synth`, `drum`, `sample`, `effect`, `player` or `extension` |
 | `source`, `licence` | `<repository>@<commit>` (127 bytes) and licence (63 bytes) |

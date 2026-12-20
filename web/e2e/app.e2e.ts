@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
 import { advance, findSimulator, startAll } from 'xy-forever-client/test/simulators.ts';
-import { protocol as v1 } from 'xy-forever-client';
+import { STOCK_SHA256, crc32, protocol as v1 } from 'xy-forever-client';
 import { verifiedBuild } from './needs.ts';
 
 /** A page's link; Content's name goes on with its packs on ("Content 0 of 0 packs on"). */
@@ -219,7 +219,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   });
   const newer = otherBuild(image);
   await fw
-    .getByLabel('Replace Stand-in with another .ldr')
+    .getByLabel('Replace Stand-in with another .ldr or .zip')
     .setInputFiles({ name: 'os.ldr', mimeType: '', buffer: newer });
   await add.getByRole('button', { name: 'Replace' }).click();
   await expect(status).toHaveText(
@@ -301,6 +301,141 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   }
   await nav(page, 'Firmware').click();
   await pick(was, wasId); // back, for the tests after
+  await page.close();
+});
+
+function storedOpenXyZip(osLdr: Buffer, content: Record<string, string>, selected: string[]): Buffer {
+  const enc = new TextEncoder();
+  const files: Record<string, string> = { 'os.ldr': createHash('sha256').update(osLdr).digest('hex') };
+  const members: [string, Uint8Array][] = [['os.ldr', osLdr]];
+  for (const [rel, text] of Object.entries(content)) {
+    const bytes = enc.encode(text);
+    files[`content/${rel}`] = createHash('sha256').update(bytes).digest('hex');
+    members.push([`content/${rel}`, bytes]);
+  }
+  members.push([
+    'build.json',
+    enc.encode(JSON.stringify({ format: 'opxy-kit-build/1', version: '0.0.8', source_sha256: STOCK_SHA256, files })),
+  ]);
+  members.push([
+    'layout.json',
+    enc.encode(JSON.stringify({ format: 'opxy-layout/1', profile: 'opxy-1.2.1', selected, extensions: ['capture'] })),
+  ]);
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for (const [name, body] of members) {
+    const p = enc.encode(name);
+    const crc = crc32(body) >>> 0;
+    const l = new Uint8Array(30 + p.length);
+    const lv = new DataView(l.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, body.length, true);
+    lv.setUint32(22, body.length, true);
+    lv.setUint16(26, p.length, true);
+    l.set(p, 30);
+    const c = new Uint8Array(46 + p.length);
+    const cv = new DataView(c.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, body.length, true);
+    cv.setUint32(24, body.length, true);
+    cv.setUint16(28, p.length, true);
+    cv.setUint32(42, offset, true);
+    c.set(p, 46);
+    locals.push(l, body);
+    centrals.push(c);
+    offset += l.length + body.length;
+  }
+  const cdSize = centrals.reduce((n, b) => n + b.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, centrals.length, true);
+  ev.setUint16(10, centrals.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return Buffer.concat([...locals, ...centrals, eocd]);
+}
+
+test('Firmware: imports an Open-XY .zip, switches content automatically, and re-switches on active replace', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const officialCatalog = readFileSync(join(simRoot, 'content/op1_factory.json'));
+  const officialSha = createHash('sha256').update(officialCatalog).digest('hex');
+  writeFileSync(join(simRoot, 'xy-forever/firmware/opxy-121/content.sha256'), `${officialSha}  op1_factory.json\n`);
+  writeFileSync(join(simRoot, 'xy-forever/firmware/opxy-121/firmware.version'), '1.2.1\n');
+
+  const page = await newPage();
+  await page.goto(appUrl(`?sim=${simPort}`));
+  await nav(page, 'Firmware').click({ timeout: 20_000 });
+  const fw = page.getByTestId('firmware');
+  const refusal = fw.getByRole('alert');
+
+  // Invalid .zip is refused cleanly
+  await fw
+    .getByTestId('drop-zone')
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'bad.zip', mimeType: 'application/zip', buffer: Buffer.from('PK\x03\x04not-a-zip') });
+  await expect(refusal).toContainText("bad.zip can't be added");
+
+  // Valid Open-XY .zip prefills name, shows summary, and adds to library
+  const image1 = otherBuild(readFileSync(found.fixtures['stock_os_ldr']!));
+  const image2 = otherBuild(image1);
+  const zip1 = storedOpenXyZip(
+    image1,
+    {
+      'op1_factory.json': '{"web":1}\n',
+      'display/fm2op.svg': '<svg id="w1"/>',
+      'aux_presets/conductor/init.json': '{"w":1}\n',
+    },
+    ['fm2op', 'conductor'],
+  );
+  const zip2 = storedOpenXyZip(
+    image2,
+    {
+      'op1_factory.json': '{"web":2}\n',
+      'display/ether.svg': '<svg id="w2"/>',
+      'aux_presets/conductor/init.json': '{"w":2}\n',
+    },
+    ['ether', 'conductor'],
+  );
+  await refusal
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'open-xy.zip', mimeType: 'application/zip', buffer: zip1 });
+  const add = fw.getByTestId('add-firmware');
+  await expect(add.getByTestId('bundle-summary')).toHaveText(
+    'Open-XY 0.0.8 · 2 machines · 1 extension · 3 content files',
+  );
+  await expect(add.getByLabel('Name it')).toHaveValue('Open-XY 0.0.8');
+  await add.getByRole('button', { name: 'Add' }).click();
+  const status = fw.getByTestId('firmware-status');
+  await expect(status).toHaveText('Open-XY 0.0.8 is on your OP-XY.', { timeout: 20_000 });
+
+  // Selecting it switches /yaffs2/content/ automatically
+  await fw.getByRole('radio', { name: 'Open-XY 0.0.8 boots next' }).click();
+  await expect(status).toHaveText("Open-XY 0.0.8's content is in place.", { timeout: 20_000 });
+  expect(readFileSync(join(simRoot, 'content/display/fm2op.svg'), 'utf8')).toBe('<svg id="w1"/>');
+  expect(readFileSync(join(simRoot, 'content/op1_factory.json'), 'utf8')).toBe('{"web":1}\n');
+
+  // Replacing while active automatically re-switches content
+  await fw
+    .getByLabel('Replace Open-XY 0.0.8 with another .ldr or .zip')
+    .setInputFiles({ name: 'open-xy-2.zip', mimeType: 'application/zip', buffer: zip2 });
+  await add.getByRole('button', { name: 'Replace' }).click();
+  await expect(status).toHaveText('Open-XY 0.0.8 is replaced and its content is in place.', { timeout: 20_000 });
+  expect(existsSync(join(simRoot, 'content/display/fm2op.svg'))).toBe(false);
+  expect(readFileSync(join(simRoot, 'content/display/ether.svg'), 'utf8')).toBe('<svg id="w2"/>');
+  expect(readFileSync(join(simRoot, 'content/op1_factory.json'), 'utf8')).toBe('{"web":2}\n');
+
+  // Switching back to OP-XY 1.2.1 removes Open-XY files and restores official catalog
+  await fw.getByRole('radio', { name: 'OP-XY 1.2.1 boots next' }).click();
+  await expect(status).toHaveText("OP-XY 1.2.1's content is in place.", { timeout: 20_000 });
+  expect(existsSync(join(simRoot, 'content/display/ether.svg'))).toBe(false);
+  expect(readFileSync(join(simRoot, 'content/op1_factory.json')).equals(officialCatalog)).toBe(true);
   await page.close();
 });
 
