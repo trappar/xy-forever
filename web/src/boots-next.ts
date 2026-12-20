@@ -1,6 +1,6 @@
 // What the Device page's heading says boots next, and the name the site shows for a library entry: never a raw entry id.
-import { firmwareName } from 'xy-forever-client';
-import type { BaseEntry } from 'xy-forever-client';
+import { firmwareName } from 'xy-forever';
+import type { BaseEntry } from 'xy-forever';
 
 /** The words for a firmware that names itself nowhere (no manifest.json: the client then reads its id as the name). */
 export const UNNAMED = 'Unnamed firmware';

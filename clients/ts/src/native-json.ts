@@ -299,11 +299,9 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
 }
 
 /** Device record schemas (docs/storage/native-json/device-records.md). */
-export const SETTINGS_SCHEMA = 'xy-forever.settings',
-  STATE_SCHEMA = 'xy-forever.state',
+export const STATE_SCHEMA = 'xy-forever.state',
   STORE_SCHEMA = 'xy-forever.store',
-  FOUND_SCHEMA = 'xy-forever.found',
-  ONBOARDING_SCHEMA = 'xy-forever.onboarding';
+  FOUND_SCHEMA = 'xy-forever.found';
 const CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
 type RecordValue = string | number | boolean;
 /** A device record as the firmware writes it (json::Writer): compact, the schema identity first, one LF. */

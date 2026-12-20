@@ -1,7 +1,7 @@
 // The pure parts of the app (no DOM, no device): the saved configuration, mod grouping, path rules,
 // and the plain-words summaries. Unit tested in test/model.test.ts.
-import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf, inWriteArea } from 'xy-forever-client';
-import type { HeldPackage } from 'xy-forever-client';
+import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf, inWriteArea } from 'xy-forever';
+import type { HeldPackage } from 'xy-forever';
 
 export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
 export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';

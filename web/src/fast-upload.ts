@@ -2,7 +2,7 @@
 // link, about four times as fast; the client checks each by hash and sends it over serial when MTP fails. The browser's
 // one-time USB permission needs a click: Firmware asks within its Add/Replace click, Content offers one small link.
 import { useEffect, useState } from 'react';
-import type { FileSender } from 'xy-forever-client';
+import type { FileSender } from 'xy-forever';
 import { simPort } from './routing.ts';
 import { Device, XY_FOREVER, supported } from './vendor/open-xy/mtp.mjs';
 

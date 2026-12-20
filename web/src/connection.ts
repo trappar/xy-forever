@@ -1,7 +1,7 @@
 // The app's state outside React: the XY Forever connection and what the shell shows about it. Nothing here opens or
 // closes the port (device.ts does, from a click), and the store survives a Vite hot update, so neither StrictMode's
 // double effects nor HMR touch the link.
-import type { Client } from 'xy-forever-client';
+import type { Client } from 'xy-forever';
 import { create } from 'zustand';
 
 interface Connection {

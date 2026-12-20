@@ -3,8 +3,9 @@
 // reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FOUND_SCHEMA, RELEASE_FILTERS, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever-client';
-import type { Client } from 'xy-forever-client';
+import { STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
+import type { Client } from 'xy-forever';
+import { FOUND_SCHEMA, RELEASE_FILTERS } from 'xy-forever/app';
 import {
   HEADROOM,
   OFFICIAL_121_TFW,

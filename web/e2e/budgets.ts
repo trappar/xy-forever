@@ -6,7 +6,7 @@
 // project's slowest test against their budgets. The hang bounds, on wall time (playwright.config.ts: timeout,
 // globalTimeout), stay the outer limit. Used by playwright.config.ts.
 import type { FullResult, Reporter, TestCase, TestResult } from '@playwright/test/reporter';
-import { budgetScale } from 'xy-forever-client/test/cpu.ts';
+import { budgetScale } from 'xy-forever/test/cpu.ts';
 
 export interface Budgets {
   /** The run's budget: its tests' CPU ms, summed. */

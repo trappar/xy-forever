@@ -16,17 +16,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from './cpu.ts';
 import type { Browser, Page, Locator } from '@playwright/test';
-import { startRelay } from 'xy-forever-client/test/relay.ts';
-import type { Relay } from 'xy-forever-client/test/relay.ts';
-import { control, findSimulator, startAll, until as simUntil } from 'xy-forever-client/test/simulators.ts';
-import type { SimInfo } from 'xy-forever-client/test/simulators.ts';
-import { Client, tcpOpener } from 'xy-forever-client/node';
+import { startRelay } from 'xy-forever/test/relay.ts';
+import type { Relay } from 'xy-forever/test/relay.ts';
+import { control, findSimulator, startAll, until as simUntil } from 'xy-forever/test/simulators.ts';
+import type { SimInfo } from 'xy-forever/test/simulators.ts';
+import { Client, tcpOpener } from 'xy-forever/node';
 import { verifiedBuild } from './needs.ts';
-import { isXyfError, protocol as wire } from 'xy-forever-client';
+import { isXyfError, protocol as wire } from 'xy-forever';
 
 const IMAGE = Buffer.from(Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31 + 7) & 0xff));
 const OK_121 = 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.2.1+0';
-const FAKE_SERIAL = fileURLToPath(import.meta.resolve('xy-forever-client/test/fake-serial.ts'));
+const FAKE_SERIAL = fileURLToPath(import.meta.resolve('xy-forever/test/fake-serial.ts'));
 const ENTRY = 'xy-forever/firmware/opxy-121';
 // The install page's timers (src/install/checklist.ts): its look every LOOK_MS after the copy, its poll of the setup.
 const LOOK_MS = 3000,

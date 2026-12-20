@@ -95,9 +95,10 @@ What each covers, budgets, targeted runs and the run against the OP-XY itself: [
 
 ## The client library
 
-`xy-forever-client` is a pnpm workspace package (`workspace:*`, `clients/ts`). Its `exports` point at its
-TypeScript source, so Vite, Vitest and `tsc` use it as it is, with no build step; the dev server's simulator relay
-and the e2e tests' simulator helpers come from its `./test/*` export.
+The client is the npm package `xy-forever` ([clients/ts](../clients/ts/README.md)), here a pnpm workspace package
+(`workspace:*`). Its workspace `exports` point at its TypeScript source, so Vite, Vitest and `tsc` use it as it is,
+with no build step. Two entries are for this app only and never published: `xy-forever/app` (the strings and values
+only this app shows or uses) and `./test/*` (the dev server's simulator relay, the e2e tests' simulator helpers).
 
 ## Release
 

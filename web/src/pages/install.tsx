@@ -3,8 +3,9 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
-import { CHOOSE_TEXT, RELEASE_FILTERS, grantedPorts, webSerial } from 'xy-forever-client';
-import type { Client } from 'xy-forever-client';
+import { grantedPorts, webSerial } from 'xy-forever';
+import { CHOOSE_TEXT, RELEASE_FILTERS } from 'xy-forever/app';
+import type { Client } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { channelOf } from '../install/release.ts';
 import type { Channel } from '../install/release.ts';

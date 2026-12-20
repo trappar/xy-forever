@@ -14,8 +14,8 @@ import {
   localSet,
   pushPackages,
   removePackage,
-} from 'xy-forever-client';
-import type { HeldGeneration, LocalSet, PackageSource, SavedInputs } from 'xy-forever-client';
+} from 'xy-forever';
+import type { HeldGeneration, LocalSet, PackageSource, SavedInputs } from 'xy-forever';
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.tsx';

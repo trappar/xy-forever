@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { TYPE, XyfError } from 'xy-forever-client';
-import type { Client, DeviceInfo } from 'xy-forever-client';
+import { TYPE, XyfError } from 'xy-forever';
+import type { Client, DeviceInfo } from 'xy-forever';
 import { stockVisible, uninstallAvailable, uninstallXyf } from '../src/uninstall.ts';
 
 const info = (commands: number[]): DeviceInfo =>

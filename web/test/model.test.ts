@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HeldPackage } from 'xy-forever-client';
+import type { HeldPackage } from 'xy-forever';
 import {
   bootedOnce,
   changeRefusal,

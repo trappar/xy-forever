@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { Link, Outlet, useSearch } from '@tanstack/react-router';
 import { useIsMutating } from '@tanstack/react-query';
-import { packOn } from 'xy-forever-client';
+import { packOn } from 'xy-forever';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog.tsx';

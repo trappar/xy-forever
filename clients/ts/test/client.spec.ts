@@ -2,7 +2,8 @@
 // check, typed errors, timeouts, stale replies, one request at a time, cancellation, events,
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Client, RESEND_MS, XyfError, decodeScreen, parseSlot, sha256, SCREEN } from '../src/index.ts';
+import { Client, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
+import { parseSlot } from '../src/client.ts';
 import type { Transport, TransportSink } from '../src/index.ts';
 import * as v1 from '../src/v1.ts';
 

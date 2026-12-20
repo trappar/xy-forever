@@ -9,6 +9,7 @@
   },
   "ignorePatterns": [
     "clients/ts/src/v1.ts",
+    "clients/ts/dist/",
     "web/src/vendor/",
     "web/dist/",
     "web/public/",
