@@ -1,7 +1,8 @@
 # The live site follows main (#312): a push to main that changes what the site build or this deploy reads (the paths
 # below) deploys it, and the firmware workflow's Canary job starts a run on main after it publishes a canary. Pull
-# requests never deploy. The newest run cancels one in progress: it builds a newer main and stages the newest
-# eligible canary, so it deploys everything the cancelled run would have.
+# requests never deploy production (same-repo PRs deploy previews in pages-smoke.yml). The newest run cancels one in
+# progress: it builds a newer main and stages the newest eligible canary, so it deploys everything the cancelled run
+# would have.
 name: Deploy web app to Cloudflare Pages
 
 on:
