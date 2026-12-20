@@ -10,7 +10,7 @@ U32 probe_result(const file_client::Reply& r) {
 void boot_probe_command(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = P::s_bad_request, bytes = 8;
     const U32 op = length >= 4 ? P::get32(payload) : ~0u;
-    if (!length || payload[0] > bp::end || (length >= 4 && op > bp::end)) {
+    if (!length || payload[0] > bp::user_sector || (length >= 4 && op > bp::user_sector)) {
         status_only(bp::command, seq, P::s_unsupported);
         return; // unlisted-type error has only its status
     }
@@ -64,6 +64,20 @@ void boot_probe_command(uint8_t seq, const uint8_t* payload, U32 length) {
                 probe_on = 0;
                 mounted = 0;
             }
+        }
+    } else if (op == bp::user_sector && length == 12) {
+        // #513: one user-area sector inside the /fat32 region (partition 0 selected first if a boot one was).
+        const U32 at = P::get32(payload + 8);
+        if (!probe_on) code = P::s_state;
+        else if (!bp::user_readable(at)) code = P::s_range;
+        else {
+            code = P::s_ok;
+            if (probe_partition != 0) {
+                code = probe_result(file_client::boot_select(0));
+                if (!code) probe_partition = 0;
+            }
+            if (!code) code = probe_result(file_client::boot_sector(at, files + 8));
+            if (!code) bytes = 520;
         }
     } else if ((op == bp::header && length == 12) || (op == bp::sector && length == 16)) {
         if (!probe_on) code = P::s_state;

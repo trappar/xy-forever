@@ -439,7 +439,8 @@ Reply boot_probe(uint32_t op) {
 }
 Reply boot_select(uint32_t p) { return p <= 2 ? partition(0x18, p, 0, 0) : outcome(refused); }
 Reply boot_sector(uint32_t at, uint8_t* out) {
-    if (at > boot_partition_probe::max_bytes / 512u) return outcome(refused);
+    if (at > boot_partition_probe::max_bytes / 512u && !boot_partition_probe::user_readable(at))
+        return outcome(refused);
     Stock121PeerSession* session;
     Reply why;
     U32* request = claim(session, why, 0x11u);
