@@ -2,8 +2,11 @@
 // on an emulated eMMC (only the sectors ever written are kept). The volume is made with fat::format (f_mkfs),
 // compiled into this build only (XYF_FAT_MKFS); the device build has no format.
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <map>
+#include <string>
 #include <vector>
 #include "doctest.h"
 #include "fat_region.hpp"
