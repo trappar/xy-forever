@@ -63,16 +63,9 @@ static const uint32_t reboot_marker = 0x8bfff000u, reboot_magic = 0x52465859u; /
 // therefore comes back into the service, at most max_crash_restarts times
 // in a row, then the boot is normal.
 static const uint32_t marker_reboot = 1, marker_active = 2, max_crash_restarts = 3;
-// An earlier USB probe (b started USB itself and waited probe_ms for the stock
-// host bus-reset flag at host_flag/host_stamp) was removed; its
-// constants stay for report decoding. present = 4 meant "probe found a host".
-static const uint32_t probe_ms = 1500, probe_present = 4;
-static const uint32_t play_present = 5; // service entered with PLAY at power-on
-static const uint32_t host_flag = 0x88a35929u, host_stamp = 0x88a3592cu;
 // HOLD (v3: home_pump): payload u32 1 keeps home (the menu), 0 leaves it
 // to the menu's own rules; the marker reason flag carries it across REBOOT.
 static const uint32_t marker_held = 0x100u;
-// Reason bit 0x200 (the removed watchdog guard) is retired: never set, ignored.
 // REBOOT payload u32 target: 0 (or none) = back into the
 // USB service (as before), 1 = straight to the OS (no marker), 2 = the boot menu
 // with USB (marker_menu; like PLAY at power-on). Also from the menu over USB.

@@ -267,7 +267,6 @@ class XyfBootTest(unittest.TestCase):
         tick = body(SOURCE, 'bool tick() {')
         self.assertNotIn('session->ask(', tick)
         self.assertNotIn('probe_item', SOURCE + SESSION)
-        self.assertNotIn('probe_ms', SOURCE)
         self.assertNotIn('settle_ms', SOURCE + XYF)  # no "quiet so a sees the header" wait
         # b waits long enough for a's slowest mount seen (5.1 s), and a's own idle rule is not shorter.
         self.assertGreaterEqual(constant(XYF, 'command_ms'), 10000)

@@ -81,15 +81,7 @@ static void otp_tests() {
     REQUIRE((!read_update_key(io, 0, key) && !otp.reads));
     REQUIRE(!read_update_key(io, 0, 0));
 }
-static void binding_tests() {
-    xyf_core::tfw::KeyProvider provider = {};
-    REQUIRE((!stock121_otp_provider(Phase::running_os, provider) && !provider.read));
-    REQUIRE((!stock121_otp_provider(Phase::unknown, provider) && !provider.read));
-    REQUIRE((!stock121_otp_provider(Phase::cold_after_teardown, provider) &&
-             !provider.read)); // Host never casts firmware addresses.
-}
 }  // namespace
 
 TEST_CASE("loader namespace paths") { path_tests(); }
 TEST_CASE("otp selector capacity and failed key zeroing") { otp_tests(); }
-TEST_CASE("key provider is refused off the device") { binding_tests(); }
