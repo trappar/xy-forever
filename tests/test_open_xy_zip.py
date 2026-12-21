@@ -220,7 +220,8 @@ class TestOpenXyZipSim(unittest.TestCase):
     @pytest.mark.gate
     @pytest.mark.uses('sim/')
     def test_xyf_add_and_active_replace_on_simulator(self):
-        """Kept: verifies xyf add, automatic content switching and active replace against the simulator."""
+        """Kept: verifies xyf add, automatic content switching, active replace and a replace of a pick only against the
+        simulator."""
         with tempfile.TemporaryDirectory(prefix='xyf-zip-sim-') as tmp:
             work = Path(tmp)
             seeded = sim.seed(work / 'seed')
@@ -293,6 +294,17 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertFalse((seeded / 'content/display/ether.svg').exists())
             self.assertFalse((seeded / 'content/aux_presets/conductor/init.json').exists())
             self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+
+            # Picked to boot next only (its content not in place): a replace sends the build alone, as the web app's
+            # (#457: the next start puts its content in place)
+            self.assertEqual(dev.boots_next(entry_id), 0)
+            lines.clear()
+            rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), replace=entry_id, out=lines.append)
+            self.assertEqual(rc, 0, lines)
+            self.assertEqual((entry_dir / 'content/display/fm2op.svg').read_bytes(), b'<svg id="1"/>')
+            self.assertFalse((seeded / 'content/display/fm2op.svg').exists())
+            self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
+            self.assertEqual(dev.boots_next('opxy-121'), 0)
 
 
 if __name__ == '__main__':

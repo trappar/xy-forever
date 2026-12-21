@@ -259,6 +259,14 @@ class Device:
         sent_hash = struct.unpack_from('<I', body)[0] if len(body) >= 4 else 0
         return code, sent_hash
 
+    def boots_next(self, entry_id):
+        """config.boots_next (protocol 1.45): entry_id picked as the firmware that boots next, as the menu's knob 2 picks
+        it (saved at a quiet moment; the next start switches to it). Its status, asked again while busy."""
+        from xy_forever import package_store
+
+        body = struct.pack('<I', 1) + entry_id.encode('ascii') + b'\0'
+        return package_store.unless_busy(self, lambda: self.call(P.ids.BOOTS_NEXT, body, timeout=5.0), every=0.25)[0]
+
     def library_boot(self, entry_id):
         """library.boot (1.7): boot entry_id once; ok means the device leaves the menu and USB goes away."""
         raw = entry_id.encode('ascii')

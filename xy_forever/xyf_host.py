@@ -8,8 +8,10 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host install BUILD_DIR            DRY RUN: checks and prints the plan
   uv run xyf-host install BUILD_DIR --yes-install
   uv run xyf-host reboot --yes-reboot [--to service|os|menu]
-  uv run xyf-host set-default ID               DRY RUN: prints the plan
-  uv run xyf-host set-default ID --yes-write   processor a writes the next state slot
+  uv run xyf-host boots-next ID                pick the firmware that boots next, as the menu's knob 2 does:
+                                               saved; the next start switches to it (its content too)
+  uv run xyf-host set-default ID               DRY RUN: prints the plan (library.set_default itself: tests)
+  uv run xyf-host set-default ID --yes-write   the default now, its content switched now; a write of its own
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH   DRY RUN: prints the plan
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH --yes-write   processor a writes it
   uv run xyf-host ls /yaffs2/xy-forever [--json]   list a folder: type, size, name
@@ -286,7 +288,17 @@ def _run(argv, ports):
     )
     bootp.add_argument('id')
     bootp.add_argument('--yes-boot', action='store_true')
-    setd = sub.add_parser('set-default')
+    nextp = sub.add_parser(
+        'boots-next',
+        help="pick library entry ID as the firmware that boots next, as the menu's knob 2 does: saved; the next "
+        'start switches to it, its content included',
+    )
+    nextp.add_argument('id')
+    setd = sub.add_parser(
+        'set-default',
+        help='library.set_default itself (the device pass tests it): the default written now, its content switched '
+        'now; to pick what boots next use boots-next',
+    )
     setd.add_argument('id')
     setd.add_argument('--yes-write', action='store_true')
     putf = sub.add_parser(
@@ -639,6 +651,16 @@ def _run(argv, ports):
             return 0
         print('NOT verified: newest valid slot %s' % (best,))
         return 1
+    if args.command == 'boots-next':
+        if not ID_RE.match(args.id):
+            print('refused: id must be 1-31 of [a-z0-9_-]')
+            return 2
+        code = dev.boots_next(args.id)
+        print(
+            'boots next: %s%s'
+            % (P.status_name(code), ' (%s starts the next time the OP-XY starts)' % args.id if code == 0 else '')
+        )
+        return code
     if args.command == 'boot':
         code = dev.library_boot(args.id)
         if code == 0:  # #455: the saved pack changes run first, in the menu: done once USB goes away

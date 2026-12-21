@@ -3,6 +3,8 @@ reports it at once, config.json's base has it once written, and nothing else cha
 no job): the next boot does the rest. A firmware marked for deletion is refused, as knob 2 refuses it. Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
 
+import contextlib
+import io
 import struct
 import time
 import unittest
@@ -11,7 +13,7 @@ import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, modconfig, native_json
+from xy_forever import bounds, menu_log, modconfig, native_json, xyf_host
 from xy_forever.usb_proto import ids
 
 SLOT = F.SLOT
@@ -45,7 +47,11 @@ class BootsNext(I.PackSetup):
 
     def test_saved_only_and_a_marked_firmware_refused(self):
         before = self.untouched()
-        self.assertEqual(self.pick(SLOT), ids.S_OK)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):  # xyf-host boots-next, as a developer picks it
+            self.assertEqual(xyf_host.main(['--sim', self.sim.address, 'boots-next', SLOT]), 0)
+        self.assertIn('boots next: ok (%s starts the next time the OP-XY starts)' % SLOT, out.getvalue())
+        self.dev = self.connect()  # the tool's own connection took the simulator's
         self.assertEqual(modconfig.get(self.dev)[1]['base'], SLOT)  # at once
         self.written(SLOT)
         self.assertEqual(self.untouched(), before)
