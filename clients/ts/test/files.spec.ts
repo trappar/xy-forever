@@ -764,6 +764,11 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect(entries.map((e) => e.id).sort()).toEqual(['opxy-125', 'opxy-126']);
       expect((await readPacks(client)).held).toBe(0);
       expect((await configGet(client)).base).toBe(startup);
+      for (const entry of entries) {
+        await setStartup(client, entry.id);
+        expect((await configGet(client)).base).toBe(entry.id);
+      }
+      await setStartup(client, startup);
     } finally {
       rmSync(host(inbox), { recursive: true, force: true });
     }

@@ -536,13 +536,14 @@ export async function addFirmwareTfw(
   const path = `${INBOX}/${file}`;
   // MTP writes directly, so keep the upload out of the inbox scan until read-back succeeds.
   const aside = sender && `${INBOX}/${hex(crypto.getRandomValues(new Uint8Array(8)))}.part`;
+  // Closing a package session refreshes the device catalog. The new id is selectable as soon as this returns.
   if (aside && (await sendAside(client, sender, aside, data, transfer))) {
     try {
-      await client.renamePath(aside, path, call);
+      await withFileSession(client, call, () => client.renamePath(aside, path, call));
     } catch (error) {
       await client.deleteFile(aside, call).catch(() => {});
       throw error;
     }
-  } else await client.writeFile(path, data, transfer);
+  } else await withFileSession(client, call, () => client.writeFile(path, data, transfer));
   return { ...entry, outcome: 'queued' as const };
 }

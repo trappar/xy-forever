@@ -99,7 +99,7 @@ class Packages(unittest.TestCase):
         for attempt in range(2):
             progress.clear()
             result = firmware_tfw.add_firmware(
-                self.dev, bytes(data), out=lines.append, progress=lambda n, _: progress.append(n)
+                self.dev, bytes(data), startup=not attempt, out=lines.append, progress=lambda n, _: progress.append(n)
             )
             self.assertEqual(result.id, 'opxy-126')
             self.assertEqual(result.name, 'OP-XY 1.2.6')

@@ -386,6 +386,22 @@ test('Firmware: queue a .tfw with its own name without changing startup, and sho
       await expect(row.getByRole('radio')).not.toBeChecked();
       expect(readFileSync(path).equals(tfw)).toBe(true);
     }
+    // The actual config.startup handler has to recognize the new id without a reboot.
+    const before = await fw
+      .getByRole('radio', { checked: true })
+      .locator('xpath=ancestor::tr')
+      .getAttribute('data-firmware');
+    for (const id of ['opxy-126', before]) {
+      await fw.locator(`[data-firmware="${id}"] label`).first().click();
+      await expect
+        .poll(async () => {
+          await advance(simControl, 500);
+          const config = join(simRoot, 'xy-forever/config.json');
+          return existsSync(config) && (JSON.parse(readFileSync(config, 'utf8')) as Config).desired.base;
+        })
+        .toBe(id);
+      expect(readFileSync(path).equals(tfw)).toBe(true);
+    }
   } finally {
     await page.close();
     rmSync(path, { force: true });
