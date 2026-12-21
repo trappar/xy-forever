@@ -58,15 +58,16 @@ static U32 firmware_verify(PackImportJob& j, const char* path, U32 size, const u
     return j.io.close(fd) ? U32(P::s_storage) : code;
 }
 
-// Reserve the exact worst case for two checkpoint lists, the asset list, metadata and
-// directory entries. Charge only each new blob, never the expanded size of shared files.
+// Reserve two checkpoint lists, the asset list, the overlay lists for 1.2.1, and room
+// for metadata and directory entries. Charge only each new blob, never the expanded size of shared files.
 static U32 firmware_space(PackImportJob& j, U32 bytes) {
     uint8_t space[file_client::space_bytes];
     const auto r = file_client::statfs("/yaffs2", space);
     if (r.outcome || r.value || !P::get32(space)) return P::s_storage;
     U32 hi, lo;
     storage_space_product(P::get32(space), P::get32(space + 8), hi, lo);
-    const U32 reserve = (128u << 10) + j.layout.files * (2 * 34 + 67 + xc::max_rel);
+    const U32 lists = xt::same(j.firmware.id, "opxy-121") ? 3u : 1u;
+    const U32 reserve = (128u << 10) + j.layout.files * (2 * 34 + lists * (67 + xc::max_rel));
     return !hi && lo < bytes + reserve ? P::s_too_large : P::s_ok;
 }
 
