@@ -268,7 +268,7 @@ def build_parser():
         '--to',
         choices=('service', 'os', 'menu'),
         default='service',
-        help='Test 064: where the device goes (works from the service and from the menu)',
+        help='where the device goes (works from the service and from the menu)',
     )
     bootp = sub.add_parser(
         'boot',
@@ -342,7 +342,7 @@ def build_parser():
     )
     mlog = sub.add_parser(
         'menu-log',
-        help="the menu's log (#356): this boot's lines from RAM (diag.menu_log; --follow: then new ones live), or "
+        help="the menu's log: this boot's lines from RAM (diag.menu_log; --follow: then new ones live), or "
         '--file: the lines kept on the OP-XY (%s) from earlier boots too' % menu_log.PATH,
     )
     mlog.add_argument('--follow', action='store_true', help='keep printing new lines (Ctrl-C ends)')
@@ -537,7 +537,7 @@ def cmd_put_file(args, session):
         % (len(data), zlib.crc32(data) & 0xFFFFFFFF)
     )
     print('      back and compares, then processor a renames the file onto %s in one step' % args.remote)
-    print('      (replacing it). Missing folders are created first (mkdir, Test 050).')
+    print('      (replacing it). Missing folders are created first (mkdir).')
     if dry_run(args.yes_write, '--yes-write', 'write'):
         return 0
     dev, _ = session.connect()

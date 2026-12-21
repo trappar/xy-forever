@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crash trigger (#102): a fault on purpose on B while its menu has the screen, to see the crash screen on real
+"""Crash trigger: a fault on purpose on B while its menu has the screen, to see the crash screen on real
 faults. RISKY STEP (device:risky; the developer at the device). Test build only: `uv run xyf-build --xyf-crash-trigger`
 (the product plus diag.crash; never the product, whose builder audit refuses it). One fault per boot: B halts on
 the crash screen until a power cycle; no reset, no storage write. The trigger is refused (busy) while A's
@@ -30,7 +30,7 @@ Steps (every command through xyf_host.py's own main(); diag.crash as a raw frame
   cplb      unmapped only: PEEK of the stock data CPLB table (L2, read-only): no entry covers 0x90000000.
   trigger   diag.crash KIND answers ok (busy: a read-write window may be open; wait 15 s and rerun).
   silent    the same wait for every kind: 5 s after the ok, then STATUS, no answer: B stopped (expected; on a
-            halted B the attempt itself takes about 60 s: the host's first HELLO write blocks, #118). B still answering
+            halted B the attempt itself takes about 60 s: the host's first HELLO write blocks). B still answering
             means no fault: FAIL. Then one `NEED:` line: what to read on the screen, then
             power off, then power on holding PLAY, and run this again with --after. Exit 3.
             (A FAIL after the check: hold off, as B still answers.)

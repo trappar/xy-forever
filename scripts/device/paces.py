@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Put the XY Forever menu through its paces (#415) with no hands, and time each operation by the device's frame log
+"""Put the XY Forever menu through its paces with no hands, and time each operation by the device's frame log
 (target/diag/frame_log.hpp, `xyf-host frames`): its duration, the frames sent, the worst frame interval, the worst
 input gap, the hitches (input gaps over 50 ms) and, for a key, the time from the key to the frame that showed it.
 
-It never boots a firmware. A boot plan (a pack on or off, a base's content switch) runs as a resumed plan (#291): the
+It never boots a firmware. A boot plan (a pack on or off, a base's content switch) runs as a resumed plan: the
 plan's record says "running" and the device restarts into the menu, which finishes the plan and stays there instead
 of booting. Keys only for the menu's own navigation (pages, a setting, the base pick); m4 and PLAY are never sent.
 Every pack and base change it makes it undoes; the pack's .tfw goes through the inbox. Exit 1 when an operation
 failed (the table still lists the others).
 
-  uv run -m xyf_dev.device_session --name 415-paces --wait 1800 --timeout 1800 -- \\
+  uv run -m xyf_dev.device_session --name paces --wait 1800 --timeout 1800 -- \\
       uv run scripts/device/paces.py --pack opxy_content_snaps_1_0_0.tfw --json build/paces.json
   uv run -m xyf_dev.sim --fresh stock --state build/sim-fresh &   # then, once it listens:
   uv run scripts/device/paces.py --sim 127.0.0.1:7341,7342 --ops first-start

@@ -1,4 +1,4 @@
-"""Decode the bounded, checksummed Test 002 diagnostic. No device access."""
+"""Decode the bounded, checksummed 360-byte cold report. No device access."""
 
 import argparse
 import json
@@ -75,7 +75,7 @@ def transport_stamp_fixture():
 
 def decode(data):
     if len(data) != 360:
-        raise ValueError('Expected a complete 360-byte Test 002 report')
+        raise ValueError('Expected a complete 360-byte report')
     words = struct.unpack('<90I', data)
     if words[:3] != (0x32525058, 1, 360):
         raise ValueError('Report magic/version/length differs')
@@ -327,7 +327,7 @@ def decode(data):
     result['report_origin'] = (
         'cold-generated transport stamp; no hardware snapshot'
         if result['transport_stamp_matched']
-        else 'Test004 preloaded writer fixture; no hardware snapshot'
+        else 'preloaded writer fixture; no hardware snapshot'
         if result['writer_fixture_matched']
         else 'cold snapshot; no storage activation'
         if result['cold_snapshot_captured']

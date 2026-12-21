@@ -47,20 +47,20 @@ def main(argv=None):
     parser.add_argument(
         '--crash-trigger',
         action='store_true',
-        help='the crash trigger test build (#102): diag.crash halts B (no fault, no screen)',
+        help='the crash trigger test build: diag.crash halts B (no fault, no screen)',
     )
     parser.add_argument(
         '--uninstall-rehearsal',
         action='store_true',
-        help='the uninstall rehearsal build (#417): the uninstall skips the stock boot write, then opens the menu',
+        help='the uninstall rehearsal build: the uninstall skips the stock boot write, then opens the menu',
     )
     parser.add_argument(
-        '--ask', action='store_true', help='#65: Ask before USB control as settings.json says (default: it reads Off)'
+        '--ask', action='store_true', help='Ask before USB control as settings.json says (default: it reads Off)'
     )
     parser.add_argument(
         '--fresh',
         choices=('stock', 'missing', 'wrong'),
-        help='seed a missing yaffs2/ just after Track 5 (sim_fresh.py, #178)',
+        help='seed a missing yaffs2/ just after Track 5 (sim_fresh.py)',
     )
     parser.add_argument(
         '--no-otp',

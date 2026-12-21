@@ -28,7 +28,7 @@ def device_guard(spec, kind, payload, test_area):
     if kind >= REPLY_BIT:
         return 'type 0x%02x is not a request' % kind
     if len(payload) > spec.constants['put_chunk'] + 4:
-        return 'a %d-byte request (Test 034: frames above put_chunk overflowed the device)' % len(payload)
+        return 'a %d-byte request (frames above put_chunk overflow the device)' % len(payload)
     if command is None:
         for r in spec.raw['reserved']['types']:
             if payload and r['kind'] in ('dev', 'retired') and int(r['first'], 16) <= kind <= int(r['last'], 16):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uninstall rehearsal loop (#417): the uninstall, the first start after it and its checks, with no hands, on an OP-XY
+"""Uninstall rehearsal loop: the uninstall, the first start after it and its checks, with no hands, on an OP-XY
 running the rehearsal build (`mise run build-rehearsal`, then `xyf-host install build/rehearsal --yes-install` and a
 restart into the menu). That build's uninstall runs every step and screen of the real one but the stock boot write,
 which it skips and logs, then removes /yaffs2/xy-forever/ and restarts into the menu, where the first start runs.

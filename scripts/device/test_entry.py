@@ -11,7 +11,7 @@ opxy-1.2.1.
 The candidate's xy-forever/loaded/<id>/... files (runtime-loaded objects) go to /yaffs2/xy-forever/loaded/<id>/.
 
 Modes (each a separate run; the first FAIL stops, exit 1; usage exit 2; with --sim the evidence folder is
-removed when the run passed, unless --keep; each first needs Settings > Ask before USB control off: HELLO confirm=0, #65):
+removed when the run passed, unless --keep; each first needs Settings > Ask before USB control off: HELLO confirm=0):
   upload (default) completes or replaces firmware/<id>/: metadata removed first, files the entry does not
                    hold removed, os.ldr kept when its size and the old metadata's SHA-256 match, manifest.json
                    written last; B's catalog then lists <id> as "content not installed" (expected).

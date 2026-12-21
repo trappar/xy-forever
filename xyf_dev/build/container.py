@@ -1,4 +1,4 @@
-"""The firmware build container (#321): every firmware build, and every test that needs the Blackfin toolchain, runs
+"""The firmware build container: every firmware build, and every test that needs the Blackfin toolchain, runs
 in the image pins/toolchains.json pins ("image": docker/toolchain.Dockerfile, published by toolchain-image.yml) on every
 OS, so the bytes come from the image, never from the host that ran it.
 

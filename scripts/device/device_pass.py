@@ -10,7 +10,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
   check    always: HELLO + STATUS within --wait s. No answer: one `NEED:` line,
            exit 3, no session folder, nothing sent but HELLO. (keepalive.sh
            processes already running are stopped first: they share the port.) HELLO
-           confirm=1 (#65): FAIL, CONFIRM_ON.
+           confirm=1 (Ask before USB control on): FAIL, CONFIRM_ON.
   session  always: hold on.
   read     default: status; state slots; the default entry's package metadata; ls firmware/
            lists the default and ls /yaffs2/xy-forever lists firmware; 8 ranged
@@ -29,15 +29,15 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            STATUS); throughput of 1 KiB ranged reads of the default os.ldr and of 1 KiB
            stage.data into an announced-but-never-complete staging (discarded by
            stage.end). No reply above HELLO's read= limit unless --big-replies (whole-file
-           reads of 1-4 KiB, 4 KiB stage.data; Test 038: a 4 KiB reply hung B). Every
+           reads of 1-4 KiB, 4 KiB stage.data: a 4 KiB reply has hung B). Every
            request passes Wire, which refuses anything that could write or leave home.
   boot     default: `continue --dry-run` and back with a new result; REBOOT to the
-           menu and back; keys m1, knob 1 to the first row, then one row on (#187: the content row; the
+           menu and back; keys m1, knob 1 to the first row, then one row on (the content row; the
            screen must change and show the content row selected, the first row not; never m4).
   writes   default: put-file /yaffs2/xy-forever/log/device-pass.txt (2,500 B,
            overwritten each pass) and log/device-pass-2.txt (1,000 B) back to back,
            ranged read-back of both (one read-write window); no write for ~10 s:
-           STATUS shows B closed it (op 9: it was open; the menu log's own writes, #356,
+           STATUS shows B closed it (op 9: it was open; the menu log's own writes
            may open and close more) and fetched the
            catalog; put-file firmware/xyf-pass-scratch/manifest.json (a scratch entry with
            no os.ldr, its name new each pass) and, once the window closed, the menu's
@@ -1634,8 +1634,8 @@ def print_plan(opts, chosen):
         )
     if opts.big_replies and 'protocol' in chosen:
         print(
-            '--big-replies: replies above HELLO read= and 4 KiB stage.data are sent (Test 038: a 4 KiB '
-            'reply hung the device; a hang needs a power cycle)'
+            '--big-replies: replies above HELLO read= and 4 KiB stage.data are sent (a 4 KiB reply '
+            'has hung the device; a hang needs a power cycle)'
         )
     if opts.sim:
         print('simulator %s: SKIP %s' % (opts.sim, ', '.join(n for n in SIM_SKIPS)))
@@ -1654,7 +1654,7 @@ def parse_args(argv):
         '--big-replies',
         action='store_true',
         help='stage protocol: also whole-file reads of 1-4 KiB (replies above HELLO read=) and '
-        '%d B stage.data chunks. CAN HANG THE DEVICE (Test 038: a 4 KiB reply hung it; '
+        '%d B stage.data chunks. CAN HANG THE DEVICE (a 4 KiB reply has hung it; '
         'a hang needs a power cycle, then later steps SKIP); off by default' % BIG_CHUNK,
     )
     parser.add_argument(
