@@ -2,15 +2,15 @@
 import { useEffect, useRef } from 'react';
 import { Motif, motifs, type MotifName } from '@/lib/dot-motif.ts';
 
-const STILL_AT = 1300;
+const STILL_AT = 4800; // Both edits, the undo arrow and the keyboard are visible.
 
-export function DotMotif({ motif, step }: { motif: MotifName; step?: number }) {
+export function DotMotif({ motif }: { motif: MotifName }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const picture = new Motif(ctx, motifs[motif], step);
+    const picture = new Motif(ctx, motifs[motif]);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     let visible = false;
     let raf = 0;
@@ -39,6 +39,6 @@ export function DotMotif({ motif, step }: { motif: MotifName; step?: number }) {
       observer.disconnect();
       still.removeEventListener('change', run);
     };
-  }, [motif, step]);
+  }, [motif]);
   return <canvas ref={ref} aria-hidden className="absolute inset-0 block size-full" />;
 }

@@ -1,6 +1,5 @@
 // Home's section pictures in the dot field's language: a grid of grey dots that a motif lights orange (or lifts
 // toward white for its still parts). Each motif is a function of a dot's place and the time, laid out once per size.
-import { trail } from '@/lib/dot-field.ts';
 
 const TAU = Math.PI * 2;
 
@@ -68,42 +67,81 @@ const packs: Layout = (w, h, step) => {
   };
 };
 
-const lemniscate = (u: number): [number, number] => [Math.cos(u * TAU), 0.9 * Math.sin(u * TAU) * Math.cos(u * TAU)];
-const ring = (u: number): [number, number] => [0.62 * Math.cos(u * TAU), 0.62 * Math.sin(u * TAU)];
-const square = (u: number): [number, number] => {
-  const c = Math.cos(u * TAU),
-    s = Math.sin(u * TAU);
-  return [0.6 * Math.sign(c) * Math.abs(c) ** 0.35, 0.6 * Math.sign(s) * Math.abs(s) ** 0.35];
+// A 3x5 alphabet. One row per project, both kept in view while their edits persist.
+const letters: Record<string, string[]> = {
+  '1': ['010', '110', '010', '010', '111'],
+  '.': ['0', '0', '0', '0', '1'],
+  '2': ['111', '001', '111', '100', '111'],
+  '6': ['111', '100', '111', '101', '111'],
+  O: ['111', '101', '101', '101', '111'],
+  P: ['111', '101', '111', '100', '100'],
+  E: ['111', '100', '110', '100', '111'],
+  N: ['1001', '1101', '1011', '1001', '1001'],
+  '-': ['00', '00', '11', '00', '00'],
+  X: ['101', '101', '010', '101', '101'],
+  Y: ['101', '101', '010', '010', '010'],
 };
-
-// Firmware comes and goes (a figure-eight, a ring, a square, morphing) over a floor that never changes: the bootloader.
-// A head traces each shape with the dot field's trail, so no shape ever shows whole.
-const safe: Layout = (w, h, step) => {
-  const shapes = [lemniscate, ring, square].map((f) => Array.from({ length: 96 }, (_, i) => f(i / 96))),
-    r = Math.min(w * 0.3, h * 0.42),
-    cx = w / 2,
-    cy = h * 0.4,
-    floor = h - step * 2.6,
-    th2 = (step * 0.75) ** 2,
-    lap = 3200;
+const label = (text: string) => Array.from({ length: 5 }, (_, y) => [...text].map((k) => letters[k]![y]).join('0'));
+// The renderer lays down one point at half a step and then one per step while inside the canvas.
+const countDots = (span: number, step: number) => Math.ceil(span / step - 0.5);
+const workspace: Layout = (w, h, step) => {
+  const cols = countDots(w, step),
+    rows = countDots(h, step);
+  const side = rows < 21 || cols < 29;
+  const compact = cols < 22;
+  // Put the label to the left when there is no room for two full titles above the notes.
+  const titles = (side ? [compact ? 'XY' : '1.2.6', 'OXY'] : ['1.2.6', 'OPEN-XY']).map(label);
+  if (side && !compact) titles[0] = titles[0]!.map((row) => '1' + row.slice(3)); // a narrow numeral one
+  const pitch = !side && rows >= 28 ? 2 : 1;
+  const gap = Math.min(pitch === 2 ? 15 : 12, Math.floor(rows / 2));
+  const y0 = Math.floor((rows - gap - (side ? 5 : 7 + pitch * 2)) / 2);
+  const small = side && cols < 28;
+  // Each note has a pitch and an edit number. Zero means it was in the project to begin with.
+  const notes = small
+    ? [
+        [2, 1, 0, 2],
+        [0, 2, 1, 0],
+      ]
+    : [
+        [2, 1, 0, 2, 1, 0],
+        [0, 2, 1, 1, 0, 2],
+      ];
+  const edits = small
+    ? [
+        [0, 0, 0, 1],
+        [0, 1, 0, 0],
+      ]
+    : [
+        [0, 0, 0, 0, 1, 2],
+        [0, 0, 1, 2, 0, 0],
+      ];
+  const scale = side ? 2 : 4;
+  const span = small ? 5 : scale * 6 - 1;
+  const blockWidth = Math.max(...titles.map((rows) => rows[0]!.length));
+  const margin = Math.floor((cols - span - (side ? blockWidth + (cols === 19 ? 1 : 2) : 0)) / 2);
+  const left = cols - margin - span;
+  const headingLeft = titles.map(
+    (title) => Math.floor(((side ? blockWidth : cols) - title[0]!.length) / 2) + (side ? Math.max(1, margin) : 0),
+  );
   return (x, y, t) => {
-    if (y > floor) return x > w * 0.1 && x < w * 0.9 ? [0, 0.5] : [0, 0];
-    const turn = t / lap,
-      j = Math.floor(turn),
-      a = shapes[j % 3]!,
-      b = shapes[(j + 1) % 3]!,
-      m = ease((turn - j - 0.55) / 0.45);
-    const head = turn % 1;
-    let lit = 0;
-    for (let i = 0; i < 96; i++) {
-      const dx = x - cx - r * (a[i]![0] + (b[i]![0] - a[i]![0]) * m),
-        dy = y - cy - r * (a[i]![1] + (b[i]![1] - a[i]![1]) * m);
-      lit = Math.max(
-        lit,
-        Math.exp(-(dx * dx + dy * dy) / th2) * Math.min(1, 1.6 * trail((((head - i / 96) % 1) + 1) % 1)),
-      );
-    }
-    return [lit, 0];
+    const c = Math.floor(x / step),
+      r = Math.floor(y / step);
+    const track = r < y0 + gap ? 0 : 1;
+    const dy = r - y0 - track * gap;
+    const phase = t % 9600;
+    const second = ease((phase - 2950) / 420) - ease((phase - 6250) / 420);
+    const active = track ? second : 1 - second;
+    if (titles[track]![dy]?.[c - headingLeft[track]!] === '1') return [active, 0.92 * (1 - active)];
+    const u = c - left,
+      v = dy - (side ? 1 : 6);
+    if (u < 0 || u >= span || (small ? u === 2 : u % scale === scale - 1)) return [0, 0];
+    const index = small ? u - (u > 2 ? 1 : 0) : Math.floor(u / scale);
+    if (v !== notes[track]![index]! * pitch) return [0, 0];
+    const edit = edits[track]![index]!;
+    const born = 1050 + 3350 * track + 820 * (edit - 1);
+    const show = edit ? ease((phase - born) / 200) - ease((phase - 8590) / 820) : 1;
+    const flash = edit ? ease((phase - born) / 180) - ease((phase - born - 270) / 410) : 0;
+    return [active * show * (1 - flash), show * (0.9 * (1 - active) + flash * active)];
   };
 };
 
@@ -133,171 +171,6 @@ const along = (path: Pt[], step: number) => {
     return -1;
   };
 };
-/** The point d along a path, and the path's length. */
-const walk = (path: Pt[]) => {
-  const parts = runs(path),
-    length = parts.reduce((n, r) => n + r.len, 0);
-  const at = (d: number): Pt => {
-    for (const { a, b, len } of parts) {
-      if (d <= len) {
-        const f = len ? d / len : 0;
-        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-      }
-      d -= len;
-    }
-    return path.at(-1)!;
-  };
-  return { at, length };
-};
-
-// A padlock: a still body with its keyhole, and a shackle (lit) that drops closed, rests, and lifts open again.
-const lock: Layout = (w, h, step) => {
-  const at = snapper(step),
-    cx = at(w / 2),
-    r = Math.max(2, Math.round((h * 0.14) / step)) * step,
-    half = r + step * 2,
-    lift = r + step,
-    rows = Math.ceil((h - step / 2) / step),
-    // The body takes a row more when that leaves the same number of rows above the lifted shackle's crown as below
-    // the body's base, so the whole lock sits centred among the grid's rows.
-    bodyRows = Math.round((h * 0.34) / step),
-    tall = bodyRows + (2 * r) / step + 3,
-    body = (bodyRows + ((rows - tall) % 2)) * step,
-    crown = step / 2 + Math.floor((rows - tall) / 2) * step,
-    top = crown + 2 * r + step * 2,
-    bottom = top + body,
-    arch = top - step,
-    hole = at(top + (bottom - top) * 0.38),
-    th2 = (step * 0.7) ** 2,
-    lap = 3600;
-  /** Distance from (x, y) to the plumb run at px from y a down to y b. */
-  const leg = (x: number, y: number, px: number, a: number, b: number) =>
-    Math.hypot(x - px, y < a ? a - y : y > b ? y - b : 0);
-  return (x, y, t) => {
-    if (Math.abs(x - cx) < half + step / 2 && span(y, top, bottom, step / 2)) {
-      const keyhole =
-        Math.hypot(x - cx, y - hole) < step * 1.1 ||
-        (Math.abs(x - cx) < step / 2 && span(y, hole, hole + step * 2.5, 0));
-      return keyhole ? [0, 0] : [0, 0.7];
-    }
-    const phase = (t / lap) % 1,
-      open = phase < 0.6 ? 1 - ease((phase - 0.45) / 0.12) : ease((phase - 0.85) / 0.12),
-      cy = arch - lift * open,
-      d =
-        y < cy
-          ? Math.abs(Math.hypot(x - cx, y - cy) - r)
-          : Math.min(leg(x, y, cx - r, cy, top + step * 4), leg(x, y, cx + r, cy, cy + top - arch + step / 2));
-    return [Math.exp(-(d * d) / th2), 0];
-  };
-};
-
-// One setting, changed in either place: a browser window (title bar with its three dots) where the pointer clicks
-// the switch on, then an OP-XY (screen, four knobs, two key rows) where a knob turns the same switch off. Each
-// drawing dissolves into the other, sweeping from the top left.
-const browser: Layout = (w, h, step) => {
-  const at = snapper(step),
-    half = step / 2,
-    page = { l: at(w * 0.06), r: at(w * 0.94), top: at(h * 0.06), bottom: at(h * 0.94) },
-    bar = page.top + step * 2,
-    sy = at((bar + page.bottom) / 2),
-    sx = at(w * 0.55),
-    len = step * 2,
-    rad = step * 2,
-    home: Pt = [at(w * 0.82), sy + rad],
-    press: Pt = [sx, sy + rad],
-    scene = 3200,
-    blend = 1000,
-    lap = 2 * (scene + blend);
-  const arrow = ['X', 'XX', 'XXX', 'XXXX', 'XXXXX', 'XXX', '  XX', '   X'];
-  /** 1 on the pointer whose tip is at p, 0.5 on its dark rim, 0 elsewhere. */
-  const pointer = (x: number, y: number, [px, py]: Pt) => {
-    const u = Math.round((x - px) / step),
-      v = Math.round((y - py) / step),
-      on = (a: number, b: number) => arrow[b]?.[a] === 'X';
-    if (on(u, v)) return 1;
-    for (const [a, b] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-    ] as const)
-      if (on(u + a, v + b)) return 0.5;
-    return 0;
-  };
-  /** The browser at phase 0..1: the switch goes from off to on. */
-  const web = (x: number, y: number, phase: number): Light => {
-    const on = ease((phase - 0.3) / 0.1),
-      go = ease((phase - 0.06) / 0.22) * (1 - ease((phase - 0.5) / 0.25)),
-      tip: Pt = [at(home[0] + (press[0] - home[0]) * go), at(home[1] + (press[1] - home[1]) * go)],
-      p = pointer(x, y, tip);
-    if (p === 1) return [0, 1];
-    if (p) return [0, 0];
-    if (
-      ((Math.abs(x - page.l) < half || Math.abs(x - page.r) < half) && span(y, page.top, page.bottom, half)) ||
-      ((Math.abs(y - page.top) < half || Math.abs(y - page.bottom) < half) && span(x, page.l, page.r, half))
-    )
-      return [0, 0.5];
-    if (Math.abs(y - (page.top + step)) < half)
-      return [0, [1, 2, 3].some((k) => Math.abs(x - page.l - k * step) < half) ? 0.7 : 0];
-    if (Math.abs(y - bar) < half && span(x, page.l, page.r, half)) return [0, 0.5];
-    if (Math.max(Math.abs(x - (sx - len + 2 * len * on)), Math.abs(y - sy)) < step * 1.5) return [0, 1];
-    const track = Math.hypot(Math.max(0, Math.abs(x - sx) - len), y - sy);
-    if (track < rad - half) return [0.9 * on, 0];
-    if (track < rad + half) return [0.9 * on, 0.6 * (1 - on)];
-    if (Math.abs(y - sy) < half && x > page.l + step * 1.5 && x < sx - len - rad - step * 1.5) return [0, 0.35];
-    return [0, 0];
-  };
-  // The OP-XY, laid out in whole dots (c, r) from its body's top left corner; it shares the window's sides.
-  const cols = Math.round((page.r - page.l) / step),
-    rows = 12,
-    top = at(h / 2 - (rows * step) / 2),
-    knobs = Math.min(4, Math.floor((cols - 12) / 4)),
-    first = 13 + Math.floor((cols - 13 - (4 * knobs - 1)) / 2),
-    turned = 0,
-    onAngle = -Math.PI / 4,
-    offAngle = (-3 * Math.PI) / 4,
-    idle = [onAngle, -Math.PI / 2, (-5 * Math.PI) / 6, -Math.PI / 6];
-  /** The OP-XY at phase 0..1: a knob turns back and the switch goes from on to off. */
-  const device = (x: number, y: number, phase: number): Light => {
-    const c = Math.round((x - page.l) / step),
-      r = Math.round((y - top) / step);
-    if (c < 0 || c > cols || r < 0 || r > rows) return [0, 0];
-    const corner = (c === 0 || c === cols) && (r === 0 || r === rows);
-    if (c === 0 || c === cols || r === 0 || r === rows) return corner ? [0, 0] : [0, 0.5];
-    const turn = ease((phase - 0.25) / 0.15),
-      on = 1 - ease((phase - 0.3) / 0.1),
-      lit = ease((phase - 0.1) / 0.12) * (1 - ease((phase - 0.55) / 0.15));
-    // The screen, with the switch on it: a rounded track and a round thumb.
-    if (c >= 2 && c <= 10 && r >= 2 && r <= 6) {
-      const dr = r - 4,
-        thumb = 4 + 4 * on;
-      if (Math.abs(dr) <= 1 && Math.abs(c - thumb) + Math.abs(dr) <= 1) return [0, 1];
-      if (Math.abs(dr) <= 1 && c >= 3 && c <= 9 && !(Math.abs(dr) === 1 && (c === 3 || c === 9))) return [0.9 * on, 0];
-      return [0, 0.3];
-    }
-    // The knobs: a ring of eight dots, each with a bright mark at its angle.
-    const k = Math.floor((c - first + 0.5) / 4);
-    if (k >= 0 && k < knobs && Math.max(Math.abs(r - 4), Math.abs(c - (first + 1 + 4 * k))) === 1) {
-      const angle = k === turned ? onAngle + (offAngle - onAngle) * turn : idle[k]!,
-        dx = x - (page.l + (first + 1 + 4 * k) * step) - step * 1.2 * Math.cos(angle),
-        dy = y - (top + 4 * step) - step * 1.2 * Math.sin(angle),
-        mark = Math.exp(-(dx * dx + dy * dy) / (step * 0.6) ** 2);
-      if (k === turned) return [mark * lit, 0.45 + 0.55 * mark * (1 - lit)];
-      return [0, 0.45 + 0.55 * mark];
-    }
-    // Two rows of keys, two dots wide each.
-    return (r === 8 || r === 10) && c >= 2 && c <= cols - 2 && (c - 2) % 3 < 2 ? [0, 0.45] : [0, 0];
-  };
-  return (x, y, t) => {
-    const p = t % lap,
-      sweep = (x + y) / (w + h),
-      mix = (a: Light, b: Light, m: number): Light => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
-    if (p < scene) return web(x, y, p / scene);
-    if (p < scene + blend) return mix(web(x, y, 1), device(x, y, 0), ease(((p - scene) / blend - 0.4 * sweep) / 0.6));
-    if (p < 2 * scene + blend) return device(x, y, (p - scene - blend) / scene);
-    return mix(device(x, y, 1), web(x, y, 0), ease(((p - 2 * scene - blend) / blend - 0.4 * sweep) / 0.6));
-  };
-};
 
 // One cable splits to the system and the user storage, side by side and both lit; each pulse reaches both together
 // and lights a row of files in each.
@@ -321,7 +194,7 @@ const storages: Layout = (w, h, step) => {
       ];
     }),
     on = paths.map((p) => along(p, step)),
-    { length } = walk(paths[0]!),
+    length = runs(paths[0]!).reduce((n, r) => n + r.len, 0),
     rows: number[] = [],
     lengths = [0.86, 0.55, 0.72, 0.4],
     half = step / 2,
@@ -351,7 +224,147 @@ const storages: Layout = (w, h, step) => {
   };
 };
 
-export const motifs = { firmware, packs, safe, lock, browser, storages };
+// Two controls change in turn. A single ramp restores both positions and their colours together.
+const sliderEdit = (t: number, track: number) => {
+  const phase = t % 8000;
+  return track < 2 ? ease((phase - (track ? 2100 : 900)) / 700) - ease((phase - 5200) / 800) : 0;
+};
+
+const undo: Layout = (w, h, step) => {
+  const cols = Math.round(w / step),
+    rows = Math.round(h / step);
+  const mid = Math.floor((rows - 1) / 2);
+  const gap = Math.max(4, Math.round(rows * 0.23));
+  const end = Math.round(cols * 0.52),
+    start = 2;
+  const cx = Math.round(cols * 0.78) - 1;
+  const radius = Math.max(2, Math.min(Math.floor((cols - end - 4) / 2), mid - 3, 5));
+  const initial = [0.27, 0.81, 0.48];
+  const changed = [0.8, 0.24, 0.48];
+  return (x, y, t) => {
+    const c = Math.floor(x / step),
+      r = Math.floor(y / step) - mid;
+    const phase = t % 8000;
+    if (c <= end + 1) {
+      const track = 1 + Math.round(r / gap);
+      const dy = Math.abs(r - (track - 1) * gap);
+      if (track < 0 || track > 2 || dy > 1) return [0, 0];
+      const edited = sliderEdit(t, track);
+      const from = Math.round((end - start) * initial[track]!);
+      const to = Math.round((end - start) * changed[track]!);
+      const thumb = start + from + edited * (to - from);
+      const strength = clamp(2.2 - Math.abs(c - thumb));
+      if (strength) return [strength * edited, strength * (1 - edited)];
+      if (dy || c < start || c > end) return [0, 0];
+      return [c < thumb ? 0.68 * edited : 0, c < thumb ? 0.68 : 0.39];
+    }
+    // Start near the lower left. Carry the light around the curve, then left across the top.
+    const dx = c - cx;
+    const sweep = ease((phase - 3500) / 1200);
+    const fade = 1 - ease((phase - 6750) / 650);
+    const angle = (((Math.PI * 0.8 - Math.atan2(r, dx)) % TAU) + TAU) % TAU;
+    const arc = Math.PI * 1.3;
+    const stroke = clamp(1.62 - Math.abs(Math.hypot(dx, r) - radius));
+    const curve = angle <= arc + 0.08 ? stroke : 0;
+    const tip = -Math.max(2, Math.round(radius * 0.6));
+    const stem = dx >= tip && dx <= 0 && r === -radius;
+    const arm = dx - tip;
+    const point = arm >= 0 && arm <= -tip && Math.abs(r + radius) === arm;
+    const head = point || stem ? 1 : 0;
+    const mask = Math.max(curve, head);
+    const lit = Math.max(curve * clamp((sweep * arc - angle) * radius), head * ease((phase - 4460) / 300)) * fade;
+    return [lit, 0.97 * mask * (1 - lit)];
+  };
+};
+
+// A single line draws the infinity sign. Its top and bottom edges then stretch out
+// to make the keyboard case. The remaining points form the controls and keys.
+const stock: Layout = (w, h, step) => {
+  const cols = countDots(w, step),
+    rows = countDots(h, step);
+  const rx = Math.min(12, Math.floor((cols - 3) / 2)),
+    ry = Math.min(5, Math.floor((rows - 4) / 2));
+  const cx = Math.floor((cols - 1) / 2),
+    cy = Math.floor((rows - 1) / 2);
+  const marks: { x: number; y: number; key: number; amber: number }[] = [];
+  const put = (x: number, y: number, key = -1, amber = 0) => marks.push({ x, y, key, amber });
+  for (let x = -rx + 1; x < rx; x++) {
+    put(x, -ry);
+    put(x, ry);
+  }
+  for (let y = -ry + 1; y < ry; y++) {
+    put(-rx, y);
+    put(rx, y);
+  }
+  for (let i = 0; i < 4; i++) put(rx - 8 + 2 * i, -ry + 2, -1, 1);
+  for (let x = -rx + 2; x <= -rx + 5; x++) put(x, -ry + 2);
+  const count = rx - 1;
+  for (let key = 0; key < count; key++) {
+    const x = -rx + 2 + key * 2;
+    const tall = [0, 3, 7, 10].includes(key);
+    for (let y = tall ? -ry + 4 : -ry + 5; y < ry - 1; y++) put(x, y, key);
+  }
+  // Divide the eight into four arcs. Every point lands on a specific key or edge.
+  // A rank along each arc controls when it comes on as the loop is drawn.
+  const dots = marks.map((p) => {
+    const sx = p.x === 0 ? (p.y < 0 ? -1 : 1) : Math.sign(p.x);
+    const sy = p.y === 0 ? sx : Math.sign(p.y);
+    const quadrant = (sx < 0 ? 2 : 0) + (sy > 0 ? 1 : 0);
+    const rank = Math.abs(p.x) + (p.y === 0 ? 1 : 0) * 0.8 - Math.abs(p.y) * 0.08;
+    return { ...p, quadrant, rank, fx: 0, fy: 0, birth: 0 };
+  });
+  for (let i = 0; i < 4; i++) {
+    const arc = dots.filter((p) => p.quadrant === i).sort((a, b) => a.rank - b.rank);
+    for (const [j, p] of arc.entries()) {
+      const f = (j + 0.5) / arc.length;
+      const a = (f * Math.PI) / 2;
+      p.fx = (i < 2 ? 1 : -1) * rx * Math.sin(a);
+      p.fy = (i % 2 ? 1 : -1) * ry * Math.sin(2 * a);
+      p.birth = (i + (i % 2 ? 1 - f : f)) / 4;
+    }
+  }
+  const phrase = [1, 3, 5, Math.min(count - 1, 7), 5, 3];
+  const orange = new Float32Array(cols * rows),
+    white = new Float32Array(cols * rows);
+  let last = -1;
+  const frame = (t: number) => {
+    orange.fill(0);
+    white.fill(0);
+    const phase = t % 9600;
+    const drawn = (phase + 45) / 1940;
+    const morph = ease((phase - 3000) / 1250);
+    const shade = ease((phase - 3440) / 880);
+    const fade = 1 - ease((phase - 8500) / 1100);
+    const beat = (phase - 4650) / 580;
+    const key = phrase[Math.floor(beat)];
+    const light = ease((beat % 1) * 6) - ease(((beat % 1) - 0.68) * 3.5);
+    for (const p of dots) {
+      const strength = ease((drawn - p.birth) / 0.038) * fade;
+      const x = cx + p.fx + morph * (p.x - p.fx);
+      const y = cy + p.fy + morph * (p.y - p.fy);
+      const lit = key === p.key ? light : 0;
+      const amber = 1 - shade * (1 - p.amber) * (1 - lit);
+      // Distribute a moving point between neighbouring dots. Draw the whole grid once per frame.
+      for (let v = Math.floor(y); v <= Math.ceil(y); v++)
+        for (let u = Math.floor(x); u <= Math.ceil(x); u++) {
+          const index = v * cols + u;
+          const weight = strength * (1 - Math.abs(x - u)) * (1 - Math.abs(y - v));
+          orange[index]! += weight * amber;
+          white[index]! += weight * (1 - amber) * 0.9;
+        }
+    }
+  };
+  return (x, y, t) => {
+    if (last !== t) {
+      last = t;
+      frame(t);
+    }
+    const index = Math.floor(y / step) * cols + Math.floor(x / step);
+    return [clamp(orange[index]!), clamp(white[index]!)];
+  };
+};
+
+export const motifs = { firmware, packs, workspace, storages, undo, stock };
 export type MotifName = keyof typeof motifs;
 
 interface Dot {
@@ -369,7 +382,6 @@ export class Motif {
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
     private readonly layout: Layout,
-    private readonly step = 12,
   ) {}
 
   resize(dpr: number): boolean {
@@ -385,7 +397,7 @@ export class Motif {
     if (w === this.w && h === this.h) return true;
     this.w = w;
     this.h = h;
-    const s = this.step;
+    const s = 12; // All six pictures use the same pitch, even on narrow screens.
     this.dots = [];
     for (let y = s / 2; y < h; y += s)
       for (let x = s / 2; x < w; x += s) this.dots.push({ x, y, ph: Math.random() * TAU });

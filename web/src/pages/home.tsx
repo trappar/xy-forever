@@ -199,44 +199,44 @@ function Recovery() {
   );
 }
 
-const cards: { motif: MotifName; title: ReactNode; line: ReactNode }[] = [
+const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'firmware',
     title: 'Choose what boots',
     line: (
       <>
-        Your chosen firmware starts automatically. Hold <PlayKey /> at power-on to pick another.
+        Your favorite firmware starts automatically.{' '}
+        <NoBreak>
+          Hold <PlayKey />
+        </NoBreak>{' '}
+        at power-on to choose another.
       </>
     ),
   },
   {
     motif: 'packs',
-    title: 'Install content packs',
-    line: 'Add packs and turn them on or off whenever you like. Every firmware shares them.',
+    title: 'Manage sound packs',
+    line: 'Install packs once and turn them on or off whenever you like. Every firmware shares them.',
   },
   {
-    motif: 'safe',
-    title: 'Try builds safely',
-    line: 'Open-XY or your own builds, side by side. Uninstall any time to go back to stock.',
-  },
-  {
-    motif: 'lock',
-    title: 'Never locked out',
-    line: 'XY Forever’s firmware import leaves the bootloader untouched, so custom firmware stays an option.',
-  },
-  {
-    motif: 'browser',
-    title: (
-      <>
-        In your browser or on the <OpXy />
-      </>
-    ),
-    line: 'Switch firmware, turn packs on or off and change settings from this site or right on the device.',
+    motif: 'workspace',
+    title: 'A workspace for every firmware',
+    line: 'Your saved projects are shared. Each firmware remembers which project you left open.',
   },
   {
     motif: 'storages',
-    title: 'Both storages at once',
-    line: 'System and user storage over MTP together, from the menu. No dev menu needed.',
+    title: 'Access all your files',
+    line: 'Browse, upload, and download files from both system and user storage, directly in your browser.',
+  },
+  {
+    motif: 'undo',
+    title: 'Change your mind',
+    line: 'Review upcoming changes and undo them individually before restarting.',
+  },
+  {
+    motif: 'stock',
+    title: 'Go back to stock',
+    line: "Uninstall XY Forever and return to the original OS. If you need a copy of the official 1.2.1 firmware, we'll let you know.",
   },
 ];
 

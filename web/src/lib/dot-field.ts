@@ -14,7 +14,7 @@ interface Dot {
 
 /** How lit the curve is a fraction of a lap behind its head: the trail fades out over 55% of the lap, so the whole
  * figure-eight never shows at once. */
-export const trail = (behind: number): number => Math.pow(Math.max(0, 1 - behind / 0.55), 1.6);
+const trail = (behind: number): number => Math.pow(Math.max(0, 1 - behind / 0.55), 1.6);
 
 export class Field {
   private w = 0;
