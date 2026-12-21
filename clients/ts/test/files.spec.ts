@@ -32,7 +32,7 @@ import { firmwareFiles } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
 import { libraryBases } from '../src/mods.ts';
-import { simOpener } from './simulators.ts';
+import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
 const sims = inject('sims');
@@ -494,11 +494,21 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     seed('/yaffs2/content/dlc/snaps/manifest.json', JSON.stringify({ name: 'Snaps' }));
     seed('/yaffs2/content/dlc/tes/manifest.json', JSON.stringify({ name: 'Tes' }));
     // a second of quiet after the change before: the OP-XY writes it in a job of its own, its storage busy until it
-    // ends (device time stands still here between requests); the control: config.get answers busy then
+    // ends; the control: config.get answers busy then. A answers each request 20 ms late (a_slow_ms), so each write
+    // stays busy for 10 ms or more of device time and a look every 2 ms finds it: after a fixed second's pause the job
+    // may already have run whole in the menu's own passes (seen under load), so the test looks until it is under way
     const writing = async () => {
-      await client.pause(1000);
-      await expect(client.call('config.get_v2', { version: 2 })).rejects.toMatchObject({ code: 'busy' });
+      for (let waited = 0; ; waited += 2) {
+        const busy = await client.call('config.get_v2', { version: 2 }).then(
+          () => false,
+          (e: unknown) => isXyfError(e, 'busy') || Promise.reject(e),
+        );
+        if (busy) return;
+        expect(waited, 'the change before written in a job of its own').toBeLessThan(3000);
+        await client.pause(2);
+      }
     };
+    await control(sim!.control, 'set a_slow_ms 20');
     try {
       const packs = await listPacks(client);
       const [snaps, tes] = ['snaps', 'tes'].map((name) => packs.find((p) => p.id === name)!);
@@ -529,6 +539,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await renameFirmware(client, id, 'My Firmware'); // back, for the tests after
       await savePackChange(client, tes!, 'on', packs);
     } finally {
+      await control(sim!.control, 'set a_slow_ms 0');
       rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
     }
   });

@@ -1,6 +1,6 @@
 // The app's frame (#457). Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware, Content with its packs on, Files; Mods while mods are on) and the OP-XY's status (free space, the link and
-// Disconnect, which leads Home). Install and Manage without a connection: Home's header over one centred column.
+// Firmware, Content with its packs on, Files; Mods while mods are on; Settings, #516) and the OP-XY's status (free
+// space, the link and Disconnect, which leads Home). Install and Manage without a connection: Home's header over one centred column.
 // Home has its own page. Every page has the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
@@ -27,6 +27,7 @@ const PAGES = [
   ['/manage/content/', 'Content', 'manage/content'],
   ['/manage/files/', 'Files', 'manage/files'],
   ['/manage/mods/', 'Mods', 'manage/mods'],
+  ['/manage/settings/', 'Settings', 'manage/settings'],
 ] as const;
 /** The pages now (#393: no Mods with mods off). */
 const pages = () => PAGES.filter(([to]) => modsOn() || to !== '/manage/mods/');

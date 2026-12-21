@@ -5,7 +5,7 @@
 [project]
 name = "xy-forever"
 version = "0.1.0"   # the lowest the next normal version may be: scripts/xyf_dist.py version picks the real one
-description = "Boot your Open-XY build once on an OP-XY running XY Forever: xyf stock-os, xyf dev, xyf logs"
+description = "Boot your Open-XY build once on an OP-XY running XY Forever: xyf stock-os, xyf dev, xyf logs, xyf settings"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -56,6 +56,7 @@ modules = [
     "dev_persist",
     "device_client",
     "device_lock",
+    "device_settings",
     "host_trust",
     "host_write",
     "ldr",

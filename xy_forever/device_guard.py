@@ -50,6 +50,7 @@ def device_guard(spec, kind, payload, test_area):
         'stage.data',
         'stage.end',
         'job.status',
+        'settings.get',  # 1.43: reads RAM only
     ):
         return None
     if name == 'storage.space' and value == 1:

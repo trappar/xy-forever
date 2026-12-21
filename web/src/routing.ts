@@ -1,6 +1,6 @@
 // The app's routes (TanStack Router), Home (/), Install (/install/, one page: #283; the
 // earlier per-stage links /install/<stage>/ lead to it) and Manage (/manage/ the OP-XY itself, /manage/firmware/,
-// /manage/content/, /manage/files/, /manage/mods/: #457), always with a trailing slash so that each is a directory index on
+// /manage/content/, /manage/files/, /manage/mods/: #457; /manage/settings/: #516), always with a trailing slash so that each is a directory index on
 // static hosting. The links of the earlier pages (/connect/, /device/, /mods/, /files/) lead to their Manage pages.
 // ?sim=PORT is kept across navigation; Files has its folder in ?dir=. Components load lazily: vite.config.ts reads the paths it
 // emits from this router in Node (staticPaths).
@@ -90,6 +90,11 @@ const content = createRoute({
   path: 'content',
   component: lazyRouteComponent(() => import('./pages/content.tsx')),
 });
+const settings = createRoute({
+  getParentRoute: () => manage,
+  path: 'settings',
+  component: lazyRouteComponent(() => import('./pages/settings.tsx')),
+});
 /** The earlier pages' links (bookmarks, the README of a release) lead to their Manage pages. */
 const moved = (path: string, to: '/manage/' | '/manage/mods/' | '/manage/files/') =>
   createRoute({
@@ -122,7 +127,7 @@ const installStage = createRoute({
 const routeTree = root.addChildren([
   home,
   install.addChildren([installIndex, installStage]),
-  manage.addChildren([device, firmware, content, files, mods]),
+  manage.addChildren([device, firmware, content, files, mods, settings]),
   moved('connect', '/manage/'),
   moved('device', '/manage/'),
   moved('mods', '/manage/mods/'),

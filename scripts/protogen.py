@@ -119,6 +119,7 @@ KEYS = {
             'golden',
             'streams',
             'reserved',
+            'settings',
         },
         set(),
     ),
@@ -166,6 +167,10 @@ KEYS = {
     'rename': ({'status', 'from', 'to', 'item'}, set()),
     'reserved_types': ({'first', 'last', 'kind', 'item', 'doc'}, set()),
 }
+
+import protogen_settings  # noqa: E402
+
+KEYS.update(protogen_settings.KEYS)
 
 
 class Checker:
@@ -615,6 +620,7 @@ def validate(spec):
             t = int(ev['type'], 16) if HEX_TYPE.match(str(ev.get('type'))) else -1
             if events and not any(a <= t <= b for a, b, _ in events):
                 c.fail('event %s' % ev.get('name'), 'type outside the event range')
+    protogen_settings.check_settings(c, spec)
     if c.errors:
         raise SpecError('\n'.join(c.errors))
     return spec
@@ -925,6 +931,7 @@ def render_py(spec):
         )
         out.append('             payload=%r),' % (py_fields(ev['payload']),))
     out.append('}')
+    out += protogen_settings.render_py(spec)
     out.append('')
     return '\n'.join(out)
 
@@ -1198,6 +1205,8 @@ def render_md(spec, cases=None):
             render_command(c, md)
             if c['name'] == 'hello':
                 render_hello(spec, md)
+            if c['name'] == 'settings.set':
+                md += protogen_settings.render_md(spec)
         pages[name] = (
             title,
             ', '.join('`%s`' % c['name'] + (' and its keys' if c['name'] == 'hello' else '') for c in held),
@@ -2026,7 +2035,9 @@ def render_ts(spec):
             )
         )
         out.append('    doc: %s },' % json.dumps(st['doc']))
-    out += ['];', '']
+    out += ['];']
+    out += protogen_settings.render_ts(spec, ts_comment)
+    out += ['']
     return '\n'.join(out)
 
 

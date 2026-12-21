@@ -70,6 +70,7 @@ Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
 | `xyf dev path/to/os.ldr` | Any full firmware image. One that isn't an Open-XY build boots as given, with no content changes. |
 | `xyf menu` | Restart the OP-XY into the XY Forever menu. |
 | `xyf logs` | Copy the OS's logs and XY Forever's reports into `./xyf-logs` and print the newest OS log's tail. |
+| `xyf settings` | List the OP-XY's settings; `xyf settings set saver off` changes one as its knob does. |
 
 Try unfamiliar firmware once before you persist it. Every flag and output line:
 [the `xyf` reference](../../pypi/README.md).

@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.42",
+    "version": "1.43",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -511,7 +511,7 @@
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request"],
-      "doc": "As if the key changed on the OP-XY. A press can close the menu and end USB. Never answers the device's question \"Allow this computer to control your OP-XY?\", and never opens or picks the Ask before USB control setting (1.23)."
+      "doc": "As if the key changed on the OP-XY. A press can close the menu and end USB. Never answers the device's question \"Allow this computer to control your OP-XY?\" (1.23). It picks any setting on the Settings pages, Ask before USB control too since 1.43 (as `settings.set` does; before, injected keys could not change that one)."
     },
     {
       "type": "0x40", "name": "library.set_default", "symbol": "set_default", "class": "product", "since": "1.0", "switch": "XYF_USB_SET_DEFAULT", "switch_optional": false,
@@ -1245,6 +1245,44 @@
       "doc": "As if the Mods page's toggles were flipped on the device. The first request reads the package list fresh and answers `busy` until that is done: send the same request again. It then checks that the selection can be built (every name a package of the set, within Mod memory, a stock base in the library, which has its content set or can get it at the build: an official OS 1.2.1 entry, the content official, or an op1_factory.json the build can put back, #331) and answers `refused` with the reason, changing nothing; or `ok`, and the record is written at the next quiet moment as a flip on the page is (`config.get` `saving`). It never builds and never changes the default: the next boot converges to it (docs/storage/state.md). `busy` also while the device converges, a job runs, or a flip on the page is not written yet."
     },
     {
+      "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
+      "since": "1.43", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "summary": "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
+      "timeout_ms": 5000, "destructive": false,
+      "request": {"size": [4, 4], "fields": [
+        {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"}
+      ]},
+      "reply": {"size": [32, 32], "on_error": "status", "extensible": true, "fields": [
+        {"name": "version", "type": "u32", "doc": "reply format: 1"},
+        {"name": "power_on", "type": "u32", "range": [0, 1], "doc": "Menu at power-on (`settings` power_on: 0 play held, 1 always)"},
+        {"name": "usb", "type": "u32", "range": [0, 2], "doc": "USB mode (`settings` usb: 0 MTP + serial, 1 MTP only: every request but `hello` then answers `serial_off`, 2 serial only: MTP refused)"},
+        {"name": "confirm", "type": "u32", "range": [0, 1], "doc": "Ask before control (`settings` confirm: 0 off, 1 on); `hello` `confirm` says what is saved"},
+        {"name": "saver", "type": "u32", "range": [0, 4], "doc": "Screen saver (`settings` saver: 0 1 min, 1 2 min, 2 5 min, 3 10 min, 4 off)"},
+        {"name": "workspaces", "type": "u32", "range": [0, 1], "doc": "Workspaces, per-firmware workspace swapping (#508; `settings` workspaces: 0 off, 1 on)"},
+        {"name": "newer", "type": "u32", "range": [0, 1], "doc": "1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused`"},
+        {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what `settings.json` holds", "1": "a change waits for its quiet moment (1 s after the last) or is being written", "2": "the last write failed: the next change, or leaving the Settings pages, writes it again"}, "doc": "the write of the latest change"}
+      ]},
+      "errors": ["bad_request", "unsupported", "busy"],
+      "doc": "The settings as the device's Settings pages show them: in effect now, maybe not saved yet (`saving`). `busy` until the device has read `settings.json` (once per boot, before USB starts). Mod memory is not here: `config.get`. Later fields may follow (the reply is extensible); `settings` lists every setting and value with the device's names."
+    },
+    {
+      "type": "0x37", "name": "settings.set", "symbol": "settings_set", "class": "product",
+      "since": "1.43", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "summary": "change one device setting, applied at once and saved at a quiet moment",
+      "timeout_ms": 5000, "destructive": false,
+      "request": {"size": [12, 12], "fields": [
+        {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
+        {"name": "setting", "type": "u32", "range": [0, 4], "values": {"0": "power_on", "1": "usb", "2": "confirm", "3": "saver", "4": "workspaces"}, "doc": "the setting, in `settings.get`'s order"},
+        {"name": "value", "type": "u32", "doc": "its value, as `settings.get` reports it; one the setting does not have is `bad_request`"}
+      ]},
+      "reply": {"size": [4, 84], "on_error": "full", "extensible": false, "fields": [
+        {"name": "version", "type": "u32", "doc": "reply format: 1"},
+        {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why, as the Settings pages say it; else empty"}
+      ]},
+      "errors": ["bad_request", "unsupported", "busy", "refused"],
+      "doc": "As if the value were picked on the device's Settings pages (#516): in effect at once (USB mode switches serial and MTP in place, the screen saver's time counts from the next idle moment), shown on those pages, and saved to `settings.json` 1 s after the last change (`settings.get` `saving`; a power cut before that loses only that change). Ask before control is changed too, as on the device (since 1.43; before, only the OP-XY's own keys changed it): while it is on, a computer must be allowed first. Picking USB mode 1 (MTP only) answers `ok`, then every request but `hello` answers `serial_off` until USB mode is changed back on the device: tools warn first. Not destructive: any value can be picked back. `busy` until the device has read `settings.json`; `refused` (with the reason) when that file is from a newer XY Forever, which is kept unchanged. Mod memory is changed with `config.set`."
+    },
+    {
       "type": "0x35", "name": "menu.converge", "symbol": "menu_converge", "class": "product",
       "since": "1.31", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
       "summary": "boot the saved setup or a trial, save a new startup image, or report progress",
@@ -1312,7 +1350,7 @@
       {"name": "stage", "since": "1.1", "constant": "max_stage", "doc": "`max_stage`"},
       {"name": "cmds", "since": "1.1", "source": "cmds", "doc": "the request types this build answers: 32 lowercase hex digits, a 128-bit number written most significant digit first, in which bit t (value 2^t) is set when type t is answered (Python: `int(cmds, 16) >> t & 1`). Derived from each command's build switch when the build is compiled; the stage-2 command's bit is set at run time while stage 2 is loaded"},
       {"name": "dev", "since": "1.1", "source": "dev", "doc": "`1` when the build answers developer commands; absent otherwise"},
-      {"name": "confirm", "since": "1.23", "source": "confirm", "doc": "Ask before USB control (Settings): `1` when the first command but `hello` of a connection makes the device ask \"Allow this computer to control your OP-XY?\" (`trust`), `0` when every command runs at once. No USB command changes it, only the device's Settings row with its own keys; file transfers (MTP, the serial file commands) stay open and can replace or delete `settings.json` like any file; `1` until the device has read its settings (the default when it has none)"},
+      {"name": "confirm", "since": "1.23", "source": "confirm", "doc": "Ask before USB control (Settings): `1` when the first command but `hello` of a connection makes the device ask \"Allow this computer to control your OP-XY?\" (`trust`), `0` when every command runs at once. `settings.set` changes it (since 1.43), as the device's Settings row does; file transfers (MTP, the serial file commands) stay open and can replace or delete `settings.json` like any file; `1` until the device has read its settings (the default when it has none)"},
       {"name": "trust", "since": "1.23", "source": "trust", "doc": "the question's state on this connection: `none` (not asked: the setting is off, or no command but `hello` came yet), `asking` (every command but `hello` answers `waiting`), `allowed` (the user allowed, or #407 the first start's setup runs this boot and this is its first connection: commands run), `refused` (the user did not: every command but `hello` answers `declined`). An answer lasts until the USB cable is unplugged (seen as a USB bus reset; closing and reopening the port keeps it) or the device restarts; on the stock serial fallback (no composite) the device sees no unplug, so until it restarts"},
       {"name": "serial", "since": "1.25", "source": "serial", "doc": "USB mode (Settings) for serial: `on`, or `off` when it is MTP: then every command but `hello` answers `serial_off` and tools say serial is off and where to turn it on (Settings > USB > USB mode, MTP + serial). The USB device always carries both MTP and serial; the mode switches each in place (with Serial, MTP sessions are refused), the moment it is picked, never re-enumerating"},
       {"name": "pipe", "since": "1.33", "source": "pipe", "doc": "how many `file.read_stream`, `file.write_data` and `stage.data` requests a tool may keep in flight (the rules): `max_pipe` (4) when the device's serial runs on its own composite USB, where those requests also take `max_data` bytes; `1` on the stock serial fallback (pieces of `max_read` and `put_chunk`, one at a time). Absent before 1.33: one at a time"},
@@ -1323,7 +1361,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.42;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffb003700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34323b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666662303033373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3060346e20"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.43;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffb00f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34333b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666662303066373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d305a851774"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1386,6 +1424,35 @@
      "frames": [{"type": "0x91", "seq": 14, "payload": "0000000000040000"}],
      "doc": "`XF` and a byte, then the `stage.data` reply seq 14 in three reads"}
   ],
+  "settings": {
+    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
+    "items": [
+      {"name": "power_on", "section": "start-up", "label": "menu at power-on", "doc": "When the XY Forever menu opens as your OP-XY switches on.", "values": [
+        {"word": "play", "label": "play held", "doc": "hold PLAY at power-on to open it"},
+        {"word": "always", "label": "always", "doc": "opens at every power-on"}
+      ]},
+      {"name": "usb", "section": "USB", "label": "USB mode", "doc": "What a computer can do with your OP-XY over USB while the XY Forever menu runs.", "values": [
+        {"word": "mtp_serial", "label": "MTP + serial", "doc": "files and control"},
+        {"word": "mtp_only", "label": "MTP", "doc": "files only; web app and xyf can't connect"},
+        {"word": "serial", "label": "serial", "doc": "control only; slower uploads"}
+      ]},
+      {"name": "confirm", "section": "USB", "label": "ask before control", "doc": "Whether your OP-XY asks you before a computer can control it over USB.", "values": [
+        {"word": "off", "label": "off", "doc": "any computer controls it at once"},
+        {"word": "on", "label": "on", "doc": "asks before a computer takes control"}
+      ]},
+      {"name": "saver", "section": "screen", "label": "screen saver", "doc": "How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts.", "values": [
+        {"word": "1", "label": "1 min", "doc": ""},
+        {"word": "2", "label": "2 min", "doc": ""},
+        {"word": "5", "label": "5 min", "doc": ""},
+        {"word": "10", "label": "10 min", "doc": ""},
+        {"word": "off", "label": "off", "doc": ""}
+      ]},
+      {"name": "workspaces", "section": "start-up", "label": "workspaces", "doc": "Whether each firmware in your library reopens its own project when you switch firmware.", "note": "The project your OP-XY has open, saved as you work.", "values": [
+        {"word": "off", "label": "off", "doc": "every firmware opens the same project"},
+        {"word": "on", "label": "on", "doc": "each firmware reopens the project you left it on"}
+      ]}
+    ]
+  },
   "reserved": {
     "doc": "Numbers reserved for later items, and retired numbers that are never used again. Not answered by any build: nothing here exists on the wire.",
     "statuses": [],

@@ -45,6 +45,15 @@ Your sound packs, on or off, with their sizes. Packs are shared by every firmwar
 
 What will change at the next start shows in orange. Up to 24 packs can be on at once.
 
+## Settings
+
+The same settings as the OP-XY's own Settings pages, under the same names, with a few words on each value (On listed first). A
+pick applies at once and the OP-XY saves it by itself, as its knob does; a change made on the OP-XY shows here too.
+
+- **USB → USB mode → MTP** turns serial off, so the website asks first: after it, the website can connect again only once
+  you pick **MTP + serial** (or serial) on the OP-XY itself.
+- With **serial**, files still upload, over the slower serial way.
+
 **Faster uploads:** on a Mac, choose **Allow faster uploads** once and files go over the OP-XY's file transfer
 connection, about four times faster.
 

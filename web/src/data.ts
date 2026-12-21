@@ -19,6 +19,7 @@ import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInput
 import { useConnection } from './connection.ts';
 import { device, deviceBusy, errorText, queryClient } from './device.ts';
 import { notice } from './notice.ts';
+import { checkSettings } from './settings.ts';
 
 /** Free bytes on the OP-XY's storage (storage.space); while a job holds the storage (busy), the last value read. */
 async function freeSpace(): Promise<number | null> {
@@ -177,7 +178,8 @@ const checking = new WeakSet<Client>();
 
 /**
  * Whether the OP-XY's saved inputs (config.get: one small request) still match what the pages show; a change made on
- * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again. Skipped while this app
+ * the OP-XY itself (its Content or Firmware page, an undo in its changes list) is read again; then its settings, once
+ * the Settings page has read them (settings.get, #516). Skipped while this app
  * works with the OP-XY: its own changes show already.
  */
 export async function checkDevice(): Promise<void> {
@@ -199,6 +201,11 @@ export async function checkDevice(): Promise<void> {
   const lib = queryClient.getQueryData<Library>(['firmware']);
   if (lib && (lib.saved.base !== now.base || packsPrint(lib.saved.packs) !== packsPrint(now.packs)))
     void reread('firmware');
+  if (deviceBusy()) return;
+  checking.add(client);
+  await checkSettings(client)
+    .catch(() => {}) // busy, or serial off: the next check
+    .finally(() => checking.delete(client));
 }
 
 /** How often checkDevice runs while the page is in front (and at once when it comes back to the front). */

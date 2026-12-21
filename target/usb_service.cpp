@@ -172,6 +172,7 @@ bool uninstall_owned();
 #include "usb_service_reports.ipp"
 #include "usb_service_package_session.ipp"
 #include "usb_service_job_status.ipp" // JOB_STATUS, JOB_CANCEL
+#include "usb_service_settings_cmd.ipp" // SETTINGS_GET, SETTINGS_SET (#516)
 #include "usb_service_boot_probe.ipp" // #7: read-only boot-partition diagnostic
 #else
 bool boot_probe_active() { return false; }

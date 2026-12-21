@@ -492,7 +492,7 @@ bool settings_load();
 xyf::settings::Record& settings();
 uint32_t settings_store();
 // #187: settings_set, a value's knob on the Settings pages: B's copy takes value at once (#191), or the line why not
-// (0: done; still reading, a newer record: never changed; Ask before USB control from the host, #65).
+// (0: done; still reading, a newer record: never changed). #516: settings.set calls it too (usb_service_settings_cmd.ipp).
 // settings_view, each menu pass: settings_load, the settings' values into the menu state; a change's write of the
 // whole record (settings_store) at a quiet moment, xyf_settings.hpp quiet_ms after the last change (quick changes:
 // one write), or the pass after the pages are left; the line about its end in line (0: none). True: draw again. A
@@ -530,8 +530,7 @@ void setup_end();
 bool serial_off();
 bool mtp_off();
 // A key event (key_ui on_key; injected: the host's KEY command). While the #65 question is open it takes every key
-// (true: not for the menu); only a real PLAY / STOP answers it (xyf_settings.hpp gate_key). An injected key never
-// changes Ask before USB control (settings_set: xyf_settings.hpp note_on_device).
+// (true: not for the menu); only a real PLAY / STOP answers it (xyf_settings.hpp gate_key).
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 // #65 (usb_service_trust.ipp): the device asks "Allow this computer to control your OP-XY?" (key_ui draws it in
 // place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it

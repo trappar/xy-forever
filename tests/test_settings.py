@@ -54,6 +54,33 @@ class SettingsTests(unittest.TestCase):
             b_menu,
         )
 
+    def test_the_spec_names_what_the_device_names(self):
+        """#516: the spec's settings (protocol/v1.json `settings`: what the web app and xyf show) are the device's
+        Settings rows, sections, values and settings.json words, in settings.set's order (xyf_settings.hpp usb_row)."""
+        import json
+        import re
+
+        hpp = (ROOT / 'target/xyf_settings.hpp').read_text()
+
+        def words(name):
+            body = re.search(r'%s(?:\[[a-z_]*\])?\s*=\s*\{(.*?)\};' % re.escape(name), hpp, re.S).group(1)
+            return re.findall(r'"([^"]*)"', body)
+
+        spec = json.loads((ROOT / 'protocol/v1.json').read_text())['settings']['items']
+        rows, sections = words('row_names'), words('section_names')
+        options = {'power_on': 'power_on_options', 'usb': 'usb_options', 'confirm': 'confirm_options'}
+        options.update(saver='saver_options', workspaces='workspaces_options')
+        # Row order from row_power_on (1): power_on, usb, confirm, saver, workspaces (#508); sections start-up, USB,
+        # USB, screen, start-up (the page puts workspaces under menu at power-on).
+        self.assertEqual([s['label'] for s in spec], rows[1:6])
+        self.assertEqual([s['section'] for s in spec], [sections[i] for i in (0, 1, 1, 2, 0)])
+        for s in spec:
+            self.assertEqual([v['label'] for v in s['values']], words(options[s['name']]), s['name'])
+        self.assertEqual([v['word'] for v in spec[1]['values']], words('usb_values'))
+        self.assertEqual([v['word'] for v in spec[3]['values']], words('saver_values'))
+        self.assertIn('{"play", "always"}', hpp)
+        self.assertEqual([v['word'] for v in spec[0]['values']], ['play', 'always'])
+
 
 if __name__ == '__main__':
     unittest.main()

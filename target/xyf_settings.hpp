@@ -26,9 +26,11 @@
 // No record (absent or unreadable): the defaults, confirm on (#56); the simulator and tests seed confirm off.
 // Readers: B's menu (usb_service settings_load, through A) and A at each check of the default (file_boot a_power_on:
 // settings.json, else settings.json.old; bounded, read-only), whose answer tells B to open the menu without PLAY.
-// No USB command changes the confirm setting, only the Settings row with the OP-XY's own keys (injected keys may not:
-// usb_service settings_set). File transfers (MTP, the serial file commands) stay open: they may replace or delete
-// settings.json like any file (the question covers serial commands, not files).
+// #516: settings.set changes any of them over USB (usb_service_settings_cmd.ipp) as a value's knob does, confirm
+// included (it lifts #65's rule that only the OP-XY's own keys change it: while confirm is on, the computer must be
+// allowed first). Only the question itself never takes a host's answer (gate_key). File transfers (MTP, the serial
+// file commands) stay open too, but a file written over settings.json is never read back this boot and the next save
+// replaces it: settings.set is the way.
 namespace xyf { namespace settings {
 static const char path[] = "/yaffs2/xy-forever/settings.json";
 static const char old_path[] = "/yaffs2/xy-forever/settings.json.old";
@@ -100,7 +102,7 @@ static inline uint32_t format(char* out, uint32_t capacity, const Record& r) {
 // settings.json or its .old always holds a whole record). A power cut before that loses only that change.
 // Mod memory is part of the saved configuration (config.json memory, xyf_config.hpp), not of this record: saved as the
 // Mods page's toggles (#197, xyf_mods_io memory_flip) and built at the next boot, so it carries the orange dot until
-// then. #65: Ask before USB control changes only with the OP-XY's own keys (usb_service settings_set).
+// then. #516: settings.set (usb_service_settings_cmd.ipp) takes the same path as a knob (usb_service settings_set).
 // The offline stage-2 modes (XYF_SMALL_CRC: no settings.json, no USB service) keep the old page: Mod memory and the
 // rest as rows, then About (xyf_menu.cpp).
 enum Memory : uint32_t { memory_reading = 0, memory_unavailable, memory_standard, memory_expanded };
@@ -153,6 +155,13 @@ static const char* const effects[rows][saver_modes] = {
      "the saver starts after 5 minutes idle.", "the saver starts after 10 minutes idle.",
      "no screen saver: the screen stays on."},
     {"all firmwares share one workspace.", "each firmware keeps its own workspace."}};
+// #516: settings.set's setting (0 power_on, 1 usb, 2 confirm, 3 saver, 4 workspaces: Row from row_power_on) as its
+// Row, or rows when there is none or value is not one of its values.
+static const uint32_t usb_settings = rows - row_power_on;
+static inline uint32_t usb_row(uint32_t setting, uint32_t value) {
+    const uint32_t row = setting < usb_settings ? row_power_on + setting : uint32_t(rows);
+    return row < rows && value < option_counts[row] ? row : uint32_t(rows);
+}
 static inline uint32_t section_rows(uint32_t s) { return s < sections ? section_first[s + 1] - section_first[s] : 0; }
 // Row i of section s (a Row or an info_ value).
 static inline uint32_t section_row(uint32_t s, uint32_t i) { return order[section_first[s] + i]; }
@@ -186,7 +195,6 @@ static const char note_link[] = "Settings not saved: storage link lost.";
 // m1 = no, with no time limit. Only a real key event answers: an injected one (the host's diag.key) is ignored, so the
 // host can never answer for the user.
 static const uint32_t key_m1 = 6, key_m4 = 9;           // xyf_menu.hpp Key (key_track1, key_track1 + 3)
-static const char note_on_device[] = "Ask before control changes only with the OP-XY's own keys.";
 // #418: the question band's texts: only what the answer needs (Settings > USB turns the question off)
 static const char ask_title[] = "allow this computer?", ask_line[] = "it can control your OP-XY until you unplug it",
                   ask_no[] = "don't allow", ask_yes[] = "allow";

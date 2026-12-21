@@ -1,7 +1,7 @@
 # The Device page
 
-The web app's **Device**, **Firmware** and **Content** pages (`src/pages/device.tsx`, `firmware.tsx`, `content.tsx`),
-in full; the summary is in [the web app's README](../README.md#pages). Device shows the firmware that boots next (its full name with its version, on one line, scaled down to fit) and
+The web app's **Device**, **Firmware**, **Content** and **Settings** pages (`src/pages/device.tsx`, `firmware.tsx`,
+`content.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the firmware that boots next (its full name with its version, on one line, scaled down to fit) and
 the XY Forever build over an animated dot figure (one still frame with reduced motion), the content state only when it
 needs repair, the Update offer and Uninstall.
 
@@ -59,3 +59,17 @@ is checked over serial by `file.hash` first; a failed send or a different hash g
 progress (`clients/ts/src/aside.ts`, `web/src/fast-upload.ts`). Firmware's Add/Replace click asks for the permission
 (once a load); Content offers one link, "Allow faster uploads", until it is granted. Not on Windows (its own MTP driver
 holds the interface) or with the simulator.
+
+## Settings
+
+`src/pages/settings.tsx`, `src/settings.ts` (#516): every setting of the OP-XY's own Settings pages, by its sections,
+under the device's names, each value as a radio with a few words beside it (none where the name says it all: the screen saver's minutes, in one row), On before Off. The names and words are the
+spec's (`protocol/v1.json` `settings`, generated into both clients as `SETTINGS`), so the page and `xyf settings` say
+the same; `tests/test_settings.py` checks the names against the firmware's. Read with `settings.get` (busy until A
+answers, asked again); a pick is shown at once and sent with `settings.set` in the device scope, applied by the OP-XY
+at once and saved by it a moment later, as its knob does. One it refuses (a `settings.json` from a newer XY Forever:
+the controls are then off, with one line) goes back, the reason in the notice. **USB mode → MTP** asks first
+(`confirmAction`); once sent the app disconnects (held: no reconnect) with the serial-off notice. **Serial** keeps
+working: fast uploads fall back to serial. Mod memory (`config.set`) only while mods are on. A change made on the OP-XY
+shows by `checkDevice`'s settings read (every check once the page has read them). A device before protocol 1.43 gets
+one line asking to update.
