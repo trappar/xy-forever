@@ -7,6 +7,10 @@
     "node": ">=26"
   },
   "scripts": {
+    "dev": "mise run web",
+    "test": "mise run web-test",
+    "lint": "mise run lint",
+    "typecheck": "pnpm --recursive --parallel run typecheck",
     "firmware-build": "uv run --frozen scripts/firmware_cache.py run-build",
     "firmware-verify": "uv run --frozen scripts/firmware_cache.py run-verify",
     "firmware-mods": "uv run --frozen scripts/firmware_cache.py run-mods"

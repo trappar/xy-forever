@@ -6,79 +6,48 @@
   },
   "noUpdateNotifier": true,
   "cacheMaxSize": "1GB",
-  "globalEnv": [
-    "XYF_BUILD_KEY"
-  ],
-  "globalPassThroughEnv": [
-    "XYF_PRIVATE",
-    "UV_*"
-  ],
+  "globalEnv": ["XYF_BUILD_KEY"],
+  "globalPassThroughEnv": ["XYF_PRIVATE", "UV_*"],
   "tasks": {
     "//#firmware-build": {
       "inputs": [
         "target/*.cpp",
         "target/*.hpp",
         "target/*.ipp",
-        "target/*.inc",
         "target/*.s",
-        "target/*.py",
         "native/*.cpp",
         "native/*.hpp",
         "native/*.ipp",
         "native/*.inc",
-        "native/*.s",
-        "native/*.py",
-        "xy_forever/*.cpp",
-        "xy_forever/*.hpp",
-        "xy_forever/*.ipp",
-        "xy_forever/*.inc",
-        "xy_forever/*.s",
         "xy_forever/*.py",
         "toolchains.json",
         "stock_facts.json",
         "third_party/**",
         "scripts/firmware_cache.py"
       ],
-      "outputs": [
-        "build/product/**"
-      ]
+      "outputs": ["build/product/**"]
     },
     "//#firmware-mods": {
       "inputs": [
         "target/*.cpp",
         "target/*.hpp",
         "target/*.ipp",
-        "target/*.inc",
         "target/*.s",
-        "target/*.py",
         "native/*.cpp",
         "native/*.hpp",
         "native/*.ipp",
         "native/*.inc",
-        "native/*.s",
-        "native/*.py",
-        "xy_forever/*.cpp",
-        "xy_forever/*.hpp",
-        "xy_forever/*.ipp",
-        "xy_forever/*.inc",
-        "xy_forever/*.s",
         "xy_forever/*.py",
         "toolchains.json",
         "stock_facts.json",
         "third_party/**",
         "scripts/firmware_cache.py"
       ],
-      "outputs": [
-        "build/mods-check/**"
-      ]
+      "outputs": ["build/mods-check/**"]
     },
     "//#firmware-verify": {
-      "dependsOn": [
-        "//#firmware-build"
-      ],
-      "inputs": [
-        "scripts/firmware_cache.py"
-      ],
+      "dependsOn": ["//#firmware-build"],
+      "inputs": ["scripts/firmware_cache.py"],
       "outputs": []
     }
   }

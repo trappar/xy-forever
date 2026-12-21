@@ -1,7 +1,8 @@
 [project]
-name = "xy-forever"
-version = "0.1.0"
-description = "XY Forever: a firmware and mod manager for the OP-XY (host tools, tests, build)"
+name = "xy-forever-workspace"
+version = "0.0.0"
+description = "XY Forever workspace: host tools, tests and build (the published package is pypi/)"
+classifiers = ["Private :: Do Not Upload"]   # this checkout's tooling, never published
 license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
