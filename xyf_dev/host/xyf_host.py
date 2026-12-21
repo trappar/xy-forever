@@ -435,9 +435,10 @@ def cmd_status(args, session):
 def cmd_a_rehearsal(args, session):
     from xyf_dev.host import a_rehearsal
 
-    data, _ = (load_stock if args.uninstall else load_build)(args.input)
     if not 1 <= args.deadline_ms <= 120000:
-        raise ValueError('deadline must be 1..120000 ms')
+        print('refused: --deadline-ms must be 1..120000')
+        return 2
+    data, _ = (load_stock if args.uninstall else load_build)(args.input)
     dev, _ = session.connect()
     code, state = a_rehearsal.run(dev, data, args.uninstall, args.deadline_ms, stage_progress)
     print(json.dumps(state, indent=2))
@@ -540,7 +541,7 @@ def cmd_put_file(args, session):
     if dry_run(args.yes_write, '--yes-write', 'write'):
         return 0
     dev, _ = session.connect()
-    return put(dev, args.local.read_bytes(), args.remote)
+    return put(dev, data, args.remote)
 
 
 def cmd_files(args, session):
@@ -768,13 +769,13 @@ def cmd_continue(args, session):
 
 
 def cmd_key(args, session):
-    dev, _ = session.connect()
     key = KEYS.get(args.name, None)
     if key is None:
         key = int(args.name) if args.name.isdigit() else None
     if key is None or not 0 <= key < 64:
         print('refused: unknown key %r' % args.name)
         return 2
+    dev, _ = session.connect()
     code, _ = dev.call(P.KEY, struct.pack('<II', key, 1))
     if code == 0 and not args.hold:
         pause(0.15)
