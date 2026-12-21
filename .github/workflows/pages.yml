@@ -78,9 +78,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/mise
-      - run: uv sync --locked --no-group native
-      - run: pnpm install --frozen-lockfile
       - id: firmware
         uses: ./.github/actions/build-firmware
       - name: Build and check the site with Cloudflare Pages

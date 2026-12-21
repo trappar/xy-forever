@@ -49,19 +49,6 @@ def function_bodies(listing):
     return bodies
 
 
-def referencing_symbols(listing, part):
-    """Functions that call, jump to or load the address of a function whose label contains part,
-    other than such functions themselves (a branch inside one is not a reference)."""
-    reference = re.compile(r'<[^>]*%s[^>]*>' % re.escape(part))
-    users = set()
-    for name, lines in function_bodies(listing).items():
-        if part in name:
-            continue
-        if any(reference.search(line) and not overwritten_half(lines, i, reference) for i, line in enumerate(lines)):
-            users.add(name)
-    return users
-
-
 def overwritten_half(lines, index, reference):
     """A first-half annotation is stale if the other half is overwritten before any use."""
     code = lines[index].split('/*', 1)[0]
@@ -108,23 +95,33 @@ def loaded_values(lines):
     return values
 
 
-def functions_loading(listing, address):
-    """Function labels whose bodies build the constant address (loaded_values)."""
-    return {name for name, lines in function_bodies(listing).items() if address in loaded_values(lines)}
+class ModuleListing:
+    """Index one original-case objdump listing for all the checks in one verification."""
 
+    def __init__(self, text):
+        self.text = text
+        self.loaders = {}
+        self.references = []
+        for name, lines in function_bodies(text).items():
+            for address in loaded_values(lines):
+                self.loaders.setdefault(address, set()).add(name)
+            # Only lines with a label can refer to a symbol. Keep the whole body for overwritten_half.
+            for i, line in enumerate(lines):
+                if '<' in line:
+                    self.references.append((name, lines, i))
 
-def module_loads(listing):
-    """Every constant some function body builds (loaded_values), each body on its own: objdump's =0x comment on a
-    function's first half carries the other half from the function before it."""
-    return set().union(*(loaded_values(lines) for lines in function_bodies(listing).values()))
+    def referencing_symbols(self, part):
+        """Functions referring to labels containing part, excluding branches within those functions."""
+        reference = re.compile(r'<[^>]*%s[^>]*>' % re.escape(part))
+        return {
+            name
+            for name, lines, i in self.references
+            if part not in name and reference.search(lines[i]) and not overwritten_half(lines, i, reference)
+        }
 
-
-def rom_references(listing):
-    """Boot-ROM addresses the module builds in a register, as 8-digit hex."""
-    found = set()
-    for lines in function_bodies(listing).values():
-        found |= loaded_values(lines)
-    return {'%08x' % a for a in found if BOOT_ROM[0] <= a < BOOT_ROM[1]}
+    def rom_references(self):
+        """Boot-ROM addresses the module builds in a register, as 8-digit hex."""
+        return {'%08x' % a for a in self.loaders if BOOT_ROM[0] <= a < BOOT_ROM[1]}
 
 
 def check_otp_rules(raw, symbols, enabled):
@@ -136,25 +133,25 @@ def check_otp_rules(raw, symbols, enabled):
     require(not old, 'Old update-key reader linked: ' + ', '.join(sorted(old)))
     if not enabled:
         require(
-            not rom_references(raw) & OTP_CALLS and not has('otp_keys') and not has('tfw_check'),
+            not raw.rom_references() & OTP_CALLS and not has('otp_keys') and not has('tfw_check'),
             'OTP provider or tfw.check linked in a mode without tfw.check',
         )
         return
     for address in (OTP_READ, OTP_INIT):
-        users = functions_loading(raw, address)
+        users = raw.loaders.get(address, set())
         require(len(users) == 1, 'ROM OTP entry %08x loaded by %d functions' % (address, len(users)))
         wrapper = next(iter(users))
         require(
             '8otp_keys' in wrapper and 'stockILj%dE' % address in wrapper,
             'ROM OTP entry %08x loaded outside otp_keys stock<>: %s' % (address, wrapper),
         )
-        outside = {u for u in referencing_symbols(raw, wrapper) if '8otp_keys' not in u}
+        outside = {u for u in raw.referencing_symbols(wrapper) if '8otp_keys' not in u}
         require(not outside, 'ROM OTP wrapper reached outside otp_keys: ' + ', '.join(sorted(outside)))
-    flag = functions_loading(raw, OTP_INIT_FLAG)
+    flag = raw.loaders.get(OTP_INIT_FLAG, set())
     require(
         flag and all('8otp_keys' in n for n in flag), 'OTP init flag used outside otp_keys: ' + ', '.join(sorted(flag))
     )
-    callers = referencing_symbols(raw, '8otp_keys')
+    callers = raw.referencing_symbols('8otp_keys')
     require(
         callers == {TFW_CHECK_RUN}, 'OTP provider reached outside the tfw.check handler: ' + ', '.join(sorted(callers))
     )

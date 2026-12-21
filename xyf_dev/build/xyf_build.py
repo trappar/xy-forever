@@ -51,14 +51,7 @@ from xyf_dev.build.inner_image import (
     verify_inner,
 )
 from xyf_dev.build.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
-from xyf_dev.build.otp_audit import (
-    check_otp_data,
-    check_otp_rules,
-    functions_loading,
-    module_loads,
-    referencing_symbols,
-    rom_references,
-)
+from xyf_dev.build.otp_audit import ModuleListing, check_otp_data, check_otp_rules
 from xyf_dev.build.outer import package, verify_outer
 from xyf_dev.build.probe_report import report_only_fixture
 from xyf_dev.build.smmr_audit import check_smmr_reads
@@ -594,13 +587,13 @@ def check_scoped_calls(raw, addresses, wrapper, callers, what):
     """Each stock entry in addresses is loaded only by stock<> wrappers whose (mangled) name contains
     wrapper, and every function referencing such a wrapper has a name containing one of callers."""
     for address in sorted(addresses):
-        users = functions_loading(raw, int(address, 16))
+        users = raw.loaders.get(int(address, 16), ())
         for user in users:
             require(
                 wrapper in user and 'stockILj%dE' % int(address, 16) in user,
                 '%s entry %s loaded outside its wrappers: %s' % (what, address, user),
             )
-            outside = {u for u in referencing_symbols(raw, user) if not any(c in u for c in callers)}
+            outside = {u for u in raw.referencing_symbols(user) if not any(c in u for c in callers)}
             require(
                 not outside, '%s entry %s reached outside its scope: %s' % (what, address, ', '.join(sorted(outside)))
             )
@@ -842,18 +835,18 @@ def verify(out, stock, boot):
         inner = (out / 'payload.ldr').read_bytes()
         inner_checks = verify_inner(stock, inner, reporter, report_only_fixture(), dump_bytes)
     require(has('census4fill') and has('locate_zero'), 'Module lacks the census writer')
-    listing = (out / 'module.asm').read_text().lower()
+    raw = ModuleListing((out / 'module.asm').read_text())
+    listing = raw.text.lower()
     check_smmr_reads(out, ('module', 'reporter', 'reporter_storage'))  # anomaly 19000058
     state_write = mode in WRITE_AUDIT_MODES
     managed_link = mode in FILE_WRITE_MODES and mode in USB_SET_DEFAULT_MODES  # the content switch's links
-    loads = module_loads((out / 'module.asm').read_text())
     for address in WRITE_ENTRIES:
         if state_write and address == STATE_WRITE_ENTRY:
             continue
-        require(address not in loads, 'Module references a write entry')
+        require(address not in raw.loaders, 'Module references a write entry')
     if state_write:
         check_write_spans(boot)
-        check_state_write((out / 'module.asm').read_text(), STATE_WRITE_ENTRY, managed_link)
+        check_state_write(raw, STATE_WRITE_ENTRY, managed_link)
     else:
         require(not has('write_state_slot') and not has('state_write'), 'State write linked outside the product builds')
     targets = call_targets(listing)
@@ -882,13 +875,13 @@ def verify(out, stock, boot):
         'Module reaches a forbidden SPI-flash/metadata/updater/companion/.tfw/OTP entry',
     )
     rom = {t for t in targets if re.fullmatch(r'[0-9a-f]{8}', t) and BOOT_ROM[0] <= int(t, 16) < BOOT_ROM[1]}
-    rom |= rom_references((out / 'module.asm').read_text())
+    rom |= raw.rom_references()
     require(
         rom <= ROM_TARGETS and not rom & FORBIDDEN_TARGETS,
         'Module uses a boot-ROM entry outside 040201c4/04000048/04000054: ' + ', '.join(sorted(rom - ROM_TARGETS)),
     )
     tfw_check = mode in TFW_CHECK_MODES
-    check_otp_rules((out / 'module.asm').read_text(), symbols, tfw_check)
+    check_otp_rules(raw, symbols, tfw_check)
     check_otp_data(elf32((out / 'module.elf').read_bytes())[0], symbols)
     if tfw_check:
         require(OTP_CALLS <= targets, 'tfw.check lacks its ROM OTP calls')
@@ -944,7 +937,6 @@ def verify(out, stock, boot):
         require(not has('menu_link'), 'Module links the menu link')
     require(has('xyf3gfx') or has('xyf2ui'), 'XY Forever UI missing')
     require(has('xyf4menu3key'), 'XY Forever menu model missing')
-    raw = (out / 'module.asm').read_text()
     # No b call of the stock posix client (their RPC waits without a bound); a keeps three.
     require(
         not targets & (REMOVED_CLIENT_CALLS - A_MARKER_CALLS),
@@ -1124,7 +1116,7 @@ def verify(out, stock, boot):
         )
     else:
         require(not has('stage2'), 'Stage-2 loader linked outside the product')
-    entry_asm = (out / 'module.asm').read_text().partition('xy_forever_cold_run')[0]
+    entry_asm = raw.text.partition('xy_forever_cold_run')[0]
     require(
         re.search(r'\bP0\.H = 0x%x;.*\n[^\n]*\bP0\.L = 0x%x;' % (stack_end >> 16, stack_end & 0xFFFF), entry_asm)
         is not None,

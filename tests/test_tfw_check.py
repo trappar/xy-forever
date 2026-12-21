@@ -284,10 +284,10 @@ class BuilderRules(unittest.TestCase):
             '8ab0f904:\t00 00       \tR1.L = 0xf7ac;\t\t/* R1=0x8ab0f7ac <__ZN10xy_forever8otp_keys10public_keyEPvPh> */',
             *extra,
         ]
-        return '\n'.join(parts) + '\n'
+        return otp_audit.ModuleListing('\n'.join(parts) + '\n')
 
     def symbols(self, listing):
-        return {m: {} for m in __import__('re').findall(r'<([^>+]+)>:', listing)}
+        return {m: {} for m in __import__('re').findall(r'<([^>+]+)>:', listing.text)}
 
     def test_halves_in_either_order_build_a_constant(self):
         lines = [
@@ -315,9 +315,9 @@ class BuilderRules(unittest.TestCase):
             ['8ab3cfc4 <a>:', line(0x8AB3CFC8, 'P2.L = 0x75dc'), line(0x8AB3CFCE, 'RTS'), '']
             + ['8ab3cfd0 <b>:', line(0x8AB3CFD0, 'P2.H = 0x889f'), line(0x8AB3CFD4, 'P2.L = 0x4f10')]
         )
-        self.assertEqual(otp_audit.module_loads(boundary), {0x889F4F10})
+        self.assertEqual(otp_audit.ModuleListing(boundary).loaders, {0x889F4F10: {'b'}})
         listing = self.listing(extra=[line(0x8AB0F908, 'P3.L = 0x4c'), line(0x8AB0F90C, 'P3.H = 0x400')])
-        self.assertEqual(builder.rom_references(listing), {'04000048', '04000054', '0400004c'})
+        self.assertEqual(listing.rom_references(), {'04000048', '04000054', '0400004c'})
 
     def test_the_rom_and_forbidden_lists(self):
         self.assertEqual(builder.ROM_TARGETS, {'040201c4', '04000048', '04000054'})
@@ -360,7 +360,9 @@ class BuilderRules(unittest.TestCase):
         twice = self.listing(extra=[line(0x8AB0F908, 'P3.L = 0x48'), line(0x8AB0F90C, 'P3.H = 0x400')])
         with self.assertRaisesRegex(ValueError, 'loaded by 2 functions'):
             builder.check_otp_rules(twice, self.symbols(twice), True)
-        plain = '8ab00000 <__ZN12_GLOBAL__N_19read_fileEhPKhj>:\n' + line(0x8AB00000, 'RTS') + '\n'
+        plain = otp_audit.ModuleListing(
+            '8ab00000 <__ZN12_GLOBAL__N_19read_fileEhPKhj>:\n' + line(0x8AB00000, 'RTS') + '\n'
+        )
         builder.check_otp_rules(plain, self.symbols(plain), False)
 
     def test_old_reader_cannot_be_linked_in_any_mode(self):

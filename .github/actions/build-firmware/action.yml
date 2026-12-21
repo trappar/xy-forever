@@ -1,9 +1,9 @@
 # Build the product os.ldr in the pinned build container (pins/toolchains.json's "image"), without stock files, and
 # write os.ldr, manifest.json and os.ldr.sha256 into the artifact directory. ci.yml and pages.yml share it, so both
 # produce the same bytes for a commit.
-# Runs after the mise action and `uv sync --locked --no-group native`. The image is public: no login.
+# Run after checkout. Install the site dependencies while the container builds and verifies the product.
 name: build-firmware
-description: Build the product os.ldr in the pinned GHCR build container
+description: Build the product os.ldr and install the site dependencies
 inputs:
   out:
     description: Directory for os.ldr, manifest.json and os.ldr.sha256
@@ -18,11 +18,24 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Build the product in the build container (xyf-build verifies it before it finishes)
+    - uses: ./.github/actions/mise
+      with:
+        toolchain: 'true'
+    - name: Build and verify the product while installing site dependencies
       shell: bash
       env:
         XYF_PRIVATE: ${{ runner.temp }}/private   # empty: no stock files
-      run: mkdir -p "$XYF_PRIVATE" && uv run -m xyf_dev.build.container run xyf-build --xyf-product --out build/product
+      run: |
+        mkdir -p "$XYF_PRIVATE"
+        # The launcher needs only the standard library. The container has its own venv.
+        env -u UV_NO_SYNC uv run --isolated --no-project --python "$(mise which python)" \
+          -m xyf_dev.build.container run xyf-build --xyf-product --out build/product &
+        firmware=$!
+        pnpm install --frozen-lockfile &
+        js=$!
+        uv sync --locked --no-group native
+        wait "$js"
+        wait "$firmware"
     - id: image
       name: os.ldr and its SHA-256
       shell: bash

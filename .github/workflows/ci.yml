@@ -102,12 +102,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - &prefetch
-        name: Start pulling the pinned toolchain while mise installs
-        run: |
-          # Best effort. The container launcher below still checks the image and pulls on a miss.
-          docker pull --quiet "$(jq -er .image pins/toolchains.json)" > "$RUNNER_TEMP/pull.log" 2>&1 &
       - uses: ./.github/actions/mise
+        with:
+          toolchain: 'true'
       - name: Unpack Ubuntu's ccache without a system install
         run: |
           # Keep the same ccache version as main so its object cache stays usable.
@@ -124,12 +121,12 @@ jobs:
           key: hosttest-${{ runner.os }}-${{ runner.arch }}
           evict-old-files: job # keep only what this build used
           save: ${{ github.ref == 'refs/heads/main' }}
-      - &build-deps
-        name: Prepare the build image and install Python and JS dependencies in parallel
+      - name: Prepare the build image and install Python and JS dependencies in parallel
         shell: bash
         run: |
           # The image has its own venv. Its launcher needs only the standard library.
-          env -u UV_NO_GROUP -u UV_LOCKED uv run --isolated --no-project -m xyf_dev.build.container run true &
+          uv run --isolated --no-project --python "$(mise which python)" \
+            -m xyf_dev.build.container run true &
           image=$!
           pnpm install --frozen-lockfile &
           js=$!
@@ -176,16 +173,12 @@ jobs:
       contents: read
       pull-requests: write # the preview comment
     env:
-      UV_NO_GROUP: native # the site needs no host C++
-      UV_LOCKED: '1'
+      UV_NO_SYNC: '1'
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - *prefetch
-      - uses: ./.github/actions/mise
-      - *build-deps
       - id: firmware
         uses: ./.github/actions/build-firmware
       - uses: ./.github/actions/pages-check

@@ -75,7 +75,7 @@ class AllowlistTest(unittest.TestCase):
         self.assertNotIn('guard_pause', client)
 
     def test_scope_audit_ignores_only_an_overwritten_half_annotation(self):
-        from xyf_dev.build.otp_audit import referencing_symbols
+        from xyf_dev.build.otp_audit import ModuleListing
 
         listing = """8ab09e38 <lookup>:
 8ab09f00 <stale>:
@@ -89,8 +89,9 @@ class AllowlistTest(unittest.TestCase):
 8ab09f20: CALL 0x8ab09e38 <lookup>;
 8ab09f40 <creator>:
 """
-        self.assertEqual(referencing_symbols(listing, 'lookup'), {'actual', 'direct'})
-        self.assertEqual(referencing_symbols(listing, 'creator'), {'stale'})
+        module = ModuleListing(listing)
+        self.assertEqual(module.referencing_symbols('lookup'), {'actual', 'direct'})
+        self.assertEqual(module.referencing_symbols('creator'), {'stale'})
 
     def test_path_copied_only_after_the_slot_is_claimed(self):
         # a request left out past its bound points at path_buffer, and the stock driver reads
