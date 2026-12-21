@@ -93,6 +93,33 @@ describe.skipIf(!sim)(`Web Serial against the simulator${sim ? '' : ` (skipped: 
     expect(simRead(sim!.root, path)).toEqual(data);
   });
 
+  test('#540: a pipelined Web Serial write whose outbound frame loses bytes recovers and verifies', async () => {
+    const path = '/yaffs2/xy-forever/log/web/recovered.bin';
+    const data = randomBytes(40_000);
+    const transport = client.link.transport;
+    const rawWrite = transport.write.bind(transport);
+    let dataWrites = 0;
+    transport.write = (frame: Uint8Array) => {
+      // Frame type is at byte 2 (0x1b = file.write_data): cut the second and a later 1 KiB piece.
+      if (frame[2] === 0x1b && (++dataWrites === 2 || dataWrites === 12)) {
+        return rawWrite(frame.subarray(0, frame.length - 12));
+      }
+      return rawWrite(frame);
+    };
+    const progress: number[] = [];
+    try {
+      expect(await client.writeFile(path, data, { onProgress: (done) => progress.push(done) })).toMatchObject({
+        written: data.length,
+        hashed: true,
+      });
+    } finally {
+      transport.write = rawWrite;
+    }
+    expect(simRead(sim!.root, path)).toEqual(data);
+    expect(progress.at(-1)).toBe(data.length);
+    expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
+  });
+
   test('a screenshot decoded to RGBA, as a canvas takes it (ImageData)', async () => {
     const { width, rgba } = decodeScreen(await client.screenshot());
     const pixel = (x: number, y: number): number[] => [...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
