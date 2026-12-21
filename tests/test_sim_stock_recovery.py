@@ -99,6 +99,18 @@ class RecoveryImport(packs.PackSetup):
         self.edited.parent.mkdir(exist_ok=True)
         self.edited.write_bytes(b'owner edit')
 
+    def test_wrong_explicit_archive_does_not_block_boot(self):
+        wrong = firmware((1, 2, 6, 0))
+        self.archive.write_bytes(wrong)
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        self.boot()
+        self.assertFalse(self.archive.exists())
+        self.assertEqual([file.read_bytes() for file in self.recovery.glob('rejected-*.tfw')], [wrong])
+        self.assertFalse((self.base / 'firmware/opxy-126').exists())
+        self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
+
     def test_repair_preserves_owner_files_and_replaces_damaged_blob(self):
         blob = self.base / 'blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
         blob.parent.mkdir(exist_ok=True)
