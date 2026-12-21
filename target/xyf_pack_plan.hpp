@@ -30,8 +30,8 @@
 // the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
-// #535: room beside the packs for the firmwares marked for deletion (the library's entries: xyf_library.hpp), which are
-// no packs: the scan never fills it (max_packs), the boot plan adds them.
+// #535: a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
+// steps name a row as pack = max_packs + row (is_firmware).
 static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64, max_steps = 2 * max_packs + 1 + max_firmware,
                       label_bytes = 32,
                       heading_chars = 26; // #418: about what the progress heading shows whole (300 px of body text)
@@ -43,12 +43,13 @@ struct Pack {
 };
 struct Actual {
     uint32_t count, overflow;           // overflow: more packs than max_packs (the plan refuses then)
-    Pack packs[max_packs + max_firmware];
+    Pack packs[max_packs];
 };
 enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import, op_take };
 struct Step {
     uint8_t op, link, pack;             // pack: its index in Actual (op_collect: none); link: an import then links it
 };
+static inline bool is_firmware(const Step& s) { return s.op != op_collect && s.pack >= max_packs; }
 struct Plan {
     uint32_t count;
     Step steps[max_steps];
@@ -121,7 +122,7 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
 // on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n (#424): the packs without our
 // records turned off (by their folder).
 static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
-                        Plan& p, const char* off = 0, uint32_t off_n = 0) {
+                        Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0) {
     p.count = 0;
     bool freed = false;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (#425: a .tfw already imported: the menu's)
@@ -132,6 +133,11 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             freed = freed || k.kind != k_archive;
         }
     }
+    for (uint32_t row = 0; row != max_firmware; ++row) // #535: the firmwares marked for deletion (library rows)
+        if (firmware >> row & 1) {
+            add(p, op_delete, max_packs + row);
+            freed = true;
+        }
     if (freed) add(p, op_collect, 0);
     for (uint32_t pass = 0; pass != 3; ++pass)
         for (uint32_t i = 0; i != a.count; ++i) {
@@ -153,7 +159,8 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
 // not known ("a content pack": a .tfw's file name is not the pack's); "": "a content pack". A label over heading_chars
 // would be cut beside "step n of N" (the screen's heading): "a content pack" then too.
 static inline void label(const Step& s, const Actual& a, char* out, const char* name = 0) {
-    const char* verb = s.op == op_delete  ? (a.packs[s.pack].kind == k_archive ? "Removing " : "Deleting ") :
+    const char* verb = s.op == op_delete ?
+                           (!is_firmware(s) && a.packs[s.pack].kind == k_archive ? "Removing " : "Deleting ") :
                        s.op == op_collect ? "Freeing space" :
                        s.op == op_unlink  ? "Turning off " :
                        s.op == op_link    ? "Turning on " :
@@ -161,8 +168,9 @@ static inline void label(const Step& s, const Actual& a, char* out, const char* 
                                             "Importing ";
     uint32_t n = 0;
     while (*verb && n + 1 < label_bytes) out[n++] = *verb++;
-    if (!name && s.op != op_collect && a.packs[s.pack].kind != k_archive) name = a.packs[s.pack].id;
-    const char* some = a.packs[s.pack].kind == k_library ? "a firmware" : "a content pack";
+    const bool firmware = is_firmware(s);
+    if (!name && s.op != op_collect && !firmware && a.packs[s.pack].kind != k_archive) name = a.packs[s.pack].id;
+    const char* some = firmware ? "a firmware" : "a content pack";
     if (s.op == op_collect) name = "";
     else if (!name || !*name) name = some;
     uint32_t k = 0;

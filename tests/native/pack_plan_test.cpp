@@ -270,14 +270,17 @@ TEST_CASE("the Content page's figures: a manifest's text, the disk after the nex
 TEST_CASE("pack plan: a firmware marked for deletion is deleted, then its space freed, and nothing else") {
     xp::Actual a = {};
     put(a, xp::k_enabled, "kick", "kick.tfw");
-    put(a, xp::k_library, "xyf-keep-a");
-    CHECK(planned("kick", "xyf-keep-a", a) == "Deleting xyf-keep-a; Freeing space");
-    CHECK(planned("kick,xyf-keep-a", "", a) == ""); // never linked, imported or turned off
     xp::Plan p;
-    xp::plan("kick", 4, "xyf-keep-a", 10, a, p);
+    xp::plan("kick", 4, "", 0, a, p, "", 0, 1u << 3); // library row 3: no pack, no step of the pack list's
+    REQUIRE(p.count == 2);
+    CHECK(xp::is_firmware(p.steps[0]));
+    CHECK(p.steps[0].pack == xp::max_packs + 3);
+    CHECK(p.steps[1].op == xp::op_collect);
     char label[xp::label_bytes];
     xp::label(p.steps[0], a, label, "Development A");
     CHECK(std::string(label) == "Deleting Development A");
     xp::label(p.steps[0], a, label, "A firmware with a name far too long");
+    CHECK(std::string(label) == "Deleting a firmware");
+    xp::label(p.steps[0], a, label);
     CHECK(std::string(label) == "Deleting a firmware");
 }
