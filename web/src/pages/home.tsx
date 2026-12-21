@@ -217,8 +217,8 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   },
   {
     motif: 'guard',
-    title: "Updates can't lock you out",
-    line: 'Content packs install without touching the bootloader, so custom firmware keeps working.',
+    title: 'Never locked out',
+    line: 'Nothing you install through XY Forever can touch the bootloader, so custom firmware always stays an option.',
   },
   {
     motif: 'browser',
