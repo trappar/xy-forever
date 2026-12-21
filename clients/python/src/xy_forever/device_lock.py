@@ -1,5 +1,9 @@
 """Exclusive host access to the OP-XY, via flock in <private>/xy-forever/.
 
+The private folder (private_root): XYF_PRIVATE, else the one an installed provider names (entry point group
+xy_forever.private_root: the XY Forever repository's tooling registers its own), else none: no lock, as for an
+xyf installed from PyPI.
+
 device.lock is held by a standalone tool or by device_session for a whole session. A session's commands
 prove membership against that lock and use device.command.lock to serialize individual access. Standalone
 tools also take the command lock, so they cannot race an in-flight command if a session owner dies.
@@ -8,6 +12,7 @@ unless a test supplies its own path.
 """
 
 import datetime
+import functools
 import os
 import sys
 import time
@@ -19,10 +24,28 @@ except ImportError:  # Windows (the developer package's xyf): no lock, as withou
     fcntl = None
 
 from xy_forever import no_device
-from xyf_dev import paths
 
 SESSION_ENV = 'XYF_DEVICE_SESSION'
+PROVIDERS = 'xy_forever.private_root'  # entry point group: a function returning the private folder
 _held = {}  # lock path: the process's open file holding the lock
+
+
+@functools.cache
+def private_root():
+    """The private folder (the module docstring), or None."""
+    if os.environ.get('XYF_PRIVATE'):
+        return Path(os.environ['XYF_PRIVATE']).expanduser().resolve()
+    from importlib.metadata import entry_points
+
+    for provider in entry_points(group=PROVIDERS):
+        return Path(provider.load()())
+    return None
+
+
+def default_path():
+    """<private>/xy-forever/device.lock, or None without a private folder."""
+    root = private_root()
+    return root / 'xy-forever' / 'device.lock' if root else None
 
 
 class DeviceBusy(SystemExit):
@@ -42,7 +65,10 @@ def hold(wait=0.0, path=None, root=None):
     """Takes exclusive access for this process, within one wait budget."""
     if path is None and no_device.on():
         return None
-    path = Path(path or paths.DEVICE_LOCK)
+    path = path or default_path()
+    if path is None:
+        return None
+    path = Path(path)
     command = path.with_suffix('.command.lock')
     if str(command) in _held:
         return str(path)
@@ -92,7 +118,10 @@ def _release(path):
 
 def release(path=None):
     """Hand off after closing the last device connection."""
-    path = Path(path or paths.DEVICE_LOCK)
+    path = path or default_path()
+    if path is None:
+        return
+    path = Path(path)
     _release(path.with_suffix('.command.lock'))
     _release(path)
 
@@ -112,7 +141,8 @@ def lock(
     path = str(path)
     if path in _held:
         return path
-    if fcntl is None or not os.path.isdir(str(root or paths.PRIVATE_ROOT)):
+    root = root or private_root()
+    if fcntl is None or root is None or not os.path.isdir(str(root)):
         return None
     os.makedirs(os.path.dirname(path), exist_ok=True)
     f = open(path, 'a+')

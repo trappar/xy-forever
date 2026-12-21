@@ -35,7 +35,7 @@ def script(name):
 SETUP = script('setup')
 CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith('XYF_') or k == 'XYF_NO_DEVICE'}
 SHOW = (
-    'from xy_forever import paths; import json; print(json.dumps({k: str(v) for k, v in dict('
+    'from xyf_dev import paths; import json; print(json.dumps({k: str(v) for k, v in dict('
     'main=paths.MAIN, config=paths.LOCAL_CONFIG, private=paths.PRIVATE_ROOT, status=paths.STATUS).items()}))'
 )
 
@@ -52,7 +52,7 @@ def git(cwd, *args):
 
 @pytest.mark.gate
 class Workspace(unittest.TestCase):
-    """ws/xy-forever: a plain clone holding a copy of xy_forever/ (paths.py); elsewhere/wt: a worktree
+    """ws/xy-forever: a plain clone holding a copy of xyf_dev/ (paths.py); elsewhere/wt: a worktree
     of it outside the workspace."""
 
     def setUp(self):
@@ -61,8 +61,8 @@ class Workspace(unittest.TestCase):
         base = Path(tmp.name).resolve()
         self.ws, self.repo, self.wt = base / 'ws', base / 'ws/xy-forever', base / 'elsewhere/wt'
         shutil.copytree(
-            ROOT / 'xy_forever',
-            self.repo / 'xy_forever',
+            ROOT / 'xyf_dev',
+            self.repo / 'xyf_dev',
             ignore=lambda d, names: [n for n in names if n != '__init__.py' and not n.endswith('.py')],
         )
         git(self.repo, 'init', '-q', '-b', 'main')
@@ -274,9 +274,28 @@ class DeviceLock(unittest.TestCase):
     def test_no_lock_without_a_private_folder_or_in_a_test_run(self):
         self.assertIsNone(device_lock.hold(path=self.lock, root=self.root / 'absent'))
         self.assertFalse(self.lock.exists())
-        with mock.patch.object(paths, 'DEVICE_LOCK', self.lock), mock.patch.object(paths, 'PRIVATE_ROOT', self.root):
+        with mock.patch.object(device_lock, 'default_path', lambda: self.lock):
             self.assertIsNone(device_lock.hold())  # XYF_NO_DEVICE: a test takes no real lock
         self.assertFalse(self.lock.exists())
+
+    def test_the_private_folder_is_the_variables_or_a_providers(self):
+        """An xyf installed from PyPI has no provider: no private folder, no lock. This repository's tooling
+        provides its own (xyf_dev/paths.py)."""
+        self.addCleanup(device_lock.private_root.cache_clear)
+        device_lock.private_root.cache_clear()
+        with (
+            mock.patch.dict(os.environ, {'XYF_PRIVATE': ''}),
+            mock.patch('importlib.metadata.entry_points', return_value=[]),
+        ):
+            self.assertIsNone(device_lock.private_root())
+            self.assertIsNone(device_lock.default_path())
+        device_lock.private_root.cache_clear()
+        with mock.patch.dict(os.environ, {'XYF_PRIVATE': ''}):
+            self.assertEqual(device_lock.private_root(), paths.private_root())
+            self.assertEqual(device_lock.default_path(), paths.DEVICE_LOCK)
+        device_lock.private_root.cache_clear()
+        with mock.patch.dict(os.environ, {'XYF_PRIVATE': str(self.root)}):
+            self.assertEqual(device_lock.private_root(), self.root.resolve())
 
     def test_the_simulator_takes_no_lock(self):
         from xyf_dev.host import xyf_host

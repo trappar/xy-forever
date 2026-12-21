@@ -38,6 +38,11 @@ xyf-host = "xyf_dev.host.xyf_host:main"
 xyf-build = "xyf_dev.build.xyf_build:main"
 xyf-package = "xyf_dev.xyf_package:main"
 
+[project.entry-points."xy_forever.private_root"]
+# The private folder for the published package's device lock (clients/python/src/xy_forever/device_lock.py): this
+# repository's (xyf_dev/paths.py). An xyf installed from PyPI has no such provider: no lock without XYF_PRIVATE.
+repository = "xyf_dev.paths:private_root"
+
 [build-system]
 # hatchling: pure Python. A compiled extension in the package itself (nanobind) would take scikit-build-core.
 requires = ["hatchling>=1.27"]
