@@ -70,3 +70,23 @@ class Startup(I.PackSetup):
             self.assertEqual(self.pick('conformance-missing', prepare), ids.S_NOT_FOUND)
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
         self.assertEqual(self.untouched(), marked)
+
+    def test_a_startup_firmware_that_cannot_boot_is_named(self):
+        """A plain power-on whose startup firmware fails its check opens the menu, and its line names the firmware as
+        the menu does (its name and version), never by its library id."""
+        image = self.root / 'xy-forever/firmware' / STOCK / 'os.ldr'
+        data = bytearray(image.read_bytes())
+        data[-1] ^= 0xFF  # its size stays, its CRC no longer matches its manifest
+        image.write_bytes(bytes(data))
+        self.dev.t.close()
+        self.sim.control('power plain')
+        self.sim.wait_listening(30.0)
+        marker = 'menu (home): Startup '
+        lines = lambda: [
+            line.split(marker, 1)[1]
+            for line in self.log_path.read_text(errors='replace').splitlines()
+            if marker in line
+        ]
+        self.sim.until(lines, 'the menu line', 5000)
+        # the simulator's seed names the entry "OP-XY 1.2.1" (a device's: "OP-XY"), then its version
+        self.assertEqual(lines()[-1], 'OP-XY 1.2.1 1.2.1: size/CRC differ from manifest.json')

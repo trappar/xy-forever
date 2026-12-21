@@ -161,13 +161,11 @@ struct State {
     // changes (the changes list's rows). Content's count comes from pack_flags.
     const catalog::Item* firmware;
     uint32_t home_marks;
-    // #187: the Firmware page (Screen::firmware: the bases, a dot on the startup one). running: the base the last boot
-    // applied (the caller's; 0: firmware). base_off: the add-ons on that the startup base turns off (the caller's). The
-    // keys set base_selected (of bases()).
+    // #187: the Firmware page (Screen::firmware: the bases, a check mark beside the startup one). The keys set base_selected (of
+    // bases()).
     // base_marks, base_deletable (the caller's, every pass): a bit per catalog entry marked for deletion (the next boot
     // deletes it), and one per entry m4 can mark; base_note: the page's line (why m4 or knob 2 did nothing).
-    const catalog::Item* running;
-    uint32_t base_off, base_selected, base_marks, base_deletable;
+    uint32_t base_selected, base_marks, base_deletable;
     const char* base_note;
 };
 // Holding + or - moves through lists.
@@ -228,6 +226,10 @@ uint32_t home_index(const State& state, const uint32_t* rows, uint32_t count);
 // The Firmware page's rows: the catalog's firmwares that boot alone (the bases; #407: not only official ones), their
 // catalog indices into rows (at most max_bases), how many.
 uint32_t bases(const State& state, uint32_t* rows);
+// A firmware as the menu names it: its name, then its version ("OP-XY 1.2.1"), cut to fit out (bytes); home's, About's,
+// the Firmware page's and why the menu opened. A firmware added from the host (kind user) has no version: its
+// "version" is the first 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only its name shows.
+const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& firmware);
 // The main menu's line: a refused key's (State::note), else why the saved setup cannot boot (continue_note, the disk
 // refusal; the offline modes: while the first row is selected), else 0.
 const char* main_note(const State& state);

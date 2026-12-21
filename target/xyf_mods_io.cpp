@@ -224,22 +224,16 @@ bool menu_state(xyf::menu::State& a) {
                      k == xch::k_base || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
                                                                    0u; // other changes: the Changes row
         }
-        // the base the last boot applied, else the next one
-        const char* was = base_applied();
-        const uint32_t r = was ? index_of(was) : b;
-        const xyf::catalog::Item* running = c && r < c->count ? &c->items[r] : firmware;
         uint32_t doomed = 0, deletable = 0; // the Firmware page's delete marks, and the rows m4 can mark
         for (uint32_t i = 0; c && i != c->count && i != 32; ++i) {
             if (pack_marked(c->items[i].id)) doomed |= 1u << i;
             if (!base_kept(i)) deletable |= 1u << i;
         }
-        home_moved = firmware != a.firmware || marks != a.home_marks || running != a.running ||
-                     doomed != a.base_marks || deletable != a.base_deletable;
+        home_moved =
+            firmware != a.firmware || marks != a.home_marks || doomed != a.base_marks || deletable != a.base_deletable;
         a.base_marks = doomed;
         a.base_deletable = deletable;
         a.firmware = firmware;
-        a.running = running;
-        a.base_off = 0; // the add-ons a picked base turns off: with base switching (#188)
         a.home_marks = marks;
     }
     return !same_text || rows_moved || home_moved;

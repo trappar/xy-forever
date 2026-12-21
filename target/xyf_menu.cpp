@@ -1,10 +1,24 @@
 #include "xyf_menu.hpp"
 #include "xyf_settings.hpp"
+#include "xyf_store.hpp"
 namespace xyf { namespace menu {
 namespace {
 bool usable(const State& s, uint32_t i) { return s.catalog && i < s.catalog->count && (s.catalog->items[i].flags & 1); }
 bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
 Screen home(const State& s) { return s.no_firmware ? Screen::home_empty : Screen::main; }
+}
+
+const char* firmware_name(char* out, uint32_t bytes, const catalog::Item& f) {
+    uint32_t at = 0;
+    for (uint32_t i = 0; i != sizeof(f.name) && f.name[i] && at + 1 < bytes; ++i) out[at++] = f.name[i];
+    if (f.kind == store::kind_custom) {
+        out[at] = 0;
+        return out;
+    }
+    if (f.version[0] && at + 1 < bytes) out[at++] = ' ';
+    for (uint32_t i = 0; i != sizeof(f.version) && f.version[i] && at + 1 < bytes; ++i) out[at++] = f.version[i];
+    out[at] = 0;
+    return out;
 }
 
 bool needs_storage(const State& s, uint32_t item) { return storage_down(s) && item != item_settings; }
@@ -224,7 +238,7 @@ Action changes_key(State& s, uint32_t k) {
     s.changes_note = 0;
     return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
 }
-// #187: Firmware (the bases, a dot on the startup one): knob 1 turns the list (clamped). #407: knob 1's push, or knob 2
+// #187: Firmware (the bases, a check mark beside the startup one): knob 1 turns the list (clamped). #407: knob 1's push, or knob 2
 // (turned or pushed), on a row that can boot picks it as the startup base (pick_base; m4 then boots it, its content put
 // back). m4 marks the selected firmware for deletion, or takes the mark away (mark_base: the caller saves it, as a
 // pack's on Content; a firmware that stays says why). A marked firmware is not picked. m1 back; -, +, PLAY, STOP and

@@ -6,7 +6,8 @@ volatile U32 b_power_on XYF_DATA = 0;   // #21: Menu at power-on "always" opened
 volatile U32 b_onboard XYF_DATA = 0;    // #289: A found the first start's setup due
 volatile U32 b_doubt XYF_DATA = 0;      // #197: A's doubt at power-on: converge first
 volatile U32 b_doubt_taken XYF_DATA = 0;
-char b_notice[64] XYF_DATA = {0};
+char b_notice[96] XYF_DATA = {0};
+U32 b_note_reason XYF_DATA = 0, b_note_startup XYF_DATA = 0; // b_note's, for b_note_write
 const xyf_boot::CheckStatus& b_status() { return *XYF_PTR(const xyf_boot::CheckStatus*, xyf_boot::b_status_buffer); }
 
 const char* reason_text(U32 reason) {
@@ -26,18 +27,34 @@ void b_append(U32& n, const char* s) {
     while (*s && n + 1 < sizeof(b_notice)) b_notice[n++] = *s++;
     b_notice[n] = 0;
 }
-// "Startup opxy-125: file missing" / "opxy-125: image rejected".
-void b_note(bool is_default, U32 reason) {
+// "Startup OP-XY 1.2.5: file missing" / "My build: image rejected": the firmware by the name the menu shows once the
+// catalog is read (status() writes it again each pass), its id until then.
+void b_note_write() {
     U32 n = 0;
-    if (is_default) b_append(n, "Startup ");
+    if (b_note_startup) b_append(n, "Startup ");
     const char* id = b_status().magic == xyf_boot::check_magic && b_status().id[0] ? b_status().id : "entry";
-    char safe[32];
+    char safe[80];
     U32 k = 0;
     for (; k != 31 && id[k]; ++k) safe[k] = id[k];
     safe[k] = 0;
+    const xyf::catalog::Catalog* c = b_catalog_ok ? &b_catalog() : 0;
+    for (U32 i = 0; c && i != c->count; ++i) {
+        const char* e = c->items[i].id;
+        U32 j = 0;
+        while (j != 31 && safe[j] && e[j] == safe[j]) ++j;
+        if (!safe[j] && !e[j]) {
+            xyf::menu::firmware_name(safe, sizeof(safe), c->items[i]);
+            break;
+        }
+    }
     b_append(n, safe);
     b_append(n, ": ");
-    b_append(n, reason_text(reason));
+    b_append(n, reason_text(b_note_reason));
+}
+void b_note(bool is_default, U32 reason) {
+    b_note_startup = is_default;
+    b_note_reason = reason;
+    b_note_write();
 }
 
 // CHECK item: a answers a CheckStatus blob. Returns its reason (reason_storage and

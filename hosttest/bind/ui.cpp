@@ -276,13 +276,8 @@ void bind_flow(nb::module_ m) {
     m.def("flow_change_state", [] {
         return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
     });
-    // #187: the Firmware page: the startup base and the one running (flow_start's catalog indices), the add-ons
-    // the next one turns off; then the selected base and fact.
-    m.def("flow_bases", [](unsigned next, unsigned running, unsigned off) {
-        flow_state.firmware = &cat.items[next];
-        flow_state.running = &cat.items[running];
-        flow_state.base_off = off;
-    });
+    // #187: the Firmware page: the startup base (a flow_start catalog index).
+    m.def("flow_startup", [](unsigned next) { flow_state.firmware = &cat.items[next]; });
     // #417: what the Uninstall page says it restores, for flow_start(1)'s library with its OS 1.2.1 entry named version
     // 1.2.1 (official 1), or replaced by a previous entry "Open-XY 0.0.8" (0)
     // #417: and as the uninstall's check found it (State::uninstall_os: 0 not known, 1 checking, 2 OS 1.2.1, 3 previous,

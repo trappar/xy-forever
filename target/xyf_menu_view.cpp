@@ -28,21 +28,6 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     out[at] = 0;
     return out;
 }
-// The firmware as the prototype names it: its name, then its version ("OP-XY 1.2.1"), cut to fit out (bytes); home's,
-// About's and the Firmware pages'. A firmware added from the host (kind custom) has no version: its "version" is the first
-// 12 hex digits of its image's sha256 (the web app and xyf dev write it), so only its name shows.
-const char* firmware_text(char* out, uint32_t bytes, const catalog::Item& f) {
-    uint32_t at = 0;
-    for (uint32_t i = 0; i != sizeof(f.name) && f.name[i] && at + 1 < bytes; ++i) out[at++] = f.name[i];
-    if (f.kind == store::kind_custom) {
-        out[at] = 0;
-        return out;
-    }
-    if (f.version[0] && at + 1 < bytes) out[at++] = ' ';
-    for (uint32_t i = 0; i != sizeof(f.version) && f.version[i] && at + 1 < bytes; ++i) out[at++] = f.version[i];
-    out[at] = 0;
-    return out;
-}
 const catalog::Item* next_base(const State& s) { // the base the next boot starts
     if (s.firmware) return s.firmware;
     return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
@@ -107,7 +92,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
                 values[i].flags = ui::cell_accent;
             } else {
                 if (const catalog::Item* f = next_base(s))
-                    values[i].text = firmware_text(firmware, sizeof(firmware), *f);
+                    values[i].text = firmware_name(firmware, sizeof(firmware), *f);
             }
             break;
         case item_content:
@@ -196,7 +181,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             } else if (r == settings::info_bootloader) v = "1.2.1";
             else if (r == settings::info_firmware) {
                 const catalog::Item* fw = next_base(s);
-                v = fw ? firmware_text(firmware, sizeof(firmware), *fw) : "none";
+                v = fw ? firmware_name(firmware, sizeof(firmware), *fw) : "none";
             }
             values[i].text = v;
         }
@@ -326,9 +311,9 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
         if (same_id(item.id, "previous")) previous = &item;
         if (same_id(item.id, "upgrade")) upgrade = &item;
     }
-    if (s.uninstall_os == 5) return upgrade ? firmware_text(out, bytes, *upgrade) : "official firmware";
-    if (s.uninstall_os == 3) return previous ? firmware_text(out, bytes, *previous) : "previous OS";
-    return previous && !stock ? firmware_text(out, bytes, *previous) : "OP-XY 1.2.1";
+    if (s.uninstall_os == 5) return upgrade ? firmware_name(out, bytes, *upgrade) : "official firmware";
+    if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "previous OS";
+    return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
 // #318: the Uninstall page (About's last row): what it does, as facts (#418: what it restores once); holding m4 the
 // band, "uninstall XY Forever?". The line: why it did not start.
@@ -353,32 +338,29 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::draw_frame(fb, f);
     if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
 }
-// #187: Firmware: each base by name, a dot on the startup one (the website's radio); "delete" on a row marked for
-// deletion, "can't boot" on one that can't (dimmed); the line: what the startup base turns off.
+// #187: Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
+// "delete" on a row marked for deletion, "can't boot" on one that can't (dimmed); the line: why m4 or a pick did nothing.
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_bases], values[max_bases];
-    char texts[max_bases][40], line[40];
+    char texts[max_bases][40];
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
     const catalog::Item* next = next_base(s);
-    const catalog::Item* running = s.running ? s.running : next;
     for (uint32_t i = 0; i != n; ++i) {
         const catalog::Item& b = s.catalog->items[rows[i]];
         // ready as mods_io's base_entry(): an official image whose content a mod set replaced boots too
         const bool ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing),
                    marked = s.base_marks >> rows[i] & 1u; // the next boot deletes it
         names[i].count = values[i].count = 0;
-        names[i].text = firmware_text(texts[i], sizeof(texts[i]), b);
-        names[i].flags = (&b == next ? ui::cell_dot : 0u) | (ready ? 0u : ui::cell_dim);
-        values[i].text = marked ? "delete" : ready ? "" : "can't boot";
-        values[i].flags = marked ? ui::cell_accent : ui::cell_dim;
+        names[i].text = firmware_name(texts[i], sizeof(texts[i]), b);
+        names[i].flags = ready ? 0u : ui::cell_dim;
+        values[i].text = marked ? "delete" : !ready ? "can't boot" : &b == next ? ui::check_mark : "";
+        values[i].flags = marked ? ui::cell_accent : ready ? 0u : ui::cell_dim;
     }
     ui::Column columns[2];
     ui::Frame f; // field by field: no memset in the cold build
     page_of(f, columns, names, values, n, s.base_selected, "firmware", "no firmware yet", s, chrome);
-    if (next != running && s.base_off)
-        f.line = count_text(line, s.base_off, s.base_off == 1 ? " content pack turns off" : " content packs turn off");
-    if (s.base_note) f.line = s.base_note;
+    f.line = s.base_note;
     if (!n) f.foot = copy_tfw;
     const uint32_t at = s.base_selected < n ? rows[s.base_selected] : 32u;
     f.labels[3] = at == 32u ? "" : s.base_marks >> at & 1u ? "undo" : s.base_deletable >> at & 1u ? "delete" : "";

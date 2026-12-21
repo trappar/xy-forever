@@ -149,14 +149,14 @@ def product_previews(lib, fb, out=None):
     save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the startup firmware.')
     lib.flow_start(2)
     save('home-no-firmware.png')
-    # Firmware: the bases, a dot on the startup one, "can't boot" on one that can't.
+    # Firmware: the bases, a check mark beside the startup one, "can't boot" on one that can't.
     start()
-    lib.flow_bases(2, 1, 0)
+    lib.flow_startup(2)
     row(0)
     save('firmware.png')
     # A firmware marked for deletion ("delete"; m4 "undo"), and why the one that runs stays.
     start()
-    lib.flow_bases(1, 1, 0)
+    lib.flow_startup(1)
     lib.flow_base_marks(1 << 2, 1 << 2)
     row(0)
     lib.flow_turn(1, 1)

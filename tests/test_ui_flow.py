@@ -290,7 +290,7 @@ class UiFlowTest(unittest.TestCase):
         """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware
         stays); a marked row shows "delete" and m4 "undo", and neither knob picks it."""
         self.lib.flow_start(1)
-        self.lib.flow_bases(1, 1, 0)  # OP-XY 1.2.1 runs and is the startup firmware
+        self.lib.flow_startup(1)  # OP-XY 1.2.1 is the startup firmware
         self.assertEqual(self.open_row(FIRMWARE), REDRAW)
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 1))  # the caller refuses it
         self.lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall needs it.')
@@ -309,8 +309,8 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_BASE, PICK_BASE))
 
     def test_firmware_and_changes_pages(self):
-        """#187: Firmware is the bases, a dot on the startup one ("can't boot" on one that can't; the line: what the
-        startup base turns off); Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
+        """#187: Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
+        did nothing); Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
         why at m4's press. The keys as tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the
         visible rows. Previews into XYF_FIRMWARE_PREVIEW when set."""
         import os
@@ -324,10 +324,10 @@ class UiFlowTest(unittest.TestCase):
                 P.png(Path(out) / name, P.pixels(self.fb))
 
         self.lib.flow_start(1)
-        self.lib.flow_bases(1, 1, 0)  # one base: it runs and is the startup firmware
+        self.lib.flow_startup(1)  # OP-XY 1.2.1 is the startup firmware
         self.assertEqual((self.open_row(FIRMWARE), self.lib.flow_screen()), (REDRAW, FIRMWARE_PAGE))
         save('firmware.png')
-        self.lib.flow_bases(2, 1, 3)  # 1.2.5 picked (#188): it is the startup firmware, 3 add-ons turn off
+        self.lib.flow_startup(2)  # 1.2.5 picked (#188): it is the startup firmware
         self.assertEqual((self.lib.flow_key(M1), self.open_row(FIRMWARE)), (REDRAW, REDRAW))
         self.assertEqual(self.lib.flow_base_selected(), 1)  # the startup one selected
         save('firmware-switch.png')

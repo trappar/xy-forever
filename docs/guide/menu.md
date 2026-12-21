@@ -33,8 +33,8 @@ any changes first.
 
 ## Firmware
 
-The firmware in your library, one per row. An orange dot marks the **startup** firmware: the one the OP-XY starts
-at power-on. A firmware marked for deletion says **delete**; one that can't start is grey and says **can't boot**.
+The firmware in your library, one per row. A check mark (✓) marks the startup firmware: the one the OP-XY starts at
+power-on. A firmware marked for deletion says **delete**; one that can't start is grey and says **can't boot**.
 
 - **Knob 1** moves through the list; its push picks the selected firmware as the startup firmware.
 - **Knob 2** picks too, turned or pushed. On Home, knob 2 on the firmware row steps through them.

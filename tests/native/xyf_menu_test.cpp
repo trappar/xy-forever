@@ -382,7 +382,6 @@ TEST_CASE("Firmware (#187): the bases; knob 1 moves, its push or knob 2 picks th
     REQUIRE((menu::bases(s, rows) == 2 && rows[0] == 0 && rows[1] == 2));
     // Knob 1's push on home's firmware row: the list, the startup base selected.
     s.firmware = &cat.items[2];
-    s.running = &cat.items[0];
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && s.base_selected == 1));
     // #407: knob 1's push and knob 2 (push or turn) pick the selected base (the caller saves it as the startup base);
     // knob 1 turns the list (clamped); m4 asks the caller to mark it for deletion (or to take the mark away); -, +,

@@ -27,9 +27,11 @@ static const gfx::Color fg = 0xf79e, dim = 0x8c51, label = 0x7bef, ro = 0xad55, 
                         band = 0x2104, band_fill = 0x4a49,
                         dim_accent = 0x7a61; // #418: the blinking dot's other phase (accent at half)
 }
+// The check mark (✓) in a text: a byte UTF-8 never has, drawn as the font's check mark (scripts/font_tables.py).
+static const char check_mark[] = "\xff";
 // A cell: a row's name in a list column, or its value in a value column.
 enum CellFlag : uint32_t {
-    cell_dot = 1,      // an orange dot after it: the next boot changes it (or something under it); Firmware: startup
+    cell_dot = 1,      // an orange dot after it: the next boot changes it (or something under it)
     cell_accent = 2,   // its text in accent
     cell_dim = 4,      // its text grey: it can't be used now
     cell_turnable = 8, // a value its column's knob turns: lit on the selected row
