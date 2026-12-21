@@ -242,7 +242,7 @@ export default function FirmwarePage() {
         <table className="t w-full">
           <thead>
             <tr>
-              <th scope="col" className="w-24">
+              <th scope="col" className="w-28 px-2 text-center whitespace-nowrap">
                 Boots next
               </th>
               <th scope="col" className="w-[46%]">
@@ -273,7 +273,7 @@ export default function FirmwarePage() {
                   <td className="py-2.5">
                     <label
                       className={cn(
-                        'group flex min-h-11 min-w-11 cursor-pointer items-center focus-within:outline-none',
+                        'group flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-within:outline-none',
                         'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',
                       )}
                     >
@@ -289,11 +289,11 @@ export default function FirmwarePage() {
                       <span
                         aria-hidden
                         className={cn(
-                          'grid size-[22px] place-items-center rounded-full border peer-focus-visible:ring-2 peer-focus-visible:ring-ring',
-                          next ? 'border-foreground' : 'border-input group-hover:border-soft',
+                          'grid size-[22px] place-items-center rounded-full border-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
+                          next ? 'border-primary' : 'border-input group-hover:border-soft',
                         )}
                       >
-                        {next && <span className="size-3 rounded-full bg-foreground" />}
+                        {next && <span className="size-2.5 rounded-full bg-primary" />}
                       </span>
                     </label>
                   </td>
