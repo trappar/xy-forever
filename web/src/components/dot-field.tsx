@@ -3,6 +3,20 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { Field } from '@/lib/dot-field.ts';
 
+// Measure only what covers the field, including individual lines of wrapped copy. The rest of the
+// layout can be much wider than the words, particularly on Device. Never read layout on animation frames.
+function foreground(area: HTMLElement): DOMRect[] {
+  const rects = [...area.querySelectorAll('button, [role="progressbar"]')].map((e) => e.getBoundingClientRect());
+  const words = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = words.nextNode(); node; node = words.nextNode()) {
+    if (!node.textContent?.trim()) continue;
+    range.selectNodeContents(node);
+    rects.push(...range.getClientRects());
+  }
+  return rects;
+}
+
 export function DotField({ quiet = null, hero }: { quiet?: HTMLElement | null; hero?: RefObject<HTMLElement | null> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<Field | null>(null);
@@ -29,7 +43,15 @@ export function DotField({ quiet = null, hero }: { quiet?: HTMLElement | null; h
     const run = () => {
       cancelAnimationFrame(raf);
       const dpr = window.devicePixelRatio || 1;
-      if (!visible || !field.resize(quiet, dpr, traceArea?.clientHeight, traceArea ? middle(traceArea) : undefined))
+      if (
+        !visible ||
+        !field.resize(
+          quiet ? foreground(quiet) : [],
+          dpr,
+          traceArea?.clientHeight,
+          traceArea ? middle(traceArea) : undefined,
+        )
+      )
         return;
       if (still.matches) field.draw(1600, false);
       else raf = requestAnimationFrame(frame);
@@ -43,12 +65,18 @@ export function DotField({ quiet = null, hero }: { quiet?: HTMLElement | null; h
     const observer = new ResizeObserver(run);
     observer.observe(canvas);
     if (traceArea) observer.observe(traceArea);
-    if (quiet) observer.observe(quiet);
+    const changes = quiet && new MutationObserver(run);
+    if (quiet && changes) {
+      observer.observe(quiet);
+      // A new startup name or verification result can have the same height as the previous one.
+      changes.observe(quiet, { childList: true, subtree: true, characterData: true });
+    }
     still.addEventListener('change', run);
     return () => {
       cancelAnimationFrame(raf);
       visibility.disconnect();
       observer.disconnect();
+      changes?.disconnect();
       still.removeEventListener('change', run);
     };
   }, [quiet, hero]);

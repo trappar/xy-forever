@@ -84,7 +84,7 @@ function RecoveryFiles({ client, setup }: { client: Client; setup: boolean }) {
           <p className="m-0 max-w-[68ch] text-sm text-soft">
             Missing {missing}. Without these files, uninstall can’t fully restore your OP-XY to stock. You can continue
             and add the original 1.2.1 .tfw {setup ? 'now or later on Device' : 'here'}.
-            {!status.os && ' An OS-only .ldr backup is also accepted for recovery.'} Files go directly to your OP-XY.
+            {!status.os && ' An OS-only .ldr backup is also accepted for recovery.'} Files stay local.
           </p>
         )}
         {complete && !setup && (

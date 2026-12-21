@@ -38,7 +38,7 @@ export class Field {
 
   /** traceMiddle: where the wide homepage trace centres vertically (its copy's middle); half traceHeight by default. */
   resize(
-    quiet: HTMLElement | null,
+    quiet: readonly DOMRect[],
     dpr: number,
     traceHeight = this.ctx.canvas.clientHeight,
     traceMiddle = traceHeight / 2,
@@ -112,23 +112,23 @@ export class Field {
       }
   }
 
-  private shade(quiet: HTMLElement | null): void {
+  private shade(quiet: readonly DOMRect[]): void {
     const ss = (lo: number, hi: number, v: number) => {
       const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
       return t * t * (3 - 2 * t);
     };
-    // the quiet zone: the text block, padded, falling off smoothly over 120 px outside it
-    const box = quiet?.getBoundingClientRect(),
-      cr = this.ctx.canvas.getBoundingClientRect(),
-      pad = 32,
-      fall = 120,
-      qx0 = box ? box.left - cr.left - pad : 0,
-      qx1 = box ? box.right - cr.left + pad : 0,
-      qy0 = box ? box.top - cr.top - pad : 0,
-      qy1 = box ? box.bottom - cr.top + pad : 0;
+    // Shade the trace near the text and controls, leaving the open parts of each row bright.
+    const canvas = this.ctx.canvas.getBoundingClientRect();
     for (const dot of this.dots) {
-      const { x, y } = dot;
-      dot.quiet = box ? 1 - ss(0, fall, Math.hypot(Math.max(qx0 - x, 0, x - qx1), Math.max(qy0 - y, 0, y - qy1))) : 0;
+      const x = canvas.left + dot.x,
+        y = canvas.top + dot.y;
+      let distance = Infinity;
+      for (const box of quiet) {
+        const dx = Math.max(box.left - x, 0, x - box.right),
+          dy = Math.max(box.top - y, 0, y - box.bottom);
+        distance = Math.min(distance, dx * dx + dy * dy);
+      }
+      dot.quiet = 1 - ss(12, 104, Math.sqrt(distance));
     }
   }
 
@@ -164,6 +164,8 @@ export class Field {
         o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
         glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
       }
+      o *= 1 - 0.9 * d.quiet;
+      glow *= 1 - 0.5 * d.quiet;
       const r = 1.7 + glow + 0.8 * spark;
       let cr = g + (255 - g) * o,
         cg = g + (165 - g) * o,
