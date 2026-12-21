@@ -74,8 +74,6 @@ export interface Library {
   readonly entries: readonly FirmwareRow[];
   /** The saved inputs: base is the startup firmware, packs.deleted the delete marks. */
   readonly saved: SavedInputs;
-  /** The library's default (state files): the one that starts now, with mods off. */
-  readonly running: string | null;
 }
 
 export const useLibrary = (enabled = true) =>
@@ -86,7 +84,7 @@ export const useLibrary = (enabled = true) =>
     queryFn: async (): Promise<Library> => {
       const client = device();
       const entries = (await libraryBases(client)).map((e) => ({ ...shownEntry(e), own: replaceable(e) }));
-      return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
+      return { entries, saved: await configGet(client) };
     },
   });
 

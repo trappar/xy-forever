@@ -130,7 +130,7 @@ uint32_t startup(const char* id);
 uint32_t startup_check(const char* id);
 // The Firmware page's m4: catalog entry index marked for deletion (saved as a pack's delete mark: its id among
 // config.json's desired.deleted; the next boot's plan deletes it and frees its space), or the mark taken away again.
-// 0 done; else why not (the firmware that runs, the startup firmware and OP-XY 1.2.1 stay; busy).
+// 0 done; else why not (the startup firmware and OP-XY 1.2.1 stay; busy).
 const char* base_mark(uint32_t index);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page shows it marked at once.
 bool pack_marked(const char* name);

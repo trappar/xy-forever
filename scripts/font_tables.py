@@ -2,7 +2,8 @@
 into target/ui_font_data.ipp, which ui_frame.cpp includes. Three faces, the prototype's sizes: body (Light 18 px:
 rows, values, the m1-m4 labels, titles), small (Regular 13 px: the header's detail and the bottom line) and tiny
 (Medium 11 px: the changes count, the shift mark). ASCII 32..126, the ellipsis as 127 and the check mark (✓) after
-it (texts write it as byte 0xff: ui_frame.cpp glyph).
+it (texts write it as byte 0xff: ui_frame.cpp glyph). The check mark is Inter Bold, sized so it stands from the
+baseline to the face's cap height: it reads at a glance beside the light text, centred on it.
 
 Every stored byte is 0x40 | six bits, so no 32-bit word of the tables looks like an address to the build's data
 audits (as target/ui_mark_*.ipp). A glyph is 8 bytes: width, height, x offset + 16, top above the baseline + 32,
@@ -30,6 +31,8 @@ FACES = {
     'small': ('extras/ttf/Inter-Regular.ttf', 13),
     'tiny': ('extras/ttf/Inter-Medium.ttf', 11),
 }
+# the check mark's face: Bold at the size whose ✓ is the face's cap height (an H's), its foot on the baseline
+MARK = ('extras/ttf/Inter-Bold.ttf', {'body': 20, 'small': 17, 'tiny': 12})
 CHARS = [chr(c) for c in range(32, 127)] + ['…', '✓']
 LEVELS = 8
 
@@ -39,12 +42,13 @@ def six(v):
     return 0x40 | v
 
 
-def face_tables(font):
+def face_tables(font, mark):
     glyphs, data = [], []
     ascent, descent = font.getmetrics()
     for ch in CHARS:
-        advance = round(font.getlength(ch))
-        mask, (ox, oy) = font.getmask2(ch, mode='L', anchor='ls')
+        f = mark if ch == '✓' else font
+        advance = round(f.getlength(ch))
+        mask, (ox, oy) = f.getmask2(ch, mode='L', anchor='ls')
         w, h = mask.size
         rows = [[mask.getpixel((i, j)) for i in range(w)] for j in range(h)]
         # crop to the lit pixels
@@ -82,8 +86,8 @@ def source(fonts):
         '// edit. Per face: 97 glyphs of 8 bytes (ASCII 32..126, the ellipsis as 127, the check mark as 128), then its',
         '// pixels, 3 bits each, two a byte; every byte 0x40 | six bits.',
     ]
-    for name, font in fonts.items():
-        table, packed, ascent, descent = face_tables(font)
+    for name, (font, mark) in fonts.items():
+        table, packed, ascent, descent = face_tables(font, mark)
         parts.append('// %s: %d px, ascent %d, descent %d' % (name, FACES[name][1], ascent, descent))
         parts.append(array('font_%s_glyphs' % name, table))
         parts.append(array('font_%s_pixels' % name, packed))
@@ -101,10 +105,14 @@ def main():
     z = release(sys.argv[1] if sys.argv[1:] else None)
     with tempfile.TemporaryDirectory() as tmp:
         fonts = {}
-        for name, (member, size) in FACES.items():
+
+        def face(member, size):
             p = Path(tmp) / Path(member).name
             p.write_bytes(z.read(member))
-            fonts[name] = ImageFont.truetype(str(p), size)
+            return ImageFont.truetype(str(p), size)
+
+        for name, (member, size) in FACES.items():
+            fonts[name] = face(member, size), face(MARK[0], MARK[1][name])
         OUT.write_text(source(fonts))
     print('wrote', OUT.relative_to(ROOT), OUT.stat().st_size, 'bytes')
 

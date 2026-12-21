@@ -38,8 +38,8 @@ and renamed (`renameFirmware`: its manifest and `files.sha256` rewritten in one 
 it exactly as it is ([package files](../../docs/storage/packages.md)).
 
 Delete marks a firmware for deletion, saved at once in the selection's `deleted` list as the OP-XY's own Firmware page
-does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1, the running firmware and the startup one
-can't be marked.
+does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1 and the startup one can't be marked, and
+a marked one can't be picked (its radio is disabled). The one that ran is deleted after the switch to the new startup one.
 
 A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change

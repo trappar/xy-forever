@@ -1,8 +1,8 @@
 // Firmware (#457): the OP-XY's firmware library. The startup firmware is exactly one, saved as the OP-XY's own Firmware page saves it
 // (setStartup: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
-// on its row) and renamed; any other firmware but OP-XY 1.2.1, the running one and the startup one is marked for
-// deletion, saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
+// on its row) and renamed; any other firmware but OP-XY 1.2.1 and the startup one is marked for
+// deletion (the one that ran too: the next start switches first, then deletes it), saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 import {
@@ -87,7 +87,7 @@ async function inspectFile(
 /** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
 function kept(row: FirmwareRow, lib: Library): string | null {
   if (row.id === STOCK_ID) return 'OP-XY 1.2.1 stays: uninstall needs it.';
-  if (row.id === lib.saved.base || row.id === lib.running) return "Startup firmware: it can't be deleted.";
+  if (row.id === lib.saved.base) return "Startup firmware: it can't be deleted.";
   return null;
 }
 
@@ -271,6 +271,7 @@ export default function FirmwarePage() {
                 >
                   <td className="py-2.5">
                     <label
+                      title={deleting ? 'Marked for deletion: keep it to pick it.' : undefined}
                       className={cn(
                         'group flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-within:outline-none',
                         'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',

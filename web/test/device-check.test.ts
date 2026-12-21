@@ -20,7 +20,7 @@ function device(packs: string, base = 'opxy-121') {
   const client = { call, connected: true };
   useConnection.setState({ client: client as unknown as Client });
   queryClient.setQueryData<Packs>(['packs'], { packs: [snaps, tes], saved: saved(['snaps', 'tes']) });
-  queryClient.setQueryData<Library>(['firmware'], { entries: [], saved: saved(['snaps', 'tes']), running: null });
+  queryClient.setQueryData<Library>(['firmware'], { entries: [], saved: saved(['snaps', 'tes']) });
   return client;
 }
 const stale = (key: string) => queryClient.getQueryState([key])?.isInvalidated ?? false;
@@ -34,14 +34,13 @@ it('shows a switch from the device without rescanning either list', async () => 
     expect(queryClient.getQueryData<Packs | Library>([key])?.saved.packs?.on).toEqual(['snaps']);
 });
 
-it('shows a known firmware delete mark and its undo, keeping the running firmware', async () => {
+it('shows a known firmware delete mark and its undo', async () => {
   const { call } = device('snaps.tfw,tes\ndeleted=user-mine');
   queryClient.setQueryData<Library>(
     ['firmware'],
     (lib) =>
       lib && {
         ...lib,
-        running: 'opxy-121',
         entries: [{ id: 'user-mine', name: 'Mine', kind: 'custom', own: true, source: '', contentList: false }],
       },
   );
@@ -60,7 +59,6 @@ it('shows a known firmware delete mark and its undo, keeping the running firmwar
   });
   await checkDevice();
   expect(library()?.saved.packs?.deleted).toEqual([]);
-  expect(library()?.running).toBe('opxy-121');
   expect([stale('packs'), stale('firmware')]).toEqual([false, false]);
 });
 

@@ -298,7 +298,7 @@ void bind_flow(nb::module_ m) {
         flow_state.uninstall_os = 0;
         return nb::bytes(text.data(), text.size());
     });
-    // The Uninstall page's line when the previous entry (name, version, kind) is what it restores: firmware_text's rule
+    // The Uninstall page's line when the previous entry (name, version, kind) is what it restores: firmware_name's rule
     m.def("flow_previous_text", [](CStr name, CStr version, unsigned kind) {
         flow_state.uninstall_os = 3;
         catalog::Item saved = cat.items[1];

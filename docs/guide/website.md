@@ -36,7 +36,7 @@ to it the next time it starts.
 - **Replace:** drop a newer file on a firmware you added; it keeps its name.
 - **Rename** a firmware you added.
 - **Delete** marks a firmware for deletion; the OP-XY deletes it at its next start. **Keep** takes the mark away.
-  OP-XY 1.2.1, the running firmware and the startup firmware can't be removed.
+  OP-XY 1.2.1 and the startup firmware can't be removed, and a firmware marked for deletion can't be picked.
 
 The library holds up to 16 firmware.
 

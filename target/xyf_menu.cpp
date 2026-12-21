@@ -336,8 +336,8 @@ const char* storage_refusal(const State& s) {
     return s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
                                               "Storage is still starting.";
 }
-// #407: knob 2 turned on home's firmware row: the next (or previous) base that can boot, clamped, picked as the
-// Firmware page's knob 2 picks one (pick_base).
+// #407: knob 2 turned on home's firmware row: the next (or previous) base that can boot and isn't marked for deletion,
+// clamped, picked as the Firmware page's knob 2 picks one (pick_base).
 Action base_step(State& s, bool down) {
     uint32_t rows[max_bases];
     const int n = int(bases(s, rows)), step = down ? 1 : -1;
@@ -345,7 +345,8 @@ Action base_step(State& s, bool down) {
     for (int i = 0; i != n; ++i)
         if (s.firmware == &s.catalog->items[rows[i]]) at = i;
     for (int i = at + step; i >= 0 && i < n; i += step)
-        if (s.catalog->items[rows[i]].flags & (catalog::flag_usable | catalog::flag_content_missing)) {
+        if ((s.catalog->items[rows[i]].flags & (catalog::flag_usable | catalog::flag_content_missing)) &&
+            !(s.base_marks >> rows[i] & 1u)) {
             s.entry = rows[i];
             return Action::pick_base;
         }

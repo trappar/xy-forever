@@ -62,6 +62,9 @@ TEST_CASE("menu state machine") {
     REQUIRE((turn(s, 2, -1) == Action::pick_base && s.entry == 0));
     s.firmware = &cat.items[0];
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_base && s.entry == 2));
+    s.base_marks = 1u << 2; // marked for deletion: stepped past, never picked
+    REQUIRE(turn(s, 2, 1) == Action::none);
+    s.base_marks = 0;
     s.firmware = &cat.items[2];
     uint32_t rows[menu::main_items];
     REQUIRE(menu::home_rows(s, rows) == 3); // no changes: no Changes row

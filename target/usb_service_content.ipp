@@ -83,7 +83,7 @@ void content_text(ContentSlot& c, const char* a, const char* b = "", const char*
     c.line[n] = 0;
     ++c.line_seq;
 }
-// Library entry id as the menu names a firmware (xyf_menu_view firmware_text: its name, then its version; one added
+// Library entry id as the menu names a firmware (xyf_menu firmware_name: its name, then its version; one added
 // from a host by its name alone), never by its id; fallback when the library does not list it.
 const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();

@@ -245,7 +245,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.ws_done = 0;
+    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
     // #455: the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
     sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
@@ -410,7 +410,7 @@ uint32_t config_view(ConfigView& v) { return remote_view(v); }
 
 void base_pick(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (sv.stage != sv_idle || !c || index >= c->count) return;
+    if (sv.stage != sv_idle || !c || index >= c->count || pack_marked(c->items[index].id)) return; // m4 undoes it first
     copy(base_next, c->items[index].id, sizeof(base_next)); // shown at once (config_base); saved once quiet
     ++ppick.flips;
     ppick.since = cycles_div1024();
@@ -520,6 +520,7 @@ const char* undo_change(uint32_t row, bool& done) {
         const char* was = base_applied();
         const uint32_t i = was ? index_of(was) : ~0u;
         if (i == ~0u) return "Can't find the firmware it was.";
+        if (pack_marked(was)) return "It's marked for deletion: undo that first.";
         base_pick(i);
         break;
     }
