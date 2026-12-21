@@ -3,7 +3,6 @@
 import re
 
 from .build_formats import require
-from .otp_audit import functions_loading, referencing_symbols
 
 HARDLINK_CREATOR = '88a0199a'  # stock yaffs object creator (type 4: a hardlink)
 
@@ -13,7 +12,7 @@ def check_state_write(raw, address, managed):
     switch, the sealed blob copy and the sealed file B writes itself."""
     users = set()
     current = None
-    for line in raw.splitlines():
+    for line in raw.text.splitlines():
         label = re.match(r'^[0-9a-f]{8} <(.+)>:$', line)
         if label:
             current = label.group(1)
@@ -26,7 +25,7 @@ def check_state_write(raw, address, managed):
         len(users) == 1 and 'y_write' in next(iter(users)),
         'yaffs_write loaded outside the y_write wrapper: ' + ', '.join(sorted(map(str, users))),
     )
-    callers = referencing_symbols(raw, next(iter(users)))
+    callers = raw.referencing_symbols(next(iter(users)))
     expected = ('write_state_slot', 'managed_blob_copy', 'managed_blob_write') if managed else ('write_state_slot',)
     require(
         len(callers) == len(expected) and all(any(name in caller for caller in callers) for name in expected),
@@ -47,6 +46,6 @@ def check_hardlink_scope(raw, has, managed):
     ):
         require(has(symbol) == managed, 'Managed link symbol outside its build modes: ' + symbol)
     require(
-        bool(functions_loading(raw, int(HARDLINK_CREATOR, 16))) == managed,
+        (int(HARDLINK_CREATOR, 16) in raw.loaders) == managed,
         'Hardlink creator outside the content switch builds',
     )
