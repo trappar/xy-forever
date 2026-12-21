@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from test_ldr import image
 
-from xy_forever import firmware_tfw, xyf_entry
+from xy_forever import firmware_tfw, recovery, xyf_entry
 from xy_forever import package_store as S
 from xy_forever import usb_proto as P
 from xy_forever.common import Refused
@@ -115,6 +115,16 @@ class Packages(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'different file is queued'):
             firmware_tfw.add_firmware(self.dev, bytes(data))
         self.assertEqual((self.root / 'xy-forever/inbox/opxy-126.tfw').read_bytes()[-1], 0)
+
+    @pytest.mark.sim
+    @unittest.skipUnless(sim.STOCK_OS.is_file(), 'no private stock OS')
+    def test_restore_verified_os_backup_independently(self):
+        self.sim.settle()
+        stock = sim.STOCK_OS.read_bytes()
+        lines = []
+        recovery.run(self.dev, stock, out=lines.append, detail=lines.append)
+        self.assertEqual((self.root / 'xy-forever/recovery/os.ldr').read_bytes(), stock)
+        self.assertIn('OS 1.2.1: verified. Factory files: incomplete.', lines)
 
     @pytest.mark.sim
     def test_overlay_keeps_saved_factory_set(self):

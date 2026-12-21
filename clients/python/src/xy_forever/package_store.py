@@ -290,6 +290,10 @@ class Session:
                     if manifest == 'content.sha256' or rel.startswith('content/'):
                         keep.add(sha)
                         overlay |= manifest == 'files.sha256'
+        # Recovery remains live even without a library entry or an installed overlay.
+        recovery = self.read(ROOT + '/recovery/content.sha256', optional=True)
+        if recovery is not None:
+            keep.update(sha for sha, _ in read_files_sha256(recovery))
         if overlay:
             # An Open-XY overlay still needs the saved factory set after removing its original base.
             saved = self.read(ROOT + '/content-official/content.sha256', optional=True)

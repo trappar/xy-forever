@@ -23,6 +23,7 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host rmdir /yaffs2/PATH           remove an empty folder (as rm --dir)
   uv run xyf-host mv /yaffs2/xy-forever/a.txt /yaffs2/xy-forever/b.txt   move or rename
   uv run xyf-host cp -r /yaffs2/xy-forever/firmware/a /yaffs2/xy-forever/firmware/b   copy (-r: a folder)
+  uv run xyf-host recovery [FILE] [--yes-write]   check stock recovery or supply a 1.2.1 .tfw or .ldr
   uv run xyf-host library-import FILE.tfw [--yes-write]   queue firmware for the next start
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER [--content DIR]   DRY RUN: plan
   uv run xyf-host library-add ID OS_LDR --name NAME --version VER --content DIR --yes-write
@@ -608,6 +609,27 @@ def cmd_tfw_check(args, session):
     return tfw_check_cli.command(dev, args, TFW_CHECK_TIMEOUT)
 
 
+def cmd_recovery(args, session):
+    from xy_forever import recovery
+    from xy_forever.common import Refused
+
+    try:
+        data = args.file.read_bytes() if args.file else None
+        dest = recovery.source(data) if data is not None else None
+        if not args.yes_write:
+            if dest:
+                print(f'DRY RUN: supply {dest}. Re-run with --yes-write to send.')
+            else:
+                print('DRY RUN: check and preserve stock recovery. Re-run with --yes-write to check.')
+            return 0
+        dev, _ = session.connect()
+        recovery.run(dev, data)
+        return 0
+    except (Refused, OSError) as error:
+        print(f'refused: {error}')
+        return 2
+
+
 def cmd_library_import(args, session):
     from xy_forever import firmware_tfw
     from xy_forever.common import Refused
@@ -832,6 +854,7 @@ COMMANDS = {
     'screenshot': cmd_screenshot,
     'peek': cmd_peek,
     'tfw-check': cmd_tfw_check,
+    'recovery': cmd_recovery,
     'library-import': cmd_library_import,
     'library-add': cmd_library,
     'library-remove': cmd_library,

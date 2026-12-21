@@ -12,6 +12,13 @@ the next start. Add `--startup` to pick it for that start, or choose it later in
 again with another file to queue multiple versions. This needs XY Forever protocol 1.49 or later. The
 package sets its own name, so `--name` and `--replace` apply only to ZIPs.
 
+## Stock recovery
+
+On protocol 1.50 and later, `xyf recovery` checks and preserves OS 1.2.1 and its factory files independently.
+To supply missing files, run `xyf recovery opxy_firmware_1_2_1.tfw`, restart the OP-XY and run `xyf recovery`
+again. `xyf stock-os backup.ldr` saves the verified OS alone. Supply it with `xyf recovery backup.ldr`.
+Keep the original archive for its factory files. Neither action changes the startup choice.
+
 ## Needs
 
 - An OP-XY running XY Forever 0.5.0 or later, connected over USB (to update: **Connect device** on
