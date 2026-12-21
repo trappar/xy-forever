@@ -13,7 +13,8 @@ const browser = await chromium.launch({
   args: ['--disable-blink-features=Serial,WebUSB'],
 });
 try {
-  const page = await browser.newPage({ acceptDownloads: true });
+  // Keep the Home canvases still during route checks. app.e2e.ts exercises the animations.
+  const page = await browser.newPage({ acceptDownloads: true, reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined });
   });
@@ -32,17 +33,19 @@ try {
     looked();
   });
 
-  // Home stays at / without a device, and so does every Manage page (each sends a visitor without a connection Home).
+  // Every Manage route redirects to Home without a device. Visit each direct link, then
+  // reload the one URL Chrome landed on. Install gets its own visit and reload below.
+  const home = page.locator('main h1:visible');
   for (const path of ['', ...staticPaths()]) {
+    if (path === 'install') continue;
     assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
-    const at = path === 'install' ? 'install/' : '';
-    await page.waitForURL(site + at);
-    const shown = at === '' ? 'main h1:visible' : '#page-install h1:text-is("Install XY Forever"):visible';
-    await page.locator(shown).waitFor();
-    assert((await page.reload())?.ok(), `Reload must serve ${path || 'the home page'}`);
-    await page.waitForURL(site + at);
-    await page.locator(shown).waitFor();
+    await page.waitForURL(site);
+    await home.waitFor();
   }
+  assert((await page.reload())?.ok(), 'Reload must serve the home page');
+  await page.waitForURL(site);
+  await home.waitFor();
+
   for (const path of ['unknown-page/', 'release/missing.ldr']) {
     assert.equal((await page.request.get(site + path)).status(), 404, `Serve a real 404 for ${path}`);
   }
@@ -66,7 +69,10 @@ try {
   const staged = new URL('../dist/canary/release.json', import.meta.url);
   const canary = existsSync(staged) ? JSON.parse(await readFile(staged, 'utf8')) : null;
   const releaseUrl = site + 'release/os.ldr';
-  await page.goto(site + 'install/');
+  const installHeading = page.locator('#page-install h1:text-is("Install XY Forever"):visible');
+  assert((await page.goto(site + 'install'))?.ok(), 'Direct navigation must serve Install');
+  await page.waitForURL(site + 'install/');
+  await installHeading.waitFor();
   // On a preview deployment, Preview is selected by default; switch to Stable before checking the release download.
   if (canary?.channel === 'preview') {
     const previewButton = page.getByRole('button', { name: 'Preview', exact: true });
@@ -86,6 +92,12 @@ try {
   if (existsSync(new URL('../dist/release/release.json', import.meta.url)))
     assert.deepEqual(await (await page.request.get(site + 'release/release.json')).json(), pin);
 
+  // Check the default channel on a fresh reload, after clearing any selection made above.
+  await page.evaluate(() => sessionStorage.clear());
+  assert((await page.reload())?.ok(), 'Reload must serve Install');
+  await page.waitForURL(site + 'install/');
+  await installHeading.waitFor();
+
   // The canary or preview build (scripts/web/web_canary.py stage): when this deploy has one, the site serves it and
   // Install offers it (Preview selected by default, Canary opt-in).
   let said = 'no canary';
@@ -94,8 +106,6 @@ try {
     const image = await (await page.request.get(site + 'canary/os.ldr')).body();
     assert.equal(image.length, canary.bytes);
     assert.equal(digest(image), canary.sha256);
-    await page.evaluate(() => sessionStorage.clear());
-    await page.goto(site + 'install/');
     const label = canary.channel === 'preview' ? 'Preview' : 'Canary';
     const button = page.getByRole('button', { name: label, exact: true });
     await button.waitFor();
