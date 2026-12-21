@@ -163,6 +163,21 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue((pack / 'manifest.json').exists())
         self.assertTrue(self.file.exists())
 
+    def test_resume_prunes_after_a_cut_between_directory_removal_and_collection(self):
+        self.assertEqual(self.pick('opxy-126'), ids.S_OK)
+        self.written('opxy-126')
+        self.boot()
+        live = self.root / 'content/samples/hat.wav'
+        blob = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
+        self.assertTrue(live.samefile(blob))
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        (self.root / resume.MARK).write_text(resume.PLAN_RUNNING)
+        self.entry.rename(self.root / resume.TMP / 'pkg-v1-delete-test')
+        self.restart_menu()
+        self.until(lambda: not blob.exists(), 'orphaned blob removed')
+        self.assertFalse(live.exists())
+        self.assertFalse((self.root / 'content/op1_factory.json').exists())
+
     def test_delete_pending_without_import(self):
         self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
         self.boot()

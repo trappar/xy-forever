@@ -453,7 +453,7 @@ uint32_t pack_scan_step() {
         }
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
-    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware);
+    xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware, marks_n && sv.why == why_resume);
     // Removing a pending firmware discards its inbox file. For a duplicate marked for deletion,
     // discard the upload too so the same plan cannot reinstall the entry it just removed.
     for (uint32_t i = 0; i != pk_actual.firmware_count; ++i) {

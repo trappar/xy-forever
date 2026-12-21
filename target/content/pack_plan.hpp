@@ -126,9 +126,12 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
 // on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n: the packs without our
 // records turned off (by their folder).
 static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
-                        Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0) {
+                        Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0,
+                        bool retry_delete = false) {
     p.count = 0;
-    bool freed = false;
+    // A cut after moving a package out of its library hides it from the new scan.
+    // Its delete mark survives until collection has removed its unreferenced aliases.
+    bool freed = retry_delete;
     for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (a .tfw already imported: the menu's)
         const Pack& k = a.packs[i];
         if (k.kind == k_firmware) continue;

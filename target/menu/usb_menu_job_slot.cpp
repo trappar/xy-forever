@@ -483,7 +483,9 @@ void boot_sweep_turn() {
         if (writes_due || !menu_link::usb_idle() || now() - rx_quiet_from < storage_server::window_settle_ms ||
             now() - gc_defer_ms < storage_server::window_settle_ms)
             return;
-        if (!a_serving()) {
+        // A cut after a firmware deletion leaves only its live aliases and blob names.
+        // The resumed plan needs both to compare their identities before pruning.
+        if (!a_serving() || xy_forever::usb_menu::plan_running()) {
             boot_sweep = 2;
             return;
         }
