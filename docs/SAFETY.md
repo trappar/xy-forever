@@ -135,5 +135,6 @@ Keep a known-good build and its dev-menu kit ready at all times.
 - **Module size:** shared code can push another mode past its reservation. Run `mise run neutral`
   (it builds every mode) after shared-code changes.
 - **L1 instruction SRAM:** data loads from it stall the boot at the logo; never read it as data.
-- **Never leave the device in the OS** unnecessarily: boot OP-XY 1.2.1 by name, back with `xyf menu`
-  ([at the device](operating/at-the-device.md)). End keepalive sessions; dry-run boot paths.
+- **Never leave the device in the OS** unnecessarily: pick OP-XY 1.2.1 as startup and boot it, back with
+  `xyf menu`, then restore the startup pick ([at the device](operating/at-the-device.md)). End keepalive
+  sessions; dry-run boot paths.
