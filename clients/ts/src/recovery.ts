@@ -2,6 +2,7 @@
 // verifies and preserves both. No local firmware leaves the browser except over the device link.
 import { afterJob, retryBusy } from './busy.ts';
 import { hex, sha256 } from './client.ts';
+import { isXyfError } from './errors.ts';
 import type { Client, TransferOptions } from './client.ts';
 import type { FileSender } from './aside.ts';
 import { STOCK_ARCHIVE_SHA256, sendFirmwareFile } from './firmware.ts';
@@ -86,4 +87,40 @@ export async function backupStockOs(client: Client, options: TransferOptions = {
   const data = await client.readFile(`${RECOVERY}/os.ldr`, options);
   if (hex(await sha256(data)) !== STOCK_SHA256) throw new Error('OS 1.2.1 did not verify. Check recovery again.');
   return data;
+}
+
+export interface RestoreChoice {
+  readonly target: 'stock' | 'previous' | 'upgrade';
+  readonly label: string;
+  readonly os: boolean;
+  readonly content: boolean;
+  readonly token: number;
+}
+
+/** Ask the OP-XY which OS uninstall can actually restore. Only pre-1.51 devices return null. A failed
+ * check or an unavailable OS must stop confirmation, never fall through to a tokenless start. */
+export async function previewRestore(client: Client): Promise<RestoreChoice | null> {
+  if (!client.info.hello.answers(TYPE['boot.restore_status'])) return null;
+  let result = await afterJob(client, () => retryBusy(client, () => client.call('boot.restore_status', { mode: 1 })));
+  // This check ends without an uninstall job. Only mode 0 holds the choice, even for "no OS".
+  for (let waited = 0; result.job; waited += 250) {
+    if (waited >= 900_000) throw new Error('Restore check timed out. Choose Uninstall again to recheck.');
+    await client.pause(250);
+    try {
+      result = await client.call('boot.restore_status', { mode: 0 });
+    } catch (error) {
+      if (!isXyfError(error, 'busy')) throw error;
+    }
+  }
+  if (result.checked === 1 && result.target === 0 && result.os === 1 && !result.content)
+    throw new Error(
+      'OS 1.2.1 needs its factory files. Add the original 1.2.1 .tfw on Device and restart before uninstalling.',
+    );
+  if (result.checked === 1 && result.target === 0)
+    throw new Error('No verified OS to restore. You can keep using XY Forever and add a recovery file on Device.');
+  const target = ([undefined, 'stock', 'previous', 'upgrade'] as const)[result.target];
+  const label = new TextDecoder().decode(result.label).split('\0')[0]?.trim();
+  if (!target || !label || !result.token || result.checked !== 1 || (target === 'stock' && result.os !== 1))
+    throw new Error('Could not verify what uninstall would restore. Choose Uninstall again to recheck.');
+  return { target, label, os: result.os === 1, content: result.content === 1, token: result.token };
 }

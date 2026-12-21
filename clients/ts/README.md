@@ -108,6 +108,13 @@ independently. Pass `{ refresh: true }` to check and preserve current files agai
 (checked immediately). `await backupStockOs(client)` returns verified OS bytes. Retain the original archive for
 the factory files.
 
+Before uninstall on protocol 1.51 or later, `await previewRestore(client)` verifies the restore target.
+Show the owner its `label`, the `target` (stock, previous, or upgrade) and whether the stock `os` and
+factory `content` are verified. Ask for confirmation after explaining [what uninstall removes](../../docs/guide/troubleshooting.md#uninstall).
+Only then pass the returned `token` alongside `confirm: 1` to `boot.uninstall_start`. A failed check or
+refused token must stop the action. Check again and get fresh confirmation. A client on an older device
+receives `null` because there is no preview.
+
 ## Developing in this repository
 
 `clients/ts` is a pnpm workspace package; [XY Forever's web app](../../web/README.md) uses it as `workspace:*`, from

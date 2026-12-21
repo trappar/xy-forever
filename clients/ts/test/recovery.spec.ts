@@ -1,10 +1,11 @@
 import { expect, test, vi } from 'vitest';
 import type { Client } from '../src/client.ts';
-import { backupStockOs, checkRecovery, recoverySupported, supplyRecovery } from '../src/recovery.ts';
+import { backupStockOs, checkRecovery, previewRestore, recoverySupported, supplyRecovery } from '../src/recovery.ts';
 import { STOCK_ARCHIVE_SHA256, STOCK_LIST_SHA256, addFirmwareTfw } from '../src/firmware.ts';
 import * as library from '../src/library.ts';
 import { STOCK_SHA256 } from '../src/open-xy-zip.ts';
 import { TYPE } from '../src/v1.ts';
+import { XyfError } from '../src/errors.ts';
 
 const peer = (enabled = true) => ({
   info: { hello: { answers: (id: number) => enabled && id === TYPE['boot.recovery'] } },
@@ -98,4 +99,46 @@ test('the original 1.2.1 .tfw is sent again only for a damaged or changed 1.2.1'
   digest.mockResolvedValue(bytes(bad).buffer);
   expect(await add({ ...good, 'os.ldr': bad })).toBe('installed'); // not the original: never sent over it
   vi.restoreAllMocks();
+});
+
+test('verifies the restore target from the device before confirmation and never treats a failed check as legacy', async () => {
+  const c = {
+    ...peer(),
+    pause: vi.fn(),
+    info: { hello: { answers: (id: number) => id === TYPE['boot.restore_status'] } },
+  };
+  const client = c as unknown as Client;
+  const label = 'My long custom firmware build for the XY 0.0.8';
+  const result = {
+    checked: 1,
+    job: 0,
+    target: 2,
+    os: 0,
+    content: 1,
+    token: 22,
+    label: new TextEncoder().encode(label + '\0\0'),
+  };
+  c.call
+    .mockResolvedValueOnce({ job: 22 })
+    .mockRejectedValueOnce(new XyfError('busy', 'checking'))
+    .mockResolvedValueOnce(result);
+  expect(await previewRestore(client)).toEqual({ target: 'previous', label, os: false, content: true, token: 22 });
+  expect(c.call.mock.calls).toEqual([
+    ['boot.restore_status', { mode: 1 }],
+    ['boot.restore_status', { mode: 0 }],
+    ['boot.restore_status', { mode: 0 }],
+  ]);
+  c.call.mockResolvedValueOnce({ ...result, target: 0, token: 0 });
+  await expect(previewRestore(client)).rejects.toThrow('No verified OS');
+  c.call.mockResolvedValueOnce({ ...result, target: 0, os: 1, content: 0, token: 0 });
+  await expect(previewRestore(client)).rejects.toThrow('needs its factory files');
+  c.call.mockResolvedValueOnce({ ...result, os: 1, content: 0 });
+  await expect(previewRestore(client)).resolves.toMatchObject({ target: 'previous', os: true, content: false });
+  for (const bad of [{ token: 0 }, { checked: 0 }, { target: 4 }, { target: 1 }, { label: new Uint8Array(96) }]) {
+    c.call.mockResolvedValueOnce({ ...result, ...bad });
+    await expect(previewRestore(client)).rejects.toThrow('Could not verify');
+  }
+  const old = peer();
+  expect(await previewRestore(old as unknown as Client)).toBeNull();
+  expect(old.call).not.toHaveBeenCalled();
 });
