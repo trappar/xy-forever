@@ -827,6 +827,28 @@ class FakeDevice:
         return (0, data) if len(data) <= limit else (P.STATUS_NAMES.index('too_large'), data[:limit])
 
 
+class PreflightTest(unittest.TestCase):
+    def test_a_new_xyf_dev_is_refused_when_the_library_is_full(self):
+        """As xyf add: no new entry past LIBRARY_MAX (the menu's library scan would drop another one); xyf-dev already
+        there is replaced, so it still goes."""
+
+        class Dev(FakeDevice):
+            def read_file(self, path, *_):
+                return (0, self.files[path]) if path in self.files else (P.ids.S_NOT_FOUND, b'')
+
+        folder = dev_entry.package_store.LIBRARY + '/%s/manifest.json'
+        files = {folder % ('user-%02d' % n): b'{}' for n in range(dev_entry.LIBRARY_MAX - 1)}
+        self.assertIs(dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM), False)
+        files[folder % 'user-last'] = b'{}'
+        with self.assertRaisesRegex(
+            dev_entry.Refused, '^your OP-XY has %d firmwares, as many as it holds' % dev_entry.LIBRARY_MAX
+        ):
+            dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM)
+        del files[folder % 'user-last']
+        files[folder % dev_entry.ENTRY] = b'{}'
+        self.assertIs(dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM), False)
+
+
 def os_log(name, lines):
     return '/yaffs2/logs/' + name, ''.join(
         '%9d.000.000: I main[%d]: %s\n' % (n, n, line) for n, line in enumerate(lines)
