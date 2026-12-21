@@ -588,8 +588,8 @@ wheels = [
 ]
 
 [[package]]
-name = "xy-forever"
-version = "0.1.0"
+name = "xy-forever-workspace"
+version = "0.0.0"
 source = { editable = "." }
 default-groups = ["dev", "native"]
 dependencies = [
