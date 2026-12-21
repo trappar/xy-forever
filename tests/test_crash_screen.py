@@ -104,7 +104,11 @@ class CrashScreenTest(unittest.TestCase):
         ui = (ROOT / 'target/ui/key_ui_where.ipp').read_text()
         wait = ui[ui.index('void where_wait() {') : ui.index('void where_leave(')]
         self.assertIn('if (!where_screen || where_shown) return;', wait)  # once, and only while the menu has it
-        self.assertIn('(word(0x1fc02108u) & 0x7fe0u)', wait)  # never from an interrupt (IPEND)
+        self.assertIn('in_interrupt()', wait)  # never from an interrupt (IPEND)
+        self.assertIn(
+            'bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }',
+            (ROOT / 'target/ui/key_ui.cpp').read_text(),
+        )
         crash = (ROOT / 'target/ui/key_ui_crash.ipp').read_text()
         on, off = crash[crash.index('void crash_on() {') :], crash[crash.index('void crash_off() {') :]
         self.assertLess(on.index('where_screen = 1;'), on.index('\n}\n'))  # crash_on: the menu has the screen

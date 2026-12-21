@@ -1149,7 +1149,7 @@ class SimulatorTest(unittest.TestCase):
         key(51, 1, 'woken by key 51')  # PLAY wakes it: nothing else
         key(51, 0, 'saver: key 51 released: goes nowhere')
         self.sim.settle()
-        self.assertNotIn('menu: continue', log())
+        self.assertNotIn('menu: boots the default', log())  # PLAY did not boot
         self.assertEqual((self.sim.status()['b'], self.sim.status()['listening']), ('running', 1))  # still the menu
         self.sim.advance(60000)
         self.sim.until(lambda: log().count('saver: on at ') == 4, 'the saver again', 1000)

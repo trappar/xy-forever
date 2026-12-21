@@ -56,7 +56,7 @@ def lifecycle():
 def default_refresh():
     usb = usb_menu_text(ROOT / 'target/menu')
     boot = unit_text(ROOT / 'target/boot/file_boot.cpp')
-    ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
+    ui = (ROOT / 'target/ui/key_ui_menu.ipp').read_text()
     fs = (ROOT / 'tests/native/library_test.cpp').read_text()
     fs = fs[fs.index('struct File {') : fs.index('static uint8_t scratch')]
     owner = function(usb, 'void a_set_default(').replace('cold_storage::Stock121ReadOnlySession&', 'TestFs&')

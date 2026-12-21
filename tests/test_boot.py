@@ -368,12 +368,12 @@ class XyfBootTest(unittest.TestCase):
             'link_lost()) {\n        r.exit_reason = exit_link;\n        return false;\n    }',
             KEY_UI,
         )
-        self.assertIn(
-            'if (lost && !m.shown_lost) {\n        m.shown_lost = true;\n        m.status = " ";\n        dirty = 1;\n    }',
-            KEY_UI,
+        shown = KEY_UI[KEY_UI.index('if (lost && !m.shown_lost) {') :]
+        shown = shown[: shown.index('\n    }') + 6]  # #3: shown at once
+        self.assertTrue(
+            shown.endswith('m.shown_lost = true;\n        m.status = " ";\n        dirty = 1;\n    }'), shown
         )
-        display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()
-        self.assertIn('return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb();', display)
+        self.assertIn('return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb();', KEY_UI)
 
     def test_link_close_with_a_request_still_out(self):
         """#3: session.end() with a request still queued: link_close waits for it at most close_ms, marks the

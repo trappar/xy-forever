@@ -32,8 +32,6 @@ namespace {
 using xy_forever::key_ui::Result;
 using namespace xy_forever::key_ui;
 
-const uint32_t role_byte = 0x8807cac4u;      // 0 = storage processor a, 1 = b
-const uint32_t snapshot = 0x8807ce7eu;       // key status reply (request 0x41)
 const uint32_t psoc = 0x88a522c8u;           // stock PSoC command handler
 const uint32_t psoc_open = psoc + 0x7f61u;   // comm open flag (cleared by boot teardown)
 const uint32_t psoc_greeted = psoc + 0x80f4u;
@@ -48,7 +46,6 @@ const uint32_t dma_running = 0x700u;
 // Framebuffer: 480 rows x 512 bytes (16-bit pixels), the range the stock
 // render's cache flush 889eea0e covers. Every frame is a full repaint.
 const uint32_t framebuffer_bytes = 0x3c000u;
-const uint32_t play_key = 51;
 
 // Stock entry points, CRC-gated below (DDR code only; never L1 instruction).
 typedef void SetKeyCallback(uint32_t, void (*)(uint32_t, uint32_t));  // 88a245dc
@@ -103,94 +100,6 @@ uint32_t stack_used(uint32_t begin) {
     return stack_top - a;
 }
 
-// Callback state (written from the stock poll, in this thread).
-volatile uint32_t play_released XYF_DATA = 0;
-volatile uint32_t dirty XYF_DATA = 0;
-volatile uint32_t redraw_owed XYF_DATA = 0; // #416: a wait drew for a key (job_frame)
-volatile uint32_t link_ms XYF_DATA = 0;
-volatile uint32_t last_key_ms XYF_DATA = 0;
-// XY Forever menu (menu.hpp): keys go to the state machine; the loop runs
-// the action it returns. No catalog yet (built-in copy only).
-xyf::menu::State app XYF_DATA = {};
-volatile uint32_t app_action XYF_DATA = 0;
-uint32_t boot_waits XYF_DATA = 0; // #418: a boot's action waiting for a save to be written
-xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the progress screen
-xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
-// #315 (saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
-xyf::saver::State saver XYF_DATA = {};
-
-void dispatch(uint32_t key, uint32_t pressed);
-// Set while inject_key runs (the host's KEY command): an injected key never answers a confirm prompt.
-volatile uint32_t key_injected XYF_DATA = 0;
-void on_key(uint32_t key, uint32_t pressed) {
-    Result& r = result;
-    const uint32_t ms = ms_since(r.start_cycles);
-    const uint32_t entry = (key & 0xffu) | ((pressed & 1u) << 8) | ((ms > 0xffffu ? 0xffffu : ms) << 16);
-    if (r.events < max_events) r.event[r.events] = entry;
-    ++r.events;
-    r.last_event = entry;
-    last_key_ms = ms;
-    xy_forever::knob_input::log_key(key, pressed != 0, key_injected != 0, ms); // #288: the raw input log
-    if (key == play_key) {
-        if (!pressed) play_released = 1;
-        // The held boot key's report must not select: a press counts once PLAY was
-        // seen released, or if it arrives well after the link opened (the initial
-        // state report reflects the held boot key).
-        else if (!(play_released || ms > link_ms + 1000u)) return;
-    }
-    if (xyf::saver::input(saver, key, pressed != 0, xyf::clock::ms())) { // #315: it woke the menu: nothing else
-        dirty = 1;
-        return;
-    }
-    if (xy_forever::usb_menu::confirm_key(key, pressed, key_injected != 0)) { // a prompt has the keys
-        if (!pressed) xyf::key_repeat::event(held, key, false, ms); // a held - / + stops repeating
-        return;
-    }
-    xyf::key_repeat::event(held, key, pressed != 0, ms);
-    dispatch(key, pressed);
-}
-
-// A key to the screen shown: the progress screen or the menu (on_key, and the repeat of a held - / +).
-#if defined(XYF_FRAME_LOG)
-void dispatch_key(uint32_t key, uint32_t pressed);
-void dispatch(uint32_t key, uint32_t pressed) { // #415: a press that asks for a redraw or an action: its key latency
-    dispatch_key(key, pressed);
-    if (pressed && (dirty || app_action)) frame_log_mark(mark_key);
-}
-void dispatch_key(uint32_t key, uint32_t pressed) {
-#else
-void dispatch(uint32_t key, uint32_t pressed) {
-#endif
-    if (xy_forever::usb_menu::uninstall_key(key, pressed != 0)) return;
-    // #187: m1 stops the progress screen, as STOP.
-    if (xy_forever::mods_io::converging()) { // #197: the progress screen (STOP stops the running step)
-        const uint32_t stop = key == xyf::menu::key_track1 ? uint32_t(xyf::menu::key_stop) : key;
-        if (xy_forever::mods_io::progress_key(stop, pressed != 0) != xyf::mods::effect_none) dirty = 1;
-        return;
-    }
-    const xyf::menu::Action action = xyf::menu::key(app, key, pressed != 0);
-    if (action == xyf::menu::Action::redraw) dirty = 1;
-    else if (action != xyf::menu::Action::none) app_action = uint32_t(action);
-}
-
-// Knob turns (knob_input.hpp), not on the progress screen: each a turn_key with its knob (#187: knob n turns column n on
-// the redesigned pages; the others read any knob as - / +).
-void turn_knobs(uint32_t now_ms) {
-    const bool job = xy_forever::mods_io::converging();
-    const uint32_t frames = xy_forever::knob_input::result.frames;
-    int32_t moves[4];
-    xy_forever::knob_input::pass(now_ms, !job, moves);
-    if (xy_forever::knob_input::result.frames != frames && // #315: a turn is activity; one that wakes moves nothing
-        xyf::saver::input(saver, xyf::saver::none, true, xyf::clock::ms())) {
-        dirty = 1;
-        return;
-    }
-    for (uint32_t k = 0; k != 4; ++k) {
-        const uint32_t step = xyf::menu::turn_key(k + 1, moves[k] > 0);
-        for (int32_t i = moves[k] < 0 ? -moves[k] : moves[k]; i; --i) dispatch(step, 1);
-    }
-}
-
 // One noinline wrapper per stock entry: the address load stays next to its
 // call, which keeps the builder's call-target audit straight-line and exact.
 __attribute__((noinline)) void delay_us(uint32_t us) { reinterpret_cast<Delay*>(0x88a3426au)(us); }
@@ -203,23 +112,14 @@ __attribute__((noinline)) void transfer(uint32_t wait) {
     reinterpret_cast<Transfer*>(0x889efa6au)(word(framebuffer), wait);
 }
 __attribute__((noinline)) void close_links() { reinterpret_cast<CloseLinks*>(0x88a35e82u)(1); }
+// The key poll (key_ui_keys.ipp read_keys): the stock poll calls on_key for each key that came.
+void poll_keys() { poll(); }
+// B runs an interrupt handler (IPEND): no frame, no key poll from there.
+bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }
+xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the progress screen
 
-// The menu's key poll: the stock poll calls on_key for each key that came. #416: also from inside a long wait
-// (job_frame); key_polling: a key's own handling runs (nothing polls or draws inside it); keys_at: the last poll.
-volatile uint32_t key_polling XYF_DATA = 0;
-uint32_t keys_at XYF_DATA = 0;
-void read_keys() {
-    key_polling = 1;
-    poll();
-    key_polling = 0;
-    keys_at = cycles_div1024();
-    ++result.polls;
-#if defined(XYF_FRAME_LOG)
-    frame_log_mark(mark_input); // #415: the gap between key polls
-#endif
-}
-
-#include "key_ui_where.ipp" // where B waits (#114): the corner code
+#include "key_ui_keys.ipp" // the keys, the screen's facts, whether the menu is wanted (shared with the simulator)
+#include "key_ui_where.ipp" // where B waits (#114): the corner code (shared with the simulator)
 #include "key_ui_crash.ipp" // the crash screen: its record and text, before the draw
 #include "key_ui_display.ipp" // the screen model, the draw, the present
 
@@ -228,35 +128,10 @@ volatile uint32_t service_checked XYF_DATA = 0;
 
 // ---- B's menu (xy_forever_key_ui, below): the checks before it, the heap around it; its loop: key_ui_menu.ipp
 
-// The key status reply the bootloader left (0x8807ce7e, only 2-aligned: read bytewise, as a 32-bit load would fault).
-void read_snapshot(Result& r) {
-    r.frame_header =
-        byte(snapshot) | byte(snapshot + 1) << 8 | byte(snapshot + 2) << 16 | uint32_t(byte(snapshot + 3)) << 24;
-    for (uint32_t i = 0; i != 3; ++i)
-        r.bitmap[i] = byte(snapshot + 4 + i * 4) | byte(snapshot + 5 + i * 4) << 8 | byte(snapshot + 6 + i * 4) << 16 |
-                      uint32_t(byte(snapshot + 7 + i * 4)) << 24;
-}
-
-// Whether the menu opens: on B, with the key status reply, PLAY held (or the menu asked for), the stock code it calls
-// as checked. False: r.exit_reason says why not, and no stock call was made.
+// Whether the menu opens: wanted (key_ui_keys.ipp), and the stock code it calls as checked. False: r.exit_reason says
+// why not, and no stock call was made.
 bool menu_opens(Result& r) {
-    if (r.role != 1) {
-        r.exit_reason = exit_role;
-        return false;
-    }
-    if (byte(snapshot + 2) != 0x42 || byte(snapshot + 3) != 0x0a) {
-        r.exit_reason = exit_snapshot;
-        return false;
-    }
-    r.play_snapshot = (byte(snapshot + 4 + play_key / 8) >> (play_key % 8)) & 1u;
-    // Test 058: the host asked for the menu (CONTINUE mode 2/3) without PLAY.
-    if (!r.play_snapshot && !xy_forever::usb_menu::menu_requested() && !xy_forever::xyf_boot::menu_forced() &&
-        !xy_forever::usb_menu::home_active()) {
-        r.exit_reason = exit_no_play;
-        return false;
-    }
-    r.stages |= stage_play;
-
+    if (!menu_wanted(r)) return false;
     for (uint32_t i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
         if (crc_at(spans[i].address, spans[i].bytes) != spans[i].crc) r.identity_mismatch |= 1u << i;
     if (r.identity_mismatch) {
@@ -276,7 +151,12 @@ uint32_t heap_check(uint32_t& brk) {
     return uint32_t(ok) | uint32_t(result_code) << 8;
 }
 
-#include "key_ui_menu.ipp" // the menu loop: its pass in steps
+// The end of a menu pass (key_ui_menu.ipp): #144: shorter while MTP traffic runs; #416: none while a job works.
+void pass_pause(bool plan) {
+    if (const uint32_t pause = plan ? 0u : xy_forever::usb_menu::menu_pause_us()) delay_us(pause);
+}
+
+#include "key_ui_menu.ipp" // the menu loop: its pass in steps (shared with the simulator)
 }
 
 // B's menu: the checks, the first frame, the key link, the menu, then the stock teardown before the boot goes on.
@@ -358,34 +238,6 @@ void crash_disarm() {
     if (frame_sending && dma_idle(50)) wait_dma();
     crash_off();
 }
-// #416: a menu pass's keys and frame from inside a long wait (where_wait) or a job's own long work (the pack import's
-// checkpoint). Keys: read every wait_keys_ms, as a quick menu loop pass reads them, and applied to what the menu shows
-// as the loop applies them (the menu's state only: an action a key asks for runs in the loop, after the wait). Then a
-// frame when that changed the screen, or a plan's progress screen's next one is due (frame_ms). So a key shows at once,
-// and a plan's bar moves, while B waits on storage or works. Only while the menu loop has the screen, never from an
-// interrupt, inside a frame, inside a key's handling or inside itself.
-const uint32_t wait_keys_ms = 16;
-volatile uint32_t wait_pass XYF_DATA = 0;
-void job_frame() {
-    if (!where_screen || presenting || key_polling || wait_pass ||
-        (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)
-        return;
-    wait_pass = 1;
-    if (menu_screen && ms_since(keys_at) >= wait_keys_ms) {
-        read_keys();
-        turn_knobs(ms_since(result.start_cycles));
-        if (xyf::key_repeat::due(held, ms_since(result.start_cycles))) dispatch(held.key, 1);
-    }
-    const bool moving = (xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms);
-    const bool pulsing = menu_screen && xy_forever::usb_menu::host_marks() != usb_drawn; // a host's write advances
-    const bool still = saver.on; // the saver's frames are the loop's (a key that wakes it sets dirty and ends it)
-    if (dirty) { // the loop's pass still draws its own state at its end (its status line may have changed meanwhile)
-        dirty = 0;
-        redraw_owed = 1;
-        present();
-    } else if (!still && (moving || pulsing)) present();
-    wait_pass = 0;
-}
 #if defined(XYF_CRASH_TRIGGER)
 bool crash_armed_now() { return crash_armed != 0; }
 void crash_fault(uint32_t kind) {
@@ -412,25 +264,5 @@ bool fault_screen(const char* a, const char* b) {
     service_title = "can't start";
     service_foot = 0;
     return service_screen(a, b, "", "");
-}
-// Test 058: a key event from the host (menu over USB), as if from the PSoC.
-void inject_key(uint32_t key, uint32_t pressed) {
-    if (key >= xyf::menu::key_turn_first && key <= xyf::menu::key_turn_last) { // #187: a knob turn, one row
-        const uint32_t knob = ((key - xyf::menu::key_turn_first) >> 1) + 1;
-        if (pressed) dispatch(xyf::menu::turn_key(knob, (key & 1u) != 0), 1);
-        return;
-    }
-    key_injected = 1;
-    on_key(key, pressed);
-    key_injected = 0;
-}
-void refresh_catalog() {
-    xyf::menu::rescan(app, xy_forever::xyf_boot::catalog()); // #197: the data, never the home row or the page shown
-    app_action = 0;
-    dirty = 1;
-}
-void host_view() {
-    if (saver.on) return; // #315: the wake redraws
-    if (menu_screen && usb_view_changed()) present();
 }
 }}

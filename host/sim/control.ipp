@@ -103,7 +103,7 @@ std::string command(const std::string& line, bool& quit, int client) {
         shared->swap_armed = 1;
         return "{\"ok\": true}";
     }
-    if (n >= 2 && !strncmp(verb, "knob", 4)) return input_command(line, verb); // host/sim/devices.cpp
+    if (n >= 2 && !strncmp(verb, "knob", 4)) return input_command(line, verb); // host/sim/key_ui.cpp
     if (n >= 2 && !strcmp(verb, "realkey")) return input_command(line, verb);
     if (n == 2 && !strcmp(verb, "injected")) { // injected TAG: A's answer, if any
         auto it = injected.find(inject_bit | uint32_t(strtoul(name, 0, 10)));
@@ -149,7 +149,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"cut_body", &shared->cut_body},
                       {"boot_a_window_ms", &shared->boot_a_window_ms},
                       {"b_close_stuck", &shared->b_close_stuck},
-                      {"defer_save_boot", &shared->defer_save_boot},
                       {"a_stage_corrupt", &shared->a_stage_corrupt},
                       {"unmount_ms", &shared->unmount_ms},
                       {"mount_ms", &shared->mount_ms},
@@ -162,7 +161,6 @@ std::string command(const std::string& line, bool& quit, int client) {
                       {"rename_fault_kind", &shared->rename_fault_kind},
                       {"knob_per_pass", &shared->knob_per_pass},
                       {"knob_wrap", &shared->knob_wrap},
-                      {"knob_identity_fail", &shared->knob_identity_fail},
                       {"ask", &shared->ask}};
         for (auto& f : fields)
             if (!strcmp(f.name, name)) {
