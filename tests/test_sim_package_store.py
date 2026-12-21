@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 from test_ldr import image
 
+from xy_forever import firmware_tfw, xyf_entry
 from xy_forever import package_store as S
 from xy_forever import usb_proto as P
-from xy_forever import xyf_entry
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
 
@@ -88,6 +88,40 @@ class Packages(unittest.TestCase):
             self.sim.advance(20)
         self.dev = host.Device(host.TcpPort(self.sim.address), on_log=None)
         self.assertEqual(self.dev.hello()[0], 0)
+
+    @pytest.mark.sim
+    def test_queue_firmware_and_skip_duplicate(self):
+        data = bytearray(9000)
+        data[:4] = bytes.fromhex('babecafe')
+        data[8:16] = bytes.fromhex('0100020006000000')
+        data[64:69] = bytes.fromhex('beefcafe01')
+        lines, progress = [], []
+        for attempt in range(2):
+            progress.clear()
+            result = firmware_tfw.add_firmware(
+                self.dev, bytes(data), out=lines.append, progress=lambda n, _: progress.append(n)
+            )
+            self.assertEqual(result.id, 'opxy-126')
+            self.assertEqual(result.name, 'OP-XY 1.2.6')
+            self.assertEqual((self.root / 'xy-forever/inbox/opxy-126.tfw').read_bytes(), data)
+            if not attempt:
+                self.assertEqual(progress[-1], len(data))
+            else:
+                self.assertFalse(progress)
+                self.assertIn('already queued', lines[-1])
+        self.assertFalse((self.root / 'xy-forever/firmware/opxy-126').exists())
+
+    @pytest.mark.sim
+    def test_overlay_keeps_saved_factory_set(self):
+        root = self.root / 'xy-forever'
+        saved = root / 'content-official'
+        saved.mkdir(exist_ok=True)
+        (saved / 'content.sha256').write_bytes(S.list_text({'a': b'base'}))
+        overlay = root / 'firmware/user-overlay'
+        overlay.mkdir()
+        (overlay / 'files.sha256').write_bytes(S.list_text({'content/b': b'overlay'}))
+        with S.Session(self.dev) as session:
+            self.assertIn(hashlib.sha256(b'base').hexdigest(), session.references())
 
     @pytest.mark.sim
     def test_idle_menu_frees_unreferenced_blobs(self):

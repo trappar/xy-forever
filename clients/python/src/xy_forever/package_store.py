@@ -289,6 +289,7 @@ class Session:
 
     def references(self, *, include_factory=True):
         keep = set()
+        overlay = False
         for kind, _, name in self.entries(LIBRARY):
             if kind != 1:
                 continue
@@ -300,6 +301,12 @@ class Session:
                 for sha, rel in read_files_sha256(text):
                     if manifest == 'content.sha256' or rel.startswith('content/'):
                         keep.add(sha)
+                        overlay |= manifest == 'files.sha256'
+        if overlay:
+            # An Open-XY overlay still needs the saved factory set after removing its original base.
+            saved = self.read(ROOT + '/content-official/content.sha256', optional=True)
+            if saved is not None:
+                keep.update(sha for sha, _ in read_files_sha256(saved))
         for kind, _, name in self.entries(PACK_RECORDS):
             if kind != 1:
                 continue

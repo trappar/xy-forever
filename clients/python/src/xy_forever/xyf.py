@@ -1,6 +1,7 @@
 """xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (its page: clients/python/README.md).
 
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
+  xyf add FILE.tfw [--startup]  queue an OP-XY firmware for the next start, optionally picking it for startup
   xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
                                with automatic content management when switching to or from it (--replace ID to update)
   xyf dev BUILD                a full firmware image (Open-XY's `sdk.py build --out BUILD`, an Open-XY .zip, or any
@@ -340,8 +341,17 @@ def stock_os(args, out=print, connect=None):
 
 # -- xyf add --------------------------------------------------------------------------------------------
 def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
-    """Import an Open-XY builder .zip into the OP-XY's firmware library (add or --replace)."""
-    from xy_forever import open_xy_zip
+    """Queue firmware .tfw or import an Open-XY builder .zip (add or --replace)."""
+    from xy_forever import firmware_tfw, open_xy_zip, package_store
+
+    tfw = args.archive.suffix.lower() == '.tfw'
+    startup = getattr(args, 'startup', False)
+    if tfw and (args.replace or args.name is not None):
+        out('xyf add: refused: a firmware .tfw has a fixed name and cannot replace another firmware')
+        return 2
+    if startup and not tfw:
+        out('xyf add: refused: --startup is for a firmware .tfw')
+        return 2
 
     if args.replace and args.name is not None:
         out('xyf add: refused: give --name or --replace, not both')
@@ -352,12 +362,28 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
             out('xyf add: refused: %s' % why)
             return 2
     try:
-        bundle = open_xy_zip.parse_zip(args.archive)
+        if tfw:
+            data = args.archive.read_bytes()
+            firmware_tfw.firmware(data)
+        else:
+            bundle = open_xy_zip.parse_zip(args.archive)
     except (Refused, OSError) as error:
         out('xyf add: refused: %s' % error)
         return 2
 
     def work(dev, detail):
+        if tfw:
+
+            def progress(done, total):
+                if done == total or done % (1 << 20) == 0:
+                    detail(f'Sent {done} of {total} bytes')
+
+            try:
+                firmware_tfw.add_firmware(dev, data, startup=startup, out=out, progress=progress)
+            except package_store.StoreError as error:
+                out(f'xyf add: {error}')
+                return 1
+            return 0
         return open_xy_zip.add_bundle(dev, bundle, name=args.name, replace=args.replace, out=out, detail=detail)
 
     request = menu or midi_request
@@ -738,11 +764,12 @@ def parser():
     s.add_argument('out', nargs='?', type=Path, help='the file or folder to write it to')
     a = sub.add_parser(
         'add',
-        help="import an Open-XY .zip (from open-xy.com) into the OP-XY's firmware library",
-        description='Import an Open-XY builder .zip downloaded from open-xy.com into the firmware library. XY Forever '
+        help='add a firmware .tfw or Open-XY .zip to the firmware library',
+        description='Queue OP-XY firmware for the next start or add an Open-XY builder .zip. XY Forever '
         'manages its content automatically when you switch to or from it.',
     )
-    a.add_argument('archive', type=Path, help='the Open-XY .zip file downloaded from open-xy.com')
+    a.add_argument('archive', type=Path, help='an OP-XY firmware .tfw or Open-XY .zip')
+    a.add_argument('--startup', action='store_true', help='also pick this .tfw as the startup firmware')
     a.add_argument('--name', help='display name in the firmware library (default: Open-XY <version>)')
     a.add_argument(
         '--replace',

@@ -5,6 +5,13 @@ Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other fu
 library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` to make a build the startup
 firmware; hold PLAY at power-on to switch back in Firmware.
 
+## Add OP-XY firmware
+
+Run `xyf add opxy_firmware_1_2_6.tfw` to queue an official firmware file. The OP-XY checks and unpacks it at
+the next start. Add `--startup` to pick it for that start, or choose it later in Firmware. Run the command
+again with another file to queue multiple versions. This needs XY Forever protocol 1.49 or later. The
+package sets its own name, so `--name` and `--replace` apply only to ZIPs.
+
 ## Needs
 
 - An OP-XY running XY Forever 0.5.0 or later, connected over USB (to update: **Connect device** on
