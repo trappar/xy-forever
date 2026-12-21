@@ -1,8 +1,8 @@
 // Open-XY's catalog for the Mods page: the published kit and its release's builder downloaded (source.ts), and the
 // kit split into XY Forever packages here (split.ts). A kit this app cannot read is refused with the reason; a
 // transfer checks the chosen packages again before it sends anything (pushPackages reads localSet).
-import { PackageError, infoValues } from 'xy-forever';
-import type { HeldPackage, PackageSource } from 'xy-forever';
+import { PackageError, infoValues } from 'xy-forever/experimental';
+import type { HeldPackage, PackageSource } from 'xy-forever/experimental';
 import type { Core } from './core.ts';
 import { fetchKit, loadCore, loadPinned } from './source.ts';
 import { splitKit } from './split.ts';

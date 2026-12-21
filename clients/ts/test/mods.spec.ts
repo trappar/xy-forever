@@ -32,28 +32,31 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, test, vi } f
 import {
   Client,
   JobError,
-  PackageError,
   XyfError,
-  applyMods,
   cancelJob,
   configGet,
   configSet,
   folderSource,
-  infoValues,
   isXyfError,
   jobFolder,
   jobStatus,
   libraryBases,
+  makeDefault,
+} from '../src/node.ts';
+import {
+  PackageError,
+  applyMods,
+  infoValues,
   listPackages,
   listPaths,
-  makeDefault,
   localSet,
   pushPackages,
   removePackage,
-} from '../src/node.ts';
+} from '../src/experimental.ts';
 import { STORE_FILE, STORE_TEXT, storedName } from '../src/modstore.ts';
 import { COMMANDS } from '../src/v1.ts';
-import type { ApplyRequest, JobStatus, PackageResult } from '../src/node.ts';
+import type { JobStatus } from '../src/node.ts';
+import type { ApplyRequest, PackageResult } from '../src/experimental.ts';
 import { REPO, control, makeModBase, makeModSet, simOpener, venvBin } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 

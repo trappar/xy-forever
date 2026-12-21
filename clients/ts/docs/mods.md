@@ -1,6 +1,7 @@
 # Mod packages and builds
 
-Mod packages and the builds on the device (`src/mods.ts`, `src/config.ts`; [the client](../README.md)).
+Mod packages and the builds on the device (`src/mods.ts`, `src/config.ts`; [the client](../README.md)), from the
+`xy-forever/experimental` entry: outside the version rules, any release may change it. Not in the published package.
 
 Mod packages (`src/mods.ts`, `test/mods.spec.ts`), as `uv run xyf-host mods push | list | remove`: the host
 only puts packages on the OP-XY (the device assembles mod firmware itself). A package set is one
