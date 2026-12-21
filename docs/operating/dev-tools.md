@@ -54,9 +54,9 @@ cache: a cached `mise run build` never starts the container.
   tool hashes; `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
   xy_forever.container pull`, or any command in it: `uv run -m xy_forever.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
-- **A toolchain change** is on purpose and proved: publish the new image (a push that changes the Dockerfile), pin
-  its digest and tool hashes, and show in the pull request each build mode's `os.ldr` SHA-256 from the old image
-  and the new one, on both platforms.
+- **A toolchain change** is on purpose and proved: publish the new image (a pull request that changes the
+  Dockerfile publishes it, named after its head commit), pin its digest and tool hashes, and show in the pull request
+  each build mode's `os.ldr` SHA-256 from the old image and the new one, on both platforms.
 
 ## Open-XY upstream
 

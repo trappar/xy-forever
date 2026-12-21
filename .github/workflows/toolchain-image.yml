@@ -1,12 +1,19 @@
 # The firmware build image (#321): docker/toolchain.Dockerfile, built natively for linux/amd64 and linux/arm64 and
-# published to GHCR as one multi-platform image, ghcr.io/trappar/xy-forever-toolchain:<commit>. It runs only when the
-# Dockerfile (or this file) changes. Each platform's tools are checked against toolchains.json before the image is
+# published to GHCR as one multi-platform image, ghcr.io/trappar/xy-forever-toolchain:<commit> (a pull request's: its
+# head commit). It runs only when the Dockerfile (or this file) changes: on a pull request (against its merge base,
+# so a rebase does not rerun it) and on main, never for tags. A fork's pull request has no right to publish: it builds
+# and checks each platform's image only. Each platform's tools are checked against toolchains.json before the image is
 # assembled; the repository then pins the image's digest ("image" in toolchains.json), so nothing uses a new image
 # until a commit says so. The package is public: anyone pulls it without logging in.
 name: Toolchain image
 
 on:
+  pull_request:
+    paths:
+      - 'docker/toolchain.Dockerfile'
+      - '.github/workflows/toolchain-image.yml'
   push:
+    branches: [main]
     paths:
       - 'docker/toolchain.Dockerfile'
       - '.github/workflows/toolchain-image.yml'
@@ -21,6 +28,11 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/trappar/xy-forever-toolchain
+  # the commit the image is named after: a pull request's head, not the merge commit GitHub builds
+  TAG: ${{ github.event.pull_request.head.sha || github.sha }}
+  # false on a fork's pull request
+  PUBLISH: >-
+    ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
   platform:
@@ -40,26 +52,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.TAG }}
           persist-credentials: false
       - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Build and push by digest
+      - name: Build and push by digest (a fork's pull request builds only)
         run: |
           docker buildx create --use --driver docker-container
+          if [ "$PUBLISH" != true ]; then  # a fork: load it here to check it, publish nothing
+            docker buildx build --platform "${{ matrix.platform }}" -f docker/toolchain.Dockerfile --load \
+              -t toolchain-check docker
+            echo "REF=toolchain-check" >> "$GITHUB_ENV"
+            exit 0
+          fi
           docker buildx build --platform "${{ matrix.platform }}" -f docker/toolchain.Dockerfile \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
             --metadata-file "$RUNNER_TEMP/meta.json" docker
           digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
-          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+          echo "REF=$IMAGE@$digest" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${digest#sha256:}"
       - name: Its tools match toolchains.json
         run: |
-          docker run --rm -v "$PWD:/src:ro" "$IMAGE@$DIGEST" uv run --no-project python -I -c \
+          docker run --rm -v "$PWD:/src:ro" "$REF" uv run --no-project python -I -c \
             "import sys; sys.path.insert(0, '/src'); from xy_forever import toolchain; toolchain.authenticate(); print('pins ok')"
       - uses: actions/upload-artifact@v7
+        if: env.PUBLISH == 'true'
         with:
           name: digest-${{ matrix.runner }}
           path: ${{ runner.temp }}/digests/*
@@ -68,6 +89,7 @@ jobs:
   image:
     name: Multi-platform image
     needs: platform
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -85,6 +107,6 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" $(printf "$IMAGE@sha256:%s " *)
-          digest=$(docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA" --format '{{json .Manifest}}' | jq -r .digest)
+          docker buildx imagetools create -t "$IMAGE:$TAG" $(printf "$IMAGE@sha256:%s " *)
+          digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
           echo "Pin in toolchains.json: \`\"image\": \"$IMAGE@$digest\"\`" | tee -a "$GITHUB_STEP_SUMMARY"
