@@ -180,7 +180,7 @@ def _remove_workspace(session, entry_id):
         session.erase(root + '/' + entry_id)
 
 
-def write(dev, args, files, fresh, put, out=print):
+def write(dev, args, files, out=print):
     """One host job over the device's existing single-job exclusion and file primitives."""
     try:
         with package_store.Session(dev) as session:

@@ -161,6 +161,8 @@ class SimulatorTest(unittest.TestCase):
         dev.hello_info = None  # xyf_host refuses types missing from cmds
         self.assertEqual(dev.call(0x5F, b''), (ids.S_UNSUPPORTED, b''))  # not in cmds: status only
         self.assertEqual(self.sim.status()['b_boots'], 1)
+        # The board's log names the control port it got (control port 0 here), not the usage's default.
+        self.assertIn('control 127.0.0.1:%d,' % self.sim.control_port, (self.dir / 'log.txt').read_text())
 
     @pytest.mark.sim
     def test_reads_screen_peek_status(self):
@@ -1219,6 +1221,32 @@ class SimulatorTest(unittest.TestCase):
         code, out = cp(BASE + 'cli/a.txt', BASE + 'cli/z.txt')
         self.assertEqual(code, ids.S_STATE, out)
         self.assertIn('state (error 17)', out)
+
+    def test_xyf_host_library_commands(self):
+        """xyf-host library-add, library-gc and library-remove --yes-write run end to end: an entry is published,
+        blobs collected, the entry removed."""
+        from test_ldr import image
+
+        ldr = self.dir / 'cli-os.ldr'
+        ldr.write_bytes(image([(4, 0x11A00000, 8, 0, bytes(range(8)))], entry=0x11A00000))
+        entry = self.dir / 'yaffs2/xy-forever/firmware/cli-entry'
+        self.connect(startup_ready=True).t.close()
+
+        def run(*argv):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = host.main(['--sim', self.sim.address, *argv, '--yes-write'])
+            return code, out.getvalue()
+
+        code, out = run('library-add', 'cli-entry', str(ldr), '--name', 'CLI', '--version', '1.2.1')
+        self.assertEqual(code, 0, out)
+        self.assertEqual((entry / 'os.ldr').read_bytes(), ldr.read_bytes())
+        code, out = run('library-gc')
+        self.assertEqual(code, 0, out)
+        self.assertIn('library-gc: ok', out)
+        code, out = run('library-remove', 'cli-entry')
+        self.assertEqual(code, 0, out)
+        self.assertFalse(entry.exists())
 
     def test_xyf_host_rmdir(self):
         """xyf-host rmdir removes an empty folder (file.rmdir, as rm --dir) on /yaffs2 and /fat32; a folder with

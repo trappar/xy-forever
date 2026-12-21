@@ -345,22 +345,27 @@ class SimulatorRunTest(unittest.TestCase):
         root = sim.seed(Path(tmp) / 'yaffs2')
         return sim.Simulator(root, Path(tmp) / 'bootpart.bin', binary=sim.build(), log=Path(tmp) / 'log.txt')
 
-    @pytest.mark.sim
-    def test_one_case_per_command_against_the_simulator(self):
-        """Kept: Conformance smoke test: each command's first case against the device code (`mise run conformance`
-        runs every case; the boot partition writes, thousands of link messages each, stay there:
-        test_sim_stock_writer keeps the boot writer)."""
-        first = {}
-        for case in data()['cases']:
-            first.setdefault(case['name'].split('/')[0], case['name'])
-        names = sorted(n for n in first.values() if not re.match(r'boot\.(install|uninstall)/', n))
+    def run_cases(self, pattern):
+        """The cases whose name matches pattern, against a fresh simulator: every one passes, but a case a simulator
+        cannot run (a fixture it lacks, a pre-v1 device) skips."""
+        names = sorted(case['name'] for case in data()['cases'] if re.match(pattern, case['name']))
         with tempfile.TemporaryDirectory(prefix='xyf-conf-') as tmp, self.simulator(tmp) as running:
-            code, out, summary = run_script(
-                ['--sim', running.address, '--keep', '--only', '^(%s)$' % '|'.join(re.escape(n) for n in names)]
-            )
+            code, out, summary = run_script(['--sim', running.address, '--keep', '--only', pattern])
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(r['case'] for r in summary['cases']), names)
-        self.assertEqual({r['case'] for r in summary['cases'] if r['result'] != 'PASS'}, set(), out)
+        self.assertEqual({r['case'] for r in summary['cases'] if r['result'] == 'FAIL'}, set(), out)
+
+    # Every case, as `mise run conformance` runs them, in two simulators side by side: the boot partition writes
+    # (thousands of link messages each) take as long as all the others. Short simulator sweeps: the gate tier.
+    @pytest.mark.gate
+    def test_every_case_but_the_boot_writes(self):
+        """The suite matches the device code: a stale case fails here, not on a device."""
+        self.run_cases(r'^(?!boot\.(install|uninstall)/)')
+
+    @pytest.mark.gate
+    def test_the_boot_write_cases(self):
+        """boot.install and boot.uninstall, the boot partition writer's cases."""
+        self.run_cases(r'^boot\.(install|uninstall)/')
 
     def test_check_and_plan_touch_nothing(self):
         code, out, summary = run_script(['--check'])

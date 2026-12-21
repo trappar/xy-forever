@@ -310,7 +310,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
         self.assertIsNone(self.fat_list(f'{FAT_WS}/{OLD}'))
         # Host library-remove of MINE removes its parked workspace on /fat32 too.
         args = SimpleNamespace(command='library-remove', id=MINE)
-        self.assertEqual(library_add.write(self.dev, args, None, False, None, out=lambda *_: None), 0)
+        self.assertEqual(library_add.write(self.dev, args, None, out=lambda *_: None), 0)
         self.assertFalse((self.root / 'xy-forever/firmware' / MINE).exists())
         self.assertIsNone(self.fat_list(f'{FAT_WS}/{MINE}'))
 

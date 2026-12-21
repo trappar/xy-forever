@@ -98,6 +98,7 @@
     {"command": "boot.uninstall", "status": "too_large", "why": "the stock image always fits the boot partition"},
     {"command": "boot.uninstall", "status": "install", "why": "as boot.install"},
     {"command": "config.startup", "status": "link", "why": "with prepare: processor A must fail to answer (as file.read)"},
+    {"command": "config.startup", "status": "storage", "why": "with prepare: processor A must answer yet not make the entry the startup firmware; no fault hook makes it"},
     {"command": "library.boot", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "library.boot", "status": "state", "why": "needs an entry without os.ldr in the menu's catalog, outside the test area; tests/test_simulator.py shows it"},
     {"command": "library.boot", "status": "no_content", "why": "needs an entry whose content is not installed in the menu's catalog, outside the test area"},
@@ -298,9 +299,9 @@
        {"send": "file.read_stream", "fields": {"path": "/yaffs2/xy-forever/log/conformance/a\u0001b", "offset": 0, "length": 1024}, "expect": {"status": "refused", "alone": true}}
      ]},
     {"name": "file.read/bad-paths", "rules": ["text"], "effects": [], "real_device": true,
-     "doc": "A path outside /yaffs2/, with an empty, . or .. part, or without its NUL is bad_request.",
+     "doc": "A path outside /yaffs2/ and /fat32/, with an empty, . or .. part, or without its NUL is bad_request.",
      "steps": [
-       {"send": "file.read", "fields": {"path": "/fat32/firmware.version", "offset": 0, "length": 16}, "expect": {"status": "bad_request", "alone": true}},
+       {"send": "file.read", "fields": {"path": "/data/firmware.version", "offset": 0, "length": 16}, "expect": {"status": "bad_request", "alone": true}},
        {"send": "file.read", "fields": {"path": "/yaffs2/../firmware.version", "offset": 0, "length": 16}, "expect": {"status": "bad_request", "alone": true}},
        {"send": "file.read", "fields": {"path": "/yaffs2/./firmware.version", "offset": 0, "length": 16}, "expect": {"status": "bad_request", "alone": true}},
        {"send": "file.read", "fields": {"path": "/yaffs2//firmware.version", "offset": 0, "length": 16}, "expect": {"status": "bad_request", "alone": true}},
@@ -546,7 +547,7 @@
     {"name": "file.list/errors", "effects": [], "real_device": true,
      "doc": "A path the file policy refuses is refused; a missing folder is not_found; a request whose length does not match its path is bad_request.",
      "steps": [
-       {"send": "file.list", "fields": {"path": "/fat32", "skip": 0}, "expect": {"status": "refused", "alone": true}},
+       {"send": "file.list", "fields": {"path": "/data/conformance", "skip": 0}, "expect": {"status": "refused", "alone": true}},
        {"send": "file.list", "fields": {"path": "/yaffs2/../yaffs2", "skip": 0}, "expect": {"status": "refused", "alone": true}},
        {"send": "file.list", "fields": {"path": "/yaffs2/xy-forever/log/conformance/ctl\u0001", "skip": 0}, "expect": {"status": "refused", "alone": true}},
        {"send": "file.list", "fields": {"path": "/yaffs2/xy-forever/log/conformance/missing-folder", "skip": 0}, "expect": {"status": "not_found", "alone": true}},
@@ -563,13 +564,13 @@
        {"send": "file.rmdir", "fields": {"path": "/yaffs2/xy-forever/log/conformance/del", "sha256": {"sha256": "p_del_dir"}}, "expect": {"status": "ok", "fields": {"error": 0}}}
      ]},
     {"name": "file.delete/refused", "rules": ["destructive"], "effects": [], "real_device": true,
-     "doc": "The dev-menu marker (any case), /yaffs2 itself, paths outside /yaffs2, (1.13) /yaffs2/upgrade itself and anything in it, with a .. part or a control byte are refused for delete, rmdir and mkdir, before the confirmation is checked.",
+     "doc": "The dev-menu marker (any case), /yaffs2 itself, paths outside /yaffs2 and /fat32, (1.13) /yaffs2/upgrade itself and anything in it, with a .. part or a control byte are refused for delete, rmdir and mkdir, before the confirmation is checked.",
      "steps": [
        {"send": "file.delete", "fields": {"path": "/yaffs2/bootloader.dev", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused", "fields": {"error": 0}}},
        {"send": "file.delete", "fields": {"path": "/yaffs2/BOOTLOADER.DEV", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.rmdir", "fields": {"path": "/yaffs2/bootloader.dev/", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.rmdir", "fields": {"path": "/yaffs2//", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
-       {"send": "file.mkdir", "fields": {"path": "/fat32/conformance", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
+       {"send": "file.mkdir", "fields": {"path": "/data/conformance", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.rmdir", "fields": {"path": "/yaffs2/upgrade", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.delete", "fields": {"path": "/yaffs2/upgrade/conformance-refused.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.mkdir", "fields": {"path": "/yaffs2/Upgrade/conformance-refused", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
@@ -755,10 +756,10 @@
        {"send": "file.rmdir", "fields": {"path": "/yaffs2/xy-forever/log/conformance/cp", "sha256": {"sha256": "p_cp"}}, "expect": {"status": "ok"}}
      ]},
     {"name": "file.copy/refused", "rules": ["destructive"], "effects": [], "real_device": true,
-     "doc": "1.9: a source file.read refuses (/yaffs2 itself, outside /yaffs2, a .. part) or a target file.write_staged refuses (the marker, /yaffs2/upgrade and anything in it (1.13), a folder path ending in /) is refused before the confirmation is checked.",
+     "doc": "1.9: a source file.read refuses (/yaffs2 itself, outside /yaffs2 and /fat32, a .. part) or a target file.write_staged refuses (the marker, /yaffs2/upgrade and anything in it (1.13), a folder path ending in /) is refused before the confirmation is checked.",
      "steps": [
        {"send": "file.copy", "fields": {"source": "/yaffs2", "target": "/yaffs2/xy-forever/log/conformance/m.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused", "fields": {"bytes": 0, "error": 0, "partial": 0}}},
-       {"send": "file.copy", "fields": {"source": "/fat32/conformance.txt", "target": "/yaffs2/xy-forever/log/conformance/m.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
+       {"send": "file.copy", "fields": {"source": "/data/conformance.txt", "target": "/yaffs2/xy-forever/log/conformance/m.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.copy", "fields": {"source": "/yaffs2/xy-forever/log/conformance/../m.txt", "target": "/yaffs2/xy-forever/log/conformance/n.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.copy", "fields": {"source": "/yaffs2/xy-forever/log/conformance/m.txt", "target": "/yaffs2/upgrade/conformance.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
        {"send": "file.copy", "fields": {"source": "/yaffs2/xy-forever/log/conformance/m.txt", "target": "/yaffs2/UPGRADE/conformance.txt", "sha256": {"blob": "ff32"}}, "expect": {"status": "refused"}},
@@ -920,10 +921,10 @@
      ]},
     {"name": "config.startup/refusals", "effects": [], "real_device": false,
      "why_not": "The device guard never sends config.startup; the simulator runs it.",
-     "doc": "An id no library entry has is not_found (prepared: storage, the default stays); a later version is refused; a request without its id, a prepare above 1 or an id outside a-z 0-9 _ - is bad_request.",
+     "doc": "An id no library entry has is not_found, prepared or not (the default stays); a later version is refused; a request without its id, a prepare above 1 or an id outside a-z 0-9 _ - is bad_request.",
      "steps": [
        {"send": "config.startup", "fields": {"version": 1, "prepare": 0, "id": "conformance-missing"}, "expect": {"status": "not_found", "alone": true}},
-       {"send": "config.startup", "fields": {"version": 1, "prepare": 1, "id": "conformance-missing"}, "expect": {"status": "storage", "alone": true}},
+       {"send": "config.startup", "fields": {"version": 1, "prepare": 1, "id": "conformance-missing"}, "expect": {"status": "not_found", "alone": true}},
        {"send": "config.startup", "fields": {"version": 2, "prepare": 0, "id": "opxy-121"}, "expect": {"status": "unsupported", "alone": true}},
        {"send": "config.startup", "fields": {"version": 1, "prepare": 2, "id": "opxy-121"}, "expect": {"status": "bad_request", "alone": true}},
        {"send": "config.startup", "payload": {"concat": ["01000000", "00000000", {"text": "BAD!"}, "00"]}, "expect": {"status": "bad_request", "alone": true}},
@@ -956,10 +957,10 @@
      ]},
     {"name": "tfw.check/errors", "rules": ["text"], "effects": [], "real_device": false,
      "why_not": "tfw.check reads the device's OTP keys: a one-off device probe checked it there, conformance does not",
-     "doc": "A path without its NUL or outside /yaffs2/ is bad_request, a path the file policy refuses is refused, a missing file not_found: the status alone.",
+     "doc": "A path without its NUL or outside /yaffs2/ and /fat32/ is bad_request, a path the file policy refuses is refused, a missing file not_found: the status alone.",
      "steps": [
        {"send": "tfw.check", "payload": {"text": "/yaffs2/firmware.version"}, "expect": {"status": "bad_request", "alone": true}},
-       {"send": "tfw.check", "fields": {"path": "/fat32/firmware.version"}, "expect": {"status": "bad_request", "alone": true}},
+       {"send": "tfw.check", "fields": {"path": "/data/firmware.version"}, "expect": {"status": "bad_request", "alone": true}},
        {"send": "tfw.check", "fields": {"path": "/yaffs2/xy-forever/log/conformance/a\u0001b"}, "expect": {"status": "refused", "alone": true}},
        {"send": "tfw.check", "fields": {"path": "/yaffs2/xy-forever/log/conformance/missing.tfw"}, "expect": {"status": "not_found", "alone": true}}
      ]},
