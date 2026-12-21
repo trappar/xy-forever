@@ -56,7 +56,7 @@ struct GarbageIo : ContentIo {
 // ---- B's job slot: the state every job shares (the region, the busy gate, tmp/'s sweep, the idle collector) -----
 // A content switch, the config job, an adoption, a workspace swap and the uninstall run in XYF_JOB_REGION
 // (cold_layout.hpp: 8 MiB on B), each with its own slot after this one (usb_menu_content.cpp and the rest). One job
-// at a time; while it runs, every command that needs A, the staging or a boot answers busy (job_blocks).
+// at a time; while it runs, a request the busy rule refuses answers busy (busy_refuses, storage_held).
 // Every file call is one bounded file-client request. The boot sweep removes tmp/'s leftovers (sweep_step) and then
 // collects unreferenced blobs (the idle collector, boot_sweep_turn).
 const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
@@ -102,7 +102,7 @@ extern uint8_t package_token[32];
 // participate: the menu's own log and the save's content and config jobs also use enter_writes.
 static inline bool startup_busy() { return xy_forever::mods_io::saving_startup(); }
 bool external_change_blocked();
-bool serial_change_blocked(U32 type);
+bool serial_change(U32 type);
 extern volatile U32 recovery_pending;
 extern volatile U32 journal_present;
 extern volatile U32 reporting;
@@ -116,7 +116,8 @@ bool mtp_busy();
 #define XYF_OR_MTP_BUSY || mtp_busy() || transfer_held()
 #define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !transfer_held()
 void stop_idle_gc();
-bool job_blocks(U32 type);
+bool storage_held(U32 type);
+bool busy_refuses(U32 type);
 bool join(char* out, const char* a, const char* b, const char* c = "");
 U32 decimal_text(char* at, U32 v);
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit

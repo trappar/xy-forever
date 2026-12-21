@@ -263,7 +263,7 @@ U32 verify(U32 size, U32 crc) {
 // catalog A scanned again after the close and the menu shows it (no fresh boot).
 volatile U32 writes_due XYF_DATA = 0;
 volatile U32 writes_ms XYF_DATA = 0;
-// 1 while an op 9 started by settle_begin is out (file commands answer busy: job_blocks).
+// 1 while an op 9 started by settle_begin is out (file commands answer busy: storage_held).
 volatile U32 closing XYF_DATA = 0;
 // the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
 // row). Taken by that close's settle_end.

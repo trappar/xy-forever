@@ -17,7 +17,7 @@ namespace usb_service {
 // read back (as `xyf_host.py library-add` and a package
 // publish write them), the folder renamed in as firmware/ID (one rename: a cut leaves only tmp/, which the next
 // adoption sweeps), A's window closed (A rescans), then the default (default_commit). copy 0: the entry is there,
-// only the default. The same single-job rule as every job (job_blocks answers busy); job.status reports it: phase 1
+// only the default. The same single-job rule as every job (busy_refuses answers busy); job.status reports it: phase 1
 // hashing, 5 copying, 6 reading back (done/total: bytes), 7 the entry's texts, rename and default; 8 done with detail
 // the id, 9 failed (error 4 the file is missing, 10 not the stock image, 17 firmware/ID is there already, else
 // 16 write, 18 read back, 21 link; 8 the library unread: no catalog, or firmware/ID there but not in A's catalog, as

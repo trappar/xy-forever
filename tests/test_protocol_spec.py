@@ -347,8 +347,16 @@ class SpecDataTest(unittest.TestCase):
                 ('serial_off', ['hello']),  # 1.25: USB mode MTP
                 (
                     'booting',
-                    ['hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'],
-                ),  # 1.42: while a boot runs
+                    [
+                        'hello',
+                        'diag.status',
+                        'diag.menu_log',
+                        'screen.read',
+                        'job.status',
+                        'job.cancel',
+                        'settings.get',
+                    ],
+                ),  # 1.42: while a boot runs; 1.48: the busy rule's answered set
                 ('not_ready', ['hello']),  # 1.47: until the settings are read
             ],
         )
@@ -363,7 +371,15 @@ class SpecDataTest(unittest.TestCase):
                 (ids.S_SERIAL_OFF, ('hello',)),
                 (
                     ids.S_BOOTING,
-                    ('hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'),
+                    (
+                        'hello',
+                        'diag.status',
+                        'diag.menu_log',
+                        'screen.read',
+                        'job.status',
+                        'job.cancel',
+                        'settings.get',
+                    ),
                 ),
                 (ids.S_NOT_READY, ('hello',)),
             ),
@@ -409,7 +425,7 @@ class DeviceAgreesTest(unittest.TestCase):
                 switches.pop()
             elif re.match(r'\s*#(else|elif)', line):
                 self.fail('home_pump: #else/#elif not understood by this test')
-            for symbol in re.findall(r'\btype == P::t_(\w+)|^\s*\{P::t_(\w+), after_', line):
+            for symbol in re.findall(r'\btype == P::t_(\w+)|^\s*\{P::t_(\w+), \w+\}', line):
                 symbol = ''.join(symbol)
                 handled.setdefault(symbol, switches[-1] if switches else None)
         return handled
@@ -481,7 +497,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertEqual((ids.S_UNSUPPORTED, ids.S_REFUSED, ids.S_BUSY, ids.S_CANCELLED), (2, 14, 15, 16))
         write_path = client_write + text('target/link/storage_server_engine.ipp')
         self.assertNotIn('s_busy', write_path)  # USB job arbitration happens before file dispatch
-        self.assertIn('else if (job_blocks(gate)) status_only(type, seq, P::s_busy);', us)
+        self.assertIn('else if (!answers && busy_refuses(gate)) status_only(type, seq, P::s_busy);', us)
         # The product A rehearsal can be cancelled; the old staged file writer still cannot.
         self.assertNotIn('s_cancelled', text('target/menu/usb_menu_file_write.cpp') + write_path)
 

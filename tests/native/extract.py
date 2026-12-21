@@ -11,6 +11,7 @@ usage: extract.py ROOT OUT. Writes into OUT:
 - content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan
   (content_carry_test.cpp).
 - persist.inc: the session-bound save request and fingerprint, and the package session (persist_usb_test.cpp).
+- busy_rule.inc: the busy rule's states, storage_held and busy_refuses (busy_rule_test.cpp).
 """
 
 import sys
@@ -101,7 +102,7 @@ def persist():
             '}}',
             line(usb, 'bool startup_busy() {'),
             function(usb, 'bool external_change_blocked() {'),
-            function(usb, 'bool serial_change_blocked(U32 type) {'),
+            function(usb, 'bool serial_change(U32 type) {'),
             function(usb, 'uint32_t mtp_window() {'),
             function(usb, 'void frame_id(char* out,'),
             function(usb, 'void menu_converge(uint8_t seq,'),
@@ -109,6 +110,11 @@ def persist():
             function(usb, 'void package_session(uint8_t seq,'),
         ]
     )
+
+
+def busy_rule():
+    usb = usb_menu_text(ROOT / 'target/menu')
+    return function(usb, 'bool storage_held(U32 type) {') + function(usb, 'bool busy_refuses(U32 type) {')
 
 
 def install_verify():
@@ -140,5 +146,6 @@ for name, text in (
     ('content_row.inc', row),
     ('content_carry.inc', carry),
     ('persist.inc', persist()),
+    ('busy_rule.inc', busy_rule()),
 ):
     (OUT / name).write_text(text)
