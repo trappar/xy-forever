@@ -15,12 +15,12 @@ Packages use `manifest.json` with schema `xy-forever.package` and an independent
 | `type` | `firmware`, `mod-base`, `mod`; `companion` is read only to be refused; any other value is refused (stage 2 and vendor content packs have separate formats) |
 | `name` | display name, at most 47 bytes, such as `OP-XY 1.2.5` |
 | `version` | version text (display and equality only), at most 31 bytes |
-| `kind` | `official`, `open-xy`, `unverified` (the previous OS and upgrade/'s OS only) or `custom`. A firmware added to the library, from the web app's Firmware page or by `xyf` (one rule: `clients/python/src/xy_forever/dev_entry.py`, `clients/python/src/xy_forever/open_xy_zip.py`, `clients/ts/src/firmware.ts`), is `open-xy` when it is an Open-XY build on stock OS 1.2.1 (an `sdk.py build` output or an Open-XY builder `.zip`), which alone may carry `content=development` or `content=open-xy`, else `custom`. XY Forever boots a `custom` firmware as it is: its content counts as installed whatever `/yaffs2/content/` holds, and while it is the selected base the boot plan runs no content switch. The content packs are global: their steps (on, off, import, delete, take-over) run whatever the base |
+| `kind` | `official` for stock releases and imported firmware archives, `open-xy` for managed Open-XY builds, `unverified` for an adopted OS without a verified identity, `custom` for a standalone image. A standalone image boots with content as found. Content packs are global across all bases |
 | `bytes` | size of `os.ldr`: unsigned integer below 2^32 |
 | `machines` | optional integer count, 0..65535: selected machines for firmware, catalog machines for a mod-base; absent means unknown |
 | `crc32` | CRC-32 of `os.ldr`, 8 lowercase hex digits (checked before boot) |
 | `sha256`, `needs_os` | 64 lowercase hex digits: the `os.ldr` SHA-256; the one this package needs |
-| `content` | `found` for the previous OS, `development` for a saved Open-XY development image, or `open-xy` for an imported Open-XY builder `.zip`. Its own content is listed in `files.sha256` |
+| `content` | `factory` for a complete set listed in `content.sha256`, `found` for the previous OS, `development` for a saved Open-XY development image, or `open-xy` for an imported Open-XY builder `.zip`. Open-XY content is listed in `files.sha256` |
 | `generation`, `profile` | kit export and OS profile (`opxy-1.2.1`): `[a-z0-9][a-z0-9._-]*`, at most 31 bytes |
 | `machine` | `synth`, `drum`, `sample`, `effect`, `player` or `extension` |
 | `source`, `licence` | `<repository>@<commit>` (127 bytes) and licence (63 bytes) |
@@ -82,3 +82,22 @@ together or not at all. Refused always: a name that is not one safe name (1-127
 printable ASCII bytes, no `/`, `\` or `:`, not ending in `.` or space), any name
 containing `bootloader` (case ignored), the companion images `*.cyacd` and
 `ble.bin`, and `type=companion`. Anything else is unknown and refused.
+
+## Firmware inbox
+
+Copy a kind-1 [firmware archive](../hardware/tfw.md) intact to `inbox/`. The catalog reads the
+four little-endian version fields at offset 8. A pending entry can be selected immediately.
+IDs preserve the existing `opxy-121` convention. Multi-digit components and nonzero build
+numbers use separators, as in `opxy-1-1-33-1`. Inbox filenames follow the pack rules (63 bytes).
+Up to 16 firmware archives can wait independently of the 24 packs. The library holds 16 entries.
+
+At boot the device imports every pending firmware, including unselected releases. It compares
+the version with the inner header, checks ZIP paths, member CRCs and the OS loader layout,
+and reads back the OS and content by SHA-256. As with packs, it does no signature check.
+It ignores bootloader and companion images. Only the OS and metadata enter the library
+folder. Each file under `firmware/blackfin/content/` has a reference to a sealed blob.
+
+STOP or a power cut leaves the upload for retry. The importer reads the members again and
+reuses verified blobs. It removes the upload only after publishing the folder or confirming
+an existing OS and content list match. A version conflict leaves both the upload and the
+installed folder intact. Remove the conflicting archive or installed entry to proceed.

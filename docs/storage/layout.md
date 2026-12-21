@@ -15,8 +15,8 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   firmware/<id>/content/<path>   an entry's own content (the previous OS's, moved here by its first switch away)
   log/                      device reports, prod-a.bin / prod-b.bin, pfile-a.bin / pfile-b.bin
   stage2/main.xys2          stage 2: B loads it at the first HELLO of a boot; see below
-  inbox/                    MTP drop folder for sound packs
-  inbox-packs.json          what each .tfw in inbox/ holds, as the Content page read it: kept, so each is read once
+  inbox/                    MTP drop folder for sound packs and firmware .tfw files
+  inbox-packs.json          what each sound pack in inbox/ holds, as the Content page read it: kept, so each is read once
   packs/<id>/               retained imported pack: the pack folder alone (enabled: content/dlc/<id>/)
   pack-records/<id>/        its records, retained or enabled: xyf-pack.json (declared digest, source .tfw, runs_on official, unpacked bytes, files), xyf-pack-v1.sha256
   tmp/pkg-v1-<token>/       host package transaction; -old: detached old package, both swept

@@ -48,7 +48,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   stock orchestrator does not make it SPI-safe. Static findings only; these paths remain forbidden.
 - **Package contents (official ZIPs, compared offline):** 1.2.1 → 1.2.5 changes the OS,
   backplane (367 rows) and BLE application (244,816 B); all 839 content files
-  (125,790,852 B) are identical. 1.1.33 has 829 content files: 825 identical, 3
+  (125,790,852 B) are identical across 1.2.1, 1.2.5 and 1.2.6. 1.1.33 has 829 content files: 825 identical, 3
   changed, 1 added, 11 only in 1.2.1; its firmware label is 1.1.33+1, its OS 1.1.33+0.
   Skip a content write only after comparing the device's actual files.
 - **Host tools:** `../tools/tfw-decrypt/`; `uv run xyf-package extract-os` makes an OS-only
