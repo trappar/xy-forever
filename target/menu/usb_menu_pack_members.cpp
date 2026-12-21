@@ -417,6 +417,7 @@ static void pack_import_step(PackImportJob& j) {
     case ps_record:
         code = j.firmware.id[0] ? firmware_record(j) : pack_import_record(j);
         if (j.installed) {
+            if (!code && j.firmware.id[0]) code = firmware_baseline(j);
             pack_import_end(j, code);
             return;
         }
@@ -425,7 +426,10 @@ static void pack_import_step(PackImportJob& j) {
     case ps_publish:
         if (j.firmware.id[0]) {
             if (j.io.rename(j.staging, j.target)) code = P::s_storage;
-            else j.created = false;
+            else {
+                j.created = false;
+                code = firmware_baseline(j);
+            }
         } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;
         if (!code) {

@@ -292,3 +292,52 @@ static U32 firmware_record(PackImportJob& j) {
     for (const char* s = "  os.ldr\n"; *s; ++s) j.ref_text[used++] = uint8_t(*s);
     return firmware_write(j, "files.sha256", j.ref_text, used);
 }
+
+// Open-XY uses the installed 1.2.1 factory set, including after its original entry was
+// removed. The archive remains in the inbox until the last rename, so a cut repeats this
+// step through the verified duplicate path. Leave an already current baseline untouched.
+static U32 firmware_baseline(PackImportJob& j) {
+    if (!xt::same(j.firmware.id, "opxy-121")) return P::s_ok;
+    const U32 n = pack_import_refs(j);
+    pack_hash::Digest digest;
+    uint8_t hash[64];
+    j.hash.reset();
+    if (!j.hash.update(j.ref_text, n) || !j.hash.finish(digest)) return P::s_sha;
+    firmware_hex(hash, digest);
+    const U32 current = firmware_verify(j, xc::managed_list, n, hash);
+    if (!current || current == P::s_cancelled || j.io.lost()) return current;
+    if (j.installed) {
+        const U32 code = enter_writes();
+        if (code) return code;
+        writes_due = storage_used = 1;
+        writes_ms = now();
+    }
+    if (j.io.mkdir(job_tmp) || j.io.mkdir(xc::saved_folder)) return P::s_storage;
+    for (U32 i = 0; i < j.refs; ++i) {
+        if (!xt::same(pack_import_relative(j, i), xc::catalog)) continue;
+        char path[file_engine::max_path];
+        ml::blob_path(path, reinterpret_cast<const char*>(j.references[i]));
+        xyf::managed_asset::File blob, saved;
+        if (j.io.stat_asset(path, blob)) return P::s_storage;
+        const int absent = j.io.stat_asset(xc::saved_catalog, saved);
+        if (absent < 0) return P::s_storage;
+        if (!absent && xyf::managed_asset::same_file(blob, saved)) break;
+        ml::temporary(j.partial, j.entries[j.ref_members[i]].size);
+        if (j.io.unlink(j.partial) < 0 || j.io.stage_blob_link(j.partial, j.references[i]) ||
+            j.io.publish_blob_link(j.partial, xc::saved_catalog))
+            return P::s_storage;
+        j.partial[0] = 0;
+        break;
+    }
+    for (U32 i = 0; i < 2; ++i) {
+        xyf::blob::scratch_name(j.partial, n);
+        if (j.io.unlink(j.partial) < 0) return P::s_storage;
+        uint32_t written = 0, crc = 0;
+        const U32 code = file_client::write_file(j.partial, j.ref_text, n, xyf::crc::update(0, j.ref_text, n), written,
+                                                 crc, mounted);
+        if (code) return code;
+        if (j.io.publish_blob_link(j.partial, i ? xc::managed_list : xc::saved_list)) return P::s_storage;
+        j.partial[0] = 0;
+    }
+    return P::s_ok;
+}

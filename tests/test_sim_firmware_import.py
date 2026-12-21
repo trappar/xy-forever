@@ -120,6 +120,20 @@ class FirmwareInbox(packs.PackSetup):
         self.assertTrue(self.file.exists())
         self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
 
+    def test_low_space_leaves_archive_for_retry(self):
+        self.boot()  # migrate the original content first
+        self.entry = self.library / 'opxy-125'
+        self.file.write_bytes(firmware((1, 2, 5, 0)))
+        self.restart_menu()
+        self.sim.set('space', 0)
+        self.assertIn('Importing OP-XY 1.2.5', self.stopped())
+        self.assertTrue(self.file.exists())
+        self.assertFalse(self.entry.exists())
+        self.sim.set('space', -1)
+        self.boot()
+        self.assertTrue(self.entry.exists())
+        self.assertFalse(self.file.exists())
+
     def test_corrupt_ldr(self):
         self.file.write_bytes(firmware(image=b'bad image' * 100))
         self.assertIn('Importing OP-XY 1.2.6', self.stopped())
@@ -165,6 +179,19 @@ class FirmwareInbox(packs.PackSetup):
         self.converge()
         self.until(lambda: self.report().get('state') == 0, 'no startup after reinstall')
         self.assertEqual((self.library / 'opxy-121/os.ldr').read_bytes(), GOOD_OS)
+        baseline = self.root / 'xy-forever/content-official'
+        expected = (self.library / 'opxy-121/content.sha256').read_bytes()
+        for name in ('content.sha256', 'managed.sha256'):
+            self.assertEqual((baseline / name).read_bytes(), expected)
+        self.assertEqual((baseline / 'op1_factory.json').read_bytes(), FACTORY['op1_factory.json'])
+        self.assertFalse(self.file.exists())
+        # A cut between publishing the firmware folder and updating the overlay baseline.
+        (baseline / 'managed.sha256').write_bytes(b'stale')
+        self.file.write_bytes(firmware((1, 2, 1, 0)))
+        self.restart_menu()
+        self.converge()
+        self.until(lambda: self.report().get('state') == 0, 'after interrupted baseline refresh')
+        self.assertEqual((baseline / 'managed.sha256').read_bytes(), expected)
         self.assertFalse(self.file.exists())
         self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
 
