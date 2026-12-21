@@ -1,6 +1,6 @@
 // Install from the web app: every refusal and guidance branch, the release pin, te-boot over a fake Web MIDI,
 // the Mac copy over a fake WebUSB MTP device, and reading XY Forever's own setup over a fake client. The page never
-// reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
+// writes to upgrade/. It verifies a stock copy before deciding what to preserve.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { OLDEST_PROTOCOL, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
@@ -11,13 +11,9 @@ import {
   OFFICIAL_121_TFW,
   PREVIOUS_PATH,
   STOCK_121,
-  STOCK_KB,
-  STOCK_MISSING,
+  BACKUP_PATH,
   STOCK_PATH,
-  STOCK_WRONG,
   bootVerdict,
-  keepsPrevious,
-  keepsTop,
   needBytes,
   sha256Hex,
   spaceVerdict,
@@ -82,11 +78,6 @@ describe('te-boot identity', () => {
 });
 
 describe('the stock os.ldr and free storage', () => {
-  it('asks for an official 1.2.1 reinstall when the stock file is missing', () => {
-    expect(STOCK_MISSING.kind).toBe('reinstall');
-    expect(STOCK_MISSING.detail).toMatch(/factory reset/);
-    expect(STOCK_MISSING.detail).toMatch(/Reinstall teenage engineering's OS 1\.2\.1/);
-  });
   it('refuses low storage with both numbers', () => {
     expect(needBytes(300_000)).toBe(300_000 + STOCK_121.bytes + HEADROOM);
     const v = spaceVerdict(1_000_000, needBytes(300_000));
@@ -243,14 +234,14 @@ const OLDER_XYF = new TextEncoder().encode('older XY Forever: /yaffs2/xy-forever
 const OTHER_OS = new TextEncoder().encode('OPEN 0.0.6-1.2.1'); // Open-XY, say
 
 describe('the Mac copy over WebUSB MTP', () => {
-  it('checks that the stock file is there, copies os.ldr to the top level and reads it back; never reads the stock file', async () => {
+  it('checks the stock bytes, copies os.ldr to the top level and reads it back', async () => {
     const usb = new FakeUsb({ [STOCK_PATH]: STOCK, 'os.ldr': OLDER_XYF }, ROOMY);
     const steps: string[] = [];
     await copyOverMtp(usb, IMAGE, (text) => steps.push(text));
     expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
     expect(usb.find(STOCK_PATH)!.data).toBe(STOCK); // untouched (toEqual walks its 2.3 MB byte by byte)
     expect(usb.find(PREVIOUS_PATH)).toBeUndefined(); // an older XY Forever is not kept
-    expect(usb.reads).toEqual(['os.ldr', 'os.ldr']); // the one there, then our copy read back; the stock os.ldr never
+    expect(usb.reads).toEqual(['os.ldr', 'os.ldr', 'os.ldr']); // root, upgrade, new root
     expect(steps).toContain('Checking the copy...');
   });
   it('keeps another OS as previous-os.ldr (read back) before copying, even with no stock file', async () => {
@@ -265,34 +256,44 @@ describe('the Mac copy over WebUSB MTP', () => {
     await copyOverMtp(usb, OLDER_XYF);
     expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
   });
-  it('keeps neither stock 1.2.1 nor an XY Forever', async () => {
-    expect(await keepsPrevious(OTHER_OS)).toBe(true);
-    expect(await keepsPrevious(OLDER_XYF)).toBe(false);
-    expect(await keepsPrevious(new Uint8Array())).toBe(false);
-    expect(needBytes(100, 10)).toBe(100 + STOCK_121.bytes + 10 + HEADROOM); // previous-os.ldr, moved into its entry
+  it('continues without a verified stock OS, including a wrong file of the right size', async () => {
+    for (const files of [{}, { [STOCK_PATH]: STOCK.subarray(1) }, { [STOCK_PATH]: STOCK }]) {
+      const usb = new FakeUsb(files, ROOMY);
+      expect(await copyOverMtp(usb, IMAGE)).toBe(false);
+      expect(usb.find('os.ldr')!.data).toEqual(IMAGE);
+    }
   });
-  it('keeps a stock 1.2.1 top-level OS when upgrade/ has none; never an XY Forever', () => {
-    expect(keepsTop('stock', null)).toBe(true);
-    expect(keepsTop('stock', STOCK_121.bytes - 1)).toBe(true);
-    expect(keepsTop('stock', STOCK_121.bytes)).toBe(false); // upgrade/'s copy becomes OS 1.2.1: no second copy
-    expect(keepsTop('other', STOCK_121.bytes)).toBe(true);
-    expect(keepsTop('xyf', null)).toBe(false);
-    expect(keepsTop('none', null)).toBe(false);
+  it('keeps the only stock copy and the previous OS even when upgrade holds a different OS of the same size', async () => {
+    const original = STOCK_121.sha256;
+    const digest = await sha256Hex(STOCK);
+    Object.assign(STOCK_121, { sha256: digest }); // use synthetic bytes for the stock pin
+    try {
+      for (const root of [STOCK, OTHER_OS]) {
+        const usb = new FakeUsb(
+          {
+            'os.ldr': root,
+            [PREVIOUS_PATH]: root === STOCK ? OTHER_OS : STOCK,
+            [STOCK_PATH]: new Uint8Array(STOCK.length),
+          },
+          ROOMY,
+        );
+        expect(await copyOverMtp(usb, IMAGE)).toBe(true);
+        expect(usb.find(PREVIOUS_PATH)!.data).toEqual(OTHER_OS);
+        expect(await sha256Hex(usb.find(BACKUP_PATH)!.data)).toBe(digest);
+        expect(usb.reads.indexOf('backup.ldr')).toBeLessThan(usb.reads.lastIndexOf('os.ldr'));
+      }
+      const single = new FakeUsb({ 'os.ldr': STOCK }, ROOMY);
+      expect(await copyOverMtp(single, IMAGE)).toBe(true);
+      expect(await sha256Hex(single.find(PREVIOUS_PATH)!.data)).toBe(digest);
+    } finally {
+      Object.assign(STOCK_121, { sha256: original });
+    }
   });
-  it('stops on a missing stock file, with no other OS to keep, before anything is copied', async () => {
-    const usb = new FakeUsb({ 'content/op1_factory.json': new Uint8Array(3) }, ROOMY);
-    const stop = await copyOverMtp(usb, IMAGE).catch((e: unknown) => e);
-    expect((stop as InstallStop).verdict.kind).toBe('reinstall');
-    expect(usb.find('os.ldr')).toBeUndefined();
-  });
-  it('stops on a stock file of another size before anything is copied', async () => {
-    const usb = new FakeUsb({ [STOCK_PATH]: STOCK.subarray(1) }, ROOMY);
-    const stop = await copyOverMtp(usb, IMAGE).catch((e: unknown) => e);
-    expect((stop as InstallStop).verdict).toBe(STOCK_WRONG);
-    expect(STOCK_WRONG.detail).toContain('(2,318 KB)');
-    expect(STOCK_KB).toBe('2,318 KB');
-    expect(usb.find('os.ldr')).toBeUndefined();
-    expect(usb.reads).toEqual([]);
+  it('leaves conflicting custom OS copies alone', async () => {
+    const usb = new FakeUsb({ 'os.ldr': OTHER_OS, [PREVIOUS_PATH]: IMAGE }, ROOMY);
+    await expect(copyOverMtp(usb, OLDER_XYF)).rejects.toThrow(/Two different/);
+    expect(usb.find('os.ldr')!.data).toBe(OTHER_OS);
+    expect(usb.find(PREVIOUS_PATH)!.data).toBe(IMAGE);
   });
   it('stops on low storage', async () => {
     const usb = new FakeUsb({ [STOCK_PATH]: STOCK }, 2 * 1024 * 1024);

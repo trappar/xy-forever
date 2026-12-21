@@ -3,8 +3,7 @@
 // (test/fake-devices.ts, installed over navigator.requestMIDIAccess and navigator.usb before the page uses them), with
 // the browser's platform set to the computer under test. No simulator and no real device: Web Serial and WebUSB are
 // switched off in Chrome. The release pin and image are test ones, served in place of release.json and release/os.ldr.
-// The page never reads the stock os.ldr (XY Forever adopts it on the device: install-sim.e2e.ts), so a stand-in file
-// is enough. The page's timers run on Playwright's clock.
+// Fake upgrade bytes have the right size but the wrong hash. The page's timers run on Playwright's clock.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from './cpu.ts';
@@ -26,7 +25,7 @@ const CANARY = {
 const PREVIEW = { ...CANARY, channel: 'preview' };
 const OK_121 = 'mode:bootloader;product:OP-XY;serial:X1;bl_version:1000.0.20+0;os_version:1.2.1+0';
 const STOCK = 'upgrade/firmware/blackfin/bin/os.ldr';
-const STOCK_SIZE = 'size:2373336'; // a stand-in of the stock 1.2.1 size: the page never reads it
+const STOCK_SIZE = 'size:2373336'; // a stand-in of the stock 1.2.1 size: wrong hash
 
 let browser: Browser | undefined; // the project's Chrome (playwright.config.ts: no real Web Serial or WebUSB)
 test.beforeAll(({ browser: projectBrowser }) => {
@@ -136,7 +135,7 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await expect(stuck).toContainText('Don’t open file transfer this time');
   const copy = await fakes(page, (f) => ({ copied: [...f.usb.find('os.ldr')!.data], reads: f.usb.reads }));
   expect(Buffer.from(copy.copied).equals(IMAGE)).toBe(true);
-  expect(copy.reads).toEqual(['os.ldr']); // our copy read back; the stock file never
+  expect(copy.reads).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   expect(await sent(page)).toEqual([]); // the dev menu was there: no MIDI at all
 
   const left = step(page, 2).locator('[data-tick]', { hasText: 'Left file transfer' });
@@ -153,7 +152,7 @@ test('Mac: ticks as it happens (the copy and its read-back, leaving file transfe
   await page.close();
 });
 
-test('Mac: Field Kit holding USB is an error on Send; a missing stock file and low storage stop the copy', async () => {
+test('Mac: Field Kit holding USB is an error on Send; low storage stops the copy but missing stock only warns', async () => {
   let page = await open('Mac');
   await fakes(page, (f) => (f.usb.held = true));
   await press(page, 'Send XY Forever');
@@ -169,11 +168,9 @@ test('Mac: Field Kit holding USB is an error on Send; a missing stock file and l
 
   page = await open('Mac', OK_121, { 'content/op1_factory.json': '{}' });
   await press(page, 'Send XY Forever');
-  await stepIs(page, 1, 'bad');
-  expect(await page.locator('[data-problem=reinstall]').textContent()).toContain('factory reset');
-  expect(await page.getByRole('link', { name: /Download official OS 1\.2\.1/ }).getAttribute('href')).toBe(
-    'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw',
-  );
+  await stepIs(page, 2, 'now');
+  await expect(step(page, 2)).toContainText('No verified copy of OS 1.2.1 found');
+  await expect(step(page, 2)).toContainText('You can continue');
   await page.close();
 
   page = await open('Mac', OK_121, { [STOCK]: STOCK_SIZE }, 1024 * 1024);
@@ -212,9 +209,8 @@ test('Windows: the owner checks the stock file in File Explorer, then copies the
   let page = await open('Windows');
   const first = (await step(page, 1).textContent()) ?? '';
   expect(first).toContain('Open file transfer (Windows).');
-  expect(first).toContain('upgrade › firmware › blackfin › bin › os.ldr is there, about 2,318 KB');
-  await page.getByRole('button', { name: "It's missing or another size" }).click();
-  await expect(page.locator('[data-problem=reinstall]')).toContainText('missing or not the size');
+  expect(first).toContain('save copies of os.ldr and previous-os.ldr');
+  expect(first).toContain('upgrade › firmware › blackfin › bin › os.ldr if present');
   await page.close();
 
   page = await open('Windows');

@@ -5,7 +5,7 @@
 // platform. Web MIDI is used only behind "I don't see 3. dev menu": te-boot's identity is checked (a 1.2.5 bootloader or
 // unknown firmware is refused, nothing changed), the dev menu switched on (never off), and the owner redraws te-boot
 // (8, then 8). The groups:
-//   1. Open file transfer, then send (Mac: the page checks the stock os.ldr's size and the free storage over WebUSB,
+//   1. Open file transfer, then send (Mac: the page verifies the stock os.ldr and the free storage over WebUSB,
 //      copies our os.ldr and reads it back: ticks) or copy (Windows: a download and a drag in Explorer; the owner says so).
 //   2. Write, then restart: 2 leaves file transfer (on a Mac WebUSB's disconnect event ticks it), 5 writes, a power
 //      cycle starts XY Forever. XY Forever answering ticks "written and started".
@@ -20,7 +20,6 @@
 // (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
 import type { Client } from 'xy-forever';
 import { create } from 'zustand';
-import { STOCK_WRONG } from '@/install/checks.ts';
 import type { Computer, Verdict } from '@/install/checks.ts';
 import { installState, otherImage } from '@/install/finish.ts';
 import type { Setup } from '@/install/finish.ts';
@@ -101,6 +100,7 @@ export interface View {
   readonly release: ReleasePin | null;
   readonly canary: ReleasePin | null;
   readonly copied: boolean;
+  readonly verifiedStock: boolean;
   readonly downloaded: boolean;
   readonly leftTransfer: boolean;
   /** XY Forever answered after the copy: written and started. */
@@ -158,6 +158,7 @@ export function installFlow(deps: InstallDeps) {
   let canary: ReleasePin | null = null;
   let chose = kept['chose'] === true;
   let copied = kept['copied'] === true,
+    verifiedStock = kept['verifiedStock'] === true,
     downloaded = kept['downloaded'] === true,
     leftTransfer = false,
     found = false,
@@ -187,6 +188,7 @@ export function installFlow(deps: InstallDeps) {
       release,
       canary,
       copied,
+      verifiedStock,
       downloaded,
       leftTransfer,
       found,
@@ -209,7 +211,7 @@ export function installFlow(deps: InstallDeps) {
   };
   function save(): void {
     try {
-      sessionStorage.setItem(STORE, JSON.stringify({ copied, downloaded, release, chose }));
+      sessionStorage.setItem(STORE, JSON.stringify({ copied, verifiedStock, downloaded, release, chose }));
     } catch {
       /* private mode: kept in this page only */
     }
@@ -440,7 +442,7 @@ export function installFlow(deps: InstallDeps) {
     setWork({ label: 'Getting XY Forever', fraction: null });
     const data = await ourImage();
     setWork({ label: 'Choose your OP-XY when your browser asks', fraction: null });
-    await copyOverMtp(deps.usb, data, (text, f) =>
+    verifiedStock = await copyOverMtp(deps.usb, data, (text, f) =>
       setWork({ label: text.replace(/\.\.\.$/, ''), fraction: f ?? null }),
     );
     copied = true;
@@ -511,7 +513,7 @@ export function installFlow(deps: InstallDeps) {
 
   function startOver(): void {
     if (busy) return;
-    copied = downloaded = leftTransfer = found = false;
+    copied = verifiedStock = downloaded = leftTransfer = found = false;
     chose = false;
     setup = null;
     problem = null;
@@ -538,8 +540,6 @@ export function installFlow(deps: InstallDeps) {
       save();
       render();
     },
-    /** The owner found no stock os.ldr of the 1.2.1 size in Explorer. */
-    stockMissing: (): void => stop(STOCK_WRONG, 1),
     devMenuHelp: () => void act(switchDevMenuOn),
     connect: () => void act(connectChosen),
     startOver,

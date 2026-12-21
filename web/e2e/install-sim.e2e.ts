@@ -475,7 +475,7 @@ test('uninstalls to a verified stock partition, then installs again from the sam
     await expect(page.locator('#page-install')).toHaveAttribute('data-current', '1'); // the install starts over
     await press(page, 'Send XY Forever');
     await stepIs(page, 2, 'now');
-    expect(await reads(page)).toEqual(['os.ldr']);
+    expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']);
     expect(await step(page, 2).textContent()).toContain('This ticks itself when XY Forever answers'); // this browser connected before
     writeFileSync(file('os.ldr'), candidate); // the test's fake dev-menu MTP copy
     // The simulator always starts XY Forever: its first start (the setup) runs before the writer harness, so the page
@@ -547,7 +547,7 @@ test('Mac: sent, then (never granted here) Connect to your OP-XY; the page follo
   await stepIs(page, 1, 'now');
   await press(page, 'Send XY Forever');
   await stepIs(page, 2, 'now');
-  expect(await reads(page)).toEqual(['os.ldr']); // our copy read back; the stock file never
+  expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // upgrade and copy read-back
   await fakes(page, (f) => f.usb.leave()); // 2: leave file transfer
   await expect(step(page, 2).locator('[data-tick]', { hasText: 'Left file transfer' })).toHaveAttribute(
     'data-tick',
@@ -663,7 +663,7 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   expect(await page.locator('#page-install').getAttribute('data-current')).toBe('1');
   await page.evaluate(() => (window as unknown as { gate: { release: () => void } }).gate.release());
   await doneThenHandedOff(page, sim, LOOK_MS);
-  expect(await reads(page)).toEqual(['os.ldr']); // read back: the copy finished first
+  expect(await reads(page)).toEqual(['os.ldr', 'os.ldr']); // read back: the copy finished first
   await page.close();
 });
 

@@ -1,6 +1,6 @@
 // Install from the web app, the device steps before XY Forever runs: te-boot over Web MIDI (identity, then
 // switching the dev menu on) and the dev menu's Mac MTP over WebUSB (checks, then keeping the OS at the top level
-// and copying our os.ldr; the stock os.ldr is never read here: XY Forever checks and adopts it on the device). Both through
+// and copying our os.ldr). Both through
 // Open-XY's modules (vendor/open-xy, MIT). The dev menu is only ever switched on, never off: nothing here can remove
 // /yaffs2/bootloader.dev (the vendored Ferret copy has no disable command).
 import { Session } from '@/vendor/open-xy/ferret.mjs';
@@ -8,14 +8,12 @@ import type { Identity } from '@/vendor/open-xy/ferret.mjs';
 import { BUSY, Device } from '@/vendor/open-xy/mtp.mjs';
 export { BUSY };
 import {
+  BACKUP_PATH,
   OS_MAX_BYTES,
   PREVIOUS_PATH,
   STOCK_121,
-  STOCK_MISSING,
   STOCK_PATH,
-  STOCK_WRONG,
   bootVerdict,
-  keepsTop,
   needBytes,
   sha256Hex,
   spaceVerdict,
@@ -88,44 +86,79 @@ export interface CopyProgress {
   (text: string, fraction?: number): void;
 }
 
-/**
- * The Mac path, in the dev menu's "mtp file transfer (mac)" mode. Reads the top-level os.ldr; another OS (not
- * stock 1.2.1, not an XY Forever; stock 1.2.1 too when upgrade/ has no stock-size os.ldr) is kept: written to
- * previous-os.ldr and read back before ours replaces it. Without an
- * OS kept (now or by an earlier install), checks that the device's own stock os.ldr is there with the stock 1.2.1 size
- * (its size only: XY Forever reads and checks it on the device at its first start). Then the free storage; then writes
- * our os.ldr to the top level and reads it back. Throws InstallStop when a check refuses (nothing copied). Asks the
- * browser for the device (the chooser) first.
- */
-export async function copyOverMtp(usb: unknown, image: Uint8Array, progress: CopyProgress = () => {}): Promise<void> {
+/** A verified copy of each OS must exist before replacing its old name. If two different
+ * non-stock images would compete for previous-os.ldr, let the owner decide which to move. */
+async function preflight(device: Device) {
+  async function read(path: string) {
+    const size = await device.size(path);
+    if (!size) return new Uint8Array();
+    if (size > OS_MAX_BYTES) throw new Error(`Back up and move ${path} before continuing. It is too large to check.`);
+    return device.read(path, { maxBytes: OS_MAX_BYTES });
+  }
+  const root = await read('os.ldr');
+  const top = await topOs(root);
+  const kept = await read(PREVIOUS_PATH);
+  const prior = await topOs(kept);
+  const upgrade =
+    (await device.size(STOCK_PATH)) === STOCK_121.bytes && (await topOs(await read(STOCK_PATH))) === 'stock';
+  const stock = upgrade || top === 'stock' || prior === 'stock';
+  let previous: Uint8Array | null = null;
+  let backup: Uint8Array | null = null;
+  if (top === 'other') {
+    if (prior === 'other') {
+      if ((await sha256Hex(root)) !== (await sha256Hex(kept)))
+        throw new Error(
+          'Two different OS files are present. Save previous-os.ldr on your computer and move it off your OP-XY before trying again.',
+        );
+    } else {
+      if (prior === 'stock' && !upgrade) backup = kept;
+      previous = root;
+    }
+  } else if (top === 'stock' && !upgrade && prior !== 'stock') {
+    if (prior === 'other') backup = root;
+    else previous = root;
+  }
+  if (backup) {
+    const saved = await topOs(await read(BACKUP_PATH));
+    if (saved === 'stock') backup = null;
+    else if (saved !== 'none')
+      throw new Error(`Move ${BACKUP_PATH} to your computer before trying again. It contains a different file.`);
+  }
+  return { root, kept, stock, previous, backup };
+}
+
+/** The web copy replaces os.ldr only after preserving any originals. False means the device still
+ * needs to check for another recovery source after Track 5. The installer can continue either way. */
+export async function copyOverMtp(
+  usb: unknown,
+  image: Uint8Array,
+  progress: CopyProgress = () => {},
+): Promise<boolean> {
   const device = await Device.request(usb);
   try {
     await device.open();
     progress('Checking your OP-XY...');
-    const root = await device.size('os.ldr');
-    const found =
-      root !== null && root <= OS_MAX_BYTES ? await device.read('os.ldr', { maxBytes: OS_MAX_BYTES }) : null;
-    const stock = await device.size(STOCK_PATH);
-    const previous = found && keepsTop(await topOs(found), stock) ? found : null;
-    const kept = await device.size(PREVIOUS_PATH);
-    if (!previous && kept === null) {
-      if (stock === null) throw new InstallStop(STOCK_MISSING);
-      if (stock !== STOCK_121.bytes) throw new InstallStop(STOCK_WRONG);
-    }
+    const { root, kept, stock, previous, backup } = await preflight(device);
     const { free } = await device.space();
-    const replaced = (root ?? 0) + (previous ? (kept ?? 0) : 0); // the older files replaced
-    const space = spaceVerdict(free + replaced, needBytes(image.length, previous?.length ?? 0));
+    // Any prior image must fit alongside the old root while it is being verified.
+    const extra = (backup?.length ?? 0) + (previous ? previous.length - kept.length : 0);
+    const space = spaceVerdict(
+      free,
+      Math.max(backup?.length ?? 0, extra, needBytes(image.length) + extra - root.length),
+    );
     if (space.kind !== 'ok') throw new InstallStop(space);
-    if (previous) {
+    async function preserve(path: string, bytes: Uint8Array) {
       progress('Keeping your current OS...', 0);
-      await device.send(PREVIOUS_PATH, previous, {
+      await device.send(path, bytes, {
         replace: async () => true,
         onProgress: (f) => progress('Keeping your current OS...', f),
       });
-      const back = await device.read(PREVIOUS_PATH, { maxBytes: previous.length });
-      if ((await sha256Hex(back)) !== (await sha256Hex(previous)))
+      const back = await device.read(path, { maxBytes: bytes.length });
+      if ((await sha256Hex(back)) !== (await sha256Hex(bytes)))
         throw new Error('The copy of your current OS differs from it. Try again.');
     }
+    if (backup) await preserve(BACKUP_PATH, backup);
+    if (previous) await preserve(PREVIOUS_PATH, previous);
     progress('Copying XY Forever to your OP-XY...', 0);
     await device.send('os.ldr', image, {
       replace: async () => true,
@@ -135,6 +168,7 @@ export async function copyOverMtp(usb: unknown, image: Uint8Array, progress: Cop
     const back = await device.read('os.ldr', { maxBytes: image.length });
     if ((await sha256Hex(back)) !== (await sha256Hex(image)))
       throw new Error("The copy on your OP-XY differs from XY Forever's file. Try again.");
+    return stock;
   } finally {
     await device.close();
   }

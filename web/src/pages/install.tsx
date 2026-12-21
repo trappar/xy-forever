@@ -19,7 +19,7 @@ import { explorerSize } from '@/lib/size.ts';
 import { remembered, useConnection } from '@/link/connection.ts';
 import { findDevice, toManage } from '@/link/detect.ts';
 import { askNotice, canConnect, openDevice } from '@/link/device.ts';
-import { OFFICIAL_121_TFW, STOCK_KB, STOCK_PATH } from '@/install/checks.ts';
+import { OFFICIAL_121_TFW, STOCK_PATH } from '@/install/checks.ts';
 import { STALL_MS, computerOf, installFlow } from '@/install/checklist.ts';
 import type { Group, InstallDeps, InstallFlow, Lease, View } from '@/install/checklist.ts';
 import { simPort } from '@/app/routing.ts';
@@ -246,15 +246,15 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
             {!v.sendsDirectly && (
               <>
                 <Do>
-                  In File Explorer, check that {STOCK_PATH.split('/').join(' › ')} is there, about {STOCK_KB}.{' '}
-                  {v.current === 1 && (
-                    <button type="button" className="text-primary underline" onClick={f.stockMissing}>
-                      It's missing or another size
-                    </button>
-                  )}
+                  Before replacing anything, save copies of os.ldr and previous-os.ldr from the top folder on your
+                  computer if present. Rename the old os.ldr to previous-os.ldr on your <OpXy />. If that name is taken,
+                  move the earlier backup to your computer first.
                 </Do>
                 <Do>
-                  Drag the downloaded os.ldr to the top folder, replacing the old one. Check that the copy shows{' '}
+                  Also keep a copy of {STOCK_PATH.split('/').join(' › ')} if present. Leave the original in place.
+                </Do>
+                <Do>
+                  Drag the downloaded os.ldr to the top folder. Check that the copy shows{' '}
                   {v.release ? `about ${explorerSize(v.release.bytes)}` : 'more than 0 KB'}.
                 </Do>
               </>
@@ -262,7 +262,8 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           </Dos>
           {v.current === 1 && v.sendsDirectly && (
             <p className="m-0 text-sm text-muted-foreground">
-              When your <OpXy /> shows “mtp mode active”, send XY Forever. Your files and current OS stay.
+              When your <OpXy /> shows “mtp mode active”, send XY Forever. This page saves the OS file it finds before
+              replacing it.
             </p>
           )}
           {v.current === 1 && <DevMenu v={v} f={f} />}
@@ -313,8 +314,7 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
               </p>
               {!mac && (
                 <p className="m-0">
-                  os.ldr goes in the top folder, not in upgrade. Copying alone installs nothing: the write (5) does.
-                  Running another OS? Rename its os.ldr to previous-os.ldr first.
+                  os.ldr goes in the top folder. Leave upgrade alone. The write (5) installs XY Forever.
                 </p>
               )}
               <p data-testid="mtp-faq" className="m-0">
@@ -325,6 +325,13 @@ function InstallView({ flow: f }: { flow: InstallFlow }) {
           )}
         </Step>
         <Step n={2} state={stateOf(v, 2)} title="Write, then restart">
+          {v.current === 2 && !v.verifiedStock && (
+            <p role="status" className="m-0 border-l-2 border-primary pl-4 text-soft">
+              {v.sendsDirectly ? 'No verified copy of OS 1.2.1 found.' : 'This page can’t verify a manual copy.'} You
+              can continue. Without a saved OS, your <OpXy /> will open the menu until you add firmware. Uninstall needs
+              OS 1.2.1 and its factory files to restore stock operation. Keep the original 1.2.1 .tfw if you have it.
+            </p>
+          )}
           <Dos>
             <Do k="2">Leave file transfer.</Do>
             <Do k="5">Write, and wait for “firmware written ok!”.</Do>
