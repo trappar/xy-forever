@@ -40,8 +40,9 @@ When setup ends, the menu stays open and the website shows “XY Forever is inst
 yet, use [Firmware](website.md#firmware) to add one and choose it for startup.
 
 On builds with [stock recovery](website.md#stock-recovery), setup also checks for OS 1.2.1 and its factory
-files. A complete original set needs no download. If anything is missing, you can add it now or later on
-**Device**. You can continue either way.
+files. If anything is missing, choose the original 1.2.1 `.tfw` to make a future return to stock possible.
+You can **Skip for now** and supply it later through **Device → Uninstall**. If all the files are already
+there, you won’t see this question.
 
 From then on, a plain power-on starts your firmware as before. **Hold ▶ (PLAY) at power-on** to open the menu.
 

@@ -72,7 +72,7 @@ const FAILURES: Record<number, (os: string | null) => string> = {
   [STATUS.sha]: () => 'An OS copy on your OP-XY did not verify',
   [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
   [STATUS.not_found]: () =>
-    'A file needed to uninstall is missing. Add the original 1.2.1 .tfw on Device or Firmware, then restart before trying again',
+    'A file needed to uninstall is missing. Choose Uninstall again to supply the original 1.2.1 .tfw, then restart',
   [STATUS.too_large]: (os) => `${os ?? 'The OS to restore'} is too large to restore`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
   [STATUS.install]: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),
@@ -85,7 +85,7 @@ export function uninstallWarning(choice: RestoreChoice | null): string {
   let restore: string;
   if (!choice) {
     restore =
-      'This version of XY Forever can’t preview the result. It tries OS 1.2.1, then a previous OS. A full stock restore isn’t guaranteed.';
+      'This version of XY Forever can’t preview the result. It tries OS 1.2.1, then a previous OS. Update XY Forever first to verify what it can restore.';
   } else if (choice.target !== 'stock') {
     const source = choice.target === 'previous' ? 'previous OS' : 'OS saved from the upgrade folder';
     const reason = choice.os ? 'OS 1.2.1 needs its factory files.' : 'Stock OS 1.2.1 is unavailable.';

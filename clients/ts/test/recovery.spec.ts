@@ -61,6 +61,12 @@ test('rejects a wrong file before any transfer, even with a plausible firmware h
     await expect(supplyRecovery(client, pack)).rejects.toThrow(enabled ? /Nothing was sent/ : /Update XY Forever/);
     expect(c.call).not.toHaveBeenCalled();
     expect(c.writeFile).not.toHaveBeenCalled();
+    if (enabled) {
+      await expect(supplyRecovery(client, pack, { archiveOnly: true })).rejects.toThrow(
+        'Choose the original OP-XY 1.2.1 .tfw file. Nothing was sent.',
+      );
+      expect(c.writeFile).not.toHaveBeenCalled();
+    }
   }
 });
 
@@ -129,9 +135,17 @@ test('verifies the restore target from the device before confirmation and never 
     ['boot.restore_status', { mode: 0 }],
   ]);
   c.call.mockResolvedValueOnce({ ...result, target: 0, token: 0 });
-  await expect(previewRestore(client)).rejects.toThrow('No verified OS');
+  await expect(previewRestore(client)).rejects.toMatchObject({
+    os: false,
+    content: true,
+    message: expect.stringContaining('No verified OS'),
+  });
   c.call.mockResolvedValueOnce({ ...result, target: 0, os: 1, content: 0, token: 0 });
-  await expect(previewRestore(client)).rejects.toThrow('needs its factory files');
+  await expect(previewRestore(client)).rejects.toMatchObject({
+    os: true,
+    content: false,
+    message: expect.stringContaining('needs its factory files'),
+  });
   c.call.mockResolvedValueOnce({ ...result, os: 1, content: 0 });
   await expect(previewRestore(client)).resolves.toMatchObject({ target: 'previous', os: true, content: false });
   for (const bad of [{ token: 0 }, { checked: 0 }, { target: 4 }, { target: 1 }, { label: new Uint8Array(96) }]) {

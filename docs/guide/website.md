@@ -23,25 +23,37 @@ Shows the startup firmware and the version of XY Forever.
 
 - **Update:** when a newer XY Forever is out, the page offers it. The update writes the new version, restarts into
   the menu and checks it, with one progress bar for the whole thing.
-- **Uninstall** checks which OS your OP-XY can restore and shows its name before you confirm. With an
-  incomplete stock set you may see a different OS or a warning about missing factory files. If no OS is
-  available, you can [add a recovery file](#stock-recovery) and try again. Older builds without a preview
-  still offer uninstall. Read [what you keep and what you lose](troubleshooting.md#uninstall) first.
+- **Uninstall** checks which OS your OP-XY can restore and shows its name before you confirm.
+  Read [what you keep and what you lose](troubleshooting.md#uninstall) before uninstalling.
 
 ### Stock recovery
 
-On builds with stock recovery, **Device** shows whether your OP-XY has verified OS 1.2.1 and its factory
-files. Without these files, uninstall can’t fully restore your OP-XY to stock. You can still use XY Forever.
+To return to stock, XY Forever needs the original OS 1.2.1 and its factory files. When they’re already
+on your OP-XY, **Device → Uninstall** goes straight to confirmation. If anything is missing, the website
+offers to add the original firmware during setup or when you choose **Uninstall**. You can skip this
+during setup and keep using XY Forever.
 
-- Choose **Add recovery file** for your original 1.2.1 `.tfw`. Restart your OP-XY to unpack it. Your startup
-  choice and previous firmware stay in place. Use **Check again** to verify the result. If files are still
-  missing, look in `xy-forever/inbox/`: [a damaged or waiting file](troubleshooting.md#the-menu-says-something-needs-repair) is named there.
-- **Back up OS 1.2.1** saves a verified OS-only `.ldr` on your computer. You can supply it with **Add
-  recovery file**. Keep your original `.tfw` too, because it includes the factory files.
-- Files go directly to your OP-XY over USB. You can supply a saved file even if the download disappears.
-  To add a firmware to boot, use **Firmware**.
+1. Use your own copy of the official 1.2.1 `.tfw` or choose **Download 1.2.1 from teenage engineering**.
+   Keep a copy on your computer. You won’t need to use the manufacturer’s updater.
+2. Select **Choose firmware file** and open the `.tfw`. The website checks the file locally, then sends it
+   directly to your OP-XY over USB.
+3. Switch your OP-XY off and back on to unpack it. This adds OP-XY 1.2.1 to your firmware library if it
+   was missing. Your startup choice and any existing 1.2.1 entry stay the same.
+4. Nothing is uninstalled automatically. To continue with uninstall, return to the XY Forever menu.
+   If your usual firmware has started, switch off and hold **PLAY** while switching on again.
+   Reconnect to the website and choose **Device → Uninstall** again.
+   If files are still missing, look in `xy-forever/inbox/`:
+   [a damaged or waiting file](troubleshooting.md#the-menu-says-something-needs-repair) is named there.
 
-If you don’t see stock recovery, update XY Forever to a build that supports it (protocol 1.50 or later).
+If you choose **Continue without restoring to stock**, review the OS and files the OP-XY can restore
+before you confirm. This option appears only when the device has a usable fallback. Without one, you
+can cancel and add the original firmware later.
+
+If only the OS is missing, **Choose firmware file** also accepts a verified OS 1.2.1 `.ldr` backup. This
+saves the OS for recovery immediately. It doesn’t add a bootable entry or include factory files.
+
+Older versions without an uninstall preview still offer uninstall. Update XY Forever to a build with
+protocol 1.51 or later to check the restore target before confirming.
 
 ## Firmware
 

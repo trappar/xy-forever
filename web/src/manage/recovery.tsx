@@ -1,152 +1,142 @@
-// Shared by the last install step and Device. The result belongs to this connection. Opening Device
-// after setup reuses the check, including one still running when the owner continues.
+// Offer originals only when setup or an uninstall preview found something missing. No file choice
+// confirms uninstall. After any upload the old preview is discarded, including its confirmation token.
 import { useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { backupStockOs, checkRecovery, recoverySupported, supplyRecovery } from 'xy-forever';
-import type { Client, RecoveryStatus } from 'xy-forever';
+import { supplyRecovery } from 'xy-forever';
+import type { Client, RecoveryStatus, RestoreChoice } from 'xy-forever';
 import { ExternalLink } from '@/components/external-link.tsx';
 import { OFFICIAL_121_TFW } from '@/install/checks.ts';
+import { DialogTitle } from '@/components/ui/dialog.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress } from '@/components/ui/progress.tsx';
-import { downloadBlob } from '@/lib/download.ts';
-import { useConnection } from '@/link/connection.ts';
-import { errorText, queryClient, useAction } from '@/link/device.ts';
+import { errorText, useAction } from '@/link/device.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
 import { reread } from './data.ts';
 
-const key = ['recovery'];
+type Originals = Pick<RecoveryStatus, 'os' | 'content'>;
+export type RestoreOffer = Originals & { client: Client; choice: RestoreChoice | null };
 
-export function Recovery({ setup = false }: { setup?: boolean }) {
-  const client = useConnection((s) => s.client);
-  if (!client || !recoverySupported(client)) return null;
-  return <RecoveryFiles client={client} setup={setup} />;
-}
+type Props = { client: Client; status: Originals; close: () => void } & (
+  | { setup: true }
+  | { setup: false; choice: RestoreChoice | null; review: (choice: RestoreChoice | null) => void }
+);
 
-function RecoveryFiles({ client, setup }: { client: Client; setup: boolean }) {
+export function RecoveryOffer(props: Props) {
+  const { client, setup, close } = props;
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
-  const [note, setNote] = useState('');
-  const check = useQuery({ queryKey: key, queryFn: () => checkRecovery(client) });
-  const status = check.data;
-  const complete = status?.os && status.content;
-  const save = (result: RecoveryStatus) => {
-    if (client === useConnection.getState().client) queryClient.setQueryData(key, result);
-  };
-  const change = useAction(async (action: 'check' | 'backup' | File) => {
-    setNote('');
+  const [error, setError] = useState('');
+  const [queued, setQueued] = useState(false);
+  const [saved, setSaved] = useState<RecoveryStatus | null>(null);
+  const status = saved ?? props.status;
+  const send = useAction(async (file: File) => {
+    setError('');
     setProgress(null);
-    if (action === 'check') {
-      save(await checkRecovery(client, { refresh: true }));
-    } else if (action === 'backup') {
-      const bytes = await backupStockOs(client);
-      downloadBlob(new Blob([bytes as BlobPart]), 'opxy-1.2.1.ldr');
-      setNote('OS backup downloaded. Keep your original 1.2.1 .tfw for the factory files.');
-    } else {
-      const data = new Uint8Array(await action.arrayBuffer());
-      const result = await supplyRecovery(client, data, {
+    try {
+      const result = await supplyRecovery(client, new Uint8Array(await file.arrayBuffer()), {
         sender: await uploadSender(),
+        archiveOnly: status.os,
         onProgress: (done, total) => setProgress(total ? (100 * done) / total : null),
         onCheck: () => setProgress(null),
       });
-      if (result.queued) {
-        setNote('Recovery file queued. Restart your OP-XY to unpack it, then check again.');
-      } else {
-        save(result.status);
-        setNote(
-          result.status.os
-            ? 'OS backup verified. To boot an OS, add it on the Firmware page.'
-            : 'Your OP-XY could not keep this backup.',
-        );
-      }
+      if (result.queued) setQueued(true);
+      else if (result.status.os) setSaved(result.status);
+      else setError('Your OP-XY could not keep this backup. Try the original 1.2.1 .tfw.');
       await reread('space', 'firmware');
+    } catch (cause) {
+      if (!client.connected) throw cause;
+      setError(errorText(cause));
     }
   });
-  const pending = check.isFetching || change.isPending;
-  const missing =
-    !status?.os && !status?.content ? 'OS 1.2.1 and its factory files' : !status.os ? 'OS 1.2.1' : 'the factory files';
+  const busy = send.isPending;
+  const done = queued || (saved?.os && saved.content);
+  const heading = queued
+    ? 'Restart your OP-XY'
+    : done
+      ? 'Ready to restore'
+      : setup
+        ? 'Want to be able to go back to stock?'
+        : 'Restore your OP-XY to stock?';
   return (
-    <section
-      data-testid="recovery"
-      aria-label="Stock recovery"
-      className="flex flex-col gap-2 border-t border-line pt-4"
-    >
-      <div role="status" className="flex flex-col gap-1">
-        <span className={status && !complete ? 'text-primary' : 'text-foreground'}>
-          {check.isFetching
-            ? 'Checking stock recovery…'
-            : !status
-              ? 'Stock recovery unchecked'
-              : complete
-                ? 'Stock recovery ready'
-                : 'Stock recovery incomplete'}
-        </span>
-        {status && !complete && (
-          <p className="m-0 max-w-[68ch] text-sm text-soft">
-            Missing {missing}. Without these files, uninstall can’t fully restore your OP-XY to stock. You can continue
-            and add the original 1.2.1 .tfw {setup ? 'now or later on Device' : 'here'}.
-            {!status.os && ' An OS-only .ldr backup is also accepted for recovery.'} Files stay local.
-          </p>
-        )}
-        {complete && !setup && (
-          <p className="m-0 text-sm text-soft">
-            OS 1.2.1 and its factory files verified. An OS backup excludes factory files. Keep your original .tfw.
-          </p>
-        )}
-        {check.isError && <span className="text-sm text-soft">You can continue and check again later.</span>}
-        {change.isPending && (
-          <span className="text-sm">
-            {change.variables === 'check'
-              ? 'Checking recovery…'
-              : change.variables === 'backup'
-                ? 'Reading OS 1.2.1…'
-                : 'Checking and sending recovery file…'}
-          </span>
-        )}
-        {change.isPending && progress !== null && (
-          <Progress label="Sending recovery file" value={progress} className="h-1" />
-        )}
-        {change.error && <span className="text-sm text-primary">{errorText(change.error)}</span>}
-        {note && <span className="text-sm text-soft">{note}</span>}
-      </div>
-      {(!setup || !complete) && !check.isFetching && (
-        <div className="flex flex-wrap items-center gap-2">
-          {!complete && (
+    <section data-testid="recovery" className="flex flex-col gap-4">
+      {setup ? <h3 className="m-0 text-xl">{heading}</h3> : <DialogTitle>{heading}</DialogTitle>}
+      {done ? (
+        <p className="m-0 text-soft" role="status">
+          {queued ? (
             <>
-              <input
-                ref={input}
-                type="file"
-                hidden
-                accept=".tfw,.ldr"
-                aria-label="Stock recovery file"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) change.mutate(file);
-                }}
-              />
-              <Button size="sm" disabled={pending} onClick={() => input.current?.click()}>
-                Add recovery file
-              </Button>
+              Switch your OP-XY off and back on to unpack firmware 1.2.1. Your startup choice stays the same.{' '}
+              {!setup &&
+                'Then reconnect to XY Forever and choose Device → Uninstall again. Nothing is uninstalled automatically.'}
             </>
+          ) : (
+            'Your OP-XY now has OS 1.2.1 and its factory files. Your startup choice stays the same.'
           )}
-          {status?.os && (
-            <Button size="sm" disabled={pending} onClick={() => change.mutate('backup')}>
-              Back up OS 1.2.1
-            </Button>
+        </p>
+      ) : (
+        <>
+          <p className="m-0 text-soft">
+            {saved
+              ? 'OS 1.2.1 saved. You still need the original factory files for a full stock restore.'
+              : setup
+                ? 'If you uninstall XY Forever later, you’ll need a copy of the official 1.2.1 firmware to restore your OP-XY to stock. You can add it now or when you uninstall.'
+                : 'To restore your OP-XY to stock, XY Forever needs a copy of the official 1.2.1 firmware.'}
+            {!setup && !props.choice && !saved && ' You’ll need to provide it before you can uninstall XY Forever.'}
+          </p>
+          <ExternalLink
+            className="self-start text-primary underline underline-offset-4 hover:text-foreground"
+            href={OFFICIAL_121_TFW}
+            newTab
+          >
+            Download 1.2.1 from teenage engineering
+          </ExternalLink>
+          <input
+            ref={input}
+            type="file"
+            hidden
+            accept={status.os ? '.tfw' : '.tfw,.ldr'}
+            aria-label="Official firmware file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) send.mutate(file);
+            }}
+          />
+          {busy && (
+            <div role="status" className="flex flex-col gap-2 text-sm">
+              Checking and sending your file…
+              {progress !== null && <Progress label="Sending firmware" value={progress} className="h-1" />}
+            </div>
           )}
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => change.mutate('check')}>
-            Check again
+          {error && (
+            <p role="alert" className="m-0 text-primary">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant={done && (setup || queued) ? 'default' : 'ghost'} disabled={busy} onClick={close}>
+          {setup ? (done ? 'Open Device' : 'Skip for now') : queued ? 'Done' : 'Cancel'}
+        </Button>
+        {!setup && saved && !queued && (
+          <Button disabled={busy} onClick={() => props.review(null)}>
+            Review uninstall
           </Button>
-          {!complete && (
-            <ExternalLink
-              className="text-sm text-soft underline underline-offset-4 hover:text-foreground"
-              href={OFFICIAL_121_TFW}
-              newTab
-            >
-              Download 1.2.1 .tfw from teenage engineering
-            </ExternalLink>
-          )}
-        </div>
+        )}
+        {!done && (
+          <Button variant="default" disabled={busy} onClick={() => input.current?.click()}>
+            Choose firmware file
+          </Button>
+        )}
+      </div>
+      {!setup && props.choice && !saved && !queued && !error && (
+        <Button
+          variant="link"
+          className="self-end whitespace-normal text-sm text-soft"
+          disabled={busy}
+          onClick={() => props.review(props.choice)}
+        >
+          Continue without restoring to stock
+        </Button>
       )}
     </section>
   );

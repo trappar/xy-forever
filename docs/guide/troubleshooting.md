@@ -49,8 +49,10 @@ hold **m4** until the band fills to confirm.
   it tries the previous OS kept at installation, then the OS kept from the
   upgrade folder. Check the name shown.
 - **Missing factory files** means the original OS is present but the files
-  needed to switch back are gone. Add the original 1.2.1 `.tfw` under
-  [stock recovery](website.md#stock-recovery) and restart.
+  needed to switch back are gone. Choose **Device → Uninstall → Choose firmware file**
+  on the website and [supply the original 1.2.1 `.tfw`](website.md#stock-recovery).
+  If the OP-XY rejects a damaged upload, you can remove the file starting with
+  `rejected-` in `xy-forever/recovery` and try again with a fresh copy.
 - **No OS found** means uninstall can’t proceed. You can keep using XY Forever
   and [add missing recovery files](website.md#stock-recovery) later.
 

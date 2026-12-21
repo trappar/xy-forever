@@ -53,13 +53,15 @@ export async function checkRecovery(
 export async function supplyRecovery(
   client: Client,
   data: Uint8Array,
-  options: TransferOptions & { sender?: FileSender | undefined } = {},
+  options: TransferOptions & { sender?: FileSender | undefined; archiveOnly?: boolean } = {},
 ) {
   if (!recoverySupported(client)) throw new Error('Update XY Forever to add recovery files.');
   const hash = hex(await sha256(data));
+  if (hash !== STOCK_ARCHIVE_SHA256 && options.archiveOnly)
+    throw new Error('Choose the original OP-XY 1.2.1 .tfw file. Nothing was sent.');
   if (hash !== STOCK_ARCHIVE_SHA256 && hash !== STOCK_SHA256)
     throw new Error('Choose the original OP-XY 1.2.1 .tfw or a verified OS 1.2.1 .ldr backup. Nothing was sent.');
-  const { sender, ...transfer } = options;
+  const { sender, archiveOnly: _archiveOnly, ...transfer } = options;
   if (hash === STOCK_ARCHIVE_SHA256) {
     const { onProgress: _progress, onCheck, ...call } = transfer;
     const queued = (await inboxFiles(client, call)).find((f) => f.name.toLowerCase() === UPLOAD);
@@ -97,6 +99,22 @@ export interface RestoreChoice {
   readonly token: number;
 }
 
+/* A completed check with no usable target. Distinct from a failed check or loss of contact. */
+export class RestoreUnavailable extends Error {
+  readonly os: boolean;
+  readonly content: boolean;
+
+  constructor(os: boolean, content: boolean) {
+    super(
+      os
+        ? 'OS 1.2.1 needs its factory files. Supply the original 1.2.1 .tfw and restart before uninstalling.'
+        : 'No verified OS to restore. Supply the original 1.2.1 .tfw and restart before uninstalling.',
+    );
+    this.os = os;
+    this.content = content;
+  }
+}
+
 /** Ask the OP-XY which OS uninstall can actually restore. Only pre-1.51 devices return null. A failed
  * check or an unavailable OS must stop confirmation, never fall through to a tokenless start. */
 export async function previewRestore(client: Client): Promise<RestoreChoice | null> {
@@ -112,12 +130,7 @@ export async function previewRestore(client: Client): Promise<RestoreChoice | nu
       if (!isXyfError(error, 'busy')) throw error;
     }
   }
-  if (result.checked === 1 && result.target === 0 && result.os === 1 && !result.content)
-    throw new Error(
-      'OS 1.2.1 needs its factory files. Add the original 1.2.1 .tfw on Device and restart before uninstalling.',
-    );
-  if (result.checked === 1 && result.target === 0)
-    throw new Error('No verified OS to restore. You can keep using XY Forever and add a recovery file on Device.');
+  if (result.checked === 1 && result.target === 0) throw new RestoreUnavailable(result.os === 1, result.content === 1);
   const target = ([undefined, 'stock', 'previous', 'upgrade'] as const)[result.target];
   const label = new TextDecoder().decode(result.label).split('\0')[0]?.trim();
   if (!target || !label || !result.token || result.checked !== 1 || (target === 'stock' && result.os !== 1))

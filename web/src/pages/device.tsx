@@ -4,11 +4,12 @@
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
 // else is read from it). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useIsFetching, useQuery } from '@tanstack/react-query';
-import { previewRestore, type DeviceInfo } from 'xy-forever';
+import { useIsFetching, useIsMutating, useQuery } from '@tanstack/react-query';
+import { previewRestore, RestoreUnavailable, type DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
-import { Recovery } from '@/manage/recovery.tsx';
+import { RecoveryOffer, type RestoreOffer } from '@/manage/recovery.tsx';
+import { Dialog, DialogContent } from '@/components/ui/dialog.tsx';
 import { startupName } from '@/manage/startup.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
@@ -86,7 +87,6 @@ export default function DevicePage() {
                 {repair}
               </p>
             )}
-            {!outdated && !work && <Recovery />}
             <div className="min-h-[64px] border-t border-line pt-4">
               {work ? <WorkLine work={work} /> : null}
               <div className={cn(work && 'hidden')}>
@@ -327,18 +327,32 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
 function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
   // Both commands use the device's one job slot. Wait for stock verification to finish.
   const checking = useIsFetching({ queryKey: ['recovery'] }) > 0;
-  const uninstall = useAction(async () => {
+  const [offer, setOffer] = useState<RestoreOffer | null>(null);
+  const busy = useIsMutating() > 0;
+  const uninstall = useAction(async (resume: RestoreOffer | null) => {
     const client = device();
-    const waiting = setTimeout(
-      () => notice('Checking what your OP-XY can restore. This may take a few minutes.', 'busy'),
-      1000,
-    );
-    // The restore check also re-verifies recovery. Refresh the panel even if no OS was found.
-    const choice = await previewRestore(client).finally(async () => {
-      clearTimeout(waiting);
-      if (client.connected && useConnection.getState().client === client) await reread('recovery');
-    });
-    notice('');
+    if (resume && resume.client !== client) return;
+    let choice = resume?.choice ?? null;
+    if (!choice) {
+      const waiting = setTimeout(
+        () => notice('Checking what your OP-XY can restore. This may take a few minutes.', 'busy'),
+        1000,
+      );
+      try {
+        choice = await previewRestore(client);
+        if (choice && (choice.target !== 'stock' || !choice.content)) {
+          setOffer({ client, choice, os: choice.os, content: choice.content });
+          return;
+        }
+      } catch (error) {
+        if (!(error instanceof RestoreUnavailable)) throw error;
+        setOffer({ client, choice: null, os: error.os, content: error.content });
+        return;
+      } finally {
+        clearTimeout(waiting);
+        notice('');
+      }
+    }
     if (
       device() !== client ||
       !(await confirmAction('Uninstall XY Forever?', uninstallWarning(choice), 'Uninstall', true))
@@ -372,13 +386,35 @@ function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
     navigatePath('/install', { replace: true });
   });
   return (
-    <Button
-      variant="ghost"
-      aria-label="Uninstall XY Forever"
-      disabled={uninstall.isPending || checking}
-      onClick={() => uninstall.mutate()}
-    >
-      {uninstall.isPending ? 'Checking restore…' : 'Uninstall'}
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        aria-label="Uninstall XY Forever"
+        disabled={uninstall.isPending || checking}
+        onClick={() => uninstall.mutate(null)}
+      >
+        {uninstall.isPending ? 'Checking restore…' : 'Uninstall'}
+      </Button>
+      {offer && (
+        <Dialog open onOpenChange={(open) => !open && !busy && setOffer(null)}>
+          <DialogContent
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[520px]"
+            aria-describedby={undefined}
+          >
+            <RecoveryOffer
+              setup={false}
+              client={offer.client}
+              status={offer}
+              choice={offer.choice}
+              close={() => setOffer(null)}
+              review={(choice) => {
+                setOffer(null);
+                uninstall.mutate({ ...offer, choice });
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
