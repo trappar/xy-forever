@@ -12,6 +12,8 @@ import time
 import unittest
 from pathlib import Path
 
+from xy_forever.build_modules import BUILD_PYTHON
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('xyf_clean', ROOT / 'scripts/clean.py')
 C = importlib.util.module_from_spec(spec)
@@ -50,6 +52,8 @@ class Clean(unittest.TestCase):
         for d in ('target', 'native', 'xy_forever', 'third_party'):
             (tree / d).mkdir(parents=True)
         (tree / 'target/a.cpp').write_text(text)
+        for module in BUILD_PYTHON:
+            (tree / 'xy_forever' / (module + '.py')).write_text('')
         (tree / 'toolchains.json').write_text('{}')
         (tree / 'stock_facts.json').write_text('{}')
         return tree
