@@ -166,28 +166,32 @@ function BootSequence() {
   );
 }
 
-const RECOVERY = [
-  ['TE Boot', 'File transfer', '✗', 'fails'],
-  ['XY Forever', 'MTP + website', '✓', 'works'],
-] as const;
-
+// A way back in, drawn like the boot diagram and still: TE Boot's dev menu MTP fails; XY Forever's line runs lit to its
+// own MTP and to this site's files.
 function Recovery() {
   return (
-    <div
-      role="img"
-      className="recovery-diagram"
-      aria-label="TE Boot file transfer can fail; XY Forever file transfer over MTP and the website works"
-    >
-      {RECOVERY.map(([from, to, mark, state]) => (
-        <div key={from} className="row" data-state={state}>
-          <div className="box">{from}</div>
-          <i className="wire" />
-          <div className="box">
-            {to} <b>{mark}</b>
-          </div>
+    <figure className="recovery">
+      <div
+        role="img"
+        className="recovery-diagram"
+        aria-label="TE Boot's dev menu MTP fails; XY Forever's MTP and files on this site work"
+      >
+        <div className="box te">TE Boot</div>
+        <div className="box xyf">XY Forever</div>
+        <i className="wire dead" />
+        <i className="wire live" />
+        <div className="fan" />
+        <div className="box fails">
+          Dev menu MTP <b>✗</b>
         </div>
-      ))}
-    </div>
+        <div className="box mtp">
+          MTP <b>✓</b>
+        </div>
+        <div className="box site">
+          Files on this site <b>✓</b>
+        </div>
+      </div>
+    </figure>
   );
 }
 
@@ -209,12 +213,22 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'safe',
     title: 'Try builds safely',
-    line: 'Open-XY or your own builds. The bootloader stays untouched, and you can uninstall any time.',
+    line: 'Open-XY or your own builds, side by side. Uninstall any time to go back to stock.',
   },
   {
-    motif: 'safe',
+    motif: 'guard',
     title: "Updates can't lock you out",
-    line: 'Content packs install without touching the bootloader, so your custom firmware keeps working.',
+    line: 'Content packs install without touching the bootloader, so custom firmware keeps working.',
+  },
+  {
+    motif: 'browser',
+    title: 'Manage from your browser',
+    line: 'Add firmware, turn packs on or off, change settings and update, all from this site.',
+  },
+  {
+    motif: 'storages',
+    title: 'Both storages at once',
+    line: 'System and user storage over MTP together, from the menu. No dev menu needed.',
   },
 ];
 
@@ -350,9 +364,8 @@ export default function HomePage() {
           <div>
             <h2>A way back in.</h2>
             <p>
-              TE Boot's file transfer can crash and leave no way to fix your files. XY Forever has its own: both
-              storages over MTP or from this site, and it never writes the bootloader. Install it while your <OpXy />{' '}
-              still works.
+              TE Boot's dev menu MTP can crash and leave no way to reach your files. XY Forever's menu has its own MTP
+              for both storages, and this site can browse and fix files too. The bootloader is never written.
             </p>
           </div>
           <Recovery />
@@ -361,7 +374,7 @@ export default function HomePage() {
           <h2 className="sr-only">Features</h2>
           <div className="cards">
             {cards.map((card) => (
-              <article key={card.motif}>
+              <article key={card.title}>
                 <div className="picture" aria-hidden>
                   <DotMotif motif={card.motif} />
                 </div>

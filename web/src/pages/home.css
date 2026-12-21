@@ -174,7 +174,7 @@
   font: 13px var(--font-mono);
   color: #eee;
 }
-.home .boot .box {
+.home :is(.boot, .recovery) .box {
   border: 1px solid #4a4a4a;
   background: #0b0b0b;
   padding: 12px 18px;
@@ -439,7 +439,88 @@
   }
 }
 
-/* For owners: three cards, each led by a dot picture. */
+/* A way back in: the boot diagram's boxes and dotted wires, still. TE Boot's dev menu MTP fails, its wire dim; XY
+   Forever's wire runs lit through a fan to its two ways in. Three columns over --span, cut like the boot's but on 36 px
+   so the fan (as wide as the last two columns' middles are apart, plus a dot) lands its corners and middle on dots. */
+.home .recovery {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 580px;
+  justify-self: center;
+}
+.home .recovery-diagram {
+  --span: calc(round(down, 100cqw + 18px, 36px) - 18px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    'te xyf xyf'
+    'dead live live'
+    'dead fan fan'
+    'fails mtp site';
+  column-gap: 18px;
+  justify-items: center;
+  width: var(--span);
+  margin-inline: auto;
+  font: 13px var(--font-mono);
+  color: #eee;
+}
+.home .recovery .te {
+  grid-area: te;
+}
+.home .recovery .xyf {
+  grid-area: xyf;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.home .recovery .dead {
+  grid-area: dead;
+  height: 48px;
+  opacity: 0.4;
+}
+.home .recovery .live {
+  grid-area: live;
+}
+.home .recovery .fan {
+  grid-area: fan;
+  width: calc((var(--span) + 18px) / 3 + 6px);
+}
+.home .recovery :is(.live, .fan) {
+  --dots: var(--lit);
+}
+.home .recovery .wire::after {
+  display: none;
+}
+.home .recovery .fan::after {
+  opacity: 1;
+  transition: none;
+}
+.home .recovery :is(.fails, .mtp, .site) {
+  justify-self: stretch;
+  padding-inline: 4px;
+  white-space: normal;
+}
+.home .recovery .fails {
+  grid-area: fails;
+  border-color: #2b2b2b;
+  color: #6a6a6a;
+}
+.home .recovery .mtp {
+  grid-area: mtp;
+}
+.home .recovery .site {
+  grid-area: site;
+}
+.home .recovery :is(.mtp, .site) {
+  border-color: var(--color-primary);
+}
+.home .recovery :is(.mtp, .site) b {
+  color: var(--color-primary);
+}
+.home .recovery b {
+  font-weight: inherit;
+}
+
+/* For owners: two rows of three cards, each led by a dot picture. */
 .home .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -568,50 +649,14 @@
     gap: 32px;
   }
   .home .boot-diagram,
+  .home .recovery-diagram,
   .home .terminal {
     font-size: 12px;
   }
-  .home .branches .box {
+  .home :is(.branches, .recovery-diagram) .box {
     font-size: 11px;
   }
   .home .pip {
     font-size: 14px;
-  }
-}
-
-/* A way back in: a static comparison, drawn like the boot diagram. */
-.home .recovery-diagram {
-  display: grid;
-  gap: 28px;
-  justify-self: center;
-}
-.home .recovery-diagram .row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.home .recovery-diagram .box {
-  border: 1px solid #4a4a4a;
-  background: #0b0b0b;
-  padding: 12px 18px;
-  white-space: nowrap;
-}
-.home .recovery-diagram .wire {
-  width: 30px;
-  height: 6px;
-  background: var(--dots) 0 0 / 6px 6px repeat-x;
-}
-.home .recovery-diagram .row[data-state='works'] .box:last-child {
-  border-color: var(--color-primary);
-}
-.home .recovery-diagram .row[data-state='works'] b {
-  color: var(--color-primary);
-}
-.home .recovery-diagram .row[data-state='fails'] .box:last-child {
-  color: #8c8c8c;
-}
-@media (max-width: 640px) {
-  .home .recovery-diagram {
-    font-size: 12px;
   }
 }

@@ -107,7 +107,198 @@ const safe: Layout = (w, h, step) => {
   };
 };
 
-export const motifs = { firmware, packs, safe };
+type Pt = [number, number];
+/** v moved to the nearest dot's middle (dots sit at step / 2 + k * step). */
+const snapper = (step: number) => (v: number) => Math.round((v - step / 2) / step) * step + step / 2;
+const span = (v: number, a: number, b: number, pad: number) => v > Math.min(a, b) - pad && v < Math.max(a, b) + pad;
+const runs = (path: Pt[]) =>
+  path.slice(1).map((b, i) => {
+    const a = path[i]!;
+    return { a, b, len: Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) };
+  });
+/** A dot's distance along a path of level and plumb runs, or -1 off it. */
+const along = (path: Pt[], step: number) => {
+  const half = step / 2,
+    parts = runs(path);
+  return (x: number, y: number) => {
+    let d = 0;
+    for (const { a, b, len } of parts) {
+      const on =
+        a[0] === b[0]
+          ? Math.abs(x - a[0]) < half && span(y, a[1], b[1], half)
+          : Math.abs(y - a[1]) < half && span(x, a[0], b[0], half);
+      if (on) return d + Math.abs(x - a[0]) + Math.abs(y - a[1]);
+      d += len;
+    }
+    return -1;
+  };
+};
+/** The point d along a path, and the path's length. */
+const walk = (path: Pt[]) => {
+  const parts = runs(path),
+    length = parts.reduce((n, r) => n + r.len, 0);
+  const at = (d: number): Pt => {
+    for (const { a, b, len } of parts) {
+      if (d <= len) {
+        const f = len ? d / len : 0;
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      }
+      d -= len;
+    }
+    return path.at(-1)!;
+  };
+  return { at, length };
+};
+const near = (x: number, y: number, [px, py]: Pt, r: number) => Math.max(Math.abs(x - px), Math.abs(y - py)) < r;
+
+// A pack drops in and routes around the bootloader (a still block that never lights) to land beside it, left and right
+// in turn; the one before stays until the next one lands.
+const guard: Layout = (w, h, step) => {
+  const at = snapper(step),
+    cx = at(w / 2),
+    n = Math.max(2, Math.round((w * 0.16) / step)),
+    block = { top: at(h * 0.5), bottom: at(h * 0.86) },
+    routes = [-1, 1].map((s): Pt[] => {
+      const x = cx + s * (n + 3) * step;
+      return [
+        [cx, at(h * 0.1)],
+        [cx, at(h * 0.32)],
+        [x, at(h * 0.32)],
+        [x, at(h * 0.74)],
+      ];
+    }),
+    on = routes.map((r) => along(r, step)),
+    paths = routes.map(walk),
+    lap = 2600;
+  return (x, y, t) => {
+    const turn = t / lap,
+      j = Math.floor(turn),
+      side = j % 2,
+      phase = turn - j,
+      { at: point, length } = paths[side]!,
+      d = length * ease(phase / 0.7),
+      landed = ease((phase - 0.7) / 0.3);
+    if (near(x, y, point(d), step * 1.1)) return [1, 0];
+    if (near(x, y, routes[1 - side]!.at(-1)!, step * 1.1)) return [0.8 * (1 - landed), 0.25];
+    if (Math.abs(x - cx) < n * step + step / 2 && span(y, block.top, block.bottom, step / 2)) return [0, 0.5];
+    const k = on[side]!(x, y);
+    if (k >= 0 && k <= d) return [Math.exp(-(d - k) / (step * 3)) * (1 - landed), 0.3];
+    return on[0]!(x, y) >= 0 || on[1]!(x, y) >= 0 ? [0, 0.3] : [0, 0];
+  };
+};
+
+// A page of settings on the left drives the OP-XY on the right: a switch flips on the page, a pulse runs across the
+// link, and the device's matching row follows.
+const browser: Layout = (w, h, step) => {
+  const at = snapper(step),
+    page = { l: at(w * 0.08), r: at(w * 0.52), top: at(h * 0.16), bottom: at(h * 0.84) },
+    rows = [0.44, 0.6, 0.76].map((v) => at(h * v)),
+    device = { l: at(w * 0.68), r: at(w * 0.92), top: at(h * 0.3), bottom: at(h * 0.7) },
+    screen = [0.38, 0.5, 0.62].map((v) => at(h * v)),
+    link = at(h * 0.5),
+    half = step / 2,
+    states = [
+      [1, 0, 1],
+      [0, 0, 1],
+      [0, 1, 1],
+      [0, 1, 0],
+      [1, 1, 0],
+      [1, 0, 0],
+    ],
+    lap = 2400;
+  const edge = (x: number, y: number, b: typeof page) =>
+    ((Math.abs(x - b.l) < half || Math.abs(x - b.r) < half) && span(y, b.top, b.bottom, half)) ||
+    ((Math.abs(y - b.top) < half || Math.abs(y - b.bottom) < half) && span(x, b.l, b.r, half));
+  return (x, y, t) => {
+    const turn = t / lap,
+      j = Math.floor(turn),
+      phase = turn - j,
+      now = states[j % 6]!,
+      before = states[(j + 5) % 6]!,
+      k = now.findIndex((v, i) => v !== before[i]),
+      flip = (i: number, from: number) =>
+        i === k ? before[i]! + (now[i]! - before[i]!) * ease((phase - from) / 0.12) : now[i]!;
+    if (edge(x, y, page) || edge(x, y, device)) return [0, 0.5];
+    if (x > page.l && x < page.r && y > page.top && y < page.bottom) {
+      if (Math.abs(y - (page.top + step * 2)) < half) return [0, 0.35];
+      if (Math.abs(y - (page.top + step)) < half) return x < page.l + step * 3.5 ? [0, 0.6] : [0, 0];
+      const i = rows.findIndex((r) => Math.abs(y - r) < half);
+      if (i < 0) return [0, 0];
+      if (x > page.r - step * 4.5 && x < page.r - step * 1.5) {
+        const v = flip(i, 0);
+        return [v, 0.3 * (1 - v)];
+      }
+      return x > page.l + step * 1.5 && x < page.l + (page.r - page.l) * 0.6 - i * step
+        ? [0, i === k ? 0.5 : 0.25]
+        : [0, 0];
+    }
+    if (Math.abs(y - link) < half && x > page.r && x < device.l) {
+      const p = page.r + (device.l - page.r) * ease((phase - 0.12) / 0.4),
+        pulse = phase > 0.12 && phase < 0.6 ? Math.exp(-(((x - p) / (step * 1.5)) ** 2)) : 0;
+      return [pulse, 0.25];
+    }
+    const i = screen.findIndex((r) => Math.abs(y - r) < half);
+    if (i >= 0 && x > device.l + step * 1.5 && x < device.r - step * 1.5) {
+      const v = flip(i, 0.5);
+      return [v, 0.2 * (1 - v)];
+    }
+    return [0, 0];
+  };
+};
+
+// One cable splits to the system and the user storage, side by side and both lit; each pulse reaches both together
+// and lights a row of files in each.
+const storages: Layout = (w, h, step) => {
+  const at = snapper(step),
+    cx = at(w / 2),
+    top = at(h * 0.44),
+    bottom = at(h * 0.88),
+    boxes = [
+      [at(w * 0.1), cx - step * 2],
+      [cx + step * 2, at(w * 0.9)],
+    ] as const,
+    plug = at(h * 0.08),
+    paths = boxes.map(([l, r]): Pt[] => {
+      const mid = at((l + r) / 2);
+      return [
+        [cx, plug],
+        [cx, at(h * 0.26)],
+        [mid, at(h * 0.26)],
+        [mid, top - step],
+      ];
+    }),
+    on = paths.map((p) => along(p, step)),
+    { length } = walk(paths[0]!),
+    rows: number[] = [],
+    lengths = [0.86, 0.55, 0.72, 0.4],
+    half = step / 2,
+    lap = 1800;
+  for (let y = top + step * 2; y <= bottom - step * 2 + 0.1; y += step * 2) rows.push(y);
+  return (x, y, t) => {
+    const turn = t / lap,
+      j = Math.floor(turn),
+      phase = turn - j,
+      d = length * ease(phase / 0.45),
+      gone = ease((phase - 0.45) / 0.2),
+      arrive = phase > 0.45 ? 1 - ease((phase - 0.45) / 0.4) : 0;
+    if (Math.abs(x - cx) < step * 1.5 && Math.abs(y - plug) < half) return [0, 0.45];
+    const k = Math.max(on[0]!(x, y), on[1]!(x, y));
+    if (k >= 0) return [k <= d ? Math.exp(-(d - k) / (step * 2.5)) * (1 - gone) : 0, 0.3];
+    const b = boxes.findIndex(([l, r]) => span(x, l, r, half));
+    if (b < 0 || !span(y, top, bottom, half)) return [0, 0];
+    const [l, r] = boxes[b]!;
+    if (Math.abs(x - l) < half || Math.abs(x - r) < half || Math.abs(y - top) < half || Math.abs(y - bottom) < half)
+      return [0.5 + 0.4 * arrive, 0];
+    const i = rows.findIndex((v) => Math.abs(y - v) < half);
+    if (i < 0 || x < l + step * 1.5 || x > l + step * 1.5 + (r - l - step * 3) * lengths[(i + b * 2) % 4]!)
+      return [0, 0];
+    const lit =
+      i === j % rows.length ? (phase > 0.45 ? ease((phase - 0.45) / 0.1) * (1 - ease((phase - 0.8) / 0.2)) : 0) : 0;
+    return [lit, 0.22 * (1 - lit)];
+  };
+};
+
+export const motifs = { firmware, packs, safe, guard, browser, storages };
 export type MotifName = keyof typeof motifs;
 
 interface Dot {
