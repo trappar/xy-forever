@@ -765,7 +765,7 @@ def parser():
     d.add_argument(
         '--persist',
         action='store_true',
-        help='save this build and content as the startup firmware, opening the menu only with PLAY held (protocol 1.41+)',
+        help='save this build and content as the startup firmware, opening the menu only with PLAY held',
     )
     d.add_argument('--watch', action='store_true', help='repeat for every new build in FOLDER, until Ctrl-C')
     d.add_argument(
@@ -796,7 +796,7 @@ def parser():
 
     st = sub.add_parser(
         'settings',
-        help="list the OP-XY's settings, or change one as its Settings pages do (protocol 1.43+)",
+        help="list the OP-XY's settings, or change one as its Settings pages do",
         description="With no arguments, list the OP-XY's settings and what each value does. With set NAME VALUE, "
         'change one: in effect at once, and saved by the OP-XY a moment later. NAME and VALUE as below (or as the '
         "OP-XY's Settings pages name them).",
