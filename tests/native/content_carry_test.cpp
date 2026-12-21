@@ -1,4 +1,4 @@
-// #416: the Content page's rows across a rescan (target/menu/usb_service_pack_list.ipp content_carry, cut from the
+// #416: the Content page's rows across a rescan (target/menu/usb_menu_pack_list.ipp content_carry, cut from the
 // source
 // at build time): a pack still listed keeps the name and facts it showed, at its new place, while they are read again;
 // a new one shows its file's name until read.

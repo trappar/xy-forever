@@ -12,7 +12,7 @@
 namespace {
 using U32 = uint32_t;
 namespace P = xyf::usbp;
-const U32 t_prepare = 0x100u | P::t_startup; // usb_service.hpp
+const U32 t_prepare = 0x100u | P::t_startup; // usb_menu.hpp
 namespace xg = xyf::config;
 namespace xc = xyf::converge;
 constexpr U32 s_ok = P::s_ok;
@@ -73,7 +73,7 @@ U32 read_file(const char* path, U32, bool, uint8_t* data, U32 room, U32& got, U3
     return s_ok;
 }
 }
-namespace usb_service {
+namespace usb_menu {
 struct JobView {
     U32 id, state;
 };
@@ -119,7 +119,7 @@ m::Progress run;
 }}
 #define XYF_OR_MTP_BUSY
 #include "persist.inc"
-#include "menu/usb_service_package_session.ipp"
+#include "menu/usb_menu_package_session.ipp"
 #undef XYF_OR_MTP_BUSY
 
 U32 session(U32 action, uint8_t token) {

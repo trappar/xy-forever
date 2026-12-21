@@ -15,12 +15,12 @@
 namespace xyf { namespace converge {
 enum Op : uint32_t { op_switch = 2, op_record = 4, op_default = 8 };
 struct Inputs {
-    const char* base; // the library entry the next boot starts
+    const char* startup; // the library entry the next boot starts
 };
 struct Actual {
     const config::Record* record;            // the saved record (state present; else no setup is saved)
     const char* default_id;                  // the library's default entry ("": none)
-    uint32_t base_installed;                 // the base's content is installed
+    uint32_t startup_installed;                 // the base's content is installed
     uint32_t default_installed;              // the default's content is installed
     uint32_t catalog_changed; // #507: A's doubt_catalog: another tool changed the catalog, so no content counts as
                               // installed and the switch to the target runs again (it puts the right catalog back)
@@ -37,9 +37,9 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
         if (a.default_id[0] && !(sound && a.default_installed)) p.ops = op_switch; // its content back first (#204)
         return p;
     }
-    p.target = in.base;
-    if (!(sound && a.base_installed)) p.ops |= op_switch | op_record | op_default;
-    if (!config::same(r.base, in.base)) p.ops |= op_record;
+    p.target = in.startup;
+    if (!(sound && a.startup_installed)) p.ops |= op_switch | op_record | op_default;
+    if (!config::same(r.base, in.startup)) p.ops |= op_record;
     if (!config::same(a.default_id, p.target)) p.ops |= op_default;
     return p;
 }
@@ -116,7 +116,7 @@ static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* di
 // #291: the boot plan unfinished. A plan with a step that STOP can stop at once (a pack step) first replaces
 // the fingerprint with plan_running_text (no fingerprint matches it: a plain power-on converges). A STOP or a power cut
 // leaves it, so the next start resumes the plan before the menu opens, PLAY held or not (mods_io pump, why_resume)
-// and its resumable work in tmp/ outlives the startup sweep (usb_service sweep_step). Its end writes the fingerprint
+// and its resumable work in tmp/ outlives the startup sweep (usb_menu sweep_step). Its end writes the fingerprint
 // (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
 // #455: a boot once's plan (its pack steps) ends with plan_once_text: done, and still no fingerprint (the default was
 // not converged): a plain power-on converges, the menu does not resume.

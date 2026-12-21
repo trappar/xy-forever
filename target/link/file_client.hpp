@@ -36,7 +36,7 @@ static const uint32_t record_bytes = 0x34, space_bytes = 0x0c, entry_bytes = 0x1
 static const uint32_t mounted_stale = 2, emfile = 24;                 // read_file; A's errno EMFILE
 // b session scratch (DMA-able): the path (240 bytes with the NUL) and one request or reply body. #144: the body
 // buffer holds piece_max, the stock client's own piece (its fflush 889f6f54 writes at most 0x1000 per 0x2b; A's
-// read executor streams 0x1000 per body), in the free 4 KiB below log_frame (usb_service.hpp: rx_chunk ends at
+// read executor streams 0x1000 per body), in the free 4 KiB below log_frame (usb_menu.hpp: rx_chunk ends at
 // 0x8b80c800); read and write take up to piece_max, every other caller still moves chunk.
 static const uint32_t path_buffer = 0x8b80f000u, data_buffer = 0x8b80d000u, data_capacity = 0x1000u;
 static const uint32_t piece_max = data_capacity;
@@ -85,7 +85,7 @@ enum Folder : uint32_t { folder_entry = 0, folder_end, folder_error };
 uint32_t readdir_result(int32_t value);
 // CRC of the stock code the client calls (the builders, the master's request path, the class
 // tables); 0 = ok. The same spans as the peer session's identity, which also checks them on every
-// poll; B's USB stays off when they differ (usb_service usb_off 2).
+// poll; B's USB stays off when they differ (usb_menu usb_off 2).
 uint32_t identity();
 #if defined(__bfin__) || defined(XYF_SIM)
 // Requests (role 1, the home loop's session). value: the stock result (mount: 0 = mounted; unmount:
@@ -113,7 +113,7 @@ Reply write_start(int fd, const uint8_t* data, uint32_t count);     // count <= 
 // (USB sends the bytes read before) while A reads; left_poll collects A's answer (value: the bytes read, then at
 // stream(at, value); short only at the end of the file). busy while one is left. The buffer is the client's, as
 // data_buffer is (an answer that arrives after its owner gave up lands only there): the top stream_capacity bytes
-// of the MTP session's slot (usb_service_job_slot.ipp mtp_slot_bytes; the Session stays below it), reserved only in
+// of the MTP session's slot (usb_menu_job_slot.ipp mtp_slot_bytes; the Session stays below it), reserved only in
 // MTP builds. Its users: the MTP session, and the pack import's source (#279, tfw_import_source), which runs
 // only while no MTP operation does.
 static const uint32_t stream_buffer = 0x8b7fc000u, stream_capacity = 0x4000u;
@@ -179,7 +179,7 @@ void rpc_left();
 // an earlier read ran out its bound, so A may hold a handle B never closes: op 9 before the next
 // open). An open A refuses with EMFILE (its handle table is full) is s_storage, not s_not_found.
 // left: the end of the read is the caller's, after its USB reply, so A's last requests overlap
-// the host's next request (this pays for the usb_service per-command check): the file read_file
+// the host's next request (this pays for the usb_menu per-command check): the file read_file
 // opened (fd -1: none) and whether a ranged read's 1-byte probe is still due before the close.
 struct Open {
     int fd;

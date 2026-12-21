@@ -5,5 +5,4 @@ struct MetadataWork {
     record::Workspace parse;
     char text[xyf::manifest::max_text];
 };
-static_assert(sizeof(MetadataWork) <= usb_service::mods_metadata_bytes,
-              "the record's work fits in the idle report slot");
+static_assert(sizeof(MetadataWork) <= usb_menu::mods_metadata_bytes, "the record's work fits in the idle report slot");

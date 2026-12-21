@@ -50,7 +50,7 @@ setup](onboarding.md).
 The first start after Track 5 wrote XY Forever onto a stock OP-XY finds no stock library entry and no default.
 The converge sequence's check (`mods_save.ipp` `adopt`; at the first start's setup above, or a plain power-on
 A doubts for a missing default, or PLAY at power-on with no record and no default) then runs the adoption, a job of B's menu loop
-(`usb_service_adopt.ipp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
+(`usb_menu_adopt.ipp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact
 stock 1.2.1 image (the size and SHA-256 `boot.uninstall` admits) goes on. #417: when that file is missing or other, the
 root `os.ldr` and then `previous-os.ldr` are checked the same way, and the first that matches is copied. The previous

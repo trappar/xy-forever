@@ -13,7 +13,7 @@
 // changes()). Pure and header-only: static functions (an inline, weak function is a
 // register call on Blackfin).
 namespace xyf { namespace changes {
-enum Kind : uint8_t { k_base = 1, k_delete, k_pack, k_setup, k_base_delete };
+enum Kind : uint8_t { k_startup = 1, k_delete, k_pack, k_setup, k_base_delete };
 static const uint32_t max_rows = 40, name_bytes = 32; // (a firmware row: name and version)
 struct Row {
     uint8_t kind, on;  // on: the new value (a pack: on)
@@ -48,7 +48,7 @@ static inline const Row* find(const List& l, uint8_t kind, uint32_t ref) {
 // The row's title and its new value as the row shows them (a base row: "firmware", the new base's name).
 static inline const char* title(const Row& r) {
     switch (r.kind) {
-    case k_base: return "firmware";
+    case k_startup: return "firmware";
     case k_setup: return "other changes"; // #413: what the rows cannot name ("saved setup" named a mechanism)
     default: return r.name;
     }
@@ -57,7 +57,7 @@ static inline const char* title(const Row& r) {
 // the device (the saved setup: the next boot applies it).
 static inline const char* keep(const Row& r) {
     switch (r.kind) {
-    case k_base: return " goes back.";
+    case k_startup: return " goes back.";
     case k_delete:
     case k_base_delete: return " is kept.";
     case k_pack: return r.on ? " stays off." : " stays on.";
@@ -66,7 +66,7 @@ static inline const char* keep(const Row& r) {
 }
 static inline const char* value(const Row& r) {
     switch (r.kind) {
-    case k_base: return r.name;
+    case k_startup: return r.name;
     case k_delete:
     case k_base_delete: return "delete";
     case k_setup: return "apply";

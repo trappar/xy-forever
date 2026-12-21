@@ -170,7 +170,7 @@ class KeyUiTest(unittest.TestCase):
     def test_the_menu_loop_only_asks_page_busy_and_never_stops_the_idle_collector(self):
         """#379: the loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob
         collector; only page_claim (work about to use storage) and the scratch a reader takes do."""
-        page = (ROOT / 'target/menu/usb_service_mods_page.ipp').read_text()
+        page = (ROOT / 'target/menu/usb_menu_mods_page.ipp').read_text()
         busy = page[page.index('bool page_busy() {') : page.index('bool page_claim() {')]
         self.assertNotIn('stop_idle_gc', busy)
         self.assertIn('job_running_not_gc()', busy)
@@ -179,7 +179,7 @@ class KeyUiTest(unittest.TestCase):
     def test_simulator_mirrors_every_menu_action(self):
         """The simulator does not compile key_ui.cpp: sim/devices.cpp handles each menu action key_ui does (but
         MTP mode, which the simulator now runs as the MTP session, while key_ui has no session yet). Both set every
-        setting through usb_service::settings_set and no longer turn knob rows by a stored direction (the demo setting
+        setting through usb_menu::settings_set and no longer turn knob rows by a stored direction (the demo setting
         left)."""
         actions = {}
         for path in ('target/ui/key_ui.cpp', 'sim/devices.cpp'):
@@ -188,7 +188,7 @@ class KeyUiTest(unittest.TestCase):
                 text += (ROOT / 'sim/menu_keys.ipp').read_text()
             actions[path] = set(re.findall(r'Action::(\w+)', text))
             self.assertIn('set_setting', actions[path], path)
-            self.assertIn('usb_service::settings_set(', text, path)
+            self.assertIn('usb_menu::settings_set(', text, path)
             self.assertNotIn('memory_flip', text, path)
             self.assertNotIn('settings::direct(', text, path)
             self.assertNotIn('knob_reversed', text, path)

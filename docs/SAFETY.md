@@ -125,7 +125,7 @@ Keep a known-good build and its dev-menu kit ready at all times.
   froze B. Compare descriptor layouts against stock, including the full 0x18-byte config record.
 - **Register reads can hang B:** SEC SCTL/SSTAT reads over sources 0..127 hung B; the BF707 most
   likely does not implement the upper sources. Read only registers the stock bootloader itself uses
-  (`mmr_allowed` in `target/menu/usb_service_files.ipp`). Any new probe needs review and bounded operations:
+  (`mmr_allowed` in `target/menu/usb_menu_files.ipp`). Any new probe needs review and bounded operations:
   nothing but a power cycle recovers a hung B.
 - **No embedded OS:** a boot whose link fails shows "Internal link lost" and both halt until a power
   cycle. A build that breaks the link on every boot needs dev-menu recovery: qualify warm checks,

@@ -1,7 +1,7 @@
 #ifndef XYF_A_INSTALL_STAGE_HPP
 #define XYF_A_INSTALL_STAGE_HPP
 #include "usb/usb_proto.hpp"
-#include "menu/usb_service.hpp"
+#include "menu/usb_menu.hpp"
 #include "platform/crc32.hpp"
 #include "../../native/hash.hpp"
 // Product developer rehearsal only. This is RAM admission, never a boot writer.
@@ -12,7 +12,7 @@ using xyf_core::U32;
 static const U32 version = 1, magic = 0x31534941u; // AIS1; independent version word follows
 static const U32 handle = 0x41535447u;            // quarantined before every file executor
 static const U32 header_bytes = 32, piece = 4096 - header_bytes;
-static const U32 lease_ms = 10000, max_ms = 120000, max_bytes = usb_service::image_capacity;
+static const U32 lease_ms = 10000, max_ms = 120000, max_bytes = usb_menu::image_capacity;
 enum Operation { begin = 0, chunk, finalize, digest, abort, preflight };
 struct State {
     U32 token, last_token, size, done, crc, kind, active, admitted, touched, started;
@@ -90,7 +90,7 @@ struct State {
         }
         if (different) return fail(P::s_sha);
         // Exactly the existing B install/uninstall policy, independently applied to A's bytes.
-        if (!usb_service::accept_image(kind != 0, usb_service::has_descriptor(buffer, size), size, observed))
+        if (!usb_menu::accept_image(kind != 0, usb_menu::has_descriptor(buffer, size), size, observed))
             return fail(P::s_image);
         static const xyf_core::Range allowed[] = {
             {0x08000000u, 0x08100000u}, {0x11800000u, 0x11c00000u}, {0x80000000u, 0x90000000u}};

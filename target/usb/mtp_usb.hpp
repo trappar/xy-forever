@@ -199,12 +199,12 @@ struct Stats {
 typedef void (*SinkHook)(const uint8_t* data, uint32_t n, bool first);
 void set_sink_hook(SinkHook hook);
 
-// 186-005: progress marks that survive a power cycle. The hook (usb_service: a whole rewrite of a small file
+// 186-005: progress marks that survive a power cycle. The hook (usb_menu: a whole rewrite of a small file
 // through A's file engine, each request bounded by the file client) runs in the main loop only, before
 // each step that could freeze; false = the mark was not written: no further mark is tried until the hook
 // is set again (one failed request costs at most its bound once). Interrupt-side facts (first SETUP)
 // are marked by the next pump() pass.
-// One boot's steps (usb_service writes 1-2, 3-7 here, 10-11 and 13-14 usb_service, 8-9 and 12 pump()).
+// One boot's steps (usb_menu writes 1-2, 3-7 here, 10-11 and 13-14 usb_menu, 8-9 and 12 pump()).
 enum Mark : uint32_t {
     mark_flag_found = 1,
     mark_flag_deleted,
@@ -240,7 +240,7 @@ uint32_t serial_available();
 uint32_t serial_read(uint8_t* out, uint32_t n);
 int serial_write(const uint8_t* data, uint32_t n);
 bool session_open(); // an MTP session is open
-// The MTP interface's handler (usb_service: the responder through mtp_session). With one set, every
+// The MTP interface's handler (usb_menu: the responder through mtp_session). With one set, every
 // bulk-OUT transfer goes to deliver in pieces of at most kHandlerPiece bytes (a zero-length packet is dropped),
 // except a test command (sink, source, loopback) that arrives while idle() (the driver serves it, as with no handler);
 // deliver false = not now: the urb stays held (the host gets NAKs) and the rest is offered next pass. IN: the

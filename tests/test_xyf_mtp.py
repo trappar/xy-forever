@@ -117,7 +117,7 @@ class MtpTest(unittest.TestCase):
     def test_ranged_read_lseek_is_the_file_client_s(self):
         # b's ranged read seeks with the partition builder (op 0x2c), never stock lseek 889f297c.
         self.assertIn('889f297c', builder.REMOVED_CLIENT_CALLS)
-        for name in ('storage_server.cpp', 'usb_service.cpp', 'file_client.cpp'):
+        for name in ('storage_server.cpp', 'usb_menu.cpp', 'file_client.cpp'):
             self.assertNotIn('0x889f297cu', unit_text(target_file(ROOT, name)), name)
         client = (ROOT / 'target/link/file_client.cpp').read_text()
         self.assertIn('Reply seek(int fd, int offset) { return partition(0x2c, U32(fd), U32(offset), 0); }', client)

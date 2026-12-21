@@ -398,7 +398,7 @@ class BuilderRules(unittest.TestCase):
             if path.name not in ('otp_keys.cpp', 'boot_services.cpp'):
                 self.assertNotIn('0x04000048', path.read_text(), path.name)
                 self.assertNotIn('0x04000054', path.read_text(), path.name)
-        service = unit_text(ROOT / 'target/menu/usb_service.cpp')
+        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         self.assertIn(
             '\n        else if (type == P::t_tfw_check) tfw_check(seq, payload, length);',
             service,

@@ -2,7 +2,7 @@
 native/, sim/."""
 
 TARGET_SOURCES = (
-    'menu/usb_service',
+    'menu/usb_menu',
     'usb/usb_proto',
     'link/storage_server',
     'link/file_engine',

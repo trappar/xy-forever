@@ -7,7 +7,7 @@ import struct
 import zlib
 from pathlib import Path
 
-from .census_usb import usb_service
+from .census_usb import usb_menu
 from .probe_report import decode
 
 MAGIC = 0x31534E43
@@ -823,7 +823,7 @@ def main():
                 menu_link=menu_link(regions, dump),
                 file_boot=file_boot(regions, dump),
                 remote_read=remote_read(regions, dump),
-                usb_service=usb_service(regions, dump),
+                usb_service=usb_menu(regions, dump),
             ),
             indent=2,
         )

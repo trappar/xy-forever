@@ -22,9 +22,9 @@ class UnlistedOpTest(unittest.TestCase):
     def test_both_handlers_answer_through_it(self):
         # Each handler's last op is the highest op it takes; the fallback passes exactly that.
         for name, call in (
-            (('usb_service_mtp_session.ipp', 'mtp_tunnel'), 'code = xyf::unlisted_op::status(payload, length, %d);'),
+            (('usb_menu_mtp_session.ipp', 'mtp_tunnel'), 'code = xyf::unlisted_op::status(payload, length, %d);'),
             (
-                ('usb_service_composite.ipp', 'mtp_usb_command'),
+                ('usb_menu_composite.ipp', 'mtp_usb_command'),
                 'status_only(t_mtp_usb, seq, xyf::unlisted_op::status(payload, length, %d));',
             ),
         ):
@@ -33,7 +33,7 @@ class UnlistedOpTest(unittest.TestCase):
             self.assertIn(call % last, body, name[1])
             code = '\n'.join(line.split('//')[0] for line in body.splitlines())
             self.assertNotIn('s_unsupported', code, name[1])
-        service = (ROOT / 'target/menu/usb_service.cpp').read_text()
+        service = (ROOT / 'target/menu/usb_menu.cpp').read_text()
         self.assertIn('\n#include "usb/unlisted_op.hpp"', service)
 
 

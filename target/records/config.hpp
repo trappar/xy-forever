@@ -4,7 +4,7 @@
 #include "../../native/text.hpp"
 // The saved configuration (#197: configured like a BIOS; a pick on the menu is saved at once, the next boot converges
 // to it). Freestanding, header only, pure (host-tested through the simulator; processor B's mods_io reads and
-// applies it, usb_service's config job writes it).
+// applies it, usb_menu's config job writes it).
 // Functions are static: an inline (weak) function is a register call on Blackfin (the builder's call audit).
 //
 // The in-memory view of the JSON record (key=value lines, LF; json::config_text renders it): base=<library entry id>,

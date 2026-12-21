@@ -110,7 +110,7 @@ NOT_FOUND = P.STATUS_NAMES.index('not_found')
 SESSIONS = paths.SESSIONS
 STOCK_OS_LDR = paths.STOCK_121 / 'os.ldr'
 
-# Waits (s), sized to the known outcome time (OPERATING.md, usb_service.hpp).
+# Waits (s), sized to the known outcome time (OPERATING.md, usb_menu.hpp).
 T_ANSWER = 5.0  # home answers HELLO within ~10 ms (session logs); xyf_host: 5 s per call
 T_GONE = 5.0  # REBOOT: USB stops ~150 ms after the reply (home_reboot: 50 + 100 ms)
 T_BACK = 15.0  # REBOOT -> service answers again in ~3.7 s (Test 040)
@@ -118,7 +118,7 @@ T_DRY = 20.0  # dry run: A mounts (up to ~5 s, 076), reads the default (0.5 s, 0
 # 0.4 s (090), then the reset drops USB
 T_INSTALL = 120.0  # install ~14 s + verify 1.3 s (039); xyf_host's own bound is 900 s
 T_KEEPALIVE = 10.0  # keepalive.sh's first status
-MARKER, MARKER_MAGIC = 0x8BFFF000, 0x52465859  # usb_service.hpp reboot marker ("YXFR")
+MARKER, MARKER_MAGIC = 0x8BFFF000, 0x52465859  # usb_menu.hpp reboot marker ("YXFR")
 MARKER_BITS = ((0x100, 'held'), (0x400, 'menu'))
 PASS_FILE = '/yaffs2/xy-forever/log/device-pass.txt'
 PASS_FILE2 = '/yaffs2/xy-forever/log/device-pass-2.txt'

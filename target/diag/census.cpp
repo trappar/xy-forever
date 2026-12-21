@@ -7,7 +7,7 @@
 #include "link/menu_link.hpp"
 #include "link/storage_server.hpp"
 #include "boot/file_boot.hpp"
-#include "menu/usb_service.hpp"
+#include "menu/usb_menu.hpp"
 namespace xy_forever { namespace census {
 namespace {
 struct Region {
@@ -86,8 +86,8 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         ++n;
     }
     {   // XY Forever USB service result block (module data, both roles).
-        const uint32_t address = reinterpret_cast<uint32_t>(&usb_service::result);
-        const uint32_t bytes = sizeof(usb_service::Result);
+        const uint32_t address = reinterpret_cast<uint32_t>(&usb_menu::result);
+        const uint32_t bytes = sizeof(usb_menu::Result);
         if (bytes > capacity - at) return 0;
         put(out + table + n * 12, address);
         put(out + table + n * 12 + 4, bytes);

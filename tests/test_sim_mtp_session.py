@@ -1,4 +1,4 @@
-"""The MTP session on processor B in the simulator (target/usb/mtp_session, usb_service job_kind 4), without
+"""The MTP session on processor B in the simulator (target/usb/mtp_session, usb_menu job_kind 4), without
 real USB: the menu's MTP mode row starts it, the dev command diag.mtp (0x61) is the test transport, and the
 scripted MTP client of test_mtp_responder.py drives it. Needs clang++ and the private stock 1.2.1 images
 (skipped without them). No device access."""

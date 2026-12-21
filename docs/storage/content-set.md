@@ -1,6 +1,6 @@
 # The base's content set and what the first start keeps
 
-Part of [content jobs](jobs.md). The adoption's job (`usb_service_adopt.ipp`, job kind 3) in its two other modes.
+Part of [content jobs](jobs.md). The adoption's job (`usb_menu_adopt.ipp`, job kind 3) in its two other modes.
 
 ## The base's content set (#183)
 

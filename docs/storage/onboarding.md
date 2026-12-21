@@ -24,7 +24,7 @@ log names (`setup: step | i/5 | label`):
 
 It asks nothing (#407): no `settings.json` is written, so Menu at power-on stays PLAY held (its default). The
 computer connected during this boot is not asked "Allow this computer?" (#65): its first connection is allowed at
-once, and once that cable is out the next one is asked as before (`usb_service_trust.ipp`).
+once, and once that cable is out the next one is asked as before (`usb_menu_trust.ipp`).
 
 While `onboarding.json` says `running`, A reports `doubt_onboard` again and the menu runs the setup again: each
 step skips what is done (a power cut after the copy goes on at its content set), so a cut setup resumes. An OP-XY updated from an earlier XY Forever has an OS in the library and no

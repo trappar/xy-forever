@@ -2,11 +2,11 @@
 void sim_settings_pass(bool& settings_logged) {
     using namespace xy_forever;
     const char* settings_line = 0;
-    const bool settings_moved = usb_service::settings_view(sim_app, settings_line);   // as key_ui.cpp
+    const bool settings_moved = usb_menu::settings_view(sim_app, settings_line);   // as key_ui.cpp
     if (settings_line) sim_set_line(settings_line);
-    const bool settings_first = !settings_logged && usb_service::settings_load();   // the record read: once
+    const bool settings_first = !settings_logged && usb_menu::settings_load();   // the record read: once
     if (settings_first || (settings_moved && settings_logged && xyf::menu::in_settings(sim_app.screen))) {
-        const xyf::settings::Record& s = usb_service::settings();
+        const xyf::settings::Record& s = usb_menu::settings();
         xyf_sim::log("settings: confirm=%u power_on=%u usb=%u saver=%u newer=%u; note=%s", s.confirm, s.power_on, s.usb,
                      s.saver, s.newer, sim_app.settings_note ? sim_app.settings_note : "");
         settings_logged = true;

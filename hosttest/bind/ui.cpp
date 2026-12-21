@@ -174,7 +174,7 @@ void bind_flow(nb::module_ m) {
     m.def("flow_hold", [](unsigned key, unsigned pressed) { menu::key(flow_state, key, pressed != 0); });
     // the Settings page's line, as key_ui sets it.
     m.def("flow_settings", [](CStr note) { flow_state.settings_note = kept(flow_note, note, false); });
-    // #21: the settings.txt settings' values (usb_service settings_view): Menu at power-on, USB mode, a newer record;
+    // #21: the settings.txt settings' values (usb_menu settings_view): Menu at power-on, USB mode, a newer record;
     // Ask before USB control and Screen saver follow from them (each of their values drawn across the calls).
     m.def("flow_settings_rows", [](unsigned power_on, unsigned usb, unsigned newer) {
         flow_state.setting_value[settings::row_power_on] = uint8_t(power_on);
@@ -217,7 +217,7 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
-    // #292: the Content page as usb_service_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
+    // #292: the Content page as usb_menu_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
     // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
     // the selection.
     m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {

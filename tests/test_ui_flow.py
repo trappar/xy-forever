@@ -6,7 +6,7 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(10)  # menu Action
+NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_STARTUP, MARK_BASE = range(10)  # menu Action
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
@@ -306,7 +306,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_key(KNOB1), REDRAW)  # nor by knob 1's push
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 2))  # the undo
         self.lib.flow_base_marks(0, 1 << 2)
-        self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_BASE, PICK_BASE))
+        self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_STARTUP, PICK_STARTUP))
 
     def test_firmware_and_changes_pages(self):
         """#187: Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
@@ -340,7 +340,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertNotEqual(bytes(self.fb), drawn)
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (NONE, FIRMWARE_PAGE))  # not picked
         self.lib.flow_item_flags(2, 1)
-        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_entry()), (PICK_BASE, 2))  # knob 1's push picks
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_entry()), (PICK_STARTUP, 2))  # knob 1's push picks
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
         rows = [
             (b'firmware', b'OP-XY 1.2.5', b''),

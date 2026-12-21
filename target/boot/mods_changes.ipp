@@ -32,7 +32,7 @@ void saved_pack_plan(const xpk::Actual& a, xpk::Plan& plan) {
 }
 // The base the last boot started (#407: the Firmware page's "running"; the Changes row's undo picks it again): the
 // library default when it is a base. 0: not known.
-const char* base_applied() {
+const char* last_startup() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && is_base(c->default_index) ? c->items[c->default_index].id : 0;
 }
@@ -44,7 +44,7 @@ const char* base_kept(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (!c || i >= c->count || (c->items[i].flags & xyf::catalog::flag_invalid_record)) return "Can't be deleted.";
     const char* id = c->items[i].id;
-    const char* next = config_base();
+    const char* next = config_startup();
     if (xg::same(id, adopt_id)) return "OP-XY 1.2.1 stays: uninstall needs it.";
     if (next ? xg::same(id, next) : i == c->default_index) return "Startup firmware: it can't be deleted.";
     return 0;
@@ -54,15 +54,16 @@ bool base_doomed(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && i < c->count && pack_marked(c->items[i].id) && !base_kept(i);
 }
-// The plan the list counts: a base picked and not written yet (base_next) as written. Against the record as read, the
+// The plan the list counts: a base picked and not written yet (startup_next) as written. Against the record as read,
+// the
 // record's base alone differed, so undoing a firmware row (its base picked again) showed "other changes" until the
 // write was read back, though the next boot changes nothing.
 uint32_t pick_planned(const xc::Inputs& in, const xc::Actual& act, bool read, uint32_t ops) {
-    if (!read || rec.state != xg::present || !base_next[0] || xg::same(rec.base, base_next)) return ops;
+    if (!read || rec.state != xg::present || !startup_next[0] || xg::same(rec.base, startup_next)) return ops;
     xg::Record r; // field by field (a struct copy is a memcpy call on Blackfin): what the plan reads
     xg::clear(r, xg::present);
-    copy(r.base, base_next, sizeof(r.base));
-    const xc::Actual picked = {&r, act.default_id, act.base_installed, act.default_installed, 0};
+    copy(r.base, startup_next, sizeof(r.base));
+    const xc::Actual picked = {&r, act.default_id, act.startup_installed, act.default_installed, 0};
     return xc::plan(in, picked).ops;
 }
 // The list, from the saved inputs against what boots now and the packs. ops: the plan of the saved inputs
@@ -72,14 +73,14 @@ void changes_compute(const char* base, uint32_t ops) {
     xch::List& l = changes_list;
     xch::clear(l);
     const char* const* names = 0;
-    const xpk::Actual* a = usb_service::content_packs(names);
+    const xpk::Actual* a = usb_menu::content_packs(names);
     if (a) saved_pack_plan(*a, ch_plan);
     else ch_plan.count = 0;
     uint32_t marks_n = 0;
     const char* marks = pack_value("deleted", marks_n);
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t b = base ? index_of(base) : ~0u;
-    const char* was = base_applied();
+    const char* was = last_startup();
     const bool switched = was && base && !xg::same(was, base); // #413: the firmware row, whether or not known
     if (!switched && ops) xch::add(l, xch::k_setup, true, 0, "");
     if (switched) {
@@ -90,7 +91,7 @@ void changes_compute(const char* base, uint32_t ops) {
             if (c->items[b].version[0]) xg::put(o, " "), xg::put(o, c->items[b].version);
         } else xg::put(o, base);
         *o.at = 0;
-        xch::add(l, xch::k_base, true, 0, name);
+        xch::add(l, xch::k_startup, true, 0, name);
     }
     for (uint32_t i = 0; c && i != c->count;
          ++i) // the firmwares marked for deletion, as home's firmware row names them

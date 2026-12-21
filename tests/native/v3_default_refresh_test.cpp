@@ -1,4 +1,4 @@
-// target/menu/usb_service.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.startup) and the A/B
+// target/menu/usb_menu.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.startup) and the A/B
 // cache updates
 // (cut at build time: tests/native/extract.py) with fake I/O: same-session default and the failure paths.
 #include "doctest.h"
@@ -86,7 +86,7 @@ const catalog::Catalog* catalog() { return ::xyf_boot::catalog(); }
 // content.
 namespace mods_io {
 U32 startup_check(const char*) { return P::s_ok; }
-void base_pick_id(const char*) {}
+void startup_pick_id(const char*) {}
 }
 }
 U32 content_begin(const char*, bool) { return P::s_ok; }

@@ -77,7 +77,7 @@ static const uint32_t install_item = 4, reboot_item = 5;
 static const uint32_t usb_mode_item = 7;
 // Retired: items 8 and 12 (a's own watchdog, removed) and 13 (diag.restart_a); the numbers
 // stay reserved.
-static const uint32_t dry_run_item = 9;        // usb_service.hpp: a resets instead of starting the OS
+static const uint32_t dry_run_item = 9;        // usb_menu.hpp: a resets instead of starting the OS
 static const uint32_t sector_class = 0x11907348u, write_class = 0x11907710u;
 enum InstallAction : uint32_t {
     install_none = 0,

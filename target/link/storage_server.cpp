@@ -5,7 +5,7 @@
 #include "content/workspace.hpp"
 #include "platform/cold_heap.hpp"
 #include "platform/clock.hpp"
-#include "menu/usb_service.hpp"
+#include "menu/usb_menu.hpp"
 #include "link/managed_blob_link.hpp"
 #include "platform/retained_lookup.hpp"
 #if defined(XYF_A_STAGE)
@@ -329,7 +329,7 @@ volatile U32 selected_partition XYF_DATA = 0;
 volatile U32 select_attempted XYF_DATA = 0;
 
 bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session) {
-    usb_service::Result& u = usb_service::result;
+    usb_menu::Result& u = usb_menu::result;
     const InstallAction action = decide_install(vtable, op, word(request + 8), selected_partition);
     if (action == install_none) return false;
     const U32 executor = action == install_select || action == install_trim ? 0x889f76cau :
@@ -505,9 +505,9 @@ void serve(void* context, U32 request, Stock121PeerSession& session) {
     latch(session);
     const U32 vtable = word(request), op = byte(request + 5);
     if (!install_enabled && session.commands_seen() && (session.last_command() >> 8 & 0xffu) == install_item) {
-        usb_service::result.a_identity = usb_service::identity();
-        install_enabled = usb_service::result.a_identity == 0;
-        usb_service::result.a_install_enabled = install_enabled;
+        usb_menu::result.a_identity = usb_menu::identity();
+        install_enabled = usb_menu::result.a_identity == 0;
+        usb_menu::result.a_install_enabled = install_enabled;
         if (install_enabled && engine == entry_none) { // install mode also serves reads
             engine = entry_read;
             r.enabled = entry_read;

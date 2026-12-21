@@ -9,7 +9,7 @@
 #include "../../native/trace_slot.hpp"
 #include "../../native/hash.hpp"
 #include "ui/menu.hpp"
-#include "menu/usb_service.hpp"
+#include "menu/usb_menu.hpp"
 #include "platform/crc32.hpp"
 #include "boot/cold_library.hpp"
 #include "boot/converge.hpp" // the fingerprint a plain power-on compares (a_converge)
@@ -193,7 +193,7 @@ inline void a_close_files(cold_storage::Stock121ReadOnlySession& storage) { stor
 // silent past the session's idle window only ends a's session (window closed, no restart).
 void a_follow(cold_storage::Stock121ReadOnlySession& storage) {
     a_close_files(storage);
-    usb_service::reset_self();
+    usb_menu::reset_self();
 }
 xyf::state_write::Collector a_collector XYF_DATA = {0, 0};
 // Test 059 (a): index of the staged, checked image (0xffffffff = none).
@@ -286,7 +286,7 @@ bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::libr
             return false;
     return true;
 }
-// #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_service_adopt.ipp), its
+// #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_menu_adopt.ipp), its
 // content is installed in the official state, and firmware/ID/ has no content.sha256 (the set's last file: without it,
 // firmware.version alone is a cut set, written again with it).
 bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
@@ -542,16 +542,16 @@ extern "C" void xy_forever_file_boot() {
             xy_forever_storage_image_loaded = 1;
             r.outcome = outcome_file;
             if (r.role == 1) // #345, #349 (a dry run writes its own after)
-                usb_service::home_os_start(b_dev_once != 0, XYF_PTR(const Byte*, boot_buffer), bytes);
+                usb_menu::home_os_start(b_dev_once != 0, XYF_PTR(const Byte*, boot_buffer), bytes);
         } else r.outcome = outcome_copy;
     } else {
         r.outcome = r.declined ? (r.role == 0 && !serve ? outcome_no_image : outcome_refused) : outcome_link;
     }
     r.stack_used = stack_used(painted);
     r.end_ms = now();
-    // Dry-run boot (usb_service.hpp): everything up to the OS start, then back
+    // Dry-run boot (usb_menu.hpp): everything up to the OS start, then back
     // to the USB service with this result (b), on both processors.
-    if (usb_service::dry_run_requested()) usb_service::dry_run_finish(&r, sizeof(r));
+    if (usb_menu::dry_run_requested()) usb_menu::dry_run_finish(&r, sizeof(r));
 }
 
 // No library image was loaded and there is no embedded OS (project rule):

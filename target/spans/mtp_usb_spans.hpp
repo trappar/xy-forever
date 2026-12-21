@@ -5,7 +5,7 @@
 // 88a0c12e (#348), reached through the configuration event 88a094fa after a resume. Kept out
 // of mtp_spans.hpp, which storage_server.cpp CRC-checks at run time in the product: no product
 // build reads this table. The builder checks it against the authenticated bootloader in the MTP
-// USB mode; B checks it at run time before the driver registers (usb_service.cpp, XYF_MTP_USB).
+// USB mode; B checks it at run time before the driver registers (usb_menu.cpp, XYF_MTP_USB).
 #include <stdint.h>
 namespace xyf { namespace mtp_usb_spans {
 static const uint32_t table[][3] = {

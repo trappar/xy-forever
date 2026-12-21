@@ -124,7 +124,7 @@ static const uint32_t frames_version = 2;
 #endif
 extern Frames frames;
 // The exception vector the stock code left, back in place if the menu had put the crash screen's there
-// (key_ui_crash.ipp); a no-op otherwise (and on A). usb_service::reset_self calls it before B resets.
+// (key_ui_crash.ipp); a no-op otherwise (and on A). usb_menu::reset_self calls it before B resets.
 void crash_disarm();
 // #114: B's where codes (where.hpp). A blocking wait on B holds a Where for its whole length (any return
 // clears it) and calls wait() in its loop: past where::paint_ms while the menu has the screen, that paints the
@@ -162,7 +162,7 @@ bool service_screen(const char* a, const char* b, const char* c, const char* d);
 bool fault_screen(const char* a, const char* b);
 void inject_key(uint32_t key, uint32_t pressed);   // Test 058
 void refresh_catalog();                 // return to the main menu and redraw the current default
-// A USB frame arrived (usb_service home_pump): while the menu loop has the screen, redraw it at once when
+// A USB frame arrived (usb_menu home_pump): while the menu loop has the screen, redraw it at once when
 // the USB mark or the activity line changed (before a long request such as INSTALL runs).
 void host_view();
 }}

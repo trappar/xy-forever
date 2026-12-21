@@ -1,6 +1,6 @@
 // Part of key_ui.cpp: B's crash screen (#102), included in place (in key_ui's anonymous namespace).
 // While B's menu has the screen (crash_on after its first frame; crash_off before the menu ends, so
-// before the boot hand-off, and before B resets itself, usb_service::reset_self), the exception vector
+// before the boot hand-off, and before B resets itself, usb_menu::reset_self), the exception vector
 // EVT3 points at xyf_crash_vector instead of the vector the stock code left there (saved, put back).
 // Nothing else changes: EVT5 (hardware errors; masked at cold time, IMASK 0x881f), the NMI and the
 // interrupt vectors, IMASK, the watchdog. The stock 1.2.1 code holds no EXCPT instruction (each EXCPT the

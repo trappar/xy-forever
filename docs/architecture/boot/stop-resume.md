@@ -27,7 +27,7 @@ menu start does not resume it, and a plain power-on converges the default as usu
 
 ## What each step does on STOP
 
-- **Pack import**: pauses after the member it is writing (`usb_service_pack_import.ipp`). Its staging folder
+- **Pack import**: pauses after the member it is writing (`usb_menu_pack_import.ipp`). Its staging folder
   `tmp/pkg-r-<16 hex of the .tfw's identity>/` and its progress records (`.p0`, `.p1`) are kept. The resume
   extracts from the member the record names (records every 8 MiB or 256 members, at the end of the extraction
   and at a pause). In the blob phase it skips the members already linked to their blob. The records and the

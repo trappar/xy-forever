@@ -13,7 +13,7 @@ struct PackPick {
     uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
 };
 PackPick ppick XYF_DATA = {};
-char base_next[32] XYF_DATA = {}; // #407: the base picked in the menu, written with the next pack write, read back
+char startup_next[32] XYF_DATA = {}; // #407: the base picked in the menu, written with the next pack write, read back
 // The record's text view (bytes of it) read: its pack lines into pack_view, unless a change is not written yet.
 void pack_capture(const char* text, uint32_t bytes) {
     if (pack_dirty) return;

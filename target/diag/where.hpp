@@ -18,8 +18,8 @@ enum Code : uint32_t {
     catalog_first = 8,  // xyf_boot fetch_wait: a link user waits for the catalog request in flight
     link_close = 9,     // xyf_boot link_close: the open request, before B resets
     boot_image = 10,    // file_boot role1_menu_boot: the boot image transfer
-    usb_reply = 11,     // usb_service send: a reply into the CDC
-    usb_log = 12,       // usb_service raw_send: an install log line (never paints: 200 ms bound, in the stock writer)
+    usb_reply = 11,     // usb_menu send: a reply into the CDC
+    usb_log = 12,       // usb_menu raw_send: an install log line (never paints: 200 ms bound, in the stock writer)
 };
 static const uint32_t paint_ms = 500;
 // The word: bits 0-15 the wait B is in now (0: none); bits 16-31 the last wait entered (kept after it ended).

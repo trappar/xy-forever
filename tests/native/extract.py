@@ -54,7 +54,7 @@ def lifecycle():
 
 
 def default_refresh():
-    usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
+    usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
     boot = unit_text(ROOT / 'target/boot/file_boot.cpp')
     ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
     fs = (ROOT / 'tests/native/xyf_library_test.cpp').read_text()
@@ -64,7 +64,7 @@ def default_refresh():
         owner = owner.replace('state_write::' + name, 'reinterpret_cast<uintptr_t>(&' + area + ')')
     start = boot.index('if (xyf::state_write::collect(a_collector, command)) {')
     update = boot[boot.index('\n', start) : boot.index('            session.touch(now());', start)]
-    bodies = 'namespace usb_service {\n' + owner + '\n}\n'
+    bodies = 'namespace usb_menu {\n' + owner + '\n}\n'
     bodies += 'void a_commit() {\n' + update + '\n}\n'
     bodies += function(boot, 'U32 a_default_index(')
     bodies += 'namespace xyf_boot {\n' + function(boot, 'bool refresh_catalog()') + '\n}\n'
@@ -79,7 +79,7 @@ def default_refresh():
 
 
 def persist():
-    usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
+    usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
     mods = unit_text(ROOT / 'target/boot/mods_io.cpp')
     config = (ROOT / 'target/boot/mods_config.ipp').read_text()
     return '\n'.join(
@@ -108,14 +108,14 @@ def persist():
 
 
 def install_verify():
-    usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
+    usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
     return function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {') + function(
         usb, 'U32 verify(U32 size, U32 crc) {'
     )
 
 
 def content_carry():
-    source = (ROOT / 'target/menu/usb_service_pack_list.ipp').read_text()
+    source = (ROOT / 'target/menu/usb_menu_pack_list.ipp').read_text()
     start = source.index('struct ContentRow {')
     row = source[start : source.index('};\n', start) + 3]
     names = ('static void content_copy(', 'static void content_carry(')

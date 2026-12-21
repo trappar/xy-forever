@@ -119,7 +119,7 @@ bool b_fetch_catalog(Stock121PeerSession& session) {
 void b_fetch_begin(Stock121PeerSession& session) {
     xyf_boot::StorageStart& st = xyf_boot::storage_start;
     if (!b_settle(session)) return;
-    usb_service::rpc_reset(xyf_boot::item_catalog);
+    usb_menu::rpc_reset(xyf_boot::item_catalog);
     b_fetch_echoes = session.echoes();
     if (session.ask(Stock121PeerSession::command_tag << 16 | (xyf_boot::item_catalog & 0xffu) << 8 |
                     (++b_sequence << 3 & 0xf8u)) != SessionResult::waiting) {
@@ -185,17 +185,17 @@ bool role1_menu_boot(U32& bytes) {
     const U32 frame = 0x8807ce7eu;                     // stock key status reply (Test017)
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
     const char* why = r.menu.play ? "PLAY held at power-on" : 0;   // #356: the boot decision's reason, logged
-    if (usb_service::menu_requested()) {    // Test 058: the host asked for the menu
+    if (usb_menu::menu_requested()) {    // Test 058: the host asked for the menu
         r.menu.play = 1;
         why = "the host asked for it";
     }
-    if (usb_service::home_begin()) {    // Test 065: our REBOOT / dry-run return: home; #349: the OS's greet
+    if (usb_menu::home_begin()) {    // Test 065: our REBOOT / dry-run return: home; #349: the OS's greet
         r.menu.play = 1;
-        why = usb_service::home_why();
+        why = usb_menu::home_why();
     }
-    usb_service::menu_log_begin();                    // #356: this boot's lines start here
-    if (why) usb_service::menu_log_event("boot: the menu:", why);
-    else if (const char* marker = usb_service::home_why()) usb_service::menu_log_event("boot:", marker);
+    usb_menu::menu_log_begin();                    // #356: this boot's lines start here
+    if (why) usb_menu::menu_log_event("boot: the menu:", why);
+    else if (const char* marker = usb_menu::home_why()) usb_menu::menu_log_event("boot:", marker);
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);
     SessionResult status = session.begin(services::Phase::cold_after_teardown, XYF_PTR(Byte*, scratch), scratch_bytes,
@@ -216,7 +216,7 @@ bool role1_menu_boot(U32& bytes) {
     // failed choice returns to the menu with a message. Only a checked image boots.
     U32 boot_item = 0;
     if (!b_lost && !r.menu.play) {
-        usb_service::progress("Checking the startup firmware...", "");
+        usb_menu::progress("Checking the startup firmware...", "");
         const U32 reason = b_check(session, xyf_boot::item_check_default);
         // #21: Menu at power-on (A read settings.json with the check): always opens the menu; PLAY held (the
         // default, and anything else) boots the checked default.
@@ -241,25 +241,24 @@ bool role1_menu_boot(U32& bytes) {
             b_note(true, reason);
             r.menu.play = 1;
         }
-        usb_service::progress(reason == reason_ok ? "Startup firmware checked." :
-                              b_lost              ? "Storage link lost." :
-                                                    b_notice,
-                              boot_item ? "Booting it..." : "Opening the menu...");
+        usb_menu::progress(reason == reason_ok ? "Startup firmware checked." :
+                           b_lost              ? "Storage link lost." :
+                                                 b_notice,
+                           boot_item ? "Booting it..." : "Opening the menu...");
         r.menu.refused = reason | b_status().index << 8 | (reason == reason_ok ? 0u : 0x10000u);
-        usb_service::menu_log_event(
-            b_lost     ? "boot: storage link lost" :
-            b_onboard  ? "boot: the menu: the first start's setup is due" :
-            b_power_on ? "boot: the menu: Menu at power-on is Always" :
-            b_doubt & xyf::converge::doubt_catalog ?
-                         "boot: another tool changed op1_factory.json: the menu converges first" :
-            b_doubt   ? "boot: the saved setup is not applied: the menu converges first" :
-            boot_item ? "boot: the startup firmware checked: booting it" :
-                        "boot: the menu: the startup firmware cannot boot:",
-            b_failed ? b_notice : "");
+        usb_menu::menu_log_event(b_lost     ? "boot: storage link lost" :
+                                 b_onboard  ? "boot: the menu: the first start's setup is due" :
+                                 b_power_on ? "boot: the menu: Menu at power-on is Always" :
+                                 b_doubt & xyf::converge::doubt_catalog ?
+                                              "boot: another tool changed op1_factory.json: the menu converges first" :
+                                 b_doubt   ? "boot: the saved setup is not applied: the menu converges first" :
+                                 boot_item ? "boot: the startup firmware checked: booting it" :
+                                             "boot: the menu: the startup firmware cannot boot:",
+                                 b_failed ? b_notice : "");
     }
     if (!b_lost && !boot_item) { // Test 065: home (USB on, marker)
         b_session = &session; // home_start: USB on, the marker written
-        usb_service::home_start();
+        usb_menu::home_start();
         b_session = 0;
     }
     while (!b_lost && !boot_item) {
@@ -284,10 +283,10 @@ bool role1_menu_boot(U32& bytes) {
         else if (!b_lost) {
             b_failed = 1;
             b_note(b_choice != 2, reason);
-            usb_service::menu_log_event("boot: the choice cannot boot:", b_notice); // back to the menu
+            usb_menu::menu_log_event("boot: the choice cannot boot:", b_notice); // back to the menu
         }
     }
-    usb_service::menu_release(); // Test 058: USB off before any boot
+    usb_menu::menu_release(); // Test 058: USB off before any boot
     if (!b_lost && boot_item) {
         if (b_send(session, boot_item) &&
             session.transfer(XYF_PTR(Byte*, staging), staging_bytes, false) == SessionResult::waiting) {

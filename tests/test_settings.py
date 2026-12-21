@@ -19,21 +19,21 @@ class SettingsTests(unittest.TestCase):
         with the default's check (settings.json, else settings.old) before it builds the check's status in the same
         scratch, and B opens the menu only for always after a good check. (The simulator has no composite:
         the simulator checked the rest until #233.)"""
-        composite = (ROOT / 'target/menu/usb_service_composite.ipp').read_text()
+        composite = (ROOT / 'target/menu/usb_menu_composite.ipp').read_text()
         self.assertNotIn('settings()', composite)
         self.assertIn('    const bool trial = true;\n#endif', composite)
         self.assertIn('mu::begin(mu::stock_port())', composite)
         self.assertNotIn('kConfigMtp', (ROOT / 'target/usb/mtp_usb.cpp').read_text())  # #186's MTP alone: gone
-        settings = (ROOT / 'target/menu/usb_service_settings.ipp').read_text()
+        settings = (ROOT / 'target/menu/usb_menu_settings.ipp').read_text()
         self.assertIn('bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }', settings)
         self.assertIn('bool mtp_off() { return settings_record.usb == xs::usb_serial; }', settings)
-        session = (ROOT / 'target/menu/usb_service_mtp_session.ipp').read_text()
-        self.assertIn('xy_forever::usb_service::mtp_off() ? mr::r_access_denied : 0; // #191', session)
+        session = (ROOT / 'target/menu/usb_menu_mtp_session.ipp').read_text()
+        self.assertIn('xy_forever::usb_menu::mtp_off() ? mr::r_access_denied : 0; // #191', session)
         self.assertIn('m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off);', session)  # #456
-        home_text = (ROOT / 'target/menu/usb_service_home.ipp').read_text()
+        home_text = (ROOT / 'target/menu/usb_menu_home.ipp').read_text()
         self.assertIn('off = type != P::t_hello && serial_refuses(type);', home_text)
         self.assertIn('else if (off) status_only(type, seq, P::s_serial_off);', home_text)
-        home = (ROOT / 'target/menu/usb_service_home.ipp').read_text()
+        home = (ROOT / 'target/menu/usb_menu_home.ipp').read_text()
         wait = home.index(
             'if (usb_deferred && !settings_load() && now() - usb_deferred_ms < usb_settings_ms) return 0;'
         )

@@ -34,10 +34,9 @@ const char* volatile image_drawn XYF_DATA = 0;
 volatile uint32_t menu_screen XYF_DATA = 0;
 volatile uint32_t trust_drawn XYF_DATA = 0;      // #65: the question on screen
 bool usb_view_changed() {
-    if (xy_forever::usb_service::trust_prompt() != (trust_drawn != 0)) return true;
-    return xy_forever::usb_service::host_marks() != usb_drawn ||
-           xy_forever::usb_service::host_activity() != usb_drawn_line ||
-           (xyf::menu::about_shown(app) && xy_forever::usb_service::image_label() != image_drawn);
+    if (xy_forever::usb_menu::trust_prompt() != (trust_drawn != 0)) return true;
+    return xy_forever::usb_menu::host_marks() != usb_drawn || xy_forever::usb_menu::host_activity() != usb_drawn_line ||
+           (xyf::menu::about_shown(app) && xy_forever::usb_menu::image_label() != image_drawn);
 }
 
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
@@ -58,38 +57,38 @@ void draw_saver(uint16_t* fb) {
 // and 30 s: a redraw or a progress count adds nothing). The one place the menu's own messages are drawn; the USB
 // service's (say) and jobs log themselves.
 void log_shown(const char* line) {
-    if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_service::menu_log_shown("screen:", line);
+    if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_menu::menu_log_shown("screen:", line);
 }
 // #418: the uninstall's progress screen (mods_view.hpp uninstall_progress), in the plans' layout.
 xyf::mods::Progress uninstall_run XYF_DATA = {};
 bool uninstall_runs() {
     uint32_t part, parts, done, total, unit;
-    return xy_forever::usb_service::uninstall_progress(part, parts, done, total, unit) != 0;
+    return xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit) != 0;
 }
 bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrome) {
     uint32_t part = 0, parts = 1, done = 0, total = 0, unit = 0;
-    const uint32_t step = xy_forever::usb_service::uninstall_progress(part, parts, done, total, unit);
+    const uint32_t step = xy_forever::usb_menu::uninstall_progress(part, parts, done, total, unit);
     if (!step) return false;
-    xyf::mods::uninstall_progress(uninstall_run, line, step, xy_forever::usb_service::uninstall_steps, part, parts,
-                                  done, total, unit, xyf::clock::ms());
+    xyf::mods::uninstall_progress(uninstall_run, line, step, xy_forever::usb_menu::uninstall_steps, part, parts, done,
+                                  total, unit, xyf::clock::ms());
     xyf::mods::draw_progress(fb, uninstall_run, &chrome, mods_frame);
     return true;
 }
 // #455: the screen a frame shows (screen.hpp; the simulator's frame log asks the same): leaving, set when the menu
 // leaves for a boot (only the starting screen from then on).
 volatile uint32_t leaving XYF_DATA = 0;
-// #456: and USB refuses anything new from then on (usb_service boot_claim)
+// #456: and USB refuses anything new from then on (usb_menu boot_claim)
 void set_leaving(bool on) {
     leaving = on ? 1u : 0u;
-    xy_forever::usb_service::boot_claim(on);
+    xy_forever::usb_menu::boot_claim(on);
 }
 xyf::screen::Kind screen_kind() {
     xyf::screen::Facts f = {};
     f.crash = crash_shown != 0;
     f.starting = ui_screen == 2;
     f.leaving = leaving != 0;
-    f.ask = xy_forever::usb_service::trust_prompt();
-    f.uninstall = xy_forever::usb_service::uninstall_message() != 0;
+    f.ask = xy_forever::usb_menu::trust_prompt();
+    f.uninstall = xy_forever::usb_menu::uninstall_message() != 0;
     f.saver = saver.on != 0;
     f.service = ui_screen == 4;
     f.converging = xy_forever::mods_io::converging();
@@ -99,11 +98,11 @@ xyf::screen::Kind screen_kind() {
 void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
     using namespace xyf::ui;
     namespace xs = xyf::screen;
-    const uint32_t marks = xy_forever::usb_service::host_marks();   // 188: bit 0 USB, bit 1 MTP
-    const char* const activity = xy_forever::usb_service::host_activity();
+    const uint32_t marks = xy_forever::usb_menu::host_marks();   // 188: bit 0 USB, bit 1 MTP
+    const char* const activity = xy_forever::usb_menu::host_activity();
     usb_drawn = marks;
     usb_drawn_line = activity;
-    namespace U = xy_forever::usb_service;
+    namespace U = xy_forever::usb_menu;
     const Chrome chrome = {U::version_label(), (marks & 1u) != 0, activity,         (marks & 2u) != 0,
                            U::image_label(),   (marks & 4u) != 0, (marks & 8u) != 0};
     image_drawn = chrome.image;
@@ -112,7 +111,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         xyf::crash::draw(fb, crash_text, &still);        // #187: in the frame; #387: the cause and address big
         return;
     }
-    trust_drawn = xy_forever::usb_service::trust_prompt();
+    trust_drawn = xy_forever::usb_menu::trust_prompt();
     if (kind == xs::starting) {
         log_shown(ui_status);
         draw_starting(fb, starting_what, starting_why); // #187
@@ -121,7 +120,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         namespace st = xyf::settings;
         draw_ask(fb, st::ask_title, st::ask_line, "", st::ask_no, st::ask_yes);
     } else if (kind == xs::uninstall) { // #318: its step, or its end
-        const char* message = xy_forever::usb_service::uninstall_message();
+        const char* message = xy_forever::usb_menu::uninstall_message();
         if (!message) message = ""; // (ended since screen_kind asked)
         log_shown(message);
         const Chrome quiet = {chrome.version, chrome.usb,       0, chrome.mtp, chrome.image,
@@ -239,4 +238,4 @@ void show(uint32_t screen, const char* status) {
 }
 // A lost link ends the menu only when nothing can answer (#3): with USB on, B never resets itself; the
 // live menu stays (its status line says so, commands that need A answer link) until a power cycle.
-bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_service::home_usb(); }
+bool lost_ends_menu() { return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb(); }

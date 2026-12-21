@@ -7,7 +7,7 @@
 #include "records/store.hpp"
 #include "link/file_client.hpp"
 #include "link/file_engine.hpp"
-#include "menu/usb_service.hpp"
+#include "menu/usb_menu.hpp"
 #include "ui/key_ui.hpp" // #416: XYF_LAP (measuring builds)
 #include "usb/usb_proto_ids.hpp"
 #include "../../native/hash.hpp"
@@ -64,7 +64,7 @@ void copy(char* out, const char* s, uint32_t room) {
     out[n] = 0;
 }
 uint32_t failed(const fc::Reply& r) {
-    if (r.outcome == fc::link) usb_service::page_mount() = fc::mounted_stale;
+    if (r.outcome == fc::link) usb_menu::page_mount() = fc::mounted_stale;
     return fc::status(r.outcome);
 }
 bool present(const char* path) {              // one stat; io.why set when A did not answer
@@ -80,12 +80,12 @@ bool present(const char* path) {              // one stat; io.why set when A did
 // The whole small file into io.buffer (all of it: Open-XY 0.0.8's base services.txt is 3.3 KB, past read_bytes).
 bool read_text(const char* path, uint32_t& bytes) {
     bytes = 0;
-    io.why = fc::read_file(path, 0, false, io.buffer, sizeof(io.buffer), bytes, usb_service::page_mount());
+    io.why = fc::read_file(path, 0, false, io.buffer, sizeof(io.buffer), bytes, usb_menu::page_mount());
     return io.why == s_ok;
 }
 #include "mods_metadata.ipp"
 uint32_t read_record(uint32_t& bytes, bool require_applied = false);
-const char* config_base();                       // mods_save.ipp
+const char* config_startup();                       // mods_save.ipp
 // The default library entry when it is a usable official image, else the first one (an official image whose only lack
 // is its content counts too): the stock base whose content set a switch from the official content needs.
 const char* base_entry() {
@@ -108,7 +108,7 @@ bool unsaved() { return ppick.written != ppick.flips || ppick.stage == 1; }
 bool workspace_mismatch() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (!c || c->default_index >= c->count) return false;
-    return usb_service::workspace_needs_swap(c->items[c->default_index].id);
+    return usb_menu::workspace_needs_swap(c->items[c->default_index].id);
 }
 
 uint32_t pump() {
@@ -121,19 +121,19 @@ uint32_t pump() {
     // entry, or its record says it is running), whatever opened the menu; the menu stays. Else the start's own checks
     // (#178, #334, #289: no record and no default, the content cleanup, the base's content set) without applying
     // settings or booting. The menu log says which.
-    if (!sv.looked && sv.stage == sv_idle && xyf_boot::catalog() && !usb_service::page_claim() &&
-        usb_service::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
+    if (!sv.looked && sv.stage == sv_idle && xyf_boot::catalog() && !usb_menu::page_claim() &&
+        usb_menu::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
         sv.looked = 1;
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
-        const char* base = config_base();
+        const char* base = config_startup();
         if (setup_due()) {
-            usb_service::menu_log_event("setup: due:", base ? "it was not finished" : "no OS in the library");
+            usb_menu::menu_log_event("setup: due:", base ? "it was not finished" : "no OS in the library");
             converge_begin(why_adopt);
             redraw = 1;
         } else {
-            usb_service::menu_log_event("setup: not due:", base ? base : "no OS", "is in the library");
-            if (usb_service::plan_running()) { // #291: a plan STOP or a cut left unfinished: it goes on now
-                usb_service::menu_log_event("plan: unfinished:", "it goes on");
+            usb_menu::menu_log_event("setup: not due:", base ? base : "no OS", "is in the library");
+            if (usb_menu::plan_running()) { // #291: a plan STOP or a cut left unfinished: it goes on now
+                usb_menu::menu_log_event("plan: unfinished:", "it goes on");
                 converge_begin(why_resume);
                 redraw = 1;
             } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base))) {
@@ -144,8 +144,7 @@ uint32_t pump() {
     }
     // The saved configuration, once the menu runs and again after a failed sequence.
     uint32_t bytes = 0;
-    if (rec.state == xg::unread && sv.stage == sv_idle && !usb_service::page_claim() &&
-        usb_service::page_serving() == s_ok) {
+    if (rec.state == xg::unread && sv.stage == sv_idle && !usb_menu::page_claim() && usb_menu::page_serving() == s_ok) {
         const uint32_t code = read_record(bytes);
         if (code != s_ok && code != xyf::usbp::s_busy) rec.state = xg::failed;
     }
@@ -162,10 +161,10 @@ bool menu_state(xyf::menu::State& a) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const bool have = rec.state == xg::present;
     // The plan of the saved inputs (converge.hpp) as far as the catalog tells.
-    const char* base = config_base();
+    const char* base = config_startup();
     const uint32_t def = c ? c->default_index : ~0u;
     const xc::Inputs in = {base ? base : ""};
-    const xc::Actual act = {&rec, c && def < c->count ? c->items[def].id : "", installed(index_of(in.base)),
+    const xc::Actual act = {&rec, c && def < c->count ? c->items[def].id : "", installed(index_of(in.startup)),
                             installed(def), 0};
     const bool read = have || rec.state == xg::none;
     const uint32_t ops = read ? xc::plan(in, act).ops : 0u;
@@ -194,13 +193,13 @@ bool menu_state(xyf::menu::State& a) {
     a.pending = waiting || ops || io.config_error || xch::total(l); // #470: a pack change too
     // #293 (B7): why a boot is refused, known before any step: the packs to unpack do not fit on the disk (the Content
     // page's figure).
-    a.refusal_disk = usb_service::disk_refusal(); // the packs to unpack: global, whatever the base
+    a.refusal_disk = usb_menu::disk_refusal(); // the packs to unpack: global, whatever the base
     a.continue_note = io.config_error;
     char next[sizeof(label)];
     next[0] = 0;
     if (io.config_error) copy(next, "Saved configuration unavailable", sizeof(next));
     else if (have || waiting) {
-        const uint32_t b = index_of(in.base);
+        const uint32_t b = index_of(in.startup);
         xg::Out o = {next, next + sizeof(next) - 1, true};
         xg::put(o, c && b < c->count ? c->items[b].name : "OP-XY"); // the base, as it boots
         *o.at = 0; // #293: no "(to apply)": the Changes row counts what the next boot changes
@@ -215,14 +214,14 @@ bool menu_state(xyf::menu::State& a) {
         for (uint32_t i = 0; i != sizeof(label); ++i) label[i] = next[i];
     bool home_moved = false;
     { // #187: home's values (the base the next boot starts) and its dots, by the list's rows
-        const uint32_t b = index_of(in.base);
+        const uint32_t b = index_of(in.startup);
         const xyf::catalog::Item* firmware = c && b < c->count ? &c->items[b] : 0;
         uint32_t marks = 0;
         for (uint32_t i = 0; i != l.count; ++i) {
             const uint32_t k = l.rows[i].kind;
-            marks |= k == xch::k_delete || k == xch::k_pack      ? 1u << xyf::menu::item_content :
-                     k == xch::k_base || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
-                                                                   0u; // other changes: the Changes row
+            marks |= k == xch::k_delete || k == xch::k_pack         ? 1u << xyf::menu::item_content :
+                     k == xch::k_startup || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
+                                                                      0u; // other changes: the Changes row
         }
         uint32_t doomed = 0, deletable = 0; // the Firmware page's delete marks, and the rows m4 can mark
         for (uint32_t i = 0; c && i != c->count && i != 32; ++i) {
@@ -273,7 +272,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     r.head = r.title;
     r.note[0] = 0;
     io.job_units = cycles_div1024();
-    usb_service::save_log_begin(); // the save-time log starts at the key
+    usb_menu::save_log_begin(); // the save-time log starts at the key
 }
 
 bool converging() { return sv.stage != sv_idle && sv.stage != sv_failed; }
@@ -295,7 +294,7 @@ uint32_t converge_once(const char* id, bool content) {
     if (!(xyf_boot::catalog()->items[i].flags & (xyf::catalog::flag_usable | xyf::catalog::flag_content_missing)))
         return xyf::usbp::s_state; // no os.ldr
     converge_begin(why_once);
-    usb_service::save_log_drop(); // no record follows: the switch writes its own line in the save-time log
+    usb_menu::save_log_drop(); // no record follows: the switch writes its own line in the save-time log
     copy(sv.target, id, sizeof(sv.target));
     // #455: the content packs are global: their steps first (pack_scan_step: saved as a pack change, the default
     // unchanged), then the switch; a user's firmware has none (its files as they are), nor a content set before it,
@@ -369,7 +368,7 @@ void converge_done() {
     }
     sv.ask = sv.stage == sv_boot && sv.why == why_adopt; // #289: the setup ended: its record "done" next
     if (sv.stage == sv_boot || sv.stage == sv_failed) sv.stage = sv_idle;
-    usb_service::plan_progress(0, 0, ""); // #290: no plan runs
+    usb_menu::plan_progress(0, 0, ""); // #290: no plan runs
 }
 
 bool setup_ended() {
@@ -379,13 +378,13 @@ bool setup_ended() {
 }
 
 uint32_t converge_request(uint32_t mode, const char* id, bool content) {
-    if (sv.stage != sv_idle || usb_service::page_claim()) return xyf::usbp::s_busy;
-    if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
+    if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
+    if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
     if (mode == 1) {
         converge_begin(why_apply);
         return s_ok;
     }
-    if (usb_service::content_unfinished()) return xyf::usbp::s_busy; // the menu's replay first
+    if (usb_menu::content_unfinished()) return xyf::usbp::s_busy; // the menu's replay first
     if (mode == 3) {
         if (ppick.stage || ppick.written != ppick.flips) return xyf::usbp::s_busy;
         const uint32_t i = index_of(id);
@@ -399,8 +398,8 @@ uint32_t converge_request(uint32_t mode, const char* id, bool content) {
 }
 
 void converge_report(ConvergeView& v) {
-    usb_service::JobView j;
-    usb_service::job_view(j);
+    usb_menu::JobView j;
+    usb_menu::job_view(j);
     v.state = sv.stage == sv_boot && !stays() ? 3u : converging() ? 1u : sv.failed ? 2u : 0u;
     v.job = j.state ? j.id : 0u;
     v.reason = v.state == 2 ? sv.reason : "";
@@ -408,17 +407,17 @@ void converge_report(ConvergeView& v) {
 
 uint32_t config_view(ConfigView& v) { return remote_view(v); }
 
-void base_pick(uint32_t index) {
+void startup_pick(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (sv.stage != sv_idle || !c || index >= c->count || pack_marked(c->items[index].id)) return; // m4 undoes it first
-    copy(base_next, c->items[index].id, sizeof(base_next)); // shown at once (config_base); saved once quiet
+    copy(startup_next, c->items[index].id, sizeof(startup_next)); // shown at once (config_startup); saved once quiet
     ++ppick.flips;
     ppick.since = cycles_div1024();
 }
 
-void base_pick_id(const char* id) {
+void startup_pick_id(const char* id) {
     const uint32_t i = index_of(id);
-    if (is_base(i)) base_pick(i);
+    if (is_base(i)) startup_pick(i);
 }
 
 uint32_t startup_check(const char* id) {
@@ -431,7 +430,7 @@ uint32_t startup_check(const char* id) {
 
 uint32_t startup(const char* id) {
     const uint32_t code = startup_check(id);
-    if (code == s_ok) base_pick(index_of(id));
+    if (code == s_ok) startup_pick(index_of(id));
     return code;
 }
 
@@ -442,12 +441,12 @@ const char* base_mark(uint32_t index) {
     const bool marked = pack_marked(id);
     if (!marked)
         if (const char* why = base_kept(index)) {
-            usb_service::menu_log_event("firmware: stays", id, why);
+            usb_menu::menu_log_event("firmware: stays", id, why);
             return why;
         }
     const uint32_t code = pack_save(marked ? pack_keep : pack_delete, id);
     if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
-    usb_service::menu_log_event(marked ? "firmware: keep" : "firmware: delete", id);
+    usb_menu::menu_log_event(marked ? "firmware: keep" : "firmware: delete", id);
     return 0;
 }
 
@@ -467,8 +466,8 @@ uint32_t pack_save(uint32_t what, const char* name, bool found) {
     }
     uint32_t had = 0;
     if (!pack_on_list(had)) { // the first save: the enabled packs stay on
-        if (usb_service::page_claim()) return xyf::usbp::s_busy;
-        const uint32_t code = usb_service::pack_scan_now(pk_actual);
+        if (usb_menu::page_claim()) return xyf::usbp::s_busy;
+        const uint32_t code = usb_menu::pack_scan_now(pk_actual);
         if (code) return code;
         for (uint32_t k = 0; k != pk_actual.count; ++k)
             if (pk_actual.packs[k].kind == xpk::k_enabled && !pack_edit(pe_on, pk_actual.packs[k].id))
@@ -496,7 +495,7 @@ const char* undo_change(uint32_t row, bool& done) {
     case xch::k_pack:
     case xch::k_delete: {
         const char* const* names = 0;
-        const xpk::Actual* a = usb_service::content_packs(names);
+        const xpk::Actual* a = usb_menu::content_packs(names);
         if (!a || r.ref >= a->count) return "Content packs: not read yet.";
         const xpk::Pack& k = a->packs[r.ref];
         uint32_t code = s_ok;
@@ -516,12 +515,12 @@ const char* undo_change(uint32_t row, bool& done) {
         if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
         break;
     }
-    case xch::k_base: { // #413: the base the last boot started, picked again (saved once quiet, as a pick)
-        const char* was = base_applied();
+    case xch::k_startup: { // #413: the base the last boot started, picked again (saved once quiet, as a pick)
+        const char* was = last_startup();
         const uint32_t i = was ? index_of(was) : ~0u;
         if (i == ~0u) return "Can't find the firmware it was.";
         if (pack_marked(was)) return "It's marked for deletion: undo that first.";
-        base_pick(i);
+        startup_pick(i);
         break;
     }
     default: return "Nothing to undo: the next boot applies it.";

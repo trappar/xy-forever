@@ -62,7 +62,7 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 
 ## Source layout
 
-`usb_service.cpp` includes `usb_service_*.ipp` in place as one translation unit; parts are never
+`usb_menu.cpp` includes `usb_menu_*.ipp` in place as one translation unit; parts are never
 compiled alone. Keep each part under 32 KB with balanced braces and preprocessor guards.
 `tests/source_text.py::unit_text` expands them for source-reading tests. The simulator compiles
 them in place, and the builder hashes `.ipp` and `.inc` inputs. Separate translation units

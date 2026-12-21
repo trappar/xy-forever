@@ -31,7 +31,7 @@ uint32_t longest_ms();
 // log): the setup's record "running", the stock OS checked and copied in (mods_save.ipp adopt), its content set
 // written (content.sha256, firmware.version), the content packs read, the base saved in the record (the default, the
 // fingerprint); it ends in converge_note (no boot: the menu stays) and setup_ended: true once, then key_ui ends it
-// (usb_service setup_end: its record "done").
+// (usb_menu setup_end: its record "done").
 // Each step skips what is done, so a cut setup resumes. Every other why adopts too when the check finds nothing to
 // boot. why_tidy (#334, #289): from the menu at an older install's start: the content cleanup, the base's content set
 // (an entry the earlier web install left without one), or an entry with no record and no default made the default;
@@ -58,7 +58,7 @@ bool converging();
 // content set). Converging without it, key_ui draws nothing (screen.hpp held): the screen stays as it was.
 bool progress_shown();
 // #456: a sequence runs that ends in a boot (not the setup, the start's checks, a resume, a save, a STOP's end): no
-// new USB activity meanwhile (usb_service boot_running).
+// new USB activity meanwhile (usb_menu boot_running).
 bool booting();
 bool saving_startup();
 // #470: a change taken and not written yet (a pack change, a base pick, a USB config.set's): a boot
@@ -76,7 +76,7 @@ void converge_done();
 bool setup_ended();
 uint32_t converge_once(const char* id, bool content);
 uint32_t converge_entry();
-// #204, usb_service's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
+// #204, usb_menu's menu.converge: request (mode 1: converge_begin(why_apply) and boot, as PLAY on the first row;
 // mode 2: converge_once(id, content: false for library.boot, whose entry has its content), mode 3: save the base and
 // stay for USB readback): s_ok started; s_busy while a sequence runs or a job holds the storage; s_link, A not
 // serving; converge_once's statuses. converge_report: state (0 idle, 1 running, 2 it ended without booting: reason,
@@ -87,7 +87,7 @@ struct ConvergeView {
 };
 uint32_t converge_request(uint32_t mode, const char* id, bool content);
 void converge_report(ConvergeView& v);
-// #26, usb_service's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
+// #26, usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), base, and
 // (#290) packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
 // pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written). Since
@@ -118,14 +118,14 @@ enum PackSave : uint32_t { pack_on = 1, pack_off, pack_delete, pack_keep }; // k
 uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
-void base_pick(uint32_t index);
+void startup_pick(uint32_t index);
 // #457: a prepared pick (config.startup) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
 // the default: without the pick it would still boot the old one). An unknown id picks nothing.
-void base_pick_id(const char* id);
-// #457: config.startup, the Firmware page's knob 2 over USB: library entry id picked as base_pick does (it changes
+void startup_pick_id(const char* id);
+// #457: config.startup, the Firmware page's knob 2 over USB: library entry id picked as startup_pick does (it changes
 // nothing else now). s_ok; s_not_found: no entry has the id; s_state: not a base, or marked for deletion (knob 2
-// refuses it too); s_busy: a sequence runs (base_pick would drop the pick). startup_check: those refusals alone
-// (the pick with prepare makes them first: usb_service_files.ipp prepare_now).
+// refuses it too); s_busy: a sequence runs (startup_pick would drop the pick). startup_check: those refusals alone
+// (the pick with prepare makes them first: usb_menu_files.ipp prepare_now).
 uint32_t startup(const char* id);
 uint32_t startup_check(const char* id);
 // The Firmware page's m4: catalog entry index marked for deletion (saved as a pack's delete mark: its id among
@@ -154,7 +154,7 @@ bool pack_found_off(const char* id);
 // #293: the changes list (changes.hpp; menu_state puts its rows in the menu's State). undo_change: row's input put
 // back as applied and saved (the firmware the last boot started, a pack on or off again, a delete mark taken away):
 // done, and what stays ("Acid Rain stays off.", for the menu log: the row going is what
-// the user sees, #413); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_service
+// the user sees, #413); else why not (the line); 0 while a sequence runs. pack_changing: pack index (of usb_menu
 // content_packs) has a row (its mark).
 const char* undo_change(uint32_t row, bool& done);
 bool pack_changing(uint32_t index);

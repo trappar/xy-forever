@@ -112,15 +112,15 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
                 r.storage_end = U32(storage.end());
                 mounted = false;
             }
-            usb_service::reset_self();
+            usb_menu::reset_self();
         }
         if (item == storage_server::dry_run_item) {
-            usb_service::a_dry_run();
+            usb_menu::a_dry_run();
             continue;
         }
         if (xyf::state_write::collect(a_collector, command)) {
             a_prepared = 0xffffffffu;
-            usb_service::a_set_default(storage, lib, a_collector.hash);
+            usb_menu::a_set_default(storage, lib, a_collector.hash);
             // Refresh even after a failed write: the newer slot may have reached
             // storage before a later verification/remount failure was reported.
             xyf::library::detail::reset(lib);

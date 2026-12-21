@@ -59,9 +59,9 @@ TEST_CASE("menu state machine") {
     REQUIRE((turn(s, 2, 1) == Action::none && turn(s, 1, -1) == Action::none && s.main_selected == 0));
     // #407: knob 2 turned on the firmware row steps through the bases that can boot, clamped (the caller saves the
     // pick, as the Firmware page's knob 2): back from OS 1.2.1 past the one without an image, then forward again.
-    REQUIRE((turn(s, 2, -1) == Action::pick_base && s.entry == 0));
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.entry == 0));
     s.firmware = &cat.items[0];
-    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_base && s.entry == 2));
+    REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_startup && s.entry == 2));
     s.base_marks = 1u << 2; // marked for deletion: stepped past, never picked
     REQUIRE(turn(s, 2, 1) == Action::none);
     s.base_marks = 0;
@@ -389,11 +389,11 @@ TEST_CASE("Firmware (#187): the bases; knob 1 moves, its push or knob 2 picks th
     // #407: knob 1's push and knob 2 (push or turn) pick the selected base (the caller saves it as the startup base);
     // knob 1 turns the list (clamped); m4 asks the caller to mark it for deletion (or to take the mark away); -, +,
     // PLAY, STOP, m2 and m3 do nothing. A marked base is not picked: the line says why.
-    REQUIRE((press(s, menu::key_knob1) == Action::pick_base && s.entry == 2 && s.screen == Screen::firmware));
+    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == 2 && s.screen == Screen::firmware));
     s.entry = 0;
-    REQUIRE((press(s, menu::key_knob1 + 1u) == Action::pick_base && s.entry == 2 && s.screen == Screen::firmware));
+    REQUIRE((press(s, menu::key_knob1 + 1u) == Action::pick_startup && s.entry == 2 && s.screen == Screen::firmware));
     s.entry = 0;
-    REQUIRE((turn(s, 2, -1) == Action::pick_base && s.entry == 2));
+    REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.entry == 2));
     s.entry = 0;
     REQUIRE((press(s, m4) == Action::mark_base && s.entry == 2 && s.screen == Screen::firmware));
     s.base_marks = 1u << 2;
@@ -408,7 +408,7 @@ TEST_CASE("Firmware (#187): the bases; knob 1 moves, its push or knob 2 picks th
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.base_selected == 0));
     menu::rescan(s, &cat); // a rescan keeps the page and its row
     REQUIRE((s.screen == Screen::firmware && s.base_selected == 0));
-    REQUIRE((press(s, menu::key_knob1) == Action::pick_base && s.entry == 0));
+    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == 0));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main)); // m1: back home
     // No base in the library: the page says so.
     cat.count = 0;

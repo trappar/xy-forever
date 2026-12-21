@@ -233,8 +233,8 @@ class GoldenFramesTest(unittest.TestCase):
         loaded = P.hello_text(info.keys['version'], image, info.keys['mode'], product, stage2=12)
         self.assertTrue(loaded.endswith(';stage2=12') and P.Hello(loaded).answers(P.ids.STAGE2_INFO))
         self.assertFalse(info.answers(P.ids.STAGE2_INFO))
-        us = text('target/menu/usb_service.cpp')
-        self.assertIn('const char* text = XYF_USBP_HELLO_TEXT;', us)  # usb_service_identity.ipp
+        us = text('target/menu/usb_menu.cpp')
+        self.assertIn('const char* text = XYF_USBP_HELLO_TEXT;', us)  # usb_menu_identity.ipp
         self.assertIn('U32 n = hello_text(p, 4, sizeof(p));', us)
         self.assertIn(
             'static_assert(sizeof(XYF_USBP_HELLO_TEXT) - 1 <= P::max_hello, "hello text above max_hello");', us
@@ -387,7 +387,7 @@ class SpecDataTest(unittest.TestCase):
             'is dropped once no byte has arrived for `idle_reset_ms`',
             next(r['text'] for r in s['rules'] if r['name'] == 'resync'),
         )
-        self.assertIn('P::idle_reset_ms', text('target/menu/usb_service.cpp'))
+        self.assertIn('P::idle_reset_ms', text('target/menu/usb_menu.cpp'))
         self.assertIn('idle_reset_ms of silence', text('target/usb/usb_proto.hpp'))
 
 
@@ -395,7 +395,7 @@ class DeviceAgreesTest(unittest.TestCase):
     def dispatch(self):
         """{symbol: build switch or None} of every type home_pump answers (source text: the builder's
         call audit cannot resolve a handler table, so the dispatch is an if-chain)."""
-        source = text('target/menu/usb_service.cpp')
+        source = text('target/menu/usb_menu.cpp')
         body = source[source.index('uint32_t home_pump()') : source.index('void menu_release()')]
         handled, switches = {}, []
         for line in body.splitlines():
@@ -416,12 +416,8 @@ class DeviceAgreesTest(unittest.TestCase):
         commands = {c['symbol']: c['switch'] for c in spec()['commands'] if c['switch'] != 'XYF_STAGE2_LOADED'}
         self.assertEqual(sorted(handled), sorted(commands), 'dispatch and spec answer different types')
         self.assertEqual(handled, commands, 'a command is compiled under a different switch than the spec says')
-        self.assertIn(
-            'else\n            status_only(type, seq, P::s_unsupported);', text('target/menu/usb_service.cpp')
-        )
-        self.assertIn(
-            'else if (!home_greeted) status_only(type, seq, P::s_state);', text('target/menu/usb_service.cpp')
-        )
+        self.assertIn('else\n            status_only(type, seq, P::s_unsupported);', text('target/menu/usb_menu.cpp'))
+        self.assertIn('else if (!home_greeted) status_only(type, seq, P::s_state);', text('target/menu/usb_menu.cpp'))
 
     def test_numbers_only_in_generated_files(self):
         hpp = text('target/usb/usb_proto.hpp')
@@ -436,7 +432,7 @@ class DeviceAgreesTest(unittest.TestCase):
     def test_hand_written_values_agree(self):
         """Values outside the generated files (layout headers, the host tool) match the spec."""
         s, k = spec(), protogen.constants(spec())
-        usb = text('target/menu/usb_service.hpp')
+        usb = text('target/menu/usb_menu.hpp')
         self.assertEqual(header_value(usb, 'read_range_max'), k['max_read'])
         self.assertEqual(header_value(usb, 'image_capacity'), k['max_stage'])
         self.assertEqual(header_value(usb, 'log_text_max'), k['max_log_text'])
@@ -468,7 +464,7 @@ class DeviceAgreesTest(unittest.TestCase):
 
     def test_write_path_check_is_refused(self):
         """A write path the check rejects is refused (a wrong length stays bad_request)."""
-        us = text('target/menu/usb_service.cpp')
+        us = text('target/menu/usb_menu.cpp')
         self.assertIn(
             '    if (path_bytes + 1 + 32 != length) code = P::s_bad_request;\n'
             '    else if (!storage_server::valid_write_path(path)) code = P::s_refused;\n',
@@ -482,7 +478,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertNotIn('s_busy', write_path)  # USB job arbitration happens before file dispatch
         self.assertIn('else if (job_blocks(gate)) status_only(type, seq, P::s_busy);', us)
         # The product A rehearsal can be cancelled; the old staged file writer still cannot.
-        self.assertNotIn('s_cancelled', text('target/menu/usb_service_file_write.ipp') + write_path)
+        self.assertNotIn('s_cancelled', text('target/menu/usb_menu_file_write.ipp') + write_path)
 
     def test_published_document(self):
         doc = ''.join(text(rel) for rel in protogen.DOC_LEAVES)

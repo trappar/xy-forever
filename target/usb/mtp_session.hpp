@@ -3,15 +3,16 @@
 #include <stdint.h>
 #include "../../native/mtp_responder.hpp"
 // The MTP session on processor B (every build and the simulator). The responder core (native/mtp_responder) runs over B's timed file client:
-// one request per FileOps call, run from B's menu loop (usb_service mtp_pump), responder steps for at most a
+// one request per FileOps call, run from B's menu loop (usb_menu mtp_pump), responder steps for at most a
 // slice per pass. Speed (2026-11-15): while MTP traffic is active the menu loop's pass repeats driver passes and steps
-// (usb_service mtp_burst, up to 40 ms), so small operations finish within one pass. An open session is not a job: only an operation in flight (Responder::busy) holds the
+// (usb_menu mtp_burst, up to 40 ms), so small operations finish within one pass. An open session is not a job: only
+// an operation in flight (Responder::busy) holds the
 // file client (serial file commands, jobs, menu actions answer busy meanwhile; an MTP operation that needs the
 // files while a job, a window close or a serial upload runs answers Device_Busy). Its state (Session, about
 // 35 KB, mostly the responder) lives in the last 64 KiB of the job region (the jobs' work regions end below).
 //
 // Transport: what the session needs from a USB bulk pair. The real driver (branch fan-mtpusb) implements it;
-// the simulator's test transport is the dev command diag.mtp (0x61, usb_service), which tunnels containers.
+// the simulator's test transport is the dev command diag.mtp (0x61, usb_menu), which tunnels containers.
 //   deliver(transfer)   one bulk-OUT transfer (<= buffer_bytes); false: not now (the transport keeps it)
 //   fetch(out, room)    bulk-IN bytes; zlp is set when this fetch ended an IN phase (one container) whose
 //                       length is a multiple of packet bytes: the transport then sends a zero-length packet
@@ -34,8 +35,8 @@ uint32_t phase_room(const InPhase& p, uint32_t room);
 // Bytes [0, n) of data were just sent; true when they ended a container whose length % packet_bytes == 0.
 bool phase_zlp(InPhase& p, const uint8_t* data, uint32_t n);
 struct Files {
-    volatile uint32_t* mounted;         // usb_service's op-8 state (rename needs it)
-    uint32_t (*on_change)();            // opens A's write window (usb_service enter_writes): s_ok, else a status
+    volatile uint32_t* mounted;         // usb_menu's op-8 state (rename needs it)
+    uint32_t (*on_change)();            // opens A's write window (usb_menu enter_writes): s_ok, else a status
     uint32_t link, window, writing, last_change_ms, requests;
     uint32_t data_requests, data_bytes; // speed (2026-11-15): read and write requests, the bytes they moved
     int write_fd;                       // #144: the file of the write left out (file_client::write_start), -1 none
@@ -48,7 +49,7 @@ struct Files {
     int open[max_open]; // files the responder holds (closed when the session ends)
     uint8_t open_write[max_open];
     char upload[45]; // #4: SendObject's temporary file (file_engine::upload_name)
-    char put[64]; // the name of an upload just committed into xy-forever/inbox ("" none; usb_service takes it)
+    char put[64]; // the name of an upload just committed into xy-forever/inbox ("" none; usb_menu takes it)
     uint8_t page[M::page * (6 + 255)] __attribute__((aligned(4))); // one list page (file_client::list_entry)
 };
 void files_init(Files& f, volatile uint32_t* mounted, uint32_t (*on_change)());
@@ -69,9 +70,9 @@ struct Session {
     uint32_t stalls, refused_busy, log_count, progress_ms, operations, longest_op_ms, op_started_ms;
     uint32_t log[log_entries][5];
     // Speed (2026-11-15): each operation's time from its command to its response (ms) in buckets: < 2, 2-4, 5-20,
-    // > 20; the command's arrival; when A last proved it serves (usb_service a_serving; at most one check a second).
+    // > 20; the command's arrival; when A last proved it serves (usb_menu a_serving; at most one check a second).
     uint32_t hist[4], command_ms, served_ms;
-    uint32_t held_ms; // an operation waiting for the files since (usb_service mtp_prepare; 0: none)
+    uint32_t held_ms; // an operation waiting for the files since (usb_menu mtp_prepare; 0: none)
 };
 enum Stage : uint32_t { st_none = 0, st_running, st_leaving, st_closing, st_ended };
 }}

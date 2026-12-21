@@ -28,7 +28,7 @@ const char* count_text(char* out, uint32_t n, const char* tail) {
     out[at] = 0;
     return out;
 }
-const catalog::Item* next_base(const State& s) { // the base the next boot starts
+const catalog::Item* next_startup(const State& s) { // the base the next boot starts
     if (s.firmware) return s.firmware;
     return s.catalog && s.catalog->default_index < s.catalog->count ? &s.catalog->items[s.catalog->default_index] : 0;
 }
@@ -91,7 +91,7 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
                 values[i].text = "none";
                 values[i].flags = ui::cell_accent;
             } else {
-                if (const catalog::Item* f = next_base(s))
+                if (const catalog::Item* f = next_startup(s))
                     values[i].text = firmware_name(firmware, sizeof(firmware), *f);
             }
             break;
@@ -180,7 +180,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
                 if (v[0] == 'i' && v[5] == ' ') v += 6; // "image f458e3cc": the hash
             } else if (r == settings::info_bootloader) v = "1.2.1";
             else if (r == settings::info_firmware) {
-                const catalog::Item* fw = next_base(s);
+                const catalog::Item* fw = next_startup(s);
                 v = fw ? firmware_name(firmware, sizeof(firmware), *fw) : "none";
             }
             values[i].text = v;
@@ -345,7 +345,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char texts[max_bases][40];
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
-    const catalog::Item* next = next_base(s);
+    const catalog::Item* next = next_startup(s);
     for (uint32_t i = 0; i != n; ++i) {
         const catalog::Item& b = s.catalog->items[rows[i]];
         // ready as mods_io's base_entry(): an official image whose content a mod set replaced boots too

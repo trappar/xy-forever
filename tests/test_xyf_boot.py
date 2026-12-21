@@ -315,12 +315,12 @@ class XyfBootTest(unittest.TestCase):
         # poll() only queues the answer and the stock reset disables interrupts at once. Without
         # this wait b never gets the answer to a reboot command and waits command_ms.
         owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
-        resets = [m.start() for m in re.finditer(r'usb_service::reset_self\(\);', owner)]
+        resets = [m.start() for m in re.finditer(r'usb_menu::reset_self\(\);', owner)]
         # a follows b (nothing to answer: not a command handler) through a_follow, which closes
         # storage first, only when b's bootloader asks (F1): a b silent past the idle window ends the
         # session without a restart. No guard, no alone rule.
         follow = body(SOURCE, 'void a_follow(cold_storage::Stock121ReadOnlySession& storage) {')
-        self.assertLess(follow.index('a_close_files(storage);'), follow.index('usb_service::reset_self();'))
+        self.assertLess(follow.index('a_close_files(storage);'), follow.index('usb_menu::reset_self();'))
         self.assertIn('if (session.follow_now(now())) a_follow(storage);', owner)
         self.assertNotIn('a_alone_ms', SOURCE)
         self.assertNotIn('a_guarded', SOURCE)
@@ -344,7 +344,7 @@ class XyfBootTest(unittest.TestCase):
         # v3: home start may use the link, so the session must be published first.
         client = body(SOURCE, 'bool role1_menu_boot(U32& bytes) {')
         home = client[client.index('b_session = &session;') :]
-        self.assertLess(home.index('b_session = &session;'), home.index('usb_service::home_start();'))
+        self.assertLess(home.index('b_session = &session;'), home.index('usb_menu::home_start();'))
 
     def test_client_items(self):
         items = [constant(XYF, n) for n in ('item_catalog', 'item_boot_default', 'item_boot_entry')]
@@ -374,7 +374,7 @@ class XyfBootTest(unittest.TestCase):
             KEY_UI,
         )
         display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()
-        self.assertIn('return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_service::home_usb();', display)
+        self.assertIn('return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_menu::home_usb();', display)
 
     def test_link_close_with_a_request_still_out(self):
         """#3: session.end() with a request still queued: link_close waits for it at most close_ms, marks the

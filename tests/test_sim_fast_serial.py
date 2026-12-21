@@ -105,7 +105,7 @@ class FastSerialTest(unittest.TestCase):
         machine = sim.Simulator(
             self.dir / 'yaffs2', self.dir / 'bootpart.bin', binary=self.out, log=self.dir / 'log.txt'
         )
-        if stock_serial:  # the device's limits on the stock serial fallback (usb_service_transport.ipp pipe_depth)
+        if stock_serial:  # the device's limits on the stock serial fallback (usb_menu_transport.ipp pipe_depth)
             os.environ['XYF_SIM_STOCK_SERIAL'] = '1'
         try:
             self.sim = machine.start()

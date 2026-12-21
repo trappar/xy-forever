@@ -55,9 +55,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   stock OS (the old offline modes put it at `0x8b000000`). Memory map below.
 - **Reboot marker:** SDRAM `0x8bfff000` ("YXFR"; magic, ~magic, reason, crash
   restarts). SDRAM survives a soft reset, not a power cycle. As B starts the OS
-  (`usb_service::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB
+  (`usb_menu::home_os_start`) it leaves "menu" (`0x401`, 0 restarts) after a boot once asked over USB
   (`library.boot`, `menu.converge` mode 2: `xyf dev`), so the OS's own restart (`xyf menu`) opens the menu.
-  Any other start of an OS with a known greet site (`usb_service.hpp` `greet_sites`: the image's bytes there, and its
+  Any other start of an OS with a known greet site (`usb_menu.hpp` `greet_sites`: the image's bytes there, and its
   flag 0 at load; 1.2.1 and the Open-XY builds on it) leaves "OS started" (`0x800`, word 12: the flag's address). The
   next start then opens the menu only if the flag is 1 (`xyf menu` greets before the reboot,
   [stock contracts](stock-contracts.md)); otherwise it boots as after a power-on. Any other OS start clears the

@@ -616,7 +616,7 @@ class FileEngineWiringTest(unittest.TestCase):
             target_file(ROOT, n).read_text()
             for n in ('storage_server.cpp', 'storage_server_engine.ipp', 'storage_server_marker.ipp')
         )
-        self.usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
+        self.usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
 
     def body(self, text, start):
         b = text[text.index(start) :]

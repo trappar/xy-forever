@@ -10,16 +10,15 @@ bool startup_applied(const uint8_t* raw, uint32_t length) {
     uint32_t got = 0;
     if (!h.update(raw, length) || !h.finish(digest)) return false;
     const uint32_t n = xc::mark_text(want, sizeof(want), digest.bytes, c->items[c->default_index].id);
-    const uint32_t code =
-        fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_service::page_mount());
+    const uint32_t code = fc::read_file(xc::mark_path, 0, false, stored, sizeof(stored), got, usb_menu::page_mount());
     if (!length && code == xyf::usbp::s_not_found) return true;
     return n && code == s_ok && xc::mark_same(want, n, stored, got);
 }
 
 uint32_t read_record(uint32_t& bytes, bool require_applied) {
     namespace P = xyf::usbp;
-    auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
-    const uint32_t code = config_io::read(io.config_scan, work.raw, bytes, usb_service::page_mount());
+    auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
+    const uint32_t code = config_io::read(io.config_scan, work.raw, bytes, usb_menu::page_mount());
     if (code == P::s_busy) return code;
     io.config_error = nullptr;
     if (require_applied && (code == s_ok || code == P::s_not_found) &&
@@ -46,7 +45,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
             return status == json::version ? P::s_unsupported : P::s_refused;
         }
         xg::parse(reinterpret_cast<const char*>(io.buffer), bytes, rec);
-        if (ppick.stage != 1 && ppick.written == ppick.flips) base_next[0] = 0; // #407: the pick read back
+        if (ppick.stage != 1 && ppick.written == ppick.flips) startup_next[0] = 0; // #407: the pick read back
         pack_capture(reinterpret_cast<const char*>(io.buffer), bytes);   // #290: the saved pack inputs
     }
     return s_ok;
@@ -57,7 +56,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
 uint32_t encode_config(const xg::Record& record) {
     const json::Config fields = {record.base, "",      "",        false,          false,          false,
                                  "",          nullptr, pack_view, pack_deleted(), pack_off_list()};
-    auto& work = *static_cast<MetadataWork*>(usb_service::mods_metadata_work());
+    auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
     uint32_t n = 0, view_bytes = 0;
     if (json::config_document(fields, raw, sizeof(work.raw), n) != json::ok) return 0;

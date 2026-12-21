@@ -1,6 +1,6 @@
 """A source file as one text with its included parts inlined.
 
-target/menu/usb_service.cpp includes its parts (usb_service_*.ipp) where their text was. Tests that read
+target/menu/usb_menu.cpp includes its parts (usb_menu_*.ipp) where their text was. Tests that read
 the file as text read unit_text(path): the same text as before the split, whatever the parts are.
 """
 

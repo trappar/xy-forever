@@ -13,7 +13,7 @@ import xyf_hosttest
 
 from xy_forever import paths
 
-HEADER = paths.REPO / 'target/menu/usb_service.hpp'
+HEADER = paths.REPO / 'target/menu/usb_menu.hpp'
 MANIFEST = paths.XYF / 'content-manifests/1.2.1/content.sha256'
 DEVICE = paths.FIXTURES / 'open-xy-op1_factory.json'  # an OP-XY's op1_factory.json after an Open-XY install
 SOURCE_BUILT = paths.FIXTURES / 'open-xy-source-op1_factory.json'  # ... after an install built from Open-XY's source

@@ -1,11 +1,11 @@
 #ifndef XYF_MENU_LOG_HPP
 #define XYF_MENU_LOG_HPP
 #include <stdint.h>
-// #356: the menu's log, /yaffs2/xy-forever/log/menu.txt. B keeps a Log in RAM (usb_service_menu_log.ipp: a slot of
+// #356: the menu's log, /yaffs2/xy-forever/log/menu.txt. B keeps a Log in RAM (usb_menu_menu_log.ipp: a slot of
 // its job region): the lines of this boot, and the file's earlier lines once it read them (load: the boot number is
 // the last line's plus one). The file is the last whole lines of both, at most file_max bytes, written whole as
 // menu.txt.part, then renamed over menu.txt (a cut leaves the old file, or only the .part, which load takes), only at
-// safe points (usb_service_menu_log_io.ipp). File line: `b<boot> <seconds>.<ms> <text>`; this boot's lines in RAM
+// safe points (usb_menu_menu_log_io.ipp). File line: `b<boot> <seconds>.<ms> <text>`; this boot's lines in RAM
 // lack the `b<boot> ` (diag.menu_log sends the boot apart). The time is B's millisecond clock since the boot.
 // Freestanding, header only, no division (no libgcc on B); host-tested (tests/native/menu_log_test.cpp).
 namespace xyf { namespace menu_log {

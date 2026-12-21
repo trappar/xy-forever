@@ -807,7 +807,7 @@ def decode_status(body):
         regions.append(dict(address=0, bytes=len(data), offset=len(dump)))
         dump += data
     return dict(
-        usb_service=census_usb.usb_service(regions, dump),
+        usb_service=census_usb.usb_menu(regions, dump),
         remote_read=census.remote_read(regions, dump),
         boot_timing=census.boot_timing(regions, dump),
         storage_start=census.storage_start(regions, dump),  # 191

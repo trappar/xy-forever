@@ -130,7 +130,7 @@ const uint8_t* src_data = 0;
 uint32_t src_len = 0, src_off = 0, in_inflight_seen = 0;
 bool in_inflight = false;
 uint32_t resp_code = 0, resp_param[2] = {}, resp_nparam = 0;
-// The handler (usb_service's responder). rx_off: bytes of the ring's head urb already delivered; h_left:
+// The handler (usb_menu's responder). rx_off: bytes of the ring's head urb already delivered; h_left:
 // bytes left of the IN container being sent (0: the next one starts).
 const Handler* g_handler = 0;
 uint32_t rx_off = 0, h_left = 0;

@@ -63,7 +63,8 @@ enum class Action : uint32_t {
                  // says why not (changes_note)
     uninstall, // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
                // settings_note)
-    pick_base, // #407: knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup base
+    pick_startup, // #407: knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup
+    // base
     mark_base // m4 on a Firmware row: catalog entry `entry` marked for deletion, or its mark taken away (the caller's;
     // base_note: why not)
 };
@@ -94,7 +95,7 @@ struct State {
     uint32_t main_selected; // (the "no firmware" home has one row: no selection)
     bool shift_held;
     const catalog::Catalog* catalog; // may be null (library not loaded)
-    uint32_t entry; // the setting for set_setting (#407: the catalog entry for pick_base)
+    uint32_t entry; // the setting for set_setting (#407: the catalog entry for pick_startup)
     // Set by the caller (mods_io) every pass. pending: the plan of the saved inputs is not empty (#197; or a
     // toggle flipped is not written yet, or the changes list has a row): PLAY on the first row converges, then boots.
     // continue_label: the first row's text (0: the default's name). continue_note: why the saved inputs cannot be
@@ -114,17 +115,18 @@ struct State {
     const char* const* change_keeps;
     const char* changes_note;
     // Set by the caller every pass: undo_offer, the status line offers to undo a content change whose source is
-    // missing (usb_service content_line): PLAY on the first row does that.
+    // missing (usb_menu content_line): PLAY on the first row does that.
     bool undo_offer;
     // The Settings pages' line. The offline modes: the page's row.
     const char* settings_note;
     // #187: the selected section (knob 1 on Settings), each section's selected row, and the page a setting's own page
     // goes back to. setting_value: the settings.json settings' values (settings.hpp Row),
-    // set by the caller every pass (usb_service settings_view). setting_pick: set_setting's value.
+    // set by the caller every pass (usb_menu settings_view). setting_pick: set_setting's value.
     uint32_t settings_section, setting_pick;
     uint8_t settings_rows[settings::sections], setting_value[settings::rows];
     Screen setting_back;
-    // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts). The caller (usb_service_pack_list.ipp) sets every pass: pack_names (what each row shows),
+    // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts).
+    // The caller (usb_menu_pack_list.ipp) sets every pass: pack_names (what each row shows),
     // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
     // (the selected pack's size, runs on, version, by). The keys set pack_selected, pack_fact (the pack's page's row),
@@ -141,7 +143,7 @@ struct State {
     uint32_t hold_since, hold_fill;
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
     // #417: what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
-    // usb_service uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
+    // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
     // entry, 4 none, 5 the upgrade entry (upgrade/'s other OS).
     uint32_t uninstall_os;
     // 193: StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).

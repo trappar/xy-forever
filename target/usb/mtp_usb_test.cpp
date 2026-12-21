@@ -364,7 +364,7 @@ static void enumerate() {
 
 static uint32_t longest_us;
 static uint32_t stalls __attribute__((unused));
-static void (*after_pump)() = 0; // the responder's steps (usb_service)
+static void (*after_pump)() = 0; // the responder's steps (usb_menu)
 static uint64_t cpu_us() { // this thread's CPU time: a pass's own
     timespec t;
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); // work, not a loaded host's waits
@@ -803,7 +803,7 @@ static void session() {
 }
 
 // ---- Progress marks --------------------------------------------------------------------------------
-// The hook as usb_service's: each mark rewrites the whole file (here: the list); fail_at's write fails.
+// The hook as usb_menu's: each mark rewrites the whole file (here: the list); fail_at's write fails.
 static std::vector<uint32_t> marks_file, marks_ram;
 static uint32_t fail_at, hook_calls;
 static bool record_mark(uint32_t s) {
@@ -813,7 +813,7 @@ static bool record_mark(uint32_t s) {
     marks_file = marks_ram;
     return true;
 }
-// One trial boot as usb_service runs it: the flag found and deleted (marks 1, 2), begin, the host's MTP
+// One trial boot as usb_menu runs it: the flag found and deleted (marks 1, 2), begin, the host's MTP
 // session (GetDeviceInfo, OpenSession, an 8 KiB sink, CloseSession), the restart (leave).
 static void trial_run() {
     std::vector<uint8_t> data, resp;
@@ -850,7 +850,7 @@ static void marks() {
     const std::vector<uint32_t> pass_order = {mark_flag_found,  mark_flag_deleted, mark_registered, mark_before_start,
                                               mark_after_start, mark_first_setup,  mark_configured, mark_first_command};
     fail_at = 0;
-    trial_run(); // clean: the driver's marks in order; 6/7, 10, 11, 13 are usb_service's
+    trial_run(); // clean: the driver's marks in order; 6/7, 10, 11, 13 are usb_menu's
     REQUIRE(marks_file == pass_order);
     REQUIRE(stats().marks_written == pass_order.size() && stats().marks_failed == 0);
     for (uint32_t s = 1; s != mark_count; ++s) REQUIRE(strcmp(mark_name(s), "?") != 0);

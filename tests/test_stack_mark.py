@@ -10,12 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class StackMarkTests(unittest.TestCase):
     def test_status_reports_the_live_mark(self):
-        source = unit_text(ROOT / 'target/menu/usb_service.cpp')
+        source = unit_text(ROOT / 'target/menu/usb_menu.cpp')
         body = source[source.index('void status(uint8_t seq) {') :]
         body = body[: body.index('\n}\n')]
         self.assertIn('stack_mark::used', body)  # computed for every STATUS, before the Result block is copied
         self.assertLess(body.index('stack_mark::used'), body.index('append_block(p, 4, &result'))
-        self.assertIn('usb_service::stack_watch(painted)', (ROOT / 'target/ui/key_ui.cpp').read_text())
+        self.assertIn('usb_menu::stack_watch(painted)', (ROOT / 'target/ui/key_ui.cpp').read_text())
 
 
 if __name__ == '__main__':

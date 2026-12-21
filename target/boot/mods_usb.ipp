@@ -1,12 +1,12 @@
-// Part of mods_io.cpp: config.get and config.set (#26, usb_service_config.ipp), the saved inputs over USB, included
+// Part of mods_io.cpp: config.get and config.set (#26, usb_menu_config.ipp), the saved inputs over USB, included
 // in place (in its anonymous namespace, after mods_save.ipp). Their mod selection, Mod memory and safe mode fields
 // stay in the wire format: since #402 the device reports none and takes none (a set with a selection, Mod memory or safe
 // mode is refused). config.set never converges.
 char remote_reason[80] XYF_DATA = {};
 uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
     reason = "";
-    if (sv.stage != sv_idle || usb_service::page_claim()) return xyf::usbp::s_busy;
-    if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
+    if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
+    if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
     if (mods[0] || (flags & 3u)) {
         copy(remote_reason, "This XY Forever has no mods.", sizeof(remote_reason));
         reason = remote_reason;
@@ -15,12 +15,12 @@ uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
     return s_ok;
 }
 uint32_t remote_view(ConfigView& v) {
-    if (sv.stage != sv_idle || usb_service::page_claim()) return xyf::usbp::s_busy;
-    if (usb_service::page_serving() != s_ok) return xyf::usbp::s_link;
+    if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
+    if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
     uint32_t bytes = 0;
     const uint32_t code = read_record(bytes);
     if (code != s_ok) return code;
-    const char* base = config_base();
+    const char* base = config_startup();
     v.record = rec.state == xg::present ? 1u : 0u;
     v.count = v.flags = v.mods_bytes = 0;
     v.saving = 0;
@@ -37,7 +37,7 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
     const uint32_t code = remote_set(flags, mods, reason);
     if (code != s_ok) return code;
-    const char* saved = config_base();
+    const char* saved = config_startup();
     if (!xg::same(base, saved ? saved : "")) {
         reason = "Another base is saved now: read the saved inputs again.";
         return xyf::usbp::s_refused;
@@ -51,6 +51,6 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     ++ppick.flips;
     ppick.since = cycles_div1024();
     ch_due = 1; // #470: home's changes (and pending) as of now
-    usb_service::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
+    usb_menu::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
     return s_ok;
 }

@@ -55,7 +55,7 @@ xyf_module(peer_services target/link/peer_services.cpp native/peer_boot.cpp nati
            target/platform/crc32.cpp)
 xyf_module(file_engine target/link/file_engine.cpp)
 xyf_module(stage2 target/boot/stage2.cpp target/platform/crc32.cpp native/hash.cpp)
-xyf_module(usb_service target/usb/usb_proto.cpp target/platform/crc32.cpp target/menu/usb_service.cpp target/link/storage_server.cpp)
+xyf_module(usb_menu target/usb/usb_proto.cpp target/platform/crc32.cpp target/menu/usb_menu.cpp target/link/storage_server.cpp)
 xyf_module(trace_slot native/trace_slot.cpp native/ldr.cpp)
 xyf_module(ui target/ui/ui_gfx.cpp target/ui/ui_pages.cpp target/ui/ui_frame.cpp target/records/store.cpp native/json.cpp
            target/boot/library.cpp target/records/state.cpp target/platform/crc32.cpp target/boot/catalog.cpp target/ui/menu.cpp
@@ -128,12 +128,12 @@ set(EXTRACTED ${CMAKE_CURRENT_BINARY_DIR}/extracted)
 set(EXTRACT_OUT ${EXTRACTED}/role_a_dispatch.inc ${EXTRACTED}/lifecycle.inc ${EXTRACTED}/fake_fs.inc
                 ${EXTRACTED}/default.inc ${EXTRACTED}/install_verify.inc ${EXTRACTED}/content_row.inc
                 ${EXTRACTED}/content_carry.inc ${EXTRACTED}/persist.inc)
-file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/menu/usb_service*.ipp ${ROOT}/target/boot/file_boot*.ipp)
+file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/menu/usb_menu*.ipp ${ROOT}/target/boot/file_boot*.ipp)
 add_custom_command(OUTPUT ${EXTRACT_OUT}
   COMMAND ${Python_EXECUTABLE} ${ROOT}/tests/native/extract.py ${ROOT} ${EXTRACTED}
   DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/tests/source_text.py ${ROOT}/target/link/peer_services.cpp
           ${ROOT}/target/boot/cold_storage.cpp ${ROOT}/target/link/storage_server.cpp ${ROOT}/target/link/storage_server_engine.ipp
-          ${ROOT}/target/menu/usb_service.cpp ${ROOT}/target/boot/file_boot.cpp ${ROOT}/target/ui/key_ui.cpp
+          ${ROOT}/target/menu/usb_menu.cpp ${ROOT}/target/boot/file_boot.cpp ${ROOT}/target/ui/key_ui.cpp
           ${ROOT}/target/boot/mods_io.cpp ${ROOT}/target/boot/mods_save.ipp ${ROOT}/target/boot/mods_config.ipp
           ${ROOT}/tests/native/xyf_library_test.cpp ${EXTRACT_PARTS}
   VERBATIM)

@@ -137,7 +137,7 @@ class FileWriteHostTest(unittest.TestCase):
             self.assertEqual(self.host.main(['put-file', str(e), '/yaffs2/xy-forever/e', '--yes-write']), 2)
 
     def test_put_file_on_a_fake_device(self):
-        from test_usb_service import FakeDevice
+        from test_usb_menu import FakeDevice
 
         host = self.host
 

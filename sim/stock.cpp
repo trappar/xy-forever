@@ -9,7 +9,7 @@
 // A function the simulator does not stand in for ends the processor (crash), never guesses.
 #include "runtime.hpp"
 #include "boot_crypto.hpp"
-#include "menu/usb_service.hpp"
+#include "menu/usb_menu.hpp"
 #include "link/managed_blob_link.hpp"
 #include "platform/crc32.hpp"
 #define XYF_FAT_MKFS 1                                 // #513: the sim's /fat32 image (stock_fat.ipp)
@@ -327,7 +327,7 @@ bool trim(uint32_t block) {
     return count && sectors_io(true, first, count < erase_block / 512u ? count : erase_block / 512u, zero.data());
 }
 
-// B: one stock log line to the hooked sinks (usb_service's install log), as 11a01d96 does.
+// B: one stock log line to the hooked sinks (usb_menu's install log), as 11a01d96 does.
 void stock_log(const char* text) {
     if (r32(0x11b00074u) < 3) return;
     char line[160];
@@ -373,8 +373,8 @@ void a_boot_request(uint32_t request) {
     finish(request, -1);
 }
 
-uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_service_trust.ipp usb_connection)
-uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_service_trust.ipp confirm_on)
+uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_menu_trust.ipp usb_connection)
+uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_menu_trust.ipp confirm_on)
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();

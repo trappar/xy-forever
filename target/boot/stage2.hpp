@@ -10,7 +10,7 @@ namespace xyf { namespace stage2 {
 static const uint32_t magic = 0x32535958u;                 // "XYS2"
 // ABI 3, the only one: the product's stage 2, called from B's USB service. A header's min_stage1
 // is checked against stage 1's release, MAJOR << 16 | MINOR << 8 | PATCH (XYF_VERSION_CODE,
-// usb_service passes it): 0.1.0 = 0x100. ABIs 1 and 2 (the retired offline demos) are refused.
+// usb_menu passes it): 0.1.0 = 0x100. ABIs 1 and 2 (the retired offline demos) are refused.
 static const uint32_t abi_service = 3, abi = abi_service;
 // Load window (FINDINGS-stage2.md): in the 1 MiB-aligned region
 // that holds the executing cold module (product: 0x8ab00000..0x8ab84000, module

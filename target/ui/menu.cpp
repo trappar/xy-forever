@@ -239,7 +239,8 @@ Action changes_key(State& s, uint32_t k) {
     return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
 }
 // #187: Firmware (the bases, a check mark beside the startup one): knob 1 turns the list (clamped). #407: knob 1's push, or knob 2
-// (turned or pushed), on a row that can boot picks it as the startup base (pick_base; m4 then boots it, its content put
+// (turned or pushed), on a row that can boot picks it as the startup base (pick_startup; m4 then boots it, its
+// content put
 // back). m4 marks the selected firmware for deletion, or takes the mark away (mark_base: the caller saves it, as a
 // pack's on Content; a firmware that stays says why). A marked firmware is not picked. m1 back; -, +, PLAY, STOP and
 // the other knobs do nothing.
@@ -261,7 +262,7 @@ Action firmware_key(State& s, uint32_t k) {
             return Action::redraw;
         }
         s.entry = rows[s.base_selected];
-        return Action::pick_base;
+        return Action::pick_startup;
     }
     if (!knob1_turn(k)) return Action::none;
     return n ? clamp_turn(s.base_selected, n - 1, k) : Action::none;
@@ -337,8 +338,8 @@ const char* storage_refusal(const State& s) {
                                               "Storage is still starting.";
 }
 // #407: knob 2 turned on home's firmware row: the next (or previous) base that can boot and isn't marked for deletion,
-// clamped, picked as the Firmware page's knob 2 picks one (pick_base).
-Action base_step(State& s, bool down) {
+// clamped, picked as the Firmware page's knob 2 picks one (pick_startup).
+Action startup_step(State& s, bool down) {
     uint32_t rows[max_bases];
     const int n = int(bases(s, rows)), step = down ? 1 : -1;
     int at = down ? -1 : n;
@@ -348,19 +349,20 @@ Action base_step(State& s, bool down) {
         if ((s.catalog->items[rows[i]].flags & (catalog::flag_usable | catalog::flag_content_missing)) &&
             !(s.base_marks >> rows[i] & 1u)) {
             s.entry = rows[i];
-            return Action::pick_base;
+            return Action::pick_startup;
         }
     return Action::none;
 }
 // Home (#187): knob 1 turns the rows, its click goes into the selected one; m4 boots (SHIFT + m4 nothing). Values
-// are read-only here but the firmware row's (#407: knob 2 turns it, base_step); PLAY, STOP, - / + and the other knobs
+// are read-only here but the firmware row's (#407: knob 2 turns it, startup_step); PLAY, STOP, - / + and the other
+// knobs
 // do nothing.
 Action home_key(State& s, uint32_t k) {
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows), at = home_index(s, rows, n);
     if (k & key_turn) {
         const bool down = (k & ~(key_turn | knob_bits)) == key_plus;
-        if (turn_knob(k) == 2 && rows[at] == item_firmware && !storage_down(s)) return base_step(s, down);
+        if (turn_knob(k) == 2 && rows[at] == item_firmware && !storage_down(s)) return startup_step(s, down);
         if (turn_knob(k) != 1) return Action::none;
         const uint32_t to = down ? (at + 1 < n ? at + 1 : at) : (at ? at - 1 : 0);
         if (rows[to] == s.main_selected) return Action::none;

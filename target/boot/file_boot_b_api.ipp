@@ -113,7 +113,7 @@ uint32_t storage_view() {
     return waited < 400u ? m::storage_waiting : waited < 2000u ? m::storage_starting : m::storage_checking;
 }
 const char* status() {
-    if (const char* off = usb_service::usb_notice()) return off;    // 097: the menu came up without USB
+    if (const char* off = usb_menu::usb_notice()) return off;    // 097: the menu came up without USB
     if (!b_lost && b_notice[0]) { // Test 059: why the menu opened (the firmware by name once the catalog is read)
         b_note_write();
         return b_notice;

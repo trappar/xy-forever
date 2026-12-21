@@ -3,7 +3,7 @@
 // One word (where.hpp), when the wait began (cycles_div1024) and the code in the corner now (0: none). The
 // corner paints only while where_screen is set: from crash_on to crash_off (key_ui_crash.ipp), the span in which
 // the menu has the screen and its present works. A wait polls (where_wait) and paints once, with the menu's own
-// present, from the wait's loop: never from an interrupt (IPEND, as usb_service in_interrupt).
+// present, from the wait's loop: never from an interrupt (IPEND, as usb_menu in_interrupt).
 volatile uint32_t where_word_now XYF_DATA = 0;
 volatile uint32_t where_since XYF_DATA = 0;
 volatile uint32_t where_shown XYF_DATA = 0;

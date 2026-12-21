@@ -242,7 +242,7 @@ REMOVED_CLIENT_CALLS = {
     '889f41e6',
     '889f439a',
 }
-# XY Forever USB service (target/menu/usb_service.cpp): smxUSBD start/stop, CDC
+# XY Forever USB service (target/menu/usb_menu.cpp): smxUSBD start/stop, CDC
 # callback/available/read/write, boot partition capacity/writer/select/read-back on b,
 # install executors on a, and the stock RCU reset (L1, called, never read).
 USB_CALLS = {
@@ -281,7 +281,7 @@ MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
 # MTP, the kicks included; changing this list needs the developer's explicit yes (docs/SAFETY.md). Admitted
 # only with the MTP spans verified plus the driver's own span set (target/spans/mtp_usb_spans.hpp: TX start
 # 88a0c0b0, reached via 88a08f24; endpoint setup 88a0c12e, reached via 88a094fa), both checked here against the stock image and on B at every boot before
-# the start (usb_service probe_spans: a failed check starts the stock serial instead).
+# the start (usb_menu probe_spans: a failed check starts the stock serial instead).
 # The MTP USB mode is in MODES as the device test build (product_kind: the product's feature sets).
 MTP_USB_MODE = 'xyf-mtp-usb'
 MTP_USB_MODES = (
@@ -293,7 +293,7 @@ MTP_USB_MODES = (
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
-# #102: diag.crash (target/menu/usb_service_crash_trigger.ipp, key_ui_crash.ipp) only in this test mode; never the product.
+# #102: diag.crash (target/menu/usb_menu_crash_trigger.ipp, key_ui_crash.ipp) only in this test mode; never the product.
 CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     'xyf-crash-trigger',
     ('-DXYF_CRASH_TRIGGER=1',),
@@ -304,12 +304,12 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE,)
-# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_service_a_stage.ipp and A's
+# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_menu_a_stage.ipp and A's
 # storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
 # log and in the simulator. The verifier refuses it in every other mode.
 A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
 A_STAGE_IN = FRAMES_IN
-# #417: the uninstall rehearsal (target/menu/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
+# #417: the uninstall rehearsal (target/menu/usb_menu_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
 # XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/uninstall_rehearsal.py). The verifier
@@ -791,15 +791,15 @@ def check_boot_reservations(boot):
 
 
 def check_os_facts():
-    """UNINSTALL's stock os.ldr identity in the image (target/menu/usb_service.hpp) is the base's size and SHA-256."""
-    facts, header = stock_facts.load()['os'][stock_facts.BASE], target_source('usb_service.hpp')
+    """UNINSTALL's stock os.ldr identity in the image (target/menu/usb_menu.hpp) is the base's size and SHA-256."""
+    facts, header = stock_facts.load()['os'][stock_facts.BASE], target_source('usb_menu.hpp')
     size = re.search(r'stock_os_bytes = (\d+)u;', header)
     digest = re.search(r'stock_os_sha256\[32\] = \{([^}]*)\}', header)
-    require(size and digest, 'usb_service.hpp stock os.ldr identity not found')
+    require(size and digest, 'usb_menu.hpp stock os.ldr identity not found')
     require(
         int(size.group(1)) == facts['bytes']
         and bytes(int(b, 16) for b in digest.group(1).split(',')).hex() == facts['sha256'],
-        'usb_service.hpp stock os.ldr identity differs from stock_facts.json',
+        'usb_menu.hpp stock os.ldr identity differs from stock_facts.json',
     )
 
 
@@ -1151,7 +1151,7 @@ def verify(out, stock, boot):
             require(not has(banned), 'Remote read links ' + banned)
     else:
         require(not has('storage_server'), 'Module links the storage server')
-    require(has('usb_service') == usb, 'USB service linked only in the product builds')
+    require(has('usb_menu') == usb, 'USB service linked only in the product builds')
     if usb:
         check_usb_spans(boot)
         require(USB_CALLS <= targets, 'USB service lacks its stock calls: ' + ', '.join(sorted(USB_CALLS - targets)))
@@ -1453,7 +1453,7 @@ def build(out, stock, boot, mode):
         # direct (the call audit resolves them)
         cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
     if usb:
-        names += ['usb_service', 'file_client']
+        names += ['usb_menu', 'file_client']
         for name in USB_STORAGE_MODULES:
             cpp(name, target_file(SOURCE, name + '.cpp'))
     if stage2_service:
@@ -1494,7 +1494,7 @@ def build(out, stock, boot, mode):
                     'menu_link',
                     'file_boot',
                     'storage_server',
-                    'usb_service',
+                    'usb_menu',
                     'file_client',
                 )
                 else ()
@@ -1503,10 +1503,10 @@ def build(out, stock, boot, mode):
                 hello_defines(mode_name)
                 + (MTP_USB_DEFINES if mtp_usb else ())
                 + (MTP_USB_TRIAL_DEFINES if mode_name == MTP_USB_MODE else ())
-                if name == 'usb_service'
+                if name == 'usb_menu'
                 else ()
             )
-            + (CRASH_TRIGGER_DEFINES if mode_name == CRASH_TRIGGER_MODE and name in ('usb_service', 'key_ui') else ()),
+            + (CRASH_TRIGGER_DEFINES if mode_name == CRASH_TRIGGER_MODE and name in ('usb_menu', 'key_ui') else ()),
         )
     if mtp_usb:  # the driver, its stock binding (kicks on); 188: the product
         for name in ('mtp_usb', 'mtp_usb_stock'):
@@ -1575,7 +1575,7 @@ def build(out, stock, boot, mode):
         )
         + (('storage_server', 'file_engine') if remote_read else ())
         + (('fat_volume',) if mtp else ())
-        + (('usb_service', 'file_client', 'crc32') + USB_STORAGE_MODULES if usb else ())
+        + (('usb_menu', 'file_client', 'crc32') + USB_STORAGE_MODULES if usb else ())
         + (('stage2', 'stage2_enter') if stage2_service else ())
         + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if file_boot else ())
         + ('crc32',)
