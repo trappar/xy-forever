@@ -466,6 +466,26 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   }
   await nav(page, 'Firmware').click();
   await pick(was, wasId); // back, for the tests after
+  // a radio group for the keyboard and screen readers: Tab lands on the checked option, arrows move and select
+  const group = fw.getByRole('radiogroup', { name: 'Boots next' });
+  const checked = group.getByRole('radio', { checked: true });
+  await expect(checked).toBeEnabled();
+  await expect(checked).toHaveAttribute('aria-label', `${was} boots next`);
+  await expect(group.getByRole('radio', { checked: false }).first()).toHaveAttribute('tabindex', '-1');
+  await checked.focus();
+  await page.keyboard.press('ArrowDown');
+  const moved = group.getByRole('radio', { checked: true });
+  await expect(moved).toBeFocused();
+  await expect(moved).not.toHaveAttribute('aria-label', `${was} boots next`);
+  await page.keyboard.press('ArrowUp');
+  await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeChecked();
+  await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeFocused();
+  await expect
+    .poll(async () => {
+      await advance(simControl, 500);
+      return base();
+    })
+    .toBe(wasId);
   await page.close();
 });
 

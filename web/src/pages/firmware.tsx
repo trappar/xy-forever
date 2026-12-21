@@ -20,6 +20,8 @@ import {
   STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
+import { RadioGroup } from '@/components/ui/radio-group.tsx';
+import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import { Button } from '@/components/ui/button.tsx';
 import { ArrowRightLeft } from '@/components/icons.tsx';
 import {
@@ -256,124 +258,132 @@ export default function FirmwarePage() {
               </th>
             </tr>
           </thead>
-          <tbody role="radiogroup" aria-label="Boots next">
-            {lib.entries.map((row) => {
-              const next = row.id === lib.saved.base;
-              const deleting = marked(row);
-              const here = dropRow === row.id;
-              const editing = renaming?.id === row.id;
-              const why = kept(row, lib);
-              return (
-                <tr
-                  key={row.id}
-                  data-firmware={row.id}
-                  {...rowDrop(row)}
-                  className={cn(here && 'bg-[#1a1206] outline-2 -outline-offset-2 outline-primary outline-dashed')}
-                >
-                  <td className="py-2.5">
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={next}
-                      aria-label={`${firmwareName(row)} boots next`}
-                      disabled={working || deleting || next}
-                      onClick={() => choose(row)}
-                      className="flex min-h-11 min-w-11 cursor-pointer items-center border-0 bg-transparent p-0 disabled:cursor-default disabled:[&:not([aria-checked=true])]:opacity-35"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          'grid size-[22px] place-items-center rounded-full border',
-                          next ? 'border-foreground' : 'border-input',
-                        )}
+          <RadioGroup
+            asChild
+            aria-label="Boots next"
+            value={lib.saved.base}
+            onValueChange={(id) => {
+              const row = lib.entries.find((r) => r.id === id);
+              if (row) choose(row);
+            }}
+            className="table-row-group"
+          >
+            <tbody>
+              {lib.entries.map((row) => {
+                const next = row.id === lib.saved.base;
+                const deleting = marked(row);
+                const here = dropRow === row.id;
+                const editing = renaming?.id === row.id;
+                const why = kept(row, lib);
+                return (
+                  <tr
+                    key={row.id}
+                    data-firmware={row.id}
+                    {...rowDrop(row)}
+                    className={cn(here && 'bg-[#1a1206] outline-2 -outline-offset-2 outline-primary outline-dashed')}
+                  >
+                    <td className="py-2.5">
+                      <RadioGroupPrimitive.Item
+                        value={row.id}
+                        aria-label={`${firmwareName(row)} boots next`}
+                        disabled={working || deleting}
+                        className="group flex min-h-11 min-w-11 cursor-pointer items-center border-0 bg-transparent p-0 outline-none disabled:cursor-default disabled:[&:not([aria-checked=true])]:opacity-35"
                       >
-                        {next && <span className="size-3 rounded-full bg-foreground" />}
-                      </span>
-                    </button>
-                  </td>
-                  <th scope="row" colSpan={editing ? 2 : 1} className="py-2.5 text-left font-normal">
-                    {editing ? (
-                      <input
-                        autoFocus
-                        aria-label="Name"
-                        onFocus={(e) => e.target.select()}
-                        value={renaming.draft}
-                        maxLength={47}
-                        onChange={(e) => setRenaming({ id: row.id, draft: e.target.value })}
-                        onKeyDown={renameKey(row)}
-                        className="-my-px -ml-[11px] block min-h-11 w-[calc(100%+11px)] border border-primary bg-background px-2.5 py-1 text-xl outline-none focus-visible:outline-none"
-                      />
-                    ) : (
-                      <span className={cn('text-xl', deleting ? 'text-muted-foreground' : 'text-soft')}>
-                        {firmwareName(row)}
-                      </span>
-                    )}
-                  </th>
-                  {!editing && (
-                    <td className={cn('py-2.5', here || deleting ? 'text-primary' : 'text-soft')} data-state>
-                      {here ? 'replace' : deleting ? 'delete' : ''}
+                        <span
+                          aria-hidden
+                          className={cn(
+                            'grid size-[22px] place-items-center rounded-full border group-focus-visible:ring-2 group-focus-visible:ring-ring/50',
+                            next ? 'border-foreground' : 'border-input',
+                          )}
+                        >
+                          {next && <span className="size-3 rounded-full bg-foreground" />}
+                        </span>
+                      </RadioGroupPrimitive.Item>
                     </td>
-                  )}
-                  <td className="py-2.5">
-                    <div className="flex justify-end gap-1">
+                    <th scope="row" colSpan={editing ? 2 : 1} className="py-2.5 text-left font-normal">
                       {editing ? (
-                        <>
-                          <IconButton icon="save" tone="ok" label="Save name" onClick={() => saveRename(row)} />
-                          <IconButton icon="cancel" label="Cancel rename" onClick={() => setRenaming(null)} />
-                        </>
-                      ) : deleting ? (
-                        <IconButton
-                          icon="keep"
-                          label={`Keep ${firmwareName(row)}`}
-                          disabled={working}
-                          onClick={() => mark(row, true)}
+                        <input
+                          autoFocus
+                          aria-label="Name"
+                          onFocus={(e) => e.target.select()}
+                          value={renaming.draft}
+                          maxLength={47}
+                          onChange={(e) => setRenaming({ id: row.id, draft: e.target.value })}
+                          onKeyDown={renameKey(row)}
+                          className="-my-px -ml-[11px] block min-h-11 w-[calc(100%+11px)] border border-primary bg-background px-2.5 py-1 text-xl outline-none focus-visible:outline-none"
                         />
                       ) : (
-                        !working && (
-                          <>
-                            {row.own && (
-                              <label
-                                className="ib"
-                                aria-label={`Replace ${firmwareName(row)} with another .ldr or .zip`}
-                                title="Replace"
-                              >
-                                <ArrowRightLeft aria-hidden size={26} />
-                                <input
-                                  type="file"
-                                  accept=".ldr,.zip"
-                                  className="sr-only"
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    e.target.value = '';
-                                    if (file) void take(file, row);
-                                  }}
-                                />
-                              </label>
-                            )}
-                            {row.own && (
-                              <IconButton
-                                icon="rename"
-                                label={`Rename ${firmwareName(row)}`}
-                                onClick={() => setRenaming({ id: row.id, draft: row.name })}
-                              />
-                            )}
-                            {!why && (
-                              <IconButton
-                                icon="remove"
-                                tone="del"
-                                label={`Remove ${firmwareName(row)}`}
-                                onClick={() => mark(row, false)}
-                              />
-                            )}
-                          </>
-                        )
+                        <span className={cn('text-xl', deleting ? 'text-muted-foreground' : 'text-soft')}>
+                          {firmwareName(row)}
+                        </span>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
+                    </th>
+                    {!editing && (
+                      <td className={cn('py-2.5', here || deleting ? 'text-primary' : 'text-soft')} data-state>
+                        {here ? 'replace' : deleting ? 'delete' : ''}
+                      </td>
+                    )}
+                    <td className="py-2.5">
+                      <div className="flex justify-end gap-1">
+                        {editing ? (
+                          <>
+                            <IconButton icon="save" tone="ok" label="Save name" onClick={() => saveRename(row)} />
+                            <IconButton icon="cancel" label="Cancel rename" onClick={() => setRenaming(null)} />
+                          </>
+                        ) : deleting ? (
+                          <IconButton
+                            icon="keep"
+                            label={`Keep ${firmwareName(row)}`}
+                            disabled={working}
+                            onClick={() => mark(row, true)}
+                          />
+                        ) : (
+                          !working && (
+                            <>
+                              {row.own && (
+                                <label
+                                  className="ib"
+                                  aria-label={`Replace ${firmwareName(row)} with another .ldr or .zip`}
+                                  title="Replace"
+                                >
+                                  <ArrowRightLeft aria-hidden size={26} />
+                                  <input
+                                    type="file"
+                                    accept=".ldr,.zip"
+                                    className="sr-only"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (file) void take(file, row);
+                                    }}
+                                  />
+                                </label>
+                              )}
+                              {row.own && (
+                                <IconButton
+                                  icon="rename"
+                                  label={`Rename ${firmwareName(row)}`}
+                                  onClick={() => setRenaming({ id: row.id, draft: row.name })}
+                                />
+                              )}
+                              {!why && (
+                                <IconButton
+                                  icon="remove"
+                                  tone="del"
+                                  label={`Remove ${firmwareName(row)}`}
+                                  onClick={() => mark(row, false)}
+                                />
+                              )}
+                            </>
+                          )
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </RadioGroup>
         </table>
         {lib.entries.some(marked) && (
           <p className="-mt-4 m-0 text-muted-foreground">
