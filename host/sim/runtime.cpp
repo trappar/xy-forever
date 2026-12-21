@@ -632,6 +632,10 @@ int main(int argc, char** argv) {
         control_fd = control_listener;
         fcntl(control_fd, F_SETFL, O_NONBLOCK);
     } else control_fd = listen_on(control_port);
+    sockaddr_in bound = {};
+    socklen_t bound_size = sizeof(bound);
+    if (!getsockname(control_fd, reinterpret_cast<sockaddr*>(&bound), &bound_size))
+        control_port = ntohs(bound.sin_port);
     log("USB CDC endpoint 127.0.0.1:%d, control 127.0.0.1:%d, storage %s", shared->port, control_port, shared->root);
     bool quit = false;
     for (std::string& f : faults) {

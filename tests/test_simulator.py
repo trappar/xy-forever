@@ -161,6 +161,8 @@ class SimulatorTest(unittest.TestCase):
         dev.hello_info = None  # xyf_host refuses types missing from cmds
         self.assertEqual(dev.call(0x5F, b''), (ids.S_UNSUPPORTED, b''))  # not in cmds: status only
         self.assertEqual(self.sim.status()['b_boots'], 1)
+        # The board's log names the control port it got (control port 0 here), not the usage's default.
+        self.assertIn('control 127.0.0.1:%d,' % self.sim.control_port, (self.dir / 'log.txt').read_text())
 
     @pytest.mark.sim
     def test_reads_screen_peek_status(self):
