@@ -12,9 +12,7 @@ struct WorkspaceSlot {
     char text[xw::max_text + 1];
 };
 static_assert(sizeof(WorkspaceSlot) < 0x10000u, "workspace swapper fits in config slot region");
-WorkspaceSlot& wslot() {
-    return *reinterpret_cast<WorkspaceSlot*>(XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
-}
+WorkspaceSlot& wslot() { return *XYF_PTR(WorkspaceSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes); }
 enum WorkspaceStep : U32 {
     ws_read = 0,
     ws_probe_fat,

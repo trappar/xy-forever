@@ -12,15 +12,15 @@
 // on A, and a later open could get the same number); past a request's bound the mount is stale and the handle is
 // forgotten, as file.read's.
 static const U32 read_stream_idle_ms = 1000, read_stream_check_ms = 1000;
-volatile U32 rs_open __attribute__((section(".data"))) = 0;
-int rs_fd __attribute__((section(".data"))) = -1;
-U32 rs_at __attribute__((section(".data"))) = 0;      // the offset the next piece starts at
-U32 rs_epoch __attribute__((section(".data"))) = 0;   // file_client::mount_epoch() at the open
-U32 rs_ms __attribute__((section(".data"))) = 0;      // the last request
-U32 rs_checked_ms __attribute__((section(".data"))) = 0; // A last shown serving (a_serving)
-U32 rs_eof __attribute__((section(".data"))) = 0;     // a read reached the end of the file
-U32 rs_done __attribute__((section(".data"))) = 0;    // closed at the end of rs_path, which is rs_at bytes long
-char rs_path[file_engine::max_path] __attribute__((section(".data"))) = {0};
+volatile U32 rs_open XYF_DATA = 0;
+int rs_fd XYF_DATA = -1;
+U32 rs_at XYF_DATA = 0;      // the offset the next piece starts at
+U32 rs_epoch XYF_DATA = 0;   // file_client::mount_epoch() at the open
+U32 rs_ms XYF_DATA = 0;      // the last request
+U32 rs_checked_ms XYF_DATA = 0; // A last shown serving (a_serving)
+U32 rs_eof XYF_DATA = 0;     // a read reached the end of the file
+U32 rs_done XYF_DATA = 0;    // closed at the end of rs_path, which is rs_at bytes long
+char rs_path[file_engine::max_path] XYF_DATA = {0};
 
 bool read_stream_held() { return rs_open != 0; }
 bool rs_handle_valid() { return mounted == 1 && file_client::mount_epoch() == rs_epoch; }

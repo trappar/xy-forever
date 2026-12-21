@@ -30,7 +30,7 @@ enum FlagCheck : U32 { flag_unchecked, flag_absent, flag_found, flag_a_silent };
 const U32 probe_words = 14;
 // state, flag, delete (status of the unlink), gate (0 passed), slot (driver slot after begin), started_ms,
 // first_byte_ms, hello_ms, passes, max_gap_ms, last_ms, sinks, mark_first_ms, mark_total_ms
-U32 probe[probe_words] __attribute__((section(".data"))) = {0};
+U32 probe[probe_words] XYF_DATA = {0};
 enum : U32 {
     p_state,
     p_flag,
@@ -47,12 +47,12 @@ enum : U32 {
     p_mark_first,
     p_mark_total
 };
-U32 last_commands __attribute__((section(".data"))) = 0;
-U32 mtp_ms __attribute__((section(".data"))) = 0;                     // now() at the last MTP command or operation
-uint8_t probe_digest[32] __attribute__((section(".data"))) = {0};
-U32 probe_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
+U32 last_commands XYF_DATA = 0;
+U32 mtp_ms XYF_DATA = 0;                     // now() at the last MTP command or operation
+uint8_t probe_digest[32] XYF_DATA = {0};
+U32 probe_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 xyf_core::hash::Sha256& probe_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(probe_hash_storage); }
-U32 hash_open __attribute__((section(".data"))) = 0;                   // a sink's hash not finished yet
+U32 hash_open XYF_DATA = 0;                   // a sink's hash not finished yet
 void probe_sink(const uint8_t* data, uint32_t n, bool first) {          // main loop (pump): the sink's data, in order
     if (first) {
         probe_hash().reset();
@@ -64,7 +64,7 @@ void probe_sink(const uint8_t* data, uint32_t n, bool first) {          // main 
 }
 namespace gate = xyf::mtp_usb_gate;
 // Why the last check answered s_identity (mtp_usb_gate.hpp; op 1 reports it after the digest).
-uint32_t probe_refusal[gate::record_words] __attribute__((section(".data"))) = {0};
+uint32_t probe_refusal[gate::record_words] XYF_DATA = {0};
 uint32_t crc_at(uint32_t address, uint32_t length) {                      // stock code on B
     return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), length);
 }
@@ -88,8 +88,8 @@ gate::Check probe_spans() {
 const char marks_path[] = "/yaffs2/xy-forever/tmp/mtp-probe-marks.txt";
 const char marks_folder[] = "/yaffs2/xy-forever/tmp";
 const U32 marks_capacity = 1024;                                         // file_client::chunk: one write
-char marks_text[marks_capacity] __attribute__((section(".data"))) = {0};
-U32 marks_length __attribute__((section(".data"))) = 0;
+char marks_text[marks_capacity] XYF_DATA = {0};
+U32 marks_length XYF_DATA = 0;
 U32 marks_append(const char* text) {
     U32 n = 0;
     while (text[n]) ++n;

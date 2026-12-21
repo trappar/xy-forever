@@ -1,4 +1,5 @@
 #include "xyf_clock.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_crc32.hpp"
 #include "xyf_smmr.hpp"
 #include "cold_layout.hpp"
@@ -23,8 +24,8 @@ extern "C" void xyf_crash_vector() __asm__("xyf_crash_vector");
 // mapped offline in private/xy-forever/analysis/bootloader-121-listing/FINDINGS.md.
 namespace xy_forever { namespace key_ui {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result __attribute__((section(".data"))) = {magic};
-Frames frames __attribute__((section(".data"))) = {frames_magic, frames_version};
+Result result XYF_DATA = {magic};
+Frames frames XYF_DATA = {frames_magic, frames_version};
 }}
 
 namespace {
@@ -76,7 +77,7 @@ uint8_t byte(uint32_t address) { return *reinterpret_cast<const volatile uint8_t
 uint32_t word(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
 uint32_t cycles_div1024() {
     uint32_t low, high;
-    __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(low), "=d"(high));
+    XYF_CYCLES(low, high);
     return (low >> 10) | (high << 22);
 }
 // 400 MHz core clock (stock timer rate word 0x88a2ef28 = 400000000, Test017):
@@ -85,17 +86,16 @@ uint32_t cycles_div1024() {
 // Test018 used *41/16, which is microseconds: its "20 s" timeout was 20 ms.
 uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }
 
-extern "C" char xy_forever_module_end[] __asm__("__end");
 const uint32_t paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
 uint32_t stack_pointer() {
     uint32_t sp;
-    __asm__ volatile("%0 = SP;" : "=d"(sp));
+    XYF_STACK_POINTER(sp);
     return sp;
 }
 // Paint the unused stack below the live frame (from module end) so the
 // report shows the deepest stack the stock PSoC/display code reached.
 uint32_t paint_stack() {
-    uint32_t begin = (reinterpret_cast<uint32_t>(xy_forever_module_end) + 3u) & ~3u;
+    uint32_t begin = (XYF_ADDR(uint32_t, XYF_MODULE_END) + 3u) & ~3u;
 #if defined(XYF_STACK_PAINT_FLOOR)
     if (begin < XYF_STACK_PAINT_FLOOR) begin = XYF_STACK_PAINT_FLOOR;
 #endif
@@ -110,24 +110,24 @@ uint32_t stack_used(uint32_t begin) {
 }
 
 // Callback state (written from the stock poll, in this thread).
-volatile uint32_t play_released __attribute__((section(".data"))) = 0;
-volatile uint32_t dirty __attribute__((section(".data"))) = 0;
-volatile uint32_t redraw_owed __attribute__((section(".data"))) = 0; // #416: a wait drew for a key (job_frame)
-volatile uint32_t link_ms __attribute__((section(".data"))) = 0;
-volatile uint32_t last_key_ms __attribute__((section(".data"))) = 0;
+volatile uint32_t play_released XYF_DATA = 0;
+volatile uint32_t dirty XYF_DATA = 0;
+volatile uint32_t redraw_owed XYF_DATA = 0; // #416: a wait drew for a key (job_frame)
+volatile uint32_t link_ms XYF_DATA = 0;
+volatile uint32_t last_key_ms XYF_DATA = 0;
 // XY Forever menu (xyf_menu): keys go to the state machine; the loop runs
 // the action it returns. No catalog yet (built-in copy only).
-xyf::menu::State app __attribute__((section(".data"))) = {};
-volatile uint32_t app_action __attribute__((section(".data"))) = 0;
-uint32_t boot_waits __attribute__((section(".data"))) = 0; // #418: a boot's action waiting for a save to be written
-xyf::mods::Frame mods_frame __attribute__((section(".data"))) = {}; // what the framebuffer holds of the progress screen
-xyf::key_repeat::Held held __attribute__((section(".data"))) = {xyf::key_repeat::none, 0};
+xyf::menu::State app XYF_DATA = {};
+volatile uint32_t app_action XYF_DATA = 0;
+uint32_t boot_waits XYF_DATA = 0; // #418: a boot's action waiting for a save to be written
+xyf::mods::Frame mods_frame XYF_DATA = {}; // what the framebuffer holds of the progress screen
+xyf::key_repeat::Held held XYF_DATA = {xyf::key_repeat::none, 0};
 // #315 (xyf_saver.hpp): the screen saver, on xyf::clock::ms() (wrap-safe across days of idle menu).
-xyf::saver::State saver __attribute__((section(".data"))) = {};
+xyf::saver::State saver XYF_DATA = {};
 
 void dispatch(uint32_t key, uint32_t pressed);
 // Set while inject_key runs (the host's KEY command): an injected key never answers a confirm prompt.
-volatile uint32_t key_injected __attribute__((section(".data"))) = 0;
+volatile uint32_t key_injected XYF_DATA = 0;
 void on_key(uint32_t key, uint32_t pressed) {
     Result& r = result;
     const uint32_t ms = ms_since(r.start_cycles);
@@ -212,8 +212,8 @@ __attribute__((noinline)) void close_links() { reinterpret_cast<CloseLinks*>(0x8
 
 // The menu's key poll: the stock poll calls on_key for each key that came. #416: also from inside a long wait
 // (job_frame); key_polling: a key's own handling runs (nothing polls or draws inside it); keys_at: the last poll.
-volatile uint32_t key_polling __attribute__((section(".data"))) = 0;
-uint32_t keys_at __attribute__((section(".data"))) = 0;
+volatile uint32_t key_polling XYF_DATA = 0;
+uint32_t keys_at XYF_DATA = 0;
 void read_keys() {
     key_polling = 1;
     poll();
@@ -230,7 +230,7 @@ void read_keys() {
 #include "key_ui_display.ipp" // the screen model, the draw, the present
 
 // Test 054: 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
-volatile uint32_t service_checked __attribute__((section(".data"))) = 0;
+volatile uint32_t service_checked XYF_DATA = 0;
 }
 
 extern "C" void xy_forever_key_ui() {
@@ -583,8 +583,8 @@ namespace xy_forever { namespace key_ui {
 // #415: the frame log (key_ui.hpp), on the menu log's clock (usb_service clock_ms) where there is one. Not inlined: the
 // verifier finds the frame log by this symbol.
 // #416: the pass's longest part so far (key_ui.hpp Lap): its tag and length, and when the last part ended.
-uint32_t lap_worst_tag __attribute__((section(".data"))) = 0, lap_worst_ms __attribute__((section(".data"))) = 0;
-uint32_t lap_at __attribute__((section(".data"))) = 0;
+uint32_t lap_worst_tag XYF_DATA = 0, lap_worst_ms XYF_DATA = 0;
+uint32_t lap_at XYF_DATA = 0;
 void frame_lap(uint32_t tag) {
     const uint32_t now = usb_service::clock_ms();
     if (now - lap_at >= lap_worst_ms) {
@@ -619,7 +619,7 @@ void crash_disarm() {
 // and a plan's bar moves, while B waits on storage or works. Only while the menu loop has the screen, never from an
 // interrupt, inside a frame, inside a key's handling or inside itself.
 const uint32_t wait_keys_ms = 16;
-volatile uint32_t wait_pass __attribute__((section(".data"))) = 0;
+volatile uint32_t wait_pass XYF_DATA = 0;
 void job_frame() {
     if (!where_screen || presenting || key_polling || wait_pass ||
         (word(0x1fc02108u) & 0x7fe0u)) // IPEND: never from an interrupt (as where_wait)

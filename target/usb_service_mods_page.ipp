@@ -15,7 +15,7 @@ bool page_finishing() {
 }
 void* mods_metadata_work() {
     stop_idle_gc(); // its scratch is the collector's index
-    return reinterpret_cast<void*>(job_work_end - mods_metadata_bytes);
+    return XYF_PTR(void*, job_work_end - mods_metadata_bytes);
 }
 void save_log_begin() {
     xl::begin(save_times, xl::k_save, now(), xl::p_list);
@@ -264,7 +264,7 @@ uint32_t pack_job_stop() {
 const char* content_line(uint32_t& kind) {
     ContentSlot& c = cslot();
     kind = line_stays;
-    static U32 offer_shown __attribute__((section(".data"))) = 0;
+    static U32 offer_shown XYF_DATA = 0;
     if (!recovery_offer) offer_shown = 0;
     if (recovery_offer && offer_shown != recovery_offer && !job_running() && !closing) {
         const char* message = recovery_offer == 3 ? "Content journal: newer version; kept unchanged." :

@@ -38,7 +38,7 @@ struct PackJob {
         Walk walk; // a firmware's files counted (pj_count), before its tree goes (pj_tree)
     };
 };
-PackJob pack_job __attribute__((section(".data"))) = {};
+PackJob pack_job XYF_DATA = {};
 const U32 pack_retry_ms = 30000; // a busy window (a close still out) is waited for this long
 
 bool pack_job_latest() { return pack_job.id && pack_job.id == job_counter; }
@@ -98,7 +98,7 @@ struct PackScan {
     U32 root, epoch; // root: the folder being read (0 the inbox, 1 retained, 2 enabled packs)
     uint32_t dir; // its open folder (0: not open yet)
 };
-PackScan pack_scanning __attribute__((section(".data"))) = {};
+PackScan pack_scanning XYF_DATA = {};
 const U32 pack_scan_ms = 8;
 // One entry of folder root: the inbox's .tfw (its header read), or a pack folder (with our record, or live without).
 void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {
@@ -255,7 +255,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
             return P::s_ok;
         }
         stop_idle_gc();
-        xyf::blob::collect_begin(slot().garbage, reinterpret_cast<uint8_t*>(job_work_end - xyf::blob::index_bytes),
+        xyf::blob::collect_begin(slot().garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
                                  xyf::blob::index_bytes);
         pack_holding = 1; // not blob_collecting: the idle collector's own turn and USB's stop leave it alone
         j.stage = pj_collect;

@@ -2,6 +2,7 @@
 // IRQ arrival timing: arrivals between polls keep their command, storage or image route. Memory and transport are
 // substitutes; this does not simulate the hardware.
 #include "doctest.h"
+#include "xyf_hw.hpp"
 #include <cstdint>
 #include <map>
 

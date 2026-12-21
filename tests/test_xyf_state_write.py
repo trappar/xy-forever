@@ -26,7 +26,7 @@ class StateWriteTest(unittest.TestCase):
         self.assertEqual(body.count('y_write('), 1)  # one yaffs_write call
         self.assertEqual(body.count('y_mount(device_, 0)'), 1)  # one read-write mount
         self.assertEqual(unit_text(ROOT / 'target/cold_storage.cpp').count('0x889fbb0cu'), 2)  # span table + y_write
-        self.assertIn('reinterpret_cast<U32>(&deny_media_change)', body)  # gates re-installed
+        self.assertIn('XYF_ADDR(U32, &deny_media_change)', body)  # gates re-installed
         for banned in ('889fae1c', '889fa5f2', '889fad92', '889fac36', '889fab0e'):  # unlink/rmdir/mkdir-like/sync-like
             self.assertNotIn(banned, body)
         allow = src[src.index('bool Stock121ReadOnlySession::state_slot_path(') :]  # the last function of the file

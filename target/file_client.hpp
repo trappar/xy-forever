@@ -87,7 +87,7 @@ uint32_t readdir_result(int32_t value);
 // tables); 0 = ok. The same spans as the peer session's identity, which also checks them on every
 // poll; B's USB stays off when they differ (usb_service usb_off 2).
 uint32_t identity();
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 // Requests (role 1, the home loop's session). value: the stock result (mount: 0 = mounted; unmount:
 // 1 = done; open: fd; opendir: folder handle, 0 = none; readdir: readdir_result).
 Reply mount();

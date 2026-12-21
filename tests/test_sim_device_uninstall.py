@@ -134,7 +134,7 @@ class DeviceUninstall(UninstallBase):
     def boot_in_a_save(self):
         """Settings' first page: its value changed (knob 3's push), m1 home, m4 while the change is written."""
         self.until_more('menu: screen 3 ', lambda: self.press(KNOB1))
-        self.sim.set('a_slow_ms', 20)  # the save long enough to press m4 in it
+        self.sim.set('a_slow_ms', 300)  # the save long enough to press m4, then knob 1, in it
         self.press(KNOB3)
         self.press(M1)
         self.wait(lambda: self.sim.status()['rw_open'], 'the save')

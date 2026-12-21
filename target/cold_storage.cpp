@@ -1,4 +1,5 @@
 #include "cold_storage.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_crc32.hpp"
 #include "retained_lookup.hpp"
 #include "xyf_smmr.hpp"
@@ -51,11 +52,11 @@ Result Stock121ReadOnlySession::fail(Result result) {
 bool Stock121ReadOnlySession::safe_to_handoff() const {
     return !guarded_ && !activated_ && !mounted_ && !diagnostic_.handles;
 }
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 namespace {
-template<class F> F* call(U32 address) { return reinterpret_cast<F*>(address); }
-volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
-volatile services::Byte& byte(U32 address) { return *reinterpret_cast<volatile services::Byte*>(address); }
+template<class F> xyf::hw::Fn<F> call(U32 address) { return XYF_FN(F, address); }
+volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
+volatile services::Byte& byte(U32 address) { return *XYF_PTR(volatile services::Byte*, address); }
 // A system MMR read (SEC, RSI): with the anomaly 19000058 workaround (xyf_smmr.hpp, #314). One copy, out of line.
 __attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
 // Initialized data, deliberately outside BSS. The experimental cold link has no
@@ -68,7 +69,7 @@ int deny_media_change() {
     return 0; // YAFFS_FAIL, never invoke the saved media operation.
 }
 U32 crc32(U32 address, U32 size) {
-    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), size);
+    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), size);
 }
 bool identity() {
     if (word(0x88a2a4c8u) != 96 || word(0x88a2a4ccu) != 96) return false;
@@ -102,7 +103,7 @@ bool identity() {
 }
 bool media_guarded(U32 dev) {
     for (U32 i = 0; i != 5; ++i)
-        if (word(dev + slots[i]) != reinterpret_cast<U32>(&deny_media_change)) return false;
+        if (word(dev + slots[i]) != XYF_ADDR(U32, &deny_media_change)) return false;
     return true;
 }
 bool irq_ready() {
@@ -326,7 +327,7 @@ Result Stock121ReadOnlySession::retry_fresh() {
 Result Stock121ReadOnlySession::mount_guarded() {
     Result result = Result::ok;
     diagnostic_.before.device = device_;
-    owner = reinterpret_cast<U32>(this);
+    owner = XYF_ADDR(U32, this);
     denied = 0;
     for (U32 i = 0; i != 4; ++i) {
         saved_logs_[i] = word(0x8803d06cu + i * 4);
@@ -336,9 +337,9 @@ Result Stock121ReadOnlySession::mount_guarded() {
     // these deny thunks survive mount. +8c stock is a self-loop (hang).
     for (U32 i = 0; i != 5; ++i) {
         saved_[i] = word(device_ + slots[i]);
-        word(device_ + slots[i]) = reinterpret_cast<U32>(&deny_media_change);
+        word(device_ + slots[i]) = XYF_ADDR(U32, &deny_media_change);
     }
-    __asm__ volatile("ssync;" ::: "memory");
+    XYF_SSYNC();
     guarded_ = true;
     diagnostic_.stage = Stage::guarded;
     if (!media_guarded(device_) || !logs_muted()) {
@@ -369,14 +370,14 @@ bool Stock121ReadOnlySession::ready() const {
     // run; they stay because removing them changes the candidate (docs/architecture/build.md, "Build modes").
     if (fresh_)
         return diagnostic_.stage == Stage::mounted && diagnostic_.result == Result::ok && guarded_ && mounted_ &&
-               !activated_ && owner == reinterpret_cast<U32>(this) && !denied && word(device_ + 0xe4) == 1 &&
+               !activated_ && owner == XYF_ADDR(U32, this) && !denied && word(device_ + 0xe4) == 1 &&
                word(device_ + 0xe8) == 1 && byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 &&
                media_guarded(device_) && logs_muted() && irq_ready() && word(0x88073000u) == 0x11b00200u &&
                word(0x11b0029cu) == diagnostic_.before.references && word(0x11b00298u) == 0x88072d8cu &&
                byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
                !word(0x11b002acu);
     return diagnostic_.stage == Stage::mounted && diagnostic_.result == Result::ok && guarded_ && activated_ &&
-           mounted_ && owner == reinterpret_cast<U32>(this) && !denied && word(device_ + 0xe4) == 1 &&
+           mounted_ && owner == XYF_ADDR(U32, this) && !denied && word(device_ + 0xe4) == 1 &&
            word(device_ + 0xe8) == 1 && byte(0x11907ab4u) == 1 && byte(0x8807cac4u) == 0 && media_guarded(device_) &&
            logs_muted() && irq_ready() && word(0x88073000u) == 0x11b00200u &&
            word(0x11b0029cu) == diagnostic_.before.references + 1 && word(0x11b00298u) == 0x88072d8cu &&
@@ -402,7 +403,7 @@ Result Stock121ReadOnlySession::write_state_slot(const char* path, const service
     // Stock media callbacks for the write window only (+9c/+a8 are 0 and are
     // filled by mount, exactly as the stock read-write mount does).
     for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = saved_[i];
-    __asm__ volatile("ssync;" ::: "memory");
+    XYF_SSYNC();
     step = 4;
     Result outcome = Result::ok;
     const int rw = y_mount(device_, 0);
@@ -444,8 +445,8 @@ Result Stock121ReadOnlySession::write_state_slot(const char* path, const service
         return Result::unmount;
     }
     step = 9;                                            // gates back on, then read-only again
-    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = reinterpret_cast<U32>(&deny_media_change);
-    __asm__ volatile("ssync;" ::: "memory");
+    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = XYF_ADDR(U32, &deny_media_change);
+    XYF_SSYNC();
     denied = 0;
     mount_status_ = y_mount(device_, 1);
     mounted_ = word(device_ + 0xe4) != 0;
@@ -471,7 +472,7 @@ Result Stock121ReadOnlySession::open_write_window(U32& step) {
     // Stock media callbacks (+9c/+a8 are 0 and are filled by mount, exactly
     // as the stock read-write mount does).
     for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = saved_[i];
-    __asm__ volatile("ssync;" ::: "memory");
+    XYF_SSYNC();
     step = 3;
     const int rw = y_mount(device_, 0);
     mounted_ = word(device_ + 0xe4) != 0;
@@ -486,8 +487,8 @@ Result Stock121ReadOnlySession::open_write_window(U32& step) {
         return Result::unmount;                          // stock callbacks stay; never hand off
     }
     mounted_ = false;
-    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = reinterpret_cast<U32>(&deny_media_change);
-    __asm__ volatile("ssync;" ::: "memory");
+    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = XYF_ADDR(U32, &deny_media_change);
+    XYF_SSYNC();
     return Result::mount;
 }
 Result Stock121ReadOnlySession::close_write_window() {
@@ -498,8 +499,8 @@ Result Stock121ReadOnlySession::close_write_window() {
         return Result::unmount;                          // still read-write: caller keeps it mounted
     }
     mounted_ = false;
-    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = reinterpret_cast<U32>(&deny_media_change);
-    __asm__ volatile("ssync;" ::: "memory");
+    for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = XYF_ADDR(U32, &deny_media_change);
+    XYF_SSYNC();
     denied = 0;
     return Result::ok;
 }
@@ -538,13 +539,13 @@ Result Stock121ReadOnlySession::repair_fresh(U32& step) {
     if (checked != Result::ok) return fail(checked);
     step = 2;                                            // stock media callbacks (end() restored them)
     U32 callbacks[5];
-    owner = reinterpret_cast<U32>(this);
+    owner = XYF_ADDR(U32, this);
     for (U32 i = 0; i != 5; ++i) callbacks[i] = word(device_ + slots[i]);
     for (U32 i = 0; i != 4; ++i) {                       // the logger muted, as for every mount of ours
         saved_logs_[i] = word(0x8803d06cu + i * 4);
         word(0x8803d06cu + i * 4) = 0;
     }
-    __asm__ volatile("ssync;" ::: "memory");             // as the write window, before every stock call
+    XYF_SSYNC();             // as the write window, before every stock call
     Result outcome = Result::ok;
     if (!logs_muted()) outcome = Result::device;
     else {
@@ -558,14 +559,14 @@ Result Stock121ReadOnlySession::repair_fresh(U32& step) {
             mounted_ = true;
             for (U32 i = 0; i != 4; ++i) word(0x8803d06cu + i * 4) = saved_logs_[i];
             owner = 0xffffffffu;
-            __asm__ volatile("ssync;" ::: "memory");
+            XYF_SSYNC();
             return fail(Result::unmount);
         }
     }
     for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = callbacks[i];   // +9c/+a8 empty again
     for (U32 i = 0; i != 4; ++i) word(0x8803d06cu + i * 4) = saved_logs_[i];
     owner = 0xffffffffu;
-    __asm__ volatile("ssync;" ::: "memory");
+    XYF_SSYNC();
     if (outcome != Result::ok) return fail(outcome);
     step = 5;                                            // read-only again, gated as begin_fresh
     return mount_guarded();
@@ -588,7 +589,7 @@ Result Stock121ReadOnlySession::end() {
         diagnostic_.denied_writes = denied;
         for (U32 i = 0; i != 5; ++i) word(device_ + slots[i]) = saved_[i];
         for (U32 i = 0; i != 4; ++i) word(0x8803d06cu + i * 4) = saved_logs_[i];
-        __asm__ volatile("ssync;" ::: "memory");
+        XYF_SSYNC();
         guarded_ = false;
         owner = 0xffffffffu;
     }

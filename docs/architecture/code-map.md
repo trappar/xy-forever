@@ -11,8 +11,9 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 | `tests/ui_preview.py` | render the device UI to PNG on the host (same C++, through the test bridges; `mise run preview`), and the website's menu screens (`mise run web-menu`) |
 | `tests/test_ldr.py` | the LDR parser; OfficialImages: the native one against official images |
 | `xy_forever/xyf_package.py` (`uv run xyf-package`) | `extract-os`: OS-only library entry from an official `.tfw`, run by the device's own extractor compiled for the Mac (`host/tfw_extract.cpp`, `xy_forever/tfw_extract.py`) |
-| `target/cold.cpp`, `storage_probe_entry.s` | cold entry on both processors; boots the loaded library image |
+| `target/cold.cpp`, `cold_policy.inc`, `storage_probe_entry.s` | cold entry on both processors; boots the loaded library image; its load policy (also the simulator's and `tfw_extract`'s) |
 | `target/xyf_clock.hpp` | wrap-safe millisecond clock for every cold module |
+| `target/xyf_hw.hpp` | the hardware layer, Blackfin and simulator: `.data` placement, address casts, stock calls, the asm |
 | `target/file_boot.cpp`, `file_boot_b_*.ipp`, `xyf_boot.hpp` | file/library boot session on both roles; B's side (link, menu boot, `xyf_boot` functions) in the parts |
 | `target/menu_link.cpp`, `peer_services.cpp` | USB command link (file boot's session); stock SPI peer session wrappers |
 | `target/key_ui.cpp`, `key_ui_*.ipp`, `crash_screen.hpp`, `where.hpp` | B's hold-key UI loop, keys from the PSoC, screen present; B's crash screen (its exception vector while the menu has the screen); where codes of B's waits |

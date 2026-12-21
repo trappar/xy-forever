@@ -22,7 +22,7 @@ cache-keys = [
   { file = "../native/**/*" }, { file = "../target/**/*" }, { file = "../tests/native/**/*" },
   { file = "../sim/*" }, { file = "../host/*" }, { file = "../tests/*.cpp" }, { file = "../third_party/**/*" },
   { file = "generate.py" }, { file = "simulator.cmake" }, { file = "sim/CMakeLists.txt" },
-  # The simulator's rewrite and defines (generate.py).
+  # The simulator's source lists, defines and trace fixture (generate.py).
   { file = "../xy_forever/sim.py" }, { file = "../xy_forever/sim_sources.py" }, { file = "../xy_forever/release.py" },
   { file = "../xy_forever/xyf_build.py" }, { file = "../xy_forever/probe_report.py" },
 ]

@@ -1,6 +1,7 @@
 // target/usb_service.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.boots_next) and the A/B cache updates
 // (cut at build time: tests/native/extract.py) with fake I/O: same-session default and the failure paths.
 #include "doctest.h"
+#include "xyf_hw.hpp"
 #include "xyf_library.hpp"
 #include "xyf_state_write.hpp"
 #include "xyf_catalog.hpp"

@@ -1,4 +1,5 @@
 #include "tfw_device_check.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_crc32.hpp"
 #include "storage_server.hpp"
 #include "xyf_workspace.hpp"
@@ -19,9 +20,9 @@
 // Processor a's storage server and the file engine (see storage_server.hpp). Stock addresses:
 // the authenticated 1.2.1 bootloader, mapped offline (docs/hardware/storage-server.md, Stock storage server requests).
 namespace xy_forever { namespace storage_server {
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result __attribute__((section(".data"))) = {magic};
+Result result XYF_DATA = {magic};
 #endif
 
 namespace {
@@ -110,13 +111,13 @@ InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, ui
 }
 }}
 
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 namespace xy_forever { namespace storage_server { namespace a_side {
 typedef peer_services::U32 U32;      // unsigned int (uint32_t is unsigned long on bfin)
 // One noinline, noclone instantiation per stock entry (straight-line call audit). Named (not
 // anonymous): the builder scopes a's own posix calls (the marker check) to these wrappers.
 template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return reinterpret_cast<R (*)(Args...)>(A)(args...);
+    return XYF_FN(R(Args...), A)(args...);
 }
 // The admitted yaffs rename (xyf_build.py A_RENAME_CALLS): 889fa834(old, new)
 // -> yaffsfs rename 889fa604 -> yaffs_rename_obj 88a01afa (1.2.1 listing). Stock convention: 0 done,
@@ -147,10 +148,10 @@ using namespace xy_forever::storage_server;
 using a_side::stock;
 using peer_services::Stock121PeerSession;
 typedef peer_services::U32 U32;
-volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
-volatile uint8_t& byte(U32 address) { return *reinterpret_cast<volatile uint8_t*>(address); }
+volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
+volatile uint8_t& byte(U32 address) { return *XYF_PTR(volatile uint8_t*, address); }
 U32 crc(U32 address, U32 count) {
-    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), count);
+    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), count);
 }
 // Stock code reached through the served/client calls, beyond the peer
 // session's own identity() spans (which cover 889f4d00..889f9300 with the
@@ -175,16 +176,16 @@ U32 mismatch() {
 }
 
 // Role 0 state (initialized data; one mount per boot).
-volatile U32 provider_object __attribute__((section(".data"))) = 0;    // stock: malloc(4) = {vtable}
-volatile U32 mounted __attribute__((section(".data"))) = 0;
-volatile U32 used __attribute__((section(".data"))) = 0;
+volatile U32 provider_object XYF_DATA = 0;    // stock: malloc(4) = {vtable}
+volatile U32 mounted XYF_DATA = 0;
+volatile U32 used XYF_DATA = 0;
 // Test 065: a (file boot) owns one fresh read-only storage session for the whole link session;
 // the server adopts it: op 8 registers the stock provider once, op 9 only closes b's files.
-volatile U32 adopted __attribute__((section(".data"))) = 0;
-volatile U32 provider_registered __attribute__((section(".data"))) = 0;
+volatile U32 adopted XYF_DATA = 0;
+volatile U32 provider_registered XYF_DATA = 0;
 // The files and folders a opened for b (the engine admits handle requests only for these).
-volatile int fds[max_fds] __attribute__((section(".data"))) = {-1, -1, -1, -1};
-volatile U32 dirs[max_fds] __attribute__((section(".data"))) = {0, 0, 0, 0};       // stock DIR pointers
+volatile int fds[max_fds] XYF_DATA = {-1, -1, -1, -1};
+volatile U32 dirs[max_fds] XYF_DATA = {0, 0, 0, 0};       // stock DIR pointers
 bool boot_selected();
 #include "storage_server_fat.ipp" // #513: /fat32's provider
 
@@ -275,7 +276,7 @@ bool mount(cold_storage::Stock121ReadOnlySession& storage) {
             provider_object = 0x11906448u;
             stock<0x889f3910u, void>(&provider_object, 0x119073acu);          // "/yaffs2"
             const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);
-            r.registered = end - begin == 8 && word(begin) == reinterpret_cast<U32>(&provider_object) &&
+            r.registered = end - begin == 8 && word(begin) == XYF_ADDR(U32, &provider_object) &&
                            word(begin + 4) == 0x119073acu && register_fat();
             if (!r.registered) return false;
             provider_registered = 1;
@@ -305,7 +306,7 @@ bool mount(cold_storage::Stock121ReadOnlySession& storage) {
     provider_object = 0x11906448u;
     stock<0x889f3910u, void>(&provider_object, 0x119073acu);              // "/yaffs2"
     const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);       // Test 033: was +0/+4 (always failed)
-    r.registered = end - begin == 8 && word(begin) == reinterpret_cast<U32>(&provider_object) &&
+    r.registered = end - begin == 8 && word(begin) == XYF_ADDR(U32, &provider_object) &&
                    word(begin + 4) == 0x119073acu && register_fat();
     if (!r.registered) {
         r.mount_end = U32(storage.end());
@@ -331,12 +332,12 @@ void unmount(cold_storage::Stock121ReadOnlySession& storage) {
 }
 
 // Install mode (a): exact Track-5 request set, see storage_server.hpp.
-volatile U32 install_enabled __attribute__((section(".data"))) = 0;
-volatile U32 selected_partition __attribute__((section(".data"))) = 0;
+volatile U32 install_enabled XYF_DATA = 0;
+volatile U32 selected_partition XYF_DATA = 0;
 // A select of a boot partition was attempted and no select of 0 has succeeded since. The
 // stock select may have switched the chip's partition register before it failed, so a failed
 // select counts as selected for storage (boot_selected); boot writes still need a confirmed one.
-volatile U32 select_attempted __attribute__((section(".data"))) = 0;
+volatile U32 select_attempted XYF_DATA = 0;
 
 bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session) {
     usb_service::Result& u = usb_service::result;
@@ -393,28 +394,28 @@ bool boot_selected() { return selected_partition != 0 || select_attempted != 0; 
 // The file engine (a): see storage_server.hpp. Entries: 0 none, 1 read-only, 2 one write
 // window (file_write_item).
 const U32 entry_none = 0, entry_read = 1, entry_write = 2;
-volatile U32 engine __attribute__((section(".data"))) = 0;
-volatile U32 engine_latched __attribute__((section(".data"))) = 0;    // commands_seen of the entry
-volatile U32 engine_refused __attribute__((section(".data"))) = 0;    // the stock code check failed
+volatile U32 engine XYF_DATA = 0;
+volatile U32 engine_latched XYF_DATA = 0;    // commands_seen of the entry
+volatile U32 engine_refused XYF_DATA = 0;    // the stock code check failed
 // a's own copy of a path or query request's path. The stock request stage receives every
 // such body into the one stock buffer from the interrupt (889f8d94 stage 1 sets +0x18 to
 // 0x8803f6e0), so a later request could change it between the check and the executor. a decides
 // on this copy and points the request at it: both executors read the path only through +0x18
 // (889f6fea, 889f72e4), and the next request's stage 1 sets +0x18 afresh.
-char path_copy[max_path] __attribute__((section(".data"))) = {0};
+char path_copy[max_path] XYF_DATA = {0};
 // file.rename's source (a's copy, from its rename_from request), armed for the next request only.
-char rename_source[max_path] __attribute__((section(".data"))) = {0};
-volatile U32 rename_armed __attribute__((section(".data"))) = 0;
-volatile U32 window_open __attribute__((section(".data"))) = 0;
-volatile U32 window_step __attribute__((section(".data"))) = 0;
-volatile U32 window_result __attribute__((section(".data"))) = 0;
+char rename_source[max_path] XYF_DATA = {0};
+volatile U32 rename_armed XYF_DATA = 0;
+volatile U32 window_open XYF_DATA = 0;
+volatile U32 window_step XYF_DATA = 0;
+volatile U32 window_result XYF_DATA = 0;
 // A request reached the open window since a's loop last looked (tick), a's clock then, and a
 // window opened since the last rescan (library_changed).
-volatile U32 window_touched __attribute__((section(".data"))) = 0;
-volatile U32 window_since __attribute__((section(".data"))) = 0;
-volatile U32 library_dirty __attribute__((section(".data"))) = 0;
+volatile U32 window_touched XYF_DATA = 0;
+volatile U32 window_since XYF_DATA = 0;
+volatile U32 library_dirty XYF_DATA = 0;
 static const U32 dirent_bytes = 0x10cu;                              // stock readdir reply body
-volatile U32 dirent_zero[0x120 / 4] __attribute__((section(".data"), aligned(32))) = {};   // 128
+volatile U32 dirent_zero[0x120 / 4] XYF_DATA __attribute__((aligned(32))) = {};   // 128
 
 // Latch the entry b's latest command names (one latch per command). Writable entries need the engine's stock code to match (mtp_spans.hpp).
 void latch(Stock121PeerSession& session) {
@@ -464,9 +465,9 @@ __attribute__((noinline)) bool open_window(cold_storage::Stock121ReadOnlySession
     return true;
 }
 
-int managed_blob_in __attribute__((section(".data"))) = -1;
-int managed_blob_out __attribute__((section(".data"))) = -1;
-U32 managed_blob_left __attribute__((section(".data"))) = 0;
+int managed_blob_in XYF_DATA = -1;
+int managed_blob_out XYF_DATA = -1;
+U32 managed_blob_left XYF_DATA = 0;
 bool managed_blob_active() { return managed_blob_in >= 0 || managed_blob_out >= 0; }
 bool close_managed_blob(cold_storage::Stock121ReadOnlySession& storage) {
     if (managed_blob_out >= 0 && !storage.direct_close(managed_blob_out)) managed_blob_out = -1;

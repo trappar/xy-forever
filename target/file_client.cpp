@@ -1,4 +1,5 @@
 #include "file_client.hpp"
+#include "xyf_hw.hpp"
 #include "file_engine.hpp"
 #include "usb_proto.hpp"
 #include "managed_blob_link.hpp"
@@ -58,7 +59,7 @@ bool child_path(const char* folder, const char* name, char* out) {
 }
 }}
 
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 #include "peer_services.hpp"
 #include "storage_server.hpp"
 #include "xyf_boot.hpp"
@@ -71,17 +72,17 @@ typedef unsigned int U32;
 // One noinline, noclone instantiation per stock entry (straight-line call audit). The builder
 // allows the five request builders only through this namespace's wrappers (xyf_build.py).
 template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return reinterpret_cast<R (*)(Args...)>(A)(args...);
+    return XYF_FN(R(Args...), A)(args...);
 }
 void lines(U32 address, U32 bytes, bool invalidate) {
     for (U32 a = address & ~31u; a < address + bytes; a += 32) {
-        if (invalidate) __asm__ volatile("FLUSHINV [%0];" : : "a"(a) : "memory");
-        else __asm__ volatile("FLUSH [%0];" : : "a"(a) : "memory");
+        if (invalidate) XYF_FLUSHINV(a);
+        else XYF_FLUSH(a);
     }
-    __asm__ volatile("SSYNC;" : : : "memory");
+    XYF_SSYNC();
 }
-uint8_t* data() { return reinterpret_cast<uint8_t*>(data_buffer); }
-const char* path_copy() { return reinterpret_cast<const char*>(path_buffer); }
+uint8_t* data() { return XYF_PTR(uint8_t*, data_buffer); }
+const char* path_copy() { return XYF_PTR(const char*, path_buffer); }
 // The stock code the client's requests run through: the peer session's own spans 0 and 1 (the
 // request builders and the master's request path 889f4d00..889f9300, the request class tables).
 const U32 spans[][3] = {
@@ -89,7 +90,7 @@ const U32 spans[][3] = {
     {0x11906eecu, 0xbc8u, 0x05c25906u},
 };
 U32 crc(U32 address, U32 count) {
-    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), count);
+    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), count);
 }
 
 Reply outcome(uint32_t o) {
@@ -100,12 +101,12 @@ Reply outcome(uint32_t o) {
 // its session, when it left and its bound (left_session 0: none). Any other request's claim collects it first
 // (link_claim waits, bounded, for the slot) and keeps its answer here (left_kept) until the owner asks: the slot
 // and B's copy of the last answer (xyf_boot::link_answer) are reused by the next request.
-Stock121PeerSession* volatile left_session __attribute__((section(".data"))) = 0;
-volatile U32 left_start __attribute__((section(".data"))) = 0;
-volatile U32 left_bound __attribute__((section(".data"))) = 0;
-volatile U32 left_kept __attribute__((section(".data"))) = 0;
-volatile uint32_t left_value __attribute__((section(".data"))) = 0;
-volatile uint32_t left_error __attribute__((section(".data"))) = 0;
+Stock121PeerSession* volatile left_session XYF_DATA = 0;
+volatile U32 left_start XYF_DATA = 0;
+volatile U32 left_bound XYF_DATA = 0;
+volatile U32 left_kept XYF_DATA = 0;
+volatile uint32_t left_value XYF_DATA = 0;
+volatile uint32_t left_error XYF_DATA = 0;
 // #195 diagnostic: B's log (log_add), the entries of the request in the slot (sent: no answer seen yet) and of the
 // left one.
 struct RequestLog {
@@ -113,11 +114,11 @@ struct RequestLog {
     U32 entry[log_entries][4];
 };
 static_assert((log_entries & (log_entries - 1)) == 0, "a ring by mask");
-RequestLog request_log __attribute__((section(".data"))) = {};
+RequestLog request_log XYF_DATA = {};
 const U32 no_entry = 0xffffffffu;
-volatile U32 log_sent __attribute__((section(".data"))) = no_entry;
-volatile U32 log_left_out __attribute__((section(".data"))) = no_entry;
-volatile U32 a_rpc __attribute__((section(".data"))) = 0;  // #281: A takes B's file requests (rpc_entered)
+volatile U32 log_sent XYF_DATA = no_entry;
+volatile U32 log_left_out XYF_DATA = no_entry;
+volatile U32 a_rpc XYF_DATA = 0;  // #281: A takes B's file requests (rpc_entered)
 const U32 op_command = 0x18;                                  // the partition select that carries a command item
 // The session with its slot free and a zeroed request object, or why not (logged: op, never sent).
 U32* claim(Stock121PeerSession*& session, Reply& why, U32 op) {
@@ -194,14 +195,14 @@ bool allowed(const char* path, file_engine::Operation op) {
 // bound still points at path_buffer, and the stock driver reads the path (and its length) only when
 // it sends it, which may be later.
 void place(const char* path) {
-    char* to = reinterpret_cast<char*>(path_buffer);
+    char* to = XYF_PTR(char*, path_buffer);
     U32 k = 0;
     for (; path[k]; ++k) to[k] = path[k];                               // < max_path: decide_engine checked
     to[k] = 0;
 }
 
 // A partition-class request built and submitted (done), or why not.
-volatile U32 mounts_sent __attribute__((section(".data"))) = 0;   // mount_epoch
+volatile U32 mounts_sent XYF_DATA = 0;   // mount_epoch
 Reply partition_out(Stock121PeerSession*& session, U32 op, U32 a0, U32 a1, U32 a2) {
     Reply why;
     U32* request = claim(session, why, op);
@@ -271,7 +272,7 @@ uint32_t log_add(uint32_t op, uint32_t argument) {
     e[2] = e[3] = 0;
     return i;
 }
-volatile U32 answers __attribute__((section(".data"))) = 0;   // answered
+volatile U32 answers XYF_DATA = 0;   // answered
 uint32_t answered() { return answers; }
 void log_end(uint32_t entry, uint32_t outcome, int32_t value, uint32_t error, uint32_t flags) {
     if (outcome == done) answers = answers + 1;
@@ -358,7 +359,7 @@ Reply read_out(Stock121PeerSession*& session, int fd, U32 dest, uint32_t count) 
     U32* request = claim(session, why, 0x2au);
     if (!request) return why;
     lines(dest, count, true);                                            // no dirty line over what A sends
-    stock<0x889f6c5cu, void>(request, 0x2au, U32(fd), U32(count), reinterpret_cast<uint8_t*>(dest), 0x1000u);
+    stock<0x889f6c5cu, void>(request, 0x2au, U32(fd), U32(count), XYF_PTR(uint8_t*, dest), 0x1000u);
     return submit(*session, 0x2a, U32(fd));
 }
 Reply read(int fd, uint8_t* out, uint32_t count) {
@@ -403,7 +404,7 @@ Reply read_start(int fd, uint32_t at, uint32_t count) {
 }
 const uint8_t* stream(uint32_t at, uint32_t count) {
     if (at <= stream_capacity && count <= stream_capacity - at) lines(stream_buffer + at, count, true);
-    return reinterpret_cast<const uint8_t*>(stream_buffer + at);
+    return XYF_PTR(const uint8_t*, stream_buffer + at);
 }
 Reply stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {
     namespace ml = managed_blob_link;
@@ -491,7 +492,7 @@ uint32_t scan_name(const char* path, NameScan& scan, volatile uint32_t& mounted)
     return closed == P::s_ok ? code : closed;
 }
 
-volatile U32 command_sequence __attribute__((section(".data"))) = 0;
+volatile U32 command_sequence XYF_DATA = 0;
 Reply serving_start(uint32_t& expected_ack) {
     if (left_session) return outcome(busy);
     const U32 value = U32(Stock121PeerSession::command_tag) << 16 | (storage_server::command_item & 0xffu) << 8 |

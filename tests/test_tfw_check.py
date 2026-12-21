@@ -390,7 +390,7 @@ class BuilderRules(unittest.TestCase):
 
     def test_sources(self):
         keys = (ROOT / 'target/otp_keys.cpp').read_text()
-        self.assertIn('#if defined(__bfin__)\nnamespace xy_forever { namespace otp_keys {', keys)
+        self.assertIn('#if defined(__bfin__) || defined(XYF_SIM)\nnamespace xy_forever { namespace otp_keys {', keys)
         self.assertEqual(keys.count('stock<0x04000054u, void>(0u)'), 1)
         self.assertEqual(keys.count('stock<0x04000048u, U32>(selector, buffer)'), 1)
         self.assertNotRegex(keys, r'0x0400004c|0x04000050|selector, 5|5u, scratch|6u, scratch')

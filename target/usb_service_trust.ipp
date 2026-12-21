@@ -9,8 +9,8 @@
 // first start's setup (trust_first) the connection is allowed without asking (the computer that just installed XY
 // Forever finishes it), a question already open closing; once that connection ends the next one is asked as before.
 enum Trust : U32 { trust_none = 0, trust_asking, trust_allowed, trust_refused };
-U32 trust_state __attribute__((section(".data"))) = trust_none;
-U32 trust_bus __attribute__((section(".data"))) = 0; // usb_connection() when trust_state was set
+U32 trust_state XYF_DATA = trust_none;
+U32 trust_bus XYF_DATA = 0; // usb_connection() when trust_state was set
 // The USB bus resets so far: on the composite (every USB mode, #191), our driver's count (mtp_usb.cpp on_event 4);
 // the simulator models it (control "unplug"). The stock serial service (the composite's fallback) tells us none:
 // there an answer lasts until the device restarts.

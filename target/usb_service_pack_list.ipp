@@ -54,7 +54,7 @@ struct ContentPage {
     U32 inbox_job;
     InboxFact kept_facts[inbox_slots];
 };
-static ContentPage content __attribute__((section(".data"))) = {};
+static ContentPage content XYF_DATA = {};
 __attribute__((always_inline)) inline xpk::Actual& shown_packs() { return content.lists[content.front]; }
 
 static void content_copy(char* out, const char* in, U32 room) {

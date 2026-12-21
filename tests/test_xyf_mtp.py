@@ -54,7 +54,7 @@ class MtpTest(unittest.TestCase):
         self.assertEqual(body.count('y_mount(device_, 0)'), 1)  # one read-write mount
         self.assertNotIn('y_write(', body)  # data writes only through the stock posix layer
         self.assertNotIn('y_open(', body)
-        self.assertEqual(body.count('reinterpret_cast<U32>(&deny_media_change)'), 2)  # gates back on both exits
+        self.assertEqual(body.count('XYF_ADDR(U32, &deny_media_change)'), 2)  # gates back on both exits
         # 192: the one other read-write mount, repair_fresh (yaffs repair after an unclean shutdown; the
         # counts include it). Only after a write_attempt failure, the same CRC
         # gates, no data writes, read-only again through mount_guarded() (the deny gates).

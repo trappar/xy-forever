@@ -15,13 +15,12 @@
 //     no reset, no link: A ends its session when B goes silent (it closes its read-write window itself).
 // Built with the USB service (the product builds); the narrow offline modes have no room for it (no vector).
 const uint32_t evt3 = 0x1fc0200cu;      // core event vector table + 3 * 4 (stock 88a33b86: base 0x1fc02000)
-volatile xyf::crash::Record crash_record __asm__("xyf_crash_record")
-    __attribute__((section(".data"), used)) = {0, 0, 0, 0};
-volatile uint32_t crash_stack __asm__("xyf_crash_stack") __attribute__((section(".data"), used)) = stack_top;
-volatile uint32_t crash_saved __attribute__((section(".data"))) = 0;   // EVT3 before crash_on
-volatile uint32_t crash_armed __attribute__((section(".data"))) = 0;
-volatile uint32_t crash_shown __attribute__((section(".data"))) = 0;   // draw_screen draws the crash screen
-xyf::crash::Text crash_text __attribute__((section(".data"))) = {{0}, {0}, {0}, {0}};
+volatile xyf::crash::Record crash_record __asm__("xyf_crash_record") XYF_DATA __attribute__((used)) = {0, 0, 0, 0};
+volatile uint32_t crash_stack __asm__("xyf_crash_stack") XYF_DATA __attribute__((used)) = stack_top;
+volatile uint32_t crash_saved XYF_DATA = 0;   // EVT3 before crash_on
+volatile uint32_t crash_armed XYF_DATA = 0;
+volatile uint32_t crash_shown XYF_DATA = 0;   // draw_screen draws the crash screen
+xyf::crash::Text crash_text XYF_DATA = {{0}, {0}, {0}, {0}};
 
 __asm__(".text\n"
         ".align 2\n"
@@ -85,14 +84,14 @@ void crash_on() {
     crash_record.taken = 0;
     crash_saved = word(evt3);                       // the stock code reads it too (88a33b98)
     *reinterpret_cast<volatile uint32_t*>(evt3) = reinterpret_cast<uint32_t>(&xyf_crash_vector);
-    __asm__ volatile("CSYNC;" : : : "memory");
+    XYF_CSYNC();
     crash_armed = 1;
 }
 void crash_off() {
     where_screen = 0;
     if (!crash_armed) return;
     *reinterpret_cast<volatile uint32_t*>(evt3) = crash_saved;
-    __asm__ volatile("CSYNC;" : : : "memory");
+    XYF_CSYNC();
     crash_armed = 0;
 }
 #if defined(XYF_CRASH_TRIGGER)

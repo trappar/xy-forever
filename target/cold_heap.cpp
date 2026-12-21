@@ -1,4 +1,5 @@
 #include "cold_heap.hpp"
+#include "xyf_hw.hpp"
 namespace xy_forever { namespace cold_heap {
 namespace {
 bool read(const Memory& m, U32 address, U32& value) { return m.word && m.word(m.user, address, value); }
@@ -41,10 +42,10 @@ Result inspect(const Memory& m, Snapshot& s) {
     }
     return cursor_found ? Result::ok : Result::cursor;
 }
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 namespace {
 bool native_word(void*, U32 address, U32& value) {
-    value = *reinterpret_cast<volatile U32*>(address);
+    value = *XYF_PTR(volatile U32*, address);
     return true;
 }
 }

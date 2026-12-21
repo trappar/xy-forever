@@ -4,6 +4,7 @@
 // after the writer (target/usb_service_files.ipp verify, cut from the source at build time) with a failed select or
 // media call at every one.
 #include "doctest.h"
+#include "xyf_hw.hpp"
 #include <atomic>
 #include <cstdio>
 #include <cstdint>

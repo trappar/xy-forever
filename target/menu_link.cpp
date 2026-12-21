@@ -1,17 +1,18 @@
 #include "menu_link.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_boot.hpp"
 #include "file_client.hpp"
 #include "storage_server.hpp"
 // The USB service's command link (see menu_link.hpp).
 namespace xy_forever { namespace menu_link {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result __attribute__((section(".data"))) = {magic};
+Result result XYF_DATA = {magic};
 }}
 
 namespace {
 using namespace xy_forever;
 using peer_services::Stock121PeerSession;
-volatile uint32_t sequence __attribute__((section(".data"))) = 0;
+volatile uint32_t sequence XYF_DATA = 0;
 }
 
 namespace xy_forever { namespace menu_link {

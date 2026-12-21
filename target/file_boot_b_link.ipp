@@ -1,31 +1,31 @@
 // Part of file_boot.cpp: B's side of the held link (its state, the bounded poll, settle, ask and send),
 // included in place (in file_boot's anonymous namespace).
 // b: link state shared with the key_ui hooks (initialized data, not BSS).
-Stock121PeerSession* volatile b_session __attribute__((section(".data"))) = 0;
-volatile U32 b_lost __attribute__((section(".data"))) = 0;
-volatile U32 b_last_send __attribute__((section(".data"))) = 0;
-volatile U32 b_sequence __attribute__((section(".data"))) = 0;
-volatile U32 b_choice __attribute__((section(".data"))) = 0;      // 0 none, 1 default, 2 entry
-volatile U32 b_entry __attribute__((section(".data"))) = 0;
-volatile U32 b_dev_once __attribute__((section(".data"))) = 0;   // #345: the choice came from choose_dev
-volatile U32 b_patience_ms __attribute__((section(".data"))) = 0;   // Test 065
-volatile U32 b_keepalives __attribute__((section(".data"))) = 0;
-volatile U32 b_catalog_ok __attribute__((section(".data"))) = 0;
+Stock121PeerSession* volatile b_session XYF_DATA = 0;
+volatile U32 b_lost XYF_DATA = 0;
+volatile U32 b_last_send XYF_DATA = 0;
+volatile U32 b_sequence XYF_DATA = 0;
+volatile U32 b_choice XYF_DATA = 0;      // 0 none, 1 default, 2 entry
+volatile U32 b_entry XYF_DATA = 0;
+volatile U32 b_dev_once XYF_DATA = 0;   // #345: the choice came from choose_dev
+volatile U32 b_patience_ms XYF_DATA = 0;   // Test 065
+volatile U32 b_keepalives XYF_DATA = 0;
+volatile U32 b_catalog_ok XYF_DATA = 0;
 #define XYF_A_STORAGE_WORD a_storage_word
 // 191: B's catalog request in flight while the menu runs (0 none, 1 asked, 2 the blob), since when,
 // the echo count before it, and when A's last answer said its mount failed (0: it did not).
-volatile U32 b_fetching __attribute__((section(".data"))) = 0;
-volatile U32 b_fetch_at __attribute__((section(".data"))) = 0;
-volatile U32 b_fetch_echoes __attribute__((section(".data"))) = 0;
-volatile U32 b_failed_at __attribute__((section(".data"))) = 0;
+volatile U32 b_fetching XYF_DATA = 0;
+volatile U32 b_fetch_at XYF_DATA = 0;
+volatile U32 b_fetch_echoes XYF_DATA = 0;
+volatile U32 b_failed_at XYF_DATA = 0;
 
-xyf::catalog::Catalog& b_catalog() { return *reinterpret_cast<xyf::catalog::Catalog*>(xyf_boot::library_buffer); }
+xyf::catalog::Catalog& b_catalog() { return *XYF_PTR(xyf::catalog::Catalog*, xyf_boot::library_buffer); }
 bool running(SessionResult s) { return s == SessionResult::waiting || s == SessionResult::choose_image; }
 
 // b: a file request's answer (the request's result +0x10 and errno +0x14), copied by the poll that sees it
 // complete (#144): the session's one request slot is reused by keepalives (every keepalive_ms) and menu
 // commands, which zero it, and the menu loop may run between a request's submit and its collect.
-volatile U32 b_answer[2] __attribute__((section(".data"))) = {0, 0};
+volatile U32 b_answer[2] XYF_DATA = {0, 0};
 SessionResult b_poll(Stock121PeerSession& session) {
     const bool filing = session.filing();
     const SessionResult status = session.poll(now());

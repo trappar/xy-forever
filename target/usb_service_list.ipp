@@ -7,11 +7,11 @@
 // other request (home_receive, before it runs), after read_stream_idle_ms without one, or on a page that does not
 // continue it; its handle is used only while no op 8 or op 9 went out since the open, and the menu loop's own file work
 // waits while it is open (XYF_OR_MTP_BUSY).
-U32 ls_dir __attribute__((section(".data"))) = 0; // A's folder handle (0: none open)
-U32 ls_next __attribute__((section(".data"))) = 0; // the skip the next page starts at
-U32 ls_epoch __attribute__((section(".data"))) = 0; // file_client::mount_epoch() at the open
-U32 ls_ms __attribute__((section(".data"))) = 0; // the last page
-char ls_path[file_engine::max_path] __attribute__((section(".data"))) = {0};
+U32 ls_dir XYF_DATA = 0; // A's folder handle (0: none open)
+U32 ls_next XYF_DATA = 0; // the skip the next page starts at
+U32 ls_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
+U32 ls_ms XYF_DATA = 0; // the last page
+char ls_path[file_engine::max_path] XYF_DATA = {0};
 
 bool same_text(const char* a, const char* b); // usb_service_job_slot.ipp
 bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (#327: file.hash's job)

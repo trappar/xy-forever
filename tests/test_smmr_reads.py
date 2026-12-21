@@ -28,7 +28,7 @@ class SmmrReadsTest(unittest.TestCase):
     def test_no_source_reads_a_system_mmr_plainly(self):
         plain = re.compile(
             r'(?:word|byte|half)\((?:%s|%s)[^()]*\)(?!\s*=(?!=))' % (ADDRESS, NAMED)  # read, or |= and &=
-            + r'|\*\s*reinterpret_cast<[^>]*>\(\s*'
+            + r'|\*\s*(?:reinterpret_cast<[^>]*>\(|XYF_PTR\([^,]*,)\s*'
             + ADDRESS
         )
         found = []

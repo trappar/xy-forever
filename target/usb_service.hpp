@@ -211,7 +211,7 @@ extern Result result;
 // Both roles: CRC of every span in usb_spans.hpp (bit i set = span i differs,
 // folded into 32 bits). 0 = identical to the authenticated bootloader.
 uint32_t identity();
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOOT
 // Role 0: set the library default to the entry whose id hashes to hash (the
 // only write; xyf::state_write + cold_storage write_state_slot). Records

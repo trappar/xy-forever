@@ -54,7 +54,7 @@ struct UninstallJob {
     Walk walk;
     ContentIo io;
 };
-UninstallJob uninstall_job __attribute__((section(".data"))) = {};
+UninstallJob uninstall_job XYF_DATA = {};
 constexpr char root_image_path[] = "/yaffs2/os.ldr";
 // #417: the OS's copies, in order (xa::check_sources: the Uninstall page's check takes the same): upgrade/'s, the
 // library's OS 1.2.1 entry's (the first start adopted it hash-checked), for when upgrade/firmware/blackfin/bin/os.ldr is

@@ -204,7 +204,7 @@
        {"send": "file.read", "fields": {"path": "/yaffs2/firmware.version", "offset": 0, "length": 1024}, "expect": {"status": "state", "alone": true}},
        {"send": "stage.begin", "fields": {"size": {"size": "tiny"}, "crc32": {"crc32": "tiny"}, "sha256": {"sha256": "tiny"}}, "expect": {"status": "state", "alone": true}},
        {"send_type": "0x06", "expect": {"status": "state", "alone": true}},
-       {"send": "hello", "fields": {}, "expect": {"status": "ok"}},
+       {"reconnect": {"hello": true, "ready": true}},
        {"send": "stage.data", "fields": {"offset": 0, "data": {"blob": "tiny"}}, "expect": {"status": "state", "alone": true}}
      ]},
     {"name": "hello/reply", "rules": ["request_types"], "effects": [], "real_device": true,

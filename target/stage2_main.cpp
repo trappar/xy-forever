@@ -5,15 +5,16 @@
 // does not answer. Payload: stage2.info. Freestanding: no stock calls, no storage, no BSS, no
 // libgcc; it reaches stage 1 only through the Services3 table it is handed.
 #include "xyf_stage2.hpp"
+#include "xyf_hw.hpp"
 #include "usb_proto_ids.hpp"
 
-extern "C" uint32_t xyf_stage2_main(const xyf::stage2::Call* call) __asm__("xyf_stage2_main")
-    __attribute__((section(".text.entry"), used));
+extern "C" uint32_t xyf_stage2_main(const xyf::stage2::Call* call) __asm__("xyf_stage2_main") XYF_TEXT_ENTRY
+    __attribute__((used));
 
 namespace {
 namespace S2 = xyf::stage2;
 // Initialized data, not BSS (the stage-2 link has none). op_init sets every field.
-uint32_t turns __attribute__((section(".data"))) = 0;
+uint32_t turns XYF_DATA = 0;
 void put32(uint8_t* p, uint32_t v) {
     p[0] = uint8_t(v);
     p[1] = uint8_t(v >> 8);

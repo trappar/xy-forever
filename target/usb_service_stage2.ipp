@@ -12,9 +12,9 @@
 namespace S2 = xyf::stage2;
 extern "C" uint32_t xyf_stage2_enter(uint32_t entry, const S2::Call* call) __asm__("xyf_stage2_enter");
 const U32 stage1_version = XYF_VERSION_CODE; // xy_forever/release.py code()
-volatile U32 s2_tried __attribute__((section(".data"))) = 0;
-volatile U32 s2_entry __attribute__((section(".data"))) = 0; // 0: not loaded (or stopped)
-S2::Header s2_header __attribute__((section(".data"))) = {};
+volatile U32 s2_tried XYF_DATA = 0;
+volatile U32 s2_entry XYF_DATA = 0; // 0: not loaded (or stopped)
+S2::Header s2_header XYF_DATA = {};
 uint32_t s2_now() { return now(); }
 void s2_trace(uint32_t code, uint32_t value) {
     result.stage2[s2w_trace_code] = code;
@@ -39,8 +39,9 @@ U32 s2_call(S2::Call& c) {
 }
 __attribute__((noinline)) void prepare_code(U32 begin, U32 end) {
     lines(begin, end - begin, false); // FLUSH, SSYNC
-    for (U32 a = begin & ~31u; a < end; a += 32) __asm__ volatile("IFLUSH [%0];" : : "a"(a) : "memory");
-    __asm__ volatile("SSYNC; CSYNC;" : : : "memory");
+    for (U32 a = begin & ~31u; a < end; a += 32) XYF_IFLUSH(a);
+    XYF_SSYNC();
+    XYF_CSYNC();
 }
 __attribute__((noinline)) void stage2_load() {
     uint32_t* const r = result.stage2;
@@ -70,7 +71,7 @@ __attribute__((noinline)) void stage2_load() {
         s2_stop(s2_check, U32(check));
         return;
     }
-    volatile uint8_t* to = reinterpret_cast<volatile uint8_t*>(h.load_address);
+    volatile uint8_t* to = XYF_PTR(volatile uint8_t*, h.load_address);
     for (U32 i = 0; i != h.image_bytes; ++i) to[i] = staged[S2::header_bytes + i];
     if (xyf::crc::update_volatile(0, to, h.image_bytes) != h.image_crc32) {
         s2_stop(s2_copy, 0);

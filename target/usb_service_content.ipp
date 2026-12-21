@@ -8,8 +8,8 @@
 // Every write passed xyf::content::allowed (the job), the USB write area (ContentIo) and A's engine.
 namespace xc = xyf::content;
 namespace xj = xyf::journal;
-xj::Record recovery_record __attribute__((section(".data"))) = {};
-volatile U32 recovery_offer __attribute__((section(".data"))) = 0; // 1 missing source, 2 invalid, 3 newer
+xj::Record recovery_record XYF_DATA = {};
+volatile U32 recovery_offer XYF_DATA = 0; // 1 missing source, 2 invalid, 3 newer
 void recovery_turn();
 
 enum ContentStage : U32 {
@@ -43,8 +43,7 @@ const U32 content_slot_bytes = (sizeof(ContentSlot) + 63u) & ~63u;
 void save_log_write(bool ok) {
     if (save_times.kind && writes_due && a_serving()) {
         save_times.ok = ok ? 1u : 0u;
-        char* const text =
-            reinterpret_cast<char*>(XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x10000u);
+        char* const text = XYF_PTR(char*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x10000u);
         char* const line = text + xl::max_text + 64;
         const U32 line_n = xl::format(line, xl::max_line, save_times, now());
         uint32_t error = 0, old_n = 0;
@@ -71,8 +70,8 @@ void save_log_write(bool ok) {
     save_times.kind = xl::k_none;
     save_active = 0;
 }
-ContentSlot& cslot() { return *reinterpret_cast<ContentSlot*>(XYF_JOB_REGION_BEGIN + job_slot_bytes); }
-volatile U32 content_line_shown __attribute__((section(".data"))) = 0;
+ContentSlot& cslot() { return *XYF_PTR(ContentSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes); }
+volatile U32 content_line_shown XYF_DATA = 0;
 U32 content_phase(const ContentSlot& c) { // final only once the default is written
     const U32 ph = xc::phase(c.job);
     return c.stage != cs_ended && ph >= xc::phase_done ? U32(xc::phase_finish) : ph;
@@ -143,7 +142,7 @@ U32 content_start(const char* id, bool menu, bool write_default, bool replay) {
     U32 n = 0;
     for (U32 i = 0; catalog && i != catalog->count && n != xc::max_candidates; ++i)
         candidates[n++] = catalog->items[i].id;
-    uint8_t* const work = reinterpret_cast<uint8_t*>(XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
+    uint8_t* const work = XYF_PTR(uint8_t*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
     if (!xc::start(c.job, id, candidates, n, work,
                    job_work_end - XYF_JOB_REGION_BEGIN - job_slot_bytes - content_slot_bytes))
         return P::s_bad_request;
@@ -333,9 +332,7 @@ struct ConfigSlot {
 };
 static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below the save-log workspace");
 // In the content switch's work region (one job at a time; the switch has ended when this starts).
-ConfigSlot& gslot() {
-    return *reinterpret_cast<ConfigSlot*>(XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
-}
+ConfigSlot& gslot() { return *XYF_PTR(ConfigSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes); }
 enum ConfigStep : U32 {
     cg_open = 0,
     cg_write,

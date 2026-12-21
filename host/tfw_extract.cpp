@@ -17,7 +17,7 @@
 // (index, 32 key bytes); they are erased after use and never printed. OUT is created only
 // when the extractor hands over its first byte. --allow makes every package read outside the
 // listed byte ranges fail (the read-restriction proof). The policy is cold.cpp's
-// (gen/cold_policy.inc). Prints JSON.
+// (target/cold_policy.inc). Prints JSON.
 #include "../native/tfw_os.hpp"
 #include "../native/tfw_signature.hpp"
 #include "../native/tfw_check.hpp"
@@ -29,7 +29,7 @@
 using namespace xyf_core;
 
 namespace {
-#include "cold_policy.inc"
+#include "../target/cold_policy.inc"
 
 struct Range64 {
     unsigned long long lo, hi;

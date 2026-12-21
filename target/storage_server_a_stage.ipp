@@ -1,5 +1,5 @@
 // One quarantine seam, before engine entry, mounts or FD dispatch: the busy reply (product) and #8's staging (lab).
-U32 zero_body[128] __attribute__((section(".data"), aligned(32))) = {};
+U32 zero_body[128] XYF_DATA __attribute__((aligned(32))) = {};
 void storage_busy_reply(U32 request, Stock121PeerSession& session) {
     const U32 cls = word(request), op = byte(request + 5);
     const U32 bytes = cls == file_engine::query_class ? (op == 0x23 ? 12u :
@@ -12,15 +12,15 @@ void storage_busy_reply(U32 request, Stock121PeerSession& session) {
     if (bytes) {
         // Stock query/readdir/one-sector receivers require their body even on refusal.
         // A zero sector of its own, never staging/default scratch.
-        stock<0x889f4f10u, void>(reinterpret_cast<U32>(zero_body), bytes);
-        word(request + 0x20) = reinterpret_cast<U32>(zero_body);
+        stock<0x889f4f10u, void>(XYF_ADDR(U32, zero_body), bytes);
+        word(request + 0x20) = XYF_ADDR(U32, zero_body);
         word(request + 0x24) = bytes;
     }
     session.reply(request, 0xffffffffu, error_busy);
 }
 #if defined(XYF_A_STAGE)
 namespace ais = xy_forever::a_install_stage;
-ais::State a_stage __attribute__((section(".data"))) = {};
+ais::State a_stage XYF_DATA = {};
 bool stage_query(U32 request, Stock121PeerSession& session) {
     const U32 now = xyf::clock::ms();
     if (a_stage.expired(now)) a_stage.clear();
@@ -44,7 +44,7 @@ bool stage_query(U32 request, Stock121PeerSession& session) {
         session.reply(request, xyf::usbp::s_bad_request, 0);
         return true;
     }
-    const uint8_t* const p = reinterpret_cast<const uint8_t*>(word(request + 0x20));
+    const uint8_t* const p = XYF_PTR(const uint8_t*, word(request + 0x20));
     const U32 op = xyf::usbp::get32(p + 8);
     if ((op == ais::begin || op == ais::preflight) && xyf::usbp::get32(p) == ais::magic &&
         xyf::usbp::get32(p + 4) == ais::version) {
@@ -57,8 +57,8 @@ bool stage_query(U32 request, Stock121PeerSession& session) {
         }
     }
     U32 value = 0;
-    U32 code = a_stage.apply(p, word(request + 0x24), reinterpret_cast<uint8_t*>(file_boot::staging),
-                             file_boot::staging_bytes, now, value);
+    U32 code = a_stage.apply(p, word(request + 0x24), XYF_PTR(uint8_t*, file_boot::staging), file_boot::staging_bytes,
+                             now, value);
     // Digest words occupy both reply words; all other operations reply status then progress/CRC.
     if (xyf::usbp::get32(p + 8) == ais::digest && a_stage.admitted) session.reply(request, value, code);
     else session.reply(request, code, value);

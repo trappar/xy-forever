@@ -1,8 +1,8 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 // ---- The save-time log (xyf_save_log.hpp): the times of the running Save or switch ----------
 namespace xl = xyf::save_log;
-xl::Times save_times __attribute__((section(".data"))) = {};
-volatile U32 save_active __attribute__((section(".data"))) = 0;   // a menu Save holds save_times
+xl::Times save_times XYF_DATA = {};
+volatile U32 save_active XYF_DATA = 0;   // a menu Save holds save_times
 void save_lap(U32 part) { xl::lap(save_times, now(), part); }
 void save_log_write(bool ok);                                           // after the content switch's slot
 void content_pump();

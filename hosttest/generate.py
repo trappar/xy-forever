@@ -2,9 +2,8 @@
 
 usage:
   generate.py sim-lists ROOT OUT.cmake        the simulator's source names (xy_forever/sim_sources.py), as CMake lists
-  generate.py sim-sources ROOT OUT            the simulator's rewritten sources (xy_forever/sim.py write_sources)
+  generate.py sim-generated ROOT OUT          the simulator's generated include (xy_forever/sim.py write_generated)
   generate.py sim-defines ROOT VARIANT OUT.h  a simulator variant's defines (sim.VARIANTS name, or JSON options)
-  generate.py rewrite ROOT SOURCE OUT         one source rewritten as the simulator rewrites it
 Every output is written only when its content changes: ninja then recompiles only what an edit touched.
 """
 
@@ -38,8 +37,8 @@ def main(argv):
             XYF_SIM_VARIANTS=tuple(sim.VARIANTS),
         )
         write(argv[2], ''.join('set(%s %s)\n' % (name, ';'.join(values)) for name, values in lists.items()))
-    elif command == 'sim-sources':
-        sim.write_sources(argv[2], write)
+    elif command == 'sim-generated':
+        sim.write_generated(argv[2], write)
     elif command == 'sim-defines':
         variant = argv[2]
         options = json.loads(variant) if variant.startswith('{') else sim.VARIANTS[variant]
@@ -48,9 +47,6 @@ def main(argv):
             name, _, value = flag[len('-D') :].partition('=')
             lines.append('#define %s %s\n' % (name, value or '1'))
         write(argv[3], ''.join(lines))
-    elif command == 'rewrite':
-        source = Path(argv[2])
-        write(argv[3], sim.rewrite(source.name, source.read_text()))
     else:
         raise SystemExit(__doc__)
 

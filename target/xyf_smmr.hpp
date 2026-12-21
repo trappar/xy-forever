@@ -1,5 +1,6 @@
 #ifndef XYF_SMMR_HPP
 #define XYF_SMMR_HPP
+#include "xyf_hw.hpp"
 #include <stdint.h>
 // System MMR reads (0x2000_0000 up: SEC, ports, SPI, DMA, RSI, USB) with the workaround for the ADSP-BF70x silicon
 // anomaly 19000058, "System MMR Reads Can Cause Core Hang" (#314): under rare timing around a change in program
@@ -30,8 +31,8 @@ __attribute__((always_inline)) inline uint32_t read16(uint32_t address) {
     return value;
 }
 #else   // host builds (the simulator, tests): plain reads, never of a real register
-inline uint32_t read32(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
-inline uint32_t read16(uint32_t address) { return *reinterpret_cast<const volatile uint16_t*>(address); }
+inline uint32_t read32(uint32_t address) { return *XYF_PTR(const volatile uint32_t*, address); }
+inline uint32_t read16(uint32_t address) { return *XYF_PTR(const volatile uint16_t*, address); }
 #endif
 }}
 #endif

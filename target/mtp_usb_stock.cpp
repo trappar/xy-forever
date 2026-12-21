@@ -4,13 +4,14 @@
 // with interrupts masked (002: the stack's own queue code runs unmasked in the USB interrupt).
 // Built only with XYF_MTP_USB; the builder's MTP_USB_CALLS lists exactly these addresses.
 #include "mtp_usb.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_smmr.hpp"
 
 namespace xyf { namespace mtp_usb {
 namespace {
 typedef uint32_t U32;
 template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return reinterpret_cast<R (*)(Args...)>(A)(args...);
+    return XYF_FN(R(Args...), A)(args...);
 }
 int reg(Driver* d) { return stock<0x88a09d5cu, int>(d); }                       // register driver (slot 0x11803af0)
 void unreg(Driver* d) { stock<0x88a09d44u, void>(d); } // unregister (only if the slot holds d)
