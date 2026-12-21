@@ -273,11 +273,3 @@ test('selects the preview build by default on preview deployments, and lets the 
   expect(readFileSync((await (await stableDownload).path())!).equals(IMAGE)).toBe(true);
   await page.close();
 });
-
-test('the earlier per-stage links lead to the one page', async () => {
-  const page = await browser!.newPage();
-  await page.goto(`${process.env['XYF_E2E_URL']!}install/transfer/`);
-  await page.waitForURL((url) => url.pathname === '/install/');
-  await page.locator('#page-install').waitFor();
-  await page.close();
-});

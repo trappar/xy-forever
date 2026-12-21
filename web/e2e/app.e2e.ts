@@ -170,7 +170,8 @@ test('connects to the simulator and shows the device, its packs and its files', 
   // no click: XY Forever answers, so Home switches to Manage
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
-  // #524: both storages, named as the Files page names them (the simulator answers protocol 1.44)
+  expect(new URL(page.url()).search).toBe(`?sim=${simPort}`); // kept as typed, never JSON-quoted
+  // #524: both storages, named as the Files page names them
   await expect(page.getByTestId('free-space-system')).toHaveText(/^system[\d,.]+ MiB$/);
   await expect(page.getByTestId('free-space-user')).toHaveText(/^user[\d,.]+ MiB$/);
   await nav(page, 'Content').click();

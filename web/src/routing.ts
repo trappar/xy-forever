@@ -8,7 +8,6 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  parseSearchWith,
   redirect,
   retainSearchParams,
   rootRouteId,
@@ -116,7 +115,7 @@ export const router = createRouter({
   basepath: import.meta.env?.BASE_URL ?? '/', // no import.meta.env when Node reads staticPaths
   trailingSlash: 'always',
   defaultPreload: false,
-  parseSearch: parseSearchWith((value) => value),
+  parseSearch: (text) => Object.fromEntries(new URLSearchParams(text)), // every value a string: ?sim=7391 stays text
   stringifySearch: stringifySearchWith(String),
 });
 
