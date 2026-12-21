@@ -20,13 +20,7 @@ import xyf_hosttest
 from conftest import verified_build
 
 from xy_forever import usb_proto as P
-from xy_forever.census_usb import (
-    USB_SERVICE_FIELDS,
-    USB_SERVICE_V2_WORDS,
-    USB_SERVICE_V3_WORDS,
-    USB_SERVICE_V4_WORDS,
-    usb_service,
-)
+from xy_forever.census_usb import USB_SERVICE_FIELDS, USB_SERVICE_WORDS, usb_service
 from xy_forever.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -183,69 +177,30 @@ class UsbServiceTest(unittest.TestCase):
         self.assertFalse(self.lib.has_descriptor(data))  # needs UNINSTALL, not INSTALL
 
     def test_result_layout_matches_decoder(self):
-        self.assertEqual(self.lib.result_bytes(), 4 * USB_SERVICE_V4_WORDS)
-        words = [0] * USB_SERVICE_V4_WORDS
-        words[USB_SERVICE_V2_WORDS:USB_SERVICE_V3_WORDS] = [57, 56, 1, 0, 0, 4, 81234, 900000]  # version 3: install log
-        words[USB_SERVICE_V3_WORDS:] = [0x16, 0x28, 0, 0]  # version 4: presence
-        words[0] = 0x31425355
+        self.assertEqual(self.lib.result_bytes(), 4 * USB_SERVICE_WORDS)
+        words = [0] * USB_SERVICE_WORDS
+        words[0], words[1] = 0x31425355, 8
         words[USB_SERVICE_FIELDS.index('exit')] = 8
-        words[USB_SERVICE_FIELDS.index('install_status')] = 0
+        words[USB_SERVICE_FIELDS.index('rx_bytes')] = 12
         base = len(USB_SERVICE_FIELDS)
-        words[base : base + 4] = [2, 12, 2, 0]  # rx_events, rx_bytes, diag_count
-        snap = base + 4 + 24  # second snapshot
-        words[snap] = 3000
-        words[snap + 5] = 0x0005_012A  # FRAME 0x12a, POWER 0x05
-        words[snap + 8] = 0x000C_0001  # EP1 RXCSR RxPktRdy, RXCOUNT 12
-        words[snap + 15] = 0x0008_0000  # DMA channel 3 CTL 0x8
-        words[snap + 18] = 0x88AA0000
-        words[snap + 19] = 1
+        words[base + 8 : base + 13] = [0x000100, 0xF458E3CC, 2, 85, 30000]  # #107: the build identity
+        words[base + 13 : base + 16] = [2, 41233, 1500]  # #314: replies that could not be written
+        words[base + 16 : base + 18] = [0x800, 2]  # #349: the marker this start found and its greet flag
+        words[base + 18 :] = [57, 56, 1, 0, 0, 4, 81234, 900000, 0x16, 0x28, 0]  # install log, presence
         block = struct.pack('<%dI' % len(words), *words)
         out = usb_service([dict(address=0x8AB0A000, bytes=len(block), offset=0)], block)
         self.assertEqual((out['exit'], out['install_status'], out['rx_bytes']), ('reboot', 'ok', 12))
-        self.assertEqual(len(out['diag']), 2)
-        d = out['diag'][1]
-        self.assertEqual(
-            (d['ms'], d['frame'], d['power'], d['endpoints'][0]['rxcsr'], d['endpoints'][0]['rxcount']),
-            (3000, 0x12A, '0x5', '0x1', 12),
-        )
-        self.assertEqual((d['dma_ctl'][3], d['cdc']['open'], d['cdc']['port']), ('0x8', 1, '0x88aa0000'))
+        self.assertEqual(out['build'], dict(version='0.1.0', image='f458e3cc', state='known', ms=85, kcycles=30000))
+        self.assertEqual(out['replies_lost'], dict(outages=2, out_since_ms=41232, longest_ms=1500))
+        self.assertEqual(out['boot_marker'], dict(reason='0x800', greet='set'))
         self.assertEqual(
             (out['log_lines'], out['log_sent'], out['install_step'], out['session_cap']), (57, 56, 'writer', 900000)
         )
-        self.assertEqual((out['power_status'], out['boot_reason']), ('0x16', '0x28'))
-        v3 = struct.pack('<%dI' % USB_SERVICE_V3_WORDS, *words[:USB_SERVICE_V3_WORDS])  # version 3 (Tests 035-038)
-        out3 = usb_service([dict(address=0, bytes=len(v3), offset=0)], v3)
-        self.assertEqual(out3['install_step'], 'writer')
-        self.assertNotIn('power_status', out3)
-        v2 = struct.pack('<%dI' % USB_SERVICE_V2_WORDS, *words[:USB_SERVICE_V2_WORDS])  # version 2 (Tests 032-034)
-        out2 = usb_service([dict(address=0, bytes=len(v2), offset=0)], v2)
-        self.assertEqual(len(out2['diag']), 2)
-        self.assertNotIn('log_lines', out2)
-        old = struct.pack('<%dI' % len(USB_SERVICE_FIELDS), *words[: len(USB_SERVICE_FIELDS)])  # version 1 (Test 031)
-        self.assertNotIn('diag', usb_service([dict(address=0, bytes=len(old), offset=0)], old))
-        # Version 5 (#107): the build identity after the stage-2 record (diag_count 0).
-        words[1], words[base + 2] = 5, 0
-        words[base + 12 : base + 17] = [0x000100, 0xF458E3CC, 2, 85, 30000]
-        v5 = struct.pack('<%dI' % len(words), *words)
-        out5 = usb_service([dict(address=0, bytes=len(v5), offset=0)], v5)
-        self.assertEqual(out5['build'], dict(version='0.1.0', image='f458e3cc', state='known', ms=85, kcycles=30000))
-        words[base + 14] = 3  # unknown
-        v5 = struct.pack('<%dI' % len(words), *words)
-        self.assertEqual(usb_service([dict(address=0, bytes=len(v5), offset=0)], v5)['build']['image'], 'unknown')
-        self.assertNotIn('replies_lost', out5)
-        # Version 6 (#314): replies that could not be written, after the identity.
-        words[1] = 6
-        words[base + 17 : base + 20] = [2, 41233, 1500]
-        v6 = struct.pack('<%dI' % len(words), *words)
-        out6 = usb_service([dict(address=0, bytes=len(v6), offset=0)], v6)
-        self.assertEqual(out6['replies_lost'], dict(outages=2, out_since_ms=41232, longest_ms=1500))
-        self.assertNotIn('boot_marker', out6)
-        # Version 7 (#349): the marker this start found and its greet flag, after the replies.
-        words[1] = 7
-        words[base + 20 : base + 22] = [0x800, 2]
-        v7 = struct.pack('<%dI' % len(words), *words)
-        out7 = usb_service([dict(address=0, bytes=len(v7), offset=0)], v7)
-        self.assertEqual(out7['boot_marker'], dict(reason='0x800', greet='set'))
+        self.assertEqual((out['power_status'], out['boot_reason'], out['crash_restarts']), ('0x16', '0x28', 0))
+        words[base + 10] = 3  # unknown
+        block = struct.pack('<%dI' % len(words), *words)
+        self.assertEqual(usb_service([dict(address=0, bytes=len(block), offset=0)], block)['build']['image'], 'unknown')
+        self.assertIsNone(usb_service([dict(address=0, bytes=len(block) - 4, offset=0)], block))  # another layout
 
     def test_spans_match_bootloader_and_cover_calls(self):
         boot = STOCK_121 / 'bootloader.ldr'
@@ -602,13 +557,6 @@ class HostToolTest(unittest.TestCase):
         code, out, sent = run(full, ['wait'])
         self.assertEqual(code, 0)
         self.assertIn('protocol %s, version 0.1.0, image f458e3cc (product)' % P.ids.VERSION, out)
-        older = (
-            'XYF1;service=usb;role=b;proto=1.13;install=stock-88a06a7e;build=154;mode=product;cmds='
-            + full.split('cmds=')[1]
-        )
-        code, out, sent = run(older, ['wait'])  # an older 1.x: a build number
-        self.assertEqual(code, 0)
-        self.assertIn('protocol 1.13, build 154 (product)', out)
         code, out, sent = run(old, ['wait'])
         self.assertEqual(code, 0)
         self.assertIn('protocol 1: pre-v1 device', out)

@@ -41,7 +41,7 @@ def manifest(name, kind='official', data=b'x', **extra):
 def catalog_blob(files):
     """The menu's catalog (target/xyf_catalog.cpp encode) of the firmware/<id>/manifest.json files."""
     ids = sorted({p[len(BASE + 'firmware/') :].split('/')[0] for p in files if p.startswith(BASE + 'firmware/')})
-    out = struct.pack('<4I', 0x31435958, len(ids), 0xFFFFFFFF, 0)
+    out = struct.pack('<4I', 0x32435958, len(ids), 0xFFFFFFFF, 0)
     for i in ids:
         record = files.get(BASE + 'firmware/%s/manifest.json' % i)
         info = package_records.values(record) if record else {}
@@ -117,7 +117,6 @@ class FakeDevice:
             role=1,
             frames=self.frames,
             crash_restarts=self.crash,
-            retired_kicks=0,
             identity='0x0',
             put_size=0,
             reads=0,

@@ -170,7 +170,8 @@ test('connects to the simulator and shows the device, its packs and its files', 
   // no click: XY Forever answers, so Home switches to Manage
   await expect(page.locator('[data-fact=version]')).toHaveText(/^\d+\.\d+\.\d+$/, { timeout: 20_000 });
   expect(new URL(page.url()).pathname).toBe('/manage/');
-  // #524: both storages, named as the Files page names them (the simulator answers protocol 1.44)
+  expect(new URL(page.url()).search).toBe(`?sim=${simPort}`); // kept as typed, never JSON-quoted
+  // #524: both storages, named as the Files page names them
   await expect(page.getByTestId('free-space-system')).toHaveText(/^system[\d,.]+ MiB$/);
   await expect(page.getByTestId('free-space-user')).toHaveText(/^user[\d,.]+ MiB$/);
   await nav(page, 'Content').click();
@@ -616,7 +617,7 @@ interface Config {
   desired: { base: string; deleted?: string[] };
 }
 
-test('installs a newer XY Forever and restarts into its menu', async () => {
+test('an OP-XY older than the site: the Device page alone, its update, then every page', async () => {
   const { image, pin } = simRelease();
   const release = pin;
   const { version } = release;
@@ -624,7 +625,10 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
   try {
     await serveRelease(page, release, image);
     await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
-    const restart = await relayOlderFirstBoot(page, (info) => info.replace(/;version=[^;]+/, ';version=191'));
+    // an earlier release: an earlier version and protocol (outdated: only its update is sent)
+    const restart = await relayOlderFirstBoot(page, (info) =>
+      info.replace(/;version=[^;]+/, ';version=0.1.0').replace(/proto=1\.[0-9]+/, 'proto=1.40'),
+    );
     await page.addInitScript(() => {
       // every text the update's bar shows, as it shows it (the device's write and read-back progress)
       const seen: string[] = ((window as unknown as { barTexts: string[] }).barTexts = []);
@@ -637,6 +641,9 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
     const update = page.getByRole('button', { name: 'Update', exact: true });
     await update.waitFor();
     await expect(page.getByTestId('update-offer')).toHaveText(`${version} ready`);
+    await expect(page.getByTestId('outdated')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText(['Device']);
+    await expect(page.getByTestId('free-space')).toHaveCount(0);
     const canarySwitch = page.getByRole('switch', { name: 'Canary builds' });
     await expect(canarySwitch).toHaveCount(0); // no canary: nothing to opt into, so no switch
     // a site without the image (a dev server without it staged) says so on the page, in one line
@@ -659,6 +666,9 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
     expect(bar.some((t) => /Read back \d+ of \d+ sectors/.test(t))).toBe(true);
     expect(await update.count()).toBe(0);
     expect(new URL(page.url()).pathname).toBe('/manage/'); // the restart's drop kept the page
+    await expect(page.getByTestId('outdated')).toHaveCount(0); // the current protocol: every page back
+    await expect(page.getByTestId('boots-next')).toBeVisible();
+    await expect(nav(page, 'Firmware')).toBeVisible();
   } finally {
     await page.close();
   }

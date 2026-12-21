@@ -709,7 +709,7 @@ CATALOG_MAGIC, CATALOG_ADDRESS, CATALOG_ITEM = 0x32435958, 0x8B810000, 116
 
 
 def catalog(data):
-    if len(data) < 20 or struct.unpack_from('<I', data)[0] not in (0x31435958, CATALOG_MAGIC):
+    if len(data) < 20 or struct.unpack_from('<I', data)[0] != CATALOG_MAGIC:
         return None
     count, default = struct.unpack_from('<2I', data, 4)
     size = 16 + count * CATALOG_ITEM + 4

@@ -184,12 +184,8 @@ def frames(dev, watch=False, out=say, sleep=time.sleep):
 
 
 def space(dev, out=say):
-    """Free bytes on each storage; an XY Forever before protocol 1.44 reports the system storage only."""
-    info = getattr(dev, 'hello_info', None)
-    names = [('system', host_inventory.SYSTEM)]
-    if info and info.user_space:
-        names.append(('user', host_inventory.USER))
-    for name, storage in names:
+    """Free bytes on each storage."""
+    for name, storage in (('system', host_inventory.SYSTEM), ('user', host_inventory.USER)):
         free = host_inventory.free_bytes(dev, storage)
         out('%s: %d bytes free (%.1f MiB)' % (name, free, free / 2**20))
     return 0

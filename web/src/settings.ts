@@ -4,7 +4,7 @@
 // asks first: serial goes off, so the app disconnects and can reconnect only once it is changed back on the OP-XY.
 // A change made on the OP-XY itself shows when the page opens and when checkDevice (data.ts) sees it.
 import { MutationObserver, useQuery } from '@tanstack/react-query';
-import { SERIAL_OFF_VALUE, configGet, configSend, settingsAnswered, settingsGet, settingsSet } from 'xy-forever';
+import { SERIAL_OFF_VALUE, configGet, configSend, settingsGet, settingsSet } from 'xy-forever';
 import type { Client, DeviceSettings, SavedInputs, SettingName } from 'xy-forever';
 import { SERIAL_OFF_TEXT } from 'xy-forever/app';
 import { confirmAction } from './ask.tsx';
@@ -14,8 +14,7 @@ import { modsOn } from './flags.ts';
 import { notice } from './notice.ts';
 
 export interface Settings {
-  /** null: this OP-XY's XY Forever cannot change settings over USB (before protocol 1.43). */
-  readonly device: DeviceSettings | null;
+  readonly device: DeviceSettings;
   /** Mod memory while mods are on (config.get); else null. */
   readonly saved: SavedInputs | null;
 }
@@ -31,7 +30,7 @@ export const MEMORY = {
 
 export async function readSettings(client: Client = device()): Promise<Settings> {
   return {
-    device: settingsAnswered(client) ? await settingsGet(client) : null,
+    device: await settingsGet(client),
     saved: modsOn() ? await configGet(client) : null,
   };
 }
@@ -68,7 +67,7 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
   )
     return;
   const before = queryClient.getQueryData<Settings>(['settings']);
-  show((s) => (s.device ? { ...s, device: { ...s.device, values: { ...s.device.values, [name]: value } } } : s));
+  show((s) => ({ ...s, device: { ...s.device, values: { ...s.device.values, [name]: value } } }));
   await send(before, async () => {
     await settingsSet(device(), name, value);
     if (!serialOff) return;
@@ -89,7 +88,7 @@ export async function pickMemory(expanded: boolean): Promise<void> {
 /** checkDevice's part (data.ts): the settings as the OP-XY has them now, shown when a change made there differs. */
 export async function checkSettings(client: Client): Promise<void> {
   const shown = queryClient.getQueryData<Settings>(['settings'])?.device;
-  if (!shown || !settingsAnswered(client)) return;
+  if (!shown) return;
   const now = await settingsGet(client, { readMs: 0 });
   if (useConnection.getState().client !== client || queryClient.isMutating() > 0) return; // a pick of ours meanwhile
   if (JSON.stringify([now.values, now.newer]) !== JSON.stringify([shown.values, shown.newer]))

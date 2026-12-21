@@ -1,6 +1,7 @@
 // The app's frame (#457). Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
 // Firmware, Content with its packs on, Files; Mods while mods are on; Settings, #516) and the OP-XY's status (free
-// space, the link and Disconnect, which leads Home). Install: Home's header over one centred column. Manage without a
+// space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
+// (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
@@ -32,14 +33,16 @@ const PAGES = [
   ['/manage/mods/', 'Mods', 'manage/mods'],
   ['/manage/settings/', 'Settings', 'manage/settings'],
 ] as const;
-/** The pages now (#393: no Mods with mods off). */
-const pages = () => PAGES.filter(([to]) => modsOn() || to !== '/manage/mods/');
+/** The pages now (#393: no Mods with mods off; an outdated OP-XY: Device alone). */
+const pages = (outdated: boolean) =>
+  PAGES.filter(([to]) => (outdated ? to === '/manage/' : modsOn() || to !== '/manage/mods/'));
 
 export function AppShell() {
   const connected = useConnection((s) => s.client !== null);
+  const outdated = useConnection((s) => s.outdated);
   const home = useMatch({ from: '/', shouldThrow: false });
   const manage = useMatch({ from: '/manage', shouldThrow: false });
-  useDeviceCheck(connected);
+  useDeviceCheck(connected && !outdated);
   const page = home ? (
     <Outlet />
   ) : manage ? (
@@ -101,10 +104,11 @@ function Sidebar({ children }: { children: ReactNode }) {
 }
 
 function Pages() {
-  const packs = usePacksOn();
+  const outdated = useConnection((s) => s.outdated);
+  const packs = usePacksOn(!outdated);
   return (
     <nav aria-label="Pages" className="flex flex-col gap-1 text-lg max-md:mb-4">
-      {pages().map(([to, name, page]) => (
+      {pages(outdated).map(([to, name, page]) => (
         <Link
           key={to}
           to={to}
@@ -132,28 +136,23 @@ const Dot = ({ className }: { className: string }) => (
 function Status() {
   const { sim } = useSearch({ strict: false });
   const working = useIsMutating() > 0;
-  const free = useFreeSpace(true);
+  const outdated = useConnection((s) => s.outdated);
+  const free = useFreeSpace(!outdated);
   return (
     <section aria-label="OP-XY status" className="flex flex-col gap-[18px] border-t px-2.5 pt-[18px] text-sm">
-      {free !== null &&
-        (free.user === null ? (
-          <div className="flex justify-between gap-2" data-testid="free-space">
-            <span className="text-muted-foreground">Free space</span>
-            <span>{bytesText(free.system)}</span>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1.5" data-testid="free-space">
-            <span className="text-muted-foreground">Free space</span>
-            <dl className="m-0 flex flex-col gap-1.5">
-              {(['system', 'user'] as const).map((name) => (
-                <div key={name} className="flex justify-between gap-2" data-testid={`free-space-${name}`}>
-                  <dt className="pl-3 text-muted-foreground">{name}</dt>
-                  <dd className="m-0">{bytesText(free[name] ?? 0)}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))}
+      {free !== null && (
+        <div className="flex flex-col gap-1.5" data-testid="free-space">
+          <span className="text-muted-foreground">Free space</span>
+          <dl className="m-0 flex flex-col gap-1.5">
+            {(['system', 'user'] as const).map((name) => (
+              <div key={name} className="flex justify-between gap-2" data-testid={`free-space-${name}`}>
+                <dt className="pl-3 text-muted-foreground">{name}</dt>
+                <dd className="m-0">{bytesText(free[name])}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       <div className="flex min-h-8 items-center justify-between gap-2">
         <span
           className="flex items-center gap-2"

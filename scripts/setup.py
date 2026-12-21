@@ -553,23 +553,11 @@ def cmd_doctor(args):
 # bootstrap
 
 STATUS_TEMPLATE = 'docs/maintain/status-template.md'  # the status notes' first index
-OLD_STATUS = 'docs/status'  # where the status notes lived in the main checkout before #237 (moved once)
 
 
 def copy_into(source, target):
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)
-
-
-def move_children(source, target):
-    """Every entry of source into target (made if absent; an entry already there stays and so does its
-    source), then source itself if it is empty."""
-    target.mkdir(parents=True, exist_ok=True)
-    for entry in sorted(source.iterdir()):
-        if not (target / entry.name).exists():
-            shutil.move(str(entry), str(target / entry.name))
-    if not any(source.iterdir()):
-        source.rmdir()
 
 
 WORKSPACE_GUIDE = """# XY Forever workspace
@@ -730,14 +718,10 @@ class Bootstrap:
             paths = importlib.reload(paths)
 
     def local_files(self):
-        status, old = self.private_root / paths.STATUS.relative_to(paths.PRIVATE_ROOT), self.main / OLD_STATUS
+        status = self.private_root / paths.STATUS.relative_to(paths.PRIVATE_ROOT)
         index = status / 'README.md'
         print('status notes: %s' % ('%s' % index if index.exists() else 'missing'))
-        if old.is_dir() and not index.exists():  # once: the notes leave the checkout (#237)
-            self.do('move %s to %s' % (old, status), move_children, old, status)
-        elif old.is_dir():
-            print('  note: %s is still there beside %s: merge it by hand, then delete it' % (old, status))
-        elif not index.exists():
+        if not index.exists():
             self.do('copy %s to %s' % (STATUS_TEMPLATE, index), copy_into, self.repo / STATUS_TEMPLATE, index)
         leaks = self.settings().get('leak_patterns')
         print(

@@ -17,6 +17,12 @@ read back), restarts straight into the XY Forever menu and checks the running im
 for 2 s the line under the bar says so; when it does not come back after the restart, the page asks for a power-on
 holding PLAY and reconnects by itself. USB control uses the usual device trust prompt.
 
+An OP-XY whose XY Forever speaks a protocol before the client's `OLDEST_PROTOCOL` (`DeviceInfo.outdated`) gets this
+update alone:
+Manage shows only the Device page, with one line asking to update and the Update row, and reads nothing else from it
+(no free space, packs, library or checks). Once the update's restart reports the current protocol, the pages come
+back.
+
 ## Firmware
 
 The library's firmware, one per row. **Boots next** is exactly one, as `config.get` reports it: picking another saves
@@ -71,5 +77,4 @@ at once and saved by it a moment later, as its knob does. One it refuses (a `set
 the controls are then off, with one line) goes back, the reason in the notice. **USB mode → MTP** asks first
 (`confirmAction`); once sent the app disconnects (held: no reconnect) with the serial-off notice. **Serial** keeps
 working: fast uploads fall back to serial. Mod memory (`config.set`) only while mods are on. A change made on the OP-XY
-shows by `checkDevice`'s settings read (every check once the page has read them). A device before protocol 1.43 gets
-one line asking to update.
+shows by `checkDevice`'s settings read (every check once the page has read them).

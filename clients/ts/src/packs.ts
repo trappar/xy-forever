@@ -275,7 +275,6 @@ export async function savePackChanges(
 ): Promise<PackInputs> {
   const { untilWritten: _wait, ...call } = options;
   const saved = await configGet(client, call);
-  if (!saved.packs) throw new Error('Update XY Forever to change content packs from here.');
   const inputs = changes.reduce<PackInputs>(
     (now, { pack, change }) => changedInputs(now, packs, pack, change),
     saved.packs,
@@ -305,7 +304,6 @@ export async function sendPack(
     throw new Error(`${fileName} is on your OP-XY already: it is imported at the next start.`);
   const { onProgress: _progress, ...call } = transfer;
   const saved = await configGet(client, call);
-  if (!saved.packs) throw new Error('Update XY Forever to add content packs from here.');
   const path = `${INBOX}/${fileName}`;
   if (!sender || !(await sendAside(client, sender, path, data, transfer))) await client.writeFile(path, data, transfer);
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };

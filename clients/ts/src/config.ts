@@ -28,8 +28,8 @@ export interface SavedInputs {
   readonly write: 'saved' | 'writing' | 'failed';
   readonly base: string;
   readonly generation: string;
-  /** The content packs saved (config.get version 2); null from a device before protocol 1.36. */
-  readonly packs: PackInputs | null;
+  /** The content packs saved (config.get version 2). */
+  readonly packs: PackInputs;
 }
 
 export interface InputsRequest {
@@ -40,15 +40,10 @@ export interface InputsRequest {
   readonly packs?: PackInputs;
 }
 
-/** config.get version 2, or version 1 (packs null) from a device before protocol 1.36. */
+/** config.get version 2: the selection and the content packs. */
 async function readInputs(client: Client, options: CallOptions) {
-  try {
-    const r = await client.call('config.get_v2', { version: 2 }, options);
-    return { ...r, packs: packInputs(r.packs) };
-  } catch (error) {
-    if (!isXyfError(error, 'unsupported')) throw error;
-    return { ...(await client.call('config.get', { version: 1 }, options)), packs: null };
-  }
+  const r = await client.call('config.get_v2', { version: 2 }, options);
+  return { ...r, packs: packInputs(r.packs) };
 }
 
 /** The saved inputs (config.get). The device answers busy while it writes them (a change it took, at its quiet moment)
@@ -141,8 +136,7 @@ export async function configSend(
 /**
  * Destructive: saves a selection and Mod memory (config.set), as flipping the toggles on the device does, safe mode as
  * saved (read with config.get first); it builds nothing (the next boot does). With packs, the content packs are saved
- * with it (config.set version 2, bound to the base config.get reported; a device before protocol 1.36 answers
- * unsupported). The device first reads its package list (busy: sent again for up to readMs). A
+ * with it (config.set version 2, bound to the base config.get reported). The device first reads its package list (busy: sent again for up to readMs). A
  * selection it cannot build is an XyfError with code 'refused' and the device's reason as its message; on success it
  * resolves with config.get once the record is written.
  */
@@ -170,7 +164,7 @@ export async function configSet(
  * Firmware page does: config.get reports it at once and the device saves it at a quiet moment. Nothing else changes
  * now (the default, /yaffs2/content/): the next boot switches to it. Asked again while the device answers busy (it
  * converges) for up to readMs. Refused as an XyfError: not_found (no such entry), state (it does not boot alone, or it
- * is marked for deletion); update_required from an OP-XY before 1.45.
+ * is marked for deletion).
  *
  * prepare: pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots
  * straight in (destructive: it rewrites /yaffs2/content/; device tests, and replacing the firmware whose content is

@@ -53,7 +53,7 @@ def frames_v3(frame=(0, 0, 0, 0, [0] * 8), input=(0, 0, 0, 0, [0] * 8), tail=(0,
 
 
 class Device:
-    def __init__(self, *bodies, proto='1.43'):
+    def __init__(self, *bodies, proto=P.ids.VERSION):
         self.bodies = list(bodies)
         self.hello_info = P.Hello('XYF1;proto=%s;cmds=%032x' % (proto, 1 << P.ids.STORAGE_SPACE))
 
@@ -177,18 +177,11 @@ class HostProbeTest(unittest.TestCase):
         printed.assert_called_once_with('x', flush=True)
 
     def test_space(self):
-        """Both storages from protocol 1.44; the system storage alone before."""
+        """Both storages."""
         self.assertEqual(
-            self.run_lines(host_probe.space, Device(b'', proto='1.44')),
+            self.run_lines(host_probe.space, Device(b'')),
             ['system: 3145728 bytes free (3.0 MiB)', 'user: 5242880 bytes free (5.0 MiB)'],
         )
-        self.assertEqual(self.run_lines(host_probe.space, Device(b'')), ['system: 3145728 bytes free (3.0 MiB)'])
-
-    def test_hello_since(self):
-        self.assertTrue(P.Hello('XYF1;proto=1.44').since('1.44'))
-        self.assertTrue(P.Hello('XYF1;proto=2.0').since('1.44'))
-        self.assertFalse(P.Hello('XYF1;proto=1.9').since('1.44'))
-        self.assertFalse(P.Hello('XYF1').since('1.44'))  # pre-v1: 1
 
     def test_layouts_match_the_device_headers(self):
         knob = (ROOT / 'target/knob_input.hpp').read_text()

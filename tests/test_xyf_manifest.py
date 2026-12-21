@@ -9,7 +9,6 @@ import subprocess
 import tempfile
 import types
 import unittest
-import zlib
 from pathlib import Path
 
 from xy_forever import paths
@@ -183,28 +182,6 @@ class ManifestTest(unittest.TestCase):
             (STATUS[m.status], TYPES[m.type], m.line, KEYS[m.key]), ('refused_type', 'companion', 1, 'type')
         )
         self.outcome((DATA / 'companion.txt').read_bytes())
-
-    def test_old_info_files_parse_as_before(self):
-        """Every info.txt the repository's tools write, and the formats STORAGE.md documents."""
-        from xy_forever.tfw_extract import entry_name
-
-        image = bytes(range(256)) * 9
-        texts = [(DATA / n).read_bytes() for n in sorted(p.name for p in DATA.glob('legacy-*.txt'))]
-        texts += [p.read_bytes() for p in DATA.glob('firmware-*.txt')]
-        texts.append(E.info_text('OP-XY 1.2.5', '1.2.5+0', 'open-xy', image).encode())
-        texts.append(E.info_text(entry_name('1.2.5+0'), '1.2.5+0', 'official', image).encode())
-        texts.append(E.info_text('Custom', '', 'custom', image).encode())  # no version line
-        texts.append(E.info_text('Mine', '', 'user', image).encode())  # the web app's custom firmware
-        texts.append(E.info_text('OP-XY 1.2.1', '1.2.1', 'official', image).encode())
-        texts.append(b'name=OP-XY 1.2.1\nbytes=%d\ncrc32=%08x\n' % (len(image), zlib.crc32(image)))  # device_pass
-        texts.append(b'name=Test image\nversion=9.9.9+0\nkind=official\nbytes=3\ncrc32=%08x\n' % zlib.crc32(b'abc'))
-        for text in texts:
-            with self.subTest(text=text):
-                self.assertEqual(self.outcome(text)[0], 'ok')
-                info = self.legacy_same(text)
-                self.assertTrue(info.has_bytes or b'bytes=' not in text)
-        crlf = self.legacy_same((DATA / 'legacy-crlf.txt').read_bytes())
-        self.assertEqual((crlf.name, crlf.version, crlf.kind, crlf.bytes), (b'Custom build', b'9.9.9+0', 3, 12))
 
     def test_malformed(self):
         good = b'name=x\n'
@@ -595,9 +572,9 @@ class ManifestTest(unittest.TestCase):
 
     def test_folders_by_shape_and_type(self):
         info = lambda name: (DATA / name).read_bytes()
-        legacy = info('legacy-xyf-entry.txt')
+        untyped = info('firmware-untyped.txt')
         cases = [
-            (['manifest.json', 'os.ldr'], legacy, ('firmware_entry', 'ok', True, False)),
+            (['manifest.json', 'os.ldr'], untyped, ('firmware_entry', 'ok', True, False)),
             (
                 ['os.ldr', 'manifest.json', 'layout.json'],
                 info('firmware-official.txt'),
@@ -609,10 +586,10 @@ class ManifestTest(unittest.TestCase):
                 info('firmware-official.txt'),
                 ('firmware_entry', 'ok', True, True),
             ),
-            (['os.ldr', 'manifest.json', 'content.sha256'], legacy, ('firmware_entry', 'content_set', False, False)),
+            (['os.ldr', 'manifest.json', 'content.sha256'], untyped, ('firmware_entry', 'content_set', False, False)),
             (['os.ldr', 'firmware.version'], None, ('firmware_entry', 'content_set', False, False)),
-            (['manifest.json'], legacy, ('firmware_entry', 'missing_image', False, False)),
-            (['manifest.json', 'OS.LDR'], legacy, ('firmware_entry', 'missing_image', False, False)),
+            (['manifest.json'], untyped, ('firmware_entry', 'missing_image', False, False)),
+            (['manifest.json', 'OS.LDR'], untyped, ('firmware_entry', 'missing_image', False, False)),
             (['manifest.json', 'os.ldr', 'layout.json'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
             (['manifest.json', 'os.ldr'], info('assembled.txt'), ('assembled_entry', 'ok', True, False)),
             (['manifest.json', 'files.sha256', 'objects'], info('mod-base.txt'), ('mod_base', 'ok', True, False)),
@@ -661,7 +638,7 @@ class ManifestTest(unittest.TestCase):
             load('mod-base.txt'),
             load('mod-fm2op.txt'),
         )
-        assembled, legacy = load('assembled.txt'), load('legacy-xyf-entry.txt')
+        assembled, untyped = load('assembled.txt'), load('firmware-untyped.txt')
         bad = self.parse(b'name=x\nname=y\n')
         dep = lambda f, a, b: DEPENDENCY[getattr(self.lib, f)(a, b)]
         other_gen = self.parse((DATA / 'mod-fm2op.txt').read_bytes().replace(b'kit-0.0.6', b'kit-0.0.7'))
@@ -673,7 +650,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(dep('check_os', assembled, stock), 'ok')
         self.assertEqual(dep('check_os', base, official), 'os_mismatch')
         self.assertEqual(dep('check_os', base, no_sha), 'no_sha256')
-        self.assertEqual(dep('check_os', base, legacy), 'no_sha256')
+        self.assertEqual(dep('check_os', base, untyped), 'no_sha256')
         self.assertEqual(dep('check_os', base, mod), 'not_firmware')
         self.assertEqual(dep('check_os', mod, stock), 'not_dependent')
         self.assertEqual(dep('check_os', stock, stock), 'not_dependent')

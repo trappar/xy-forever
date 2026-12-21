@@ -1,5 +1,5 @@
-// The call layer for apps: connect (hello, protocol 1.1+ required), the cmds check before every
-// command, typed commands with per-command timeouts, status codes as XyfError, cancellation by
+// The call layer for apps: connect (hello), the protocol check (an OP-XY before OLDEST_PROTOCOL is `outdated`: only its
+// update is sent), the cmds check before every command, typed commands with per-command timeouts, status codes as XyfError, cancellation by
 // AbortSignal, chunked transfers with progress, reconnect after a restart. Behaviour follows the
 // Python host tool (xyf-host) and docs/PROTOCOL.md.
 import { depthRefusal, foldersBelow } from './depth.ts';
@@ -60,9 +60,30 @@ export interface DeviceInfo {
   /** From 1.23 (#65): Ask before USB control is on, and its question's state on this connection (else null). */
   readonly ask: boolean;
   readonly trust: Trust | null;
-  /** From 1.25 (#191): false when USB mode on the OP-XY is MTP (hello serial=off): every command but hello is refused. */
+  /** False when USB mode on the OP-XY is MTP (hello serial=off): every command but hello is refused. */
   readonly serial: boolean;
+  /** The OP-XY's XY Forever speaks a protocol before OLDEST_PROTOCOL: only the commands of its update (UPDATE_COMMANDS)
+   * are sent; any other throws XyfError `update_required`. */
+  readonly outdated: boolean;
 }
+
+/**
+ * The oldest protocol this client manages a device on: the first public release's. Raise it only together
+ * with a pinned release that speaks the new floor (the website installs and updates to that release): a device below
+ * it gets its update alone. A command added later is found through hello's `cmds`, never by a version.
+ */
+export const OLDEST_PROTOCOL = '1.45';
+
+/** What an outdated OP-XY is still sent: hello and the update (stage the new build, install it, restart). Every one is
+ * in protocol 1.0. */
+export const UPDATE_COMMANDS: ReadonlySet<string> = new Set([
+  'hello',
+  'stage.begin',
+  'stage.data',
+  'stage.end',
+  'boot.install',
+  'device.reboot',
+]);
 
 /** A folder entry (file.list): the name decoded as UTF-8 (nameBytes: as the device sent it); size 0 for a folder. */
 export interface DirEntry {
@@ -122,7 +143,8 @@ function number(text: string | undefined, fallback: number): number {
   return text !== undefined && /^[0-9]+$/.test(text) ? parseInt(text, 10) : fallback;
 }
 
-/** Accepts protocol 1.1 and later 1.x; anything else is an error naming what to update. */
+/** Any 1.x device with a command list (an earlier minor than this client's is `outdated`); anything else is an error
+ * naming what to update. */
 function deviceInfo(hello: v1.Hello): DeviceInfo {
   if (hello.major !== '1') {
     throw new XyfError(
@@ -130,7 +152,7 @@ function deviceInfo(hello: v1.Hello): DeviceInfo {
       `the device speaks protocol ${hello.proto}; this client speaks 1.x: update this app`,
     );
   }
-  if (hello.preV1 || number(hello.proto.split('.')[1], 0) < 1) {
+  if (hello.preV1) {
     throw new XyfError(
       'update_required',
       `this OP-XY runs an old XY Forever (protocol ${hello.proto}, build 153 or earlier): update XY Forever to use this app`,
@@ -147,6 +169,7 @@ function deviceInfo(hello: v1.Hello): DeviceInfo {
     ask: k['confirm'] === '1',
     trust: (k['trust'] as Trust | undefined) ?? null,
     serial: k['serial'] !== 'off',
+    outdated: number(hello.proto.split('.')[1], 0) < number(OLDEST_PROTOCOL.split('.')[1], 0),
     limits: {
       payload: number(k['payload'], v1.MAX_PAYLOAD),
       read: number(k['read'], v1.MAX_READ),
@@ -248,6 +271,14 @@ export async function invoke(
   request: unknown,
   options: CallOptions = {},
 ): Promise<Record<string, v1.Value>> {
+  if (client.info.outdated && !UPDATE_COMMANDS.has(command.name)) {
+    throw new XyfError(
+      'update_required',
+      `this OP-XY's XY Forever (${client.info.version ?? 'old'}, protocol ${client.info.proto}) is older than ` +
+        `this app manages (protocol ${OLDEST_PROTOCOL}): update XY Forever`,
+      { command: command.name },
+    );
+  }
   if (command.name !== 'hello' && !client.info.hello.answers(command.type)) {
     throw new XyfError(
       'update_required',
@@ -300,7 +331,7 @@ async function requestOnce(
   return link.request(command.type, payload, { timeoutMs, signal: options.signal });
 }
 
-/** boot.install's progress (1.37): sectors written by the boot-partition writer, then read back and compared. */
+/** boot.install's progress: sectors written by the boot-partition writer, then read back and compared. */
 export interface InstallProgress {
   readonly phase: 'written' | 'read back';
   readonly done: number;
@@ -316,7 +347,7 @@ export class Client {
   private readonly progressListeners = new Set<(event: InstallProgress) => void>();
   private readonly askListeners = new Set<(asking: boolean) => void>();
 
-  /** Finds the device and says hello; throws XyfError `update_required` for a pre-1.1 device. */
+  /** Finds the device and says hello; throws XyfError `update_required` for a device without a command list. */
   static async connect(open: Opener, options: ConnectOptions = {}): Promise<Client> {
     const [link, info] = await handshake(open, options);
     return new Client(open, options, link, info);
@@ -414,8 +445,9 @@ export class Client {
   }
 
   /**
-   * A whole file of any size, until a short piece: from 1.33 a read stream (file.read_stream: the file kept open on
-   * the device, up to MAX_DATA bytes per piece with hello `pipe` of them in flight), before in ranges of info.limits.read bytes.
+   * A whole file of any size, until a short piece: a read stream (file.read_stream: the file kept open on the device, up
+   * to MAX_DATA bytes per piece with hello `pipe` of them in flight), or in ranges of info.limits.read bytes from a
+   * build without file writes.
    */
   async readFile(path: string, options: TransferOptions = {}): Promise<Uint8Array> {
     if (this.infoNow.hello.answers(v1.COMMANDS['file.read_stream'].type)) return this.readStream(path, options);
@@ -487,13 +519,11 @@ export class Client {
   }
 
   /**
-   * The SHA-256 of the file stored at path: hashed on the OP-XY (file.hash, 1.32), so nothing comes back over USB;
-   * before 1.32, read back whole (readFile) and hashed here. size: the bytes expected (the device's time limit). The
-   * device hashes a file of any size; an older build's `too_large` (past 64 MiB) is no failure and no mismatch: the
-   * file is read back and hashed here.
+   * The SHA-256 of the file stored at path: hashed on the OP-XY (file.hash), so nothing comes back over USB. size: the
+   * bytes expected (the device's time limit). A `too_large` file is no failure and no mismatch: it is read back and
+   * hashed here.
    */
   async fileSha256(path: string, size: number, options: TransferOptions = {}): Promise<Uint8Array> {
-    if (!this.infoNow.hello.answers(v1.COMMANDS['file.hash'].type)) return sha256(await this.readFile(path, options));
     const call = { signal: options.signal, timeoutMs: options.timeoutMs ?? 60_000 + Math.ceil(size / 20) };
     try {
       return (await this.fileCall('file.hash', { path }, path, call)).sha256;
@@ -529,16 +559,15 @@ export class Client {
     }
     const staged: Staged = { size: data.length, crc32: v1.crc32(data), sha256: await sha256(data) };
     await this.call('stage.begin', staged, options);
-    await sendPieces(this, 'stage.data', data, options); // 1.33: MAX_DATA pieces, hello pipe of them in flight
+    await sendPieces(this, 'stage.data', data, options); // MAX_DATA pieces, hello pipe of them in flight
     await this.call('stage.end', undefined, options);
     return staged;
   }
 
   /**
    * Destructive: creates or replaces the file at path (under WRITE_ROOTS; missing folders are created)
-   * and checks the device's count and read-back CRC. 1.18: streamed into tmp/ and renamed onto path in
-   * one step, any size (stream.ts); before: staged (progress: the staging; above info.limits.stage, or
-   * empty: `too_large` here). Outside WRITE_ROOTS: `refused` here (status null), nothing sent. Ask first.
+   * and checks the device's count and read-back CRC: streamed into tmp/ and renamed onto path in
+   * one step, any size (stream.ts). Outside WRITE_ROOTS: `refused` here (status null), nothing sent. Ask first.
    */
   async writeFile(
     path: string,
@@ -546,21 +575,7 @@ export class Client {
     options: TransferOptions = {},
   ): Promise<{ written: number; readbackCrc: number; hashed: boolean }> {
     checkChange('file.write_staged', path, path);
-    if (this.infoNow.hello.answers(v1.COMMANDS['file.write_begin'].type)) return writeStream(this, path, data, options);
-    const staged = await this.stage(data, options);
-    const reply = await this.fileCall('file.write_staged', { path, sha256: staged.sha256 }, path, {
-      signal: options.signal,
-      timeoutMs: options.timeoutMs ?? 60_000 + Math.ceil(data.length / 20),
-    });
-    if (reply.written !== data.length || reply.readback_crc !== staged.crc32) {
-      throw new XyfError(
-        'crc',
-        `file.write_staged ${path}: ${reply.written} of ${data.length} bytes written, read-back CRC ` +
-          `${reply.readback_crc.toString(16)}, expected ${staged.crc32.toString(16)}`,
-        { command: 'file.write_staged' },
-      );
-    }
-    return { written: reply.written, readbackCrc: reply.readback_crc, hashed: false };
+    return writeStream(this, path, data, options);
   }
 
   /** Every entry of a folder, in the device's order (file.list, page by page to the end). */
@@ -800,7 +815,7 @@ export class Client {
     return best;
   }
 
-  /** A library entry's metadata, with native JSON taking precedence over legacy text. */
+  /** A library entry's metadata (its manifest.json). */
   async libraryEntry(id: string, options: CallOptions = {}): Promise<Record<string, string>> {
     return readLibraryEntry(this, id, options);
   }

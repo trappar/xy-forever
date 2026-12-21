@@ -38,7 +38,7 @@ def list_directory(dev, path, as_json):
     return 0
 
 
-SYSTEM, USER = 0, 1  # storage.space's storage: /yaffs2, /fat32 (1.44; Hello.user_space)
+SYSTEM, USER = 0, 1  # storage.space's storage: /yaffs2, /fat32
 
 
 def free_bytes(dev, storage=SYSTEM):

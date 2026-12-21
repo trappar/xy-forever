@@ -52,7 +52,7 @@ await client.writeFile('/yaffs2/xy-forever/notes.txt', data, { onProgress: (done
 try { await client.reboot(); await client.reconnect(); } catch (e) { if (isXyfError(e, 'timeout')) {} }
 ```
 
-The OP-XY's settings (protocol 1.43+; `settingsAnswered(client)` says whether it has them): `SETTINGS` lists each
+The OP-XY's settings: `SETTINGS` lists each
 with its sections, the device's names and a few words on what each value does, the words `xyf settings` uses.
 
 ```ts
@@ -63,8 +63,7 @@ await settingsSet(client, 'saver', 4); // in effect at once, saved by the OP-XY;
 `SERIAL_OFF_VALUE` (USB mode MTP) turns serial off: ask first; after it every call but hello fails with `serial_off`.
 
 Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpace(client)` for system (`/yaffs2`), and
-`await freeSpace(client, 'user')` for user (`/fat32`) when `userSpaceAnswered(client)` (protocol 1.44+; an older
-OP-XY answers for system only).
+`await freeSpace(client, 'user')` for user (`/fat32`).
 
 What boots next: `await setBootsNext(client, id)` picks a library entry as the OP-XY's knob 2 does (protocol 1.45+):
 saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
@@ -84,12 +83,15 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 
 | Package | Protocol spec | Devices it connects to |
 |---|---|---|
-| 0.1.x | 1.45 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later) |
+| 0.1.x | 1.45 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later); one on an earlier protocol only to update it |
 
-A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device older than
-protocol 1.1 (a development build from before the first release) and `protocol` for another major version. A command the device's `hello` does
-not list (`cmds`: an older XY Forever) throws `update_required` naming it, before anything is sent. A newer 1.x device
-answers every command this release knows.
+A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device without a
+command list (a development build from before the first release) and `protocol` for another major version. A device on
+a 1.x protocol before `OLDEST_PROTOCOL` (1.45, the first public release's) is `info.outdated`: only its update is sent
+to it (`UPDATE_COMMANDS`:
+`hello`, `stage.*`, `boot.install`, `device.reboot`), and any other command throws `update_required` before anything is
+sent. A command the device's `hello` does not list (`cmds`: a build without it) throws `update_required` naming it,
+before anything is sent. A newer 1.x device answers every command this release knows.
 
 ## Developing in this repository
 

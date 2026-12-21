@@ -416,17 +416,14 @@ Status pack_list(Out& o, const json_t* list) {
 }
 // #290: desired.packs (the packs turned on; #413: the same for every base), desired.deleted (delete marks) and (#424)
 // desired.off (the packs without our records turned off), each optional, as the text view's packs= line, then its
-// deleted= and off= lines (only when not empty). A packs object (before #413:
-// a list per base) is left out: nothing saved.
+// deleted= and off= lines (only when not empty).
 Status pack_text(Out& o, const json_t* desired) {
     if (const json_t* packs = get(desired, "packs")) {
-        if (packs->type != JSON_ARRAY && packs->type != JSON_OBJ) return type;
-        if (packs->type == JSON_ARRAY) {
-            o.text("packs=");
-            const Status status = pack_list(o, packs);
-            if (status != ok) return status;
-            o.text("\n");
-        }
+        if (packs->type != JSON_ARRAY) return type;
+        o.text("packs=");
+        const Status status = pack_list(o, packs);
+        if (status != ok) return status;
+        o.text("\n");
     }
     const char* const marks[2] = {"deleted", "off"}; // #424: off, the packs without our records turned off
     for (uint32_t i = 0; i != 2; ++i)

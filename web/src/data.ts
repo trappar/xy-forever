@@ -15,7 +15,6 @@ import {
   packOn,
   replaceable,
   savePackChanges,
-  userSpaceAnswered,
 } from 'xy-forever';
 import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
 import { useConnection } from './connection.ts';
@@ -23,10 +22,10 @@ import { device, deviceBusy, errorText, queryClient } from './device.ts';
 import { notice } from './notice.ts';
 import { checkSettings } from './settings.ts';
 
-/** Free bytes on the OP-XY's two storages; user is null on an OP-XY before protocol 1.44 (system only). */
+/** Free bytes on the OP-XY's two storages. */
 export interface Space {
   readonly system: number;
-  readonly user: number | null;
+  readonly user: number;
 }
 
 /** storage.space for each storage; while a job holds the storage (busy), the last value read. */
@@ -34,7 +33,7 @@ export async function readSpace(): Promise<Space | null> {
   try {
     const client = device();
     const system = await freeSpace(client, 'system');
-    return { system, user: userSpaceAnswered(client) ? await freeSpace(client, 'user') : null };
+    return { system, user: await freeSpace(client, 'user') };
   } catch (error) {
     if (isXyfError(error, 'busy')) return queryClient.getQueryData<Space | null>(['space']) ?? null;
     throw error;
@@ -46,7 +45,7 @@ export const useFreeSpace = (enabled: boolean) =>
 
 export interface Packs {
   readonly packs: readonly ContentPack[];
-  /** The saved inputs (config.get): null from an OP-XY too old to save packs (protocol before 1.36). */
+  /** The saved inputs (config.get). */
   readonly saved: SavedInputs;
 }
 
@@ -61,8 +60,8 @@ export const usePacks = (enabled = true) =>
   });
 
 /** How many packs are on, of how many (the sidebar's Content count, the Device page's line); undefined until read. */
-export function usePacksOn(): { on: number; total: number } | undefined {
-  const packs = usePacks().data;
+export function usePacksOn(enabled = true): { on: number; total: number } | undefined {
+  const packs = usePacks(enabled).data;
   return packs && { on: packs.packs.filter((p) => packOn(p, packs.saved.packs)).length, total: packs.packs.length };
 }
 
@@ -79,9 +78,10 @@ export interface Library {
   readonly running: string | null;
 }
 
-export const useLibrary = () =>
+export const useLibrary = (enabled = true) =>
   useQuery({
     queryKey: ['firmware'],
+    enabled,
     // (a change just saved: the OP-XY writes it in a short job of its own, which each file command waits out)
     queryFn: async (): Promise<Library> => {
       const client = device();

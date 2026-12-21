@@ -140,34 +140,30 @@ struct Result {
     uint32_t a_identity, a_install_enabled, a_selects, a_trims;
     uint32_t a_reads, a_writes, a_refused, a_selected;
     uint32_t a_last_refused, a_reboot, stack_used, a_state_write; // status | result << 8 | step << 16 | seq << 24
-    // Version 2 (Test 031 found 0 bytes received after the host opened the
-    // port): CDC receive counters and read-only USB snapshots (diag_layout).
-    uint32_t rx_events, rx_bytes, diag_count,
+    // CDC receive counters (Test 031 found 0 bytes received after the host opened the port).
+    uint32_t rx_events, rx_bytes,
         stock_callback; // CDC receive callback found at start (cleared while serving)
-    uint32_t stage2[8]; // stage-2 load record (s2w_* words below; was diag[0][0..7])
-    // Version 5 (#107), in the first unused diag words: the build identity (usb_service_identity.ipp).
-    // release: XYF_VERSION_CODE; image: the first 4 bytes of the running image's SHA-256 (hello image=);
-    // image_state: ImageState (0 not started: no menu this boot); image_ms: menu start to known (ms);
-    // image_kcycles: the hashing's own time, CYCLES / 1024.
+    uint32_t stage2[8]; // stage-2 load record (s2w_* words below)
+    // #107: the build identity (usb_service_identity.ipp). release: XYF_VERSION_CODE; image: the first 4 bytes of the
+    // running image's SHA-256 (hello image=); image_state: ImageState (0 not started: no menu this boot); image_ms:
+    // menu start to known (ms); image_kcycles: the hashing's own time, CYCLES / 1024.
     uint32_t release, image, image_state, image_ms, image_kcycles;
-    // Version 6 (#314), the next unused diag words: replies that could not be written into the CDC (send's bound
-    // passed; each one also counts in write_errors). reply_outages: outages this boot (a failed reply after one that
-    // got out); reply_out_ms: now() | 1 when the current one began (0: replies get out; the reply that ends an outage was
-    // composed while it ran, so it still shows it); reply_outage_max_ms: the longest that ended.
+    // #314: replies that could not be written into the CDC (send's bound passed; each one also counts in
+    // write_errors). reply_outages: outages this boot (a failed reply after one that got out); reply_out_ms: now() | 1
+    // when the current one began (0: replies get out; the reply that ends an outage was composed while it ran, so it
+    // still shows it); reply_outage_max_ms: the longest that ended.
     uint32_t reply_outages, reply_out_ms, reply_outage_max_ms;
-    // Version 7 (#349): boot_marker: the marker's reason word this start found (0: none; marker_os, marker_reboot |
-    // marker_menu, marker_active | ...); greet: Greet, what the "OS started" marker's flag said.
+    // #349: boot_marker: the marker's reason word this start found (0: none; marker_os, marker_reboot | marker_menu,
+    // marker_active | ...); greet: Greet, what the "OS started" marker's flag said.
     uint32_t boot_marker, greet;
-    uint32_t diag[54]; // unused since Test 041 (diag_count 0)
-    // Version 3 (Test 034 INSTALL gave no reply): install log forwarding.
+    // Test 034 (INSTALL gave no reply): install log forwarding.
     uint32_t log_lines, log_sent, log_skipped, log_level_before;
     uint32_t log_sink_before, install_step, install_step_ms, session_cap;
-    // Version 4 (Test 038: REBOOT / fast power cycle skipped the service):
-    // present = 1 stock USB running, 2 USB power only (service started anyway).
-    uint32_t power_status, boot_reason, crash_restarts,
-        retired_kicks; // present: presence() | held << 4; retired_kicks: always 0 (was the removed guard's count)
+    // Test 038 (REBOOT / fast power cycle skipped the service): present = 1 stock USB running, 2 USB power only
+    // (service started anyway).
+    uint32_t power_status, boot_reason, crash_restarts; // present: presence() | held << 4
 };
-static_assert(sizeof(Result) == 132 * 4, "Result layout");
+static_assert(sizeof(Result) == 76 * 4, "Result layout"); // version 8 (xy_forever/census_usb.py)
 // stage2[] (usb_service.cpp stage2_load): words, and the status word's values. detail: the
 // file client's status (missing, link, read), the xyf::stage2::Check (check), or stage 2's answer
 // (init, hook). reads: stage-2 file reads this boot (a plain boot: none).

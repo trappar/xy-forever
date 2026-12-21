@@ -17,8 +17,8 @@
 
 Every command that talks to the OP-XY waits for its XY Forever menu (saying once how to get there; dev and menu first
 ask the OS to restart into it over USB MIDI, midi_menu.py), then checks the
-protocol its HELLO names against the range that command needs (NEEDS): a mismatch stops with one line naming both
-and the update. Exit codes: 0 done (dev: the build booted), 1 failed, 2 refused, 130 stopped (Ctrl-C).
+protocol its HELLO names against the one xyf needs (NEED): a mismatch stops with one line naming both and the
+update. Exit codes: 0 done (dev: the build booted), 1 failed, 2 refused, 130 stopped (Ctrl-C).
 """
 
 import argparse
@@ -34,17 +34,9 @@ from xy_forever import menu_log
 from xy_forever import usb_proto as P
 
 MAJOR = 1  # every later 1.x answers what an earlier one did
-# The oldest protocol each command needs: dev, menu.converge mode 2 making the base's content set first (1.31, #284);
-# logs and stock-os, file.list (1.5) and file.read.
-NEEDS = {
-    'dev': (1, 31),
-    'persist': (1, 41),
-    'add': (1, 41),
-    'logs': (1, 5),
-    'stock-os': (1, 5),
-    'menu': (1, 5),
-    'settings': (1, 43),  # settings.get, settings.set (#516)
-}
+# The oldest protocol xyf works with, for every command: the first public release's. Raised only together with a
+# release that speaks it (the website updates an OP-XY to that release).
+NEED = (1, 45)
 SITE = 'https://xy-forever.trappar.com'
 UPDATE_FIRMWARE = (
     'Update XY Forever at %s (Connect device, then Update on the Device page)' % SITE
@@ -90,41 +82,34 @@ def version():
         return '?'
 
 
-def speaks(need=None):
-    need = need or NEEDS['dev']
-    return '%d.%d or a later %d.x' % (need[0], need[1], MAJOR)
+def speaks():
+    return '%d.%d or a later %d.x' % (NEED[0], NEED[1], MAJOR)
 
 
-def protocol_problem(text, need=None):
-    """None when the protocol the HELLO text names answers a command needing need (default: dev's), else the line."""
-    need = need or NEEDS['dev']
+def protocol_problem(text):
+    """None when the protocol the HELLO text names is NEED or a later 1.x, else the line."""
     proto = P.Hello(text).proto
     try:
         parts = [int(p) for p in proto.split('.')]
     except ValueError:
         parts = [0]
     found = tuple((parts + [0])[:2])
-    if found[0] == MAJOR and found >= need:
+    if found[0] == MAJOR and found >= NEED:
         return None
-    line = 'the OP-XY speaks XY Forever protocol %s; xyf needs %s. ' % (proto, speaks(need))
+    line = 'the OP-XY speaks XY Forever protocol %s; xyf needs %s. ' % (proto, speaks())
     return line + (UPDATE_XYF if found[0] > MAJOR else UPDATE_FIRMWARE)
 
 
-def checked_connect(timeout, log=None, waiting=None, need=None):
+def checked_connect(timeout, log=None, waiting=None):
     """device_client.connect, then the protocol check: (device, port, HELLO text) or Incompatible (port closed)."""
     from xy_forever import device_client
 
     dev, port, text = device_client.connect(timeout, log=log or (lambda line: None), waiting=waiting)
-    problem = protocol_problem(text, need)
+    problem = protocol_problem(text)
     if problem:
         dev.t.close()
         raise Incompatible(problem)
     return dev, port, text
-
-
-def connector(command):
-    """checked_connect with that command's need."""
-    return lambda timeout, log=None, waiting=None: checked_connect(timeout, log, waiting, NEEDS[command])
 
 
 class GaveUp(Exception):
@@ -322,7 +307,7 @@ def stock_os(args, out=print, connect=None):
         )
         return 0
 
-    return session(name, args, work, out, connect or connector('stock-os'))
+    return session(name, args, work, out, connect or checked_connect)
 
 
 # -- xyf add --------------------------------------------------------------------------------------------
@@ -348,7 +333,7 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
         return open_xy_zip.add_bundle(dev, bundle, name=args.name, replace=args.replace, out=out, detail=detail)
 
     request = menu or midi_request
-    return session('xyf add', args, work, out, connect or connector('add'), request, follows(request, os_port))
+    return session('xyf add', args, work, out, connect or checked_connect, request, follows(request, os_port))
 
 
 # -- xyf dev --------------------------------------------------------------------------------------------
@@ -392,7 +377,7 @@ def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
         args,
         work,
         out,
-        connect or connector('persist' if persist else 'dev'),
+        connect or checked_connect,
         request,
         follows(request, os_port),
     )
@@ -437,7 +422,7 @@ def menu(args, out=print, connect=None, request=midi_request, os_port=None):
         out('xyf menu: the XY Forever menu answers')
         return 0
 
-    return session('xyf menu', args, work, out, connect or connector('menu'), request, follows(request, os_port))
+    return session('xyf menu', args, work, out, connect or checked_connect, request, follows(request, os_port))
 
 
 def watch(args, out=print, sleep=time.sleep, run=dev_build):
@@ -648,7 +633,7 @@ def logs(args, out=print, connect=None):
         menu_tail(dev, read, out, getattr(args, 'all', False))
         return 0
 
-    return session('xyf logs', args, work, out, connect or connector('logs'))
+    return session('xyf logs', args, work, out, connect or checked_connect)
 
 
 # -- xyf settings ---------------------------------------------------------------------------------------
@@ -697,7 +682,7 @@ def settings(args, out=print, connect=None):
             out(line)
         return 0
 
-    return session(name, args, work, out, connect or connector('settings'))
+    return session(name, args, work, out, connect or checked_connect)
 
 
 # -- the command line ---------------------------------------------------------------------------------
@@ -713,9 +698,7 @@ def parser():
     p.add_argument(
         '--version',
         action='version',
-        version='xyf %s (XY Forever protocol %s for dev, %s for add and dev --persist, %s for settings, %s for menu, '
-        'logs and stock-os)'
-        % (version(), speaks(), speaks(NEEDS['persist']), speaks(NEEDS['settings']), speaks(NEEDS['logs'])),
+        version='xyf %s (XY Forever protocol %s)' % (version(), speaks()),
     )
     sub = p.add_subparsers(dest='command', required=True, metavar='COMMAND')
     s = sub.add_parser(

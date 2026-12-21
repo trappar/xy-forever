@@ -207,11 +207,10 @@
     "text": null
   },
   {
-    "name": "packs per base (before #413) are left out: nothing saved",
+    "name": "packs per base (an object) are refused",
     "kind": "config",
     "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"stock\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":{\"stock\":[\"snaps\"]}},\"built\":null}",
-    "text": "format=1\nbase=stock\nprofile=\ngeneration=\nmemory=standard\nunverified=0\nmods=\n",
-    "canonical": false
+    "text": null
   },
   {
     "name": "a delete mark ending in a dot is refused",

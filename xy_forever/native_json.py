@@ -245,12 +245,11 @@ def _pack_names(names):
 
 def _pack_lines(desired):
     """#290: desired.packs (the packs turned on; #413: one list for every base), desired.deleted (delete marks) and
-    (#424) desired.off (the packs without our records turned off) as the text view's packs=, deleted= and off= lines; none when absent or empty. A packs object (a list per base, before
-    #413) is left out: nothing saved."""
+    (#424) desired.off (the packs without our records turned off) as the text view's packs=, deleted= and off= lines;
+    none when absent or empty."""
     lines = []
     packs = desired.get('packs')
-    _need(packs is None or isinstance(packs, (list, dict)), 'JSON packs list')
-    if isinstance(packs, list):
+    if packs is not None:
         lines.append('packs=%s\n' % ','.join(_pack_names(packs)))
     for key in ('deleted', 'off'):  # #424: off, the packs without our records turned off
         names = _pack_names(desired.get(key, []))

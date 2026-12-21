@@ -6,6 +6,8 @@ import { create } from 'zustand';
 
 interface Connection {
   client: Client | null;
+  /** The connected OP-XY's XY Forever is older than this site (DeviceInfo.outdated): Manage offers only its update. */
+  outdated: boolean;
   /** The install handed over: the "XY Forever is installed" dialog shows until closed. */
   installed: boolean;
   /** An uninstall runs: the app stays on the Device page. */
@@ -22,6 +24,7 @@ interface Connection {
 const store = () =>
   create<Connection>(() => ({
     client: null,
+    outdated: false,
     installed: false,
     uninstalling: false,
     restoredOs: null,

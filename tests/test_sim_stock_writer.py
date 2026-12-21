@@ -57,7 +57,7 @@ class StockWriterIntegration(unittest.TestCase):
             'progress: written %d of %d sectors (%d events), read back %d of %d sectors (%d events)'
             % (total, total, len(written_at), total, total, len(read_at)),
         )
-        self.assertEqual(xyf_host.progress_summary([]), 'progress: no events (protocol before 1.37)')
+        self.assertEqual(xyf_host.progress_summary([]), 'progress: no events')
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(stock), zlib.crc32(stock)))
         self.assertEqual(raw[512 : 512 + len(stock)], represented(stock))

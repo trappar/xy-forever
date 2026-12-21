@@ -44,25 +44,19 @@ class UploadTests(unittest.TestCase):
         data = b'file contents'
         crc, sha = zlib.crc32(data), hashlib.sha256(data).digest()
         header = struct.pack('<II', len(data), crc) + sha
-        for stream in (False, True):
-            with self.subTest(stream=stream):
-                dev = xyf_host.Device(None)
-                dev.hello_info = mock.Mock(pipe=1)
-                dev.hello_info.answers.return_value = stream
-                end = struct.pack('<III', len(data), crc, 0) + sha if stream else b''
-                dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', len(data))), (0, end)])
-                dev.file_write = mock.Mock(return_value=(0, len(data), crc))
-                with (
-                    mock.patch.object(hashlib, 'sha256', wraps=hashlib.sha256) as digest,
-                    mock.patch.object(zlib, 'crc32', wraps=zlib.crc32) as checksum,
-                ):
-                    result = host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None)
-                self.assertEqual(result, (0, stream))
-                digest.assert_called_once_with(data)
-                checksum.assert_called_once_with(data)
-                self.assertEqual(dev.call.call_args_list[0].args[1], (b'/yaffs2/x\0' if stream else b'') + header)
-                if not stream:
-                    self.assertEqual(dev.file_write.call_args.args, ('/yaffs2/x', sha))
+        dev = xyf_host.Device(None)
+        dev.hello_info = mock.Mock(pipe=1)
+        end = struct.pack('<III', len(data), crc, 0) + sha
+        dev.call = mock.Mock(side_effect=[(0, b''), (0, struct.pack('<I', len(data))), (0, end)])
+        with (
+            mock.patch.object(hashlib, 'sha256', wraps=hashlib.sha256) as digest,
+            mock.patch.object(zlib, 'crc32', wraps=zlib.crc32) as checksum,
+        ):
+            result = host_write.put_checked(dev, data, '/yaffs2/x', say=lambda _: None)
+        self.assertEqual(result, (0, True))
+        digest.assert_called_once_with(data)
+        checksum.assert_called_once_with(data)
+        self.assertEqual(dev.call.call_args_list[0].args[1], b'/yaffs2/x\0' + header)
 
     def test_matching_crc_does_not_excuse_a_wrong_readback_hash(self):
         data = b'x'
@@ -103,10 +97,9 @@ class UploadTests(unittest.TestCase):
 
 
 class HostWriteTests(unittest.TestCase):
-    def test_package_without_file_hash_reads_through_the_last_empty_range(self):
+    def test_package_file_over_the_hash_limit_reads_through_the_last_empty_range(self):
         data = bytes(range(256)) * 8
         dev = Dev(data)
-        dev.hello_info = None
         session = package_store.Session(dev)
         session.command = mock.Mock()
         self.assertEqual(session.sha256('/yaffs2/x'), hashlib.sha256(data).digest())

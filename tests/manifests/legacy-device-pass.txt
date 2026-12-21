@@ -1,3 +1,0 @@
-name=OP-XY 1.2.1
-bytes=2373336
-crc32=0c8d1e77

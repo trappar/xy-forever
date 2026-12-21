@@ -1,16 +1,5 @@
-import { LIBRARY_ROOT as LIBRARY, STATUS, STOCK_ID, TYPE, isXyfError, jobStatus, protocol } from 'xy-forever';
-import type { Client, DeviceInfo } from 'xy-forever';
-
-export const UNINSTALL_PROTOCOL = '1.38';
-
-export function uninstallAvailable(info: DeviceInfo): boolean {
-  return (
-    info.serial &&
-    !info.hello.preV1 &&
-    info.hello.answers(TYPE['boot.uninstall_start']) &&
-    info.hello.answers(TYPE['job.status'])
-  );
-}
+import { LIBRARY_ROOT as LIBRARY, STATUS, STOCK_ID, isXyfError, jobStatus, protocol } from 'xy-forever';
+import type { Client } from 'xy-forever';
 
 interface UsbDevice {
   vendorId: number;
@@ -96,7 +85,6 @@ export async function uninstallXyf(
   client: Client,
   step: (label: string, fraction: number | null) => void,
 ): Promise<{ serial: string; completed: boolean; os: string | null }> {
-  if (!uninstallAvailable(client.info)) throw new Error('Update XY Forever to use on-device uninstall.');
   step('Starting uninstall on your OP-XY…', null);
   const os = await restoredOs(client);
   const { job, serial } = await client.call('boot.uninstall_start', { confirm: 1 }).catch((error: unknown) => {

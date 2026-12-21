@@ -16,7 +16,7 @@ it calls the OS's logger. Then the XY Forever menu's log (its boot decision, scr
 
 ## xyf settings
 
-The OP-XY's own settings (its Settings pages; protocol 1.43 or later), the same the website's Settings page changes.
+The OP-XY's own settings (its Settings pages), the same the website's Settings page changes.
 
 ```sh
 xyf settings                    # each setting, its value and what that value does
@@ -36,7 +36,7 @@ spec's (`protocol/v1.json` `settings`), the same the website shows.
 | `refused: … has no setting …` or `… has no value …` (exit 2) | Nothing was sent: use a name `xyf settings -h` lists. |
 | `refused: USB mode MTP turns serial off … Add --yes to do it.` (exit 2) | `usb mtp_only` needs `--yes`: after it no tool reaches the OP-XY until USB mode is changed back on the OP-XY itself (Settings → USB → USB mode, MTP + serial). |
 | `refused: settings.json is from a newer XY Forever` (exit 2) | The OP-XY keeps that file unchanged and runs on the defaults: update XY Forever, or change nothing. |
-| `the OP-XY speaks XY Forever protocol X; xyf needs 1.43 …` | Update XY Forever at the website first. |
+| `the OP-XY speaks XY Forever protocol X; xyf needs 1.45 …` | Update XY Forever at the website first. |
 
 **Ask before control** (`confirm`) can be turned off here too, as on the OP-XY: then any computer plugged in controls
 it without the question.

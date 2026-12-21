@@ -50,8 +50,8 @@ and Open-XY builds into the menu over USB MIDI. See [automatic restart](https://
 
 ## Settings
 
-`xyf settings` lists the OP-XY's settings and what each value does; `xyf settings set saver off` changes one at once
-(protocol 1.43+). `usb mtp_only` needs `--yes`: it turns serial off until changed back on the OP-XY.
+`xyf settings` lists the OP-XY's settings and what each value does; `xyf settings set saver off` changes one at once.
+`usb mtp_only` needs `--yes`: it turns serial off until changed back on the OP-XY.
 [Every line](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-settings).
 
 ## For AI agents
@@ -97,7 +97,6 @@ again.
 
 ## Compatibility
 
-A one-time boot (`xyf dev`) needs XY Forever 0.2.0 or later; `xyf add` and `xyf dev --persist` need 0.3.0 or later;
-`xyf settings` needs the release after 0.4.0; the other commands work with every release. `xyf --version` names the
-protocol versions behind these. The package has separate versions. Use `pip install xy-forever` for a release or
+Every command needs the release after 0.4.0 (protocol 1.45) or later; on an older one it asks you to update XY
+Forever from the website first. `xyf --version` names the protocol version. The package has separate versions. Use `pip install xy-forever` for a release or
 `pip install --pre xy-forever` for a development build.

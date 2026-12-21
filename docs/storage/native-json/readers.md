@@ -17,8 +17,7 @@ against its original `files.sha256` line before decoding it. The manifest never
 enters the content file list. Strict host admission still checks every file.
 
 The internal A-to-B catalog is XYC2 (same record sizes), with flag 16 for invalid
-native metadata and a menu detail `invalid manifest.json`. XYC1 remains readable
-with its original flag meanings; unknown catalog versions refuse. Package-session
+native metadata and a menu detail `invalid manifest.json`; unknown catalog versions refuse. Package-session
 and USB protocol versions do not change.
 
 ## Caller ownership and measurements

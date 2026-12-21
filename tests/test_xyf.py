@@ -98,26 +98,17 @@ def dev_args(**kw):
 
 class ProtocolTest(unittest.TestCase):
     def test_the_range_and_the_lines(self):
-        for proto in ('1.31', '1.32', '1.99'):  # xyf dev: 1.31's boot once makes the base's content set first
+        for proto in ('1.45', '1.46', '1.99'):  # the first public release's protocol, or a later 1.x
             self.assertIsNone(xyf.protocol_problem(HELLO % proto))
-        older = xyf.protocol_problem(HELLO % '1.30')
+        older = xyf.protocol_problem(HELLO % '1.44')
         self.assertEqual(
             older,
-            'the OP-XY speaks XY Forever protocol 1.30; xyf needs 1.31 or a later 1.x. Update XY Forever at '
+            'the OP-XY speaks XY Forever protocol 1.44; xyf needs 1.45 or a later 1.x. Update XY Forever at '
             'https://xy-forever.trappar.com (Connect device, then Update on the Device page)',
         )
-        self.assertIn('protocol 1; xyf needs 1.31', xyf.protocol_problem('XYF1;service=usb;role=b;proto=1'))  # pre-v1
+        self.assertIn('protocol 1; xyf needs 1.45', xyf.protocol_problem('XYF1;service=usb;role=b;proto=1'))  # pre-v1
         newer = xyf.protocol_problem(HELLO % '2.0')
-        self.assertIn('protocol 2.0; xyf needs 1.31 or a later 1.x. Update xyf: pip install -U xy-forever', newer)
-        logs = xyf.NEEDS['logs']  # logs and stock-os: file.list (1.5) and file.read
-        self.assertIsNone(xyf.protocol_problem(HELLO % '1.5', logs))
-        self.assertIn('protocol 1.4; xyf needs 1.5 or a later 1.x', xyf.protocol_problem(HELLO % '1.4', logs))
-
-    def test_each_command_asks_for_its_own_range(self):
-        with mock.patch('xy_forever.device_client.connect', return_value=(mock.Mock(), 'sim', HELLO % '1.30')):
-            self.assertIsNotNone(xyf.connector('logs')(1.0))
-            with self.assertRaisesRegex(xyf.Incompatible, 'needs 1.31'):
-                xyf.connector('dev')(1.0)
+        self.assertIn('protocol 2.0; xyf needs 1.45 or a later 1.x. Update xyf: pip install -U xy-forever', newer)
 
     def test_a_mismatch_closes_the_port(self):
         port = mock.Mock()
@@ -348,7 +339,7 @@ class DevTest(Synthetic, unittest.TestCase):
                 mock.patch('xy_forever.dev_persist.single_usb_unit', return_value=alone),
                 mock.patch.object(moddev, 'ready') as ready,
             ):
-                connect = mock.Mock(return_value=(dev, 'COM1', HELLO % '1.41'))
+                connect = mock.Mock(return_value=(dev, 'COM1', HELLO % '1.45'))
                 code, lines = self.dev(build, connect, persist=True)
                 self.assertEqual(code, 2)
                 self.assertIn('connect only', lines[0])
@@ -459,7 +450,7 @@ class DevTest(Synthetic, unittest.TestCase):
             self.assertEqual(out.send_message.call_args_list, [mock.call(list(msg)) for msg in midi_menu.MESSAGES])
             inp.close_port.assert_called_once_with()
             self.assertEqual(out.close_port.call_count, 2)  # the request's port and the look for the OS's port
-            return dev, 'sim', HELLO % '1.41'
+            return dev, 'sim', HELLO % '1.45'
 
         build, lines = self.build(), []
         args = xyf.parser().parse_args(

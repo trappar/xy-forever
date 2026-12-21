@@ -1,7 +1,8 @@
 // Device (#457): the firmware that boots next and the XY Forever build at a glance, with the Update offer (#301: the
 // pinned release, or the site's canary while its switch is on, kept in this browser) and its progress; the content
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
-// copy, then the app goes to Install). The dot figure is the page's backdrop.
+// copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
+// else is read from it). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever';
@@ -20,7 +21,7 @@ import { channelOf, pinned, releaseName, validPin } from '../install/release.ts'
 import type { Channel, ReleasePin } from '../install/release.ts';
 import { CONTENT_STATE, CONTENT_STATE_OLD, contentText } from '../model.ts';
 import { navigatePath } from '../routing.ts';
-import { UNINSTALL_PROTOCOL, confirmStockBoot, uninstallAvailable, uninstallXyf } from '../uninstall.ts';
+import { confirmStockBoot, uninstallXyf } from '../uninstall.ts';
 import { UPDATE_STEPS, updateOffer, updateXyf, upToDateNote } from '../update.ts';
 import type { UpdateStep } from '../update.ts';
 
@@ -40,8 +41,12 @@ interface Work {
 }
 
 export default function DevicePage() {
-  const { data } = useQuery({ queryKey: ['device'], queryFn: loadDevice });
-  const lib = useLibrary().data;
+  const outdated = useConnection((s) => s.outdated);
+  const client = useConnection((s) => s.client);
+  const { data } = useQuery({ queryKey: ['device'], queryFn: loadDevice, enabled: !outdated });
+  const lib = useLibrary(!outdated).data;
+  // the hello this page read, else the connection's (outdated: nothing is read, and through an update's restart)
+  const info = data?.info ?? client?.info;
   const [work, setWork] = useState<Work | null>(null);
   const [facts, setFacts] = useState<HTMLElement | null>(null);
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
@@ -50,22 +55,28 @@ export default function DevicePage() {
     <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-6">
       <DotField quiet={facts} />
       <PageTitle>Device</PageTitle>
-      {data && !work && (
+      {data && !work && !outdated && (
         <div className="absolute top-6 right-8">
-          <UninstallButton info={data.info} onWork={setWork} />
+          <UninstallButton onWork={setWork} />
         </div>
       )}
-      {data && (
+      {info && (
         <div id="device-facts" ref={setFacts} className="relative flex max-w-[960px] flex-col gap-7">
           <div className="flex flex-col gap-4">
-            <div data-testid="boots-next" className="flex flex-col gap-1">
-              <span className="text-muted-foreground">Boots next</span>
-              <OneLine
-                data-fact="boots"
-                className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
-                text={bootsNext(lib)}
-              />
-            </div>
+            {outdated ? (
+              <p data-testid="outdated" className="m-0 max-w-[640px] text-xl">
+                This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.
+              </p>
+            ) : (
+              <div data-testid="boots-next" className="flex flex-col gap-1">
+                <span className="text-muted-foreground">Boots next</span>
+                <OneLine
+                  data-fact="boots"
+                  className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
+                  text={bootsNext(lib)}
+                />
+              </div>
+            )}
           </div>
           {repair && (
             <p data-testid="content-state" role="status" className="m-0 text-primary">
@@ -75,7 +86,7 @@ export default function DevicePage() {
           <div className="min-h-[72px] border-t border-line pt-[22px]">
             {work ? <WorkLine work={work} /> : null}
             <div className={cn(work && 'hidden')}>
-              <UpdateRow info={data.info} onWork={setWork} />
+              <UpdateRow info={info} onWork={setWork} />
             </div>
           </div>
         </div>
@@ -198,8 +209,9 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       const silentMs = Date.now() - lastSign.current;
       if (silentMs > 2000) onWork(workOf(cur.release, cur.step, silentMs));
     }, 500);
+    let running: DeviceInfo;
     try {
-      await updateXyf(
+      running = await updateXyf(
         device(),
         release,
         stable,
@@ -224,6 +236,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
       onWork(null);
     }
     // the restarted OP-XY's own answers: what the row offers next comes from its image, never from this action
+    useConnection.setState({ outdated: running.outdated });
     await reread('device', 'firmware', 'packs', 'space');
     setResult(`${releaseName(release)} is running in the menu.`);
   });
@@ -306,7 +319,7 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
   );
 }
 
-function UninstallButton({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | null) => void }) {
+function UninstallButton({ onWork }: { onWork: (work: Work | null) => void }) {
   const uninstall = useAction(async () => {
     if (
       !(await confirmAction(
@@ -342,17 +355,11 @@ function UninstallButton({ info, onWork }: { info: DeviceInfo; onWork: (work: Wo
     useConnection.setState({ client: null, installed: false, restoredOs });
     navigatePath('/install', { replace: true });
   });
-  const available = uninstallAvailable(info);
   return (
     <Button
       variant="ghost"
       aria-label="Uninstall XY Forever"
-      disabled={!available || uninstall.isPending}
-      title={
-        available
-          ? undefined
-          : `Update XY Forever to use web uninstall. It requires device protocol ${UNINSTALL_PROTOCOL} or later and the stock restore commands.`
-      }
+      disabled={uninstall.isPending}
       onClick={() => uninstall.mutate()}
     >
       Uninstall

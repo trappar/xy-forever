@@ -11,7 +11,6 @@ import {
   defaultOpenXyName,
   firmwareName,
   firmwareRefusal,
-  isXyfError,
   isZipData,
   nameRefusal,
   packMarked,
@@ -162,8 +161,6 @@ export default function FirmwarePage() {
       rereadStopped();
     } catch (error) {
       await reread('firmware');
-      if (isXyfError(error, 'update_required'))
-        throw new Error('Update XY Forever to pick what boots next from here.', { cause: error });
       throw error;
     }
   });

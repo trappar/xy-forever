@@ -55,7 +55,7 @@ class StateWriteHostTest(unittest.TestCase):
         word = 6 | census.STORAGE_RESULTS.index('verify_failed') << 8 | 7 << 16
         self.assertEqual(census.state_write_summary(word)['storage'], 'verify_failed')
         self.assertIsNone(census.state_write_summary(0))
-        self.assertEqual(census_usb.USB_SERVICE_FIELDS[-1], 'a_state_write')
+        self.assertEqual(census_usb.USB_SERVICE_FIELDS[-4], 'a_state_write')
         self.assertEqual(census.FILE_BOOT_MENU_FIELDS[-1], 'state_write')
         # cold_storage::Result order matches the decoder (new values appended).
         hpp = (ROOT / 'target/cold_storage.hpp').read_text()

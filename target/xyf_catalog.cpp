@@ -59,8 +59,7 @@ uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity
 bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
     for (uint32_t i = 0; i != sizeof(out); ++i) reinterpret_cast<char*>(&out)[i] = 0;
     out.default_index = 0xffffffffu;
-    if (!data || length < header_bytes + 4 || (get32(data) != magic && get32(data) != legacy_magic)) return false;
-    const uint32_t allowed_flags = get32(data) == legacy_magic ? 15u : 63u;
+    if (!data || length < header_bytes + 4 || get32(data) != magic) return false;
     const uint32_t count = get32(data + 4), default_index = get32(data + 8);
     if (count > max_entries || length != header_bytes + count * sizeof(Item) + 4) return false;
     if (default_index != 0xffffffffu && default_index >= count) return false;
@@ -73,7 +72,7 @@ bool decode(const uint8_t* data, uint32_t length, Catalog& out) {
         item.flags = r[113];
         item.machines = uint16_t(r[114] | r[115] << 8);
         if (!terminated(item.id, 32) || !terminated(item.name, 48) || !terminated(item.version, 32) ||
-            !store::valid_id(item.id) || item.kind > store::kind_user || (item.flags & ~allowed_flags))
+            !store::valid_id(item.id) || item.kind > store::kind_user || (item.flags & ~63u))
             return false;
     }
     out.count = count;

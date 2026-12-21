@@ -192,13 +192,11 @@ function packNames(names: unknown): string[] {
   return names as string[];
 }
 /** #290: desired.packs (the packs turned on; #413: one list for every base) and desired.deleted (delete marks) as the
- * text view's packs= and deleted= lines; none when absent or empty. A packs object (a list per base, before #413) is
- * left out: nothing saved. */
+ * text view's packs= and deleted= lines; none when absent or empty. */
 function packLines(desired: ObjectValue): string[] {
   const lines: string[] = [];
   const packs = desired['packs'];
-  if (Array.isArray(packs)) lines.push(`packs=${packNames(packs).join(',')}\n`);
-  else if (packs !== undefined) object(packs);
+  if (packs !== undefined) lines.push(`packs=${packNames(packs).join(',')}\n`);
   for (const key of ['deleted', 'off']) {
     // #424: off, the packs without our records turned off
     const names = packNames(desired[key] ?? []);
