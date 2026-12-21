@@ -273,14 +273,14 @@ export default function FirmwarePage() {
                   <td className="py-2.5">
                     <label
                       className={cn(
-                        'group flex min-h-11 min-w-11 cursor-pointer items-center',
+                        'group flex min-h-11 min-w-11 cursor-pointer items-center focus-within:outline-none',
                         'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',
                       )}
                     >
                       <input
                         type="radio"
                         name="boots-next"
-                        className="peer sr-only"
+                        className="peer sr-only outline-none"
                         aria-label={`${firmwareName(row)} boots next`}
                         checked={next}
                         disabled={working || deleting}
@@ -289,11 +289,11 @@ export default function FirmwarePage() {
                       <span
                         aria-hidden
                         className={cn(
-                          'grid size-[22px] place-items-center border peer-focus-visible:ring-2 peer-focus-visible:ring-ring',
+                          'grid size-[22px] place-items-center rounded-full border peer-focus-visible:ring-2 peer-focus-visible:ring-ring',
                           next ? 'border-foreground' : 'border-input group-hover:border-soft',
                         )}
                       >
-                        {next && <span className="size-3 bg-foreground" />}
+                        {next && <span className="size-3 rounded-full bg-foreground" />}
                       </span>
                     </label>
                   </td>
