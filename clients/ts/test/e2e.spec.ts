@@ -16,6 +16,7 @@ import {
   settingsGet,
   settingsSet,
 } from '../src/node.ts';
+import { controlLink } from './relay.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -135,8 +136,73 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     await client.hold(false);
   });
 
-  test('reboot and reconnect', async () => {
-    await client.reboot('menu');
+  /** request() with the clock held: device time moves 1 ms at a time until it ends, as B may need it to answer (a
+   * wait on device time), as the Python tests' PackSetup.held. */
+  async function held<T>(request: () => Promise<T>): Promise<T> {
+    let pending = true;
+    const out = request().finally(() => (pending = false));
+    out.catch(() => {}); // awaited below
+    const board = controlLink(sim!.control); // one connection for every step
+    try {
+      while (pending) await board.send('advance 1');
+    } finally {
+      board.close();
+    }
+    return await out;
+  }
+
+  /** A startup pick, as the Firmware page's radio sends it, with the clock held and A's answers 50 ms late (a_slow_ms),
+   * until the OP-XY's own job that saves it (at its quiet moment) runs: then a command the busy rule refuses answers
+   * busy, for the job's many A requests, far longer than held's steps take to bring the next request's answer. */
+  async function picked(id: string): Promise<void> {
+    const job = async () => await held(() => client.call('job.status', { job: 0 }));
+    await control(sim!.control, 'set a_slow_ms 50');
+    await control(sim!.control, 'set hold_clock 1');
+    const before = (await job()).job;
+    await held(() => setStartup(client, id));
+    let now = await job();
+    for (; now.job === before; now = await job()) await control(sim!.control, 'advance 20');
+    expect(now.phase).toBeLessThan(8); // running
+    const check = held(() => client.call('tfw.check', { path: '/yaffs2/firmware.version' }));
+    await expect(check).rejects.toMatchObject({ code: 'busy' });
+  }
+
+  /** The clock and A as they were. */
+  async function unheld(): Promise<void> {
+    await control(sim!.control, 'set a_slow_ms 0');
+    await control(sim!.control, 'set hold_clock 0');
+  }
+
+  test('right after a startup pick, a check, a hold, a staging and a file write wait for its save', async () => {
+    try {
+      await picked('opxy-121-stock');
+      expect(await held(() => client.tfwCheck('/yaffs2/firmware.version'))).toMatchObject({
+        pass: false,
+        reason: 2,
+      });
+      await picked('opxy-121');
+      await held(() => client.hold(true));
+      await held(() => client.hold(false));
+      await picked('opxy-121-stock');
+      expect(await held(() => client.stage(new Uint8Array(512)))).toMatchObject({ size: 512 });
+      await picked('opxy-121');
+      const data = new Uint8Array(randomBytes(64));
+      expect(await held(() => client.writeFile('/yaffs2/xy-forever/log/web/after-pick.bin', data))).toMatchObject({
+        written: 64,
+      });
+      expect(onMac('/yaffs2/xy-forever/log/web/after-pick.bin')).toEqual(data);
+    } finally {
+      await unheld();
+    }
+  });
+
+  test('reboot and reconnect, right after a startup pick (the restart after an update)', async () => {
+    try {
+      await picked('opxy-121');
+      await held(() => client.reboot('menu'));
+    } finally {
+      await unheld();
+    }
     expect(client.connected).toBe(false);
     await expect(client.readFile('/yaffs2/firmware.version')).rejects.toMatchObject({ code: 'disconnected' });
     const info = await client.reconnect({ timeoutMs: 15_000 });

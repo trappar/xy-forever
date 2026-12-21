@@ -91,6 +91,54 @@ export function control(port: number, line: string, timeoutMs = 3000): Promise<R
   });
 }
 
+/** Many lines to a simulator's control port on one kept connection, one at a time (the board serves many lines per
+ * client): a loop of control() calls leaves a closed socket per line, and TIME_WAIT exhausts the local ports
+ * (xyf_dev/sim.py's control keeps one too). close() ends it. */
+export function controlLink(port: number): {
+  send: (line: string) => Promise<Record<string, unknown>>;
+  close: () => void;
+} {
+  const sock = net.createConnection({ host: '127.0.0.1', port });
+  let text = '';
+  let failed: Error | null = null;
+  const waiting: [(reply: Record<string, unknown>) => void, (error: Error) => void][] = [];
+  const fail = (error: Error): void => {
+    failed ??= error;
+    for (const [, reject] of waiting.splice(0)) reject(failed);
+  };
+  sock.on('data', (d: Buffer) => {
+    text += d.toString();
+    for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n')) {
+      const line = text.slice(0, at);
+      text = text.slice(at + 1);
+      try {
+        waiting.shift()?.[0](JSON.parse(line) as Record<string, unknown>);
+      } catch {
+        fail(new Error(`control: ${line}`));
+      }
+    }
+  });
+  sock.on('error', fail);
+  sock.on('close', () => fail(new Error('control: the connection closed')));
+  let order = Promise.resolve();
+  const send = (line: string): Promise<Record<string, unknown>> => {
+    const reply = order.then(
+      () =>
+        new Promise<Record<string, unknown>>((resolve, reject) => {
+          if (failed) return reject(failed);
+          waiting.push([resolve, reject]);
+          sock.write(line + '\n');
+        }),
+    );
+    order = reply.then(
+      () => {},
+      () => {},
+    );
+    return reply;
+  };
+  return { send, close: () => sock.destroy() };
+}
+
 function refuse(socket: Duplex, status: string): void {
   socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
