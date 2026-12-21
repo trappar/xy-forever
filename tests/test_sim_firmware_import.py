@@ -225,6 +225,7 @@ class FirmwareInbox(packs.PackSetup):
         self.assertFalse(self.file.exists())
         self.assertFalse(self.entry.exists())
 
+    @pytest.mark.gate  # multiple boots and repeated import of the same release
     def test_delete_and_reimport_without_startup(self):
         self.assertEqual(self.change('delete', 'opxy-121'), ids.S_REFUSED)
         self.assertEqual(self.pick('opxy-126'), ids.S_OK)
@@ -242,6 +243,7 @@ class FirmwareInbox(packs.PackSetup):
         self.until(lambda: self.report().get('state') == 0, 'no startup after reinstall')
         self.assertEqual((self.entry / 'os.ldr').read_bytes(), GOOD_OS)
 
+    @pytest.mark.gate  # multiple boots and repeated import of the same release
     def test_reinstall_missing_stock_baseline(self):
         (self.library / 'opxy-121').rename(self.library.parent / 'outside-library')
         self.file.write_bytes(firmware((1, 2, 1, 0)))

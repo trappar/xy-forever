@@ -369,6 +369,7 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
   mkdirSync(file(SAVED), { recursive: true });
   writeFileSync(file(`${SAVED}/op1_factory.json`), catalog);
   writeFileSync(file(`${SAVED}/content.sha256`), `${digestOf(catalog)}  op1_factory.json\n`);
+  rmSync(file(CATALOG)); // Replace the live name. The verified recovery blob stays sealed.
   writeFileSync(file(CATALOG), '{"other":true}');
   writeFileSync(file(OWN_FILE), own);
   writeFileSync(
@@ -378,6 +379,7 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
   );
   if (previous) {
     rmSync(file(UPGRADE));
+    rmSync(file('xy-forever/recovery/os.ldr'), { force: true });
     rmSync(file(ENTRY), { recursive: true });
     const entry = file('xy-forever/firmware/previous');
     mkdirSync(entry, { recursive: true });
