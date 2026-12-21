@@ -119,6 +119,17 @@ class SettingsOverUsb(unittest.TestCase):
         )  # a word first, then a number
 
     @pytest.mark.sim
+    def test_a_change_is_saved_before_a_boot_over_usb(self):
+        """A change still waiting for its quiet moment is saved before a boot that USB starts (menu.continue), as
+        before PLAY's: settings.json has it once the OS runs."""
+        dev = self.connect()
+        self.assertEqual(ds.change(dev, 'saver', '10'), 3)
+        self.assertEqual(ds.read(dev)[1]['saving'], 1)  # not written yet
+        self.assertEqual(dev.call(P.ids.CONTINUE, b'')[0], P.ids.S_OK)
+        self.wait(lambda status: status['a'] == status['b'] == 'os', 'the OS')
+        self.assertEqual(self.stored().get('saver'), '10')
+
+    @pytest.mark.sim
     def test_a_newer_record_is_refused_and_kept(self):
         """Kept: a newer XY Forever's settings.json reads as the defaults with newer set; a change is refused with the
         pages' reason and the file stays as it was."""
