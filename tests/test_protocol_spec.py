@@ -75,7 +75,8 @@ class SpecTest(unittest.TestCase):
         broken(lambda s: s['commands'][0]['request'].update(bogus=True), "unknown key 'bogus'")
         broken(lambda s: s['statuses'][3].update(code=4), 'codes must run')
         broken(lambda s: command(s, 'diag.key').update(type='0x32'), 'already used')
-        for retired in ('0x33', '0x60'):  # diag.guard, diag.hang until 1.13: never reused
+        # diag.guard, diag.hang, library.set_default, mods.apply: never reused
+        for retired in ('0x33', '0x60', '0x40', '0x44'):
             broken(lambda s: command(s, 'diag.key').update(type=retired), 'reserved retired range')
         broken(
             lambda s: s['commands'].append(dict(copy.deepcopy(command(s, 'hello')), name='other', symbol='other')),
