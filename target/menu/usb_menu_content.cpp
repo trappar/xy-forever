@@ -5,6 +5,7 @@
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_file_write.hpp"
 #include "menu/usb_menu_stream.hpp"
+#include "menu/usb_menu_pack_list.hpp"
 namespace usb_service {
 // ---- The content switch (content_job.hpp) as the job slot's second kind (job_kind 1) ----------
 // config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
@@ -302,12 +303,14 @@ void content_status(uint8_t seq, U32 want) {
 // publishes .part as config.json, removes the backup and closes A's window. It then sets the
 // default (default_commit) unless it is that entry already. A failure or cut leaves the old record (or only its
 // .old, which the reader takes) and the old default. One file request per step, as the content switch.
+// Not while the Content page's change is left out on A (content_holds): its end closes A's write window
+// (settle_begin), which would end the job's writes midway (e_write, status storage).
 
 static_assert(sizeof(ConfigSlot) < 0x10000u, "configuration writer fits below the save-log workspace");
 U32 config_begin(const char* text, U32 length, const char* id, const char* path, const char* old_path,
                  const char* part_path) {
     stop_idle_gc();
-    if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
+    if (job_running() || closing || content_holds() XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (!a_serving()) return P::s_link;
     if (!length || length > xyf_core::json::document_bytes) return P::s_bad_request;
     U32 code = file_client::mount_ready(mounted);
