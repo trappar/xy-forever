@@ -26,5 +26,5 @@ names the protocol spec each release is generated from. To publish: raise the ve
 table when `protocol/v1.json` moved), merge, then tag that commit `npm-vX.Y.Z` and push the tag.
 `.github/workflows/npm.yml` checks that the tag names the package's version, runs the check and publishes the
 tarball with provenance through npm trusted publishing (OIDC; the trusted publisher on npmjs.com names this
-repository and `npm.yml`, no environment), so no token is stored. A failed publish is retried by re-running its
+repository and `npm.yml`), in the `npm` environment (limited to `npm-v*` tags), so no token is stored. A failed publish is retried by re-running its
 workflow run.

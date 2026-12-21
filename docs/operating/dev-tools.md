@@ -17,7 +17,7 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
   web-test` runs them all, `mise run web-e2e` the browser tests.
 - **Lint and format:** `mise run lint`, `mise run format`; the pre-commit hook (`lefthook.yml`) runs them on
   staged files.
-- **Checks:** [checks.md](checks.md).
+- **Checks:** [checks.md](checks.md); CI: [ci.md](ci.md).
 
 ## Folders outside the checkout
 
@@ -51,7 +51,8 @@ cache: a cached `mise run build` never starts the container.
 - **The image:** `docker/toolchain.Dockerfile` builds Open-XY's toolchain from its pinned source (their
   `tools/gcc/build-linux.sh`) plus the Python and uv of `mise.toml` (change them together). `toolchain-image.yml`
   publishes it to `ghcr.io/trappar/xy-forever-toolchain` for linux/amd64 and linux/arm64, each checked against its
-  tool hashes; `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
+  tool hashes (a pull request that changes it publishes one named after its head commit; a registry layer cache,
+  `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
   xy_forever.container pull`, or any command in it: `uv run -m xy_forever.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
 - **A toolchain change** is on purpose and proved: publish the new image (a pull request that changes the

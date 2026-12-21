@@ -2,7 +2,7 @@
 """Canary and preview XY Forever builds for the web app (#301, #477).
 
     uv run scripts/web_canary.py stage ARTIFACT --commit SHA --channel {canary,preview} [--date ISO]
-        The Pages deploy (pages.yml: canary) and PR preview (pages-smoke.yml: preview): validates ARTIFACT/os.ldr
+        The Pages deploy (pages.yml: canary) and PR preview (ci.yml: preview): validates ARTIFACT/os.ldr
         against ARTIFACT/manifest.json and the stable pin, copies the stable pin to web/public/release/release.json,
         and stages web/public/canary/{os.ldr,release.json}. For canary, skips staging (emptying web/public/canary/)
         when the built image matches the pinned stable image; for preview, always stages.

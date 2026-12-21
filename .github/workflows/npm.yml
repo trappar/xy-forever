@@ -1,12 +1,7 @@
-# The TypeScript client `xy-forever` on npm (#502; docs/operating/npm.md). A tag npm-vX.Y.Z (clients/ts/package.json's
-# version; npm- keeps it apart from XY Forever's v* releases and the xyf-v* PyPI tags) packs the client, checks the
-# tarball from a project outside the repository (clients/ts/scripts/pack-check.ts: what it holds, both type checks,
-# every entry imported) and publishes that same tarball with provenance.
-#
-# Publishing uses npm trusted publishing (OIDC): the package's trusted publisher on npmjs.com names this repository
-# and this file (npm.yml), no environment, so no token is stored. It needs npm 11.5.1 or later and Node 22.14 or
-# later in the publishing job. The publish job alone gets id-token.
-name: npm
+# The TypeScript client `xy-forever` on npm (docs/operating/npm.md). A tag npm-vX.Y.Z (clients/ts/package.json's
+# version) packs the client, checks the tarball from a project outside the repository and publishes that same
+# tarball with provenance, through npm trusted publishing in the `npm` environment.
+name: Publish to npm
 
 on:
   push:
@@ -24,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/mise
@@ -35,7 +30,7 @@ jobs:
           test "npm-v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package $version"; exit 1; }
       - name: Pack, then check the tarball from outside the repository
         run: node clients/ts/scripts/pack-check.ts "$RUNNER_TEMP/npm"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-tarball
           path: ${{ runner.temp }}/npm/*.tgz
@@ -45,12 +40,15 @@ jobs:
     name: Publish to npm
     needs: package
     runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/xy-forever
     timeout-minutes: 10
     permissions:
       contents: read
       id-token: write   # trusted publishing and provenance
     steps:
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -59,7 +57,7 @@ jobs:
           npm --version
           node -e "const [a, b, c] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)" "$(npm --version)" \
             || npm install -g npm@11
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: npm-tarball
           path: npm/

@@ -18,7 +18,7 @@ Every Cloudflare Pages deployment bakes the commit's own verified product `os.ld
 - **Canary (live site, `.github/workflows/pages.yml`)**: opt-in and experimental, built from the pushed `main` commit
   and staged under `web/public/canary/{os.ldr,release.json}` with `channel: "canary"`. When the built image matches the
   pinned stable image, `web/public/canary/` is left empty and the site offers Stable only.
-- **Preview (PR previews, `.github/workflows/pages-smoke.yml`)**: built from the pull request's head commit and always
+- **Preview (PR previews, `.github/workflows/ci.yml`)**: built from the pull request's head commit and always
   staged under `web/public/canary/{os.ldr,release.json}` with `channel: "preview"` (even when its bytes match Stable).
   Preview deployments select the preview build by default on both Install and Device, while still letting the user switch
   to Stable.
@@ -40,8 +40,7 @@ way.
 ## Preview a release
 
 The production origin is `https://xy-forever.trappar.com`. The app, `/release/os.ldr`, `/canary/os.ldr` (when staged),
-and the project and third-party notices at `/LICENSES.txt` all come from `web/dist/`. Direct Upload takes that build
-folder from GitHub Actions while the repository can stay private.
+and the project and third-party notices at `/LICENSES.txt` all come from `web/dist/`, which GitHub Actions uploads with Direct Upload.
 
 From the repository root, stage the `os.ldr` matching the checked-in pin in `web/public/release/`.
 Check the pin and optionally stage a built artifact (`os.ldr` + `manifest.json`) with `web_canary.py stage` (or
@@ -51,7 +50,7 @@ Wrangler:
 ```sh
 uv run scripts/web_canary.py stage build/artifact --commit "$(git rev-parse HEAD)" --channel canary
 pnpm --filter xy-forever-web run build
-npx --yes wrangler@4.167.0 pages dev web/dist --ip 127.0.0.1 --port 8788
+pnpm --filter xy-forever-web run serve:pages
 ```
 
 With the preview running, run `pnpm --filter xy-forever-web run smoke:pages` in another terminal
@@ -61,8 +60,9 @@ routes and assets, the Install page's download of the pinned image, and the cana
 ## Configure deployment
 
 To create an empty [Direct Upload project](https://developers.cloudflare.com/pages/get-started/direct-upload/),
-sign in with `npx --yes wrangler@4.167.0 login` and run
-`npx --yes wrangler@4.167.0 pages project create xy-forever --production-branch=main`.
+sign in with `pnpm --filter xy-forever-web exec wrangler login` and run
+`pnpm --filter xy-forever-web exec wrangler pages project create xy-forever --production-branch=main`
+(Wrangler is a dev dependency of `web/`, at the version `pnpm-lock.yaml` pins).
 Add `xy-forever.trappar.com` in the project's
 [Custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/) settings.
 
@@ -73,7 +73,7 @@ the **Account → Cloudflare Pages → Edit** permission scoped to the account t
 
 ## When the site deploys
 
-The site follows `main`. **Deploy web app to Cloudflare Pages** (`.github/workflows/pages.yml`) runs on `main` when:
+The site follows `main`. **Deploy the site** (`.github/workflows/pages.yml`) runs on `main` in the `production` environment when:
 
 - a push to `main` changes what the site build or firmware build reads (`web/` outside tests/docs, `clients/ts/`,
   `target/`, `native/`, `xy_forever/`, `third_party/`, `toolchains.json`, `stock.json`, `stock_facts.json`, license
@@ -81,7 +81,7 @@ The site follows `main`. **Deploy web app to Cloudflare Pages** (`.github/workfl
 - someone chooses **Run workflow** on `main`.
 
 Pull requests never deploy production; same-repo pull requests touching those paths deploy a preview branch
-(`pr-<number>`) via `.github/workflows/pages-smoke.yml`. A newer run cancels one in progress.
+(`pr-<number>`) in CI's **Firmware and site** job (`.github/workflows/ci.yml`). A newer run cancels one in progress.
 
 ## Deploy an approved release
 
