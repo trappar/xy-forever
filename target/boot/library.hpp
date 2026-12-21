@@ -158,6 +158,10 @@ template<class Fs> Error scan_direct(Fs& fs, Library& out, uint8_t* scratch, uin
                 (reinterpret_cast<uintptr_t>(scratch + xyf_core::json::document_bytes) + align - 1u) & ~(align - 1u));
             e.has_info = loaded && package_record::info(reinterpret_cast<const char*>(scratch), length, work, e.info);
             e.invalid_record = !e.has_info;
+            // 0.4.0 wrote "custom" (today's unverified) for these two; it can go after the next release.
+            if (e.has_info && e.info.kind == store::kind_custom &&
+                (content::same(e.id, content::previous_entry) || content::same(e.id, "upgrade")))
+                e.info.kind = store::kind_unverified;
         }
         e.image_present = path(p, root, "/firmware/", e.id, "/os.ldr") && present(fs, p);
         e.content_missing = !content_installed(out.content, e);

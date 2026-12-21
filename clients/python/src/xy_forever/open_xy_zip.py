@@ -313,6 +313,9 @@ def _library_entries(dev):
                 fields = package_records.parse(data)
             except ValueError:
                 fields = {}
+        # 0.4.0 wrote 'custom' (today's unverified) for these two; it can go after the next release.
+        if entry_id in ('previous', 'upgrade') and fields.get('kind') == 'custom':
+            fields['kind'] = 'unverified'
         found.append((entry_id, fields))
     return found
 

@@ -28,10 +28,10 @@ import {
 } from '../src/node.ts';
 import type { FileSender } from '../src/aside.ts';
 import type { FirmwareStage } from '../src/firmware.ts';
-import { firmwareFiles } from '../src/firmware.ts';
+import { firmwareFiles, replaceable } from '../src/firmware.ts';
 import { parseLdr } from '../src/ldr.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
-import { libraryBases, makeDefault } from '../src/library.ts';
+import { firmwareName, libraryBases, makeDefault } from '../src/library.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -441,6 +441,26 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     expect(readFileSync(join(folder, 'manifest.json'), 'utf8')).toContain('"user"');
     expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'custom' });
     writeFileSync(join(folder, 'manifest.json'), record);
+    // 0.4.0 wrote kind custom (today's unverified) for its upgrade and previous entries: named with its version, and
+    // never one the website replaces or renames
+    const upgrade = host('/yaffs2/xy-forever/firmware/upgrade');
+    mkdirSync(upgrade);
+    writeFileSync(join(upgrade, 'os.ldr'), stock);
+    writeFileSync(
+      join(upgrade, 'manifest.json'),
+      nativePackageDocument({
+        type: 'firmware',
+        name: 'OP-XY',
+        version: '1.2.5',
+        kind: 'custom',
+        bytes: String(stock.length),
+      }),
+    );
+    const legacy = (await libraryBases(client)).find((b) => b.id === 'upgrade')!;
+    rmSync(upgrade, { recursive: true });
+    expect(legacy.kind).toBe('unverified');
+    expect(firmwareName(legacy)).toBe('OP-XY 1.2.5');
+    expect(replaceable(legacy)).toBe(false);
     await expect(addFirmware(client, stock, { name: 'my firmware' })).rejects.toThrow(/already: replace it/);
     await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added before/);
     await expect(addFirmware(client, stock, { name: 'Development A' })).rejects.toThrow(/kept for xyf dev --persist/);
