@@ -34,8 +34,8 @@
 namespace xyf { namespace packs {
 // a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
-static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64, max_steps = 2 * max_packs + 1 + max_firmware,
-                      label_bytes = 32,
+static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64,
+                      max_steps = 2 * max_packs + 1 + 2 * max_firmware, label_bytes = 32,
                       heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
@@ -46,12 +46,17 @@ struct Pack {
 struct Actual {
     uint32_t count, overflow;           // overflow: more packs than max_packs (the plan refuses then)
     Pack packs[max_packs];
+    // Inbox firmware has a separate quota. Its id is the file name, source the prospective library id.
+    uint32_t firmware_count;
+    Pack firmware[max_firmware];
 };
 enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import, op_take };
 struct Step {
     uint8_t op, link, pack;             // pack: its index in Actual (op_collect: none); link: an import then links it
 };
 static inline bool is_firmware(const Step& s) { return s.op != op_collect && s.pack >= max_packs; }
+static const uint32_t inbox_first = max_packs + max_firmware;
+static inline bool is_inbox(const Step& s) { return s.pack >= inbox_first; }
 struct Plan {
     uint32_t count;
     Step steps[max_steps];

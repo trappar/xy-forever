@@ -103,7 +103,7 @@ void pack_peek_take(PackImportJob& j) {
     pk::manifest_text(text, j.manifest.bytes, "author", pack_peek.author, sizeof(pack_peek.author));
     pack_peek.bytes = j.layout.bytes;
 }
-U32 pack_import_start(const char* name, bool peek) {
+U32 pack_import_start(const char* name, bool peek, const char* firmware_id) {
     if (!pack_import_name(name)) return P::s_bad_request;
     stop_idle_gc();
     if (rehearsal_active() || job_running() || recovery_pending || closing || file_client::left_out() ||
@@ -125,6 +125,14 @@ U32 pack_import_start(const char* name, bool peek) {
     const int kind = pack_kind(j.io, inbox_packs, name);
     if (kind == -2) return P::s_not_found;
     if (kind != 0 || !join(path, inbox_packs, "/", name)) return P::s_bad_request;
+    if (firmware_id) {
+        uint8_t head[0x48];
+        uint32_t got = 0;
+        const U32 code = file_client::read_file(path, 0, true, head, sizeof(head), got, mounted);
+        if (code) return code;
+        if (!xyf::firmware_inbox::preview(head, got, j.firmware) || !xt::same(j.firmware.id, firmware_id))
+            return P::s_image;
+    }
     const U32 code = j.source.begin(path);
     if (code) return code;
     xj::copy(j.source_name, name);

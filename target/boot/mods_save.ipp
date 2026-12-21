@@ -323,6 +323,7 @@ uint32_t check() {
 bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & xc::op_switch); }
 // The pack a plan step is for. A firmware's (a library row) is built in own from the catalog.
 const xpk::Pack& step_pack(const xpk::Step& s, xpk::Pack& own) {
+    if (xpk::is_inbox(s)) return pk_actual.firmware[s.pack - xpk::inbox_first];
     if (!xpk::is_firmware(s)) return pk_actual.packs[s.pack];
     own.kind = xpk::k_library;
     own.runs_official = 0;
@@ -402,7 +403,7 @@ uint32_t pack_scan_step() {
     const bool moving = (sv.ops & xc::op_default) != 0; // the record makes sv.target the default
     uint32_t late = ~0u; // the default's row: its delete runs after the switch
     for (uint32_t i = 0; c && i != c->count; ++i)
-        if (base_doomed(i)) {
+        if (base_doomed(i) && !(c->items[i].flags & xyf::catalog::flag_pending)) {
             if (i == c->default_index && !moving) { // the delete step refuses the default: kept for a later plan
                 sv.held = 1;
                 continue;
@@ -413,6 +414,13 @@ uint32_t pack_scan_step() {
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
     xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware);
+    // Removing a pending firmware discards its inbox file. For a duplicate marked for deletion,
+    // discard the upload too so the same plan cannot reinstall the entry it just removed.
+    for (uint32_t i = 0; i != pk_actual.firmware_count; ++i) {
+        const uint32_t row = index_of(pk_actual.firmware[i].source);
+        if (row == ~0u) return fail("Firmware library full. Remove a firmware first.");
+        xpk::add(pk_plan, base_doomed(row) ? xpk::op_delete : xpk::op_import, xpk::inbox_first + i);
+    }
     if (late != ~0u) { // the default's delete, then a collect (its blobs), run after the switch: the plan's last steps
         const uint32_t row = xpk::max_packs + late;
         uint32_t n = 0, freed = 0;
@@ -454,7 +462,7 @@ uint32_t pack_scan_step() {
             const xpk::Step& s = pk_plan.steps[k];
             xpk::Pack own;
             const xpk::Pack& pack = step_pack(s, own);
-            const bool tfw = pack.kind == xpk::k_archive;
+            const bool tfw = pack.kind == xpk::k_archive || pack.kind == xpk::k_firmware;
             const st::Work w = s.op == xpk::op_import  ? st::w_import :
                                s.op == xpk::op_delete  ? st::w_delete :
                                s.op == xpk::op_collect ? st::w_collect :
@@ -486,6 +494,13 @@ uint32_t pack_scan_step() {
 // pack_title: a .tfw's once the page has read it), else "a content pack" (xpk::label: also where it would be cut).
 void pack_heading(const xpk::Step& step) {
     char known[32];
+    if (xpk::is_inbox(step)) {
+        const uint32_t row = index_of(pk_actual.firmware[step.pack - xpk::inbox_first].source);
+        const char* name =
+            row == ~0u ? "a firmware" : xyf::menu::firmware_name(known, sizeof(known), xyf_boot::catalog()->items[row]);
+        xpk::label(step, pk_actual, pk_label, name);
+        return;
+    }
     const xpk::Pack& p = pk_actual.packs[xpk::is_firmware(step) ? 0 : step.pack];
     const uint32_t f = xpk::is_firmware(step) ? step.pack - xpk::max_packs : ~0u;
     if (f != ~0u) copy(known, xyf_boot::catalog()->items[f].name, sizeof(known)); // a firmware: its name

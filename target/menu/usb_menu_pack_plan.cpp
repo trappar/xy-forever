@@ -83,7 +83,17 @@ static void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t
         uint32_t got = 0;
         if (!join(path, inbox_packs, "/", name)) return;
         if (file_client::read_file(path, 0, true, head, sizeof(head), got, mounted) != P::s_ok) got = 0;
-        pack_add(a, xpk::tfw_kind(head, got), name, "", 0);
+        xyf::firmware_inbox::Preview preview;
+        if (xyf::firmware_inbox::preview(head, got, preview)) {
+            if (a.firmware_count == xpk::max_firmware) a.overflow = 1;
+            else {
+                xpk::Pack& p = a.firmware[a.firmware_count++];
+                p.kind = xpk::k_firmware;
+                p.runs_official = 0;
+                xj::copy(p.id, name);
+                xj::copy(p.source, preview.id);
+            }
+        } else pack_add(a, xpk::k_archive, name, "", 0);
         return;
     }
     uint8_t runs = 0;
@@ -106,7 +116,7 @@ U32 pack_scan(xpk::Actual& a) {
         pack_scan_end(); // another's, or A's handles ended
     ContentIo io = {};
     if (!s.into) {
-        a.count = a.overflow = 0;
+        a.count = a.overflow = a.firmware_count = 0;
         if (!a_serving()) return P::s_link;
         const U32 ready = file_client::mount_ready(mounted);
         if (ready) return ready;
@@ -158,9 +168,9 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     j.error = j.code = j.moved = j.removed = 0;
     j.files = 1;
     xj::copy(j.name, p.id);
-    xj::copy(j.folder, p.kind == xpk::k_archive ? "" : p.id);
+    xj::copy(j.folder, p.kind == xpk::k_archive || p.kind == xpk::k_firmware ? "" : p.id);
     if (op == xpk::op_import) {
-        const U32 code = pack_import_start(p.id);
+        const U32 code = pack_import_start(p.id, false, p.kind == xpk::k_firmware ? p.source : nullptr);
         if (code) return code;
         j.stage = pj_import;
     } else if (op == xpk::op_take) {
@@ -178,7 +188,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
         if (files) j.files = files;
         j.enable = op == xpk::op_link ? 1 : 0;
         j.stage = pj_link;
-    } else if (op == xpk::op_delete && p.kind == xpk::k_archive) {
+    } else if (op == xpk::op_delete && (p.kind == xpk::k_archive || p.kind == xpk::k_firmware)) {
         j.stage = pj_tfw;
         pack_holding = 1;
     } else if (op == xpk::op_delete && p.kind == xpk::k_library) {
@@ -243,6 +253,12 @@ void pack_job_pump() {
     switch (j.stage) {
     case pj_import:
         if (pack_import_active) return;
+        if (import_job().firmware.id[0]) {
+            if (pack_import_phase != pack_done) return pack_job_end(pack_error, pack_import_error);
+            j.stage = pj_tfw;
+            pack_holding = 1;
+            return;
+        }
         if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
             xj::copy(j.folder, import_job().layout.folder); // its name saved on becomes the folder's (pe_rename)
             j.stage = pj_tfw; // installed, its .tfw used up, nothing else
