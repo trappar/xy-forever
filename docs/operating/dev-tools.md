@@ -7,9 +7,10 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
 - **Pinned:** mise installs Python, uv, Node, pnpm, gh and lefthook (`mise.toml`; checksums in `mise.lock`).
   `mise tasks` lists the commands; `mise run TASK --help` shows a task's arguments. In a shell without
   `mise activate`, prefix commands with `mise exec --`.
-- **Python** runs via `uv run` (`uv.lock`; `xy_forever` is installed in `.venv`, no `sys.path` edits): the
-  tools as `uv run xyf-host`, `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as
-  `uv run scripts/NAME.py`, modules as `uv run -m xy_forever.NAME`.
+- **Python** runs via `uv run` (`uv.lock`; a uv workspace: the repository's `xyf_dev` and the published `xy_forever`,
+  `clients/python/`, are installed in `.venv`, no `sys.path` edits): the tools as `uv run xyf-host`,
+  `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as `uv run scripts/NAME.py`,
+  modules as `uv run -m xyf_dev.NAME` (`xyf_dev.build.NAME`, `xyf_dev.host.NAME` for those folders).
 - **JS:** pnpm, one workspace (`web/`, `clients/ts`; `pnpm-lock.yaml`). The packages use TypeScript 7; lint is
   oxlint and format oxfmt (`.oxlintrc.json`, `.oxfmtrc.json`; Prettier-compatible output).
 - **TypeScript work** (`web/`, `clients/ts`): after each change `mise run web-test-changed` (the Vitest tests

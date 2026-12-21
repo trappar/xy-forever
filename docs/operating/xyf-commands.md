@@ -1,6 +1,6 @@
 # xyf logs and xyf settings
 
-[← The xyf reference](../../pypi/README.md)
+[← The xyf reference](../../clients/python/README.md)
 
 Two `xyf` commands in full: what they print and what each line means. Both wait for the XY Forever menu as every
 command does (`--wait`, the power line).

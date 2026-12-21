@@ -73,7 +73,7 @@ Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
 | `xyf settings` | List the OP-XY's settings; `xyf settings set saver off` changes one as its knob does. |
 
 Try unfamiliar firmware once before you persist it. Every flag and output line:
-[the `xyf` reference](../../pypi/README.md).
+[the `xyf` reference](../../clients/python/README.md).
 
 ## Live testing with opxy-dev
 

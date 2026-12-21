@@ -76,7 +76,7 @@ the **Account → Cloudflare Pages → Edit** permission scoped to the account t
 The site follows `main`. **Deploy the site** (`.github/workflows/pages.yml`) runs on `main` in the `production` environment when:
 
 - a push to `main` changes what the site build or firmware build reads (`web/` outside tests/docs, `clients/ts/`,
-  `target/`, `native/`, `xy_forever/`, `third_party/`, `toolchains.json`, `stock.json`, `stock_facts.json`, license
+  `target/`, `native/`, the firmware build's Python (`xyf_dev/build/` and what it imports), `third_party/`, `toolchains.json`, `stock.json`, `stock_facts.json`, license
   files, lockfiles, `scripts/web_*.py`, the workflow or `.github/actions/`);
 - someone chooses **Run workflow** on `main`.
 

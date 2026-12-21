@@ -240,11 +240,11 @@ function Developers() {
           <CopyPip />
           <p className="note">Python 3.11 or later.</p>
           <nav aria-label="Developer docs" className="links">
-            <Reference href={doc('pypi/README.md')}>CLI</Reference>
+            <Reference href={doc('clients/python/README.md')}>CLI</Reference>
             <Reference href={doc('docs/protocol/transport.md')}>Serial</Reference>
             <Reference href={doc('docs/guide/menu.md#settings')}>MTP</Reference>
             <Reference href={doc('docs/PROTOCOL.md')}>Protocol</Reference>
-            <Reference href={`${SOURCE}/tree/main/xy_forever`}>Python</Reference>
+            <Reference href={`${SOURCE}/tree/main/clients/python`}>Python</Reference>
             <Reference href={`${SOURCE}/tree/main/clients/ts`}>TypeScript</Reference>
           </nav>
         </div>
