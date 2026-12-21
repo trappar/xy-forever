@@ -239,7 +239,7 @@ TEST_CASE("scan and boot choice") {
     REQUIRE((lib.entries[1].usable && lib.entries[1].has_info && lib.entries[1].machines == 3 &&
              !strcmp(lib.entries[1].info.name, "Native granular") && !lib.entries[1].invalid_record));
     // A firmware the user added (kind custom) boots on whatever content/ holds: another entry's content, or a switch
-    // left unfinished. An unverified one (the previous OS, upgrade/'s) still needs the official content.
+    // left unfinished. The same goes for an unverified image unless it has its own content (the previous OS).
     const char* const unverified_native = fs.files[native_at].text;
     const char* const user_native = "{\"schema\":\"xy-forever.package\",\"schema_version\":1,\"type\":\"firmware\","
                                     "\"name\":\"Mine\",\"kind\":\"custom\",\"bytes\":10,\"crc32\":\"00000000\","
@@ -252,7 +252,13 @@ TEST_CASE("scan and boot choice") {
                  lib.entries[1].info.kind == store::kind_custom && !lib.entries[stock].usable));
         fs.files[native_at].text = unverified_native;
         REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
-        REQUIRE((!lib.entries[1].usable && lib.entries[1].content_missing));
+        REQUIRE((lib.entries[1].usable && !lib.entries[1].content_missing));
+        std::string found(unverified_native);
+        found.insert(found.size() - 1, ",\"content\":\"found\"");
+        fs.files[native_at].text = found.c_str();
+        REQUIRE(library::scan_direct(fs, lib, scratch, sizeof(scratch)) == Error::ok);
+        REQUIRE((!lib.entries[1].usable && lib.entries[1].content_missing && !lib.entries[1].invalid_record));
+        fs.files[native_at].text = unverified_native;
         --fs.file_count;
     }
     // A valid mod manifest alongside os.ldr is never firmware. Reports still parse

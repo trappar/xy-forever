@@ -35,5 +35,10 @@ struct Info {
     bool has_content;          // a content key: the entry carries its own content (what a first start found)
 };
 
+// An adopted upgrade without a content set boots on the files already there, like a bare loader.
+// The previous OS can also be unverified, but carries the content found during setup.
+inline bool unmanaged(const Info& info) {
+    return (info.kind == kind_custom || info.kind == kind_unverified) && !info.has_content && !info.has_generation;
+}
 }}
 #endif

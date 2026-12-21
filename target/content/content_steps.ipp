@@ -26,6 +26,10 @@ template<class Io> static void info_step(Job& j, Io& io) {
         return;
     }
     manifest::legacy_info(work.manifest, info);
+    if (store::unmanaged(info)) {
+        j.stage = st_done;
+        return;
+    }
     j.factory = info.kind == store::kind_official && info.has_content;
     j.mods = !j.factory && (info.has_generation || info.has_content);
     j.stage = st_record;

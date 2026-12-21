@@ -977,3 +977,18 @@ TEST_CASE("factory content: a removed path replaced by its owner stays untouched
     REQUIRE(run(io, "older") == st_done);
     CHECK(io.t.files.at(C + "samples/s.wav") == "user");
 }
+
+TEST_CASE("factory content: adopted upgrade without a content set leaves the active files alone") {
+    FakeIo io;
+    io.t = migrate_seed();
+    migrate(io);
+    add_factory(io.t, "opxy-126", official_files);
+    REQUIRE(run(io, "opxy-126") == st_done);
+    auto m = manifest("Upgrade", false);
+    m.replace(m.find("official"), 8, "unverified");
+    io.t.files[F + "upgrade/manifest.json"] = m;
+    io.written.clear();
+    REQUIRE(run(io, "upgrade") == st_done);
+    CHECK(io.written.empty());
+    CHECK(std::string(state_of(io).entry) == "opxy-126");
+}
