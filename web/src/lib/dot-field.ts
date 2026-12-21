@@ -164,7 +164,7 @@ export class Field {
         o = Math.max(o, hk, f * Math.min(1, tr * 1.1));
         glow = Math.max(glow, 2.8 * hk, f * 2.8 * tr);
       }
-      o *= 1 - 0.9 * d.quiet;
+      o *= 1 - 0.84 * d.quiet;
       glow *= 1 - 0.5 * d.quiet;
       const r = 1.7 + glow + 0.8 * spark;
       let cr = g + (255 - g) * o,

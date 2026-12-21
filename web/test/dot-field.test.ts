@@ -42,7 +42,7 @@ it('reshades the same dots when text moves and rebuilds the grid when the canvas
     const x = 18 + 16 * (head % 20),
       y = 18 + 16 * Math.floor(head / 20);
     const covered = render([{ left: x - 5, top: y - 5, right: x + 5, bottom: y + 5 } as DOMRect], 1, time);
-    expect(red(covered[head]!)).toBeLessThan(50);
+    expect(red(covered[head]!)).toBeLessThan(62);
     const far = x > 170 ? 0 : 19;
     expect(covered[far]).toEqual(visible[far]);
   }
