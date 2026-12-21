@@ -11,8 +11,22 @@ char pack_marks[pack_view_bytes] XYF_DATA = {}; // pack_clear_marks' copy of the
 uint32_t pack_dirty XYF_DATA = 0; // pack_view differs from config.json
 struct PackPick {
     uint32_t flips, written, since, stage, job; // flips: pack_save's count; written: the count the write running has
+    uint32_t failed, failed_flips; // the writes of change failed_flips that failed in a row
 };
 PackPick ppick XYF_DATA = {};
+// A write that failed is tried again at the next quiet moment, pack_tries writes in all; then the change stays unsaved,
+// reported failed (config.get saving 2), until the next change or a boot's plan (packs_pick now) writes it.
+static const uint32_t pack_tries = 3;
+// packs_pick's 2: the write failed; the change is unsaved again, tried again a quiet moment from now.
+uint32_t pack_write_failed() {
+    if (ppick.failed_flips != ppick.flips) ppick.failed = 0;
+    ppick.failed_flips = ppick.flips;
+    ++ppick.failed;
+    ppick.written = ppick.flips - 1u;
+    ppick.since = cycles_div1024();
+    return 2;
+}
+bool pack_gave_up() { return ppick.stage != 1 && ppick.failed_flips == ppick.flips && ppick.failed >= pack_tries; }
 char startup_next[32] XYF_DATA = {}; // the base picked in the menu, written with the next pack write, read back
 // The record's pack lists (saved: 0 without a record) into pack_view, unless a change is not written yet: packs=a,b
 // when the record has the list, then deleted= and off= when they name any.

@@ -19,7 +19,7 @@ content, sets the startup firmware) before it boots: docs/storage/state.md.
 | `record` | u32 | 1: `config.json` (or `config.json.old`) is saved; 0: none (the startup firmware boots) (0..1) |
 | `count` | u32 | 0 (until 1.45 the mods selected) |
 | `flags` | u32 | 0 (until 1.45 bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode; bit 2: an unknown base is allowed) (0..7) |
-| `saving` | u32 | 0 = saved: the fields are what the next start uses; 1 = a change waits for its quiet moment or is being written; 2 = the last write failed: the next change writes it again. The write of the latest set |
+| `saving` | u32 | 0 = saved: the fields are what the next start uses; 1 = a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all); 2 = its writes failed: the next change writes it again. The write of the latest set |
 | `base` | cstr ASCII, 1..32 B | the library entry the next boot starts (empty: none saved) |
 | `generation` | cstr ASCII, 1..32 B | empty (until 1.45 the mod package set the selection is from) |
 | `mods` | text ASCII, 0..2048 B | empty (until 1.45 the mod selection as saved) |
@@ -42,7 +42,7 @@ selection ends in a NUL, and `saving` covers a pack change too (one saved on the
 | `record` | u32 | 1: a record is saved; 0: none (the startup firmware boots) (0..1) |
 | `count` | u32 | as version 1 |
 | `flags` | u32 | as version 1 (0..7) |
-| `saving` | u32 | 0 = saved: the fields are what the next start uses; 1 = a change waits for its quiet moment or is being written; 2 = the last write failed: the next change writes it again. The write of the latest change |
+| `saving` | u32 | 0 = saved: the fields are what the next start uses; 1 = a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all); 2 = its writes failed: the next change writes it again. The write of the latest change |
 | `base` | cstr ASCII, 1..32 B | as version 1 |
 | `generation` | cstr ASCII, 1..32 B | as version 1 |
 | `mods` | cstr ASCII, 1..2048 B | as version 1 |

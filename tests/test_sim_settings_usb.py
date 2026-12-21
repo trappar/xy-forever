@@ -14,7 +14,7 @@ import pytest
 import test_simulator as T
 
 from xy_forever import device_settings as ds
-from xy_forever import host_trust, xyf
+from xy_forever import host_trust, menu_log, xyf
 from xy_forever import usb_proto as P
 
 NEWER = b'{"schema":"xy-forever.settings","schema_version":2,"power_on":"always"}\n'
@@ -127,6 +127,44 @@ class SettingsOverUsb(unittest.TestCase):
         self.assertEqual(dev.call(P.ids.CONTINUE, b'')[0], P.ids.S_OK)
         self.wait(lambda status: status['a'] == status['b'] == 'os', 'the OS')
         self.assertEqual(self.stored().get('saver'), '10')
+
+    @pytest.mark.sim
+    def test_a_save_that_fails_is_written_again_then_reported_failed(self):
+        """Kept: a change whose write fails (no room left on A: space 0) is written again at the next quiet moment, so
+        one that failed once is saved, never reported failed; one whose writes keep failing stops after three, reported
+        failed (saving 2: never "saved"), and the next change writes it. Before, a failed write was written again only
+        by the next change or by leaving the Settings pages."""
+        dev = self.connect()
+
+        def failed():  # the settings.json writes that failed
+            lines = menu_log.live(dev)[3]
+            jobs = {x.split(' | ')[1] for x in lines if 'record write | /yaffs2/xy-forever/settings.json' in x}
+            return sum(1 for x in lines if ' | FAILED' in x and x.split(' | ')[1] in jobs)
+
+        def until(done):
+            for _ in range(400):
+                if done():
+                    return
+                self.sim.advance(50)
+            self.fail('never: %s' % menu_log.live(dev)[3][-8:])
+
+        self.sim.set('space', 0)
+        self.assertEqual(ds.change(dev, 'saver', '10'), 3)
+        until(lambda: failed() == 1)
+        self.assertEqual(ds.read(dev)[1]['saving'], 1)  # written again at the next quiet moment
+        self.sim.set('space', -1)
+        self.assertEqual(self.saved(dev)['saver'], 3)
+        self.assertEqual(self.stored()['saver'], '10')
+        self.sim.set('space', 0)
+        self.assertEqual(ds.change(dev, 'saver', 'off'), 4)
+        until(lambda: failed() == 4)  # three writes of this change
+        until(lambda: ds.read(dev)[1]['saving'] == 2)
+        self.sim.advance(5000)  # no more writes
+        self.assertEqual((failed(), ds.read(dev)[1]['saving'], self.stored()['saver']), (4, 2, '10'))
+        self.sim.set('space', -1)
+        self.assertEqual(ds.change(dev, 'saver', 'off'), 4)  # the next change writes it
+        self.assertEqual(self.saved(dev)['saver'], 4)
+        self.assertEqual(self.stored()['saver'], 'off')
 
     @pytest.mark.sim
     def test_a_newer_record_is_refused_and_kept(self):

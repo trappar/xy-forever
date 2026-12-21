@@ -144,7 +144,8 @@ uint32_t pump() {
     }
     // The saved configuration, once the menu runs and again after a failed sequence.
     uint32_t bytes = 0;
-    if (rec.state == xg::unread && sv.stage == sv_idle && !usb_menu::page_claim() && usb_menu::page_serving() == s_ok) {
+    if (rec.state == xg::unread && sv.stage == sv_idle && !usb_menu::page_claim() && !usb_menu::page_held() &&
+        usb_menu::page_serving() == s_ok) {
         const uint32_t code = read_record(bytes);
         if (code != s_ok && code != xyf::usbp::s_busy) rec.state = xg::failed;
     }

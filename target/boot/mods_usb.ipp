@@ -6,7 +6,8 @@ char remote_reason[80] XYF_DATA = {};
 uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
     reason = "";
     if (sv.stage != sv_idle || usb_menu::page_claim()) return xyf::usbp::s_busy;
-    if (usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
+    // saved later: A is asked only when nothing of ours is out on it (page_held: it serves, and would answer late)
+    if (!usb_menu::page_held() && usb_menu::page_serving() != s_ok) return xyf::usbp::s_link;
     if (mods[0] || (flags & 3u)) {
         copy(remote_reason, "This XY Forever has no mods.", sizeof(remote_reason));
         reason = remote_reason;
@@ -28,7 +29,7 @@ uint32_t remote_view(ConfigView& v) {
     v.generation = "";
     v.mods = 0;
     v.packs = pack_view; // as read just now, or a change not written yet
-    v.packs_saving = ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
+    v.packs_saving = pack_gave_up() ? 2u : ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
     return s_ok;
 }
 // config.set version 2: the pack inputs (the selection must be empty, as version 1's).

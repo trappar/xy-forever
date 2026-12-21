@@ -107,6 +107,9 @@ uint32_t page_serving();
 volatile uint32_t& page_mount();
 bool page_busy();
 bool page_claim();
+// page_held: the Content page's own change is out on A (content_holds): A serves XY Forever, and answers another
+// request only once that change is done, maybe after a claim's bound. Work saved later needs no answer from A then.
+bool page_held();
 // page_busy only for work that ends by itself, which a boot can wait for: a record write (the config job: a
 // setting or a pack saved at its quiet moment) or a write window closing. A build, a content switch, an adoption, an
 // import, a host's transfer: not.

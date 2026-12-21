@@ -16,6 +16,7 @@ from test_sim_device_uninstall import UninstallBase
 from xy_forever import bounds, device_jobs, menu_log
 from xy_forever import usb_proto_ids as ids
 from xyf_dev import sim
+from xyf_dev.host import pack_change as packs
 from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
@@ -135,7 +136,8 @@ class ContentPageStates(I.PackSetup):
     already in content/dlc, so after its peek the menu writes its facts (inbox-packs.json: A's write window opened,
     left out) and removes it as a duplicate (the unlink, left out). A's first change in each waits in A's read-write
     mount (rw_mount_ms, held), as a large file's removal does on the device: a host's file request meanwhile answers
-    busy, never link (it would wait for A's answer past the claim's bound)."""
+    busy, never link (it would wait for A's answer past the claim's bound). config.get answers busy too, and config.set
+    (saved later) is taken without asking A."""
 
     def seeded(self):
         live = self.root / 'content/dlc/fixture'
@@ -158,11 +160,17 @@ class ContentPageStates(I.PackSetup):
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         self.until(lambda: any('content: read' in x for x in menu_log.live(self.dev)[3]))
+        code, fields = self.held(lambda: packs.saved(self.dev))
+        self.assertEqual(code, ids.S_OK)
+        kept = packs.save_request(fields, fields['on'] or [], fields['deleted'])  # the inputs as they are
         for left in ('its facts written', 'the duplicate removed'):
             seen = self.mounts()
             self.sim.set('rw_mount_ms', 600000)
             self.until(lambda: self.mounts() > seen)
             self.assertTrue(tfw.exists(), left)
             self.assertEqual(B.answer(self.sim, self.dev, ids.READ_FILE, read), ids.S_BUSY, left)
+            self.assertEqual(B.answer(self.sim, self.dev, ids.CONFIG_GET, struct.pack('<I', 2)), ids.S_BUSY, left)
+            if left == 'the duplicate removed':  # (last: its own write follows, a mount of its own)
+                self.assertEqual(B.answer(self.sim, self.dev, ids.CONFIG_SET, kept), ids.S_OK, left)
             self.sim.set('rw_mount_ms', 0)
         self.until(lambda: not tfw.exists())

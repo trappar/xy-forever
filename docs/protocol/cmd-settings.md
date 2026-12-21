@@ -22,7 +22,7 @@ effect now, maybe not saved yet (`saving`). `busy` until the device has read `se
 | `saver` | u32 | Screen saver (`settings` saver: 0 1 min, 1 2 min, 2 5 min, 3 10 min, 4 off) (0..4) |
 | `workspaces` | u32 | Workspaces, per-firmware workspace swapping (`settings` workspaces: 0 off, 1 on) (0..1) |
 | `newer` | u32 | 1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused` (0..1) |
-| `saving` | u32 | 0 = saved: the fields are what `settings.json` holds; 1 = a change waits for its quiet moment (1 s after the last) or is being written; 2 = the last write failed: the next change, or leaving the Settings pages, writes it again. The write of the latest change |
+| `saving` | u32 | 0 = saved: the fields are what `settings.json` holds; 1 = a change waits for its quiet moment (1 s after the last) or is being written (a failed write is tried again: three writes in all); 2 = its writes failed: the next change, or leaving the Settings pages, writes it again. The write of the latest change |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`. Tool timeout: 5 s. Answered while busy (rule `busy`). Since 1.43.
 

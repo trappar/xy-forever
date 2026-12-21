@@ -90,7 +90,8 @@ void converge_report(ConvergeView& v);
 // usb_menu's config.get and config.set: the saved inputs over USB. config_view reads the record fresh (s_ok;
 // s_busy while the sequence runs or a job holds the storage; else the read's status): record (1: saved), base, and
 // packs, the saved pack inputs as the record's text view has them (packs=, then deleted=, off=;
-// pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written). Since
+// pack_plan.hpp inputs_ok), and packs_saving (1: a pack change waits for its quiet moment or is written, 2: its
+// writes failed, mods_packs.ipp pack_tries). Since
 // count, flags, saving and mods_bytes are 0, generation "" and mods 0 (no mods). config_set: s_ok for an empty
 // selection with neither Mod memory nor safe mode (flags bits 0 and 1), else s_refused with the reason; it changes
 // nothing. config_set_packs: config_set, then (s_ok only) packs replace the choice and the delete marks, written at a

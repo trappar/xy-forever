@@ -63,11 +63,22 @@ export async function pickSetting(name: SettingName, value: number): Promise<voi
   });
 }
 
+/** What checkDevice (data.ts) found not saved: a change the OP-XY could not write (config.get or settings.get saving 2,
+ * after its three tries). Said once, until a write of it works. */
+const notSaved = new Set<'inputs' | 'settings'>();
+export function sayNotSaved(what: 'inputs' | 'settings', failed: boolean): void {
+  if (failed && !notSaved.has(what))
+    notice('Not saved: your OP-XY could not write the change. Change it again to try again.', 'error');
+  if (failed) notSaved.add(what);
+  else notSaved.delete(what);
+}
+
 /** checkDevice's part (data.ts): the settings as the OP-XY has them now, shown when a change made there differs. */
 export async function checkSettings(client: Client): Promise<void> {
   const shown = queryClient.getQueryData<Settings>(['settings'])?.device;
   if (!shown) return;
   const now = await settingsGet(client, { readMs: 0 });
+  sayNotSaved('settings', now.write === 'failed');
   if (useConnection.getState().client !== client || queryClient.isMutating() > 0) return; // a pick of ours meanwhile
   if (JSON.stringify([now.values, now.newer]) !== JSON.stringify([shown.values, shown.newer]))
     show((s) => ({ ...s, device: now }));

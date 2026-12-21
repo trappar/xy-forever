@@ -21,7 +21,7 @@ import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInput
 import { useConnection } from '@/link/connection.ts';
 import { device, deviceBusy, errorText, queryClient } from '@/link/device.ts';
 import { notice } from '@/app/notice.ts';
-import { checkSettings } from '@/manage/settings.ts';
+import { checkSettings, sayNotSaved } from '@/manage/settings.ts';
 
 /** Free bytes on the OP-XY's two storages; user is null on an OP-XY before protocol 1.44 (0.4.0: system only). */
 export interface Space {
@@ -217,6 +217,7 @@ export async function checkDevice(): Promise<void> {
     checking.delete(client);
   }
   if (deviceBusy() || useConnection.getState().client !== client) return; // a change of ours started meanwhile
+  sayNotSaved('inputs', now.write === 'failed');
   const packs = queryClient.getQueryState<Packs>(['packs']);
   const lib = queryClient.getQueryState<Library>(['firmware']);
   const print = packsPrint(now.packs);

@@ -24,6 +24,7 @@ bool page_claim() {
     stop_idle_gc();
     return page_busy();
 }
+bool page_held() { return content_holds(); }
 bool page_finishing() {
     const bool other = rehearsal_active() || recovery_pending || pack_import_active || package_active || reporting ||
                        pack_holding || (false XYF_OR_MTP_BUSY);
