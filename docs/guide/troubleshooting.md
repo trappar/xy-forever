@@ -36,19 +36,31 @@ and says why.
 
 ## Uninstall
 
-Either:
+Open **Settings → about → uninstall** on the OP-XY, or **Device → Uninstall** on
+the website. Check which OS the device offers before confirming. On the OP-XY,
+hold **m4** until the band fills to confirm.
 
-- **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
-- **On the website:** Device → **Uninstall** (on XY Forever 0.4.0 or older, update first, or use the menu).
+- **Stock verified** restores OP-XY 1.2.1 and its original factory files. This
+  discards edits to factory files and removes extra files in the factory area.
+- **Stock incomplete** means the device can’t promise a full stock restore.
+  With OS 1.2.1 alone it checks the existing factory set. Edits may survive.
+  A missing file or a catalog it can’t repair can stop uninstall.
+  Without the stock OS it tries the previous OS kept at installation, then
+  the OS kept from the upgrade folder. Check the name shown.
+- **No OS found** means uninstall can’t proceed. You can keep using XY Forever
+  and [add missing recovery files](website.md#stock-recovery) later.
 
-Uninstall restores OP-XY 1.2.1, which XY Forever keeps in the library. If its OS or factory files are missing or
-damaged, [add your original 1.2.1 `.tfw`](website.md#stock-recovery) and restart before uninstalling. Without a verified copy, XY Forever tries the OS it kept from before your first install.
-If neither is available, uninstall stops.
+Back up anything you want to keep before uninstalling. You keep your projects,
+active sound packs and the workspace of the restored OS. You lose other
+firmware, parked workspaces, disabled packs and queued uploads. To back up the
+parked workspaces, copy `xy-forever/workspaces/` from user storage using Files
+on the website or MTP from the menu.
 
-The OP-XY restores the OS and its content, removes XY Forever and its firmware library, and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
-it, so keep a copy of any build you want back. The workspace the restored OS last used comes back; the workspaces
-other firmware kept aside are deleted, so copy any you want from `xy-forever/workspaces/` on the user storage first
-(the website's Files page, or MTP from the menu).
+Keep the OP-XY powered until it restarts. If space runs low, free space and
+check again. If power is lost before the new OS takes over, hold PLAY at
+power-on to return to XY Forever and retry. After the OS takes over, a power
+loss can leave some XY Forever files behind. Uninstall leaves the developer
+menu setting unchanged.
 
 ## The last resort
 
