@@ -232,6 +232,8 @@ static U32 pack_import_refs(PackImportJob& j) {
     return used;
 }
 
+#include "menu/usb_menu_firmware_import.ipp"
+
 // The records go to their own scratch folder, published beside (never in) the pack folder: the OS reads that one.
 static U32 pack_import_record(PackImportJob& j) {
     char path[file_engine::max_path], record[192 + 2 * file_client::max_name];
@@ -346,6 +348,10 @@ static void pack_import_step(PackImportJob& j) {
     switch (j.step) {
     case ps_admit:
         code = pack_import_admit(j);
+        if (!code && j.firmware.id[0] && j.installed) {
+            pack_import_end(j, P::s_ok);
+            return;
+        }
         j.step = j.peek ? ps_list : ps_window;
         break;
     case ps_list: {
@@ -369,7 +375,8 @@ static void pack_import_step(PackImportJob& j) {
         const U32 start = now();
         do {
             if (j.member == j.archive.count) j.step = ps_blob_begin;
-            else if (!(code = pack_import_member(j))) { // the progress record at its points
+            else if (!(code = j.firmware.id[0] ? firmware_member(j) :
+                                                 pack_import_member(j))) { // the progress record at its points
                 j.batch_bytes += j.entries[j.member - 1].size;
                 if (j.batch_bytes >= progress_bytes || j.member - j.batch_from >= progress_members)
                     code = pack_progress_write(j);
@@ -384,6 +391,11 @@ static void pack_import_step(PackImportJob& j) {
         break;
     }
     case ps_blob_begin:
+        if (j.firmware.id[0]) {
+            code = j.source.close();
+            j.step = ps_record;
+            break;
+        }
         code = pack_import_begin_blobs(j);
         j.step = ps_blobs;
         break;
@@ -399,11 +411,14 @@ static void pack_import_step(PackImportJob& j) {
         break;
     }
     case ps_record:
-        code = pack_import_record(j);
+        code = j.firmware.id[0] ? firmware_record(j) : pack_import_record(j);
         j.step = ps_publish;
         break;
     case ps_publish:
-        code = pack_import_publish(j);
+        if (j.firmware.id[0]) {
+            if (j.io.rename(j.staging, j.target)) code = P::s_storage;
+            else j.created = false;
+        } else code = pack_import_publish(j);
         if (code == P::s_storage && j.io.lost()) code = P::s_link;
         if (!code) {
             pack_progress_remove(j); // published: a leftover record would only wait for the sweep

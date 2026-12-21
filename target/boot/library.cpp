@@ -105,3 +105,39 @@ Choice boot_choice(const Library& library, uint32_t& index) {
     return Choice::menu;
 }
 }}
+
+namespace xyf { namespace firmware_inbox {
+bool preview(const uint8_t* h, uint32_t size, Preview& p) {
+    if (size < 0x45 || h[0] != 0xba || h[1] != 0xbe || h[2] != 0xca || h[3] != 0xfe || h[64] != 0xbe || h[65] != 0xef ||
+        h[66] != 0xca || h[67] != 0xfe || h[68] != 1)
+        return false;
+    uint32_t fields[4];
+    for (uint32_t i = 0; i < 4; ++i) fields[i] = uint32_t(h[8 + 2 * i]) | uint32_t(h[9 + 2 * i]) << 8;
+    char* version = p.version;
+    for (uint32_t i = 0; i < 4; ++i) {
+        if (i == 3 && !fields[i]) break;
+        if (i) *version++ = i == 3 ? '+' : '.';
+        uint32_t value = fields[i];
+        static const uint16_t places[5] = {10000, 1000, 100, 10, 1};
+        char* start = version;
+        for (uint32_t place : places) {
+            char digit = '0';
+            while (value >= place) {
+                ++digit;
+                value -= place;
+            }
+            if (version != start || digit != '0' || place == 1) *version++ = digit;
+        }
+    }
+    *version = 0;
+    char* id = p.id;
+    for (const char* s = "opxy-"; *s; ++s) *id++ = *s;
+    for (const char* s = p.version; *s; ++s) {
+        if (*s == '.' || *s == '+') {
+            if (version - p.version > 5) *id++ = '-';
+        } else *id++ = *s;
+    }
+    *id = 0;
+    return true;
+}
+}}

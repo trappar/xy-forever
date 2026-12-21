@@ -243,6 +243,10 @@ U32 pack_import_admit(PackImportJob& j) {
         return pack_import_status(zip::list(zip_reader, sp::limits(), j.entries, 4096, j.listing, false, &j.work));
     }
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
+    if (status == zip::Status::ok && j.firmware.id[0]) {
+        if (!j.source.settle()) return P::s_storage;
+        return firmware_admit(j);
+    }
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
     if (status != zip::Status::ok) return pack_import_status(status);
     // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
@@ -405,7 +409,8 @@ U32 pack_import_window(PackImportJob& j) {
     if (code) return code;
     writes_due = storage_used = 1;
     writes_ms = now();
-    if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || j.io.mkdir(kept_packs) < 0) return P::s_storage;
+    if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || (!j.firmware.id[0] && j.io.mkdir(kept_packs) < 0))
+        return P::s_storage;
     if (was == 1) { // resumed: what its record says is done stays done
         j.resumed = true;
         if ((code = pack_progress_read(j))) return code;
@@ -416,6 +421,7 @@ U32 pack_import_window(PackImportJob& j) {
         if (mkdir.value < 0) return P::s_storage;
     }
     j.created = true;
+    if (j.firmware.id[0] && (code = firmware_window(j))) return code;
     code = j.source.open(&j.work);
     if (code) return code;
     file_client::log_note(file_client::log_mark, 1); // B's log: the source opened
@@ -449,6 +455,12 @@ bool pack_import_flush(PackImportJob& j) {
 bool pack_import_sink(void* context, const uint8_t* data, U32 count) {
     auto& j = *static_cast<PackImportJob*>(context);
     if (!j.hash.update(data, count)) return false;
+    if (j.firmware.id[0] && !j.writing) {
+        if (count <= firmware_buffer_bytes - j.buffered)
+            for (U32 i = 0; i < count; ++i) firmware_buffer()[j.buffered++] = data[i];
+        else j.buffered = firmware_buffer_bytes;
+        return true;
+    }
     while (count) {
         const U32 room = sizeof(j.pending) - j.pending_bytes;
         const U32 n = count < room ? count : room;
