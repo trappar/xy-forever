@@ -70,7 +70,7 @@ test('one change: the first list keeps what is on; delete marks and keeps; a fou
   ]);
 });
 
-test('a pack change on 0.4.0 (protocol 1.42) keeps its mod selection, Mod memory and safe mode as config.get read them', async () => {
+test('a pack change on protocol 1.45 (before 1.46 dropped mods) keeps its mod selection, Mod memory and safe mode as read', async () => {
   const sent: Record<string, unknown>[] = [];
   const saved = {
     version: 2,

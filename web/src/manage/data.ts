@@ -15,7 +15,6 @@ import {
   readPacks,
   replaceable,
   savePackChanges,
-  userSpaceAnswered,
 } from 'xy-forever';
 import type { BaseEntry, Client, ContentPack, PackChange, PackInputs, SavedInputs } from 'xy-forever';
 import { useConnection } from '@/link/connection.ts';
@@ -23,10 +22,10 @@ import { device, deviceBusy, errorText, queryClient } from '@/link/device.ts';
 import { notice } from '@/app/notice.ts';
 import { checkSettings, sayNotSaved } from '@/manage/settings.ts';
 
-/** Free bytes on the OP-XY's two storages; user is null on an OP-XY before protocol 1.44 (0.4.0: system only). */
+/** Free bytes on the OP-XY's two storages. */
 export interface Space {
   readonly system: number;
-  readonly user: number | null;
+  readonly user: number;
 }
 
 /** storage.space for each storage; while a job holds the storage (busy), the last value read. */
@@ -34,7 +33,7 @@ export async function readSpace(): Promise<Space | null> {
   try {
     const client = device();
     const system = await freeSpace(client, 'system');
-    return { system, user: userSpaceAnswered(client) ? await freeSpace(client, 'user') : null };
+    return { system, user: await freeSpace(client, 'user') };
   } catch (error) {
     if (isXyfError(error, 'busy')) return queryClient.getQueryData<Space | null>(['space']) ?? null;
     throw error;

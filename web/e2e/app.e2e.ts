@@ -656,42 +656,24 @@ interface Config {
   desired: { base: string; deleted?: string[] };
 }
 
-/** A hello as XY Forever 0.4.0 sends it (the pinned release): protocol 1.42, without the commands added since. */
-function as040(info: string): string {
-  const later = ['settings.get', 'settings.set', 'config.startup'] as const;
-  return info.replace(/proto=1\.[0-9]+/, 'proto=1.42').replace(/cmds=([0-9a-f]{32})/, (_, hex: string) => {
-    const bits = later.reduce((b, name) => b & ~(1n << BigInt(v1.TYPE[name])), BigInt(`0x${hex}`));
-    return `cmds=${bits.toString(16).padStart(32, '0')}`;
-  });
-}
-
-test('0.4.0, the pinned release: every page but Settings; its startup firmware picked on the OP-XY', async () => {
+test('XY Forever 0.4.0 (protocol 1.42): the Device page alone, offering the pinned release', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
+  const pinned = JSON.parse(readFileSync(new URL('../src/install/release.json', import.meta.url), 'utf8')) as {
+    version: string;
+  };
   const page = await newPage();
   try {
     await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
-    await relayHello(page, as040);
-    await page.goto(appUrl(`manage/settings/?sim=${simPort}`)); // Home connects, then back here: no Settings page
-    await expect(page.getByTestId('startup')).toBeVisible({ timeout: 20_000 });
+    await relayHello(page, (info) =>
+      info.replace(/;version=[^;]+/, ';version=0.4.0').replace(/proto=1\.[0-9]+/, 'proto=1.42'),
+    );
+    await page.goto(appUrl(`manage/settings/?sim=${simPort}`)); // Home connects, then back to the Device page alone
+    await expect(page.getByTestId('outdated')).toBeVisible({ timeout: 20_000 });
     expect(new URL(page.url()).pathname).toBe('/manage/');
-    await expect(page.getByTestId('outdated')).toHaveCount(0);
-    await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
-      'Device',
-      /^Firmware/,
-      /^Content/,
-      'Files',
-    ]);
-    await expect(page.getByTestId('free-space-system')).toBeVisible(); // user storage: not before protocol 1.44
-    await expect(page.getByTestId('free-space-user')).toHaveCount(0);
-    await nav(page, 'Firmware').click();
-    await expect(page.getByTestId('startup-on-device')).toBeVisible();
-    const picks = page.getByRole('radio', { name: /^Start up with / });
-    await expect(picks.first()).toBeDisabled();
-    await expect(page.getByRole('radio', { checked: true })).toHaveCount(1); // the saved one still shows
-    await nav(page, 'Content').click();
-    await expect(page.getByTestId('content')).toBeVisible();
-    await nav(page, 'Files').click();
-    await expect(page.getByRole('button', { name: 'Unfold user', exact: true })).toBeVisible(); // both storages listed
+    await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText(['Device']);
+    await expect(page.getByTestId('free-space')).toHaveCount(0);
+    await expect(page.getByTestId('update-offer')).toHaveText(`${pinned.version} ready`);
+    await expect(page.getByRole('button', { name: 'Update', exact: true })).toBeVisible();
   } finally {
     await page.close();
   }
