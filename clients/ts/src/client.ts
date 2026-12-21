@@ -268,6 +268,18 @@ const RESENT: ReadonlySet<string> = new Set([
 /** The first try's wait for a resent command: its replies take milliseconds (at most 36 ms seen on a device). */
 export const RESEND_MS = 3_000;
 
+/**
+ * The wait for a check that reads a whole stored file on the OP-XY (file.hash, file.write_end), for size bytes: 30 s
+ * (a write window's close, a yaffs checkpoint, takes up to about 17 s) plus 2 MB a second, under half the pace seen
+ * on a device (226 MB hashed in 46 s, about 4.9 MB a second). These are not RESENT, as they can take long: a lost
+ * reply costs this wait, then the request goes once more (fileSha256, writeStream).
+ */
+export function checkWaitMs(size: number): number {
+  return 30_000 + Math.ceil(size / 2_000);
+}
+/** The pause between file.hash requests answered `busy` (an earlier hash still runs). */
+const HASH_BUSY_MS = 1_000;
+
 // Web Serial can lose the tail of a full read reply twice in a row. Resume with smaller
 // pieces after a short wait. Bound the retries without progress, even on a silent port.
 const READ_RETRY_MS = 100;
@@ -539,12 +551,44 @@ export class Client {
    * hashed here.
    */
   async fileSha256(path: string, size: number, options: TransferOptions = {}): Promise<Uint8Array> {
-    const call = { signal: options.signal, timeoutMs: options.timeoutMs ?? 60_000 + Math.ceil(size / 20) };
+    const call = { signal: options.signal, timeoutMs: options.timeoutMs ?? checkWaitMs(size) };
     try {
-      return (await this.fileCall('file.hash', { path }, path, call)).sha256;
+      return (await this.hashFile(path, call)).sha256;
     } catch (error) {
       if (!isXyfError(error) || error.code !== 'too_large' || error.command !== 'file.hash') throw error;
       return sha256(await this.readFile(path, options));
+    }
+  }
+
+  /**
+   * file.hash, asked once more when no reply comes in call.timeoutMs: the reply was lost on the way, or the hash runs
+   * slow. A hash changes nothing, so the second request is safe: the device answers `busy` to it while the first one
+   * still runs (waited out, at most as long again), then hashes the file again.
+   */
+  private async hashFile(path: string, call: { signal?: AbortSignal | undefined; timeoutMs: number }) {
+    try {
+      return await this.fileCall('file.hash', { path }, path, call);
+    } catch (error) {
+      if (!isXyfError(error, 'timeout')) throw error;
+    }
+    for (let waited = 0; ; waited += HASH_BUSY_MS) {
+      try {
+        return await this.call('file.hash', { path }, call);
+      } catch (error) {
+        if (isXyfError(error, 'busy') && waited < call.timeoutMs) {
+          await this.pause(HASH_BUSY_MS, call.signal);
+          continue;
+        }
+        if (isXyfError(error, 'timeout', 'busy')) {
+          throw new XyfError(
+            'timeout',
+            `file.hash ${path}: the OP-XY did not finish checking the file (asked twice, ` +
+              `${Math.round(call.timeoutMs / 1000)} s each)`,
+            { command: 'file.hash', cause: error },
+          );
+        }
+        throw plainFileError(error, path);
+      }
     }
   }
 
