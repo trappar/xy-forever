@@ -22,6 +22,13 @@ Manual changes may touch `/yaffs2` except the protected marker and updater inbox
 Creating the report folder is a storage write, so it takes `--yes-write`:
 `uv run xyf-host put-file some.txt /yaffs2/xy-forever/log/README.txt --yes-write`.
 
+### Firmware files
+
+`uv run xyf-host library-import FILE.tfw` previews an OP-XY firmware file. Add `--yes-write` to upload it
+to the device inbox. The OP-XY checks and unpacks it at the next start. To pick it for that start,
+run `uv run xyf-host startup ID` with the id the upload printed, without `--prepare`. Repeating a queued
+upload checks the stored file by SHA-256. If it differs, move or remove the existing file first.
+
 ### Sound packs
 
 Copy a sound pack `.tfw` to `/yaffs2/xy-forever/inbox/`. Turn it on on the menu's Content page, or run

@@ -758,6 +758,10 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         expect(added).toMatchObject({ id: `opxy-12${n}`, name: `OP-XY 1.2.${n}`, outcome: 'queued' });
         expect(readFileSync(host(`${inbox}/${added.id}.tfw`))).toEqual(Buffer.from(data));
         expect((await addFirmwareTfw(client, data)).outcome).toBe('pending');
+        const changed = data.slice();
+        changed[350] = 7;
+        await expect(addFirmwareTfw(client, changed)).rejects.toThrow(/different file is queued/);
+        expect(readFileSync(host(`${inbox}/${added.id}.tfw`))).toEqual(Buffer.from(data));
       }
       expect(readdirSync(host(inbox)).sort()).toEqual(['opxy-125.tfw', 'opxy-126.tfw']);
       const entries = (await libraryBases(client)).filter((e) => e.pending);

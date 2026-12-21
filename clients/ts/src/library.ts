@@ -1,8 +1,7 @@
 // The firmware library and the device's jobs: library entries (libraryBases, firmwareName), a package record's views
 // (infoValues, listPaths), job.status (jobStatus, JobError) and makeDefault (setStartup with prepare), which installs
 // an entry's content first when it is not installed (the content switch, a job followed through job.status).
-import { firmwareInboxSupported, firmwareTfw, inboxFiles, inboxHead } from './firmware-tfw.ts';
-import { inboxPackFile } from './packs.ts';
+import { firmwareInboxSupported, firmwarePreview, inboxFirmwareFile, inboxFiles, inboxHead } from './firmware-tfw.ts';
 import { afterJob, retryBusy } from './busy.ts';
 import { setStartup } from './config.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
@@ -282,8 +281,8 @@ const storedKind = (id: string, kind: string): string =>
 export async function pendingFirmware(client: Client, options: CallOptions): Promise<BaseEntry[]> {
   if (!firmwareInboxSupported(client)) return [];
   const pending = new Map<string, BaseEntry>();
-  for (const file of (await inboxFiles(client, options)).filter(inboxPackFile)) {
-    const preview = firmwareTfw(await inboxHead(client, file, options));
+  for (const file of (await inboxFiles(client, options)).filter(inboxFirmwareFile)) {
+    const preview = firmwarePreview(await inboxHead(client, file, options));
     if (preview)
       pending.set(preview.id, { ...preview, kind: 'official', source: file.name, pending: true, contentList: false });
   }

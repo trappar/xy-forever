@@ -1,6 +1,7 @@
 """Queue firmware on the OP-XY for the next start. The client reads only the outer header for display
 and duplicate detection. The device checks the package and imports the OS and factory content."""
 
+import re
 import struct
 from dataclasses import dataclass
 
@@ -24,7 +25,11 @@ class Firmware:
 
 def identify(head):
     """A firmware's provisional library id and display name, or None for a pack or malformed input."""
-    if len(head) < HEAD or head[:4] != bytes.fromhex('babecafe') or head[64:69] != bytes.fromhex('beefcafe01'):
+    return _preview(head) if len(head) >= HEAD else None
+
+
+def _preview(head):
+    if len(head) < 0x45 or head[:4] != bytes.fromhex('babecafe') or head[64:69] != bytes.fromhex('beefcafe01'):
         return None
     major, minor, patch, build = struct.unpack_from('<4H', head, 8)
     versions = [major, minor, patch]
@@ -56,16 +61,28 @@ def _queue(store, entry, data, progress):
             return 'already installed'
         raise Refused(f'{entry.id} is in use. Remove it before adding {entry.name}.')
     for kind, size, raw in store.entries(INBOX):
-        if kind or not raw.lower().endswith(b'.tfw') or len(raw) > 63:
+        if (
+            kind
+            or len(raw) > 63
+            or not re.fullmatch(rb'[\x20-\x7e]+\.tfw', raw, re.I)
+            or re.search(rb'[/\\:]|bootloader', raw, re.I)
+        ):
             continue
         path = INBOX + '/' + raw.decode()
-        if size >= HEAD:
+        if size >= 0x45:
             code, head = store.dev.read_file(path, 0, HEAD)
             package_store.check(code, 'read ' + path)
-            pending = identify(head)
+            pending = _preview(head)
             if pending:
                 if pending == entry:
-                    return 'already queued'
+                    if size == len(data):
+                        code, same = host_write.holds(store.dev, path, data)
+                        package_store.check(code, 'hash ' + path)
+                        if same:
+                            return 'already queued'
+                    raise Refused(
+                        f'A different file is queued for {entry.name}. To replace it, remove {path} and add this file again.'
+                    )
                 folders.add(pending.id.encode())
         if path.lower() == entry.path:
             raise Refused(f'{path} is in use. Move it before adding {entry.name}.')

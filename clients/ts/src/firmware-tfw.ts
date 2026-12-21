@@ -13,10 +13,21 @@ export const magic = (head: Uint8Array, at: number, a: number, b: number): boole
 export const firmwareInboxSupported = (client: Client): boolean =>
   client.info.proto.startsWith('1.') && Number(client.info.proto.slice(2)) >= 49;
 
+/** Files visible to the device firmware inbox (firmware_inbox::archive_name). */
+export const inboxFirmwareFile = (file: DirEntry) =>
+  file.kind === 'file' &&
+  file.name.length <= 63 &&
+  /^[\x20-\x7e]+\.tfw$/i.test(file.name) &&
+  !/[/\\:]|bootloader/i.test(file.name);
+
 /** The provisional library identity of an OP-XY firmware .tfw. Returns null for a sound pack or malformed header. */
 export function firmwareTfw(head: Uint8Array) {
-  if (head.length < TFW_HEAD || !magic(head, 0, 0xba, 0xbe) || !magic(head, 64, 0xbe, 0xef) || head[68] !== 1)
-    return null;
+  return head.length < TFW_HEAD ? null : firmwarePreview(head);
+}
+
+// The device can display and remove even a truncated upload if the outer version is readable.
+export function firmwarePreview(head: Uint8Array) {
+  if (head.length < 0x45 || !magic(head, 0, 0xba, 0xbe) || !magic(head, 64, 0xbe, 0xef) || head[68] !== 1) return null;
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
   const parts = [8, 10, 12].map((at) => view.getUint16(at, true));
   const build = view.getUint16(14, true);

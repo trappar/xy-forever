@@ -20,7 +20,7 @@ import { XYF_ROOT } from './paths.ts';
 const CONTENT_DLC = '/yaffs2/content/dlc';
 const PACKS_ROOT = `${XYF_ROOT}/packs`;
 const PACK_RECORDS = `${XYF_ROOT}/pack-records`;
-import { INBOX, TFW_HEAD, firmwareInboxSupported, firmwareTfw, inboxHead, magic } from './firmware-tfw.ts';
+import { INBOX, TFW_HEAD, firmwareInboxSupported, firmwarePreview, inboxHead, magic } from './firmware-tfw.ts';
 const INBOX_FACTS = `${XYF_ROOT}/inbox-packs.json`;
 import { MAX_PACKS } from './v1.ts';
 /** The most packs the OP-XY holds, on, off and in the inbox (protocol constant `max_packs`): past it, its boot plan
@@ -44,6 +44,7 @@ export interface ContentPack {
 /** The pack names the device takes (native-json.ts packNames): printable ASCII without / \ : , ", 1 to 63 bytes, not
  * ending in . or a space. */
 export function packNameRefusal(name: string): string | null {
+  if (/bootloader/i.test(name)) return 'The OP-XY skips pack names containing bootloader.';
   if (!name || name.length > 63) return 'A pack file name has 1 to 63 characters.';
   if (!/^[\x20-\x7e]+$/.test(name) || /[/\\:,"]/.test(name)) return 'A pack file name holds plain letters and digits.';
   if (/[. ]$/.test(name)) return 'A pack file name does not end in a dot or a space.';
@@ -158,7 +159,7 @@ async function folderPack(client: Client, root: string, folder: string, enabled:
 }
 
 /** Whether an inbox file is one the OP-XY's pack scan counts (usb_menu_pack_import.cpp pack_import_name). */
-export const inboxPackFile = (entry: DirEntry): boolean =>
+const inboxPackFile = (entry: DirEntry): boolean =>
   entry.kind === 'file' && /\.tfw$/i.test(entry.name) && packNameRefusal(entry.name) === null;
 
 /** Before 1.49 even an OS update counted against the sound pack limit. */
@@ -170,7 +171,7 @@ async function heldPacks(
 ) {
   let count = packs.filter((p) => p.where !== 'inbox').length;
   for (const file of inbox.filter(inboxPackFile))
-    if (!firmwareInboxSupported(client) || !firmwareTfw(await inboxHead(client, file, options))) count++;
+    if (!firmwareInboxSupported(client) || !firmwarePreview(await inboxHead(client, file, options))) count++;
   return count;
 }
 
@@ -210,7 +211,7 @@ export async function readPacks(client: Client, options: CallOptions = {}): Prom
   let held = packs.length;
   for (const file of files) {
     const head = await inboxHead(client, file, options);
-    if (firmwareInboxSupported(client) && firmwareTfw(head)) continue;
+    if (firmwareInboxSupported(client) && firmwarePreview(head)) continue;
     held++;
     if (packs.some((p) => p.source === file.name)) continue;
     if (packRefusal(head)) continue; // an OS update or not a package: never a pack

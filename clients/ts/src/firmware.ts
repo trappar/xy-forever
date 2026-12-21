@@ -527,12 +527,20 @@ export async function addFirmwareTfw(
   const existing = bases.find((e) => e.id === entry.id);
   if (existing) {
     if (existing.kind !== 'official') throw new Error(`${entry.id} is in use. Remove it before adding ${entry.name}.`);
-    return { ...entry, outcome: existing.pending ? ('pending' as const) : ('installed' as const) };
+    if (!existing.pending) return { ...entry, outcome: 'installed' as const };
+    transfer.onCheck?.();
+    const path = `${INBOX}/${existing.source}`;
+    const [stored, expected] = await Promise.all([client.fileSha256(path, data.length, call), sha256(data)]);
+    if (hex(stored) !== hex(expected))
+      throw new Error(
+        `A different file is queued for ${entry.name}. To replace it, remove ${existing.source} from system/xy-forever/inbox in Files, then add this file again.`,
+      );
+    return { ...entry, outcome: 'pending' as const };
   }
   if (bases.length >= LIBRARY_MAX) throw new Error('The firmware library is full. Delete a firmware first.');
   const file = `${entry.id}.tfw`;
   if ((await inboxFiles(client, call)).some((f) => f.name.toLowerCase() === file))
-    throw new Error(`${file} is in use. Move it before adding ${entry.name}.`);
+    throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
   const path = `${INBOX}/${file}`;
   // MTP writes directly, so keep the upload out of the inbox scan until read-back succeeds.
   const aside = sender && `${INBOX}/${hex(crypto.getRandomValues(new Uint8Array(8)))}.part`;
