@@ -33,7 +33,7 @@ uint32_t remote_view(ConfigView& v) {
 }
 // #290: config.set version 2: the pack inputs (the selection must be empty, as version 1's).
 uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason) {
-    const uint32_t n = text_length(packs);
+    const uint32_t n = xyf_core::text::length(packs);
     if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
     const uint32_t code = remote_set(flags, mods, reason);
     if (code != s_ok) return code;
@@ -49,7 +49,7 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     for (uint32_t i = 0; i <= n; ++i) pack_view[i] = packs[i];
     pack_dirty = 1;
     ++ppick.flips;
-    ppick.since = units();
+    ppick.since = cycles_div1024();
     ch_due = 1; // #470: home's changes (and pending) as of now
     usb_service::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
     return s_ok;

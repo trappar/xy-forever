@@ -175,19 +175,19 @@ void uninstall_list(UninstallJob& u) {
     const int found = u.io.list_one(root ? "/yaffs2" : xa::root, u.skip++, name, kind);
     if (found < 0) return uninstall_fail(P::s_storage, "Can't list device files");
     if (found) {
-        if (root && same_text(name, "os.ldr")) {
+        if (root && xt::same(name, "os.ldr")) {
             if (kind != 0) return uninstall_fail(P::s_refused, "Root OS is not a regular file");
             u.root_image = true;
         }
-        if (root && same_text(name, "content")) {
+        if (root && xt::same(name, "content")) {
             if (kind != 1) return uninstall_fail(P::s_refused, "Invalid content folder");
             u.content = true;
         }
-        if (root && same_text(name, "xy-forever")) {
+        if (root && xt::same(name, "xy-forever")) {
             if (kind != 1) return uninstall_fail(P::s_refused, "Invalid XY Forever folder");
             u.manager = true;
         }
-        if (!root && same_text(name, "tmp") && kind != 1)
+        if (!root && xt::same(name, "tmp") && kind != 1)
             return uninstall_fail(P::s_refused, "Invalid temporary folder");
         return;
     }
@@ -215,7 +215,7 @@ void uninstall_restore(UninstallJob& u) {
         return;
     }
     if (!u.stock) { // #417: the previous entry's content, as a switch to it puts it back
-        if (code == P::s_ok && state.kind == xc::installed && same_text(state.entry, xa::previous_id) &&
+        if (code == P::s_ok && state.kind == xc::installed && xt::same(state.entry, xa::previous_id) &&
             !journal_present) {
             uninstall_stage(un_workspace, named(u, "Restoring ", " workspace"));
             return;
@@ -272,7 +272,7 @@ bool uninstall_name(UninstallJob& u, const char* id, const char* fallback) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const xyf::catalog::Item* item = 0;
     for (U32 i = 0; c && i != c->count && !item; ++i)
-        if (same_text(c->items[i].id, id)) item = &c->items[i];
+        if (xt::same(c->items[i].id, id)) item = &c->items[i];
     U32 at = 0;
     for (U32 i = 0; item && i != sizeof(item->name) && item->name[i] && at + 1 < sizeof(u.name); ++i)
         u.name[at++] = item->name[i];
@@ -297,7 +297,7 @@ const char* uninstall_workspace_id(const UninstallJob& u) {
     const char* ids[] = {"opxy-121", "opxy-121-stock"};
     for (const char* id : ids)
         for (U32 i = 0; c && i != c->count; ++i)
-            if (same_text(c->items[i].id, id)) return id;
+            if (xt::same(c->items[i].id, id)) return id;
     return "opxy-121";
 }
 void uninstall_step(UninstallJob& u) {
@@ -506,7 +506,7 @@ void uninstall_step(UninstallJob& u) {
                     if (st.outcome) return uninstall_fail(P::s_link, named(u, "", " written; link lost"));
                     if (st.value == 0) {
                         join(u.tree.path, xw::parked_root, "");
-                        u.tree.root = text_bytes(xw::parked_root);
+                        u.tree.root = xt::length(xw::parked_root);
                         u.at = 1;
                         return;
                     }
@@ -529,7 +529,7 @@ void uninstall_step(UninstallJob& u) {
             u.at = 3;
         }
         join(u.tree.path, xa::root, "");
-        u.tree.root = text_bytes(xa::root);
+        u.tree.root = xt::length(xa::root);
         walk_begin(u.walk, xa::root);
         u.removed = 0;
         if (u.manager) {

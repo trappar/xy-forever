@@ -1,6 +1,6 @@
 #include "cold_storage.hpp"
 #include "xyf_hw.hpp"
-#include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "retained_lookup.hpp"
 #include "xyf_smmr.hpp"
 #include "managed_blob_link.hpp"
@@ -68,9 +68,6 @@ int deny_media_change() {
     if (denied != 0xffffffffu) ++denied;
     return 0; // YAFFS_FAIL, never invoke the saved media operation.
 }
-U32 crc32(U32 address, U32 size) {
-    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), size);
-}
 bool identity() {
     if (word(0x88a2a4c8u) != 96 || word(0x88a2a4ccu) != 96) return false;
     static const U32 spans[][3] = {{0x889fa0deu, 0x16u, 0xa3e32eadu},
@@ -97,9 +94,7 @@ bool identity() {
                                    {0x88a030a0u, 0x5au, 0xc65f756fu},
                                    {0x88a03324u, 0x80u, 0x9c32b1d4u},
                                    {0x88a01cc8u, 0x76u, 0x38ef81bdu}};
-    for (U32 i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc32(spans[i][0], spans[i][1]) != spans[i][2]) return false;
-    return true;
+    return !xyf::spans::mismatch(spans);
 }
 bool media_guarded(U32 dev) {
     for (U32 i = 0; i != 5; ++i)
@@ -173,9 +168,7 @@ bool construct_identity() {
     static const U32 spans[][3] = {{0x889f963eu, 0xc2u, 0x4b24e1b6u},  {0x0803e06cu, 0x18u, 0xf1da0affu},
                                    {0x88a2ec6cu, 0x2bcu, 0x49120387u}, {0x88a2ef2cu, 0x33cu, 0x1f3931ddu},
                                    {0x889fb24eu, 0x6cu, 0x36019333u},  {0x889f9ad2u, 0x10u, 0x15234e82u}};
-    for (U32 i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc32(spans[i][0], spans[i][1]) != spans[i][2]) return false;
-    return true;
+    return !xyf::spans::mismatch(spans);
 }
 }
 U32 fresh_shape_mismatch(U32 d) {
@@ -231,9 +224,7 @@ bool direct_identity() {
         {0x889fbffcu, 0x22u, 0xaf772651u},  // yaffs_closedir
         {0x889f9982u, 0xau, 0x317d0c54u}    // yaffs_get_error
     };
-    for (U32 i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc32(spans[i][0], spans[i][1]) != spans[i][2]) return false;
-    return true;
+    return !xyf::spans::mismatch(spans);
 }
 }
 int Stock121ReadOnlySession::direct_open(const char* path) {
@@ -282,9 +273,7 @@ bool write_identity() {
         {0x88a0310cu, 0xb8u, 0x6d4ff08fu},  // tags marshall write (dev +0x9c after mount)
         {0x88a030fau, 0x12u, 0xc80f666du}   // tags marshall mark-bad (dev +0xa8 after mount)
     };
-    for (U32 i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc32(spans[i][0], spans[i][1]) != spans[i][2]) return false;
-    return true;
+    return !xyf::spans::mismatch(spans);
 }
 // One noinline wrapper per stock entry: each address load stays next to its
 // call, so the builder's straight-line call audit resolves every target.

@@ -89,7 +89,7 @@ const char* entry_label(char* out, U32 bytes, const char* id, const char* fallba
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const xyf::catalog::Item* item = 0;
     for (U32 i = 0; c && i != c->count && !item; ++i)
-        if (same_text(c->items[i].id, id)) item = &c->items[i];
+        if (xt::same(c->items[i].id, id)) item = &c->items[i];
     if (!item || !item->name[0]) return fallback;
     U32 at = 0;
     for (U32 i = 0; i != sizeof(item->name) && item->name[i] && at + 1 < bytes; ++i) out[at++] = item->name[i];

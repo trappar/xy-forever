@@ -1,6 +1,7 @@
 #ifndef XYF_CONFIG_HPP
 #define XYF_CONFIG_HPP
 #include <stdint.h>
+#include "../native/text.hpp"
 // The saved configuration (#197: configured like a BIOS; a pick on the menu is saved at once, the next boot converges
 // to it). Freestanding, header only, pure (host-tested through the simulator; processor B's xyf_mods_io reads and
 // applies it, usb_service's config job writes it).
@@ -22,10 +23,7 @@ struct Record {
     uint32_t state;
     char base[32];
 };
-static inline bool same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
+using xyf_core::text::same;
 static inline bool same_n(const char* a, const char* b, uint32_t n) {
     uint32_t i = 0;
     while (i != n && a[i] == b[i]) ++i;

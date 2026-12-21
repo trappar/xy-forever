@@ -3,6 +3,7 @@
 #include "xyf_store.hpp"
 #include "xyf_package_record.hpp"
 #include "../native/hash.hpp"
+#include "../native/text.hpp"
 // Durable intent for a content job: a JSON record (schema xy-forever.job), published by rename only after read-back.
 // A .old is authoritative when job.json is absent. .part is never authoritative.
 namespace xyf { namespace journal {
@@ -21,13 +22,7 @@ struct Record {
 static inline void copy(char* to, const char* from) {
     while ((*to++ = *from++)) {}
 }
-static inline bool same(const char* a, const char* b) {
-    while (*a && *a == *b) {
-        ++a;
-        ++b;
-    }
-    return *a == *b;
-}
+using xyf_core::text::same;
 static inline void hex(char* out, const uint8_t* data, uint32_t n) {
     static const char digits[] = "0123456789abcdef";
     for (uint32_t i = 0; i != n; ++i) {

@@ -1,5 +1,6 @@
 // ZIP32 subset from PKWARE APPNOTE 6.3.10. Original implementation.
 #include "zip.hpp"
+#include "text.hpp"
 
 namespace xyf_core { namespace zip {
 namespace {
@@ -8,7 +9,7 @@ U32 dword(const Byte* p) { return word(p) | (word(p + 2) << 16); }
 bool read(const Reader& reader, U32 offset, Byte* output, U32 count) {
     return offset <= reader.size && count <= reader.size - offset && reader.read(reader.context, offset, output, count);
 }
-char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }
+using text::lower;
 bool same_prefix(const char* a, const char* b, U32 count) {
     for (U32 i = 0; i != count; ++i)
         if (a[i] != b[i] && lower(a[i]) != lower(b[i])) return false;

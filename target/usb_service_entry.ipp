@@ -164,7 +164,7 @@ void dry_run_finish(const void* block, uint32_t bytes) {
         for (U32 i = 0; i != n; ++i) byte(dry_run_area + 8 + i) = from[i];
         word(dry_run_area + 4) = n;
         word(dry_run_area) = dry_run_magic;
-        lines(dry_run_area, 8 + n, false);
+        cache_lines(dry_run_area, 8 + n, false);
         marker_write(marker_reboot | carried_flags, 0);
     }
     reset_self();

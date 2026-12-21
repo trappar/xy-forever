@@ -1,6 +1,6 @@
 #include "tfw_device_check.hpp"
 #include "xyf_hw.hpp"
-#include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "storage_server.hpp"
 #include "xyf_workspace.hpp"
 #include "cold_heap.hpp"
@@ -114,11 +114,8 @@ InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, ui
 #if defined(__bfin__) || defined(XYF_SIM)
 namespace xy_forever { namespace storage_server { namespace a_side {
 typedef peer_services::U32 U32;      // unsigned int (uint32_t is unsigned long on bfin)
-// One noinline, noclone instantiation per stock entry (straight-line call audit). Named (not
-// anonymous): the builder scopes a's own posix calls (the marker check) to these wrappers.
-template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return XYF_FN(R(Args...), A)(args...);
-}
+// Named (not anonymous): the builder scopes a's own posix calls (the marker check) to these wrappers.
+XYF_STOCK_WRAPPER
 // The admitted yaffs rename (xyf_build.py A_RENAME_CALLS): 889fa834(old, new)
 // -> yaffsfs rename 889fa604 -> yaffs_rename_obj 88a01afa (1.2.1 listing). Stock convention: 0 done,
 // -1 failed with the negative error number in yaffs's error word (889f998c stores it at 0x8806f940,
@@ -150,9 +147,6 @@ using peer_services::Stock121PeerSession;
 typedef peer_services::U32 U32;
 volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
 volatile uint8_t& byte(U32 address) { return *XYF_PTR(volatile uint8_t*, address); }
-U32 crc(U32 address, U32 count) {
-    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), count);
-}
 // Stock code reached through the served/client calls, beyond the peer
 // session's own identity() spans (which cover 889f4d00..889f9300 with the
 // executors 889f76ca/889f6fea/889f6cd6, the slave factory and the class
@@ -168,12 +162,7 @@ const U32 spans[][3] = {
     {0x0803cb5cu, 0x150cu, 0x97eecfe0u},   // L2 libc code
     {0x11906448u, 0x40u, 0xd0dcc25eu},     // stock yaffs provider vtable
 };
-U32 mismatch() {
-    U32 bits = 0;
-    for (U32 i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc(spans[i][0], spans[i][1]) != spans[i][2]) bits |= 1u << i;
-    return bits;
-}
+U32 mismatch() { return xyf::spans::mismatch(spans); }
 
 // Role 0 state (initialized data; one mount per boot).
 volatile U32 provider_object XYF_DATA = 0;    // stock: malloc(4) = {vtable}

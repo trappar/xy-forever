@@ -64,23 +64,15 @@ bool child_path(const char* folder, const char* name, char* out) {
 #include "storage_server.hpp"
 #include "xyf_boot.hpp"
 #include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "key_ui.hpp"             // where B waits (#114)
 namespace xy_forever { namespace file_client {
 namespace {
 using peer_services::Stock121PeerSession;
 typedef unsigned int U32;
-// One noinline, noclone instantiation per stock entry (straight-line call audit). The builder
-// allows the five request builders only through this namespace's wrappers (xyf_build.py).
-template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return XYF_FN(R(Args...), A)(args...);
-}
-void lines(U32 address, U32 bytes, bool invalidate) {
-    for (U32 a = address & ~31u; a < address + bytes; a += 32) {
-        if (invalidate) XYF_FLUSHINV(a);
-        else XYF_FLUSH(a);
-    }
-    XYF_SSYNC();
-}
+// The builder allows the five request builders only through this namespace's wrappers (xyf_build.py).
+XYF_STOCK_WRAPPER
+using xyf::hw::cache_lines;
 uint8_t* data() { return XYF_PTR(uint8_t*, data_buffer); }
 const char* path_copy() { return XYF_PTR(const char*, path_buffer); }
 // The stock code the client's requests run through: the peer session's own spans 0 and 1 (the
@@ -89,9 +81,6 @@ const U32 spans[][3] = {
     {0x889f4d00u, 0x4600u, 0x291f969du},
     {0x11906eecu, 0xbc8u, 0x05c25906u},
 };
-U32 crc(U32 address, U32 count) {
-    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), count);
-}
 
 Reply outcome(uint32_t o) {
     const Reply r = {o, -1, 0};
@@ -257,7 +246,7 @@ Reply query(const char* path, U32 op, uint8_t* out, U32 bytes) {
     stock<0x889f8e36u, void>(request, op, path_copy(), 0u, 0u, data(), bytes);   // query class
     const Reply r = send(*session, op, bound_ms(op, 0), 0);
     if (r.outcome == done) {
-        lines(data_buffer, bytes, true);
+        cache_lines(data_buffer, bytes, true);
         for (U32 i = 0; i != bytes; ++i) out[i] = data()[i];
     }
     return r;
@@ -293,12 +282,7 @@ uint32_t log_copy(uint32_t* out) {
     return held;
 }
 
-uint32_t identity() {
-    uint32_t bits = 0;
-    for (U32 i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc(spans[i][0], spans[i][1]) != spans[i][2]) bits |= 1u << i;
-    return bits;
-}
+uint32_t identity() { return xyf::spans::mismatch(spans); }
 
 Reply mount() { return partition(8, 0, 0, 0); }
 uint32_t mount_epoch() { return mounts_sent; }
@@ -358,7 +342,7 @@ Reply read_out(Stock121PeerSession*& session, int fd, U32 dest, uint32_t count) 
     Reply why;
     U32* request = claim(session, why, 0x2au);
     if (!request) return why;
-    lines(dest, count, true);                                            // no dirty line over what A sends
+    cache_lines(dest, count, true);                                      // no dirty line over what A sends
     stock<0x889f6c5cu, void>(request, 0x2au, U32(fd), U32(count), XYF_PTR(uint8_t*, dest), 0x1000u);
     return submit(*session, 0x2a, U32(fd));
 }
@@ -368,7 +352,7 @@ Reply read(int fd, uint8_t* out, uint32_t count) {
     const Reply s = read_out(session, fd, data_buffer, count);
     const Reply r = s.outcome ? s : await_answer(*session, bound_ms(0x2a, 0));
     if (r.outcome == done && r.value > 0) {
-        lines(data_buffer, count, true);
+        cache_lines(data_buffer, count, true);
         const U32 n = U32(r.value) < count ? U32(r.value) : count;
         for (U32 i = 0; i != n; ++i) out[i] = data()[i];
     }
@@ -403,7 +387,7 @@ Reply read_start(int fd, uint32_t at, uint32_t count) {
     return leave(session, s, bound_ms(0x2a, 0));                         // left_poll collects it
 }
 const uint8_t* stream(uint32_t at, uint32_t count) {
-    if (at <= stream_capacity && count <= stream_capacity - at) lines(stream_buffer + at, count, true);
+    if (at <= stream_capacity && count <= stream_capacity - at) cache_lines(stream_buffer + at, count, true);
     return XYF_PTR(const uint8_t*, stream_buffer + at);
 }
 Reply stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {
@@ -433,7 +417,7 @@ Reply readdir(uint32_t folder, uint8_t* entry) {
     stock<0x889f88acu, void>(request, 0x2fu, folder, 0u, data(), entry_bytes);   // sector class (invalidates)
     const Reply r = send(*session, 0x2f, bound_ms(0x2f, 0), folder);
     if (r.outcome == done) {
-        lines(data_buffer, entry_bytes, true);
+        cache_lines(data_buffer, entry_bytes, true);
         for (U32 i = 0; i != entry_bytes; ++i) entry[i] = data()[i];
     }
     return r;

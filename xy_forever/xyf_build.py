@@ -518,7 +518,8 @@ def mtp_usb_spans():
 
 def client_spans():
     text = target_source('file_client.cpp')
-    return parse_spans(text[text.index('const U32 spans[][3]') : text.index('U32 crc(')], 2, 'File client')
+    start = text.index('const U32 spans[][3]')
+    return parse_spans(text[start : text.index('};', start)], 2, 'File client')
 
 
 def check_spans(boot, spans, table, calls=(), covered=None):

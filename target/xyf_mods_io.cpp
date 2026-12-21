@@ -11,6 +11,7 @@
 #include "key_ui.hpp" // #416: XYF_LAP (measuring builds)
 #include "usb_proto_ids.hpp"
 #include "../native/hash.hpp"
+#include "../native/text.hpp"
 #include "xyf_config_io.hpp"
 #include "xyf_converge.hpp"
 #include "xyf_changes.hpp"
@@ -36,11 +37,7 @@ struct Io {
 Io io XYF_DATA = {};
 
 // The cycle counter in 1024-cycle units (390.625 per ms; ms only for the longest-pass record).
-inline __attribute__((always_inline)) uint32_t units() {
-    uint32_t low, high;
-    XYF_CYCLES(low, high);
-    return (low >> 10) | (high << 22);
-}
+using xyf::clock::cycles_div1024;
 const uint32_t redraw_units = redraw_ms * 390u + redraw_ms * 5u / 8u;
 const uint32_t quiet_units = quiet_ms * 390u + quiet_ms * 5u / 8u;
 // io.path = the parts joined; false when it does not fit (the path is then cut: never used).
@@ -115,7 +112,7 @@ bool workspace_mismatch() {
 }
 
 uint32_t pump() {
-    const uint32_t begin = units();
+    const uint32_t begin = cycles_div1024();
     XYF_LAP(lap_mods_entry);
     const uint32_t stage_was = sv.stage;
     uint32_t redraw = converge_follow();
@@ -155,7 +152,7 @@ uint32_t pump() {
     }
     XYF_LAP_AT(lap_mods_rest, 1);
     if (sv.stage == sv_idle) packs_pick(false); // #290: a pack change, saved once quiet
-    const uint32_t pass = xyf::clock::ms_from_units(units() - begin);
+    const uint32_t pass = xyf::clock::ms_from_units(cycles_div1024() - begin);
     if (pass > io.longest) io.longest = pass;
     return redraw;
 }
@@ -174,9 +171,9 @@ bool menu_state(xyf::menu::State& a) {
     const bool read = have || rec.state == xg::none;
     const uint32_t ops = read ? xc::plan(in, act).ops : 0u;
     const bool waiting = unsaved(); // a change not written yet: PLAY writes it, then converges
-    if (ch_due || units() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
+    if (ch_due || cycles_div1024() - ch_units >= redraw_units) { // at most every redraw_ms, and at once after a change
         ch_due = 0;
-        ch_units = units();
+        ch_units = cycles_div1024();
         changes_compute(base, pick_planned(in, act, read, ops));
     }
     const xch::List& l = changes_list;
@@ -283,7 +280,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
                                     "Applying changes";
     r.head = r.title;
     r.note[0] = 0;
-    io.job_units = units();
+    io.job_units = cycles_div1024();
     usb_service::save_log_begin(); // the save-time log starts at the key
 }
 
@@ -328,7 +325,7 @@ const m::Progress& progress() { return run; }
 bool progress_shown() { return converging() && sv.shown; } // #455
 bool booting() { return converging() && !stays(); } // #456
 const m::Progress& progress_now() {
-    if (converging()) m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
+    if (converging()) m::progress(run, xyf::clock::ms_from_units(cycles_div1024() - io.job_units));
     return run;
 }
 
@@ -423,7 +420,7 @@ void base_pick(uint32_t index) {
     if (sv.stage != sv_idle || !c || index >= c->count) return;
     copy(base_next, c->items[index].id, sizeof(base_next)); // shown at once (config_base); saved once quiet
     ++ppick.flips;
-    ppick.since = units();
+    ppick.since = cycles_div1024();
 }
 
 void base_pick_id(const char* id) {
@@ -491,7 +488,7 @@ uint32_t pack_save(uint32_t what, const char* name, bool found) {
                    name))
         return xyf::usbp::s_too_large;
     ++ppick.flips;
-    ppick.since = units();
+    ppick.since = cycles_div1024();
     ch_due = 1;
     return s_ok;
 }
@@ -553,7 +550,7 @@ void pack_unmark(const char* name) {
     if (sv.stage != sv_idle || (rec.state != xg::present && rec.state != xg::none) || !pack_marked(name)) return;
     if (!pack_edit(pe_unmark_only, name)) return;
     ++ppick.flips;
-    ppick.since = units();
+    ppick.since = cycles_div1024();
     ch_due = 1;
 }
 
@@ -563,7 +560,7 @@ void pack_found_as(const char* tfw, const char* id) {
     const char* on = pack_on_list(n);
     if (!on || !xpk::listed(on, n, tfw) || !pack_edit(pe_rename, id, tfw)) return;
     ++ppick.flips;
-    ppick.since = units();
+    ppick.since = cycles_div1024();
     ch_due = 1;
 }
 

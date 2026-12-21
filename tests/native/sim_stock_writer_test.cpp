@@ -13,6 +13,7 @@
 #include <vector>
 #include "../../sim/boot_crypto.hpp"
 #include "usb_proto.hpp"
+#include "xyf_crc32.hpp"
 
 namespace {
 using xyf_sim::boot_crypt;
@@ -36,14 +37,6 @@ struct Cut {};
 struct Stuck {};
 void log(const char*, ...) {}
 void stock_log(const char*) {}
-uint32_t crc32(const uint8_t* data, uint32_t bytes) {
-    uint32_t crc = ~0u;
-    for (uint32_t i = 0; i != bytes; ++i) {
-        crc ^= data[i];
-        for (int bit = 0; bit != 8; ++bit) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
-    return ~crc;
-}
 bool sectors_io(bool write, uint32_t sector, uint32_t count, uint8_t* data) {
     REQUIRE((selected == 1 || selected == 2));
     REQUIRE((sector + count) * 512 <= shared->capacity);
@@ -182,7 +175,7 @@ void run(uint32_t r, const std::string& test) {
         REQUIRE((media[1][12] && xyf_sim::boot_crypto_model(media[1].data())));
         uint32_t header[3];
         memcpy(header, media[1].data(), 12);
-        REQUIRE((header[0] == 3 && header[1] == size && header[2] == crc32(plain.data(), size)));
+        REQUIRE((header[0] == 3 && header[1] == size && header[2] == xyf::crc::update(0, plain.data(), size)));
         const unsigned commit = test == "multichunk" ? 4 : 2;
         REQUIRE((writes.size() == commit + 2 && writes[commit].partition == 2 && writes[commit].sector == 0));
     }
@@ -202,7 +195,7 @@ struct Result {
 U32 select_partition(U32 p) { return boot_select(p); }
 U32 read_sector0(U32 sector, uint8_t* out) { return boot_read(sector, out, 1); }
 U32 read_sectors(U32 sector, uint8_t* out, U32 count) { return boot_read(sector, out, count); }
-void lines(uintptr_t, U32, bool) {}
+void cache_lines(uintptr_t, U32, bool) {}
 void tick() {}
 U32 last_progress[3];   // install_progress: its last phase, done and total (1.37, #283)
 void install_progress(U32 phase, U32 done, U32 total) {
@@ -228,7 +221,7 @@ b_install::U32 install(uint32_t r, bool old_active, int32_t select_at, int io_at
     }
     install_image.assign(install_sectors * 512, 0x7b);
     for (uint32_t i = 0; i != install_size; ++i) install_image[i] = uint8_t(i * 7);
-    const uint32_t crc = crc32(install_image.data(), install_size);
+    const uint32_t crc = xyf::crc::update(0, install_image.data(), install_size);
     b_install::staged = install_image.data();
     b_install::result = b_install::Result();
     shared->fail_select = select_at;

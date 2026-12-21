@@ -1,7 +1,7 @@
 #include "cold_layout.hpp"
 #include "xyf_hw.hpp"
 #include "cold.hpp"
-#include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "xyf_smmr.hpp"
 #include "../native/ldr.hpp"
 #include "warm_snapshot.hpp"
@@ -113,8 +113,6 @@ using xyf_core::U32;
 
 static_assert(sizeof(void*) == 4, "Blackfin-only cold adapter");
 
-U32 crc32(const volatile Byte* bytes, U32 count) { return xyf::crc::update_volatile(0, bytes, count); }
-
 __attribute__((noreturn)) void stop() {
     // Stay on the reversible OS layer. A power-cycle with COM remains the
     // operator recovery entry. No SPI, NAND, USB or companion call occurs here.
@@ -130,9 +128,9 @@ void xy_forever_cold_run() {
     // No embedded OS: the descriptor carries only the stock helper CRCs.
     if (descriptor.magic != descriptor_magic || descriptor.version != 1 || descriptor.payload_bytes != 0) stop();
     if (xyf::smmr::read32(0x20000020u) != 0x11a00000u) stop();
-    if (crc32(reinterpret_cast<const volatile Byte*>(0x88a346a6u), 0x176) != descriptor.loader_crc32 ||
-        crc32(reinterpret_cast<const volatile Byte*>(0x8803d000u), 0x2a) != descriptor.cache_crc32 ||
-        crc32(reinterpret_cast<const volatile Byte*>(0x0803e0c0u), 0x82) != descriptor.l1_copy_crc32)
+    using xyf::spans::crc_at;
+    if (crc_at(0x88a346a6u, 0x176) != descriptor.loader_crc32 || crc_at(0x8803d000u, 0x2a) != descriptor.cache_crc32 ||
+        crc_at(0x0803e0c0u, 0x82) != descriptor.l1_copy_crc32)
         stop();
     const xyf_core::Policy policy = {allowed, sizeof(allowed) / sizeof(allowed[0]), protected_ranges,
                                      sizeof(protected_ranges) / sizeof(protected_ranges[0])};

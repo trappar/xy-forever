@@ -6,6 +6,7 @@
 #include "xyf_package_record.hpp"
 #include "xyf_managed_asset.hpp"
 #include "../native/hash.hpp"
+#include "../native/text.hpp"
 // The content switch (docs/storage/state.md "Content state"), run by processor B as a job: makes
 // /yaffs2/content/ match a target library entry. step() sends at most one file request per call (B's menu
 // loop calls it in slices; usb_service.cpp's ContentIo is one bounded file-client request per call). Io:
@@ -145,11 +146,7 @@ static inline bool join(char* out, const char* a, const uint8_t* b = 0, uint32_t
     return true;
 }
 static inline const uint8_t* bytes(const char* s) { return reinterpret_cast<const uint8_t*>(s); }
-static inline uint32_t length(const char* s) {
-    uint32_t n = 0;
-    while (s[n]) ++n;
-    return n;
-}
+using xyf_core::text::length;
 static inline void note(Job& j, const char* text) {             // the detail: the text's last 31 bytes
     uint32_t n = length(text), k = 0;
     for (const char* t = n > 31 ? text + n - 31 : text; *t; ++t) j.detail[k++] = *t;
@@ -230,7 +227,7 @@ static inline bool index_record(Job& j) {
         if (ok && q + 2 == end) {
         }                                 // ["<path>"]
         else if (ok && q + 69 == end && t[q + 1] == ',' && t[q + 2] == '"' && t[q + 67] == '"') {
-            for (uint32_t i = q + 3; ok && i != q + 67; ++i) ok = hex_digit(t[i]);
+            for (uint32_t i = q + 3; ok && i != q + 67; ++i) ok = is_hex_digit(t[i]);
             hash = q + 3;
         } else ok = false;
         if (ok && n && n <= max_rel) {

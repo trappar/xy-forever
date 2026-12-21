@@ -32,7 +32,7 @@ uint32_t stock_writer(uint8_t* image, uint32_t size) {
     const uint32_t capacity = boot_capacity();
     if (!image || (uintptr_t(image) & 3u) || size + 512 < 10000 || size + 512 > capacity) return 0;
     uint8_t header[512] = {}, back[512];
-    const uint32_t words[3] = {3, size, crc32(image, size)};
+    const uint32_t words[3] = {3, size, xyf::crc::update(0, image, size)};
     memcpy(header, words, sizeof(words));
     header[12] = 1;
     boot_crypto_mark(header);                        // crypt_prepare success represented, never real AES

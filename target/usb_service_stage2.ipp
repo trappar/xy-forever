@@ -38,7 +38,7 @@ U32 s2_call(S2::Call& c) {
     return xyf_stage2_enter(s2_entry, &c);
 }
 __attribute__((noinline)) void prepare_code(U32 begin, U32 end) {
-    lines(begin, end - begin, false); // FLUSH, SSYNC
+    cache_lines(begin, end - begin, false); // FLUSH, SSYNC
     for (U32 a = begin & ~31u; a < end; a += 32) XYF_IFLUSH(a);
     XYF_SSYNC();
     XYF_CSYNC();

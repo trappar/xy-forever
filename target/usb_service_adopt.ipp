@@ -261,7 +261,7 @@ namespace xo = xyf::official;
 #if defined(XYF_SIM)
 const char* sim_official() {
     const char* e = getenv("XYF_SIM_OFFICIAL_CONTENT");
-    return e && text_bytes(e) > 130 && e[129] == ' ' ? e + 130 : 0;
+    return e && xt::length(e) > 130 && e[129] == ' ' ? e + 130 : 0;
 }
 #endif
 const uint32_t* official_paths(U32& n) {
@@ -334,7 +334,7 @@ const xyf::catalog::Item* official_121(const char* id, bool& found) {
     found = false;
     for (U32 i = 0; c && i != c->count; ++i) {
         const xyf::catalog::Item& item = c->items[i];
-        if (!same_text(item.id, id)) continue;
+        if (!xt::same(item.id, id)) continue;
         found = true;
         const char* v = item.version;
         const bool version = v[0] == '1' && v[1] == '.' && v[2] == '2' && v[3] == '.' && v[4] == '1' &&
@@ -361,7 +361,7 @@ void cs_begin(AdoptSlot& a) {
 U32 catalog_index(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     for (U32 i = 0; c && i != c->count; ++i)
-        if (same_text(c->items[i].id, id)) return i;
+        if (xt::same(c->items[i].id, id)) return i;
     return ~0u;
 }
 U32 adopt_begin(const char* id, U32 mode) {
@@ -564,7 +564,7 @@ int path_order(const char* a, const char* b) {
 }
 // rel's bytes into the pool: its offset, ~0u when it does not fit.
 U32 pool_put(ContentSetWork& w, const char* folder, const char* name, U32 n) {
-    const U32 at = w.pool_n, f = text_bytes(folder);
+    const U32 at = w.pool_n, f = xt::length(folder);
     if (f + 1 + n + 1 > xa::max_rel + 1 || at + f + 1 + n + 1 > xa::pool_bytes) return ~0u;
     char* out = w.pool + at;
     for (U32 i = 0; i != f; ++i) *out++ = folder[i];
@@ -589,13 +589,6 @@ bool sorted_insert(ContentSetWork& w, U32* refs, U32& count, U32 cap, U32 at) {
     refs[lo] = at;
     ++count;
     return true;
-}
-bool same_folded(const char* a, U32 n, const char* b) { // ASCII case folded
-    for (U32 i = 0; i != n; ++i) {
-        const char x = a[i] >= 'A' && a[i] <= 'Z' ? char(a[i] + 32) : a[i];
-        if (!b[i] || x != b[i]) return false;
-    }
-    return !b[n];
 }
 // "/yaffs2/content" or "/yaffs2/content/<rel>" into out.
 bool content_path(char* out, const char* rel) {
@@ -649,7 +642,8 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
         const char* name = reinterpret_cast<const char*>(w.page + at + 6);
         at += 6 + n;
         if (!n || (n == 1 && name[0] == '.') || (n == 2 && name[0] == '.' && name[1] == '.')) continue;
-        if (!rel[0] && (same_folded(name, n, "dlc") || same_folded(name, n, "user"))) continue; // packs, the owner's
+        if (!rel[0] && (xt::same_ignoring_case(name, n, "dlc") || xt::same_ignoring_case(name, n, "user")))
+            continue; // packs, the owner's
         ++w.folder_n[w.folder_at];
         const U32 ref = pool_put(w, rel, name, n);
         if (ref == ~0u) {
@@ -683,7 +677,7 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
         }
         if (!sorted_insert(w, w.file_ref, w.files, xa::max_files, ref))
             return list_fail(a, w, xc::e_size, P::s_refused);
-        if (same_text(w.pool + ref, xyf::content::catalog)) w.catalog_ref = ref;
+        if (xt::same(w.pool + ref, xyf::content::catalog)) w.catalog_ref = ref;
         if (!tidy) a.total += size; // the uninstall's check reads only the catalog
     }
     if (more) return;
@@ -707,7 +701,7 @@ bool content_ask(AdoptSlot& a) {
 }
 // One line of the list ("<hex>  <prefix><path>\n") for rel, whose SHA-256 is d, appended to text (n bytes).
 bool content_line(char* text, U32& n, const char* prefix, const char* rel, const uint8_t* d) {
-    const U32 p = text_bytes(prefix), r = text_bytes(rel);
+    const U32 p = xt::length(prefix), r = xt::length(rel);
     if (n + 64 + 2 + p + r + 1 > xa::text_bytes) return false;
     char* out = text + n;
     hex_text(out, d);
@@ -1004,7 +998,7 @@ void adopt_step(AdoptSlot& a) {
         char hex[65];
         hex_text(hex, a.got);
         if (!content_line(w.text, w.text_n, "content/", rel, a.got) ||
-            (!same_text(rel, xyf::content::catalog) &&
+            (!xt::same(rel, xyf::content::catalog) &&
              !(record_put(w, w.record_n == w.extra_at ? "[\"" : ",\n[\"") && record_put(w, rel) &&
                record_put(w, "\",\"") && record_put(w, hex) && record_put(w, "\"]"))))
             return adopt_fail(a, xc::e_size, P::s_refused);
@@ -1084,7 +1078,7 @@ void adopt_step(AdoptSlot& a) {
             return cs_next(a);
         }
         if (!kept_path(a, true)) return adopt_fail(a, xc::e_size, P::s_refused);
-        const U32 base = text_bytes(a.folder) + 9; // past ".../content/"
+        const U32 base = xt::length(a.folder) + 9; // past ".../content/"
         for (U32 i = base; a.path[i]; ++i) {
             if (a.path[i] != '/') continue;
             a.path[i] = 0;
@@ -1092,7 +1086,7 @@ void adopt_step(AdoptSlot& a) {
             a.path[i] = '/';
             if (made < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         }
-        const bool copy = same_text(cwork().pool + cwork().extra_ref[a.kept_at], xyf::content::catalog);
+        const bool copy = xt::same(cwork().pool + cwork().extra_ref[a.kept_at], xyf::content::catalog);
         if (copy && a.io.unlink(a.path) < 0) return adopt_fail(a, xc::e_write, P::s_storage);
         kept_path(a, false);
         a.in = a.record || copy ? a.io.open(a.path, false) : -2; // not installed for it: none of them is its own
@@ -1183,7 +1177,7 @@ void adopt_step(AdoptSlot& a) {
         if (code == P::s_ok) xyf::content::parse(a.piece, got, st);
         else if (code != P::s_not_found) return adopt_fail(a, code == P::s_link ? xc::e_link : xc::e_read, code);
         a.live = st.kind == xyf::content::official;
-        const bool own = st.kind == xyf::content::installed && same_text(st.entry, xa::previous_id);
+        const bool own = st.kind == xyf::content::installed && xt::same(st.entry, xa::previous_id);
         if (a.keep) { // #507: only in the official state
             a.leg = 0;
             a.step = a.live ? cs_keep : ad_closing;
@@ -1203,7 +1197,7 @@ void adopt_step(AdoptSlot& a) {
         uint32_t kind = 0;
         const int found = a.io.list_one("/yaffs2", cwork().skip++, name, kind);
         if (found < 0) return adopt_fail(a, xc::e_list, P::s_storage);
-        if (found && !same_text(name, "content")) return;
+        if (found && !xt::same(name, "content")) return;
         cwork().skip = 0;
         if (!found || kind != 1) { // #407: no content folder: nothing found (an uninstall's check refuses)
             if (a.copy == us::adopt_uninstall_tidy || a.copy == us::adopt_content)
@@ -1336,7 +1330,7 @@ void adopt_step(AdoptSlot& a) {
         a.bytes += n;
         ContentSetWork& w = cwork();
         const char* rel = w.pool + w.file_ref[w.file_at];
-        const bool catalog = same_text(rel, xyf::content::catalog);
+        const bool catalog = xt::same(rel, xyf::content::catalog);
         if (catalog && w.catalog_n + n <= xo::catalog_max) // #331: kept, to put back when it is not official
             for (U32 i = 0; i != n; ++i) w.catalog[w.catalog_n++] = data[i];
         else if (catalog) w.catalog_n = xo::catalog_max + 1;

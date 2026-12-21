@@ -62,4 +62,25 @@ extern "C" char xy_forever_module_end[] __asm__("__end");
 #define XYF_TEXT_ENTRY
 #endif
 #endif
+// XYF_STOCK_WRAPPER: declares stock<A, R>(args...), a call of the stock function at address A returning R. One
+// noinline, noclone instantiation per stock entry: its address load sits beside the jump (the builder's
+// straight-line call audit). A macro, so each user defines it in its own namespace: the builder scopes some
+// stock entries by that namespace in the wrapper's mangled name (xyf_build.py check_scoped_calls).
+#define XYF_STOCK_WRAPPER                                                                                              \
+    template<unsigned int A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {        \
+        return XYF_FN(R(Args...), A)(args...);                                                                         \
+    }
+#if defined(XYF_SSYNC) // not in a host test program
+namespace xyf { namespace hw {
+// The data cache lines over [address, address + bytes) written back (FLUSH), or written back and dropped (FLUSHINV),
+// then SSYNC. Static: an inline (weak) function is a register call on Blackfin, which the builder's call audit rejects.
+static inline void cache_lines(uint32_t address, uint32_t bytes, bool invalidate) {
+    for (uint32_t a = address & ~31u; a < address + bytes; a += 32) {
+        if (invalidate) XYF_FLUSHINV(a);
+        else XYF_FLUSH(a);
+    }
+    XYF_SSYNC();
+}
+}}
+#endif
 #endif

@@ -1,5 +1,6 @@
 #include "xyf_catalog.hpp"
 #include "xyf_crc32.hpp"
+#include "../native/text.hpp"
 namespace xyf { namespace catalog {
 namespace {
 void put32(uint8_t* p, uint32_t v) {
@@ -20,10 +21,7 @@ bool terminated(const char* s, uint32_t size) {
         if (!s[i]) return true;
     return false;
 }
-int compare(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return int(static_cast<unsigned char>(*a)) - int(static_cast<unsigned char>(*b));
-}
+using xyf_core::text::compare;
 }
 
 uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity, uint32_t storage) {

@@ -75,7 +75,7 @@ U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8
     }
     if (code == P::s_ok) {
         const U32 start = now();
-        lines(image, put_expected, false);          // the stock writer moves data by SPI DMA
+        cache_lines(image, put_expected, false);    // the stock writer moves data by SPI DMA
         say(previous  ? "Restoring your previous OS..." :
             uninstall ? "Restoring OP-XY 1.2.1..." :
                         "Installing XY Forever...",

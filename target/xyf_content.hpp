@@ -1,6 +1,7 @@
 #ifndef XYF_CONTENT_HPP
 #define XYF_CONTENT_HPP
 #include <stdint.h>
+#include "../native/text.hpp"
 // What /yaffs2/content/ currently matches (the content state record, docs/storage/state.md "Content
 // state"), and the one path rule for every write the content switch makes (allowed). Freestanding, header
 // only: processor A reads the record's head in the library scan (xyf_library.hpp), processor B runs the
@@ -99,10 +100,7 @@ template<class Fs> static void read_state(Fs& fs, State& s) {
     fs.direct_close(fd);
     parse(head, n, s);
 }
-static inline bool same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
+using xyf_core::text::same;
 // THE rule (xyf_library content_installed): an assembled mod set's (or an entry's own, #407) content is installed when the state is
 // installed for it; every other entry runs on the official content. Switching: nothing is installed.
 static inline bool matches(const State& s, const char* id, bool mod_set) {
@@ -200,7 +198,7 @@ static inline bool allowed(Use use, const char* path, bool official) {
 struct Line {
     uint32_t hash, path, bytes, next;
 };      // offsets into the text
-static inline bool hex_digit(uint8_t c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
+using xyf_core::text::is_hex_digit;
 // The line at `at`. False at the end (bad = false) or on a malformed line (bad = true).
 static inline bool line(const uint8_t* t, uint32_t n, uint32_t at, Line& l, bool& bad) {
     bad = false;
@@ -208,7 +206,7 @@ static inline bool line(const uint8_t* t, uint32_t n, uint32_t at, Line& l, bool
     bad = true;
     if (n - at < 68) return false;
     for (uint32_t i = 0; i != 64; ++i)
-        if (!hex_digit(t[at + i])) return false;
+        if (!is_hex_digit(t[at + i])) return false;
     if (t[at + 64] != ' ' || (t[at + 65] != ' ' && t[at + 65] != '*')) return false;
     uint32_t e = at + 66;
     while (e < n && t[e] != '\n') {
@@ -267,7 +265,7 @@ static inline void find_feed(LineFinder& f, const uint8_t* t, uint32_t n) {
         if (!f.alive) continue;
         const uint32_t at = f.column;
         if (at < 64) {
-            f.alive = hex_digit(c);
+            f.alive = is_hex_digit(c);
             f.line[at] = c;
         } else if (at == 64) f.alive = c == ' ';
         else if (at == 65) f.alive = c == ' ' || c == '*';

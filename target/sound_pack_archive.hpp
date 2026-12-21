@@ -6,6 +6,7 @@
 #include "xyf_manifest.hpp"
 #include "../native/pack_manifest.hpp"
 #include "../native/zip.hpp"
+#include "../native/text.hpp"
 
 // The caller opens the TFW container and keeps its source immutable.
 // This admission pass classifies ZIP members and reads the manifest before staging.
@@ -39,13 +40,7 @@ inline bool starts_with(const char* text, const char* start) {
         if (*text++ != *start++) return false;
     return true;
 }
-inline bool same(const char* a, const char* b) {
-    while (*a && *a == *b) {
-        ++a;
-        ++b;
-    }
-    return *a == *b;
-}
+using xyf_core::text::same;
 
 inline bool archive_parent(const char* name) {
     return same(name, "firmware/") || same(name, "firmware/blackfin/") || same(name, "firmware/blackfin/content/") ||

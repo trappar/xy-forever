@@ -1,6 +1,7 @@
 #ifndef XYF_PACK_PLAN_HPP
 #define XYF_PACK_PLAN_HPP
 #include <stdint.h>
+#include "../native/text.hpp"
 // Content packs at boot (#290). Turning a pack on or off, or deleting it, only saves an input (config.json, desired
 // packs and the delete marks: xyf_config.hpp's text view, `packs=` and `deleted=`; #413: one choice for every base);
 // the boot plan does the work, one step at a time, as the mods' converge does (xyf_converge.hpp). plan() compares the
@@ -50,10 +51,7 @@ struct Plan {
     uint32_t count;
     Step steps[max_steps];
 };
-static inline bool same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
+using xyf_core::text::same;
 // Is name one of list's comma-separated names (list: a config text view value, n bytes; 0: none)?
 static inline bool listed(const char* list, uint32_t n, const char* name) {
     if (!name[0]) return false;

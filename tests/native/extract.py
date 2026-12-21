@@ -116,7 +116,7 @@ def content_carry():
     source = (ROOT / 'target/usb_service_pack_list.ipp').read_text()
     start = source.index('struct ContentRow {')
     row = source[start : source.index('};\n', start) + 3]
-    names = ('static void content_copy(', 'static bool content_same(', 'static void content_carry(')
+    names = ('static void content_copy(', 'static void content_carry(')
     return row, ''.join(function(source, name) for name in names)
 
 

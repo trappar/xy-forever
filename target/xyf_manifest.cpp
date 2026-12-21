@@ -1,5 +1,6 @@
 #include "xyf_manifest.hpp"
 #include "xyf_store.hpp"
+#include "../native/text.hpp"
 // The strict manifest text-view reader and the dependency rules (xyf_manifest.hpp). The files.sha256
 // reader and the recogniser are in their own objects so a build links only what it uses.
 namespace xyf { namespace manifest {
@@ -28,25 +29,8 @@ bool token_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'
 void zero(void* p, uint32_t n) {
     for (uint32_t i = 0; i != n; ++i) static_cast<char*>(p)[i] = 0;
 }
-// a[0..n) equals the NUL-terminated word.
-bool same(const char* a, uint32_t n, const char* word) {
-    uint32_t i = 0;
-    for (; i != n; ++i)
-        if (!word[i] || word[i] != a[i]) return false;
-    return !word[i];
-}
-uint32_t nibble(char c) {
-    return c >= '0' && c <= '9' ? uint32_t(c - '0') : c >= 'a' && c <= 'f' ? uint32_t(c - 'a' + 10) : 16;
-}
-bool hex_bytes(const char* s, uint32_t n, uint8_t* out, uint32_t count) {
-    if (n != 2 * count) return false;
-    for (uint32_t i = 0; i != count; ++i) {
-        const uint32_t hi = nibble(s[2 * i]), lo = nibble(s[2 * i + 1]);
-        if (hi == 16 || lo == 16) return false;
-        out[i] = uint8_t(hi << 4 | lo);
-    }
-    return true;
-}
+using xyf_core::text::hex_bytes;
+using xyf_core::text::same;
 bool number(const char* s, uint32_t n, uint32_t& out) {
     if (!n || n > 10 || (n > 1 && s[0] == '0')) return false;
     uint32_t v = 0;

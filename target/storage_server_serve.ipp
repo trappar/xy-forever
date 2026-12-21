@@ -19,14 +19,7 @@ void serve_hook(void* context, U32 request, Stock121PeerSession& session) {
 }
 }
 namespace xy_forever { namespace storage_server {
-uint32_t engine_identity() {
-    uint32_t bits = 0;
-    for (U32 i = 0; i != xyf::mtp_spans::count; ++i) {
-        const uint32_t* s = xyf::mtp_spans::table[i];
-        if (crc(s[0], s[1]) != s[2]) bits |= 1u << (i & 31u);
-    }
-    return bits;
-}
+uint32_t engine_identity() { return xyf::spans::mismatch(xyf::mtp_spans::table); }
 volatile U32 spans_matched XYF_DATA = 0;
 uint64_t spans_matched_at XYF_DATA = 0;
 bool spans_match() {

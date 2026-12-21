@@ -1,18 +1,9 @@
 #include "package_policy.hpp"
+#include "text.hpp"
 namespace xyf_core { namespace package {
 namespace {
-U32 length(const char* text) {
-    U32 n = 0;
-    while (text[n]) ++n;
-    return n;
-}
-bool same(const char* a, U32 size, const char* b) {
-    const U32 n = length(b);
-    if (size != n) return false;
-    for (U32 i = 0; i < n; ++i)
-        if (a[i] != b[i]) return false;
-    return true;
-}
+using text::length;
+using text::same;
 bool prefix(const char* a, U32 size, const char* b) {
     const U32 n = length(b);
     if (size < n) return false;
@@ -20,16 +11,7 @@ bool prefix(const char* a, U32 size, const char* b) {
         if (a[i] != b[i]) return false;
     return true;
 }
-char lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c; }
-bool bootloader(const char* name, U32 size) {
-    const char word[] = "bootloader";
-    for (U32 i = 0; i + 10 <= size; ++i) {
-        U32 j = 0;
-        while (j < 10 && lower(name[i + j]) == word[j]) ++j;
-        if (j == 10) return true;
-    }
-    return false;
-}
+bool bootloader(const char* name, U32 size) { return text::contains_ignoring_case(name, size, "bootloader"); }
 Status output(Destination& out, Role role, const char* leading, const char* trailing = 0, U32 count = 0) {
     const U32 n = length(leading);
     if (n + count > 256) return Status::capacity;

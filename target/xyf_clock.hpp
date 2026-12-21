@@ -28,6 +28,9 @@ __attribute__((always_inline)) inline uint64_t cycles() {
 }
 #endif
 #if defined(__bfin__) || defined(XYF_SIM)
+// The cycle counter >> 10 as 32 bits (390625 units a second): the difference of two readings, for intervals up to
+// ~3 h, goes to ms_from_units. Static: an inline (weak) function is a register call on Blackfin.
+static inline uint32_t cycles_div1024() { return uint32_t(cycles() >> 10); }
 inline uint32_t ms() {
     const uint64_t c = cycles();
     return ms_from_cycles(uint32_t(c), uint32_t(c >> 32));

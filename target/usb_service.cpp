@@ -18,6 +18,7 @@
 #include "xyf_boot.hpp"
 #include "xyf_menu.hpp"                     // xyf::menu::storage_ready (the start sweep, #3)
 #include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "knob_input.hpp"      // the knob reader's counters (diag.status block KNB1)
 #include "mtp_session.hpp"          // the MTP session (product build and simulator)
 #if defined(XYF_MTP_USB)
@@ -35,15 +36,7 @@ namespace xy_forever { namespace usb_service {
 Result result XYF_DATA = {magic};
 #endif
 
-uint32_t identity() {
-    uint32_t bits = 0;
-    for (uint32_t i = 0; i != xyf::usb_spans::count; ++i) {
-        const uint32_t* s = xyf::usb_spans::table[i];
-        const volatile uint8_t* p = XYF_PTR(const volatile uint8_t*, s[0]);
-        if (xyf::crc::update_volatile(0, p, s[1]) != s[2]) bits |= 1u << (i & 31u);
-    }
-    return bits;
-}
+uint32_t identity() { return xyf::spans::mismatch(xyf::usb_spans::table); }
 
 bool has_descriptor(const uint8_t* data, uint32_t size) {
     for (uint32_t i = 0; i + 8 <= size; i += 4)
@@ -88,6 +81,7 @@ uint32_t writer_sectors(const char* line) {
 #include "file_client.hpp"
 #include "../native/hash.hpp"
 #include "../native/ldr.hpp"
+#include "../native/text.hpp"
 #include "cold_layout.hpp"
 #include "stack_mark.hpp"         // live stack high-water mark in STATUS
 #include "xyf_store.hpp"

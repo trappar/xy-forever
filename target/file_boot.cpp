@@ -38,11 +38,7 @@ using namespace xy_forever;
 using namespace xy_forever::file_boot;
 typedef peer_services::Result SessionResult;
 
-U32 cycles_div1024() {
-    U32 low, high;
-    XYF_CYCLES(low, high);
-    return (low >> 10) | (high << 22);
-}
+using xyf::clock::cycles_div1024;
 // 400 MHz core clock: ms = units * 0.00256 ~= units * 21 / 8192 (see key_ui).
 volatile U32 start_ms XYF_DATA = 0; // xyf_clock: wrap-safe, no session cap needed
 U32 now() { return xyf::clock::ms() - start_ms; }

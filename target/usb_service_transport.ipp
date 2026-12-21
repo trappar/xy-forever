@@ -2,27 +2,16 @@
 using namespace xy_forever;
 using namespace xy_forever::usb_service;
 namespace P = xyf::usbp;
+namespace xt = xyf_core::text;
 typedef unsigned int U32;
-template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return XYF_FN(R(Args...), A)(args...);
-}
+XYF_STOCK_WRAPPER
 volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
 volatile uint8_t& byte(U32 address) { return *XYF_PTR(volatile uint8_t*, address); }
 U32 half(U32 address) { return *XYF_PTR(volatile uint16_t*, address); }
-U32 cycles_div1024() {
-    U32 low, high;
-    XYF_CYCLES(low, high);
-    return (low >> 10) | (high << 22);
-}
+using xyf::clock::cycles_div1024;
 volatile U32 start_ms XYF_DATA = 0;   // xyf_clock: wrap-safe
 U32 now() { return xyf::clock::ms() - start_ms; }
-void lines(U32 address, U32 bytes, bool invalidate) {
-    for (U32 a = address & ~31u; a < address + bytes; a += 32) {
-        if (invalidate) XYF_FLUSHINV(a);
-        else XYF_FLUSH(a);
-    }
-    XYF_SSYNC();
-}
+using xyf::hw::cache_lines;
 
 // Stock entries (all inside usb_spans.hpp or the peer/server spans).
 void usb_start() { stock<0x88a35044u, void>(0x400u); }               // smxUSBD, CDC "Serial" only
@@ -125,11 +114,11 @@ void marker_write(U32 reason, U32 crashes) {
     word(reboot_marker + 12) = crashes;
     word(reboot_marker) = reboot_magic;
     word(reboot_marker + 4) = ~reboot_magic;
-    lines(reboot_marker, 16, false);                    // to SDRAM before any reset
+    cache_lines(reboot_marker, 16, false);              // to SDRAM before any reset
 }
 void marker_clear() {
     for (U32 i = 0; i != 4; ++i) word(reboot_marker + 4 * i) = 0;
-    lines(reboot_marker, 16, false);
+    cache_lines(reboot_marker, 16, false);
 }
 void tick() { menu_link::tick(); }
 
