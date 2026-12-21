@@ -3,9 +3,19 @@
 # main's and never evict it.
 name: mise
 description: Install the pinned mise and mise.toml's tools
+inputs:
+  toolchain:
+    description: Start pulling the pinned build image while mise installs
+    default: 'false'
 runs:
   using: composite
   steps:
+    - name: Prefetch the Blackfin toolchain
+      if: inputs.toolchain == 'true'
+      shell: bash
+      run: |
+        # Best effort. The container launcher still checks the image and pulls on a miss.
+        docker pull --quiet "$(jq -er .image pins/toolchains.json)" > "$RUNNER_TEMP/pull.log" 2>&1 &
     - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
         version: 2026.11.12

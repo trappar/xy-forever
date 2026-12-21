@@ -13,14 +13,14 @@ except docs-only pushes. A newer push cancels a pull request's run in progress.
     changes this job runs the doc budgets and leak scan. Otherwise the Python suite covers them.
   - The web, client and npm package checks and the web build run when `web` changed.
 - **Python suite** (`mise run test-all`) runs on changes outside docs. It prepares the build image while
-  installing dependencies and building the host C++ through ccache. The site job uses the same parallel
-  setup without the host C++.
+  installing dependencies and building the host C++ through ccache.
   Only `main` saves the mise and ccache caches, so a pull request restores them and never evicts them.
 - **Web app in Chrome** (`mise run web-e2e`) runs when `web` changed. The rig's own hang bound runs when the rig
   changed.
 - **Firmware and site** runs when `site` changed (the firmware's inputs or the site's). It does three things:
-  - It builds the product `os.ldr` once, in the build image. That is the same bytes
-    as any contributor's build of that tree.
+  - Preview and production start pulling the pinned image during tool setup. Both build and verify the
+    product `os.ldr` in that container while the host installs the site dependencies. The bytes match any
+    contributor's build of the same tree.
   - It builds the site with that image staged as the preview and smoke-tests it with `wrangler pages dev`.
   - For a pull request from this repository, it deploys a Cloudflare Pages preview and comments its address.
 - **Python package** builds `xyf` and checks it on Linux and Windows when `pypi` changed ([pypi.md](pypi.md)).
