@@ -125,7 +125,7 @@ void startup_pick_id(const char* id);
 // #457: config.startup, the Firmware page's knob 2 over USB: library entry id picked as startup_pick does (it changes
 // nothing else now). s_ok; s_not_found: no entry has the id; s_state: not a base, or marked for deletion (knob 2
 // refuses it too); s_busy: a sequence runs (startup_pick would drop the pick). startup_check: those refusals alone
-// (the pick with prepare makes them first: usb_menu_files.ipp prepare_now).
+// (the pick with prepare makes them first: usb_menu_files.cpp prepare_now).
 uint32_t startup(const char* id);
 uint32_t startup_check(const char* id);
 // The Firmware page's m4: catalog entry index marked for deletion (saved as a pack's delete mark: its id among

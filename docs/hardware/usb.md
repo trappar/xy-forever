@@ -67,7 +67,7 @@ USB timing and host enumeration still require device qualification.
   After a resume the driver therefore raises the configuration event itself (`88a094fa(dev, 6)`, masked, from
   the main loop): the stack sets the endpoints up again (`88a08b16`; data toggles untouched) and calls event 6.
 - A host resets the bus (event 4, `Stats::resets_bus`) before it addresses a newly attached device, and never
-  for opening or closing the serial port: #65's trust ends on it (`usb_menu_trust.ipp`). The stock serial
+  for opening or closing the serial port: #65's trust ends on it (`usb_menu_entry.cpp`). The stock serial
   service (the composite's fallback) reports no such event to us. Not yet seen on the device.
 - Stock heap allocation/free is not reentrant with the USB ISR: mask interrupts around every main-loop
   heap call and ring ownership change. Submit IN `88a08f24`, recycle OUT `88a08f08`, allocate `88a092ee`,

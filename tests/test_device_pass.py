@@ -142,7 +142,7 @@ class FakeDevice:
         return FakeLink(self), self.hello_text
 
     def frame(self, kind, payload):
-        """One request as XY Forever's home_pump answers it (target/menu/usb_menu.cpp), with faults."""
+        """One request as XY Forever's home_pump answers it (target/menu/usb_menu_home.cpp), with faults."""
         self.wire.append((kind, bytes(payload)))
         f, none = self.faults, bytes(8)
         if kind == P.HELLO:

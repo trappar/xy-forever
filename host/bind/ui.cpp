@@ -217,7 +217,7 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_selected", [] { return unsigned(flow_state.main_selected); });
     m.def("flow_screen", [] { return unsigned(flow_state.screen); });
-    // #292: the Content page as usb_menu_pack_list.ipp leaves it: rows (name, flags: menu::PackFlag), the selected
+    // #292: the Content page as usb_menu_pack_list.cpp leaves it: rows (name, flags: menu::PackFlag), the selected
     // pack's facts (size, runs on, version, by), the disk figure and the line; then what the keys asked (pack_op) and
     // the selection.
     m.def("flow_packs", [](nb::list rows, nb::list facts, CStr disk, CStr note) {

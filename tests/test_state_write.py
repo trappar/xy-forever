@@ -36,10 +36,10 @@ class StateWriteTest(unittest.TestCase):
             sorted(re.findall(r'"(/yaffs2/[^"]+)"', allow)),
             ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'],
         )
-        # Exactly one caller: the USB service (usb_menu.cpp); never cold.cpp or any normal-boot code.
+        # Exactly one caller: the USB service (usb_menu_entry.cpp); never cold.cpp or any normal-boot code.
         users = sorted(p.name for p in (ROOT / 'target').glob('*/*.cpp') if 'write_state_slot(' in unit_text(p))
-        self.assertEqual(users, ['cold_storage.cpp', 'usb_menu.cpp'])
-        us = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        self.assertEqual(users, ['cold_storage.cpp', 'usb_menu_entry.cpp'])
+        us = (ROOT / 'target/menu/usb_menu_entry.cpp').read_text()
         commit = us[us.index('void a_set_default(') : us.index('bool dry_run_requested()')]
         self.assertLess(commit.index('!entry->usable'), commit.index('storage.write_state_slot('))
 

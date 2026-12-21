@@ -73,7 +73,7 @@ class FrameLogSwitchTest(unittest.TestCase):
         self.assertEqual(builder.product_kind(builder.FRAMES_MODE), 'xyf-product')
         self.assertIn(builder.FRAMES_MODE, builder.MODES)
         self.assertIn(builder.FRAMES_MODE, builder.FILE_VARIANT_REPORTS)
-        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.ipp'):
+        for name in ('key_ui.hpp', 'key_ui.cpp', 'key_ui_display.ipp', 'usb_menu_home.cpp'):
             self.assertIn('#if defined(XYF_FRAME_LOG)', builder.target_source(name), name)
 
 

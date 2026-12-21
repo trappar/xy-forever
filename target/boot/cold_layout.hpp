@@ -6,7 +6,7 @@
 // the stock allocator arena and below A's job region, where no stock reference,
 // stock allocation or outer LDR load exists (xyf_build.py check_memory_map;
 // docs/architecture/boot.md, "Memory map").
-// B's job region (the jobs run on B: usb_menu_job_slot.ipp): their state and work
+// B's job region (the jobs run on B: usb_menu_job_slot.cpp): their state and work
 // in 0x8b000000..0x8b800000, above the free gap, below the
 // session scratch and staging. Nothing else may claim it: xyf_build.py check_memory_map checks these
 // numbers against its JOB_REGION and every other reservation; cold.cpp's protected ranges keep any

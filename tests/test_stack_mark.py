@@ -3,14 +3,14 @@
 import unittest
 from pathlib import Path
 
-from source_text import unit_text
+from source_text import usb_menu_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class StackMarkTests(unittest.TestCase):
     def test_status_reports_the_live_mark(self):
-        source = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        source = usb_menu_text()
         body = source[source.index('void status(uint8_t seq) {') :]
         body = body[: body.index('\n}\n')]
         self.assertIn('stack_mark::used', body)  # computed for every STATUS, before the Result block is copied

@@ -1,8 +1,10 @@
 """Source groups built by the device simulator: target/ (TARGET_SOURCES, the hosted ones, by path under target/),
 native/, host/sim/."""
 
+from .build.build_modules import USB_MENU_MODULES
+
 TARGET_SOURCES = (
-    'menu/usb_menu',
+    *('menu/' + name for name in USB_MENU_MODULES),
     'usb/usb_proto',
     'link/storage_server',
     'link/file_engine',

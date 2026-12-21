@@ -129,8 +129,10 @@ class CrashScreenTest(unittest.TestCase):
             ('boot_image', 1),
         ):
             self.assertEqual(count('file_boot.cpp', code), n, code)
-        self.assertEqual((count('usb_menu.cpp', 'usb_reply'), count('usb_menu.cpp', 'usb_log')), (1, 1))
-        log = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        self.assertEqual(
+            (count('usb_menu_transport.cpp', 'usb_reply'), count('usb_menu_transport.cpp', 'usb_log')), (1, 1)
+        )
+        log = (ROOT / 'target/menu/usb_menu_transport.cpp').read_text()
         log = log[log.index('bool raw_send(') : log.index('void log_line(')]
         self.assertNotIn('where.wait()', log)
 
@@ -145,7 +147,7 @@ class CrashScreenTest(unittest.TestCase):
         self.assertLess(on, body.index('set_key_callback(on_key);'))
         self.assertLess(off, body.index('set_key_callback(0);'))  # before the stock teardown and the hand-off
         self.assertNotIn('return', body[on:off])  # no way out of the menu skips it
-        home = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        home = (ROOT / 'target/menu/usb_menu_home.cpp').read_text()
         reset = home[home.index('void reset_self() {') :]
         self.assertLess(reset.index('key_ui::crash_disarm();'), reset.index('stock<0x11a03518u'))
 

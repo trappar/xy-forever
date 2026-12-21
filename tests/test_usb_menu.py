@@ -215,7 +215,7 @@ class UsbMenuTest(unittest.TestCase):
 
 
 class FakeDevice:
-    """Python model of the device protocol (usb_menu.cpp) for host-tool tests."""
+    """Python model of the device protocol (target/menu/usb_menu*.cpp) for host-tool tests."""
 
     def __init__(self, files=None):
         self.out = bytearray()

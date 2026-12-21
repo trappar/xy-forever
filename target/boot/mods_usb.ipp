@@ -1,4 +1,4 @@
-// Part of mods_io.cpp: config.get and config.set (#26, usb_menu_config.ipp), the saved inputs over USB, included
+// Part of mods_io.cpp: config.get and config.set (#26, usb_menu_settings.cpp), the saved inputs over USB, included
 // in place (in its anonymous namespace, after mods_save.ipp). Their mod selection, Mod memory and safe mode fields
 // stay in the wire format: since #402 the device reports none and takes none (a set with a selection, Mod memory or safe
 // mode is refused). config.set never converges.

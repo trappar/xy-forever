@@ -1,7 +1,7 @@
 // host/sim/stock_boot.ipp: the simulator's real stock writer shim with observable local media/RPC stand-ins: both role
 // routes, ABI, retries and commit/cut ordering. Synthetic media only: the XOR representation tests buffer ownership
 // and ciphertext readback; it supplies no cryptographic evidence about the real bootloader. Then B's INSTALL read-back
-// after the writer (target/menu/usb_menu_files.ipp verify, cut from the source at build time) with a failed
+// after the writer (target/menu/usb_menu_files.cpp verify, cut from the source at build time) with a failed
 // select or
 // media call at every one.
 #include "doctest.h"
@@ -211,7 +211,7 @@ const uint32_t install_size = 10001, install_sectors = (install_size >> 9) + 1, 
 std::vector<uint8_t> install_image;
 int32_t writer_selects = 0, all_selects = 0;   // selects (local_select counts fail_select down) and media calls
 int writer_io = 0;
-// One INSTALL as target/menu/usb_menu_install.ipp runs it: the writer, then the read-back when it wrote, else
+// One INSTALL as target/menu/usb_menu_install.cpp runs it: the writer, then the read-back when it wrote, else
 // back to
 // the user partition. old_active: partition 1 holds an active image (the writer then takes partition 2).
 b_install::U32 install(uint32_t r, bool old_active, int32_t select_at, int io_at, uint32_t& written) {

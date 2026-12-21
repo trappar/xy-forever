@@ -1,0 +1,74 @@
+// The USB service's content unit (usb_menu_content.cpp): what the other units use of it.
+#ifndef XYF_USB_MENU_CONTENT_HPP
+#define XYF_USB_MENU_CONTENT_HPP
+#include "menu/usb_menu_internal.hpp"
+#include "menu/usb_menu_transport.hpp"
+#include "menu/usb_menu_job_slot.hpp"
+namespace usb_service {
+extern xj::Record recovery_record;
+extern volatile U32 recovery_offer;
+void recovery_turn();
+enum ContentStage : U32 {
+    cs_switch = 0,
+    cs_closing,
+    cs_ended,
+    cs_opening,
+    cs_prepare,
+    cs_validate,
+    cs_cleanup,
+    cs_clean_close
+};
+extern const char window_folder[];
+struct ContentSlot {
+    xc::Job job;
+    ContentIo io;
+    U32 id, started_ms, ended_ms, longest_ms, stage, menu, said_ms, said_phase, line_seq;
+    U32 write_default; // 0 for the save sequence's switch
+    U32 once; // #204: no default either, and the journal ends at success (a boot once, the switch back to the default)
+    char line[96], progress[24];
+    xj::Record intent;
+    xj::Source source;
+    xj::File intent_file;
+    U32 prepared, prepare_step, replay, cleaning;
+};
+const U32 content_slot_bytes = (sizeof(ContentSlot) + 63u) & ~63u;
+static inline ContentSlot& cslot() { return *XYF_PTR(ContentSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes); }
+extern volatile U32 content_line_shown;
+U32 content_phase(const ContentSlot& c);
+void content_text(ContentSlot& c, const char* a, const char* b = "", const char* d = "");
+const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback);
+void content_pump();
+U32 content_begin(const char* id, bool menu, bool write_default);
+void config_status(uint8_t seq, U32 want);
+void content_status(uint8_t seq, U32 want);
+struct ConfigSlot {
+    ContentIo io;
+    int fd;
+    U32 id, step, at, length, error, code, had, started_ms, ended_ms, hash, cleaning;
+    const char *path, *old_path, *part_path; // config.json's, or another record's (settings.json, ...)
+    char text[xyf_core::json::document_bytes];
+};
+// In the content switch's work region (one job at a time; the switch has ended when this starts).
+static inline ConfigSlot& gslot() {
+    return *XYF_PTR(ConfigSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes);
+}
+enum ConfigStep : U32 {
+    cg_open = 0,
+    cg_write,
+    cg_close,
+    cg_stat,
+    cg_unlink_old,
+    cg_away,
+    cg_in,
+    cg_drop,
+    cg_closing,
+    cg_cleanup,
+    cg_clean_close,
+    cg_ended
+};
+U32 config_begin(const char* text, U32 length, const char* id, const char* path = xg::path,
+                 const char* old_path = xg::old_path, const char* part_path = xg::part_path);
+void config_pump();
+bool content_pending(const char* id);
+}
+#endif

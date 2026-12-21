@@ -10,7 +10,7 @@ usage: extract.py ROOT OUT. Writes into OUT:
   (sim_stock_writer_test.cpp);
 - content_row.inc, content_carry.inc: the Content page's row and its rows kept across a rescan (#416,
   content_carry_test.cpp).
-- persist.inc: the session-bound save request and fingerprint (persist_usb_test.cpp).
+- persist.inc: the session-bound save request and fingerprint, and the package session (persist_usb_test.cpp).
 """
 
 import sys
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path.insert(0, str(ROOT / 'tests'))
-from source_text import unit_text  # noqa: E402
+from source_text import unit_text, usb_menu_text  # noqa: E402
 
 
 def function(source, signature):
@@ -54,7 +54,7 @@ def lifecycle():
 
 
 def default_refresh():
-    usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+    usb = usb_menu_text(ROOT / 'target/menu')
     boot = unit_text(ROOT / 'target/boot/file_boot.cpp')
     ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
     fs = (ROOT / 'tests/native/library_test.cpp').read_text()
@@ -81,7 +81,7 @@ def default_refresh():
 
 
 def persist():
-    usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+    usb = usb_menu_text(ROOT / 'target/menu')
     mods = unit_text(ROOT / 'target/boot/mods_io.cpp')
     config = (ROOT / 'target/boot/mods_config.ipp').read_text()
     return '\n'.join(
@@ -105,19 +105,23 @@ def persist():
             function(usb, 'uint32_t mtp_window() {'),
             function(usb, 'void frame_id(char* out,'),
             function(usb, 'void menu_converge(uint8_t seq,'),
+            function(usb, 'void package_turn() {'),
+            function(usb, 'void package_session(uint8_t seq,'),
         ]
     )
 
 
 def install_verify():
-    usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+    usb = usb_menu_text(ROOT / 'target/menu')
     return function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {') + function(
         usb, 'U32 verify(U32 size, U32 crc) {'
     )
 
 
 def content_carry():
-    source = (ROOT / 'target/menu/usb_menu_pack_list.ipp').read_text()
+    source = ''.join(
+        (ROOT / 'target/menu' / n).read_text() for n in ('usb_menu_pack_list.hpp', 'usb_menu_pack_list.cpp')
+    )
     start = source.index('struct ContentRow {')
     row = source[start : source.index('};\n', start) + 3]
     names = ('static void content_copy(', 'static void content_carry(')

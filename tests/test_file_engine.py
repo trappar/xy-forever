@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import xyf_hosttest
-from source_text import unit_text
+from source_text import unit_text, usb_menu_text
 
 from xyf_dev.build.build_modules import target_file
 from xyf_dev.host.census import ENGINE_ACTIONS
@@ -616,7 +616,7 @@ class FileEngineWiringTest(unittest.TestCase):
             target_file(ROOT, n).read_text()
             for n in ('storage_server.cpp', 'storage_server_engine.ipp', 'storage_server_marker.ipp')
         )
-        self.usb = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        self.usb = usb_menu_text()
 
     def body(self, text, start):
         b = text[text.index(start) :]

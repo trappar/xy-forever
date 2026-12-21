@@ -128,12 +128,12 @@ set(EXTRACTED ${CMAKE_CURRENT_BINARY_DIR}/extracted)
 set(EXTRACT_OUT ${EXTRACTED}/role_a_dispatch.inc ${EXTRACTED}/lifecycle.inc ${EXTRACTED}/fake_fs.inc
                 ${EXTRACTED}/default.inc ${EXTRACTED}/install_verify.inc ${EXTRACTED}/content_row.inc
                 ${EXTRACTED}/content_carry.inc ${EXTRACTED}/persist.inc)
-file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/menu/usb_menu*.ipp ${ROOT}/target/boot/file_boot*.ipp)
+file(GLOB EXTRACT_PARTS CONFIGURE_DEPENDS ${ROOT}/target/menu/usb_menu*.?pp ${ROOT}/target/boot/file_boot*.ipp)
 add_custom_command(OUTPUT ${EXTRACT_OUT}
   COMMAND ${Python_EXECUTABLE} ${ROOT}/tests/native/extract.py ${ROOT} ${EXTRACTED}
   DEPENDS ${ROOT}/tests/native/extract.py ${ROOT}/tests/source_text.py ${ROOT}/target/link/peer_services.cpp
           ${ROOT}/target/boot/cold_storage.cpp ${ROOT}/target/link/storage_server.cpp ${ROOT}/target/link/storage_server_engine.ipp
-          ${ROOT}/target/menu/usb_menu.cpp ${ROOT}/target/boot/file_boot.cpp ${ROOT}/target/ui/key_ui.cpp
+          ${ROOT}/target/boot/file_boot.cpp ${ROOT}/target/ui/key_ui.cpp
           ${ROOT}/target/boot/mods_io.cpp ${ROOT}/target/boot/mods_save.ipp ${ROOT}/target/boot/mods_config.ipp
           ${ROOT}/tests/native/library_test.cpp ${EXTRACT_PARTS}
   VERBATIM)

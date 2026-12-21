@@ -1,0 +1,151 @@
+// The USB service's job_slot unit (usb_menu_job_slot.cpp): what the other units use of it.
+#ifndef XYF_USB_MENU_JOB_SLOT_HPP
+#define XYF_USB_MENU_JOB_SLOT_HPP
+#include "menu/usb_menu_internal.hpp"
+#include "menu/usb_menu_transport.hpp"
+#include "menu/usb_menu_menu_log.hpp"
+#include "menu/usb_menu_files.hpp"
+#include "menu/usb_menu_file_write.hpp"
+namespace usb_service {
+U32 restore_catalog(uint8_t* t, U32 n);
+struct ContentIo {
+    U32 link;
+    int fail(const file_client::Reply& r);
+    static bool writable(const char* p);
+    int open(const char* p, bool write);
+    int read(int fd, uint8_t* out, U32 n);
+    int write(int fd, const uint8_t* data, U32 n);
+    int close(int fd);
+    int unlink(const char* p);
+    int rmdir(const char* p);
+    int mkdir(const char* p);
+    int rename(const char* from, const char* to, bool over = false);
+    // File metadata from the existing stat RPC. Return 1 for an absent name.
+    int stat_asset(const char* path, xyf::managed_asset::File& file);
+    int stage_blob_link(const char* temporary, const uint8_t* hash, bool seal = false);
+    int copy_blob_piece();
+    int publish_blob_link(const char* from, const char* to);
+    // #331, #507: op1_factory.json with another tool's additions dropped, in place (the content switch checks the
+    // SHA-256): its new length, 0 when it cannot be put back.
+    U32 put_back(uint8_t* t, U32 n) { return restore_catalog(t, n); }
+    int list_one(const char* folder, U32 skip, char* name, uint32_t& kind);
+    // #375: one folder read in order through one open folder, a readdir per entry (list_one reads past skip entries
+    // every call). open_dir: 1 open (dir), 0 absent, -1 failed; read_dir: 1 an entry (kind as list_one's, by the
+    // entry's type: 0 file, 1 folder, 2 other), 0 the end, -1 failed.
+    int open_dir(const char* folder, uint32_t& dir);
+    int read_dir(uint32_t dir, char* name, uint32_t& kind);
+    int close_dir(uint32_t dir);
+    bool lost() const { return link != 0; }
+};
+bool journal_kept();
+struct GarbageIo : ContentIo {
+    int unlink(const char* p) {
+        if (link || journal_kept()) return -1;
+        const U32 code = enter_writes();
+        if (code != P::s_ok) {
+            if (code == P::s_link) link = 1;
+            return -1;
+        }
+        storage_used = 1;
+        writes_due = 1;
+        writes_ms = now();
+        return ContentIo::unlink(p);
+    }
+};
+
+// ---- B's job slot: the state every job shares (the region, the busy gate, tmp/'s sweep, the idle collector) -----
+// A content switch, the config job, an adoption, a workspace swap and the uninstall run in XYF_JOB_REGION
+// (cold_layout.hpp: 8 MiB on B), each with its own slot after this one (usb_menu_content.cpp and the rest). One job
+// at a time; while it runs, every command that needs A, the staging or a boot answers busy (job_blocks).
+// Every file call is one bounded file-client request. The boot sweep removes tmp/'s leftovers (sweep_step) and then
+// collects unreferenced blobs (the idle collector, boot_sweep_turn).
+const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
+// #356: the menu log's slot (usb_menu_menu_log.cpp) above the work, then the MTP session's slot at the top.
+const U32 job_work_end = menu_log_area;
+const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
+extern const char job_tmp[];
+const U32 uninstall_kind = 5;
+void uninstall_view(JobView& view);
+enum JobState : U32 { job_none = 0, job_busy, job_ended };
+// Removing one folder tree under tmp/ in bounded steps (tree_step), and the sweep of leftovers.
+struct Tree {
+    char path[file_engine::max_path];
+    U32 root;
+};
+struct Sweep {
+    Tree tree;
+    U32 removing, skip, calls;
+    U32 resumable; // #291: the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
+    char keep[file_engine::max_path];
+};
+struct JobSlot {
+    uint8_t page[read_range_max]; // the tree steps' listing
+    xyf::blob::Collect garbage;
+    Sweep leftovers;
+};
+extern volatile U32 job_state;
+extern volatile U32 job_counter;
+extern volatile U32 job_kind;
+extern volatile U32 job_usb;
+extern U32 plan_step_now;
+extern U32 plan_steps_now;
+extern char plan_label_now[32];
+void job_status_send(uint8_t seq, uint8_t* p);
+static inline JobSlot& slot() { return *XYF_PTR(JobSlot*, XYF_JOB_REGION_BEGIN); }
+extern volatile U32 blob_collecting;
+extern volatile U32 package_active;
+extern volatile U32 package_file;
+extern volatile U32 package_ms;
+extern volatile U32 package_closed;
+extern uint8_t package_token[32];
+// Keep the verified upload stable until the choice is committed. Only external writers
+// participate: the menu's own log and the save's content and config jobs also use enter_writes.
+static inline bool startup_busy() { return xy_forever::mods_io::saving_startup(); }
+bool external_change_blocked();
+bool serial_change_blocked(U32 type);
+extern volatile U32 recovery_pending;
+extern volatile U32 journal_present;
+extern volatile U32 reporting;
+extern volatile U32 pack_import_active;
+extern volatile U32 pack_holding;
+extern volatile U32 pack_taking;
+bool job_running_not_gc();
+bool job_running();
+bool mtp_busy();
+// an MTP operation in flight
+#define XYF_OR_MTP_BUSY || mtp_busy() || transfer_held()
+#define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !transfer_held()
+void stop_idle_gc();
+bool job_blocks(U32 type);
+bool join(char* out, const char* a, const char* b, const char* c = "");
+U32 decimal_text(char* at, U32 v);
+// ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit
+const U32 one_entry = 6 + file_client::max_name;
+// calls per sweep
+enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
+bool tree_begin(Tree& t, const char* folder);
+U32 tree_change(U32 op, const char* path);
+U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0);
+// #418: a folder tree's files counted before it is removed (the uninstall's count: tree_step's files of these): a
+// page of entries per call, into a folder as it is met; skip[d]: the entries of depth d's folder seen. tree_more,
+// tree_done, or tree_failed (deeper than walk_depth, a path too long, a list refused).
+const U32 walk_depth = 16;
+struct Walk {
+    char path[file_engine::max_path];
+    U32 root, depth, files, skip[walk_depth];
+};
+void walk_begin(Walk& w, const char* root);
+U32 walk_step(Walk& w, uint8_t* page, U32 room);
+extern volatile U32 gc_defer_ms;
+extern volatile U32 boot_sweep;
+void boot_sweep_turn();
+extern xl::Times save_times;
+extern volatile U32 save_active;
+void save_lap(U32 part);
+void content_pump();
+void config_pump();
+void adopt_pump();
+void workspace_pump();
+void job_pump();
+}
+#endif
