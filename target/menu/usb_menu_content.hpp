@@ -29,7 +29,7 @@ struct ContentSlot {
     xj::Record intent;
     xj::Source source;
     xj::File intent_file;
-    bool verify_stock;
+    bool verify_stock, restore_stock;
     U32 prepared, prepare_step, replay, cleaning;
 };
 const U32 content_slot_bytes = (sizeof(ContentSlot) + 63u) & ~63u;
@@ -39,6 +39,7 @@ U32 content_phase(const ContentSlot& c);
 void content_text(ContentSlot& c, const char* a, const char* b = "", const char* d = "");
 const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback);
 void content_pump();
+U32 restore_begin();
 U32 content_begin(const char* id, bool menu, bool write_default);
 void config_status(uint8_t seq, U32 want);
 void content_status(uint8_t seq, U32 want);

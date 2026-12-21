@@ -169,7 +169,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     c.menu = menu ? 1u : 0u;
     c.said_ms = 0;
     c.said_phase = ~0u;
-    c.verify_stock = false;
+    c.verify_stock = c.restore_stock = false;
     c.write_default = write_default ? 1u : 0u;
     c.once = replay && !recovery_record.write_default ? 1u : 0u; // a boot once's journal ends at its replay
     if (save_active) save_lap(xl::p_switch);
@@ -181,6 +181,7 @@ static U32 content_start(const char* id, bool menu, bool write_default, bool rep
     return P::s_ok;
 }
 #include "menu/usb_menu_recovery.ipp"
+#include "menu/usb_menu_restore.ipp"
 static void intent_pump(ContentSlot& c);
 void content_pump() {
     ContentSlot& c = cslot();
@@ -212,9 +213,10 @@ void content_pump() {
                 ph = xc::phase_inputs;
                 break;
             }
-            if (c.verify_stock) {
+            if (c.verify_stock || c.restore_stock) {
                 ++c.job.steps;
-                recovery_tick(c.job, c.io);
+                if (c.restore_stock) restore_tick(c.job, c.io);
+                else recovery_tick(c.job, c.io);
                 ph = xc::phase(c.job);
             } else ph = xc::step(c.job, c.io);
         } while (ph < xc::phase_done && now() - start < slice);
