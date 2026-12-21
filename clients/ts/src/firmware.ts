@@ -28,7 +28,6 @@ const USER_KIND = 'user';
 const OPEN_XY_KIND = 'open-xy';
 const OPEN_XY_CONTENT = 'open-xy';
 /** The installed content's record, and its previous copy while a switch runs. */
-export { CONTENT_STATE, CONTENT_STATE_OLD };
 /** The library entry of the stock OS 1.2.1, which the OP-XY always keeps. */
 export const STOCK_ID = 'opxy-121';
 /** The largest os.ldr a tool adds to the OP-XY's library (protocol constant `max_firmware`). */
