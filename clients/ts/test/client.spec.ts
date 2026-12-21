@@ -461,7 +461,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.count(STREAM)).toBe(6 + 3 + 1); // the pieces, the three sent past the end, the resend
   });
 
-  test('#306: the last reply in flight loses its tail: sent once more after RESEND_MS', async () => {
+  test('#306: the last reply in flight loses its tail: sent once more after a short wait', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
     dev.cuts.set(8, 90); // the reply that ends the file (piece 6), the last of those in flight
@@ -469,6 +469,50 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     const run = await within(RESEND_MS + 10, client.readFile('/yaffs2/a'));
     expect(run.settled).toBe(true);
     expect(await run.outcome).toEqual(FILE);
+  });
+
+  test('lost piece and lost retry: resume from the gap in smaller pieces, without repeating progress', async () => {
+    const dev = new FileDevice();
+    const client = await connected(dev);
+    dev.cuts.set(3, 90); // second piece, with three valid later replies
+    dev.cuts.set(7, 141); // retry of the second piece
+    dev.cuts.set(8, 19); // first smaller reply
+    const progress: number[] = [];
+    vi.useFakeTimers();
+    const run = await within(500, client.readFile('/yaffs2/a', { onProgress: (done) => progress.push(done) }));
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toEqual(FILE);
+    const reads = dev.sent.filter((f) => f.type === STREAM).map((f) => v1.decodeFileReadStreamRequest(f.payload));
+    expect(reads.slice(5, 8).map(({ offset, length }) => [offset, length])).toEqual([
+      [4096, 4096],
+      [4096, 1024],
+      [4096, 1024],
+    ]);
+    expect(progress.slice(0, 3)).toEqual([4096, 5120, 6144]);
+    expect(progress.at(-1)).toBe(FILE.length);
+    expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
+  });
+
+  test('a silent stream stops retrying and gives the last attempt the requested timeout', async () => {
+    const dev = new FakeDevice();
+    const client = await connected(dev);
+    vi.useFakeTimers();
+    const run = await within(500, client.readFile('/yaffs2/a', { timeoutMs: 500 }));
+    expect(run.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await run.outcome).toMatchObject({ code: 'timeout' });
+    expect(dev.sent.filter((f) => f.type === STREAM)).toHaveLength(5);
+  });
+
+  test('cancelling a resumed read stops further attempts', async () => {
+    const dev = new FakeDevice();
+    const client = await connected(dev);
+    const controller = new AbortController();
+    vi.useFakeTimers();
+    const run = await within(150, client.readFile('/yaffs2/a', { signal: controller.signal }));
+    controller.abort();
+    expect(await run.outcome).toMatchObject({ code: 'aborted' });
+    expect(dev.sent.filter((f) => f.type === STREAM)).toHaveLength(2);
   });
 
   test('a pipelined write: MAX_DATA pieces in flight; a lost reply is sent again and the device keeps its bytes', async () => {
