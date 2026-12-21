@@ -143,3 +143,18 @@ class FirmwareDeleteBesidePacks(I.PackSetup):
         steps = self.boot()
         self.assertEqual(steps[0][2], 'Deleting Development B')
         self.assertFalse((self.root / 'xy-forever/firmware' / OTHER).exists())
+
+
+@pytest.mark.sim
+@unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
+class TwoFirmwareDeletes(I.PackSetup):
+    """Two firmwares marked for deletion, one boot: each step deletes its own firmware. A delete reads the library
+    again, so the steps go from the last row up (an earlier row first moved the later one's)."""
+
+    seeded = FirmwareDelete.seeded
+
+    def test_each_deletes_its_own(self):
+        self.save('delete', 'opxy-121-stock', (self.saved()[0], 'opxy-121-stock'))
+        self.save('delete', SLOT, (self.saved()[0], 'opxy-121-stock,' + SLOT))
+        self.assertEqual([step[2] for step in self.boot()][:2], ['Deleting Development A', 'Deleting a firmware'])
+        self.assertEqual(sorted(p.name for p in (self.root / 'xy-forever/firmware').iterdir()), ['opxy-121'])
