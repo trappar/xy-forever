@@ -96,28 +96,26 @@ test('without a device Home offers Install and Connect, including at phone width
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
-test('Home demonstrates an official firmware install with either startup choice', async ({ page }) => {
+test('Home links official updates to the boot sequence and explains when to use Preview or Canary', async ({
+  page,
+}) => {
   const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
   await serveRelease(page, { ...stable, protocol: '1.48' });
   await page.goto(appUrl());
-  const demo = page.getByRole('link', { name: 'official .tfw files' });
-  await expect(demo).toBeInViewport();
+  const updates = page.getByRole('link', { name: 'latest official firmware' });
+  await expect(updates).toBeInViewport();
   await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
-  const channel = page.getByText(/choose Preview or Canary/);
+  const channel = page.getByText(/available in Preview or Canary/);
   await expect(channel).toBeVisible();
-  await demo.click();
-  const version = page.getByRole('radio', { name: 'OP-XY 1.2.6 Queued' });
-  await expect(version).toBeInViewport();
-  await expect(version).toBeChecked();
-  const result = page.locator('#firmware output');
-  await expect(result).toHaveText('Unpack 1.2.6 Boot 1.2.6');
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('radio', { name: 'OP-XY 1.2.1 Installed' }).check();
-  await expect(result).toHaveText('Unpack 1.2.6 Boot 1.2.1');
-  await expect(version).not.toBeChecked();
+  await updates.click();
+  await expect(page.getByRole('heading', { name: 'Official updates. Without the lock-in.' })).toBeInViewport();
+  const section = page.locator('#firmware');
+  await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
+  await expect(section).toContainText('switch back to 1.2.1, Open-XY, or any other firmware in your library.');
+  await expect(section).toContainText('Your bootloader stays untouched.');
   await serveRelease(page, { ...stable, protocol: '1.49' });
   await page.reload();
-  await expect(demo).toBeVisible();
+  await expect(updates).toBeVisible();
   await expect(channel).toHaveCount(0);
 });
 
@@ -147,7 +145,7 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   await page.goto(appUrl());
   const boot = page.getByRole('img', { name: /Bootloader/ });
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
-  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
   await play('xyf');
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await play('menu');
@@ -168,13 +166,13 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   await play('menu');
   await page.locator('#developers').scrollIntoViewIfNeeded();
   await expect(boot).toHaveAccessibleName(/directly to Official OS/);
-  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
   await play('xyf');
   await expect(boot).toHaveAccessibleName(/custom build/);
   // reduced motion: the menu at once, Official OS booting, no cycle
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('#developers').scrollIntoViewIfNeeded();
-  await page.locator('#startup').scrollIntoViewIfNeeded();
+  await page.locator('#firmware').scrollIntoViewIfNeeded();
   await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
   await page.clock.fastForward(4000); // a cycle's step: still Official OS
   await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');

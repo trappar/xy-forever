@@ -27,8 +27,8 @@ Shows the startup firmware and the version of XY Forever.
 
 ## Firmware
 
-Your firmware library, one row each. Pick one under **Startup** to choose the one that starts: your OP-XY switches
-to it the next time it starts.
+Keep official OS versions, Open-XY and custom builds together in your library. Pick one under **Startup** and
+your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in place whichever version you pick.
 
 - **Add a firmware:** drop or choose a file.
   - An **OP-XY firmware `.tfw`** appears as **queued**, with the version from the file. You can add more than one.
