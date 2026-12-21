@@ -60,19 +60,19 @@ header: [Home and the site's flow](docs/site.md).
 - **Files**: browse the two storages, named as MTP names them: `system` (`/yaffs2`) and `user` (`/fat32`, the OS's
   user files) under OP-XY in the breadcrumbs (the folder shown is `?dir=`, `system/content`; a folder's chevron unfolds
   it in place), download, upload, new folder, rename/move (by full path, in the row), copy, delete.
-  Manual transfers can change all of `user`, and `user/` and most of `system`. The page and device keep `bootloader.dev`
-  and the stock `upgrade/` inbox read-only.
+  Manual transfers can change all of `user` and most of `system`: the page and the device keep `bootloader.dev` and the
+  stock `upgrade/` inbox read-only.
 
 - **Settings**: the OP-XY's settings, each value with what it does, applied at once:
   [the Settings page](docs/device.md#settings).
 
 File and package removals ask first in plain words. The sidebar shows the pages, the free space on system and
-user (`storage.space`, `freeSpace`; system alone before protocol 1.44) and the link with Disconnect; the Device page links to Firmware and Content.
+user (`storage.space`, `freeSpace`) and the link with Disconnect; the Device page links to Firmware and Content.
 
 ## Uninstall
 
 On the OP-XY: Settings → about → uninstall, then hold m4 until the band fills. In the web app:
-**Uninstall XY Forever** on the **Device** page (XY Forever 0.2.0 or later). After confirmation
+**Uninstall** on the **Device** page (XY Forever 0.5.0 or later). After confirmation
 the OP-XY restores official OS 1.2.1 and its content, removes its XY Forever library and
 settings, and restarts. Progress appears on the
 device and in the connected browser. The device continues if USB disconnects. The browser confirms

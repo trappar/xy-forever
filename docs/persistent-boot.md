@@ -1,7 +1,6 @@
 # Keep a development build across restarts
 
-Use a CLI with `--persist` and XY Forever 0.3.0 or later on the OP-XY.
-Both sides must support saving a startup image. Older firmware can still use the default one-time trial.
+Use `xyf dev --persist` with XY Forever 0.5.0 or later on the OP-XY.
 
 ```sh
 xyf dev --persist ../builds/mine-001

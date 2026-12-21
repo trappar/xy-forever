@@ -11,7 +11,7 @@ words, and uses it for ECDSA verification only (`p224::verify`, the `.tfw` heade
 
 ## Local changes
 
-Both keep the freestanding audit (`tests/test_xyf_freestanding.py`) unchanged:
+Both keep the freestanding audit (`tests/test_freestanding.py`) unchanged:
 
 - `uECC.h`, `uECC_vli.h`: the `extern "C"` blocks are skipped when `XYF_UECC_CXX_LINKAGE` is
   defined, so the functions get C++ linkage and the audit can tell them from outside calls.

@@ -12,7 +12,7 @@ and says why.
 
 - **"Installing content failed: Boot again repairs it."** Boot again (m4); the same install repairs it.
 - **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
-  "Source missing. m4 undoes: …", m4 puts that file back.
+  "Source missing: m4 undoes …", m4 puts that file back.
 - **"Too little space for the packs"**: turn a pack off, or delete one, then boot.
 - **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
   again.
@@ -24,13 +24,15 @@ and says why.
 - Close other apps that hold the OP-XY's USB connection (Field Kit, OpenMTP, Android File Transfer).
 - If the OP-XY asked "Allow this computer?", press m4 (allow).
 - If **Settings → USB → USB mode** is **MTP**, set it back to **MTP + serial**.
+- If only the Device page shows, with **Update**, the OP-XY runs XY Forever 0.4.0 or older: update it first. The
+  menu's uninstall still works.
 
 ## Uninstall
 
 Either:
 
 - **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
-- **On the website:** Device → **Uninstall XY Forever**.
+- **On the website:** Device → **Uninstall** (on XY Forever 0.4.0 or older, update first, or use the menu).
 
 The OP-XY goes back to the official OS 1.2.1 with its official content, removes XY Forever and its firmware library,
 and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with

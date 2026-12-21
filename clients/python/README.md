@@ -7,7 +7,7 @@ firmware; hold PLAY at power-on to switch back in Firmware.
 
 ## Needs
 
-- An OP-XY running XY Forever 0.2.0 or later, connected over USB (to update: **Connect device** on
+- An OP-XY running XY Forever 0.5.0 or later, connected over USB (to update: **Connect device** on
   https://xy-forever.trappar.com, then **Update**).
 - macOS, Linux or Windows, and Python 3.11 or later in a virtual environment (a stock Mac has only `python3` 3.9 and
   no `python`; [uv](https://docs.astral.sh/uv/) brings its own Python).
@@ -44,7 +44,7 @@ numbers, as Open-XY's build asks: `python sdk.py build --machine ../mymachine --
 
 Any other firmware works too: `xyf dev FOLDER`, `xyf dev path/to/os.ldr`, or `xyf dev open-xy.zip`. The push line says
 `open-xy` for exactly Open-XY's build on the stock OS (compared with the stock os.ldr and your checkout's profile):
-only it may ship `content/`, and without it boots with the official content. Any other image is `user`: it boots as
+only it may ship `content/`, and without it boots with the official content. Any other image is `custom`: it boots as
 given (no content, packs or mods), and `content/` beside it is refused, as it is when `xyf` can't tell. `xyf logs` copies the OS's logs and XY Forever's reports of the last boot into `./xyf-logs` and prints the newest OS log's tail ([what it prints](https://github.com/trappar/xy-forever/blob/main/docs/operating/xyf-commands.md#xyf-logs)). On macOS and Windows (with `python-rtmidi`), `xyf menu` and `xyf dev` can restart OP-XY 1.2.1
 and Open-XY builds into the menu over USB MIDI. See [automatic restart](https://github.com/trappar/xy-forever/blob/main/docs/operating/menu-restart.md).
 
@@ -72,7 +72,7 @@ What each line means:
 | `xyf menu: looking for the OP-XY's OS on USB MIDI` | The OS is still starting, or the OP-XY is off: the power line after 15 s. |
 | `xyf dev: power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
 | `xyf dev: restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, it ends with the power line. |
-| `xyf dev: pushed xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `user, ... boots as given` for another image). |
+| `xyf dev: pushed xyf-dev: open-xy, os.ldr 2318 KB, 2 of 2 content files sent` | The build is on the OP-XY as library entry `xyf-dev` (`the official content` when it has none; `custom, os.ldr ... KB, boots as given: no content, packs or mods` for another image). |
 | `xyf dev: recorded the 1.2.1 content (once)` | Only once on an OP-XY: it read its content, as found (the OP-XY shows "Reading OS 1.2.1 content"). |
 | `xyf dev: xyf-dev started once; ...` | Its content is installed and it is starting: try it now. Exit code 0 only when the build booted. |
 
@@ -82,7 +82,7 @@ What to do on each failure (`--verbose` adds each step's time):
 |---|---|
 | `refused: ... holds no candidate/os.ldr or os.ldr` | Give the folder `sdk.py build --out` wrote, or an os.ldr. |
 | `refused: the os.ldr is ...` (not an OS image, its size, where it starts or writes) | XY Forever would not boot it either: fix the build. |
-| `user` (or a refusal of `content/`) where you expected `open-xy` | Run `xyf stock-os` and run from the Open-XY checkout (or add `--sdk DIR`) so it can be compared. |
+| `custom` (or a refusal of `content/`) where you expected `open-xy` | Run `xyf stock-os` and run from the Open-XY checkout (or add `--sdk DIR`) so it can be compared. |
 | `the OP-XY speaks XY Forever protocol X; xyf needs Y ... Update XY Forever at ...` | Ask the person to update XY Forever as the line says (or, when it says so, update xyf). |
 | `the XY Forever menu did not answer within N s (--wait)` (or `XY Forever USB service not found ...`) | The menu never answered in time: check the USB cable, ask for the power cycle holding PLAY again and run it again. |
 | `failed: ...` | The OP-XY refused a step of the copy (the reason follows). Run it again; if it repeats, report it. |
@@ -98,6 +98,6 @@ again.
 
 ## Compatibility
 
-Every command needs the release after 0.4.0 (protocol 1.45) or later; on an older one it asks you to update XY
+Every command needs XY Forever 0.5.0 (protocol 1.45) or later; on an older one it asks you to update XY
 Forever from the website first. `xyf --version` names the protocol version. The package has separate versions. Use `pip install xy-forever` for a release or
 `pip install --pre xy-forever` for a development build.

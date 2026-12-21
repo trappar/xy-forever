@@ -48,7 +48,7 @@ gh auth login
 | Command | What it does |
 |---|---|
 | `mise run test-changed` | The tests that cover what you changed |
-| `mise run check` | The full pull request check: lint, the firmware build, every test tier |
+| `mise run check` | The full pull request check: lint, the firmware build, every test tier but the sweeps |
 | `mise run build` | Build the firmware (`os.ldr`) in the pinned Linux container |
 | `mise run web` | The website's dev server (`pnpm dev` does the same; `pnpm test`, `pnpm lint`, `pnpm typecheck` also work from the root) |
 | `mise run sim` | The device simulator, for the website and clients without an OP-XY |

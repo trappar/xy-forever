@@ -28,8 +28,8 @@ One row per part of your setup, with its value: **firmware** (the startup firmwa
 **changes** (only while there are any) and **settings**. An orange dot after a row means the next boot changes
 something there.
 
-Nothing asks for confirmation: a change is saved at once and carried out at the next boot. **m4** boots, applying
-any changes first.
+Nothing asks for confirmation: a change is saved at once, can be undone until the next boot and is carried out then.
+**m4** boots, applying any changes first. Only uninstall asks you to hold m4.
 
 ## Firmware
 
@@ -55,7 +55,8 @@ boot, in orange when the packs to unpack won't fit.
 - **Knob 1** moves through the packs; its push opens a pack's page (size, version, author).
 - **Knob 2** turns the selected pack on (clockwise) or off (anticlockwise); a push flips it.
 - **SHIFT + m3** turns every pack on, or off if they all are.
-- **m4** marks the selected pack for deletion. Packs installed without XY Forever can't be deleted here.
+- **m4** marks the selected pack for deletion, packs installed without XY Forever too; m4 again keeps it. The next
+  boot deletes it.
 
 To add a pack, use the [website](website.md#content), or copy its `.tfw` file into `xy-forever/inbox/` on the OP-XY.
 Turning a pack off never deletes it.
