@@ -114,9 +114,6 @@ class SettingsOverUsb(unittest.TestCase):
             self.assertEqual(ds.read(dev)[1]['saver'], i, v)
             self.assertEqual(ds.change(dev, 'saver', v['word']), i)
             self.assertEqual(ds.read(dev)[1]['saver'], i, v)
-        self.assertEqual(
-            (ds.value_index(saver, '1'), ds.value_index(saver, '3')), (0, 3)
-        )  # a word first, then a number
 
     @pytest.mark.sim
     def test_a_newer_record_is_refused_and_kept(self):

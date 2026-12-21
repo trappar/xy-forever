@@ -22,6 +22,7 @@ from sim_base import profile_for, stock
 from test_ldr import header, image
 
 from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, transport, xyf
+from xy_forever import device_settings as xyf_settings
 from xy_forever import usb_proto as P
 from xy_forever.common import sha256_hex
 from xy_forever.ldr import parse_ldr
@@ -825,6 +826,20 @@ class FakeDevice:
             return P.ids.S_NOT_FOUND, b''
         data = self.files[path]
         return (0, data) if len(data) <= limit else (P.STATUS_NAMES.index('too_large'), data[:limit])
+
+
+class SettingsTest(unittest.TestCase):
+    def test_a_value_is_a_word_or_a_label_never_its_number(self):
+        """The screen saver's words are numbers: "3" is no value of it (by position it would be 10 min), refused before
+        connecting, as any other value it does not take."""
+        for value in ('3', '4', '0', '15'):
+            with self.subTest(value=value):
+                lines = []
+                args = SimpleNamespace(change=['set', 'saver', value], yes=False)
+                self.assertEqual(xyf.settings(args, lines.append, connect=lambda *a, **k: self.fail('connected')), 2)
+                self.assertEqual(lines, ['xyf settings: refused: saver takes 1, 2, 5, 10, off'])
+        saver = xyf_settings.setting('saver')
+        self.assertEqual([xyf_settings.value_index(saver, v) for v in ('1', '10', 'off', '5 min')], [0, 3, 4, 2])
 
 
 class PreflightTest(unittest.TestCase):
