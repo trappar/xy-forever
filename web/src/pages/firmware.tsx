@@ -242,7 +242,7 @@ export default function FirmwarePage() {
         <table className="t w-full">
           <thead>
             <tr>
-              <th scope="col" className="w-24">
+              <th scope="col" className="w-28 px-2 text-center whitespace-nowrap">
                 Boots next
               </th>
               <th scope="col" className="w-[46%]">
@@ -271,25 +271,31 @@ export default function FirmwarePage() {
                   className={cn(here && 'bg-[#1a1206] outline-2 -outline-offset-2 outline-primary outline-dashed')}
                 >
                   <td className="py-2.5">
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={next}
-                      aria-label={`${firmwareName(row)} boots next`}
-                      disabled={working || deleting || next}
-                      onClick={() => choose(row)}
-                      className="flex min-h-11 min-w-11 cursor-pointer items-center border-0 bg-transparent p-0 disabled:cursor-default disabled:[&:not([aria-checked=true])]:opacity-35"
+                    <label
+                      className={cn(
+                        'group flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-within:outline-none',
+                        'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',
+                      )}
                     >
+                      <input
+                        type="radio"
+                        name="boots-next"
+                        className="peer sr-only outline-none"
+                        aria-label={`${firmwareName(row)} boots next`}
+                        checked={next}
+                        disabled={working || deleting}
+                        onChange={() => choose(row)}
+                      />
                       <span
                         aria-hidden
                         className={cn(
-                          'grid size-[22px] place-items-center rounded-full border',
-                          next ? 'border-foreground' : 'border-input',
+                          'grid size-[22px] place-items-center rounded-full border-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
+                          next ? 'border-primary' : 'border-input group-hover:border-soft',
                         )}
                       >
-                        {next && <span className="size-3 rounded-full bg-foreground" />}
+                        {next && <span className="size-2.5 rounded-full bg-primary" />}
                       </span>
-                    </button>
+                    </label>
                   </td>
                   <th scope="row" colSpan={editing ? 2 : 1} className="py-2.5 text-left font-normal">
                     {editing ? (

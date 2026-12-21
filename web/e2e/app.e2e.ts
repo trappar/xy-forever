@@ -416,23 +416,26 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       })
       .toBe(marked);
   await fw.getByRole('button', { name: `Remove ${LONG}` }).click();
-  await expect(row.locator('[data-state]')).toHaveText('delete', { timeout: 1000 });
+  await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 1000 });
   await written(true);
   await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
-  await expect(row.locator('[data-state]')).toHaveText('', { timeout: 1000 });
+  await expect(row.locator('td[data-state]')).toHaveText('', { timeout: 1000 });
   await written(false);
   // a mark made on the OP-XY itself (its Firmware page, an undo in its changes list) shows here by itself
   const kept = record()!;
   writeFileSync(config, JSON.stringify({ ...kept, desired: { ...kept.desired, deleted: ['user-stand-in'] } }));
-  await expect(row.locator('[data-state]')).toHaveText('delete', { timeout: 10_000 });
+  await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 10_000 });
   writeFileSync(config, JSON.stringify(kept));
-  await expect(row.locator('[data-state]')).toHaveText('', { timeout: 10_000 });
+  await expect(row.locator('td[data-state]')).toHaveText('', { timeout: 10_000 });
   // Boots next: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick (#457)
   const before = fw.getByRole('radio', { checked: true });
   const was = (await before.getAttribute('aria-label'))!.replace(/ boots next$/, '');
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
-    await fw.getByRole('radio', { name: `${name} boots next` }).click();
+    await fw
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: `${name} boots next` }) })
+      .click(); // its drawn indicator
     await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
     await expect
       .poll(async () => {
@@ -466,6 +469,29 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   }
   await nav(page, 'Firmware').click();
   await pick(was, wasId); // back, for the tests after
+  // a radio group for the keyboard and screen readers: Tab lands on the checked option, arrows move and select
+  const group = fw.getByRole('radiogroup', { name: 'Boots next' });
+  const checked = group.getByRole('radio', { checked: true });
+  await expect(checked).toBeEnabled();
+  await expect(checked).toHaveAttribute('aria-label', `${was} boots next`);
+  await checked.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(checked).not.toBeFocused();
+  await page.keyboard.press('Tab'); // into the group: the checked option
+  await expect(checked).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const moved = group.getByRole('radio', { checked: true });
+  await expect(moved).toBeFocused();
+  await expect(moved).not.toHaveAttribute('aria-label', `${was} boots next`);
+  await page.keyboard.press('ArrowUp');
+  await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeChecked();
+  await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeFocused();
+  await expect
+    .poll(async () => {
+      await advance(simControl, 500);
+      return base();
+    })
+    .toBe(wasId);
   await page.close();
 });
 
@@ -584,7 +610,10 @@ test('Firmware: imports an Open-XY .zip; Boots next only saves the pick, the nex
   // next start switches it
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
-    await fw.getByRole('radio', { name: `${name} boots next` }).click();
+    await fw
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: `${name} boots next` }) })
+      .click(); // its drawn indicator
     await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
     await expect(fw.getByTestId('progress')).toHaveCount(0);
     await expect
