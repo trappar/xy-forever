@@ -53,10 +53,10 @@ Tool timeout: 5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware
 
 ### Settings
 
-Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value
-order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few
-words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the
-sentences are for the web app and the host tools.
+Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line
+the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with
+its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it
+all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
 
 | `setting` | Setting | Value | Name | What it does |
 |---|---|---|---|---|
@@ -72,5 +72,5 @@ sentences are for the web app and the host tools.
 |  |  | 2 `5` | 5 min |  |
 |  |  | 3 `10` | 10 min |  |
 |  |  | 4 `off` | off |  |
-| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them. | 0 `off` | off | all firmwares share one session |
-|  |  | 1 `on` | on | each firmware keeps its own session |
+| 4 `workspaces` | workspaces (start-up) Whether each firmware in your library reopens its own project when you switch firmware. The project your OP-XY has open, saved as you work. | 0 `off` | off | every firmware opens the same project |
+|  |  | 1 `on` | on | each firmware reopens the project you left it on |

@@ -1425,7 +1425,7 @@
      "doc": "`XF` and a byte, then the `stage.data` reply seq 14 in three reads"}
   ],
   "settings": {
-    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
+    "doc": "Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.",
     "items": [
       {"name": "power_on", "section": "start-up", "label": "menu at power-on", "doc": "When the XY Forever menu opens as your OP-XY switches on.", "values": [
         {"word": "play", "label": "play held", "doc": "hold PLAY at power-on to open it"},
@@ -1447,9 +1447,9 @@
         {"word": "10", "label": "10 min", "doc": ""},
         {"word": "off", "label": "off", "doc": ""}
       ]},
-      {"name": "workspaces", "section": "start-up", "label": "workspaces", "doc": "Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", "values": [
-        {"word": "off", "label": "off", "doc": "all firmwares share one session"},
-        {"word": "on", "label": "on", "doc": "each firmware keeps its own session"}
+      {"name": "workspaces", "section": "start-up", "label": "workspaces", "doc": "Whether each firmware in your library reopens its own project when you switch firmware.", "note": "The project your OP-XY has open, saved as you work.", "values": [
+        {"word": "off", "label": "off", "doc": "every firmware opens the same project"},
+        {"word": "on", "label": "on", "doc": "each firmware reopens the project you left it on"}
       ]}
     ]
   },

@@ -2143,33 +2143,33 @@ export const STREAMS: readonly StreamVector[] = [
 ];
 
 // ---- the device settings ------------------------------------------------------------------------
-/** The device settings (settings.get, settings.set). Each setting in settings.set's order (its setting number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number settings.get reports), each with its word in settings.json (confirm and workspaces: false, true), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools. */
+/** The device settings (settings.get, settings.set). Each setting in settings.set's order (its setting number), its section, its name on the device's Settings pages and what it is for (with a note: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number settings.get reports), each with its word in settings.json (confirm and workspaces: false, true), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools. */
 export interface SettingValue { readonly word: string; readonly label: string; readonly doc: string }
-export interface SettingSpec { readonly name: SettingName; readonly section: string; readonly label: string; readonly doc: string; readonly values: readonly SettingValue[] }
+export interface SettingSpec { readonly name: SettingName; readonly section: string; readonly label: string; readonly doc: string; readonly note: string; readonly values: readonly SettingValue[] }
 export type SettingName = "power_on" | "usb" | "confirm" | "saver" | "workspaces";
 export const SETTINGS: readonly SettingSpec[] = [
-  { name: "power_on", section: "start-up", label: "menu at power-on", doc: "When the XY Forever menu opens as your OP-XY switches on.", values: [
+  { name: "power_on", section: "start-up", label: "menu at power-on", doc: "When the XY Forever menu opens as your OP-XY switches on.", note: "", values: [
     { word: "play", label: "play held", doc: "hold PLAY at power-on to open it" },
     { word: "always", label: "always", doc: "opens at every power-on" },
   ] },
-  { name: "usb", section: "USB", label: "USB mode", doc: "What a computer can do with your OP-XY over USB while the XY Forever menu runs.", values: [
+  { name: "usb", section: "USB", label: "USB mode", doc: "What a computer can do with your OP-XY over USB while the XY Forever menu runs.", note: "", values: [
     { word: "mtp_serial", label: "MTP + serial", doc: "files and control" },
     { word: "mtp_only", label: "MTP", doc: "files only; web app and xyf can't connect" },
     { word: "serial", label: "serial", doc: "control only; slower uploads" },
   ] },
-  { name: "confirm", section: "USB", label: "ask before control", doc: "Whether your OP-XY asks you before a computer can control it over USB.", values: [
+  { name: "confirm", section: "USB", label: "ask before control", doc: "Whether your OP-XY asks you before a computer can control it over USB.", note: "", values: [
     { word: "off", label: "off", doc: "any computer controls it at once" },
     { word: "on", label: "on", doc: "asks before a computer takes control" },
   ] },
-  { name: "saver", section: "screen", label: "screen saver", doc: "How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts.", values: [
+  { name: "saver", section: "screen", label: "screen saver", doc: "How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts.", note: "", values: [
     { word: "1", label: "1 min", doc: "" },
     { word: "2", label: "2 min", doc: "" },
     { word: "5", label: "5 min", doc: "" },
     { word: "10", label: "10 min", doc: "" },
     { word: "off", label: "off", doc: "" },
   ] },
-  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", values: [
-    { word: "off", label: "off", doc: "all firmwares share one session" },
-    { word: "on", label: "on", doc: "each firmware keeps its own session" },
+  { name: "workspaces", section: "start-up", label: "workspaces", doc: "Whether each firmware in your library reopens its own project when you switch firmware.", note: "The project your OP-XY has open, saved as you work.", values: [
+    { word: "off", label: "off", doc: "every firmware opens the same project" },
+    { word: "on", label: "on", doc: "each firmware reopens the project you left it on" },
   ] },
 ];

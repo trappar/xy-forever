@@ -539,30 +539,30 @@ EVENTS = {
              payload=(('zero', 'u32', 4, False, None), ('phase', 'u32', 4, False, None), ('done', 'u32', 4, False, None), ('total', 'u32', 4, False, None))),
 }
 
-# The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for; then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
+# The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.
 SETTINGS = (
-    dict(name='power_on', section='start-up', label='menu at power-on', doc='When the XY Forever menu opens as your OP-XY switches on.', values=(
+    dict(name='power_on', section='start-up', label='menu at power-on', doc='When the XY Forever menu opens as your OP-XY switches on.', note='', values=(
         dict(word='play', label='play held', doc='hold PLAY at power-on to open it'),
         dict(word='always', label='always', doc='opens at every power-on'),
     )),
-    dict(name='usb', section='USB', label='USB mode', doc='What a computer can do with your OP-XY over USB while the XY Forever menu runs.', values=(
+    dict(name='usb', section='USB', label='USB mode', doc='What a computer can do with your OP-XY over USB while the XY Forever menu runs.', note='', values=(
         dict(word='mtp_serial', label='MTP + serial', doc='files and control'),
         dict(word='mtp_only', label='MTP', doc="files only; web app and xyf can't connect"),
         dict(word='serial', label='serial', doc='control only; slower uploads'),
     )),
-    dict(name='confirm', section='USB', label='ask before control', doc='Whether your OP-XY asks you before a computer can control it over USB.', values=(
+    dict(name='confirm', section='USB', label='ask before control', doc='Whether your OP-XY asks you before a computer can control it over USB.', note='', values=(
         dict(word='off', label='off', doc='any computer controls it at once'),
         dict(word='on', label='on', doc='asks before a computer takes control'),
     )),
-    dict(name='saver', section='screen', label='screen saver', doc='How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts.', values=(
+    dict(name='saver', section='screen', label='screen saver', doc='How long the XY Forever menu waits without a key, knob or USB activity before its screen saver starts.', note='', values=(
         dict(word='1', label='1 min', doc=''),
         dict(word='2', label='2 min', doc=''),
         dict(word='5', label='5 min', doc=''),
         dict(word='10', label='10 min', doc=''),
         dict(word='off', label='off', doc=''),
     )),
-    dict(name='workspaces', section='start-up', label='workspaces', doc="Whether each firmware in your library keeps its own workspace (the OP-XY's current session) when you switch between them.", values=(
-        dict(word='off', label='off', doc='all firmwares share one session'),
-        dict(word='on', label='on', doc='each firmware keeps its own session'),
+    dict(name='workspaces', section='start-up', label='workspaces', doc='Whether each firmware in your library reopens its own project when you switch firmware.', note='The project your OP-XY has open, saved as you work.', values=(
+        dict(word='off', label='off', doc='every firmware opens the same project'),
+        dict(word='on', label='on', doc='each firmware reopens the project you left it on'),
     )),
 )

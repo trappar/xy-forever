@@ -6,11 +6,11 @@ words."""
 
 import json
 
-VALUE_DOC = 45  # a value's few words: beside its label on one line of the web app's Settings page
+VALUE_DOC = 50  # a value's few words: beside its label on one line of the web app's Settings page
 
 KEYS = {
     'settings': ({'doc', 'items'}, set()),
-    'setting': ({'name', 'section', 'label', 'doc', 'values'}, set()),
+    'setting': ({'name', 'section', 'label', 'doc', 'values'}, {'note'}),
     'setting_value': ({'word', 'label', 'doc'}, set()),
 }
 
@@ -43,8 +43,9 @@ def check_settings(c, spec):
         for j, v in enumerate(item['values']):
             c.obj(v, 'setting_value', '%s.values[%d]' % (where, j))
         c.unique([v.get('word') for v in item['values']], where + '.values', 'word')
-        if not item['doc'].endswith('.'):
-            c.fail(where, "a setting's doc is one sentence ending in a full stop: %r" % item['doc'])
+        for text in [item['doc'], item.get('note', '.')]:
+            if not text.endswith('.'):
+                c.fail(where, "a setting's doc and note are one sentence each, ending in a full stop: %r" % text)
         for v in item['values']:
             text = v.get('doc', '')
             if text.endswith('.') or text[:1].isupper() or len(text) > VALUE_DOC:
@@ -60,8 +61,8 @@ def render_py(spec):
     out = ['', '# The device settings (settings.get, settings.set). %s' % s['doc'], 'SETTINGS = (']
     for item in s['items']:
         out.append(
-            '    dict(name=%r, section=%r, label=%r, doc=%r, values=('
-            % (item['name'], item['section'], item['label'], item['doc'])
+            '    dict(name=%r, section=%r, label=%r, doc=%r, note=%r, values=('
+            % (item['name'], item['section'], item['label'], item['doc'], item.get('note', ''))
         )
         out += ['        dict(word=%r, label=%r, doc=%r),' % (v['word'], v['label'], v['doc']) for v in item['values']]
         out.append('    )),')
@@ -77,14 +78,14 @@ def render_ts(spec, comment):
         comment('The device settings (`settings.get`, `settings.set`). ' + s['doc']),
         'export interface SettingValue { readonly word: string; readonly label: string; readonly doc: string }',
         'export interface SettingSpec { readonly name: SettingName; readonly section: string; '
-        'readonly label: string; readonly doc: string; readonly values: readonly SettingValue[] }',
+        'readonly label: string; readonly doc: string; readonly note: string; readonly values: readonly SettingValue[] }',
         'export type SettingName = %s;' % ' | '.join(json.dumps(item['name']) for item in s['items']),
         'export const SETTINGS: readonly SettingSpec[] = [',
     ]
     for item in s['items']:
         out.append(
-            '  { name: %s, section: %s, label: %s, doc: %s, values: ['
-            % tuple(json.dumps(item[k]) for k in ('name', 'section', 'label', 'doc'))
+            '  { name: %s, section: %s, label: %s, doc: %s, note: %s, values: ['
+            % tuple(json.dumps(item.get(k, '')) for k in ('name', 'section', 'label', 'doc', 'note'))
         )
         out += [
             '    { word: %s, label: %s, doc: %s },' % tuple(json.dumps(v[k]) for k in ('word', 'label', 'doc'))
@@ -109,6 +110,7 @@ def render_md(spec):
     for i, item in enumerate(s['items']):
         for j, v in enumerate(item['values']):
             head = '%d `%s`' % (i, item['name']) if j == 0 else ''
-            what = ('%s (%s) %s' % (item['label'], item['section'], item['doc'])) if j == 0 else ''
+            what = ' '.join(filter(None, ['%s (%s)' % (item['label'], item['section']), item['doc'], item.get('note')]))
+            what = what if j == 0 else ''
             md.append('| %s | %s | %d `%s` | %s | %s |' % (head, what, j, v['word'], v['label'], v['doc']))
     return md

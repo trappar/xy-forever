@@ -92,6 +92,7 @@ def help_text():
     """Every setting and its values, for --help: name, then each value's word and what it does."""
     rows = []
     for s in SETTINGS:
-        rows.append('%s (%s): %s' % (s['name'], s['label'], s['doc']))
+        note = ' %s%s: %s' % (s['label'][0].upper(), s['label'][1:], s['note']) if s['note'] else ''
+        rows.append('%s (%s): %s%s' % (s['name'], s['label'], s['doc'], note))
         rows.append('  ' + ', '.join(v['word'] + (' (%s)' % v['doc'] if v['doc'] else '') for v in s['values']))
     return '\n'.join(rows)

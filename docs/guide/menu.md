@@ -81,7 +81,7 @@ A firmware with none set aside yet starts with a fresh one. Your saved projects 
 | Setting | Values |
 |---|---|
 | start-up → menu at power-on | **play held** (default) or always |
-| start-up → workspaces | **on** (default): each firmware keeps its own workspace; off: all firmware share one |
+| start-up → workspaces | **on** (default): each firmware reopens the project you left it on; off: every firmware opens the same project |
 | USB → USB mode | **MTP + serial** (default), MTP or serial |
 | USB → ask before control | **on** (default): a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
 | screen → screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |

@@ -1,8 +1,9 @@
 // Settings (#516): every setting of the OP-XY's own Settings pages, by its sections, with the device's names and a few
 // words on what each value does (the spec's: xy-forever SETTINGS); none where the name says it all (the screen saver's
-// minutes, in one row). On comes before Off here (the device lists Off first: a display choice). A pick applies at once
-// and the OP-XY saves it a moment later, as its own knob does; one it refuses goes back, with the reason in the notice.
-// Mod memory only while mods are on, as on the OP-XY.
+// minutes, in one row), and a line under a name only where it needs one (the spec's note: Workspaces). On comes before
+// Off here (the device lists Off first: a display choice). A pick applies at once and the OP-XY saves it a moment
+// later, as its own knob does; one it refuses goes back, with the reason in the notice. Mod memory only while mods are
+// on, as on the OP-XY.
 import type { ReactNode } from 'react';
 import { SETTINGS } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
@@ -38,6 +39,7 @@ export default function SettingsPage() {
                 key={s.name}
                 name={s.name}
                 label={s.label}
+                note={s.note}
                 values={s.values}
                 value={device.values[s.name]}
                 disabled={device.newer}
@@ -81,6 +83,7 @@ const shown = (values: readonly { readonly word: string }[]): number[] => {
 function Setting({
   name,
   label,
+  note = '',
   values,
   value,
   disabled = false,
@@ -88,6 +91,8 @@ function Setting({
 }: {
   name: SettingName | 'memory';
   label: string;
+  /** A line under the name, for a term the name alone does not explain (the spec's note: Workspaces). */
+  note?: string;
   values: readonly { readonly word: string; readonly label: string; readonly doc: string }[];
   value: number;
   disabled?: boolean;
@@ -100,16 +105,21 @@ function Setting({
       data-setting={name}
       className="grid gap-x-10 gap-y-3 border-t border-line py-5 md:grid-cols-[minmax(0,260px)_1fr]"
     >
-      <h3 id={id} className="m-0 text-xl font-normal text-soft">
-        {cap(label)}
-      </h3>
+      <div className="flex flex-col gap-1">
+        <h3 id={id} className="m-0 text-xl font-normal text-soft">
+          {cap(label)}
+        </h3>
+        {note && <p className="m-0 text-sm text-muted-foreground">{note}</p>}
+      </div>
       <RadioGroup
         aria-labelledby={id}
         value={String(value)}
         disabled={disabled}
         onValueChange={(v) => onPick(Number(v))}
         className={
-          inline ? 'flex flex-wrap gap-x-7 gap-y-2' : 'grid grid-cols-[max-content_1fr] items-center gap-x-5 gap-y-2'
+          inline
+            ? 'flex flex-wrap gap-x-7 gap-y-2'
+            : 'grid grid-cols-[max-content_1fr] content-start items-center gap-x-5 gap-y-2'
         }
       >
         {shown(values).map((i) => {
