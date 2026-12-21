@@ -620,6 +620,7 @@ extern "C" void xy_forever_key_ui() {
         }
         if (xyf_boot::link_lost() && !usb_menu::home_usb()) {
             xyf_sim::log("menu: storage link lost");
+            sim_screen = false; // as key_ui: no starting screen (the fault screen follows)
             break;
         }
         if (xyf_boot::link_lost() && !noted) { // B never resets itself on it

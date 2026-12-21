@@ -113,6 +113,12 @@ def functions_loading(listing, address):
     return {name for name, lines in function_bodies(listing).items() if address in loaded_values(lines)}
 
 
+def module_loads(listing):
+    """Every constant some function body builds (loaded_values), each body on its own: objdump's =0x comment on a
+    function's first half carries the other half from the function before it."""
+    return set().union(*(loaded_values(lines) for lines in function_bodies(listing).values()))
+
+
 def rom_references(listing):
     """Boot-ROM addresses the module builds in a register, as 8-digit hex."""
     found = set()

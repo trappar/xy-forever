@@ -310,6 +310,12 @@ class BuilderRules(unittest.TestCase):
             line(10, 'CALL (P2)'),
         ]
         self.assertEqual(otp_audit.loaded_values(stale), {0x8AB0B764, 0x040201C4})  # not 0x0402b764
+        # Each function on its own: one's first half does not pair with the half the function before it set.
+        boundary = '\n'.join(
+            ['8ab3cfc4 <a>:', line(0x8AB3CFC8, 'P2.L = 0x75dc'), line(0x8AB3CFCE, 'RTS'), '']
+            + ['8ab3cfd0 <b>:', line(0x8AB3CFD0, 'P2.H = 0x889f'), line(0x8AB3CFD4, 'P2.L = 0x4f10')]
+        )
+        self.assertEqual(otp_audit.module_loads(boundary), {0x889F4F10})
         listing = self.listing(extra=[line(0x8AB0F908, 'P3.L = 0x4c'), line(0x8AB0F90C, 'P3.H = 0x400')])
         self.assertEqual(builder.rom_references(listing), {'04000048', '04000054', '0400004c'})
 
