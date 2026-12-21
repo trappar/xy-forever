@@ -7,6 +7,7 @@
 #include <string.h>
 namespace {
 namespace xpk = xyf::packs;
+namespace xt = xyf_core::text;
 typedef uint32_t U32;
 #include "content_row.inc"
 struct ContentPage {

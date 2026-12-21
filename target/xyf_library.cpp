@@ -1,10 +1,8 @@
 #include "xyf_library.hpp"
+#include "../native/text.hpp"
 namespace xyf { namespace library {
 namespace {
-int compare(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return int(static_cast<unsigned char>(*a)) - int(static_cast<unsigned char>(*b));
-}
+using xyf_core::text::compare;
 void copy(char* out, uint32_t capacity, const char* in) {
     uint32_t i = 0;
     for (; in[i] && i + 1 < capacity; ++i) out[i] = in[i];

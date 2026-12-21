@@ -104,7 +104,7 @@ const U32 pack_scan_ms = 8;
 void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) {
     char source[xpk::name_bytes], path[file_engine::max_path];
     if (!root) {
-        if (kind != 0 || !pack_import_name(name) || text_bytes(name) >= xpk::name_bytes) return;
+        if (kind != 0 || !pack_import_name(name) || xt::length(name) >= xpk::name_bytes) return;
         uint8_t head[0x48];
         uint32_t got = 0;
         if (!join(path, inbox_packs, "/", name)) return;
@@ -113,7 +113,7 @@ void pack_scan_entry(xpk::Actual& a, U32 root, const char* name, uint32_t kind) 
         return;
     }
     uint8_t runs = 0;
-    if (kind != 1 || text_bytes(name) >= xpk::name_bytes) return;
+    if (kind != 1 || xt::length(name) >= xpk::name_bytes) return;
     if (pack_record_read(name, source, runs))
         pack_add(a, root == 2 ? xpk::k_enabled : xpk::k_retained, name, source, runs);
     else if (root == 2) pack_add(a, xpk::k_foreign, name, "", 1);

@@ -185,7 +185,7 @@ const char* again() { return "Boot"; } // #187: m4's label
 // The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the dots' moves between
 // changes are key_ui's frame every frame_ms, #418: the blink's too).
 uint32_t moved(bool phase) {
-    m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
+    m::progress(run, xyf::clock::ms_from_units(cycles_div1024() - io.job_units));
     return phase ? 1u : 0u;
 }
 uint32_t adopt(const char* base);
@@ -815,7 +815,7 @@ uint32_t packs_pick(bool now) {
         if (ppick.written == ppick.flips) pack_dirty = 0;
     }
     if (ppick.written == ppick.flips) return 0;
-    if (!now && units() - ppick.since < quiet_units) return 1;
+    if (!now && cycles_div1024() - ppick.since < quiet_units) return 1;
     if (usb_service::page_claim() || usb_service::page_serving() != s_ok) return 1;
     uint32_t bytes = 0;
     const uint32_t code = read_record(bytes);

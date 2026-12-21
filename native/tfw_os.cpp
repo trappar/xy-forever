@@ -1,5 +1,6 @@
 // OS-only .tfw extractor. ZIP32 fields from PKWARE APPNOTE 6.3.10.
 #include "tfw_os.hpp"
+#include "text.hpp"
 namespace xyf_core { namespace tfw_os {
 namespace {
 const char os_path[] = "firmware/blackfin/bin/os.ldr";
@@ -8,17 +9,8 @@ const U32 absent = 0xffffffffu, chunk = 32768;
 U32 le16(const Byte* p) { return U32(p[0]) | U32(p[1]) << 8; }
 U32 le32(const Byte* p) { return le16(p) | le16(p + 2) << 16; }
 Byte lower(Byte c) { return c >= 'A' && c <= 'Z' ? Byte(c + 32) : c; }
-U32 length(const char* text) {
-    U32 n = 0;
-    while (text[n]) ++n;
-    return n;
-}
-bool same(const Byte* name, U32 size, const char* text) {
-    if (size != length(text)) return false;
-    for (U32 i = 0; i != size; ++i)
-        if (name[i] != Byte(text[i])) return false;
-    return true;
-}
+using text::length;
+using text::same;
 // Case-insensitive: a decoy such as content/OS.LDR is refused, not ignored.
 bool basename_is(const Byte* name, U32 size, const char* base) {
     U32 start = 0;
@@ -194,12 +186,12 @@ Status run(const input::Reader& package, const tfw::KeyProvider& keys, const has
         if (!n || n > 255) return Status::name;
         if (n > directory_size - cursor - 46) return Status::directory;
         const Byte* text = h + 46;
-        if (package::classify(reinterpret_cast<const char*>(text), n, destination) != package::Status::ok)
-            return Status::name;
-        if (same(text, n, os_path)) {
+        const char* chars = reinterpret_cast<const char*>(text);
+        if (package::classify(chars, n, destination) != package::Status::ok) return Status::name;
+        if (same(chars, n, os_path)) {
             if (os != absent) return Status::duplicate;
             os = i;
-        } else if (same(text, n, version_path)) {
+        } else if (same(chars, n, version_path)) {
             if (version != absent) return Status::duplicate;
             version = i;
         } else if (basename_is(text, n, "os.ldr") || basename_is(text, n, "os.version")) return Status::name;

@@ -1,6 +1,6 @@
 #include "xyf_clock.hpp"
 #include "xyf_hw.hpp"
-#include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "xyf_smmr.hpp"
 #include "cold_layout.hpp"
 #include "key_ui.hpp"
@@ -70,16 +70,10 @@ const Span spans[] = {
     {0x88a3426au, 0xdcu, 0x81cb4889u},    // microsecond delay
 };
 
-uint32_t crc32(uint32_t address, uint32_t bytes) {
-    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), bytes);
-}
+using xyf::spans::crc_at;
 uint8_t byte(uint32_t address) { return *reinterpret_cast<const volatile uint8_t*>(address); }
 uint32_t word(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
-uint32_t cycles_div1024() {
-    uint32_t low, high;
-    XYF_CYCLES(low, high);
-    return (low >> 10) | (high << 22);
-}
+using xyf::clock::cycles_div1024;
 // 400 MHz core clock (stock timer rate word 0x88a2ef28 = 400000000, Test017):
 // 390625 units of 1024 cycles per second, so ms = units / 390.625 = units *
 // 0.00256 ~= units * 21 / 8192 (+0.14%; no division; xyf_clock: no overflow for ~3 h).
@@ -263,7 +257,7 @@ extern "C" void xy_forever_key_ui() {
     r.stages |= stage_play;
 
     for (uint32_t i = 0; i != sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc32(spans[i].address, spans[i].bytes) != spans[i].crc) r.identity_mismatch |= 1u << i;
+        if (crc_at(spans[i].address, spans[i].bytes) != spans[i].crc) r.identity_mismatch |= 1u << i;
     if (r.identity_mismatch) {
         r.exit_reason = exit_identity;
         return;
@@ -653,7 +647,7 @@ namespace xy_forever { namespace key_ui {
 // Same present path as the menu (stock wait_dma/transfer), gated by the CRC of
 // the display span; never touches the PSoC link. Returns false if not drawn.
 bool service_screen(const char* a, const char* b, const char* c, const char* d) {
-    if (!service_checked) service_checked = crc32(spans[0].address, spans[0].bytes) == spans[0].crc ? 1u : 2u;
+    if (!service_checked) service_checked = crc_at(spans[0].address, spans[0].bytes) == spans[0].crc ? 1u : 2u;
     if (service_checked != 1u) return false;
     service_lines[0] = a ? a : "";
     service_lines[1] = b ? b : "";

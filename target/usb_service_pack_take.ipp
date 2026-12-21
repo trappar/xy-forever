@@ -72,7 +72,7 @@ U32 take_walk(TakeJob& t, U32& code) {
     uint32_t count = 0, more = 0, bytes = 0;
     code = file_client::list(w.path, w.skip[w.depth], page, one_entry, count, more, bytes, mounted);
     if (code) return tree_failed;
-    U32 n = text_bytes(w.path);
+    U32 n = xt::length(w.path);
     if (!count) {
         if (!w.depth) return tree_done;
         while (n > w.root && w.path[n] != '/') --n;
@@ -94,7 +94,7 @@ U32 take_walk(TakeJob& t, U32& code) {
         return tree_more;
     }
     const char* relative = w.path + w.root + 1;
-    const U32 length = text_bytes(relative);
+    const U32 length = xt::length(relative);
     if (page[0] != 0 || t.count == xyf::manifest::max_files || length > xyf::manifest::max_path) return tree_failed;
     t.at[t.count] = t.text_used;
     t.order[t.count] = uint16_t(t.count);

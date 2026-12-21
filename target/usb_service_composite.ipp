@@ -65,9 +65,7 @@ void probe_sink(const uint8_t* data, uint32_t n, bool first) {          // main 
 namespace gate = xyf::mtp_usb_gate;
 // Why the last check answered s_identity (mtp_usb_gate.hpp; op 1 reports it after the digest).
 uint32_t probe_refusal[gate::record_words] XYF_DATA = {0};
-uint32_t crc_at(uint32_t address, uint32_t length) {                      // stock code on B
-    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), length);
-}
+using xyf::spans::crc_at; // stock code on B
 // Not identity() again (the live serial service changes five words of usb_spans.hpp, #65, #86).
 // Rule: the MTP start skips the second identity() (mtp_usb_gate.hpp). The boot-time identity() must have
 // passed (menu_start_usb: usb_off 0, menu_usb 2). Then engine_identity()'s spans (mtp_spans.hpp), then the

@@ -118,7 +118,7 @@ bool pack_import_read(void* context, U32 offset, xyf_core::Byte* out, U32 count)
 
 bool pack_import_name(const char* name) {
     if (!xyf::manifest::pack_name(name)) return false;
-    const U32 n = text_bytes(name);
+    const U32 n = xt::length(name);
     return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 't' && (name[n - 2] | 32) == 'f' &&
            (name[n - 1] | 32) == 'w';
 }
@@ -364,7 +364,6 @@ void pack_resume_name(const PackImportJob& j, char* name) { // "pkg-r-" and 16 h
     }
     name[n] = 0;
 }
-int hex_digit(uint8_t c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 // The record of what is extracted so far (the members before j.member): written into progress[seq & 1].
 U32 pack_progress_write(PackImportJob& j) {
     j.source.settle(); // the source's read-ahead in first: nothing else goes to A while it is out
@@ -380,7 +379,7 @@ U32 pack_progress_write(PackImportJob& j) {
         out[n++] = uint8_t(j.ref_members[r]);
         out[n++] = uint8_t(j.ref_members[r] >> 8);
         for (U32 i = 0; i != 32; ++i)
-            out[n++] = uint8_t(hex_digit(j.references[r][2 * i]) << 4 | hex_digit(j.references[r][2 * i + 1]));
+            out[n++] = uint8_t(xt::hex_digit(j.references[r][2 * i]) << 4 | xt::hex_digit(j.references[r][2 * i + 1]));
     }
     P::put32(out + n, xyf::crc::update(0, out, n));
     n += 4;
@@ -528,7 +527,7 @@ U32 pack_import_member(PackImportJob& j) {
         if (sp::archive_parent(member.name) || !member.name[j.layout.relative_at]) return P::s_ok;
         char folder[file_engine::max_path];
         if (!join(folder, j.staging, "/", member.name + j.layout.relative_at)) return P::s_refused;
-        for (char* p = folder + text_bytes(j.staging) + 1; *p; ++p) {
+        for (char* p = folder + xt::length(j.staging) + 1; *p; ++p) {
             if (*p != '/') continue;
             *p = 0;
             if (j.io.mkdir(folder)) return j.io.lost() ? P::s_link : P::s_storage;

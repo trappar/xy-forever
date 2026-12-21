@@ -15,9 +15,7 @@ namespace xy_forever { namespace otp_keys {
 namespace {
 using xyf_core::Byte;
 using xyf_core::U32;
-template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return XYF_FN(R(Args...), A)(args...);
-}
+XYF_STOCK_WRAPPER
 const U32 init_flag = 0x11b01650u, scratch_bytes = 0x200u;
 void wipe(Byte* p, U32 count) {
     volatile Byte* clear = p;

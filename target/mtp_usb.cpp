@@ -2,6 +2,7 @@
 // stock callbacks only push urbs and counters into single-producer rings (serial OUT: bytes into a RAM
 // ring). Main-loop side: pump(), bounded per pass; serial_read / serial_write.
 #include "mtp_usb.hpp"
+#include "../native/text.hpp"
 
 namespace xyf { namespace mtp_usb {
 namespace {
@@ -11,11 +12,7 @@ void copy(void* to, const void* from, uint32_t n) {   // freestanding: no string
     const uint8_t* f = static_cast<const uint8_t*>(from);
     for (uint32_t i = 0; i != n; ++i) t[i] = f[i];
 }
-uint32_t length(const char* s) {
-    uint32_t n = 0;
-    while (s[n]) ++n;
-    return n;
-}
+using xyf_core::text::length;
 
 const char kName[] = "XY Forever", kMaker[] = "XY Forever", kProduct[] = "OP-XY (XY Forever)", kSerial[] = "XYF0001",
            kIface[] = "MTP", kSerialName[] = "XY Forever Serial", kDataName[] = "XY Forever Data";

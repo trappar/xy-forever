@@ -153,30 +153,23 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
         if (boot_selected() || (!own && held_files()) || !window_open || engine != entry_write || !state ||
             window_result != U32(cold_storage::Result::ok))
             code = HP::s_busy;
-        else if (engine_refused || !spans_match()) code = HP::s_identity;
+        else if (engine_refused || !spans_match() || xyf::spans::mismatch(ml::creator_spans)) code = HP::s_identity;
         else {
-            for (const auto& span : ml::creator_spans)
-                if (crc(span[0], span[1]) != span[2]) {
-                    code = HP::s_identity;
-                    break;
-                }
-            if (!code) {
-                auto& storage = *static_cast<cold_storage::Stock121ReadOnlySession*>(context);
-                window_touched = 1;
-                if (op == ml::put) code = put_managed(storage, request, detail);
-                else if (op == ml::create) code = create_managed(storage);
-                else if (op == ml::copy && writing) {
-                    if (!close_managed_blob(storage)) code = HP::s_storage;
-                    else detail = 1;                                      // closed: B's hash names it
-                } else if (op == ml::copy) code = copy_managed_seal(storage, detail);
-                else {
-                    const char* name = path_copy + sizeof(ml::scratch) - 1;
-                    ManagedObjects found = {};
-                    code = managed_objects(name, hash, found);
-                    if (!code)
-                        code = op == ml::stage ? stage_managed_link(name, found) :
-                                                 open_managed_seal(storage, path_copy, hash, found);
-                }
+            auto& storage = *static_cast<cold_storage::Stock121ReadOnlySession*>(context);
+            window_touched = 1;
+            if (op == ml::put) code = put_managed(storage, request, detail);
+            else if (op == ml::create) code = create_managed(storage);
+            else if (op == ml::copy && writing) {
+                if (!close_managed_blob(storage)) code = HP::s_storage;
+                else detail = 1;                                          // closed: B's hash names it
+            } else if (op == ml::copy) code = copy_managed_seal(storage, detail);
+            else {
+                const char* name = path_copy + sizeof(ml::scratch) - 1;
+                ManagedObjects found = {};
+                code = managed_objects(name, hash, found);
+                if (!code)
+                    code = op == ml::stage ? stage_managed_link(name, found) :
+                                             open_managed_seal(storage, path_copy, hash, found);
             }
         }
     }

@@ -16,12 +16,7 @@ const U32 fat_spans[][3] = {
     {0x88a0604cu, 0x18cu, 0xc9630b7eu}, {0x88a06538u, 0x454u, 0xdedae26du}, {0x88a07734u, 0x1b4u, 0x40106742u},
     {0x88a08034u, 0x1a4u, 0xfba9c24eu}, {0x88a08558u, 0x38u, 0x3b07ff94u},
 };
-U32 fat_mismatch() {
-    U32 bits = 0;
-    for (U32 i = 0; i != sizeof(fat_spans) / sizeof(fat_spans[0]); ++i)
-        if (crc(fat_spans[i][0], fat_spans[i][1]) != fat_spans[i][2]) bits |= 1u << i;
-    return bits;
-}
+U32 fat_mismatch() { return xyf::spans::mismatch(fat_spans); }
 // 0 not attached, 1 attached, 2 refused for this boot (the spans differ).
 volatile U32 fat_state XYF_DATA = 0;
 volatile U32 fat_spans_seen XYF_DATA = 0;    // fat_mismatch() at the refusal

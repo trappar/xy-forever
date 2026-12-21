@@ -10,6 +10,7 @@
 #include "boot_crypto.hpp"
 #include "usb_service.hpp"
 #include "managed_blob_link.hpp"
+#include "xyf_crc32.hpp"
 #define XYF_FAT_MKFS 1                                 // #513: the sim's /fat32 image (stock_fat.ipp)
 #include "../native/fat_volume.hpp"
 #include <arpa/inet.h>
@@ -32,18 +33,6 @@
 
 namespace xyf_sim {
 namespace {
-uint32_t crc32(const uint8_t* data, uint32_t bytes, uint32_t value = 0) { // zlib's, a table a byte
-    static uint32_t table[256];
-    if (!table[1])
-        for (uint32_t n = 0; n != 256; ++n) {
-            uint32_t c = n;
-            for (int b = 0; b != 8; ++b) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u)));
-            table[n] = c;
-        }
-    value = ~value;
-    for (uint32_t i = 0; i != bytes; ++i) value = (value >> 8) ^ table[(value ^ data[i]) & 0xffu];
-    return ~value;
-}
 template<class F> F* function(uint32_t address) { return reinterpret_cast<F*>(host(address)); }
 
 // ---- USB CDC endpoint (B): 127.0.0.1:port while the service has USB on ----------------------

@@ -1,5 +1,6 @@
 #include "boot_services.hpp"
 #include "../native/tfw.hpp"
+#include "xyf_crc32.hpp"
 
 namespace xy_forever { namespace services {
 namespace {
@@ -75,10 +76,7 @@ template<class Function> Function* function(U32 address) { return reinterpret_ca
 U32 crc32(U32 address, U32 count) {
     const volatile Byte* bytes = reinterpret_cast<const volatile Byte*>(address);
     U32 crc = 0xffffffffu;
-    for (U32 i = 0; i != count; ++i) {
-        crc ^= bytes[i];
-        for (U32 bit = 0; bit != 8; ++bit) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
+    for (U32 i = 0; i != count; ++i) crc = xyf::crc::step_bitwise(crc, bytes[i]);
     return ~crc;
 }
 bool stock_otp_prepare(void*) {

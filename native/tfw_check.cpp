@@ -2,6 +2,7 @@
 // tfw_os.cpp (the stock packages' plain subset).
 #include "tfw_check.hpp"
 #include "tfw_signature.hpp"
+#include "text.hpp"
 namespace xyf_core { namespace tfw_check {
 namespace {
 const char os_path[] = "firmware/blackfin/bin/os.ldr";
@@ -11,14 +12,7 @@ void erase(void* p, U32 count) {
     volatile Byte* wipe = static_cast<Byte*>(p);
     for (U32 i = 0; i != count; ++i) wipe[i] = 0;
 }
-bool same(const Byte* name, U32 size, const char* text) {
-    U32 n = 0;
-    while (text[n]) ++n;
-    if (size != n) return false;
-    for (U32 i = 0; i != size; ++i)
-        if (name[i] != Byte(text[i])) return false;
-    return true;
-}
+using text::same;
 
 // The package as the extractor sees it: the file itself, or the package inside a cut. A read
 // the file answers short sets short_read; an error, or a byte outside the cut, sets error.
@@ -156,7 +150,7 @@ Reason directory(const input::Reader& zip, const View& v, Byte* e, Result& r) {
         for (U32 k = 0; k != n; ++k)
             if (e[46 + k] < 0x20 || e[46 + k] > 0x7e || e[46 + k] == '\\') return broken;
         if (local > offset || 30 + n > offset - local || compressed > offset - local - 30 - n) return broken;
-        if (same(e + 46, n, os_path)) ++os;
+        if (same(reinterpret_cast<const char*>(e + 46), n, os_path)) ++os;
         cursor += 46 + n;
         ++r.entries;
     }

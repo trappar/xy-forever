@@ -1,22 +1,12 @@
 #include "xyf_manifest.hpp"
+#include "../native/text.hpp"
 // The streamed files.sha256 reader (xyf_manifest.hpp). Memory: the ListReader (one line and
 // the previous path); duplicates are found because the list must be sorted by path.
 namespace xyf { namespace manifest {
 namespace {
-char lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c; }
-uint32_t nibble(char c) {
-    return c >= '0' && c <= '9' ? uint32_t(c - '0') : c >= 'a' && c <= 'f' ? uint32_t(c - 'a' + 10) : 16;
-}
+using xyf_core::text::hex_digit;
 // As native/package_policy's classify: "bootloader" anywhere, ASCII case ignored.
-bool bootloader(const char* s, uint32_t n) {
-    static const char word[] = "bootloader";
-    for (uint32_t i = 0; i + 10 <= n; ++i) {
-        uint32_t j = 0;
-        while (j != 10 && lower(s[i + j]) == word[j]) ++j;
-        if (j == 10) return true;
-    }
-    return false;
-}
+bool bootloader(const char* s, uint32_t n) { return xyf_core::text::contains_ignoring_case(s, n, "bootloader"); }
 bool valid_path(const char* p, uint32_t n) {
     if (!n || n > max_path) return false;
     uint32_t start = 0;
@@ -42,7 +32,7 @@ template<class Visit> ListStatus line(ListReader& r, Visit visit) {
     FileEntry e;
     if (r.length < 64) return fail(r, list_bad_hex);
     for (uint32_t i = 0; i != 32; ++i) {
-        const uint32_t hi = nibble(r.line[2 * i]), lo = nibble(r.line[2 * i + 1]);
+        const uint32_t hi = hex_digit(r.line[2 * i]), lo = hex_digit(r.line[2 * i + 1]);
         if (hi == 16 || lo == 16) return fail(r, list_bad_hex);
         e.sha256[i] = uint8_t(hi << 4 | lo);
     }

@@ -13,7 +13,6 @@ U32 ls_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 U32 ls_ms XYF_DATA = 0; // the last page
 char ls_path[file_engine::max_path] XYF_DATA = {0};
 
-bool same_text(const char* a, const char* b); // usb_service_job_slot.ipp
 bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (#327: file.hash's job)
 bool list_valid() { return mounted == 1 && file_client::mount_epoch() == ls_epoch; }
 void list_end() {
@@ -64,7 +63,7 @@ void list_dir(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!a_serving()) {
         ls_dir = 0; // A is not ours: nothing sent to it
         code = P::s_link;
-    } else if (!ls_dir || skip != ls_next || !list_valid() || !same_text(path, ls_path)) {
+    } else if (!ls_dir || skip != ls_next || !list_valid() || !xt::same(path, ls_path)) {
         list_end();
         code = list_open(path, skip, ended);
     }

@@ -137,11 +137,6 @@ bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
            type == P::t_library_boot || type == t_prepare || type == P::t_tfw_check;
 }
 // String helpers (no library calls).
-U32 text_bytes(const char* s) {
-    U32 n = 0;
-    while (s[n]) ++n;
-    return n;
-}
 bool join(char* out, const char* a, const char* b, const char* c = "") {
     const char* parts[3] = {a, b, c};
     U32 n = 0;
@@ -177,16 +172,12 @@ bool inside(const char* path, const char* folder) { // folder/... (folder withou
 const U32 one_entry = 6 + file_client::max_name; // a file.list page of one entry
 const U32 sweep_cap = 600; // calls per sweep
 enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
-bool same_text(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 bool tmp_ok(const char* path) {
     return storage_server::valid_path(path) && inside(path, job_tmp) && storage_server::valid_write_path(path);
 }
 bool tree_begin(Tree& t, const char* folder) {
     if (!tmp_ok(folder) || !join(t.path, folder, "")) return false;
-    t.root = text_bytes(t.path);
+    t.root = xt::length(t.path);
     return true;
 }
 // One step, depth first, the root last: a page of one entry, then its unlink, the empty folder's rmdir or
@@ -205,7 +196,7 @@ U32 tree_change(U32 op, const char* path) {
 U32 tree_step(Tree& t, uint8_t* page, bool uninstall = false, U32* files = 0) { // files: one more per file unlinked
     uint32_t count = 0, more = 0, bytes = 0;
     if (file_client::list(t.path, 0, page, one_entry, count, more, bytes, mounted) != P::s_ok) return tree_failed;
-    U32 n = text_bytes(t.path);
+    U32 n = xt::length(t.path);
     if (!count) {
         if (tree_change(0x27u, t.path) != P::s_ok) return tree_failed; // rmdir
         if (n == t.root) return tree_done;
@@ -239,7 +230,7 @@ struct Walk {
 };
 void walk_begin(Walk& w, const char* root) {
     join(w.path, root, "");
-    w.root = text_bytes(w.path);
+    w.root = xt::length(w.path);
     w.depth = w.files = w.skip[0] = 0;
 }
 U32 walk_step(Walk& w, uint8_t* page, U32 room) {
@@ -252,7 +243,7 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room) {
             ++w.files;
             continue;
         }
-        const U32 n = text_bytes(w.path), name = page[at + 5];
+        const U32 n = xt::length(w.path), name = page[at + 5];
         if (w.depth + 1 == walk_depth || n + 1 + name + 1 > file_engine::max_path) return tree_failed;
         w.path[n] = '/';
         for (U32 k = 0; k != name; ++k) w.path[n + 1 + k] = char(page[at + 6 + k]);
@@ -262,7 +253,7 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room) {
     }
     if (more) return tree_more;
     if (!w.depth) return tree_done;
-    U32 n = text_bytes(w.path);
+    U32 n = xt::length(w.path);
     while (n > w.root && w.path[n] != '/') --n;
     w.path[n] = 0;
     --w.depth;
@@ -307,7 +298,7 @@ bool sweep_step(Sweep& w, uint8_t* page) {
     if (page[0] == 0 && join(path, job_tmp, "/", name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
         return tree_change(0x25u, path) == P::s_ok; // unlink (uploading(): never the open one)
-    if ((job || package) && !kept && join(path, job_tmp, "/", name) && !same_text(path, w.keep) &&
+    if ((job || package) && !kept && join(path, job_tmp, "/", name) && !xt::same(path, w.keep) &&
         tree_begin(w.tree, path))
         w.removing = 1;
     else ++w.skip;

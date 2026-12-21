@@ -1,38 +1,19 @@
 #include "xyf_manifest.hpp"
+#include "../native/text.hpp"
 // The recogniser (xyf_manifest.hpp): file magics, folder shape and decoded package metadata.
 // The magics are the ones native/tfw.cpp (wrapper, TESG), native/ldr.cpp (first block) and
 // xyf_stage2.hpp check; this reads at most prefix_bytes and decodes nothing.
 namespace xyf { namespace manifest {
 namespace {
-char lower(char c) { return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c; }
-uint32_t length(const char* s) {
-    uint32_t n = 0;
-    while (s[n]) ++n;
-    return n;
-}
-bool same(const char* a, const char* b) {             // ASCII case ignored
-    while (*a && lower(*a) == lower(*b)) ++a, ++b;
-    return lower(*a) == lower(*b);
-}
-bool exact(const char* a, const char* b) {            // the shape names: case matters (yaffs)
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
+using xyf_core::text::length;
+using xyf_core::text::same_ignoring_case;
 bool ends(const char* s, const char* tail) {
     const uint32_t n = length(s), t = length(tail);
-    return n >= t && same(s + n - t, tail);
+    return n >= t && same_ignoring_case(s + n - t, tail);
 }
-bool bootloader(const char* s) {
-    static const char word[] = "bootloader";
-    for (uint32_t i = 0; s[i]; ++i) {
-        uint32_t j = 0;
-        while (j != 10 && s[i + j] && lower(s[i + j]) == word[j]) ++j;
-        if (j == 10) return true;
-    }
-    return false;
-}
+bool bootloader(const char* s) { return xyf_core::text::contains_ignoring_case(s, length(s), "bootloader"); }
 // The companion images by the names the official packages give them (package_policy rules).
-bool companion(const char* s) { return ends(s, ".cyacd") || same(s, "ble.bin"); }
+bool companion(const char* s) { return ends(s, ".cyacd") || same_ignoring_case(s, "ble.bin"); }
 uint32_t word(const uint8_t* p) {
     return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
@@ -119,10 +100,11 @@ void recognise_folder(const char* name, const char* const* names, uint32_t count
     for (uint32_t i = 0; i != count; ++i) {
         if (!valid_name(names[i])) return set(out, kind_unknown, reason_bad_name);
         if (refused_name(names[i], out)) return;
-        has_ldr |= exact(names[i], "os.ldr");
-        has_json |= exact(names[i], "manifest.json");
-        has_list |= exact(names[i], "content.sha256");
-        has_version |= exact(names[i], "firmware.version");
+        using xyf_core::text::same; // the shape names: case matters (yaffs)
+        has_ldr |= same(names[i], "os.ldr");
+        has_json |= same(names[i], "manifest.json");
+        has_list |= same(names[i], "content.sha256");
+        has_version |= same(names[i], "firmware.version");
     }
     const bool content_set = has_list && has_version;
     if (has_json && vendor_pack) {

@@ -58,7 +58,7 @@ void screen(uint8_t seq, const uint8_t* payload, U32 length) {
         return;
     }
     const U32 n = screen_bytes - offset < read_range_max ? screen_bytes - offset : read_range_max;
-    lines(fb + offset, n, true);                       // the display path writes it by DMA/cache
+    cache_lines(fb + offset, n, true);                 // the display path writes it by DMA/cache
     P::put32(files, P::s_ok);
     P::put32(files + 4, fb);
     for (U32 i = 0; i != n; ++i) files[8 + i] = byte(fb + offset + i);
@@ -214,9 +214,9 @@ U32 verify(U32 size, U32 crc) {
     U32 active = 0;
     for (U32 p = 1; p <= 2 && !active; ++p) {
         if (select_partition(p) != 0) continue;
-        lines(readback_buffer, 512, true);
+        cache_lines(readback_buffer, 512, true);
         if (read_sector0(0, back) == 0) {
-            lines(readback_buffer, 512, true);
+            cache_lines(readback_buffer, 512, true);
             if (header_matches(back, size, crc)) active = p;
         }
     }
@@ -227,12 +227,12 @@ U32 verify(U32 size, U32 crc) {
         const U32 sectors = (size >> 9) + 1; // as the stock reader 88a07240
         for (U32 s = 0; s < sectors && code == P::s_ok; s += readback_sectors) {
             const U32 count = sectors - s < readback_sectors ? sectors - s : readback_sectors;
-            lines(readback_buffer, count * 512, true);
+            cache_lines(readback_buffer, count * 512, true);
             if (read_sectors(1 + s, back, count)) {
                 code = P::s_install;
                 break;
             }
-            lines(readback_buffer, count * 512, true);
+            cache_lines(readback_buffer, count * 512, true);
             const U32 base = s * 512, limit = size - base < count * 512 ? size - base : count * 512;
             for (U32 i = 0; i != limit; ++i)
                 if (back[i] != staged[base + i]) {

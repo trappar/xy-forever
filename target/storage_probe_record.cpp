@@ -1,14 +1,12 @@
 #include "storage_probe.hpp"
+#include "xyf_crc32.hpp"
 namespace xy_forever { namespace storage_probe {
 Byte marker_byte(U32 index) { return Byte((index * 73u + 19u) ^ (index >> 1)); }
 namespace {
 U32 checksum(const Report& report) {
     const Byte* data = reinterpret_cast<const Byte*>(&report);
     U32 crc = 0xffffffffu;
-    for (U32 i = 0; i != sizeof(Report); ++i) {
-        crc ^= i >= 12 && i < 16 ? 0 : data[i];
-        for (U32 bit = 0; bit != 8; ++bit) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
+    for (U32 i = 0; i != sizeof(Report); ++i) crc = xyf::crc::step_bitwise(crc, i >= 12 && i < 16 ? 0 : data[i]);
     return ~crc;
 }
 }

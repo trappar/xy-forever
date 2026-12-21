@@ -1,7 +1,7 @@
 #include "cold_layout.hpp"
 #include "xyf_hw.hpp"
 #include "peer_services.hpp"
-#include "xyf_crc32.hpp"
+#include "span_check.hpp"
 #include "cold_heap.hpp"
 #include "xyf_smmr.hpp"
 namespace xy_forever { namespace peer_services {
@@ -262,11 +262,7 @@ Result Stock121PeerSession::admit(const xyf_core::hash::Digest& admitted) {
 }
 #if defined(__bfin__) || defined(XYF_SIM)
 namespace {
-// One noinline, noclone instantiation per stock entry: its address load sits
-// beside the jump, which keeps the builder's straight-line call audit exact.
-template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return XYF_FN(R(Args...), A)(args...);
-}
+XYF_STOCK_WRAPPER
 volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
 volatile Byte& byte(U32 address) { return *XYF_PTR(volatile Byte*, address); }
 // A system MMR read (SEC, ports, SPI, DMA): with the anomaly 19000058 workaround (xyf_smmr.hpp, #314). The poll
@@ -276,9 +272,6 @@ __attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(addre
 volatile U32 owner = 0xffffffffu; // initialized data; the cold link has no CRT.
 volatile U32 stale_deferred_node XYF_DATA = 0;     // first (cold entry)
 volatile U32 stale_deferred_latest XYF_DATA = 0;     // latest (e.g. after release 7)
-U32 crc(U32 address, U32 count) {
-    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), count);
-}
 bool identity() {
     // Never L1 instruction SRAM (0x11a00000..0x11a0c000): cold core data
     // loads there stalled Tests 002/005/006. Mutable data inside stock code
@@ -289,10 +282,7 @@ bool identity() {
         {0x889f4d00u, 0x4600u, 0x291f969du}, {0x11906eecu, 0xbc8u, 0x05c25906u}, {0x88a30200u, 0x448u, 0xa4d14bc8u},
         {0x88a306e8u, 0x9cu, 0x1c0ab177u},   {0x88a30798u, 0x99cu, 0x9d6a2bc5u}, {0x88a31140u, 0x73cu, 0x1b6aab65u},
         {0x88a318fcu, 0x1c4u, 0xc2de52e7u},  {0x88a33d00u, 0x20cu, 0x3f17e000u}, {0x88a33f10u, 0x2f0u, 0x07cc8d5eu}};
-    if (word(0x88a2a4c8u) != 96 || word(0x88a2a4ccu) != 96) return false;
-    for (U32 i = 0; i < sizeof(spans) / sizeof(spans[0]); ++i)
-        if (crc(spans[i][0], spans[i][1]) != spans[i][2]) return false;
-    return true;
+    return word(0x88a2a4c8u) == 96 && word(0x88a2a4ccu) == 96 && !xyf::spans::mismatch(spans);
 }
 bool logs_muted() {
     for (U32 i = 0; i < 4; ++i)

@@ -62,10 +62,6 @@ static void content_copy(char* out, const char* in, U32 room) {
     for (; in[n] && n + 1 < room; ++n) out[n] = in[n];
     out[n] = 0;
 }
-static bool content_same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 static bool key_same(const uint8_t* a, const uint8_t* b) {
     for (U32 i = 0; i != 8; ++i)
         if (a[i] != b[i]) return false;
@@ -91,7 +87,7 @@ __attribute__((noinline)) static void content_carry(const xpk::Actual& was, cons
         const bool file = p.kind == xpk::k_archive || p.kind == xpk::k_firmware;
         U32 j = 0;
         while (j != n && !(file == (was.packs[j].kind == xpk::k_archive || was.packs[j].kind == xpk::k_firmware) &&
-                           content_same(was.packs[j].id, p.id)))
+                           xt::same(was.packs[j].id, p.id)))
             ++j;
         if (j != n && old[j].read == 1) {
             const uint8_t* from = reinterpret_cast<const uint8_t*>(&old[j]);
@@ -184,8 +180,8 @@ static U32 inbox_load() {
             continue;
         U32 n = 0;
         for (; n != 16; ++n) {
-            const int h = hex_digit(uint8_t(id[n]));
-            if (h < 0) break;
+            const uint32_t h = xt::hex_digit(id[n]);
+            if (h == 16) break;
             f.key[n >> 1] = uint8_t(n & 1 ? f.key[n >> 1] | h : h << 4);
         }
         if (n != 16 || id[16]) continue;
@@ -342,7 +338,7 @@ static void content_peeked() {
     const U32 status = pack_peek.done ? pack_peek.status : U32(P::s_link);
     const bool ok = !status, kept = ok || status == P::s_image || status == P::s_crc || status == P::s_unsupported;
     const xpk::Actual& a = shown_packs();
-    const bool same = c.peek_row < a.count && content_same(a.packs[c.peek_row].id, pack_peek.tfw);
+    const bool same = c.peek_row < a.count && xt::same(a.packs[c.peek_row].id, pack_peek.tfw);
     if (kept && c.peek_keyed == 1) {
         InboxFact* f = inbox_find(c.peek_key, c.peek_file);
         if (!f) { // a free slot, else the next one in turn
@@ -431,11 +427,11 @@ static bool content_rows(xmenu::State& s) {
                 for (const char* t = parts[k]; *t && at + 1 < sizeof(c.refusal); ++t) c.refusal[at++] = *t;
             c.refusal[at] = 0;
         }
-        U32 at = text_bytes(disk);
+        U32 at = xt::length(disk);
         for (const char* t = " free"; *t && at + 1 < sizeof(disk); ++t) disk[at++] = *t;
         disk[at] = 0;
     }
-    if (!content_same(disk, c.disk)) {
+    if (!xt::same(disk, c.disk)) {
         content_copy(c.disk, disk, sizeof(c.disk));
         changed = true;
     }
