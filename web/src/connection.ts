@@ -15,6 +15,8 @@ interface Connection {
   restoredOs: string | null;
   /** The owner disconnected: no look without a click (detect.ts) until the next connection or a reload. */
   held: boolean;
+  /** The Manage address that sent a visitor without a connection Home: connecting leads back to it (detect.ts). */
+  next: string | null;
 }
 
 const store = () =>
@@ -24,12 +26,12 @@ const store = () =>
     uninstalling: false,
     restoredOs: null,
     held: false,
+    next: null,
   }));
 export const useConnection: ReturnType<typeof store> = import.meta.hot?.data.connection ?? store();
 if (import.meta.hot) import.meta.hot.data.connection = useConnection;
 
-/** This browser connected to XY Forever before (Web Serial: Chrome keeps the port's grant). Read synchronously, so the
- * first load can skip Home without a flash (routing.ts), and the header and Manage know a returning visitor. */
+/** This browser connected to XY Forever before (Web Serial: Chrome keeps the port's grant): the header says so. */
 const GRANT = 'xyf.granted';
 export function remembered(): boolean {
   try {

@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
-import { modsOn } from '../src/flags.ts';
 import { staticPaths } from '../src/routing.ts';
 import type { Core } from '../src/kit/core.ts';
 import { PINNED_VERSION, pinnedKit } from '../src/kit/pinned.ts';
@@ -38,29 +37,18 @@ try {
     looked();
   });
 
-  // Home stays at / without a device; the earlier pages' links lead to their Manage pages, the earlier
-  // install stages' to the one Install page (#283). #393: with mods off, the Mods page's links lead to Device.
+  // Home stays at / without a device, and so does every Manage page (each sends a visitor without a connection Home);
+  // the earlier pages' links lead to their Manage pages, so Home too; the earlier install stages' to the one Install
+  // page (#283).
   const MOVED: Record<string, string> = {
     '': '',
     install: 'install/',
-    connect: 'manage/',
-    device: 'manage/',
-    mods: modsOn() ? 'manage/mods/' : 'manage/',
-    ...(modsOn() ? {} : { 'manage/mods': 'manage/' }),
-    files: 'manage/files/',
   };
   for (const path of ['', ...staticPaths()]) {
     assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
-    const at = MOVED[path] ?? (path.startsWith('install/') ? 'install/' : `${path}/`); // earlier stage links: the one page
+    const at = MOVED[path] ?? (path.startsWith('install/') ? 'install/' : ''); // earlier stage links: the one page
     await page.waitForURL(site + at);
-    // Install shows its page; every Manage page shows Connect in its place without a connection, and this browser
-    // has no Web Serial (flags above), so Connect is its refusal: the browser section with its heading.
-    const shown =
-      at === ''
-        ? 'main h1:visible'
-        : at.startsWith('install/')
-          ? '#page-install h1:text-is("Install XY Forever"):visible'
-          : '[data-refusal="browser"] h1:text-is("Use Chrome or Edge on a computer"):visible';
+    const shown = at === '' ? 'main h1:visible' : '#page-install h1:text-is("Install XY Forever"):visible';
     await page.locator(shown).waitFor();
     assert((await page.reload())?.ok(), `Reload must serve ${path || 'the home page'}`);
     await page.waitForURL(site + at);
@@ -72,13 +60,13 @@ try {
   assert((await page.request.get(site + 'LICENSES.txt')).ok(), 'Serve the notices with the web assets');
 
   await page.goto(site + 'files/?sim=smoke');
-  await page.waitForURL(site + 'manage/files/?sim=smoke'); // an earlier link keeps ?sim=, the one query the app retains (routing.ts)
-  const install = page.getByRole('link', { name: 'Install XY Forever', exact: true });
+  await page.waitForURL(site + '?sim=smoke'); // an earlier link keeps ?sim=, the one query the app retains (routing.ts)
+  const install = page.getByRole('link', { name: 'Install XY Forever', exact: true }).first();
   assert.equal(await install.getAttribute('href'), '/install/?sim=smoke'); // ?sim= is kept
   await install.click();
   await page.waitForURL(site + 'install/?sim=smoke');
   await page.goBack();
-  await page.waitForURL(site + 'manage/files/?sim=smoke');
+  await page.waitForURL(site + '?sim=smoke');
   await page.goForward();
   await page.waitForURL(site + 'install/?sim=smoke');
   await relayLooked; // the ?sim= pages looked for the simulator

@@ -1,6 +1,6 @@
 // The app in the system Chrome (headless) against the device simulator: with ?sim=PORT the site opens on Home and
-// switches to Manage by itself (#316); Disconnect leads Home, and a browser that connected before skips it on its first
-// load; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
+// switches to Manage by itself (#316); Disconnect leads Home; Manage without a connection leads Home, and connecting
+// there returns to it; the header's button connects in place; shows the Device page, then the Firmware, Content and Files pages. Starts `python -m xy_forever.sim` from this repository's venv
 // through the client's simulator helpers, with its state under <private sessions>/web-e2e (the
 // private folder of xy_forever/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
@@ -83,9 +83,16 @@ test('without a device Home offers Install and Connect, including at phone width
   await install.last().click();
   await expect(page.locator('#page-install h1')).toBeInViewport();
   await page.goBack();
-  await page.getByRole('link', { name: /Connect/ }).click();
-  await expect(page.locator('[data-refusal=browser]')).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/manage/');
+  // the header's button connects in place: without Web Serial, its dialog says what to use
+  await page.getByRole('button', { name: /Connect/ }).click();
+  await expect(page.getByTestId('connect').locator('[data-refusal=browser]')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('connect')).toHaveCount(0);
+  // Manage without a connection leads Home
+  await page.goto(appUrl('manage/files/'));
+  await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
 });
 
 test('Home opens the boot sequence into the menu and copies the pip line', async ({ page }) => {
@@ -195,8 +202,8 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
-  // the header's button, a click: Manage looks again; the Device page leads to Firmware and Content
-  await page.getByRole('link', { name: 'Open my OP-XY' }).click();
+  // the header's button, a click: it looks again and connects in place; the Device page leads to Firmware and Content
+  await page.getByRole('button', { name: 'Open my OP-XY' }).click();
   await expect(page.getByTestId('to-content')).toHaveText(/^0 content packs on/, { timeout: 20_000 });
   await page.getByTestId('to-firmware').click();
   await expect(nav(page, 'Firmware')).toHaveAttribute('data-status', 'active');
@@ -204,10 +211,10 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await page.getByRole('link', { name: 'XY Forever' }).first().click();
   await expect(page.getByRole('link', { name: 'Open my OP-XY' })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
-  // a returning browser's first load skips Home for Manage
-  await page.goto(appUrl(`?sim=${simPort}`));
-  await expect(page.locator('[data-fact=version]')).toBeVisible({ timeout: 20_000 });
-  expect(new URL(page.url()).pathname).toBe('/manage/');
+  // a Manage address without a connection: Home, which finds the OP-XY by itself and returns to that address
+  await page.goto(appUrl(`manage/files/?sim=${simPort}&dir=user`));
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('OP-XY/user', { timeout: 20_000 });
+  expect(new URL(page.url()).pathname).toBe('/manage/files/');
   await page.close();
 });
 
@@ -638,6 +645,7 @@ test('installs a newer XY Forever and restarts into its menu', async () => {
     expect(bar.some((t) => /Written \d+ of \d+ sectors/.test(t))).toBe(true);
     expect(bar.some((t) => /Read back \d+ of \d+ sectors/.test(t))).toBe(true);
     expect(await update.count()).toBe(0);
+    expect(new URL(page.url()).pathname).toBe('/manage/'); // the restart's drop kept the page
   } finally {
     await page.close();
   }
@@ -767,14 +775,15 @@ test('a connection error shows in the notice', async () => {
       },
     });
   }, failure);
-  await page.goto(appUrl('manage/'));
+  await page.goto(appUrl());
+  await page.getByRole('button', { name: 'Connect device' }).click(); // no OP-XY answers: the dialog
   await page.getByRole('button', { name: 'Find my OP-XY' }).click();
   await expect(page.getByTestId('notice')).toHaveText(failure);
   await expect(page.getByTestId('link')).toHaveText('Not connected');
   await page.close();
 });
 
-test('a browser that connected before opens on Manage, waiting for its OP-XY, with Find and Install', async () => {
+test('a browser that connected before opens on Home; its button offers Find and Install when no OP-XY answers', async () => {
   const page = await newPage();
   await page.addInitScript(() => {
     localStorage.setItem('xyf.granted', '1');
@@ -782,14 +791,15 @@ test('a browser that connected before opens on Manage, waiting for its OP-XY, wi
       value: { addEventListener: () => {}, removeEventListener: () => {}, getPorts: async () => [] },
     });
   });
-  await page.goto(appUrl());
-  await expect(page.getByRole('heading', { level: 1, name: 'Waiting for your OP-XY' })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/manage/');
-  await expect(page.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Install XY Forever' })).toBeVisible();
-  await expect(page.getByTestId('link')).toHaveText('Not connected');
-  await page.getByRole('link', { name: 'XY Forever' }).first().click(); // the logo: Home, no redirect
-  await expect(page.getByRole('link', { name: 'Open my OP-XY' })).toBeVisible();
+  await page.goto(appUrl('manage/'));
+  await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.getByTestId('link')).toHaveText('Not connected');
+  await page.getByRole('button', { name: 'Open my OP-XY' }).click();
+  const dialog = page.getByTestId('connect');
+  await expect(dialog.getByRole('button', { name: 'Find my OP-XY' })).toBeVisible();
+  await dialog.getByRole('link', { name: 'Install XY Forever' }).click();
+  await expect(page.getByTestId('connect')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/install/');
   await page.close();
 });

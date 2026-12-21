@@ -62,8 +62,9 @@ async function open(
     // A local preview (mise run web) may have staged a real Canary in public/.
     await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
   }
-  await page.goto(`${base}manage/`); // no install checklist yet: it starts with the fakes in place (the Install click)
-  await page.getByRole('link', { name: 'Install XY Forever' }).waitFor(); // its look done before the fakes
+  await page.goto(base); // Home: no install checklist yet: it starts with the fakes in place (the Install click)
+  const install = page.getByRole('link', { name: 'Install XY Forever' }).first();
+  await install.waitFor(); // its look done before the fakes
   await page.addScriptTag({
     type: 'module',
     content: `
@@ -81,7 +82,7 @@ async function open(
     document.body.dataset.fakes = 'ready';`,
   });
   await page.waitForSelector('body[data-fakes=ready]');
-  await page.getByRole('link', { name: 'Install XY Forever' }).click();
+  await install.click();
   await page.locator('#page-install').waitFor();
   return page;
 }

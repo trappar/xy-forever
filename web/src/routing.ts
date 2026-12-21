@@ -13,7 +13,7 @@ import {
   retainSearchParams,
   rootRouteId,
 } from '@tanstack/react-router';
-import { remembered, useConnection } from './connection.ts';
+import { useConnection } from './connection.ts';
 import { modsOn } from './flags.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
@@ -36,18 +36,13 @@ const root = createRootRoute({
   component: lazyRouteComponent(() => import('./shell.tsx'), 'AppShell'),
 });
 
-/** The site's first load only: a browser that connected before skips Home for Manage (its OP-XY, or the wait for it).
- * Every later visit to Home (the logo, after Disconnect) shows it. */
-let entry = true;
+/** Home: an OP-XY that answers by itself (a browser that connected before) leads on to Manage. */
 const home = createRoute({
   getParentRoute: () => root,
   path: '/',
-  beforeLoad: () => {
-    if (entry && remembered()) throw redirect({ to: '/manage/', replace: true });
-  },
   component: lazyRouteComponent(() => import('./pages/home.tsx')),
 });
-/** Manage: its pages need a connection; without one it shows Connect in their place (pages/manage.tsx). */
+/** Manage: its pages need a connection; without one it sends the visitor Home (pages/manage.tsx). */
 const manage = createRoute({
   getParentRoute: () => root,
   path: 'manage',
@@ -150,7 +145,6 @@ export const router = createRouter({
 });
 
 router.subscribe('onResolved', () => {
-  entry = false;
   const { matches } = router.state;
   // no route but the root: an address the site does not have (its Page not found)
   const title =
