@@ -52,7 +52,7 @@ template<class Io> static void record_step(Job& j, Io& io) {
         return;
     }
     j.stage = j.state.kind == official ? st_live : st_load_saved;
-    note(j, "official");
+    note(j, j.state.kind == official ? "official" : "saved official list");
 }
 
 // st_live: the official state: the live catalog's SHA-256.
