@@ -30,4 +30,4 @@ the same checks are made first (since 1.46)
 | `version` | u32 | reply format: 1 |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `not_found`, `state`, `link`, `storage`, `started`. The reply never gains fields (it
-ends in `u32`). Tool timeout: 75 s. Since 1.45.
+ends in `u32`). Tool timeout: 75 s. While busy, only `prepare` 0 is taken during a job, saved when quiet (rule `busy`). Since 1.45.

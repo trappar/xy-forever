@@ -69,7 +69,7 @@
     {"name": "lengths", "text": "The device checks request lengths exactly (except where a command says the payload is ignored); a request with the wrong length is refused with the status the command lists."},
     {"name": "versions", "text": "Version 1 never renumbers a type or status, changes a meaning or changes a request layout. A later 1.x may add commands, status codes, events, `hello` keys and fields at the end of a reply: tools ignore reply bytes after the fields they know and `hello` keys they do not know, and show an unknown status by number as a failure. A tool stops when the major version in `proto` is not the one it speaks. Developer commands are outside this promise."},
     {"name": "destructive", "text": "Commands marked destructive change what the OP-XY stores. Each binds its request to what it changes: the data it writes (a SHA-256 the tool sends again as confirmation), or, for `file.delete`, `file.rmdir` and `file.mkdir`, the SHA-256 of the path bytes (without the NUL; `file.rename` and `file.copy`: both paths and the NUL between them). Tools must show the user what will be written or removed and ask before sending one."},
-    {"name": "busy", "text": "While the OP-XY is busy, one rule answers each command, whatever it is busy with (1.48; before, each kind of work had its own list): its `while_busy`. `answers`: it reads only memory or reports on the work, and is answered; `busy`: nothing is done, and it answers `busy` (send it again later), or `booting` during a boot. `answers_if` names the request field values that are answered (`menu.converge` mode 0, its report). Busy means: a job runs (a content switch, a record write, a boot plan's step, an uninstall, a pack import or take-over), a `file.hash` runs, a startup firmware is being saved, the write window is closing after a write, an MTP transfer is in flight, or the start-up check for an interrupted job has not run yet. Two kinds of work let their own requests through: a package session (`package.session`) the commands marked `in_package`, and the start-up check `file.read`, `file.list`, `file.hash`, `file.read_stream` and, while nothing is written, the boot commands."}
+    {"name": "busy", "text": "While the OP-XY is busy, one rule answers each command, whatever it is busy with (1.48; before, each kind of work had its own list): its `while_busy`. `answers`: it reads only memory or reports on the work, and is answered; `busy`: nothing is done, and it answers `busy` (send it again later), or `booting` during a boot. `saved_later`: it changes only what is saved at the next quiet moment (a setting, the startup pick, a pack change): it is taken during a job, the write window, an MTP transfer, a startup firmware save and the start-up check, as when idle, but answers `busy` during a `file.hash`, an uninstall, a pack import or take-over and the A-stage rehearsal (`booting` during a boot). `answers_if` and `saved_later_if` name the request field values that are so (`menu.converge` mode 0, its report; `config.startup` without prepare); other values answer `busy`. Busy means: a job runs (a content switch, a record write, a boot plan's step, an uninstall, a pack import or take-over), a `file.hash` runs, a startup firmware is being saved, the write window is closing after a write, an MTP transfer is in flight, or the start-up check for an interrupted job has not run yet. Two kinds of work let their own requests through: a package session (`package.session`) the commands marked `in_package`, and the start-up check `file.read`, `file.list`, `file.hash`, `file.read_stream` and, while nothing is written, the boot commands."}
   ],
   "statuses": [
     {"code": 0, "name": "ok", "class": "ok", "since": "1.0", "doc": "done"},
@@ -1063,7 +1063,7 @@
       "summary": "save the content packs (version 2), applied at the next boot",
       "timeout_ms": 30000,
       "destructive": true,
-      "while_busy": "busy",
+      "while_busy": "saved_later",
       "request": {
         "size": [41, 2088],
         "fields": [
@@ -1107,7 +1107,7 @@
       "type": "0x38", "name": "config.startup", "symbol": "startup", "class": "product",
       "since": "1.45", "switch": null,
       "summary": "pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now",
-      "timeout_ms": 75000, "destructive": false, "while_busy": "busy",
+      "timeout_ms": 75000, "destructive": false, "while_busy": {"saved_later_if": {"prepare": [0]}},
       "request": {"size": [10, 40], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
         {"name": "prepare", "type": "u32", "range": [0, 1], "values": {"0": "save the pick only: the next start does the rest", "1": "pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in"}, "doc": "1 for device tests and for replacing the firmware whose content is in place"},
@@ -1144,7 +1144,7 @@
       "type": "0x37", "name": "settings.set", "symbol": "settings_set", "class": "product",
       "since": "1.43", "switch": null,
       "summary": "change one device setting, applied at once and saved at a quiet moment",
-      "timeout_ms": 5000, "destructive": false, "while_busy": "busy",
+      "timeout_ms": 5000, "destructive": false, "while_busy": "saved_later",
       "request": {"size": [12, 12], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
         {"name": "setting", "type": "u32", "range": [0, 4], "values": {"0": "power_on", "1": "usb", "2": "confirm", "3": "saver", "4": "workspaces"}, "doc": "the setting, in `settings.get`'s order"},

@@ -69,11 +69,11 @@ enum Type : uint8_t {
     t_menu_log = 0x65,                          // diag.menu_log (product)
     t_reply = 0x80,                             // a reply is the request type | t_reply
 };
-// while_busy (the rule busy): answered whatever the OP-XY is busy with; every other request answers busy then
-// (booting during a boot).
 inline uint32_t while_busy_u32(const uint8_t* p, uint32_t at) {
     return uint32_t(p[at]) | uint32_t(p[at + 1]) << 8 | uint32_t(p[at + 2]) << 16 | uint32_t(p[at + 3]) << 24;
 }
+// while_busy (the rule busy): answered whatever the OP-XY is busy with; every other request answers busy then
+// (booting during a boot).
 inline bool answers_while_busy(uint32_t type, const uint8_t* payload, uint32_t length) {
     (void)payload;
     (void)length;
@@ -91,6 +91,21 @@ inline bool answers_while_busy(uint32_t type, const uint8_t* payload, uint32_t l
     case t_a_rehearsal: // operation 1 or 2
         return length >= 8 && (while_busy_u32(payload, 4) == 1u || while_busy_u32(payload, 4) == 2u);
     case t_menu_converge: // mode 0
+        return length >= 8 && (while_busy_u32(payload, 4) == 0u);
+    default:
+        return false;
+    }
+}
+// saved_later: it changes only what is saved at the next quiet moment: answered during a job, the write
+// window and the like; busy during a file.hash, an uninstall, a pack import or take-over.
+inline bool saved_later(uint32_t type, const uint8_t* payload, uint32_t length) {
+    (void)payload;
+    (void)length;
+    switch (type) {
+    case t_config_set:
+    case t_settings_set:
+        return true;
+    case t_startup: // prepare 0
         return length >= 8 && (while_busy_u32(payload, 4) == 0u);
     default:
         return false;

@@ -117,7 +117,7 @@ bool mtp_busy();
 #define XYF_AND_NOT_MTP_BUSY &&!mtp_busy() && !transfer_held()
 void stop_idle_gc();
 bool storage_held(U32 type);
-bool busy_refuses(U32 type);
+bool busy_refuses(U32 type, bool later);
 bool join(char* out, const char* a, const char* b, const char* c = "");
 U32 decimal_text(char* at, U32 v);
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit

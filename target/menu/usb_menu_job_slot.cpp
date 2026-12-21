@@ -254,11 +254,14 @@ bool storage_held(U32 type) {
     return rehearsal_active() || job_running() || recovery_pending || closing XYF_OR_MTP_ONLY;
 }
 // The busy rule (protocol/v1.json, rule busy): a request whose while_busy does not answer answers busy while any work
-// holds the device: a file.hash, an uninstall, a pack import or take-over (their file work serves
-// USB from inside), a startup firmware being saved, or the storage held (storage_held).
-bool busy_refuses(U32 type) {
-    return hash_active || uninstall_active() || pack_import_active || pack_taking || startup_busy() ||
-           storage_held(type);
+// holds the device: a file.hash, an uninstall, a pack import or take-over (their file work serves USB from inside), a
+// startup firmware being saved, or the storage held (storage_held). One saved later (later: it changes only what is
+// saved at the next quiet moment, a setting or a pick) waits only for the first three and the A-stage rehearsal.
+bool busy_refuses(U32 type, bool later) {
+    if (hash_active || uninstall_active() || pack_import_active || pack_taking) return true;
+    if (!later) return startup_busy() || storage_held(type);
+    stop_idle_gc(); // the idle collection gives way, as to any change
+    return rehearsal_active();
 }
 // String helpers (no library calls).
 bool join(char* out, const char* a, const char* b, const char* c) {

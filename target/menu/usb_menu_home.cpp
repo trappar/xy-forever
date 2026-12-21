@@ -545,7 +545,7 @@ static U32 home_receive_chunk() {
         }
         key_ui::host_view(); // drawn before a long request runs
         // The busy rule (protocol/v1.json, rule busy): whatever the OP-XY is busy with (busy_refuses), a request is
-        // answered or answers busy (booting during a boot) by its while_busy.
+        // answered, taken (saved later) or answers busy (booting during a boot) by its while_busy.
         const Command* const c = command(type);
         const bool answers = P::answers_while_busy(type, payload, length) || test_type(type);
         if (type == P::t_hello) {
@@ -564,7 +564,8 @@ static U32 home_receive_chunk() {
         else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
         else if (boot_refuses(type, answers)) status_only(type, seq, P::s_booting); // a boot runs
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
-        else if (!answers && busy_refuses(gate)) status_only(type, seq, P::s_busy);
+        else if (!answers && busy_refuses(gate, P::saved_later(type, payload, length)))
+            status_only(type, seq, P::s_busy);
         else if (c) {
             if (serial_change(gate)) package_closed = 0; // a change after the window takes its save back
             c->run(seq, payload, length);

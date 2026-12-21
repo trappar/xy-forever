@@ -70,7 +70,7 @@ record is written at the next quiet moment (`config.get` `saving`). It never cha
 | `reason` | text ASCII, 0..80 B | with `refused`: why; else empty |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `unsupported`, `sha`, `link`, `refused`. The reply never gains fields (it ends in
-`text`). Tool timeout: 30 s. **Destructive**: ask the user first. Since 1.24.
+`text`). Tool timeout: 30 s. **Destructive**: ask the user first. Taken during a job, saved when quiet (rule `busy`). Since 1.24.
 
 #### `config.set` version 2
 

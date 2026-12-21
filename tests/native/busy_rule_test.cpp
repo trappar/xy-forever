@@ -51,9 +51,9 @@ bool boots(U32 t) { return t == P::t_reboot || t == P::t_continue || t == P::t_l
 
 TEST_CASE("busy rule: idle, nothing is refused; the idle collection gives way") {
     idle();
-    for (U32 t : refused_types()) CHECK_FALSE(busy_refuses(t));
+    for (U32 t : refused_types()) CHECK_FALSE(busy_refuses(t, false));
     collecting = 1;
-    CHECK_FALSE(busy_refuses(P::t_settings_set));
+    CHECK_FALSE(busy_refuses(P::t_settings_set, true));
     CHECK(collecting == 0);
 }
 
@@ -61,17 +61,18 @@ TEST_CASE("busy rule: every busy state refuses every request the rule asks about
     struct State {
         const char* name;
         void (*enter)();
+        bool takes_later; // a request saved later is taken
     };
     const State states[] = {
-        {"a file hash", [] { hash_active = 1; }},
-        {"an uninstall", [] { uninstalling = job = true; }},
-        {"a pack import", [] { pack_import_active = 1; }},
-        {"a pack take-over", [] { pack_taking = 1; }},
-        {"a startup firmware being saved", [] { saving_startup = true; }},
-        {"a job", [] { job = true; }},
-        {"the write window closing", [] { closing = 1; }},
-        {"an MTP operation", [] { mtp = true; }},
-        {"the A-stage rehearsal", [] { rehearsing = true; }},
+        {"a file hash", [] { hash_active = 1; }, false},
+        {"an uninstall", [] { uninstalling = job = true; }, false},
+        {"a pack import", [] { pack_import_active = 1; }, false},
+        {"a pack take-over", [] { pack_taking = 1; }, false},
+        {"a startup firmware being saved", [] { saving_startup = true; }, true},
+        {"a job", [] { job = true; }, true},
+        {"the write window closing", [] { closing = 1; }, true},
+        {"an MTP operation", [] { mtp = true; }, true},
+        {"the A-stage rehearsal", [] { rehearsing = true; }, false},
     };
     for (const State& s : states) {
         idle();
@@ -79,9 +80,13 @@ TEST_CASE("busy rule: every busy state refuses every request the rule asks about
         for (U32 t : refused_types()) {
             CAPTURE(s.name);
             CAPTURE(t);
-            CHECK(busy_refuses(t));
+            CHECK(busy_refuses(t, false));
+            CHECK(busy_refuses(t, true) == !s.takes_later);
         }
     }
+    idle();
+    recovery_pending = 1; // and before the start-up check
+    for (U32 t : refused_types()) CHECK_FALSE(busy_refuses(t, true));
     // Requests the rule never asks about: menu.converge's report and the rehearsal's status and stop.
     uint8_t converge[8] = {1, 0, 0, 0, 0, 0, 0, 0};
     CHECK(P::answers_while_busy(P::t_menu_converge, converge, sizeof(converge)));
@@ -94,6 +99,18 @@ TEST_CASE("busy rule: every busy state refuses every request the rule asks about
     CHECK_FALSE(P::answers_while_busy(P::t_a_rehearsal, rehearsal, sizeof(rehearsal)));
 }
 
+TEST_CASE("busy rule: what is saved later: settings.set, config.set, config.startup without prepare") {
+    for (U32 t = 1; t < 0x80; ++t) {
+        CAPTURE(t);
+        CHECK(P::saved_later(t, nullptr, 0) == (t == P::t_settings_set || t == P::t_config_set));
+    }
+    uint8_t pick[8] = {1, 0, 0, 0, 0, 0, 0, 0};
+    CHECK(P::saved_later(P::t_startup, pick, sizeof(pick)));
+    pick[4] = 1; // prepare: its content now
+    CHECK_FALSE(P::saved_later(P::t_startup, pick, sizeof(pick)));
+    CHECK_FALSE(P::saved_later(P::t_startup, pick, 4));
+}
+
 TEST_CASE("busy rule: a package session lets its own requests through, and only those") {
     idle();
     package_active = 1;
@@ -102,11 +119,11 @@ TEST_CASE("busy rule: a package session lets its own requests through, and only 
     for (U32 t : refused_types()) {
         CAPTURE(t);
         package_ms = package_file = 0;
-        CHECK(busy_refuses(t) == !P::in_package(t));
+        CHECK(busy_refuses(t, false) == !P::in_package(t));
         CHECK((package_ms == 500 && package_file == 1) == P::in_package(t)); // its own request renews it
     }
     hash_active = 1; // a hash of the session's runs: nothing else, the session's own neither
-    for (U32 t : refused_types()) CHECK(busy_refuses(t));
+    for (U32 t : refused_types()) CHECK(busy_refuses(t, false));
 }
 
 TEST_CASE("busy rule: before the start-up check, its reads and (nothing written) the boots") {
@@ -114,11 +131,11 @@ TEST_CASE("busy rule: before the start-up check, its reads and (nothing written)
     recovery_pending = 1;
     for (U32 t : refused_types()) {
         CAPTURE(t);
-        CHECK(busy_refuses(t) == !(reads(t) || boots(t)));
+        CHECK(busy_refuses(t, false) == !(reads(t) || boots(t)));
     }
     writes_due = 1;
-    for (U32 t : refused_types()) CHECK(busy_refuses(t) == !reads(t));
+    for (U32 t : refused_types()) CHECK(busy_refuses(t, false) == !reads(t));
     writes_due = 0;
     job = true; // the check waits for a job: then it is busy as any job
-    for (U32 t : refused_types()) CHECK(busy_refuses(t));
+    for (U32 t : refused_types()) CHECK(busy_refuses(t, false));
 }

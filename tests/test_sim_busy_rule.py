@@ -86,7 +86,7 @@ class FileStates(unittest.TestCase):
         self.held()
         statuses = B.probe(self.sim, self.dev)
         dump('package', statuses)
-        self.assertEqual(B.refused(statuses), B.expected(self.dev, package=True))
+        self.assertEqual(B.refused(statuses), B.expected(self.dev, package=True, takes_later=True))
 
 
 @pytest.mark.sim
@@ -104,7 +104,7 @@ class PlanStates(I.PackSetup):
             self.sim.advance(50)
         statuses = B.probe(self.sim, self.dev)
         dump('job', statuses)
-        self.assertEqual(B.refused(statuses), B.expected(self.dev))
+        self.assertEqual(B.refused(statuses), B.expected(self.dev, takes_later=True))
 
     def test_a_boot(self):
         """menu.converge mode 1: the boot's plan runs (the clock held), then the OS."""

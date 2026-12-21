@@ -48,7 +48,7 @@ device has read `settings.json`; `refused` (with the reason) when that file is f
 | `reason` | text ASCII, 0..80 B | with `refused`: why, as the Settings pages say it; else empty |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `unsupported`, `busy`, `refused`. The reply never gains fields (it ends in `text`).
-Tool timeout: 5 s. Since 1.43.
+Tool timeout: 5 s. Taken during a job, saved when quiet (rule `busy`). Since 1.43.
 
 ### Settings
 

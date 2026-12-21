@@ -786,9 +786,18 @@ def plain(text):
 # ---- C++ ----------------------------------------------------------------------------------
 
 
+IF_KEYS = {'answers_if': 'answers', 'saved_later_if': 'saved_later'}  # while_busy's conditional forms
+
+
+def busy_kind(cmd):
+    """What while_busy makes of a command with its condition met: answers, saved_later or busy."""
+    rule = cmd['while_busy']
+    return IF_KEYS[next(iter(rule))] if isinstance(rule, dict) else rule
+
+
 def busy_fields(cmd):
-    """The request fields while_busy's answers_if names: [(name, byte offset, values)]; each a u32 after fixed-size
-    fields only (the device reads it at that offset)."""
+    """The request fields while_busy's answers_if (or saved_later_if) names: [(name, byte offset, values)]; each a u32
+    after fixed-size fields only (the device reads it at that offset)."""
     out = []
     at, offsets = 0, {}
     for f in cmd['request']['fields']:
@@ -796,47 +805,48 @@ def busy_fields(cmd):
             offsets[f['name']] = (at, f['type'])
         size = INT_BYTES.get(f['type'])
         at = at + size if at is not None and size and not f.get('optional') else None
-    for name, values in cmd['while_busy']['answers_if'].items():
+    for name, values in next(iter(cmd['while_busy'].values())).items():
         out.append((name,) + offsets.get(name, (None, None)) + (values,))
     return out
 
 
 def check_while_busy(c, cmd, where):
-    """while_busy: "answers" (never refused while busy: a command that changes nothing), "busy", or {"answers_if":
-    {field: [values]}} (answered when a u32 request field holds one of them); in_package: true, on a "busy" one."""
+    """while_busy: "answers" (never refused while busy: a command that changes nothing), "saved_later" (it changes
+    only what is saved at the next quiet moment), "busy", or {"answers_if" or "saved_later_if": {field: [values]}}
+    (so when a u32 request field holds one of them, else busy); in_package: true, on a "busy" one."""
     rule = cmd.get('while_busy')
     if rule == 'answers':
         if cmd['destructive']:
             c.fail(where, 'while_busy answers only on commands that change nothing')
-    elif isinstance(rule, dict) and set(rule) == {'answers_if'} and isinstance(rule['answers_if'], dict):
+    elif rule == 'saved_later':
+        pass  # (destructive or not: what it changes waits for the quiet moment)
+    elif isinstance(rule, dict) and len(rule) == 1 and set(rule) <= set(IF_KEYS) and isinstance(*rule.values(), dict):
         for name, at, kind, values in busy_fields(cmd):
             if at is None or kind != 'u32':
-                c.fail(where, 'answers_if names %r: not a u32 request field at a fixed offset' % name)
+                c.fail(where, '%s names %r: not a u32 request field at a fixed offset' % (next(iter(rule)), name))
             if not isinstance(values, list) or not values or not all(isinstance(v, int) for v in values):
-                c.fail(where, 'answers_if values must be a list of numbers')
+                c.fail(where, '%s values must be a list of numbers' % next(iter(rule)))
     elif rule != 'busy':
-        c.fail(where, 'while_busy must be "answers", "busy" or {"answers_if": {field: [values]}}')
+        c.fail(
+            where,
+            'while_busy must be "answers", "saved_later", "busy" or {"answers_if" or "saved_later_if": {field: [values]}}',
+        )
     if 'in_package' in cmd and (cmd['in_package'] is not True or rule != 'busy'):
         c.fail(where, 'in_package must be true and only on a command whose while_busy is busy')
 
 
-def render_cpp_busy(spec):
-    """answers_while_busy and in_package (the rule busy): the commands' while_busy and in_package facts."""
+def render_cpp_busy_test(spec, kind, name):
+    """inline bool name(type, payload, length): the commands whose while_busy is kind, or kind's condition met."""
     lines = [
-        '// while_busy (the rule busy): answered whatever the OP-XY is busy with; every other request answers busy then',
-        '// (booting during a boot).',
-        'inline uint32_t while_busy_u32(const uint8_t* p, uint32_t at) {',
-        '    return uint32_t(p[at]) | uint32_t(p[at + 1]) << 8 | uint32_t(p[at + 2]) << 16 | uint32_t(p[at + 3]) << 24;',
-        '}',
-        'inline bool answers_while_busy(uint32_t type, const uint8_t* payload, uint32_t length) {',
+        'inline bool %s(uint32_t type, const uint8_t* payload, uint32_t length) {' % name,
         '    (void)payload;',
         '    (void)length;',
         '    switch (type) {',
     ]
-    lines += ['    case t_%s:' % c['symbol'] for c in spec['commands'] if c['while_busy'] == 'answers']
-    lines.append('        return true;')
+    whole = ['    case t_%s:' % c['symbol'] for c in spec['commands'] if c['while_busy'] == kind]
+    lines += whole + (['        return true;'] if whole else [])
     for cmd in spec['commands']:
-        if not isinstance(cmd['while_busy'], dict):
+        if not isinstance(cmd['while_busy'], dict) or busy_kind(cmd) != kind:
             continue
         tests = []
         for _name, at, _, values in busy_fields(cmd):
@@ -845,7 +855,24 @@ def render_cpp_busy(spec):
         named = ', '.join('%s %s' % (n, ' or '.join(map(str, v))) for n, _, _, v in busy_fields(cmd))
         lines += ['    case t_%s: // %s' % (cmd['symbol'], named)]
         lines.append('        return %s;' % ' && '.join(tests))
-    lines += ['    default:', '        return false;', '    }', '}']
+    return lines + ['    default:', '        return false;', '    }', '}']
+
+
+def render_cpp_busy(spec):
+    """answers_while_busy, saved_later and in_package (the rule busy): the commands' while_busy and in_package facts."""
+    lines = [
+        'inline uint32_t while_busy_u32(const uint8_t* p, uint32_t at) {',
+        '    return uint32_t(p[at]) | uint32_t(p[at + 1]) << 8 | uint32_t(p[at + 2]) << 16 | uint32_t(p[at + 3]) << 24;',
+        '}',
+        '// while_busy (the rule busy): answered whatever the OP-XY is busy with; every other request answers busy then',
+        '// (booting during a boot).',
+    ]
+    lines += render_cpp_busy_test(spec, 'answers', 'answers_while_busy')
+    lines += [
+        '// saved_later: it changes only what is saved at the next quiet moment: answered during a job, the write',
+        '// window and the like; busy during a file.hash, an uninstall, a pack import or take-over.',
+    ]
+    lines += render_cpp_busy_test(spec, 'saved_later', 'saved_later')
     lines.append("// in_package: a package session's own requests, answered while it holds the storage.")
     lines += ['inline bool in_package(uint32_t type) {', '    switch (type) {']
     lines += ['    case t_%s:' % c['symbol'] for c in spec['commands'] if c.get('in_package')]
@@ -1092,10 +1119,17 @@ def render_command(cmd, md):
         facts.append('**Destructive**: ask the user first.')
     if cmd['while_busy'] == 'answers' and cmd['name'] != 'hello':  # (hello: in every state)
         facts.append('Answered while busy (rule `busy`).')
+    elif cmd['while_busy'] == 'saved_later':
+        facts.append('Taken during a job, saved when quiet (rule `busy`).')
     elif isinstance(cmd['while_busy'], dict):
         facts.append(
-            'While busy, only %s is answered (rule `busy`).'
-            % ' or '.join('`%s` %s' % (n, ' or '.join(map(str, v))) for n, v in cmd['while_busy']['answers_if'].items())
+            'While busy, only %s is %s (rule `busy`).'
+            % (
+                ' or '.join(
+                    '`%s` %s' % (n, ' or '.join(map(str, v))) for n, v in next(iter(cmd['while_busy'].values())).items()
+                ),
+                'answered' if busy_kind(cmd) == 'answers' else 'taken during a job, saved when quiet',
+            )
         )
     if cmd.get('in_package'):
         facts.append('Answered in a package session.')

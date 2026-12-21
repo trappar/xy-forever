@@ -114,7 +114,7 @@ def persist():
 
 def busy_rule():
     usb = usb_menu_text(ROOT / 'target/menu')
-    return function(usb, 'bool storage_held(U32 type) {') + function(usb, 'bool busy_refuses(U32 type) {')
+    return function(usb, 'bool storage_held(U32 type) {') + function(usb, 'bool busy_refuses(U32 type, bool later) {')
 
 
 def install_verify():

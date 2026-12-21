@@ -17,6 +17,7 @@ SPEC = json.loads((Path(__file__).resolve().parents[1] / 'protocol/v1.json').rea
 TUNNEL, NOBODY = 0x61, 0x7E  # the MTP test transport (usb_menu_mtp_session.hpp); a type no build answers
 REPORT = 'menu.converge (report)'
 PREPARED = 'config.startup (prepare)'
+PICKED = 'config.startup (pick)'
 
 
 def converge_report():
@@ -34,13 +35,14 @@ PAYLOADS = {
 
 def probes():
     """(name, type, payload) of every request the probe sends: each spec command but hello, the two request forms the
-    busy rule tells apart (menu.converge's report, config.startup's prepare), the MTP tunnel and a type nobody
+    busy rule tells apart (menu.converge's report, config.startup's prepare and pick), the MTP tunnel and a type nobody
     answers."""
     out = [
         (c['name'], int(c['type'], 16), PAYLOADS.get(c['name'], b'')) for c in SPEC['commands'] if c['name'] != 'hello'
     ]
     out.append((REPORT, ids.MENU_CONVERGE, converge_report()))
     out.append((PREPARED, ids.STARTUP, struct.pack('<II', 1, 1) + b'\0\0'))  # prepare, no id: bad_request
+    out.append((PICKED, ids.STARTUP, struct.pack('<II', 1, 0) + b'\0\0'))  # a pick (saved later), no id: bad_request
     out.append(('diag.mtp (tunnel)', TUNNEL, b'\x05'))  # op 5: the session's counters
     out.append(('a type nobody answers', NOBODY, b''))
     return out
@@ -72,28 +74,32 @@ def refused(statuses, refusal=ids.S_BUSY):
     return {name for name, code in statuses.items() if code == refusal}
 
 
-def answered(kind, payload):
-    """Whether the busy rule answers this request whatever the OP-XY is busy with: its command's while_busy (the MTP
+def kind_while_busy(kind, payload):
+    """What the busy rule makes of this request: answers, saved_later or busy (its command's while_busy; the MTP
     tunnel: answered, as MTP on its own interface)."""
     if kind == TUNNEL:
-        return True
+        return 'answers'
     rule = next(c['while_busy'] for c in SPEC['commands'] if int(c['type'], 16) == kind)
     if not isinstance(rule, dict):
-        return rule == 'answers'
-    ((_, values),) = rule['answers_if'].items()  # a u32 after the version (menu.converge's mode, the rehearsal's op)
-    return len(payload) >= 8 and struct.unpack_from('<I', payload, 4)[0] in values
+        return rule
+    ((form, fields),) = rule.items()
+    ((_, values),) = fields.items()  # a u32 after the version (menu.converge's mode, the rehearsal's op, a prepare)
+    met = len(payload) >= 8 and struct.unpack_from('<I', payload, 4)[0] in values
+    return ('answers' if form == 'answers_if' else 'saved_later') if met else 'busy'
 
 
-def expected(dev, package=False):
-    """The probes the rule refuses in a busy state: those not answered (answered()), of the types this build answers
-    (others: unsupported, busy or not); in a package session not its own (in_package) either, but job.status, which
-    answers busy itself then (a session holds the storage)."""
+def expected(dev, package=False, takes_later=False):
+    """The probes the rule refuses in a busy state: those not answered, nor saved later where the state takes those
+    (takes_later: a job, a package session), of the types this build answers (others: unsupported, busy or not); in
+    a package session not its own (in_package) either, but job.status, which answers busy itself then (a session
+    holds the storage)."""
     own = {int(c['type'], 16) for c in SPEC['commands'] if c.get('in_package')}
     out = set()
     for name, kind, payload in probes():
         if kind == NOBODY or (kind != TUNNEL and not dev.hello_info.answers(kind)):
             continue
-        if not answered(kind, payload) and not (package and kind in own):
+        rule = kind_while_busy(kind, payload)
+        if (rule == 'busy' and not (package and kind in own)) or (rule == 'saved_later' and not takes_later):
             out.add(name)
     return out | ({'job.status'} if package else set())
 

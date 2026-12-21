@@ -497,7 +497,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertEqual((ids.S_UNSUPPORTED, ids.S_REFUSED, ids.S_BUSY, ids.S_CANCELLED), (2, 14, 15, 16))
         write_path = client_write + text('target/link/storage_server_engine.ipp')
         self.assertNotIn('s_busy', write_path)  # USB job arbitration happens before file dispatch
-        self.assertIn('else if (!answers && busy_refuses(gate)) status_only(type, seq, P::s_busy);', us)
+        self.assertIn('else if (!answers && busy_refuses(gate, P::saved_later(type, payload, length)))', us)
         # The product A rehearsal can be cancelled; the old staged file writer still cannot.
         self.assertNotIn('s_cancelled', text('target/menu/usb_menu_file_write.cpp') + write_path)
 
