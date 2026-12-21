@@ -268,6 +268,12 @@ export function firmwareName(entry: Pick<BaseEntry, 'name' | 'kind' | 'version'>
   return version && entry.kind !== 'custom' && !entry.name.includes(version) ? `${entry.name} ${version}` : entry.name;
 }
 
+/** An entry's kind as its record names it, read across the rename: 'user' is today's custom, and the 'custom' 0.4.0
+ * wrote for previous and upgrade is today's unverified (as target/boot/library.hpp reads them). Both can go after the
+ * next release. */
+const storedKind = (id: string, kind: string): string =>
+  kind === 'user' ? 'custom' : kind === 'custom' && (id === 'previous' || id === 'upgrade') ? 'unverified' : kind;
+
 /**
  * Firmware library entries that hold an os.ldr, by id; name from manifest.json (else the id). A mod set an older
  * XY Forever built on the device (`generation` in manifest.json) is left out.
@@ -295,7 +301,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       id: e.name,
       name: info['name'] || e.name,
       contentList,
-      kind: info['kind'] === 'user' ? 'custom' : (info['kind'] ?? ''), // 'user': before the rename; can go after the next release
+      kind: storedKind(e.name, info['kind'] ?? ''),
       source: info['source'] ?? '',
       version: info['version'] ?? '',
     });

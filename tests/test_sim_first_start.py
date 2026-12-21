@@ -19,7 +19,7 @@ import zlib
 import pytest
 import test_sim_adopt as A
 import test_sim_device_uninstall as U
-from sim_base import CATALOG, UNAVAILABLE, profile_for, stock
+from sim_base import CATALOG, UNAVAILABLE, Base, profile_for, stock
 from test_sim_content_set import open_xy
 from test_xyf import assemble
 
@@ -442,6 +442,48 @@ class FirstStart(A.AdoptBase):
         )
         self.assertEqual((self.root / sim.STOCK_UPGRADE).read_bytes(), image)  # copied
         self.assertEqual(self.boot_once(PREVIOUS, again=False), found)
+
+    catalog, listed = Base.catalog, Base.listed  # B's menu catalog, read over USB
+
+    def as_0_4_0(self, entry_id):
+        """Entry entry_id's record as 0.4.0 wrote it (kind "custom", today's unverified), its files.sha256 line to
+        match; then a restart, so the library is read again."""
+        entry = self.root / 'xy-forever/firmware' / entry_id
+        record = (entry / 'manifest.json').read_bytes()
+        old = record.replace(b'"kind":"unverified"', b'"kind":"custom"')
+        self.assertNotEqual(old, record)
+        (entry / 'manifest.json').write_bytes(old)
+        files = (entry / 'files.sha256').read_bytes()
+        was, now = (hashlib.sha256(r).hexdigest().encode() for r in (record, old))
+        self.assertIn(was, files)
+        (entry / 'files.sha256').write_bytes(files.replace(was, now))
+        ons = self.sim.status()['power_ons']
+        self.sim.control('power play')
+        self.wait(lambda: self.sim.status()['power_ons'] > ons, 'the restart')
+        self.connect()
+        self.sim.settle()
+
+    @pytest.mark.gate
+    def test_a_0_4_0_previous_os_still_boots_with_its_own_content(self):
+        """The previous entry 0.4.0 added (kind "custom") reads as unverified, not as a firmware the owner added:
+        after OS 1.2.1 boots, the previous OS boots with its own content put back."""
+        mine = 'presets/mine.json'
+        self.first_start(self.seed('unknown', extras={mine: b'mine'}))
+        self.assertNotIn(mine, self.boot_once(STOCK))
+        self.as_0_4_0(PREVIOUS)
+        self.assertEqual(self.listed(PREVIOUS)['kind'], 'unverified')
+        self.assertEqual(self.boot_once(PREVIOUS, again=False)[mine], b'mine')
+
+    @pytest.mark.gate
+    def test_a_0_4_0_upgrade_entry_still_boots_on_official_content(self):
+        """The upgrade entry 0.4.0 added (kind "custom") reads as unverified: named with its version, and it boots on
+        the official content, not on the previous OS's."""
+        mine = 'presets/mine.json'
+        self.first_start(self.seed('unknown', upgrade='1.2.5', version=b'1.2.5+0@0123abcd\n', extras={mine: b'mine'}))
+        self.assertEqual(self.library(), [PREVIOUS, UPGRADE])
+        self.as_0_4_0(UPGRADE)
+        self.assertEqual(self.listed(UPGRADE)['kind'], 'unverified')
+        self.assertNotIn(mine, self.boot_once(UPGRADE, again=False))
 
     @pytest.mark.gate
     def test_uninstall_restores_the_upgrade_entry_last(self):

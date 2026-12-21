@@ -15,7 +15,7 @@ import pytest
 from sim_base import stock
 from test_ldr import image
 
-from xy_forever import dev_entry, open_xy_zip, package_records, xyf
+from xy_forever import dev_entry, open_xy_zip, package_records, xyf, xyf_entry
 from xy_forever.common import sha256_hex
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
@@ -140,6 +140,22 @@ class TestOpenXyZip(unittest.TestCase):
         self.assertNotIn('version', fields)
         self.assertIn('content/aux_presets/conductor/init.json', files)
         self.assertIn('files.sha256', files)
+
+    def test_a_0_4_0_previous_or_upgrade_entry_reads_as_unverified(self):
+        """0.4.0 wrote kind custom (today's unverified) for its previous and upgrade entries: never ones xyf add
+        replaces; an added firmware's custom stays."""
+        record = xyf_entry.firmware_document('OP-XY', '1.2.5', 'custom', b'x')
+
+        class Dev:
+            def list_dir(self, path):
+                return 0, [(1, 0, b'previous'), (1, 0, b'upgrade'), (1, 0, b'user-a')]
+
+            def read_all(self, path, limit):
+                return 0, record
+
+        kinds = {i: f['kind'] for i, f in open_xy_zip._library_entries(Dev())}
+        self.assertEqual(kinds, {'previous': 'unverified', 'upgrade': 'unverified', 'user-a': 'custom'})
+        self.assertEqual([i for i in kinds if open_xy_zip._replaceable(i, kinds[i])], ['user-a'])
 
 
 class TestXyfAddAndDevZip(unittest.TestCase):
