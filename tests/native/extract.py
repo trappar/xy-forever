@@ -33,15 +33,17 @@ def line(source, signature):
 
 
 def peer_dispatch():
-    source = (ROOT / 'target/peer_services.cpp').read_text()
+    source = (ROOT / 'target/link/peer_services.cpp').read_text()
     start = source.index('    if (!role()) {', source.index('Result Stock121PeerSession::poll(U32 now)'))
     end = source.index('    } else {\n        if (active_) {', start)
     return source[start + len('    if (!role()) {\n') : end]
 
 
 def lifecycle():
-    storage = (ROOT / 'target/cold_storage.cpp').read_text()
-    server = ''.join((ROOT / 'target' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
+    storage = (ROOT / 'target/boot/cold_storage.cpp').read_text()
+    server = ''.join(
+        (ROOT / 'target/link' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp')
+    )
     bodies = '\n'.join(
         function(storage, 'Result Stock121ReadOnlySession::' + name)
         for name in ('open_write_window(', 'close_write_window(', 'reopen_read_only(')
@@ -52,9 +54,9 @@ def lifecycle():
 
 
 def default_refresh():
-    usb = unit_text(ROOT / 'target/usb_service.cpp')
-    boot = unit_text(ROOT / 'target/file_boot.cpp')
-    ui = (ROOT / 'target/key_ui.cpp').read_text()
+    usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
+    boot = unit_text(ROOT / 'target/boot/file_boot.cpp')
+    ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
     fs = (ROOT / 'tests/native/xyf_library_test.cpp').read_text()
     fs = fs[fs.index('struct File {') : fs.index('static uint8_t scratch')]
     owner = function(usb, 'void a_set_default(').replace('cold_storage::Stock121ReadOnlySession&', 'TestFs&')
@@ -77,9 +79,9 @@ def default_refresh():
 
 
 def persist():
-    usb = unit_text(ROOT / 'target/usb_service.cpp')
-    mods = unit_text(ROOT / 'target/xyf_mods_io.cpp')
-    config = (ROOT / 'target/xyf_mods_config.ipp').read_text()
+    usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
+    mods = unit_text(ROOT / 'target/boot/mods_io.cpp')
+    config = (ROOT / 'target/boot/mods_config.ipp').read_text()
     return '\n'.join(
         [
             function(usb, 'bool sha_equal(const uint8_t* a, const uint8_t* b) {'),
@@ -106,14 +108,14 @@ def persist():
 
 
 def install_verify():
-    usb = unit_text(ROOT / 'target/usb_service.cpp')
+    usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
     return function(usb, 'bool header_matches(const uint8_t* sector, uint32_t size, uint32_t crc) {') + function(
         usb, 'U32 verify(U32 size, U32 crc) {'
     )
 
 
 def content_carry():
-    source = (ROOT / 'target/usb_service_pack_list.ipp').read_text()
+    source = (ROOT / 'target/menu/usb_service_pack_list.ipp').read_text()
     start = source.index('struct ContentRow {')
     row = source[start : source.index('};\n', start) + 3]
     names = ('static void content_copy(', 'static void content_carry(')

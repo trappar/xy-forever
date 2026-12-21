@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class StateWriteTest(unittest.TestCase):
     def test_write_window_is_narrow(self):
         """Source pins: the only write path, its flags, its path allowlist, gates re-installed."""
-        src = (ROOT / 'target/cold_storage.cpp').read_text()
+        src = (ROOT / 'target/boot/cold_storage.cpp').read_text()
         body = src[
             src.index('Result Stock121ReadOnlySession::write_state_slot(') : src.index(
                 'Result Stock121ReadOnlySession::open_write_window('
@@ -25,7 +25,9 @@ class StateWriteTest(unittest.TestCase):
         self.assertIn('y_open(path, 0x241, 0x180)', body)  # stock "wb": O_WRONLY|O_CREAT|O_TRUNC
         self.assertEqual(body.count('y_write('), 1)  # one yaffs_write call
         self.assertEqual(body.count('y_mount(device_, 0)'), 1)  # one read-write mount
-        self.assertEqual(unit_text(ROOT / 'target/cold_storage.cpp').count('0x889fbb0cu'), 2)  # span table + y_write
+        self.assertEqual(
+            unit_text(ROOT / 'target/boot/cold_storage.cpp').count('0x889fbb0cu'), 2
+        )  # span table + y_write
         self.assertIn('XYF_ADDR(U32, &deny_media_change)', body)  # gates re-installed
         for banned in ('889fae1c', '889fa5f2', '889fad92', '889fac36', '889fab0e'):  # unlink/rmdir/mkdir-like/sync-like
             self.assertNotIn(banned, body)
@@ -35,9 +37,9 @@ class StateWriteTest(unittest.TestCase):
             ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'],
         )
         # Exactly one caller: the USB service (usb_service.cpp); never cold.cpp or any normal-boot code.
-        users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'write_state_slot(' in unit_text(p))
+        users = sorted(p.name for p in (ROOT / 'target').glob('*/*.cpp') if 'write_state_slot(' in unit_text(p))
         self.assertEqual(users, ['cold_storage.cpp', 'usb_service.cpp'])
-        us = unit_text(ROOT / 'target/usb_service.cpp')
+        us = unit_text(ROOT / 'target/menu/usb_service.cpp')
         commit = us[us.index('void a_set_default(') : us.index('bool dry_run_requested()')]
         self.assertLess(commit.index('!entry->usable'), commit.index('storage.write_state_slot('))
 

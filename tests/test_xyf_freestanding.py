@@ -11,23 +11,23 @@ from conftest import blackfin
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
-    'xyf_store',
-    'xyf_manifest',
-    'xyf_filelist',
-    'xyf_recognise',
-    'xyf_library',
-    'xyf_catalog',
-    'xyf_menu',
-    'xyf_menu_view',
-    'xyf_crc32',
-    'xyf_state',
-    'xyf_state_write',
-    'xyf_stage2',
-    'usb_proto',
-    'ui_gfx',
-    'ui_pages',
-    'ui_frame',
-    'file_engine',
+    'records/store',
+    'records/manifest',
+    'records/filelist',
+    'records/recognise',
+    'boot/library',
+    'boot/catalog',
+    'ui/menu',
+    'ui/menu_view',
+    'platform/crc32',
+    'records/state',
+    'records/state_write',
+    'boot/stage2',
+    'usb/usb_proto',
+    'ui/ui_gfx',
+    'ui/ui_pages',
+    'ui/ui_frame',
+    'link/file_engine',
 )
 FLAGS = [
     '-mcpu=bf707',
@@ -78,11 +78,12 @@ def compiled(test, folder, names, tmp, include=False, assemble=()):
             '-S',
             ROOT / folder / (name + '.cpp'),
             '-o',
-            name + '.s',
+            Path(name).name + '.s',
         ]
         for name in names
     ]
     for name in assemble:
+        name = Path(name).name
         commands += [['as', '-mcpu=bf707', '-o', name + '.o', name + '.s'], ['objdump', '-h', name + '.o']]
     results = blackfin(test, commands, tmp)
     return {name: results[len(names) + 2 * n + 1][1] for n, name in enumerate(assemble)}
@@ -95,12 +96,12 @@ class FreestandingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='xyf-free-') as tmp:
             compiled(self, 'target', MODULES, tmp, include=True)
             for name in MODULES:
-                text = (Path(tmp) / (name + '.s')).read_text()
+                text = (Path(tmp) / (Path(name).name + '.s')).read_text()
                 calls = set(re.findall(r'\bcall\s+(_[A-Za-z0-9_.]+)', text))
                 external = {c for c in calls if not c.startswith('__Z')}
                 self.assertEqual(external, set(), name)
                 self.assertNotRegex(text, r'\.(bss|lcomm|comm)\b', name + ' uses BSS (no zero-init in the cold link)')
-                usage = (Path(tmp) / (name + '.su')).read_text().splitlines()
+                usage = (Path(tmp) / (Path(name).name + '.su')).read_text().splitlines()
                 worst = max(int(line.split('\t')[1]) for line in usage)
                 self.assertLess(worst, 1024, name)
 

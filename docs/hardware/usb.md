@@ -32,7 +32,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 
 ## Stock USB function-driver API
 
-The implementation is `target/mtp_usb.hpp`, `mtp_usb.cpp`, `mtp_usb_stock.cpp`; its host stack model
+The implementation is `target/usb/mtp_usb.hpp`, `mtp_usb.cpp`, `mtp_usb_stock.cpp`; its host stack model
 is `mtp_usb_test.cpp`. These contracts come from the 1.2.1 listing and are enforced by those tests;
 USB timing and host enumeration still require device qualification.
 

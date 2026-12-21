@@ -1,7 +1,7 @@
-// target/retained_lookup.hpp: a corrupt registry has bounded reads and never returns a partial match
+// target/platform/retained_lookup.hpp: a corrupt registry has bounded reads and never returns a partial match
 // (a read-only synthetic memory model; no device, MMIO or CPLB emulation).
 #include "doctest.h"
-#include "retained_lookup.hpp"
+#include "platform/retained_lookup.hpp"
 #include <string.h>
 #include <vector>
 using namespace xy_forever::retained_lookup;

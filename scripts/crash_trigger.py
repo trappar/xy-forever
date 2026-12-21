@@ -3,10 +3,10 @@
 faults. RISKY STEP (device:risky; the developer at the device). Test build only: `uv run xyf-build --xyf-crash-trigger`
 (the product plus diag.crash; never the product, whose builder audit refuses it). One fault per boot: B halts on
 the crash screen until a power cycle; no reset, no storage write. The trigger is refused (busy) while A's
-read-write window may be open (target/usb_service_crash_trigger.ipp) and (state) when the vector is not armed.
+read-write window may be open (target/menu/usb_service_crash_trigger.ipp) and (state) when the vector is not armed.
 
-Kinds (diag.crash 0x63, payload u8 kind; target/key_ui_crash.ipp) and the cause line the screen should show
-(target/crash_screen.hpp, EXCAUSE = SEQSTAT bits 0-5):
+Kinds (diag.crash 0x63, payload u8 kind; target/ui/key_ui_crash.ipp) and the cause line the screen should show
+(target/ui/crash_screen.hpp, EXCAUSE = SEQSTAT bits 0-5):
   excpt       1  EXCPT 1                      Cause 0x01: software exception (EXCPT)
   illegal     3  the undefined opcode 0x0001  Cause 0x21: undefined instruction
   unmapped    4  32-bit read of 0x90000000    Cause 0x26: data access to unmapped memory

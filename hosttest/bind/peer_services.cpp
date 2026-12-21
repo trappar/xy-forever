@@ -1,11 +1,11 @@
-// target/peer_services.hpp's host-checkable parts: DMA ranges, request slots, the lifecycle checks of a
+// target/link/peer_services.hpp's host-checkable parts: DMA ranges, request slots, the lifecycle checks of a
 // snapshot (its bytes, as the struct lays them out), command requests, and a session that cannot go live here.
 #include <cstdlib>
 #include <cstring>
 #include <new>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/tuple.h>
-#include "target/peer_services.hpp"
+#include "target/link/peer_services.hpp"
 
 namespace nb = nanobind;
 using namespace xy_forever;

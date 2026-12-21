@@ -1,6 +1,6 @@
-// target/xyf_blob_gc.hpp: verified blob publication and streaming GC, including every cut boundary.
+// target/content/blob_gc.hpp: verified blob publication and streaming GC, including every cut boundary.
 #include "doctest.h"
-#include "xyf_blob_gc.hpp"
+#include "content/blob_gc.hpp"
 #include <algorithm>
 #include <cstring>
 #include <map>

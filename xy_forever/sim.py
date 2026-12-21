@@ -7,7 +7,7 @@ injects faults and power-cycles. B's USB CDC endpoint is a TCP port on 127.0.0.1
 the device's raw byte stream; it exists only while the service has USB on, so a restart drops
 the connection and the port comes back as the device re-enumerates.
 
-The simulator compiles target/ as the product does, with XYF_SIM: target/xyf_hw.hpp holds the few hardware
+The simulator compiles target/ as the product does, with XYF_SIM: target/platform/hw.hpp holds the few hardware
 primitives twice (device addresses through emulated memory, stock calls to the host shims in sim/stock.cpp, the
 cycle counter, cache and stack pointer from the board), and a hosted source's device part is guarded
 `defined(__bfin__) || defined(XYF_SIM)`. The stock 1.2.1 bootloader image (private) is loaded into each processor's

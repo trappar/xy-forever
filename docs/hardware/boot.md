@@ -29,7 +29,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   instruction (the listing's EXCPT decodes all lie in data) and installs all its CPLB descriptors at
   start (14 data, 9 instruction), so an exception at cold time is a fault. Its exception dispatch
   tables are L1 data (`0x11b005d0` handlers, `0x11b00b30` EXCAUSE to slot). While B's menu has the
-  screen, the product build's crash vector is in EVT3 (`target/key_ui_crash.ipp`). Misaligned 32-bit and 16-bit
+  screen, the product build's crash vector is in EVT3 (`target/ui/key_ui_crash.ipp`). Misaligned 32-bit and 16-bit
   data reads (SDRAM and L1 data, P- and I-register addressing) complete without an exception on B (#102).
 - **Data CPLBs:** the stock table at L2 `0x0803c0b4` (`{address, data}`, -1 ends; page 1 KiB * 4^PSIZE, data
   bits 16-19, start `11a008e6`): L2 `0x08000000..0x08040000`, boot ROM `0x04000000..0x04080000`, SDRAM
@@ -43,7 +43,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   in the window (our link's command items are `0x434dxxxx`), or a return or jump to one, is never executed,
   but its bus access stays pending and no later SSYNC returns (A then stops in the stock block write of a
   storage close; B stops answering). One such load or return, placed behind a taken branch on purpose, stops
-  either processor at once. Cold start (`xy_forever_guard_spi2_window`, `target/cold.cpp`) therefore makes the
+  either processor at once. Cold start (`xy_forever_guard_spi2_window`, `target/boot/cold.cpp`) therefore makes the
   window's data entries I/O device space (CPROPS, data bits 14..12, = 4: `0x0008409d`, no speculative read)
   and its instruction entries invalid (`0x00081004`), on both processors, before any link traffic; a booted
   image installs its own tables again. The 4 KiB pages at `0x70000000` and `0x38000000` answer such reads

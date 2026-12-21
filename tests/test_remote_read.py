@@ -8,6 +8,7 @@ from pathlib import Path
 
 import xyf_hosttest
 
+from xy_forever.build_modules import target_file
 from xy_forever.census import (
     REMOTE_READ_ACTIONS,
     REMOTE_READ_BYTES,
@@ -57,7 +58,7 @@ class RemoteReadTest(unittest.TestCase):
             self.assertFalse(self.lib.valid_path(path), path)
 
     def test_result_layout_matches_header_and_decoder(self):
-        text = (ROOT / 'target/storage_server.hpp').read_text()
+        text = (ROOT / 'target/link/storage_server.hpp').read_text()
         body = text[text.index('struct Result {') : text.index('};', text.index('struct Result {'))]
         names = []
         for decl in re.findall(r'uint32_t ([^;]+);', body):
@@ -105,7 +106,7 @@ class RemoteReadTest(unittest.TestCase):
         self.assertFalse(
             {'%08x' % a for a in WRITE_ENTRIES} & (SERVER_CALLS | A_MARKER_CALLS | A_RENAME_CALLS | A_FIND_CALLS)
         )
-        source = ''.join((ROOT / 'target' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
+        source = ''.join(target_file(ROOT, n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
         for address in WRITE_ENTRIES:
             self.assertNotIn('0x%08x' % address, source.lower())
 

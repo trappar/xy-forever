@@ -87,7 +87,7 @@ class WindowTest(unittest.TestCase):
                 p.write('/yaffs2/x', b'x')
 
     def test_records_match_the_device(self):
-        converge = (ROOT / 'target/xyf_converge.hpp').read_text()
+        converge = (ROOT / 'target/boot/converge.hpp').read_text()
         for path, text in ((paces.PLAN_RECORD, paces.PLAN_RUNNING), (paces.SETUP_RECORD, paces.SETUP_RUNNING)):
             self.assertIn('"%s"' % path, converge)
             self.assertIn('"%s\\n"' % text.decode().strip().replace('"', '\\"'), converge)

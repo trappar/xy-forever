@@ -1,7 +1,7 @@
-// target/xyf_converge.hpp (#197): the plan table, then every combination of inputs and actual state run through a
+// target/boot/converge.hpp (#197): the plan table, then every combination of inputs and actual state run through a
 // model of the operations and planned again (nothing left).
 #include "doctest.h"
-#include "xyf_converge.hpp"
+#include "boot/converge.hpp"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -20,7 +20,7 @@ void set(char* out, uint32_t room, const char* s) { snprintf(out, room, "%s", s)
 xc::Actual actual_for(const World& w, const xc::Inputs& in) {
     return xc::Actual{&w.rec, w.def, strcmp(w.installed, in.base) == 0, w.def[0] && strcmp(w.installed, w.def) == 0, 0};
 }
-// Runs plan p's operations on w as the converge sequence does (xyf_mods_save.ipp).
+// Runs plan p's operations on w as the converge sequence does (mods_save.ipp).
 void run(const xc::Plan& p, const xc::Inputs& in, World& w) {
     char target[32];
     set(target, sizeof(target), p.target);

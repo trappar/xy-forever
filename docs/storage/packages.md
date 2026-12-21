@@ -55,7 +55,7 @@ list with one line of memory, at most 4096 entries. Host: `files_sha256_text`.
 official package's `firmware/blackfin/content/` with `content.sizes` (host only, `<bytes>  <path>`)
 and `firmware.version`; `content-compare A B` (lists or folders) exits 0 when identical.
 
-## Recognising a dropped file or folder (`xyf_manifest` recogniser)
+## Recognising a dropped file or folder (`manifest.hpp` recogniser)
 
 Files, by their first 268 bytes and size, never by extension:
 
@@ -65,7 +65,7 @@ Files, by their first 268 bytes and size, never by extension:
 | LDR image | first block: XOR of its 16 bytes 0, byte 3 `0xad`, flags `0x5004`, count 0, length word = size - 16 (custom firmware or an XY Forever stage 1: not told apart) |
 | stage 2 | `XYS2`, at least 96 bytes (`xyf_stage2` checks the rest) |
 
-Stage 2 (`target/xyf_stage2.hpp` ABI 3): `stage2/main.xys2` is read by B's USB service at the first HELLO of a boot (never on a plain boot), checked (header,
+Stage 2 (`target/boot/stage2.hpp` ABI 3): `stage2/main.xys2` is read by B's USB service at the first HELLO of a boot (never on a plain boot), checked (header,
 CRC, SHA-256, window `0x8ab90000..0x8ac00000`, `min_stage1` <= the stage-1 release, `MAJOR << 16 | MINOR << 8 | PATCH`: 0.1.0 is
 `0x100`, above every earlier build number) and copied to its load address; stage 2 makes no stock call and
 reaches stage 1 only through the append-only services table. Any failure leaves stage 1 as before (STATUS `usb_service.stage2` says why). Built by `xyf_build.py

@@ -141,7 +141,7 @@ class SpecTest(unittest.TestCase):
 class GoldenFramesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # The device encoder (target/usb_proto.cpp with the generated header), built for the host.
+        # The device encoder (target/usb/usb_proto.cpp with the generated header), built for the host.
         lib = xyf_hosttest.program('proto')  # tests/proto_bridge.cpp
         cls.lib = C.CDLL(str(lib))
         cls.lib.proto_encode.restype = C.c_uint
@@ -199,7 +199,7 @@ class GoldenFramesTest(unittest.TestCase):
     def device_hello(self, switches, version='0.1.0', mode='product'):
         """(hello text, cmds) as the generated header composes them for a build with these switches: the
         preprocessor's expansion of its two macros (adjacent string literals, joined as C++ joins them)."""
-        source = '#include "usb_proto_ids.hpp"\n@hello XYF_USBP_HELLO_TEXT\n@cmds XYF_USBP_CMDS\n'
+        source = '#include "usb/usb_proto_ids.hpp"\n@hello XYF_USBP_HELLO_TEXT\n@cmds XYF_USBP_CMDS\n'
         argv = ['/usr/bin/clang++', '-E', '-P', '-x', 'c++', '-std=c++11', '-I', str(ROOT / 'target')]
         argv += ['-DXYF_VERSION="%s"' % version, '-DXYF_BUILD_MODE="%s"' % mode] + ['-D%s=1' % s for s in switches]
         out = subprocess.run([*argv, '-'], input=source, check=True, capture_output=True, text=True).stdout
@@ -233,7 +233,7 @@ class GoldenFramesTest(unittest.TestCase):
         loaded = P.hello_text(info.keys['version'], image, info.keys['mode'], product, stage2=12)
         self.assertTrue(loaded.endswith(';stage2=12') and P.Hello(loaded).answers(P.ids.STAGE2_INFO))
         self.assertFalse(info.answers(P.ids.STAGE2_INFO))
-        us = text('target/usb_service.cpp')
+        us = text('target/menu/usb_service.cpp')
         self.assertIn('const char* text = XYF_USBP_HELLO_TEXT;', us)  # usb_service_identity.ipp
         self.assertIn('U32 n = hello_text(p, 4, sizeof(p));', us)
         self.assertIn(
@@ -387,15 +387,15 @@ class SpecDataTest(unittest.TestCase):
             'is dropped once no byte has arrived for `idle_reset_ms`',
             next(r['text'] for r in s['rules'] if r['name'] == 'resync'),
         )
-        self.assertIn('P::idle_reset_ms', text('target/usb_service.cpp'))
-        self.assertIn('idle_reset_ms of silence', text('target/usb_proto.hpp'))
+        self.assertIn('P::idle_reset_ms', text('target/menu/usb_service.cpp'))
+        self.assertIn('idle_reset_ms of silence', text('target/usb/usb_proto.hpp'))
 
 
 class DeviceAgreesTest(unittest.TestCase):
     def dispatch(self):
         """{symbol: build switch or None} of every type home_pump answers (source text: the builder's
         call audit cannot resolve a handler table, so the dispatch is an if-chain)."""
-        source = text('target/usb_service.cpp')
+        source = text('target/menu/usb_service.cpp')
         body = source[source.index('uint32_t home_pump()') : source.index('void menu_release()')]
         handled, switches = {}, []
         for line in body.splitlines():
@@ -416,12 +416,16 @@ class DeviceAgreesTest(unittest.TestCase):
         commands = {c['symbol']: c['switch'] for c in spec()['commands'] if c['switch'] != 'XYF_STAGE2_LOADED'}
         self.assertEqual(sorted(handled), sorted(commands), 'dispatch and spec answer different types')
         self.assertEqual(handled, commands, 'a command is compiled under a different switch than the spec says')
-        self.assertIn('else\n            status_only(type, seq, P::s_unsupported);', text('target/usb_service.cpp'))
-        self.assertIn('else if (!home_greeted) status_only(type, seq, P::s_state);', text('target/usb_service.cpp'))
+        self.assertIn(
+            'else\n            status_only(type, seq, P::s_unsupported);', text('target/menu/usb_service.cpp')
+        )
+        self.assertIn(
+            'else if (!home_greeted) status_only(type, seq, P::s_state);', text('target/menu/usb_service.cpp')
+        )
 
     def test_numbers_only_in_generated_files(self):
-        hpp = text('target/usb_proto.hpp')
-        self.assertIn('#include "usb_proto_ids.hpp"', hpp)
+        hpp = text('target/usb/usb_proto.hpp')
+        self.assertIn('#include "usb/usb_proto_ids.hpp"', hpp)
         self.assertNotRegex(hpp, r'\b[ts]_\w+ = ')
         self.assertNotRegex(hpp, r'max_payload =|max_data =')
         py = text('xy_forever/usb_proto.py')
@@ -432,7 +436,7 @@ class DeviceAgreesTest(unittest.TestCase):
     def test_hand_written_values_agree(self):
         """Values outside the generated files (layout headers, the host tool) match the spec."""
         s, k = spec(), protogen.constants(spec())
-        usb = text('target/usb_service.hpp')
+        usb = text('target/menu/usb_service.hpp')
         self.assertEqual(header_value(usb, 'read_range_max'), k['max_read'])
         self.assertEqual(header_value(usb, 'image_capacity'), k['max_stage'])
         self.assertEqual(header_value(usb, 'log_text_max'), k['max_log_text'])
@@ -444,17 +448,17 @@ class DeviceAgreesTest(unittest.TestCase):
             [header_value(usb, n) for n in ('reboot_service', 'reboot_os', 'reboot_menu')],
             [int(v) for v in sorted(targets)],
         )
-        self.assertEqual(header_value(text('target/storage_server.hpp'), 'max_path'), k['max_path'])
+        self.assertEqual(header_value(text('target/link/storage_server.hpp'), 'max_path'), k['max_path'])
         # Tools add at most max_firmware; file boot reads less than its staging less one sector, and the reboot
         # marker sits in B's staging above the USB staging and read-back buffers.
         self.assertEqual(k['max_firmware'], k['max_stage'])
-        self.assertLess(k['max_firmware'], header_value(text('target/file_boot.hpp'), 'staging_bytes') - 512)
+        self.assertLess(k['max_firmware'], header_value(text('target/boot/file_boot.hpp'), 'staging_bytes') - 512)
         self.assertLessEqual(header_value(usb, 'image') + k['max_firmware'] + 512, header_value(usb, 'reboot_marker'))
-        self.assertEqual(header_value(text('target/xyf_library.hpp'), 'max_entries'), k['max_library'])
-        self.assertEqual(header_value(text('target/xyf_pack_plan.hpp'), 'max_packs'), k['max_packs'])
-        self.assertEqual(header_value(text('target/xyf_menu.hpp'), 'max_packs'), k['max_packs'])
+        self.assertEqual(header_value(text('target/boot/library.hpp'), 'max_entries'), k['max_library'])
+        self.assertEqual(header_value(text('target/content/pack_plan.hpp'), 'max_packs'), k['max_packs'])
+        self.assertEqual(header_value(text('target/ui/menu.hpp'), 'max_packs'), k['max_packs'])
         self.assertEqual(
-            header_value(text('target/xyf_store.hpp'), 'max_id') + 1,
+            header_value(text('target/records/store.hpp'), 'max_id') + 1,
             command(s, 'config.startup')['request']['fields'][2]['max_bytes'],
         )
         self.assertEqual(
@@ -464,21 +468,21 @@ class DeviceAgreesTest(unittest.TestCase):
 
     def test_write_path_check_is_refused(self):
         """A write path the check rejects is refused (a wrong length stays bad_request)."""
-        us = text('target/usb_service.cpp')
+        us = text('target/menu/usb_service.cpp')
         self.assertIn(
             '    if (path_bytes + 1 + 32 != length) code = P::s_bad_request;\n'
             '    else if (!storage_server::valid_write_path(path)) code = P::s_refused;\n',
             us,
         )
-        client_write = text('target/file_client_write.ipp')
+        client_write = text('target/link/file_client_write.ipp')
         self.assertIn('if (!storage_server::valid_write_path(path)) return xyf::usbp::s_refused;', client_write)
         self.assertIn('refused', command(spec(), 'file.write_staged')['errors'])
         self.assertEqual((ids.S_UNSUPPORTED, ids.S_REFUSED, ids.S_BUSY, ids.S_CANCELLED), (2, 14, 15, 16))
-        write_path = client_write + text('target/storage_server_engine.ipp')
+        write_path = client_write + text('target/link/storage_server_engine.ipp')
         self.assertNotIn('s_busy', write_path)  # USB job arbitration happens before file dispatch
         self.assertIn('else if (job_blocks(gate)) status_only(type, seq, P::s_busy);', us)
         # The product A rehearsal can be cancelled; the old staged file writer still cannot.
-        self.assertNotIn('s_cancelled', text('target/usb_service_file_write.ipp') + write_path)
+        self.assertNotIn('s_cancelled', text('target/menu/usb_service_file_write.ipp') + write_path)
 
     def test_published_document(self):
         doc = ''.join(text(rel) for rel in protogen.DOC_LEAVES)

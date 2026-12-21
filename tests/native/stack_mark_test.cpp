@@ -1,6 +1,6 @@
-// target/stack_mark.hpp: B's stack high-water mark, as STATUS reports it.
+// target/platform/stack_mark.hpp: B's stack high-water mark, as STATUS reports it.
 #include "doctest.h"
-#include "stack_mark.hpp"
+#include "platform/stack_mark.hpp"
 using xy_forever::stack_mark::paint;
 using xy_forever::stack_mark::used;
 

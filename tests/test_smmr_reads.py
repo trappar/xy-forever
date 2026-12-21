@@ -8,7 +8,7 @@ import unittest
 from xy_forever.paths import REPO
 from xy_forever.smmr_audit import smmr_read_faults
 
-HELPER = REPO / 'target/xyf_smmr.hpp'
+HELPER = REPO / 'target/platform/smmr.hpp'
 ADDRESS = r'0x2[0-9a-f]{7}u?\b'  # a system MMR address literal
 # The link's SPI and DMA register bases (peer_services.cpp): addresses held in variables.
 NAMED = r'(?:s\.)?(?:spi|tx_dma|rx_dma)\b'
@@ -32,7 +32,7 @@ class SmmrReadsTest(unittest.TestCase):
             + ADDRESS
         )
         found = []
-        for path in sorted(REPO.glob('target/*.?pp')):
+        for path in sorted(REPO.glob('target/*/*.?pp')):
             for number, text in enumerate(path.read_text().splitlines(), 1):
                 code = text.split('//')[0]
                 if plain.search(code):

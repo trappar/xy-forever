@@ -1,6 +1,6 @@
 #ifndef XYF_SIM_HPP
 #define XYF_SIM_HPP
-// XY Forever device simulator (docs/architecture/simulator.md, "Simulator"): what target/xyf_hw.hpp's simulator
+// XY Forever device simulator (docs/architecture/simulator.md, "Simulator"): what target/platform/hw.hpp's simulator
 // side stands on. A device address maps to emulated device memory (host), a host pointer device code keeps as a
 // 32-bit word gets a stable stand-in (device), a stock call reaches the host shims in sim/stock.cpp (Call), and the
 // cycle counter and stack pointer come from the board. Nothing here changes what the device code decides.

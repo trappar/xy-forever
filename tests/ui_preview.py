@@ -51,8 +51,8 @@ def png(path, rows, scale=2):
     image.resize((WIDTH * scale, HEIGHT * scale), Image.Resampling.NEAREST).save(path, 'PNG')
 
 
-KNOB1, KNOB2, M1, M3, M4, SHIFT = 10, 11, 6, 8, 9, 55  # xyf_menu Key
-PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
+KNOB1, KNOB2, M1, M3, M4, SHIFT = 10, 11, 6, 8, 9, 55  # menu Key
+PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
 MIB = 1 << 20
 
 
@@ -282,7 +282,7 @@ def product_previews(lib, fb, out=None):
         mods_save(name)
     lib.mods_reset()
     lib.mods_saving(0, 0, 0)
-    # #418: a plan's steps share the dots by their expected time (xyf_step_times.hpp): dc (226.6 MB) imported, then
+    # #418: a plan's steps share the dots by their expected time (step_times.hpp): dc (226.6 MB) imported, then
     # turned on with snaps, then the settings saved; dc's import fills most of the grid
     dc = [*lib.pack_steps_ms([[0, 1, 226_559_648, 0], [3, 0, 0, 1733]]), lib.step_ms(b'record')]
 

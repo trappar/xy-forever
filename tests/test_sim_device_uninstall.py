@@ -19,8 +19,8 @@ from test_xyf_stage2_service import stage2_file
 from xy_forever import native_json, sim, xyf_build
 from xy_forever import usb_proto_ids as ids
 
-M1, M4, KNOB1, KNOB2, KNOB3 = 6, 9, 10, 11, 12  # xyf_menu Key: m1, m4, knobs 1 to 3's push
-UNINSTALL_PAGE = 10  # xyf_menu Screen::uninstall
+M1, M4, KNOB1, KNOB2, KNOB3 = 6, 9, 10, 11, 12  # menu Key: m1, m4, knobs 1 to 3's push
+UNINSTALL_PAGE = 10  # menu Screen::uninstall
 # Shaped as OS 1.2.1's catalog: only lists, each `]` on a line of its own, indented with spaces or a tab.
 STOCK = (
     b'{\n    "filter_types": [\n        {\n            "type": "lp",\n            "id": 9\n        }\n    ],\n'

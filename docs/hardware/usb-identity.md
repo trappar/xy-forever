@@ -32,7 +32,7 @@ serial is in (each brings an IAD), else 00. All records: vendor 0x2367, "teenage
 
 ## XY Forever's own
 
-- The composite (`target/mtp_usb.cpp` `kDevInfo`, `kConfig`, start flag 0x200): 0x2367:0x0021, class EF/02/01,
+- The composite (`target/usb/mtp_usb.cpp` `kDevInfo`, `kConfig`, start flag 0x200): 0x2367:0x0021, class EF/02/01,
   manufacturer "XY Forever", product "OP-XY (XY Forever)"; interface 0 CDC 02/02/01, 1 CDC data, 2 MTP 06/01/01.
   Its serial `XYF0001` goes out only when the unit has none.
 - MTP DeviceInfo (`native/mtp_responder.cpp`): "XY Forever", "OP-XY", version "1", the unit's serial

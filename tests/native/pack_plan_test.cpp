@@ -1,7 +1,7 @@
-// target/xyf_pack_plan.hpp (#290): the pack steps a boot plans, then every input over a small device run through a
+// target/content/pack_plan.hpp (#290): the pack steps a boot plans, then every input over a small device run through a
 // model of the steps and planned again (nothing left).
 #include "doctest.h"
-#include "xyf_pack_plan.hpp"
+#include "content/pack_plan.hpp"
 #include <stdio.h>
 #include <string.h>
 #include <string>

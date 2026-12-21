@@ -22,7 +22,7 @@ from xy_forever.usb_proto import ids
 CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
 PLAY, SHIFT, STOP, M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('play', 'shift', 'stop', 'm1', 'm4', 'click2'))
-KNOB1 = 10  # its push (xyf_menu key_knob1)
+KNOB1 = 10  # its push (menu key_knob1)
 KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187: knob 1 one row (injected only)
 
 
@@ -39,7 +39,7 @@ def kib(n):
 
 
 def size(k):
-    """As the Content page shows a size (xyf_pack_plan.hpp size_text): KiB below 1 MiB, else MiB to one decimal."""
+    """As the Content page shows a size (pack_plan.hpp size_text): KiB below 1 MiB, else MiB to one decimal."""
     return '%d.%d MiB' % (k >> 10, (k & 1023) * 10 >> 10) if k >= 1024 else '%d KiB' % k
 
 

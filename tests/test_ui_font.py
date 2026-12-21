@@ -1,4 +1,4 @@
-"""The menu's font tables (#187, scripts/font_tables.py -> target/ui_font_data.ipp): every byte 0x40 | six bits (no
+"""The menu's font tables (#187, scripts/font_tables.py -> target/ui/ui_font_data.ipp): every byte 0x40 | six bits (no
 32-bit word of them looks like an address to the build's data audits), and each glyph's pixels inside its face's."""
 
 import re
@@ -10,7 +10,7 @@ FACES = ('body', 'small', 'tiny')
 
 
 def arrays():
-    text = (ROOT / 'target/ui_font_data.ipp').read_text()
+    text = (ROOT / 'target/ui/ui_font_data.ipp').read_text()
     out = {}
     for name, size, body in re.findall(r'const uint8_t (\w+)\[(\d+)\] = \{(.*?)\};', text, re.S):
         values = [int(v, 16) for v in re.findall(r'0x[0-9a-f]{2}', body)]

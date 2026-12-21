@@ -5,13 +5,13 @@ Part of [content jobs](jobs.md). The adoption's job (`usb_service_adopt.ipp`, jo
 ## The base's content set (#183)
 
 The adoption writes no content set, and the content switch back to a stock base needs its `content.sha256`. So the first start's setup,
-and every converge sequence but a boot once (its check: `xyf_mods_save.ipp` `cset_due`, #289), run the same job in its
+and every converge sequence but a boot once (its check: `mods_save.ipp` `cset_due`, #289), run the same job in its
 content mode when the base is an OS 1.2.1 entry without `content.sha256` (`content_set_check`). A refusal there is
 skipped and logged (`content set: skipped, error | <n> | <id>`). At a plain
 power-on A's `doubt_content_set` (that entry the default, the official state, no `content.sha256`) makes B converge
 first, so an entry the earlier web install left without a set gets it at the next start, with no upload.
 
-It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the official paths (`xyf_official_content.hpp`) bytewise
+It lists `/yaffs2/content/` (`dlc/` and `user/` aside), sorts the official paths (`official_content.hpp`) bytewise
 and hashes those files (phase 1, `done`/`total` in bytes, "Reading OS 1.2.1 content" on the menu): #407, the set is
 the content as found, a changed file at its own hash, a missing one left out. A catalog Open-XY added to (#331) is put
 back by keeping each official list's official entries and dropping every other member, only at the official SHA-256;

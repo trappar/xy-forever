@@ -51,7 +51,7 @@ no duplicates. `desired.off` (#424, optional) names the packs in `content/dlc` w
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
 The text view has them as `packs=a,b`, `deleted=a,b` and `off=a,b`. An object
 of base id to names (before #413) is ignored: nothing saved, the packs stay as they are.
-The next boot from the menu plans the pack steps from them (`target/xyf_pack_plan.hpp`).
+The next boot from the menu plans the pack steps from them (`target/content/pack_plan.hpp`).
 
 ## Bounds and parser
 

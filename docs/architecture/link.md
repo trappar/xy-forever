@@ -8,7 +8,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
    request 10 (reply `0xedcba987`), then release 7.
 2. **Held link** (proven). B sends op-10 keepalives every 250 ms; A treats any new request
    header in its RX buffer (`0x11b000c0`) as activity (idle window 3 s; 10 s for the product). Product
-   sessions have no cap (`peer_services::no_cap`): the cold millisecond clock (`target/xyf_clock.hpp`) is
+   sessions have no cap (`peer_services::no_cap`): the cold millisecond clock (`target/platform/clock.hpp`) is
    wrap-safe, so the menu and USB stay up indefinitely. Use that clock for every timeout. Op-10 replies are computed by the stock ISR, so A → B
    data always uses the image-transfer layer.
 3. **Commands** (`'CM' << 16 | item << 8 | seq`). Two transports:
@@ -27,9 +27,9 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
    is CRC-checked once: A's file read at CHECK, B's received bytes as they arrive, each boot copy
    at hand-off. Any failure means no boot (menu, or the halt screen).
 5. **Storage server** (proven). A runs B's file requests with the stock
-   executors through one file engine (`target/file_engine.cpp`):
+   executors through one file engine (`target/link/file_engine.cpp`):
    every request passes `decide_request` and its path policy `decide_engine`, which B also applies
-   before it sends. B's timed client (`target/file_client.cpp`) uses the stock builders on
+   before it sends. B's timed client (`target/link/file_client.cpp`) uses the stock builders on
    the session's one slot, never the stock RPC; every wait bounded (5 s, 45 s for a change: then `link`;
    still out after 60 s: link lost, B stays at the menu: item 6). A request left past its bound is closed
    with op 9 before the next change, and only after A answered a fresh command item as XY Forever

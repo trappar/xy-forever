@@ -1,6 +1,6 @@
-// target/xyf_state.hpp: A/B state slots (power-safe boot state without rename).
+// target/records/state.hpp: A/B state slots (power-safe boot state without rename).
 #include "doctest.h"
-#include "xyf_state.hpp"
+#include "records/state.hpp"
 #include <string.h>
 using namespace xyf;
 

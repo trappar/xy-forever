@@ -15,7 +15,7 @@ from xy_forever import bounds, dev_entry, menu_log, sim, xyf_host
 from xy_forever.usb_proto import ids
 
 M1, M4 = xyf_host.KEYS['m1'], xyf_host.KEYS['m4']
-KNOB1 = 10  # its push (xyf_menu key_knob1)
+KNOB1 = 10  # its push (menu key_knob1)
 KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']
 SLOT = 'xyf-keep-a'
 OTHER = 'xyf-keep-b'

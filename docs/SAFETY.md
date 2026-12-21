@@ -125,12 +125,12 @@ Keep a known-good build and its dev-menu kit ready at all times.
   froze B. Compare descriptor layouts against stock, including the full 0x18-byte config record.
 - **Register reads can hang B:** SEC SCTL/SSTAT reads over sources 0..127 hung B; the BF707 most
   likely does not implement the upper sources. Read only registers the stock bootloader itself uses
-  (`mmr_allowed` in `target/usb_service_files.ipp`). Any new probe needs review and bounded operations:
+  (`mmr_allowed` in `target/menu/usb_service_files.ipp`). Any new probe needs review and bounded operations:
   nothing but a power cycle recovers a hung B.
 - **No embedded OS:** a boot whose link fails shows "Internal link lost" and both halt until a power
   cycle. A build that breaks the link on every boot needs dev-menu recovery: qualify warm checks,
   a real boot and a PLAY power-on before making it the known-good kit.
-- **Timing:** use `xyf_clock.hpp` for wrap-safe timing. Size boot waits for a full yaffs scan, which
+- **Timing:** use `clock.hpp` for wrap-safe timing. Size boot waits for a full yaffs scan, which
   can take tens of seconds after a dev-menu MTP copy; do not assume the fast checkpoint mount.
 - **Module size:** shared code can push another mode past its reservation. Run `mise run neutral`
   (it builds every mode) after shared-code changes.

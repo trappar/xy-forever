@@ -7,9 +7,9 @@ import struct
 from . import xyf_stage2 as S2
 from .build_formats import elf32, require
 
-# Stage 2's load window (target/xyf_stage2.hpp): above the wide stack with a 48 KiB gap.
+# Stage 2's load window (target/boot/stage2.hpp): above the wide stack with a 48 KiB gap.
 STAGE2_WINDOW = (0x8AB90000, 0x8AC00000)
-STAGE2_ENTER = 'xyf_stage2_enter'  # the one register jump stage 1 may make (target/xyf_stage2_enter.s)
+STAGE2_ENTER = 'xyf_stage2_enter'  # the one register jump stage 1 may make (target/boot/stage2_enter.s)
 
 
 def stage2_enter_sites(listing):

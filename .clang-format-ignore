@@ -1,5 +1,5 @@
 # Generated files keep their generators' layout (their checks compare bytes); vendored code keeps its own.
 third_party/**
-target/usb_proto_ids.hpp
-target/mtp_spans.hpp
-target/usb_spans.hpp
+target/usb/usb_proto_ids.hpp
+target/spans/mtp_spans.hpp
+target/spans/usb_spans.hpp

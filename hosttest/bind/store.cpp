@@ -1,8 +1,8 @@
-// target/xyf_store.hpp: entry ids.
+// target/records/store.hpp: entry ids.
 #include <cstring>
 #include <nanobind/nanobind.h>
 #include "hosttest/bind/glue.hpp"
-#include "target/xyf_store.hpp"
+#include "target/records/store.hpp"
 
 namespace nb = nanobind;
 using namespace xyf::store;

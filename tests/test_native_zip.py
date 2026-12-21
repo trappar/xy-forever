@@ -419,7 +419,7 @@ class NativeZipTests(unittest.TestCase):
             self.assertEqual(result.stderr.strip(), status)
 
     def test_freestanding_objects_have_no_runtime_symbols(self):
-        # zip, inflate and the CRC they share with the firmware (target/xyf_crc32.cpp), freestanding -O2 (hosttest/)
+        # zip, inflate and the CRC they share with the firmware (target/platform/crc32.cpp), freestanding -O2 (hosttest/)
         objects = [xyf_hosttest.program('zip_freestanding')]
         output = subprocess.run(
             ['/usr/bin/nm', '-u', *map(str, objects)], check=True, capture_output=True, text=True

@@ -1,6 +1,7 @@
-// target/xyf_workspace.hpp (#508): workspace-state.json parser/writer, bounds, narrow allowlist, and a_converge doubt.
+// target/content/workspace.hpp (#508): workspace-state.json parser/writer, bounds, narrow allowlist, and a_converge
+// doubt.
 #include "doctest.h"
-#include "xyf_workspace.hpp"
+#include "content/workspace.hpp"
 #include <cstring>
 #include <string>
 using namespace xyf::workspace;

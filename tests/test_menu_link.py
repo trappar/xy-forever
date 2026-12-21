@@ -19,10 +19,10 @@ from xy_forever.census import (
 
 ROOT = Path(__file__).resolve().parents[1]
 
-HEADER = (ROOT / 'target/menu_link.hpp').read_text()
-SOURCE = (ROOT / 'target/menu_link.cpp').read_text()
-SESSION = (ROOT / 'target/peer_services.cpp').read_text()
-FILE_BOOT = unit_text(ROOT / 'target/file_boot.cpp')
+HEADER = (ROOT / 'target/link/menu_link.hpp').read_text()
+SOURCE = (ROOT / 'target/link/menu_link.cpp').read_text()
+SESSION = (ROOT / 'target/link/peer_services.cpp').read_text()
+FILE_BOOT = unit_text(ROOT / 'target/boot/file_boot.cpp')
 
 
 def constant(name, text=HEADER):
@@ -81,7 +81,7 @@ class MenuLinkTest(unittest.TestCase):
 
     def test_link_timing_is_bounded_with_margin(self):
         # The file boot's link session (xyf_boot) carries the keepalives and every USB command.
-        idle = constant('role0_idle_ms', (ROOT / 'target/file_boot.hpp').read_text())
+        idle = constant('role0_idle_ms', (ROOT / 'target/boot/file_boot.hpp').read_text())
         keepalive, answer = constant('keepalive_ms', FILE_BOOT), constant('answer_ms', FILE_BOOT)
         self.assertLessEqual(constant('handshake_ms', FILE_BOOT), 3000)
         self.assertLessEqual(idle, 3000)  # a's cost if b never comes
@@ -89,7 +89,7 @@ class MenuLinkTest(unittest.TestCase):
         self.assertLess(2 * answer + keepalive, idle)  # b declares loss before a gives up
 
     def test_tags_match_session_and_decoder(self):
-        self.assertIn('command_tag = 0x434du', (ROOT / 'target/peer_services.hpp').read_text())
+        self.assertIn('command_tag = 0x434du', (ROOT / 'target/link/peer_services.hpp').read_text())
         self.assertEqual(constant('keepalive_tag', FILE_BOOT), 0x4B41)
         self.assertNotEqual(constant('keepalive_tag', FILE_BOOT), 0x434D)
 
@@ -134,7 +134,7 @@ class MenuLinkTest(unittest.TestCase):
 
     def test_key_ui_runs_in_file_boot_session_only(self):
         # --xyf-mtp (removed) was the only mode whose menu used the menu-link session.
-        ui = (ROOT / 'target/key_ui.cpp').read_text()
+        ui = (ROOT / 'target/ui/key_ui.cpp').read_text()
         self.assertNotIn('menu_link', ui)
         self.assertNotIn('KEY_UI_MENU_LINK', ui)
         for text in re.findall(r'"([^"]*)"', SOURCE):
@@ -142,7 +142,7 @@ class MenuLinkTest(unittest.TestCase):
 
     def test_no_pre_copy_hook(self):
         # The Test024 held session ran as a hook before file boot; v3 has only file boot's session.
-        self.assertNotIn('xy_forever_menu_link', (ROOT / 'target/cold.cpp').read_text())
+        self.assertNotIn('xy_forever_menu_link', (ROOT / 'target/boot/cold.cpp').read_text())
         self.assertNotIn('xy_forever_menu_link', SOURCE)
 
 

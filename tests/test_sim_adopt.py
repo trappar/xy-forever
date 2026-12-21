@@ -33,7 +33,7 @@ ENV = 'XYF_SIM_OFFICIAL_CONTENT'
 
 def official_env(files, catalog=CATALOG, lists='engine_types=1,fx_types=1,seq_types=1'):
     """XYF_SIM_OFFICIAL_CONTENT for the official content files ({path: bytes}, dlc/ aside) with catalog: the list's
-    and the catalog's SHA-256, its lists' official counts, each path's hash (target/xyf_official_content.hpp)."""
+    and the catalog's SHA-256, its lists' official counts, each path's hash (target/content/official_content.hpp)."""
     listed = ''.join('%s  %s\n' % (hashlib.sha256(files[p]).hexdigest(), p) for p in sorted(files)).encode()
     hashes = sorted(hashlib.sha256(p.encode()).hexdigest()[:8] for p in files)
     digests = hashlib.sha256(listed).hexdigest(), hashlib.sha256(catalog).hexdigest()
@@ -44,7 +44,7 @@ ENTRY = 'xy-forever/firmware/opxy-121'
 STATE_FILE = '/yaffs2/xy-forever/state-a.json'
 SETUP_RUNNING = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'running'})
 SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
-SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/xyf_converge.hpp setup_path)
+SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/boot/converge.hpp setup_path)
 KNOB1_FORWARD = 57  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1)
 STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
     'setup: step | 1/5 | Checking the OS',

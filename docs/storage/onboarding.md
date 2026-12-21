@@ -4,9 +4,9 @@ Part of [content jobs](jobs.md). The adoption it runs is described there; the co
 [content-set.md](content-set.md).
 
 A first start is a fresh install: no OS in the library. A's check of the default then reports
-`doubt_onboard` (`xyf_converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
+`doubt_onboard` (`converge.hpp`), and B opens the menu whatever Menu at power-on says; with PLAY held it opens
 anyway. Once the menu has read the library and the record, it runs the setup as the converge sequence (`why_adopt`,
-`xyf_mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
+`mods_io.hpp`), in steps that `job.status` reports (`plan_step` of `plan_steps` 5, `plan_label`) and the menu
 log names (`setup: step | i/5 | label`):
 
 1. "Checking the OS": first `xy-forever/onboarding.json` (`state` `running`, written as `config.json` is), then the

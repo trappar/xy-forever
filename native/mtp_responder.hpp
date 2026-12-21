@@ -52,7 +52,7 @@ struct Entry {
     U32 size;
     char name[max_name + 2];
 };   // kind 0 file, 1 folder, 2 other
-// The storage calls, shaped like processor B's file client (target/file_client.hpp): one page of a
+// The storage calls, shaped like processor B's file client (target/link/file_client.hpp): one page of a
 // folder (entries after skip, each with its stat; more = 1 when the folder goes on), stat, statfs,
 // open/read/write/seek/close (read, write <= chunk bytes), mkdir, unlink, rmdir, rename. #144: a write may return
 // before the bytes are stored (B's adapter leaves the request out); its failure then comes from the next write or
@@ -168,7 +168,7 @@ bool writable(const char* path);
 // Left out of every listing (pure): /yaffs2/xy-forever/blobs, the imported packs' files by hash (thousands of them:
 // nothing to browse, and a client that walks the whole tree would list every one).
 bool hidden(const char* folder, const char* name, U32 kind);
-// The depth rule (#124, target/file_engine.hpp; /yaffs2 only): a new folder at most 6 names below /yaffs2, a new
+// The depth rule (#124, target/link/file_engine.hpp; /yaffs2 only): a new folder at most 6 names below /yaffs2, a new
 // file at most 7 (deeper hangs the stock dev-menu MTP, then Track 5). SendObjectInfo answers Access_Denied
 // past it; B's policy refuses the same when the folder is made or the file opened.
 inline bool within_depth(const char* path, bool folder) {

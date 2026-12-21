@@ -1,6 +1,6 @@
-// target/xyf_settings.hpp: the settings record (settings.json) and the confirm gate.
+// target/records/settings.hpp: the settings record (settings.json) and the confirm gate.
 #include "doctest.h"
-#include "xyf_settings.hpp"
+#include "records/settings.hpp"
 #include <cstring>
 #include <string>
 using namespace xyf::settings;

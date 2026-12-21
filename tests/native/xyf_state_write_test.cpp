@@ -1,7 +1,7 @@
-// target/xyf_state_write.hpp: set-default planning, slot alternation, id hash lookup, collector.
+// target/records/state_write.hpp: set-default planning, slot alternation, id hash lookup, collector.
 #include "doctest.h"
-#include "xyf_state_write.hpp"
-#include "xyf_crc32.hpp"
+#include "records/state_write.hpp"
+#include "platform/crc32.hpp"
 #include <string.h>
 using namespace xyf;
 

@@ -2,7 +2,7 @@
 
 stock_facts.json holds, by component and version, the stock files' identities (size, SHA-256) and the only
 stock-derived values that reach the product image: the CRC-32s of the bootloader helpers the cold descriptor names
-(outer.HELPERS; target/cold.cpp checks them on the device). The product build reads them from here, so it runs
+(outer.HELPERS; target/boot/cold.cpp checks them on the device). The product build reads them from here, so it runs
 without the stock files (CI). With them present (a contributor's machine, `mise run check`), recompute() first
 derives every fact of the base from the files and refuses any difference, and the build's other checks against the
 stock bootloader (the span tables in target/, its loaded memory) run as well; without them those are skipped.

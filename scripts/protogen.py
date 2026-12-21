@@ -6,7 +6,7 @@
 
 The spec (protocol/v1.json) is the single source. Generated, never
 edited by hand:
-  target/usb_proto_ids.hpp      enums and constants for the firmware (freestanding)
+  target/usb/usb_proto_ids.hpp      enums and constants for the firmware (freestanding)
   xy_forever/usb_proto_ids.py   constants and field tables for host tools
   clients/ts/src/v1.ts          the TypeScript protocol module (see render_ts)
   docs/PROTOCOL.md              the published specification's index (test-only commands left out)
@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / 'protocol' / 'v1.json'
 CONFORMANCE = ROOT / 'protocol' / 'v1.conformance.json'
-CPP = 'target/usb_proto_ids.hpp'
+CPP = 'target/usb/usb_proto_ids.hpp'
 PY = 'xy_forever/usb_proto_ids.py'
 DOC = 'docs/PROTOCOL.md'
 TS = 'clients/ts/src/v1.ts'

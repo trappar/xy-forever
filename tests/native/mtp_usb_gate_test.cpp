@@ -1,15 +1,15 @@
-// target/mtp_usb_gate.hpp: which check refuses an MTP USB probe start. 186-003: the start uses the boot-time
+// target/usb/mtp_usb_gate.hpp: which check refuses an MTP USB probe start. 186-003: the start uses the boot-time
 // identity() result and still scans engine_identity()'s and probe_spans()'s spans: census words changed -> start;
 // an MTP or the probe span changed -> refused, naming the check and span; boot-time check failed -> refused.
 // Model memory: one byte per device address, derived from the address; the stock image is that memory
 // with no word changed, so each table's CRCs are taken from it, at the real tables' addresses and lengths.
 // A change sets one 32-bit word to a different value, as the device census saw (2026-11-15).
 #include "doctest.h"
-#include "mtp_usb_gate.hpp"
-#include "mtp_spans.hpp"
-#include "mtp_usb_spans.hpp"
-#include "usb_spans.hpp"
-#include "xyf_crc32.hpp"
+#include "usb/mtp_usb_gate.hpp"
+#include "spans/mtp_spans.hpp"
+#include "spans/mtp_usb_spans.hpp"
+#include "spans/usb_spans.hpp"
+#include "platform/crc32.hpp"
 
 namespace g = xyf::mtp_usb_gate;
 namespace {

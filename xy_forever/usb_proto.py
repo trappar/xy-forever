@@ -1,4 +1,4 @@
-"""XY Forever USB service frames (host side of target/usb_proto.hpp).
+"""XY Forever USB service frames (host side of target/usb/usb_proto.hpp).
 
 Frame (little endian): b'XF' | type u8 | seq u8 | length u32 | payload | crc32 u32
 (zlib CRC over every byte before it). Replies use type | 0x80 and start with a

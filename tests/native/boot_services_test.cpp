@@ -1,6 +1,6 @@
-// target/boot_services.hpp: the loader path rule, the update-key reader, the key provider off the device.
+// target/platform/boot_services.hpp: the loader path rule, the update-key reader, the key provider off the device.
 #include "doctest.h"
-#include "boot_services.hpp"
+#include "platform/boot_services.hpp"
 #include "../native/tfw.hpp"
 #include <string.h>
 using namespace xy_forever::services;

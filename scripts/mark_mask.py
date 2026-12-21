@@ -1,5 +1,5 @@
-"""The infinity mark's alpha masks (#315): target/ui_mark_logo.ipp (the logo's, included in ui_gfx.cpp) and
-target/ui_mark_large.ipp (the screen saver's, in xyf_saver.hpp). A lemniscate of Bernoulli, stretched to its box,
+"""The infinity mark's alpha masks (#315): target/ui/ui_mark_logo.ipp (the logo's, included in ui_gfx.cpp) and
+target/ui/ui_mark_large.ipp (the screen saver's, in saver.hpp). A lemniscate of Bernoulli, stretched to its box,
 stroked at an even width and anti-aliased: each pixel's alpha is its centre's distance to the curve against half the
 stroke, in 16 levels. Usage: uv run scripts/mark_mask.py (writes both; tests/test_ui_mark.py checks they are
 current)."""
@@ -58,7 +58,7 @@ def source(name):
 
 
 def path(name):
-    return ROOT / 'target' / ('ui_mark_%s.ipp' % name)
+    return ROOT / 'target/ui' / ('ui_mark_%s.ipp' % name)
 
 
 def main():

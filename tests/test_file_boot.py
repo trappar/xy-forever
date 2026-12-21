@@ -20,11 +20,11 @@ from xy_forever.census import (
 
 ROOT = Path(__file__).resolve().parents[1]
 
-HEADER = (ROOT / 'target/file_boot.hpp').read_text()
-SOURCE = unit_text(ROOT / 'target/file_boot.cpp')
-SESSION = (ROOT / 'target/peer_services.cpp').read_text()
-COLD = (ROOT / 'target/cold.cpp').read_text()
-BOOT_HEADER = (ROOT / 'target/xyf_boot.hpp').read_text()
+HEADER = (ROOT / 'target/boot/file_boot.hpp').read_text()
+SOURCE = unit_text(ROOT / 'target/boot/file_boot.cpp')
+SESSION = (ROOT / 'target/link/peer_services.cpp').read_text()
+COLD = (ROOT / 'target/boot/cold.cpp').read_text()
+BOOT_HEADER = (ROOT / 'target/boot/boot.hpp').read_text()
 
 
 def constant(name, header=HEADER):
@@ -47,7 +47,7 @@ class FileBootTest(unittest.TestCase):
                     names.append(name)
         self.assertEqual(names, FILE_BOOT_FIELDS)
         self.assertIn('uint32_t digest[8];', struct_text)
-        storage = (ROOT / 'target/cold_storage.hpp').read_text()
+        storage = (ROOT / 'target/boot/cold_storage.hpp').read_text()
         snapshot = storage[storage.index('struct Snapshot {') : storage.index('};', storage.index('struct Snapshot {'))]
         fields = sum(
             len(d.split(',')) + (int(re.search(r'\[(\d+)\]', d).group(1)) - 1 if '[' in d else 0)

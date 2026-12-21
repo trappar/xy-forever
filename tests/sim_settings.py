@@ -11,7 +11,7 @@ from sim_base import CATALOG, MARK, OFFICIAL, Menu, mark_text, official_text, st
 from xy_forever import native_json, sim
 from xy_forever import xyf_host as host
 
-MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # xyf_menu Screen (#187)
+MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # menu Screen (#187)
 KNOB_TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n back, the next key forward
 ACCESS_DENIED = 0x200F
 NEWER = 'note=settings.json is from a newer XY Forever'

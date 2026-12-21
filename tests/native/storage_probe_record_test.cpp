@@ -1,7 +1,7 @@
-// target/storage_probe.hpp: the report's checksum and the marker bytes. The fixture case (skipped unless asked
+// target/diag/storage_probe.hpp: the report's checksum and the marker bytes. The fixture case (skipped unless asked
 // for) checks the Python writer's report-only fixture, the file XYF_PROBE_FIXTURE names (tests/test_storage_probe.py).
 #include "doctest.h"
-#include "storage_probe.hpp"
+#include "diag/storage_probe.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 using namespace xy_forever::storage_probe;

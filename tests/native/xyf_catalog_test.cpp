@@ -1,6 +1,6 @@
-// target/xyf_catalog.hpp: the catalog round trip, corruption rejection and menu row text.
+// target/boot/catalog.hpp: the catalog round trip, corruption rejection and menu row text.
 #include "doctest.h"
-#include "xyf_catalog.hpp"
+#include "boot/catalog.hpp"
 #include <string.h>
 using namespace xyf;
 

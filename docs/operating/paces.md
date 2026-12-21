@@ -4,7 +4,7 @@ Part of [Operating the device](../OPERATING.md). The rules in [SAFETY.md](../SAF
 
 ## The frame log (#415)
 
-A measuring build's menu loop keeps its own timing (`target/xyf_frame_log.hpp`, `XYF_FRAME_LOG`, diag.status
+A measuring build's menu loop keeps its own timing (`target/diag/frame_log.hpp`, `XYF_FRAME_LOG`, diag.status
 block FRM1 version 3), in milliseconds on the menu log's clock. The product leaves it out (its verifier refuses
 it). To measure, install the measuring
 build, and the product again after:

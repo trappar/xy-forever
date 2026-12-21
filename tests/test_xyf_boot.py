@@ -30,12 +30,12 @@ from xy_forever.census import (
 
 ROOT = Path(__file__).resolve().parents[1]
 
-XYF = (ROOT / 'target/xyf_boot.hpp').read_text()
-SOURCE = unit_text(ROOT / 'target/file_boot.cpp')
-SESSION = (ROOT / 'target/peer_services.cpp').read_text()
-SESSION_H = (ROOT / 'target/peer_services.hpp').read_text()
-KEY_UI = (ROOT / 'target/key_ui.cpp').read_text()
-FILE_BOOT_H = (ROOT / 'target/file_boot.hpp').read_text()
+XYF = (ROOT / 'target/boot/boot.hpp').read_text()
+SOURCE = unit_text(ROOT / 'target/boot/file_boot.cpp')
+SESSION = (ROOT / 'target/link/peer_services.cpp').read_text()
+SESSION_H = (ROOT / 'target/link/peer_services.hpp').read_text()
+KEY_UI = (ROOT / 'target/ui/key_ui.cpp').read_text()
+FILE_BOOT_H = (ROOT / 'target/boot/file_boot.hpp').read_text()
 
 
 def constant(text, name):
@@ -373,14 +373,14 @@ class XyfBootTest(unittest.TestCase):
             'if (lost && !shown_lost) {\n                shown_lost = true;\n                status = " ";\n                dirty = 1;\n            }',
             KEY_UI,
         )
-        display = (ROOT / 'target/key_ui_display.ipp').read_text()
+        display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()
         self.assertIn('return xy_forever::xyf_boot::link_lost() && !xy_forever::usb_service::home_usb();', display)
 
     def test_link_close_with_a_request_still_out(self):
         """#3: session.end() with a request still queued: link_close waits for it at most close_ms, marks the
         link lost before end() (no later request can claim the slot), and passes only when the hardware is off
         (the stock master close removes the link interrupts: nothing completes the request later)."""
-        api = (ROOT / 'target/file_boot_b_api.ipp').read_text()
+        api = (ROOT / 'target/boot/file_boot_b_api.ipp').read_text()
         body = api[api.index('bool link_close(bool wait) {') :]
         body = body[: body.index('\n}\n')]
         order = [
@@ -395,7 +395,7 @@ class XyfBootTest(unittest.TestCase):
 
     def test_builder_mode(self):
         self.assertTrue(builder.features('xyf-product')['file_boot'])  # the menu boot is part of file boot
-        self.assertIn('target/xyf_boot.hpp', builder.own_sources())
+        self.assertIn('target/boot/boot.hpp', builder.own_sources())
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
-// target/xyf_menu.hpp: the XY Forever menu state machine.
+// target/ui/menu.hpp: the XY Forever menu state machine.
 #include "doctest.h"
-#include "xyf_menu.hpp"
-#include "xyf_settings.hpp"
+#include "ui/menu.hpp"
+#include "records/settings.hpp"
 #include <initializer_list>
 #include <string.h>
 using namespace xyf;

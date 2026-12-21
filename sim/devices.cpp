@@ -2,7 +2,7 @@
 // memory and the retained state the stock bootloader leaves at XY Forever's cold entry;
 // cold.cpp's policy and report fixture; and B's menu (key_ui.cpp), whose screen and keys are
 // not hosted: home_pump runs in the same loop and order as key_ui's menu loop. The menu's
-// state machine (xyf_menu) and the boot plan (xyf_mods_io) are: injected keys drive them as key_ui's
+// state machine (ui/menu) and the boot plan (boot/mods_io) are: injected keys drive them as key_ui's
 // on_key does, the plan's pump runs in the loop as in key_ui's, and its progress screen is logged
 // ("progress: ..."); the other menu actions are logged, not performed.
 #include "runtime.hpp"
@@ -12,20 +12,20 @@
 #include <unistd.h>
 #include <vector>
 #include "../native/ldr.hpp"
-#include "key_ui.hpp"
-#include "ui_pages.hpp"
-#include "usb_service.hpp"
-#include "xyf_boot.hpp"
-#include "warm_snapshot.hpp"
-#include "cold_layout.hpp"
-#include "xyf_menu.hpp"
-#include "xyf_mods_io.hpp"
-#include "xyf_converge.hpp" // #507: doubt_catalog, named in the power-on line
-#include "key_repeat.hpp"
-#include "knob_input.hpp"
-#include "xyf_crc32.hpp"
-#include "xyf_saver.hpp"
-#include "xyf_screen.hpp"
+#include "ui/key_ui.hpp"
+#include "ui/ui_pages.hpp"
+#include "menu/usb_service.hpp"
+#include "boot/boot.hpp"
+#include "diag/warm_snapshot.hpp"
+#include "boot/cold_layout.hpp"
+#include "ui/menu.hpp"
+#include "boot/mods_io.hpp"
+#include "boot/converge.hpp" // #507: doubt_catalog, named in the power-on line
+#include "ui/key_repeat.hpp"
+#include "ui/knob_input.hpp"
+#include "platform/crc32.hpp"
+#include "ui/saver.hpp"
+#include "ui/screen.hpp"
 
 namespace xyf_sim {
 const char* stock_path = 0;
@@ -164,10 +164,11 @@ void cold_state(int which, bool power_on, bool play) {
 }
 }
 
-// cold.cpp: the cold LDR policy published for file boot's admission check (the same ranges: target/cold_policy.inc).
+// cold.cpp: the cold LDR policy published for file boot's admission check (the same ranges:
+// target/boot/cold_policy.inc).
 namespace {
 using xyf_core::Range;
-#include "../target/cold_policy.inc"
+#include "../target/boot/cold_policy.inc"
 const xyf_core::Policy sim_policy = {allowed, sizeof(allowed) / sizeof(allowed[0]), protected_ranges,
                                      sizeof(protected_ranges) / sizeof(protected_ranges[0])};
 }
@@ -189,7 +190,7 @@ bool sim_menu = false, sim_leave = false; // sim_leave: Continue / Discard boots
 uint32_t sim_once = ~0u;                                            // #204: sim_leave boots this catalog entry once
 xyf::key_repeat::Held sim_held = {xyf::key_repeat::none, 0};        // as key_ui
 int sim_pending = -1;                                               // logged on a change
-// #315: the screen saver as key_ui's (xyf_saver.hpp); no screen here: its start and end are logged, with the
+// #315: the screen saver as key_ui's (saver.hpp); no screen here: its start and end are logged, with the
 // frames it drew ("saver: on at T ms", "saver: off at T ms: woken by ... after N frames").
 xyf::saver::State sim_saver;
 uint32_t sim_saver_frames = 0;
@@ -214,7 +215,7 @@ void sim_line_key() { // as key_ui: a key takes a failure's or a note's line awa
 #include "settings_page.ipp"
 // The progress screen (#197: the converge sequence, key_ui draws it in place of any page): a full redraw, with the
 // home row and screen under it (they never change).
-// #418: the dots the progress screen lights (xyf_mods_view: 400 for the whole plan's bar)
+// #418: the dots the progress screen lights (mods_view: 400 for the whole plan's bar)
 uint32_t plan_dots(const xyf::mods::Progress& r) {
     return xyf::ui::scale(400, xyf::mods::plan_bar(r), xyf::mods::bar_full);
 }
@@ -295,7 +296,7 @@ bool knob_identity() {
         if (xyf::crc::update(0, static_cast<const uint8_t*>(xyf_sim::host(s.address)), s.bytes) != s.crc) return false;
     return !xyf_sim::shared->knob_identity_fail;
 }
-// #455: the frames key_ui draws, from the same facts (xyf_screen.hpp kind): "frame: progress at N ms" each time the
+// #455: the frames key_ui draws, from the same facts (screen.hpp kind): "frame: progress at N ms" each time the
 // screen it draws changes, where key_ui presents (a menu pass's end, a wait's job_frame, host_view, the starting screen
 // at the menu's end). held: no frame. sim_leaving: as key_ui's leaving (the menu left for a boot).
 xyf::screen::Kind sim_drawn = xyf::screen::held;

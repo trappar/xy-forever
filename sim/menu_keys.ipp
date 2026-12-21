@@ -77,7 +77,7 @@ void sim_act(xyf::menu::Action action) {
         xyf_sim::log("menu: line: %s", sim_app.note);
     else if (action == xyf::menu::Action::redraw)
         xyf_sim::log("menu: screen %u row %u setting %u", uint32_t(sim_app.screen), sim_app.main_selected,
-                     xyf::menu::settings_row(sim_app)); // #187: the setting (xyf_settings.hpp Row) or fact
+                     xyf::menu::settings_row(sim_app)); // #187: the setting (settings.hpp Row) or fact
     else if (action != xyf::menu::Action::none)
         xyf_sim::log("menu: action %u (not simulated: no effect)", uint32_t(action));
 }

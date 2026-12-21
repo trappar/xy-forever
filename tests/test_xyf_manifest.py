@@ -1,6 +1,6 @@
 """Package manifests (docs/storage/packages.md, docs/STORAGE.md): the strict
 info.txt reader, the files.sha256 reader and the recogniser, as host-built
-device C++ (target/xyf_manifest.hpp), compared with the host twin in xy_forever/xyf_entry.py."""
+device C++ (target/records/manifest.hpp), compared with the host twin in xy_forever/xyf_entry.py."""
 
 import hashlib
 import random

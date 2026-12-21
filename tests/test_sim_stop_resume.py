@@ -1,6 +1,6 @@
 """STOP and a power cut in the boot plan (#291), in the simulator. STOP stops the running step at once (a pack import)
 and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.json,
-xyf_converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
+converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
 start holding PLAY (the menu's why_resume, the menu stays after it) or a plain power-on (A doubts the record, the plan
 runs, then the OS). Finished steps do not run again: an import goes on from its progress record (or, in the blob
 phase, from the members already linked). Each ends as an uninterrupted run would.

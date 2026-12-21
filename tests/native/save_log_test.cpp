@@ -1,7 +1,7 @@
-// target/xyf_save_log.hpp: the save-time log's laps, line and merge (the last 20 records). tests/test_save_log.py
+// target/records/save_log.hpp: the save-time log's laps, line and merge (the last 20 records). tests/test_save_log.py
 // reads `want` below for xyf_host.py save-times' table.
 #include "doctest.h"
-#include "xyf_save_log.hpp"
+#include "records/save_log.hpp"
 #include <stdio.h>
 #include <string>
 using namespace xyf::save_log;

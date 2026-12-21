@@ -337,7 +337,7 @@ class PeerBootTests(unittest.TestCase):
             client = self.new('client')
             self.assertNotEqual(client.init(self.destination, capacity), OK)
         root = Path(__file__).resolve().parents[1]
-        hdr = (root / 'target/xyf_boot.hpp').read_text()
+        hdr = (root / 'target/boot/boot.hpp').read_text()
         import re
 
         cap = int(re.search(r'b_status_capacity = (0x[0-9a-f]+)u', hdr).group(1), 16)
@@ -351,7 +351,7 @@ class PeerBootTests(unittest.TestCase):
             steps += 1
         self.assertTrue(client.ready())
         self.assertEqual(bytes(self.destination[:52]), image)
-        fb = unit_text(root / 'target/file_boot.cpp')
+        fb = unit_text(root / 'target/boot/file_boot.cpp')
         self.assertIn('session.transfer(status, xyf_boot::b_status_capacity, true)', fb)
 
 

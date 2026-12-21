@@ -58,15 +58,15 @@ class StateWriteHostTest(unittest.TestCase):
         self.assertEqual(census_usb.USB_SERVICE_FIELDS[-4], 'a_state_write')
         self.assertEqual(census.FILE_BOOT_MENU_FIELDS[-1], 'state_write')
         # cold_storage::Result order matches the decoder (new values appended).
-        hpp = (ROOT / 'target/cold_storage.hpp').read_text()
+        hpp = (ROOT / 'target/boot/cold_storage.hpp').read_text()
         body = hpp[hpp.index('enum class Result {') + 19 : hpp.index('};', hpp.index('enum class Result {'))]
         names = [n.strip() for n in re.sub(r'//.*', '', body).replace('\n', ' ').split(',') if n.strip()]
         self.assertEqual(names, census.STORAGE_RESULTS)
 
     def test_protocol_constants_match_device(self):
-        header = (ROOT / 'target/usb_proto_ids.hpp').read_text()
+        header = (ROOT / 'target/usb/usb_proto_ids.hpp').read_text()
         self.assertEqual(int(re.search(r't_startup = (0x[0-9a-f]+)', header).group(1), 16), P.ids.STARTUP)
-        sw = (ROOT / 'target/xyf_state_write.hpp').read_text()
+        sw = (ROOT / 'target/records/state_write.hpp').read_text()
         self.assertIn('static const uint32_t item_set_default = 0x40;', sw)
         self.assertIn('static const uint32_t item_id_nibble = 0x68;', sw)  # nibbles, low bits 0
         self.assertEqual(H.SLOTS, ('/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'))

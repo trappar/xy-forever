@@ -1,4 +1,4 @@
-"""Decode the XY Forever USB service's result block (target/usb_service.hpp Result: magic USB1), in a census
+"""Decode the XY Forever USB service's result block (target/menu/usb_service.hpp Result: magic USB1), in a census
 file and in diag.status replies (re-exported by census.py). Offline only."""
 
 import struct
@@ -10,7 +10,7 @@ def _names():
     return _peer_name, state_write_summary
 
 
-# XY Forever USB service (target/usb_service.hpp Result): USB1 block, version 8, 76 words.
+# XY Forever USB service (target/menu/usb_service.hpp Result): USB1 block, version 8, 76 words.
 USB_SERVICE_MAGIC = 0x31425355
 USB_SERVICE_FIELDS = (
     'magic version role present identity exit configured_ms hello_at_ms frames bad_crc dropped '

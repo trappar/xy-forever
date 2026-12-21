@@ -21,7 +21,7 @@ from test_sim_adopt import ENV, expected_entry, official_env
 from xy_forever import device_jobs as MS
 from xy_forever import paths, sim
 
-HEADER = paths.REPO / 'target/usb_service.hpp'
+HEADER = paths.REPO / 'target/menu/usb_service.hpp'
 
 
 def open_xy(catalog=CATALOG):

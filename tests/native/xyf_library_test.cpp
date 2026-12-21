@@ -1,7 +1,7 @@
-// target/xyf_library.hpp: the library scanner and the boot choice, over an in-memory file system
+// target/boot/library.hpp: the library scanner and the boot choice, over an in-memory file system
 // offering the same direct_* calls as the cold read-only storage session.
 #include "doctest.h"
-#include "xyf_library.hpp"
+#include "boot/library.hpp"
 #include <string.h>
 #include <string>
 using namespace xyf;

@@ -1,8 +1,9 @@
-// The XY Forever USB file write (Test 049; target/storage_server.cpp's non-device part): B's FILE_WRITE path scope
+// The XY Forever USB file write (Test 049; target/link/storage_server.cpp's non-device part): B's FILE_WRITE path
+// scope
 // and its constants.
 #include <nanobind/nanobind.h>
 #include "hosttest/bind/glue.hpp"
-#include "target/storage_server.hpp"
+#include "target/link/storage_server.hpp"
 
 namespace nb = nanobind;
 using namespace xy_forever::storage_server;

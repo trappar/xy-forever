@@ -1,12 +1,12 @@
 """The menu's proportional font (#187): Inter (SIL Open Font License, third_party/inter) rasterised by FreeType
-into target/ui_font_data.ipp, which ui_frame.cpp includes. Three faces, the prototype's sizes: body (Light 18 px:
+into target/ui/ui_font_data.ipp, which ui_frame.cpp includes. Three faces, the prototype's sizes: body (Light 18 px:
 rows, values, the m1-m4 labels, titles), small (Regular 13 px: the header's detail and the bottom line) and tiny
 (Medium 11 px: the changes count, the shift mark). ASCII 32..126, the ellipsis as 127 and the check mark (✓) after
 it (texts write it as byte 0xff: ui_frame.cpp glyph). The check mark is Inter Bold, sized so it stands from the
 baseline to the face's cap height: it reads at a glance beside the light text, centred on it.
 
 Every stored byte is 0x40 | six bits, so no 32-bit word of the tables looks like an address to the build's data
-audits (as target/ui_mark_*.ipp). A glyph is 8 bytes: width, height, x offset + 16, top above the baseline + 32,
+audits (as target/ui/ui_mark_*.ipp). A glyph is 8 bytes: width, height, x offset + 16, top above the baseline + 32,
 advance, and its pixels' offset in three 6-bit pieces. Pixels are 3-bit coverage (8 levels), two a byte, the glyph's
 rows one after another. Usage: uv run scripts/font_tables.py (downloads the pinned Inter release once into a
 temporary folder, checks its SHA-256, writes the .ipp)."""
@@ -22,7 +22,7 @@ from pathlib import Path
 from PIL import ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'target/ui_font_data.ipp'
+OUT = ROOT / 'target/ui/ui_font_data.ipp'
 URL = 'https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip'
 SHA256 = '9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e'
 # name: (file in the release, pixel size)

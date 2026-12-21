@@ -4,7 +4,7 @@ Part of [boot architecture](../boot.md).
 
 ### Converge at power-on (#197)
 
-Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/xyf_converge.hpp`): the
+Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/boot/converge.hpp`): the
 SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration) and the default it
 converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
 at once, writing nothing. B opens the menu on the progress screen if the fingerprint differs or is missing, a
@@ -28,7 +28,7 @@ entry booted once with its own content (since 1.31 the stock base's content set 
 content pack steps, as every boot runs them (#455: content is global; the pack lists saved with the default as it is); its
 content switch, then the boot: no record, default or fingerprint written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 
-**Per-firmware workspaces** (#508, `target/xyf_workspace.hpp`, `target/usb_service_workspace.ipp`): when
+**Per-firmware workspaces** (#508, `target/content/workspace.hpp`, `target/menu/usb_service_workspace.ipp`): when
 `settings.json` has `workspaces` enabled (the default), A's `a_converge` shares the `settings.json` read
 with `power_on` and checks `/yaffs2/xy-forever/workspace-state.json` (else `.old`), never mounting `/fat32`.
 If `workspace-state.json` is present and `active` for `default_id`, zero doubt is added (zero-write fast
@@ -39,6 +39,6 @@ convergence swaps `/fat32/projects/workspace.{xy,oxy}` with `/fat32/xy-forever/w
 `/fat32` is absent or unmountable; `Action::continue_boot` in the menu promotes to converge when the active
 workspace does not match the default.
 
-Code: `target/usb_service.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp`,
+Code: `target/menu/usb_service.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp`,
 `storage_server.cpp`, `peer_services.cpp` (RPC mode), `menu_link.cpp`. Home, reads, dry runs, reboots,
 writes, set default without a reboot, and install from home have run on the device.

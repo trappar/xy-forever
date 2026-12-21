@@ -29,6 +29,7 @@ from xy_forever.build_modules import (
     TFW_TARGET_MODULES,
     USB_STORAGE_MODULES,
     compile_tfw,
+    target_file,
 )
 from xy_forever.build_modules import own_sources as build_sources
 from xy_forever.compile import SOURCE, compile_core, invoke, toolchain
@@ -56,7 +57,7 @@ HEAP_BASE, HEAP_BYTES = 0x8C0D0380, 0x1400000
 REPORTER, CARRY, END = 0x8D4CE380, 0x8D4CF380, 0x8D4D0380
 HOOK = 0x8D506A02
 MODULE = 0x8AB00000
-# Wide product layout (target/cold_layout.hpp; build 171): a 512 KiB code window
+# Wide product layout (target/boot/cold_layout.hpp; build 171): a 512 KiB code window
 # 0x8ab00000..0x8ab80000, then the 16 KiB stack to 0x8ab84000. The whole reservation lies in
 # FREE_GAP (check_memory_map). Every mode uses it.
 WIDE_STACK, WIDE_STACK_END = 0x8AB80000, 0x8AB84000
@@ -241,7 +242,7 @@ REMOVED_CLIENT_CALLS = {
     '889f41e6',
     '889f439a',
 }
-# XY Forever USB service (target/usb_service.cpp): smxUSBD start/stop, CDC
+# XY Forever USB service (target/menu/usb_service.cpp): smxUSBD start/stop, CDC
 # callback/available/read/write, boot partition capacity/writer/select/read-back on b,
 # install executors on a, and the stock RCU reset (L1, called, never read).
 USB_CALLS = {
@@ -262,7 +263,7 @@ USB_CALLS = {
 }
 USB_L1_CALLS = {'11a03518'}  # the stock RCU reset
 # USB stack functions only (docs/hardware/usb.md; changing this list needs the developer's
-# explicit yes, docs/SAFETY.md): our MTP function driver (target/mtp_usb_stock.cpp, built only with XYF_MTP_USB,
+# explicit yes, docs/SAFETY.md): our MTP function driver (target/usb/mtp_usb_stock.cpp, built only with XYF_MTP_USB,
 # product and test modes): register 88a09d5c / unregister 88a09d44 the slot driver, allocate urb+buffer
 # 88a092ee, submit IN 88a08f24, recycle OUT 88a08f08, free 88a09418, kick an idle endpoint 88a094aa,
 # service a parked RX packet 88a0ba08. Start/stop are USB_CALLS. Reach: USB core and the stock
@@ -278,7 +279,7 @@ MTP_USB_KICK_CALLS = {'88a094aa', '88a0ba08'}
 # 188: the composite is the product. MTP_USB_CALLS and MTP_USB_KICK_CALLS (nine) plus start(0x200) (88a35044,
 # already in USB_CALLS) are in the product's allowed set: USB stack functions only, any stock USB function for
 # MTP, the kicks included; changing this list needs the developer's explicit yes (docs/SAFETY.md). Admitted
-# only with the MTP spans verified plus the driver's own span set (target/mtp_usb_spans.hpp: TX start
+# only with the MTP spans verified plus the driver's own span set (target/spans/mtp_usb_spans.hpp: TX start
 # 88a0c0b0, reached via 88a08f24; endpoint setup 88a0c12e, reached via 88a094fa), both checked here against the stock image and on B at every boot before
 # the start (usb_service probe_spans: a failed check starts the stock serial instead).
 # The MTP USB mode is in MODES as the device test build (product_kind: the product's feature sets).
@@ -292,23 +293,23 @@ MTP_USB_MODES = (
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
-# #102: diag.crash (target/usb_service_crash_trigger.ipp, key_ui_crash.ipp) only in this test mode; never the product.
+# #102: diag.crash (target/menu/usb_service_crash_trigger.ipp, key_ui_crash.ipp) only in this test mode; never the product.
 CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     'xyf-crash-trigger',
     ('-DXYF_CRASH_TRIGGER=1',),
 )  # the MTP session on the composite's MTP interface
 MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
-# #415: the frame log (target/xyf_frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
+# #415: the frame log (target/diag/frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
 # FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/paces.py). The verifier
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE,)
-# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/usb_service_a_stage.ipp and A's
+# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_service_a_stage.ipp and A's
 # storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
 # log and in the simulator. The verifier refuses it in every other mode.
 A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
 A_STAGE_IN = FRAMES_IN
-# #417: the uninstall rehearsal (target/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
+# #417: the uninstall rehearsal (target/menu/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
 # XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/uninstall_rehearsal.py). The verifier
@@ -318,12 +319,12 @@ REHEARSAL_IN = (REHEARSAL_MODE,)
 
 
 def mtp_usb_pid():
-    """The PID in target/mtp_usb.cpp's DevInfo (0 = placeholder)."""
+    """The PID in target/usb/mtp_usb.cpp's DevInfo (0 = placeholder)."""
     return mtp_usb_ids()[1]
 
 
 def mtp_usb_ids():
-    """(VID, PID) in target/mtp_usb.cpp's DevInfo."""
+    """(VID, PID) in target/usb/mtp_usb.cpp's DevInfo."""
     m = re.search(
         r'const DevInfo kDevInfo = \{\w+, \d+, \d+, 0, 0x([0-9a-f]{4})u, 0x([0-9a-f]{4})u,',
         target_source('mtp_usb.cpp'),
@@ -406,7 +407,7 @@ OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650  # the fl
 # .tfw check (native/tfw_check and the decoder parts it uses) and the key provider.
 TFW_CHECK_MODES = ('xyf-product',)
 
-# The menu's saved configuration and boot plan (target/xyf_mods*: the progress screen, B's reading), product only.
+# The menu's saved configuration and boot plan (target/ui/mods*: the progress screen; target/boot/mods_io*: B's reading), product only.
 # The file engine on a (storage_server.cpp; the historical MTP group): the executors
 # for the query class (stat/statfs/space), readdir via the sector class and posix write via the
 # write class (file_engine decide_request admits only ops 0x22/0x23/0x31, 0x2f and 0x2b there)
@@ -455,7 +456,7 @@ LEGACY_STORAGE_SYMBOLS = (
     'Stock121ReadOnlySession5begin',
     'storage_shutdown',
 )
-# The product's stage 2 (ABI 3, target/stage2_main.cpp): its version, and the first stage-1 release
+# The product's stage 2 (ABI 3, target/boot/stage2_main.cpp): its version, and the first stage-1 release
 # with the services it needs (min_stage1, a release.code; services only grow). 0x100 = 0.1.0 lies
 # above every old build number, which earlier stage 1s compared it with: they refuse it.
 STAGE2_SERVICE_VERSION, STAGE2_SERVICE_MIN_STAGE1 = 1, release.code('0.1.0')
@@ -467,7 +468,7 @@ SPAN = re.compile(r'\{(0x[0-9a-f]{8})u, ?(0x[0-9a-f]+)u, ?(0x[0-9a-f]{8})u\}')
 
 
 def target_source(name):
-    return (SOURCE / 'target' / name).read_text()
+    return target_file(SOURCE, name).read_text()
 
 
 def parse_spans(text, count, table):
@@ -514,7 +515,7 @@ def mtp_spans():
 
 
 def mtp_usb_spans():
-    """The MTP USB mode's own spans (target/mtp_usb_spans.hpp): never read by a product build."""
+    """The MTP USB mode's own spans (target/spans/mtp_usb_spans.hpp): never read by a product build."""
     return parse_spans(target_source('mtp_usb_spans.hpp'), 2, 'MTP USB')
 
 
@@ -790,7 +791,7 @@ def check_boot_reservations(boot):
 
 
 def check_os_facts():
-    """UNINSTALL's stock os.ldr identity in the image (target/usb_service.hpp) is the base's size and SHA-256."""
+    """UNINSTALL's stock os.ldr identity in the image (target/menu/usb_service.hpp) is the base's size and SHA-256."""
     facts, header = stock_facts.load()['os'][stock_facts.BASE], target_source('usb_service.hpp')
     size = re.search(r'stock_os_bytes = (\d+)u;', header)
     digest = re.search(r'stock_os_sha256\[32\] = \{([^}]*)\}', header)
@@ -902,7 +903,7 @@ def source_hashes():
 
 
 def descriptor_words(inner):
-    """The cold descriptor (target/cold.hpp): magic, version, payload size and CRC, stock helper CRCs (stock_facts)."""
+    """The cold descriptor (target/boot/cold.hpp): magic, version, payload size and CRC, stock helper CRCs (stock_facts)."""
     return [0x584C4348, 1, len(inner), zlib.crc32(inner), *stock_facts.helper_crcs()]
 
 
@@ -1404,11 +1405,11 @@ def build(out, stock, boot, mode):
         invoke([tools['objcopy'], '-O', 'binary', out / (stem + '.elf'), out / (stem + '.bin')], commands)
         (out / (stem + '.asm')).write_text(invoke([tools['objdump'], '-d', out / (stem + '.elf')], commands))
 
-    cpp('record', SOURCE / 'target/storage_probe_record.cpp')
+    cpp('record', SOURCE / 'target/diag/storage_probe_record.cpp')
     census_defines = ['-DXYF_CENSUS_BASE=%#xu' % (REPORTER - CENSUS_BYTES), '-DXYF_CENSUS_BYTES=%#xu' % CENSUS_BYTES]
     report_defines = ['-DXYF_REPORT_PATH="' + REPORT_DIR + MODES[mode_name] + '"'] + census_defines
-    cpp('reporter', SOURCE / 'target/storage_probe_reporter.cpp', report_defines)
-    assembly('reporter_entry', SOURCE / 'target/storage_probe_reporter.s')
+    cpp('reporter', SOURCE / 'target/diag/storage_probe_reporter.cpp', report_defines)
+    assembly('reporter_entry', SOURCE / 'target/diag/storage_probe_reporter.s')
     link('reporter', REPORTER, CARRY, 'xy_forever_report_entry', ('reporter_entry', 'reporter', 'record', 'memory'))
     reporter, _ = verify_elf(out, 'reporter', REPORTER, CARRY)
     fixture = report_only_fixture()
@@ -1422,7 +1423,7 @@ def build(out, stock, boot, mode):
         # report names show which image each processor ran.
         cpp(
             'reporter_storage',
-            SOURCE / 'target/storage_probe_reporter.cpp',
+            SOURCE / 'target/diag/storage_probe_reporter.cpp',
             ['-DXYF_REPORT_PATH="' + REPORT_DIR + FILE_VARIANT_REPORTS[mode_name] + '"'] + census_defines,
         )
         link(
@@ -1440,11 +1441,11 @@ def build(out, stock, boot, mode):
             (out / 'boot.ldr').write_bytes(file_image)
     probe_defines = tuple(census_defines)
     names = ['cold_storage', 'cold_heap', 'retained_lookup', 'warm_snapshot', 'census', 'key_ui', 'knob_input']
-    cpp('ui_gfx', SOURCE / 'target/ui_gfx.cpp')
-    for name in ('ui_pages', 'ui_frame', 'xyf_menu', 'xyf_menu_view', 'xyf_catalog', 'xyf_store'):
-        cpp(name, SOURCE / ('target/' + name + '.cpp'))  # 188: the marks come in Chrome (no define)
+    cpp('ui_gfx', SOURCE / 'target/ui/ui_gfx.cpp')
+    for name in ('ui_pages', 'ui_frame', 'menu', 'menu_view', 'catalog', 'store'):
+        cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     names += ['boot_services']
-    cpp('xyf_crc32', SOURCE / 'target/xyf_crc32.cpp')  # cold admission uses CRC in every mode
+    cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
     if remote_read:
         names += ['storage_server', 'file_engine']
     if mtp:
@@ -1454,13 +1455,13 @@ def build(out, stock, boot, mode):
     if usb:
         names += ['usb_service', 'file_client']
         for name in USB_STORAGE_MODULES:
-            cpp(name, SOURCE / ('target/' + name + '.cpp'))
+            cpp(name, target_file(SOURCE, name + '.cpp'))
     if stage2_service:
-        cpp('xyf_stage2', SOURCE / 'target/xyf_stage2.cpp')
-        assembly('xyf_stage2_enter', SOURCE / 'target/xyf_stage2_enter.s')
+        cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
+        assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
     if file_boot:
-        for name in ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_manifest', 'xyf_package_record'):
-            cpp(name, SOURCE / ('target/' + name + '.cpp'))
+        for name in ('library', 'state', 'cold_library', 'manifest', 'package_record'):
+            cpp(name, target_file(SOURCE, name + '.cpp'))
         for name in JSON_MODULES:
             cpp(name, SOURCE / ('native/' + name + '.cpp'))
     links = (('file_boot',) if file_boot else ()) + (('menu_link',) if menu_link else ())
@@ -1472,16 +1473,16 @@ def build(out, stock, boot, mode):
     packs = PACK_MODULES if mode in FILE_WRITE_MODES else ()
     for name in packs:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
-    menu_state = mode in FILE_WRITE_MODES  # the menu's saved state (target/xyf_mods_io.hpp)
+    menu_state = mode in FILE_WRITE_MODES  # the menu's saved state (target/boot/mods_io.hpp)
     if menu_state:
         for name in MENU_STATE_MODULES:
-            cpp(name, SOURCE / ('target/' + name + '.cpp'))
+            cpp(name, target_file(SOURCE, name + '.cpp'))
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
     for name in names:
         cpp(
             name,
-            SOURCE / ('target/' + name + '.cpp'),
+            target_file(SOURCE, name + '.cpp'),
             (
                 probe_defines
                 if name
@@ -1509,13 +1510,11 @@ def build(out, stock, boot, mode):
         )
     if mtp_usb:  # the driver, its stock binding (kicks on); 188: the product
         for name in ('mtp_usb', 'mtp_usb_stock'):
-            cpp(
-                name, SOURCE / ('target/' + name + '.cpp'), MTP_USB_DEFINES + ('-fno-zero-initialized-in-bss',)
-            )  # no BSS
-        # The MTP session (target/mtp_session) over the responder (native/mtp_responder)
+            cpp(name, target_file(SOURCE, name + '.cpp'), MTP_USB_DEFINES + ('-fno-zero-initialized-in-bss',))  # no BSS
+        # The MTP session (target/usb/mtp_session) over the responder (native/mtp_responder)
         cpp(
             'mtp_session',
-            SOURCE / 'target/mtp_session.cpp',
+            SOURCE / 'target/usb/mtp_session.cpp',
             ('-fno-zero-initialized-in-bss', '-fno-function-cse'),
         )
         cpp(
@@ -1523,22 +1522,22 @@ def build(out, stock, boot, mode):
             SOURCE / 'native/mtp_responder.cpp',
             ('-fno-optimize-sibling-calls', '-fno-zero-initialized-in-bss'),
         )
-    cpp('cold', SOURCE / 'target/cold.cpp', probe_defines)
+    cpp('cold', SOURCE / 'target/boot/cold.cpp', probe_defines)
     descriptor = out / 'descriptor.cpp'
     values = descriptor_words(b'' if mode in NO_EMBEDDED_MODES else inner)
     descriptor.write_text(
-        '#include "cold.hpp"\nextern "C" const xy_forever::cold::Descriptor '
+        '#include "boot/cold.hpp"\nextern "C" const xy_forever::cold::Descriptor '
         'xy_forever_cold_descriptor = {' + ','.join(hex(v) + 'u' for v in values) + '};\n'
     )
     with descriptor.open('a') as generated:
         generated.write(
-            '#include "warm_snapshot.hpp"\nextern "C" const xyf_core::Byte '
+            '#include "diag/warm_snapshot.hpp"\nextern "C" const xyf_core::Byte '
             'xy_forever_trace_expected[sizeof(xy_forever::storage_probe::Report)] = {'
             + ','.join(str(byte) for byte in fixture)
             + '};\n'
         )
     cpp('descriptor', descriptor)
-    entry_source = (SOURCE / 'target/storage_probe_entry.s').read_text()
+    entry_source = (SOURCE / 'target/boot/storage_probe_entry.s').read_text()
     require('    P0.H = 0x8ab1;\n    P0.L = 0;\n' in entry_source, 'Cold entry stack setup changed')
     entry_path = out / 'storage_probe_entry.s'  # stack top from the mode's layout
     entry_path.write_text(
@@ -1568,22 +1567,18 @@ def build(out, stock, boot, mode):
             'ui_gfx',
             'ui_pages',
             'ui_frame',
-            'xyf_menu',
-            'xyf_menu_view',
-            'xyf_catalog',
-            'xyf_store',
+            'menu',
+            'menu_view',
+            'catalog',
+            'store',
             'boot_services',
         )
         + (('storage_server', 'file_engine') if remote_read else ())
         + (('fat_volume',) if mtp else ())
-        + (('usb_service', 'file_client', 'xyf_crc32') + USB_STORAGE_MODULES if usb else ())
-        + (('xyf_stage2', 'xyf_stage2_enter') if stage2_service else ())
-        + (
-            ('xyf_library', 'xyf_state', 'xyf_cold_library', 'xyf_manifest', 'xyf_package_record') + JSON_MODULES
-            if file_boot
-            else ()
-        )
-        + ('xyf_crc32',)
+        + (('usb_service', 'file_client', 'crc32') + USB_STORAGE_MODULES if usb else ())
+        + (('stage2', 'stage2_enter') if stage2_service else ())
+        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if file_boot else ())
+        + ('crc32',)
         + links
         + ('peer_services', 'peer_boot', 'hash', 'inflate')
         + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if tfw_check else ())
@@ -1599,7 +1594,7 @@ def build(out, stock, boot, mode):
         # as main.xys2 (device path /yaffs2/xy-forever/stage2/main.xys2) for this stage 1.
         cpp(
             'stage2_main',
-            SOURCE / 'target/stage2_main.cpp',
+            SOURCE / 'target/boot/stage2_main.cpp',
             ('-ffunction-sections', '-fdata-sections'),
         )
         link('stage2', STAGE2_WINDOW[0], STAGE2_WINDOW[1], 'xyf_stage2_main', ('stage2_main',))

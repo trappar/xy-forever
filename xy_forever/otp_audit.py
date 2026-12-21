@@ -123,7 +123,7 @@ def rom_references(listing):
 
 def check_otp_rules(raw, symbols, enabled):
     """tfw.check's OTP provider: the ROM read and init are each loaded by one stock<> wrapper of
-    target/otp_keys.cpp, those wrappers and the init flag are used only inside otp_keys, and the
+    target/platform/otp_keys.cpp, those wrappers and the init flag are used only inside otp_keys, and the
     provider's functions are reached only from the tfw.check handler. Without the feature, none of it."""
     has = lambda text: any(text in name for name in symbols)
     old = [name for name in symbols if any(reader in name for reader in OLD_READERS)]

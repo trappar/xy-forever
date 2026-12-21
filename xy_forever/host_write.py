@@ -10,7 +10,7 @@ from contextlib import closing
 
 from xy_forever import usb_proto as P
 
-# put/rm/mkdir/mv/cp write only here (the device checks again: target/file_engine.hpp; xyf_host.py, clients/ts inWriteArea).
+# put/rm/mkdir/mv/cp write only here (the device checks again: target/link/file_engine.hpp; xyf_host.py, clients/ts inWriteArea).
 AREA_TEXT = 'under /yaffs2/ (never bootloader.dev or upgrade/) or /fat32/'
 WRITE_ROOTS = ('/yaffs2/', '/fat32/')  # since 1.13: all of /yaffs2 but the two below; #513: all of /fat32
 

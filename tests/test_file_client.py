@@ -12,6 +12,7 @@ from source_text import unit_text
 
 from xy_forever import usb_proto_ids as ids
 from xy_forever import xyf_build as B
+from xy_forever.build_modules import target_file
 from xy_forever.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +50,7 @@ class AllowlistTest(unittest.TestCase):
         self.assertEqual(allowed & B.REMOVED_CLIENT_CALLS, B.A_MARKER_CALLS)
         self.assertEqual(B.A_MARKER_CALLS, {'889f3516', '889f3b50', '889f285a'})
         for name in ('usb_service.cpp', 'file_client.cpp', 'file_boot.cpp', 'menu_link.cpp'):
-            text = unit_text(ROOT / 'target' / name)
+            text = unit_text(target_file(ROOT, name))
             for call in B.REMOVED_CLIENT_CALLS:
                 self.assertNotIn('0x%su' % call, text, (name, call))
 
@@ -63,12 +64,12 @@ class AllowlistTest(unittest.TestCase):
         ):
             self.assertIn(line, src)
         server = ''.join(
-            (ROOT / 'target' / n).read_text()
+            target_file(ROOT, n).read_text()
             for n in ('storage_server.cpp', 'storage_server_engine.ipp', 'storage_server_marker.ipp')
         )
         for name in ('bool stat_into(', 'void restore_marker(', 'void close_handles('):
             self.assertIn('__attribute__((noinline)) ' + name, server)
-        client = unit_text(ROOT / 'target/file_client.cpp')
+        client = unit_text(ROOT / 'target/link/file_client.cpp')
         for call in APPROVED_B:
             self.assertEqual(client.count('stock<0x%su' % call), 1, call)  # one call site each
         self.assertNotIn('guard_pause', client)
@@ -94,7 +95,7 @@ class AllowlistTest(unittest.TestCase):
     def test_path_copied_only_after_the_slot_is_claimed(self):
         # a request left out past its bound points at path_buffer, and the stock driver reads
         # it only when it sends: no caller may write it before claim() succeeded.
-        client = unit_text(ROOT / 'target/file_client.cpp')
+        client = unit_text(ROOT / 'target/link/file_client.cpp')
         for name in ('Reply path_request(', 'Reply query('):
             body = client[client.index(name) :]
             body = body[: body.index('\n}\n')]
@@ -136,7 +137,7 @@ class BoundsTest(unittest.TestCase):
             self.assertEqual(self.lib.bound_ms(0x21, argument), long, hex(argument))
         for argument in (0x52464E52, 0, 4):
             self.assertEqual(self.lib.bound_ms(0x21, argument), short, hex(argument))
-        boot = (ROOT / 'target/xyf_boot.hpp').read_text()
+        boot = (ROOT / 'target/boot/boot.hpp').read_text()
         self.assertIn('static const uint32_t lost_ms = 60000;', boot)  # > the longest bound and a's 25 s alone reset
 
     def test_status(self):
@@ -200,7 +201,7 @@ class BoundsTest(unittest.TestCase):
         self.assertEqual(self.lib.readdir_result(0), end)
         self.assertEqual(self.lib.readdir_result(-1), error)
         # All four B file-client walks use it: file.list, list_more (#410), rename depth, and native metadata name lookup.
-        client = unit_text(ROOT / 'target/file_client.cpp')
+        client = unit_text(ROOT / 'target/link/file_client.cpp')
         self.assertEqual(client.count(' = readdir('), 4)
         self.assertEqual(client.count('readdir_result(r.value)'), client.count(' = readdir('))
 

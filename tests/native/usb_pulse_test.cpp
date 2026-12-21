@@ -1,6 +1,6 @@
-// target/xyf_usb_pulse.hpp: the USB mark's turns follow the host's work, and stop with it.
+// target/ui/usb_pulse.hpp: the USB mark's turns follow the host's work, and stop with it.
 #include "doctest.h"
-#include "xyf_usb_pulse.hpp"
+#include "ui/usb_pulse.hpp"
 using namespace xyf::usb_pulse;
 
 static uint32_t turns(Pulse& p, uint32_t& now, uint32_t ms, uint32_t& progress, uint32_t each) {

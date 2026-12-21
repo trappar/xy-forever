@@ -1,9 +1,9 @@
-// target/xyf_saver.hpp (#315): the screen saver's start, wake, hold, setting and frames, on a driven clock.
+// target/ui/saver.hpp (#315): the screen saver's start, wake, hold, setting and frames, on a driven clock.
 #include "doctest.h"
 #include <cstdio>
 #include <cstring>
-#include "xyf_saver.hpp"
-#include "xyf_settings.hpp"
+#include "ui/saver.hpp"
+#include "records/settings.hpp"
 using namespace xyf;
 static const uint32_t minute = 60000, play = menu::key_play, plus = menu::key_plus;
 

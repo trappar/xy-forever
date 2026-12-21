@@ -1,6 +1,6 @@
-// target/xyf_menu_log.hpp: the menu log's lines, repeats, wrap, load (the boot number, a cut line) and the file.
+// target/records/menu_log.hpp: the menu log's lines, repeats, wrap, load (the boot number, a cut line) and the file.
 #include "doctest.h"
-#include "xyf_menu_log.hpp"
+#include "records/menu_log.hpp"
 #include <stdio.h>
 #include <string>
 using namespace xyf::menu_log;

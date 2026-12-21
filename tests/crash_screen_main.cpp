@@ -1,5 +1,5 @@
-// target/crash_screen.hpp's texts for tests/test_crash_screen.py, sanitized (hosttest/CMakeLists.txt).
-#include "crash_screen.hpp"
+// target/ui/crash_screen.hpp's texts for tests/test_crash_screen.py, sanitized (hosttest/CMakeLists.txt).
+#include "ui/crash_screen.hpp"
 #include <stdio.h>
 int main() {
     const xyf::crash::Record records[] = {{1, 0x26, 0x8ab03d14, 0x8ab05a20},

@@ -1,5 +1,5 @@
 // Content packs (#290, #457): the sound packs on the OP-XY as its Content page lists them, and the changes to them. A
-// pack is one of (target/xyf_pack_plan.hpp): a .tfw in xy-forever/inbox/ not imported yet (its file name is its name
+// pack is one of (target/content/pack_plan.hpp): a .tfw in xy-forever/inbox/ not imported yet (its file name is its name
 // until then), retained (xy-forever/packs/<folder>/, off) or enabled (content/dlc/<folder>/, on), each with our records
 // in xy-forever/pack-records/<folder>/; or found: in content/dlc/ without our records (put there by teenage
 // engineering's updater), on until turned off. Packs are global: the same whatever firmware boots.
@@ -51,7 +51,7 @@ export function packNameRefusal(name: string): string | null {
 const magic = (head: Uint8Array, at: number, a: number, b: number): boolean =>
   head.length >= at + 4 && head[at] === a && head[at + 1] === b && head[at + 2] === 0xca && head[at + 3] === 0xfe;
 
-/** The bytes of a .tfw's start that tell its kind and identity (xyf_pack_plan.hpp identity_head). */
+/** The bytes of a .tfw's start that tell its kind and identity (pack_plan.hpp identity_head). */
 export const TFW_HEAD = 0x80 + 0x9c + 32;
 
 /**
@@ -202,7 +202,7 @@ const named = (list: readonly string[] | null | undefined, pack: ContentPack): b
   !!list && (list.includes(pack.id) || (!!pack.source && list.includes(pack.source)));
 
 /** Whether a pack is on as saved (the next start's): found packs unless turned off; nothing saved yet, the packs in
- * content/dlc; else those the saved list names (xyf_mods_io pack_wanted, pack_found_off). */
+ * content/dlc; else those the saved list names (mods_io pack_wanted, pack_found_off). */
 export function packOn(pack: ContentPack, inputs: PackInputs | null): boolean {
   if (pack.where === 'found') return !named(inputs?.off, pack);
   if (!inputs || inputs.on === null) return pack.where === 'enabled';
@@ -310,7 +310,7 @@ export async function sendPack(
   if (!sender || !(await sendAside(client, sender, path, data, transfer))) await client.writeFile(path, data, transfer);
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };
   // a pack imported from a file of this name and marked for deletion: the new copy keeps it (the mark goes), and the
-  // next start finds the new copy is that pack (xyf_pack_plan.hpp duplicate) and removes it from the inbox
+  // next start finds the new copy is that pack (pack_plan.hpp duplicate) and removes it from the inbox
   let inputs = saved.packs;
   for (const pack of packs)
     if (pack.source === fileName && packMarked(pack, inputs)) inputs = changedInputs(inputs, packs, pack, 'keep');

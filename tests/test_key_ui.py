@@ -103,7 +103,7 @@ class KeyUiTest(unittest.TestCase):
         self.assertEqual((out['dma_not_idle'], out['stale_busy_cleared']), (0, 1))
 
     def test_present_uses_stock_display_path_without_waiting_for_its_dma(self):
-        text = unit_text(ROOT / 'target/key_ui.cpp')  # present() is in its part key_ui_display.ipp
+        text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # present() is in its part key_ui_display.ipp
         body = text[text.index('void present() {') : text.index('\n}\n', text.index('void present() {'))]
         order = [
             body.index(s) for s in ('dma_idle(', 'wait_dma();', 'draw_screen(', 'flush_framebuffer(', 'transfer(0);')
@@ -118,7 +118,7 @@ class KeyUiTest(unittest.TestCase):
             self.assertNotIn(console, KEY_UI_CALLS)
 
     def test_header_layout_matches_decoder(self):
-        text = (ROOT / 'target/key_ui.hpp').read_text()
+        text = (ROOT / 'target/ui/key_ui.hpp').read_text()
         body = text[text.index('struct Result {') : text.index('};', text.index('struct Result {'))]
         names = []
         for decl in re.findall(r'uint32_t ([^;]+);', body):
@@ -145,15 +145,15 @@ class KeyUiTest(unittest.TestCase):
 
     def test_ms_conversion_matches_400_mhz_clock(self):
         # Test018 regression: *41 >> 4 gave microseconds (20 s timeout fired at 20 ms).
-        text = unit_text(ROOT / 'target/key_ui.cpp')  # present() is in its part key_ui_display.ipp
+        text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # present() is in its part key_ui_display.ipp
         self.assertIn(
             'uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }', text
         )
-        clock = (ROOT / 'target/xyf_clock.hpp').read_text()  # ms_from_units: (units >> 13) * mul + ...
+        clock = (ROOT / 'target/platform/clock.hpp').read_text()  # ms_from_units: (units >> 13) * mul + ...
         mul, shift = map(int, re.search(r'return \(units >> (\d+)\) \* (\d+)u', clock).groups()[::-1])
         units_per_second = 400_000_000 // 1024  # timer rate word 0x88a2ef28 (Test017)
         for seconds in (1, 20, 300):
-            ms = (units_per_second * seconds * mul) >> shift  # xyf_clock: no 32-bit overflow
+            ms = (units_per_second * seconds * mul) >> shift  # clock: no 32-bit overflow
             self.assertAlmostEqual(ms / (seconds * 1000), 1, delta=0.005)
 
     def test_menu_busy_guard_matches_the_simulator(self):
@@ -161,7 +161,7 @@ class KeyUiTest(unittest.TestCase):
         while a job owns the write window: Continue and the first row's apply (#197), the actions that boot
         (`boots`)."""
         expected = {'continue_boot', 'apply'}
-        for path in ('target/key_ui.cpp', 'sim/menu_keys.ipp'):
+        for path in ('target/ui/key_ui.cpp', 'sim/menu_keys.ipp'):
             text = (ROOT / path).read_text()
             at = text.index('menu_busy()')
             head = text[text.rindex('const bool boots =', 0, at) : at]
@@ -170,11 +170,11 @@ class KeyUiTest(unittest.TestCase):
     def test_the_menu_loop_only_asks_page_busy_and_never_stops_the_idle_collector(self):
         """#379: the loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob
         collector; only page_claim (work about to use storage) and the scratch a reader takes do."""
-        page = (ROOT / 'target/usb_service_mods_page.ipp').read_text()
+        page = (ROOT / 'target/menu/usb_service_mods_page.ipp').read_text()
         busy = page[page.index('bool page_busy() {') : page.index('bool page_claim() {')]
         self.assertNotIn('stop_idle_gc', busy)
         self.assertIn('job_running_not_gc()', busy)
-        self.assertNotIn('page_claim', (ROOT / 'target/key_ui.cpp').read_text())
+        self.assertNotIn('page_claim', (ROOT / 'target/ui/key_ui.cpp').read_text())
 
     def test_simulator_mirrors_every_menu_action(self):
         """The simulator does not compile key_ui.cpp: sim/devices.cpp handles each menu action key_ui does (but
@@ -182,7 +182,7 @@ class KeyUiTest(unittest.TestCase):
         setting through usb_service::settings_set and no longer turn knob rows by a stored direction (the demo setting
         left)."""
         actions = {}
-        for path in ('target/key_ui.cpp', 'sim/devices.cpp'):
+        for path in ('target/ui/key_ui.cpp', 'sim/devices.cpp'):
             text = (ROOT / path).read_text()
             if path == 'sim/devices.cpp':  # its part: the keys (dispatch)
                 text += (ROOT / 'sim/menu_keys.ipp').read_text()
@@ -192,7 +192,7 @@ class KeyUiTest(unittest.TestCase):
             self.assertNotIn('memory_flip', text, path)
             self.assertNotIn('settings::direct(', text, path)
             self.assertNotIn('knob_reversed', text, path)
-        self.assertEqual(actions['target/key_ui.cpp'] - actions['sim/devices.cpp'], set())
+        self.assertEqual(actions['target/ui/key_ui.cpp'] - actions['sim/devices.cpp'], set())
 
     def test_call_audit_is_straight_line_only(self):
         listing = '\n'.join(

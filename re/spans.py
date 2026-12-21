@@ -1,4 +1,4 @@
-"""Merge reachable 1.2.1 functions into CRC spans for target/*_spans.hpp.
+"""Merge reachable 1.2.1 functions into CRC spans for target/spans/*_spans.hpp.
 
     uv run re/spans.py REACH.txt... > spans.txt
 

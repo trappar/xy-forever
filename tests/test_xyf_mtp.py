@@ -12,6 +12,7 @@ import pytest
 from source_text import unit_text
 
 from xy_forever import xyf_build as builder
+from xy_forever.build_modules import target_file
 from xy_forever.paths import STOCK_121
 from xy_forever.xyf_build import (
     A_MARKER_CALLS,
@@ -33,7 +34,7 @@ class MtpTest(unittest.TestCase):
     spans. The decisions: tests/test_file_engine.py."""
 
     def test_entry_pins(self):
-        ss = ''.join((ROOT / 'target' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
+        ss = ''.join(target_file(ROOT, n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
         latch = ss[ss.index('void latch(Stock121PeerSession& session) {') :]
         latch = latch[: latch.index('\n}\n')]
         # A failed stock code check refuses everything (refuse_off) but still follows b's restart.
@@ -44,7 +45,7 @@ class MtpTest(unittest.TestCase):
         self.assertIn('state.session = mounted != 0;', engine)  # lazy write window
 
     def test_write_window_pins(self):
-        src = (ROOT / 'target/cold_storage.cpp').read_text()
+        src = (ROOT / 'target/boot/cold_storage.cpp').read_text()
         end = src.index('Result Stock121ReadOnlySession::end() {\n    if (diagnostic_.handles)')
         repair_at = src.index(
             'Result Stock121ReadOnlySession::repair_fresh(U32& step) {\n    step = 0;\n    if (!fresh_'
@@ -68,13 +69,13 @@ class MtpTest(unittest.TestCase):
         self.assertNotIn('y_write(', repair)
         self.assertNotIn('y_open(', repair)
         self.assertEqual(repair.count('return mount_guarded();'), 1)
-        users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'repair_fresh(' in unit_text(p))
+        users = sorted(p.name for p in (ROOT / 'target').glob('*/*.cpp') if 'repair_fresh(' in unit_text(p))
         self.assertEqual(users, ['cold_storage.cpp', 'file_boot.cpp'])
-        users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'open_write_window(' in unit_text(p))
+        users = sorted(p.name for p in (ROOT / 'target').glob('*/*.cpp') if 'open_write_window(' in unit_text(p))
         self.assertEqual(users, ['cold_storage.cpp', 'storage_server.cpp'])
 
     def test_serve_loop_pins(self):
-        server = ''.join((ROOT / 'target' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
+        server = ''.join(target_file(ROOT, n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
         # A writable engine entry takes precedence over install mode; the engine serves the rest.
         hook = server[server.index('void serve(void* context') :]
         self.assertLess(hook.index('latch(session);'), hook.index('if (!install_enabled && session.commands_seen()'))
@@ -117,8 +118,8 @@ class MtpTest(unittest.TestCase):
         # b's ranged read seeks with the partition builder (op 0x2c), never stock lseek 889f297c.
         self.assertIn('889f297c', builder.REMOVED_CLIENT_CALLS)
         for name in ('storage_server.cpp', 'usb_service.cpp', 'file_client.cpp'):
-            self.assertNotIn('0x889f297cu', unit_text(ROOT / 'target' / name), name)
-        client = (ROOT / 'target/file_client.cpp').read_text()
+            self.assertNotIn('0x889f297cu', unit_text(target_file(ROOT, name)), name)
+        client = (ROOT / 'target/link/file_client.cpp').read_text()
         self.assertIn('Reply seek(int fd, int offset) { return partition(0x2c, U32(fd), U32(offset), 0); }', client)
 
     def test_host_stubs_compile(self):
@@ -139,7 +140,7 @@ class MtpTest(unittest.TestCase):
                         str(ROOT / 'target'),
                         '-I',
                         str(ROOT / 'native'),
-                        str(ROOT / 'target' / (name + '.cpp')),
+                        str(target_file(ROOT, name + '.cpp')),
                     ],
                     check=True,
                     capture_output=True,

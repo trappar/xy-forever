@@ -36,7 +36,7 @@ export const MAX_IMAGE = MAX_FIRMWARE;
 export const LIBRARY_MAX = MAX_LIBRARY;
 /** Where an image must start (dev_entry.ENTRY_POINT). */
 export const ENTRY_POINT = 0x11a00000;
-/** target/cold.cpp's cold policy in the product build, as dev_entry.ALLOWED and dev_entry.PROTECTED hold it. */
+/** target/boot/cold.cpp's cold policy in the product build, as dev_entry.ALLOWED and dev_entry.PROTECTED hold it. */
 export const ALLOWED: readonly Range[] = [
   [0x08000000, 0x08040000],
   [0x11800000, 0x11c00000],

@@ -1,4 +1,4 @@
-"""The file engine's path policy and request decision (target/file_engine.cpp,
+"""The file engine's path policy and request decision (target/link/file_engine.cpp,
 docs/architecture/link.md), compiled for the host: every operation against every
 protected path and its spellings, the limits, the request classes; and the wiring that makes A
 apply it to every request and B before it sends. No device execution."""
@@ -12,6 +12,7 @@ import pytest
 import xyf_hosttest
 from source_text import unit_text
 
+from xy_forever.build_modules import target_file
 from xy_forever.census import ENGINE_ACTIONS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -345,7 +346,7 @@ class FileEngineTest(unittest.TestCase):
         self.assertEqual(self.request(PATH, 0x25, 0, BUFFER, deep(20)), 'run_path')
 
     def test_header_enums_match(self):
-        text = (ROOT / 'target/file_engine.hpp').read_text()
+        text = (ROOT / 'target/link/file_engine.hpp').read_text()
         ops = text[text.index('enum Operation') : text.index('};', text.index('enum Operation'))]
         self.assertEqual(re.findall(r'\bop_([a-z]+)', ops), list(OPS))
         verdicts = text[text.index('enum Verdict') : text.index('};', text.index('enum Verdict'))]
@@ -612,10 +613,10 @@ class FileEngineWiringTest(unittest.TestCase):
 
     def setUp(self):
         self.server = ''.join(
-            (ROOT / 'target' / n).read_text()
+            target_file(ROOT, n).read_text()
             for n in ('storage_server.cpp', 'storage_server_engine.ipp', 'storage_server_marker.ipp')
         )
-        self.usb = unit_text(ROOT / 'target/usb_service.cpp')
+        self.usb = unit_text(ROOT / 'target/menu/usb_service.cpp')
 
     def body(self, text, start):
         b = text[text.index(start) :]
@@ -628,14 +629,14 @@ class FileEngineWiringTest(unittest.TestCase):
         before anything reaches A."""
         gate = self.body(self.server, 'int rename_object(const char* from, const char* to) {')
         self.assertLess(gate.index('if (!spans_match()) return -2;'), gate.index('stock<0x889fa834u, int>(from, to)'))
-        timing = (ROOT / 'target/storage_server_serve.ipp').read_text()
+        timing = (ROOT / 'target/link/storage_server_serve.ipp').read_text()
         match = self.body(timing, 'bool spans_match() {')  # #144: a pass kept 1 s, a mismatch never
         self.assertIn(
             'if (spans_matched && now - spans_matched_at < uint64_t(spans_recheck_ms) * 400000u) return true;', match
         )
         self.assertIn('spans_matched = engine_identity() == 0 ? 1u : 0u;', match)
         self.assertEqual(self.server.count('0x889fa834u'), 1)
-        spans = (ROOT / 'target/mtp_spans.hpp').read_text()
+        spans = (ROOT / 'target/spans/mtp_spans.hpp').read_text()
         table = [(int(a, 16), int(n, 16)) for a, n in re.findall(r'\{(0x[0-9a-f]+)u, (0x[0-9a-f]+)u', spans)]
         for address in (0x889FA834, 0x889FA604, 0x88A01AFA):
             self.assertTrue(any(a <= address < a + n for a, n in table), hex(address))
@@ -656,7 +657,7 @@ class FileEngineWiringTest(unittest.TestCase):
         at = [now.index(o) for o in order]
         self.assertEqual(at, sorted(at))
         # #144: B skips the depth walk (#124) only for rename_over, whose source A takes only as a regular file (above)
-        client = unit_text(ROOT / 'target/file_client.cpp')
+        client = unit_text(ROOT / 'target/link/file_client.cpp')
         self.assertIn('const uint32_t deep = over ? U32(xyf::usbp::s_ok) : deeper_ok(from, to, mounted);', client)
         # The write rule: every change by hand, on A, also through links (reaches_protected: the marker, /yaffs2/upgrade)
         self.assertIn(
@@ -805,13 +806,13 @@ class FileEngineWiringTest(unittest.TestCase):
             'write_mode',
             'Action decide(',
         ):
-            for path in ROOT.glob('target/*.?pp'):
+            for path in ROOT.glob('target/*/*.?pp'):
                 self.assertNotIn(name, path.read_text(), (name, path.name))
 
     def test_b_checks_before_it_sends(self):
         """Every path B's file client sends passes the engine's policy first; a refused path
         never reaches a stock builder."""
-        client = unit_text(ROOT / 'target/file_client.cpp')
+        client = unit_text(ROOT / 'target/link/file_client.cpp')
         allowed = self.body(client, 'bool allowed(const char* path, file_engine::Operation op)')
         self.assertIn('return file_engine::decide_engine(op, path) == file_engine::allow;', allowed)
         for name in ('Reply path_request(', 'Reply query('):

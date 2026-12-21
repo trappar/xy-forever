@@ -6,13 +6,13 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(10)  # xyf_menu Action
+NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(10)  # menu Action
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
-PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
-OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # xyf_menu PackOp
+PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
+OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
 M1, M3, M4 = 6, 8, 9  # #187: the buttons under the screen
-FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # xyf_menu MainItem (#187)
+FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # menu MainItem (#187)
 
 
 class UiFlowTest(unittest.TestCase):

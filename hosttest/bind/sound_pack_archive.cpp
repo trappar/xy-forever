@@ -1,4 +1,4 @@
-// target/sound_pack_archive.hpp: a signed pack's archive layout and manifest admission, over a ZIP in memory.
+// target/content/sound_pack_archive.hpp: a signed pack's archive layout and manifest admission, over a ZIP in memory.
 #include <cstring>
 #include <memory>
 #include <string>
@@ -7,7 +7,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
-#include "target/sound_pack_archive.hpp"
+#include "target/content/sound_pack_archive.hpp"
 
 namespace nb = nanobind;
 using namespace xyf_core;

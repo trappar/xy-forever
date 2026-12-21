@@ -140,8 +140,8 @@ SETTLE = 9.0  # B closes the write window 8 s after the last write (storage_serv
 T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polled once a second
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
-# The saved configuration (target/xyf_config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of #187's frame (target/ui_frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
+# The saved configuration (target/records/config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
+# RGB, filter none) of #187's frame (target/ui/ui_frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
 # firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
 # an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
 HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1

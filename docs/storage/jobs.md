@@ -48,7 +48,7 @@ setup](onboarding.md).
 ## The stock entry's adoption (#178)
 
 The first start after Track 5 wrote XY Forever onto a stock OP-XY finds no stock library entry and no default.
-The converge sequence's check (`xyf_mods_save.ipp` `adopt`; at the first start's setup above, or a plain power-on
+The converge sequence's check (`mods_save.ipp` `adopt`; at the first start's setup above, or a plain power-on
 A doubts for a missing default, or PLAY at power-on with no record and no default) then runs the adoption, a job of B's menu loop
 (`usb_service_adopt.ipp`, job kind 3: `job.status`, `busy` for file commands, no cancel). It reads the stock
 updater's own `/yaffs2/upgrade/firmware/blackfin/bin/os.ldr` (never changed) and hashes it first: only the exact

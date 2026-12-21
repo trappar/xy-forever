@@ -8,7 +8,7 @@ The device's own C++ on the Mac, speaking the protocol on 127.0.0.1 (raw byte st
 framing of its own). Code reaches the device only after it passes here.
 
 - **Hosted** (`target/` compiled as it is, with `XYF_SIM`; the list: `xy_forever/sim_sources.py`). Hardware goes
-  through `target/xyf_hw.hpp`, one Blackfin and one simulator side: `XYF_PTR`/`XYF_ADDR` (a device address and a
+  through `target/platform/hw.hpp`, one Blackfin and one simulator side: `XYF_PTR`/`XYF_ADDR` (a device address and a
   pointer: emulated memory), `XYF_FN` (stock calls: `sim/stock.cpp`), the asm (cycle counter, cache, stack pointer),
   `XYF_DATA`. A hosted source's device part is `#if defined(__bfin__) || defined(XYF_SIM)`:
   `usb_service`, `usb_proto`, `storage_server`, `menu_link`, `file_boot` (both roles), `peer_services` (incl.
@@ -22,7 +22,7 @@ framing of its own). Code reaches the device only after it passes here.
   last, the other erased even on verify failure; model encryption below), the retained cold state, `cold.cpp` (its policy is extracted; an OS
   start stops both processes: `os`; no image: `halted`) and `key_ui` (the menu loop without screen or keys:
   `home_pump`, tick, link check; SCREEN shows a test pattern, KEY does nothing). #455: its log names each screen key_ui
-  would draw ("frame: progress at N ms", by `xyf_screen.hpp` as `draw_screen` picks it), where key_ui presents.
+  would draw ("frame: progress at N ms", by `screen.hpp` as `draw_screen` picks it), where key_ui presents.
 - **Device time** (`sim/clock.cpp`, every run: tests, `uv run -m xy_forever.sim`, the web app, `conformance.py
   --sim`): a clock only the simulator moves, never host time. The board steps it (1 ms after activity, doubling
   up to 10 ms, 100 ms with B at rest, never past a known event: a reset delay, a delayed link message, a fault's delay, a held key's

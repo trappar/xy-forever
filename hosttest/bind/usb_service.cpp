@@ -1,13 +1,13 @@
-// The USB service's host-checkable parts: the frame codec (target/usb_proto.hpp), b's install
+// The USB service's host-checkable parts: the frame codec (target/usb/usb_proto.hpp), b's install
 // allowlist (storage_server.hpp), the image and boot header checks, the stock image constants, the report size.
 #include <cstdint>
 #include <vector>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/tuple.h>
 #include "hosttest/bind/glue.hpp"
-#include "target/storage_server.hpp"
-#include "target/usb_proto.hpp"
-#include "target/usb_service.hpp"
+#include "target/link/storage_server.hpp"
+#include "target/usb/usb_proto.hpp"
+#include "target/menu/usb_service.hpp"
 
 namespace nb = nanobind;
 using namespace xyf::usbp;

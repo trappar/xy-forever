@@ -58,7 +58,7 @@ class Interrupt:
 
 
 class Snapshot:
-    """target/peer_services.hpp's Snapshot: its words in order (pack: the bytes the check reads)."""
+    """target/link/peer_services.hpp's Snapshot: its words in order (pack: the bytes the check reads)."""
 
     def __init__(self):
         for name in BEFORE + AFTER:

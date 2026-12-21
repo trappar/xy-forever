@@ -1,8 +1,8 @@
 // Run the target source owner and OTP dispatcher against a controlled file client.
-#include "../target/tfw_import_source.hpp"
-#include "../target/otp_keys.hpp"
-#include "../target/usb_proto.hpp"
-#include "../target/xyf_clock.hpp"
+#include "../target/content/tfw_import_source.hpp"
+#include "../target/platform/otp_keys.hpp"
+#include "../target/usb/usb_proto.hpp"
+#include "../target/platform/clock.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cstring>

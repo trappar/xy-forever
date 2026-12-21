@@ -38,7 +38,7 @@ from xy_forever.host_screen import SCREEN_BYTES, screen_png
 MODE = xyf_build.REHEARSAL_MODE[len('xyf-') :]
 XYF = '/yaffs2/xy-forever'
 SETTINGS = XYF + '/settings.json'
-SETUP_DONE = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n'  # xyf_converge.hpp
+SETUP_DONE = b'{"schema":"xy-forever.onboarding","schema_version":1,"state":"done"}\n'  # converge.hpp
 FIRMWARE = XYF + '/firmware'
 ENTRY = FIRMWARE + '/opxy-121/manifest.json'
 RESTARTING = 'Restarting into '  # the uninstall's last line: "Restarting into OP-XY 1.2.1" or into the previous OS
