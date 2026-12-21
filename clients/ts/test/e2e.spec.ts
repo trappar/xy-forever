@@ -16,7 +16,6 @@ import {
   settingsGet,
   settingsSet,
 } from '../src/node.ts';
-import { controlLink } from './relay.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
 
@@ -142,12 +141,7 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     let pending = true;
     const out = request().finally(() => (pending = false));
     out.catch(() => {}); // awaited below
-    const board = controlLink(sim!.control); // one connection for every step
-    try {
-      while (pending) await board.send('advance 1');
-    } finally {
-      board.close();
-    }
+    while (pending) await control(sim!.control, 'advance 1');
     return await out;
   }
 

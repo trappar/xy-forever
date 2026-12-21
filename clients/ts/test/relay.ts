@@ -62,81 +62,60 @@ function allowed(origin: string | undefined): boolean {
   return origin === undefined || LOOPBACK_PAGE.test(origin);
 }
 
-/** One line to a simulator's control port; its JSON reply. */
-export function control(port: number, line: string, timeoutMs = 3000): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    const sock = net.createConnection({ host: '127.0.0.1', port });
-    let text = '';
-    const timer = setTimeout(() => {
-      sock.destroy();
-      reject(new Error(`control ${line}: no answer`));
-    }, timeoutMs);
-    sock.on('connect', () => sock.write(line + '\n'));
-    sock.on('data', (d: Buffer) => {
-      text += d.toString();
-      if (text.endsWith('\n')) sock.end();
-    });
-    sock.on('error', (e) => {
-      clearTimeout(timer);
-      reject(e);
-    });
-    sock.on('close', () => {
-      clearTimeout(timer);
-      try {
-        resolve(JSON.parse(text) as Record<string, unknown>);
-      } catch {
-        reject(new Error(`control ${line}: ${text}`));
-      }
-    });
-  });
-}
+/** Idle connections to each control port, kept for the next line: the board serves many lines per client, and a new
+ * connection per line leaves a closed socket in TIME_WAIT each, which a loop of advances or status polls turns into
+ * thousands, until the local ports run out (as xyf_dev/sim.py's control keeps one). */
+const idle = new Map<number, net.Socket[]>();
 
-/** Many lines to a simulator's control port on one kept connection, one at a time (the board serves many lines per
- * client): a loop of control() calls leaves a closed socket per line, and TIME_WAIT exhausts the local ports
- * (xyf_dev/sim.py's control keeps one too). close() ends it. */
-export function controlLink(port: number): {
-  send: (line: string) => Promise<Record<string, unknown>>;
-  close: () => void;
-} {
-  const sock = net.createConnection({ host: '127.0.0.1', port });
-  let text = '';
-  let failed: Error | null = null;
-  const waiting: [(reply: Record<string, unknown>) => void, (error: Error) => void][] = [];
-  const fail = (error: Error): void => {
-    failed ??= error;
-    for (const [, reject] of waiting.splice(0)) reject(failed);
-  };
-  sock.on('data', (d: Buffer) => {
-    text += d.toString();
-    for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n')) {
-      const line = text.slice(0, at);
-      text = text.slice(at + 1);
-      try {
-        waiting.shift()?.[0](JSON.parse(line) as Record<string, unknown>);
-      } catch {
-        fail(new Error(`control: ${line}`));
+/** One line to a simulator's control port; its JSON reply. On a kept connection when one is idle, else a new one;
+ * any failure (a timeout too) closes it, so a late reply never answers another line. */
+export function control(port: number, line: string, timeoutMs = 3000): Promise<Record<string, unknown>> {
+  const kept = (idle.get(port) ?? []).filter((s) => !s.destroyed);
+  let sock = kept.pop();
+  idle.set(port, kept);
+  if (!sock) {
+    const fresh = net.createConnection({ host: '127.0.0.1', port });
+    fresh.on('error', () => {}); // a line's own listener reports it; idle, it closes (below)
+    fresh.on('close', () =>
+      idle.set(
+        port,
+        (idle.get(port) ?? []).filter((s) => s !== fresh),
+      ),
+    );
+    sock = fresh;
+  }
+  const conn = sock;
+  return new Promise((resolve, reject) => {
+    let text = '';
+    const done = (error: Error | null, reply?: Record<string, unknown>): void => {
+      clearTimeout(timer);
+      conn.off('data', data).off('error', failed).off('close', closed);
+      if (error) {
+        conn.destroy();
+        reject(error);
+        return;
       }
-    }
+      conn.unref(); // an idle connection keeps no process alive
+      idle.set(port, [...(idle.get(port) ?? []), conn]);
+      resolve(reply!);
+    };
+    const data = (d: Buffer): void => {
+      text += d.toString();
+      const at = text.indexOf('\n');
+      if (at < 0) return;
+      try {
+        done(null, JSON.parse(text.slice(0, at)) as Record<string, unknown>);
+      } catch {
+        done(new Error(`control ${line}: ${text}`));
+      }
+    };
+    const failed = (e: Error): void => done(e);
+    const closed = (): void => done(new Error(`control ${line}: ${text || 'the connection closed'}`));
+    const timer = setTimeout(() => done(new Error(`control ${line}: no answer`)), timeoutMs);
+    conn.ref();
+    conn.on('data', data).on('error', failed).on('close', closed);
+    conn.write(line + '\n');
   });
-  sock.on('error', fail);
-  sock.on('close', () => fail(new Error('control: the connection closed')));
-  let order = Promise.resolve();
-  const send = (line: string): Promise<Record<string, unknown>> => {
-    const reply = order.then(
-      () =>
-        new Promise<Record<string, unknown>>((resolve, reject) => {
-          if (failed) return reject(failed);
-          waiting.push([resolve, reject]);
-          sock.write(line + '\n');
-        }),
-    );
-    order = reply.then(
-      () => {},
-      () => {},
-    );
-    return reply;
-  };
-  return { send, close: () => sock.destroy() };
 }
 
 function refuse(socket: Duplex, status: string): void {
