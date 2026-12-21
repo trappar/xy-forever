@@ -627,7 +627,8 @@ class PacksAtBoot(I.PackSetup):
         deadline = time.monotonic() + bounds.WAIT_S
         while set(map(self.sim.status().get, 'ab')) != {'os'}:
             self.assertFalse([line for line in log() if 'Busy' in line])
-            self.assertLess(time.monotonic(), deadline, menu_log.live(self.dev)[3][-8:])
+            if time.monotonic() > deadline:  # (the log read only now: the boot may have ended the connection already)
+                self.fail(menu_log.live(self.dev)[3][-8:])
             self.sim.advance(50)
         self.assertFalse([line for line in log() if 'Busy' in line])
         # #455: the frames drawn from the press to the OS (sim frame log): home while the save ends, then the plan's
