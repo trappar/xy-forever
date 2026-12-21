@@ -222,6 +222,7 @@ XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed) {
     return pack_import_status(status);
 }
 
+static U32 unread(const ContentIo& io) { return io.lost() ? P::s_link : P::s_storage; } // pack_kind's -1
 U32 pack_import_admit(PackImportJob& j) {
     U32 code = j.source.open(&j.work);
     if (code) return code;
@@ -236,16 +237,22 @@ U32 pack_import_admit(PackImportJob& j) {
     auto status = zip::open(zip_reader, sp::limits(), j.entries, 4096, j.archive, &j.work);
     if (status == zip::Status::ok) status = sp::admit(j.archive, j.inflate, j.manifest, j.layout, &j.work);
     if (status != zip::Status::ok) return pack_import_status(status);
+    // installed only when a listing found the pack's folder: one that failed (-1) is storage (link: link), never
+    // installed, which the boot plan takes as its .tfw used up (deleted)
     const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
     if ((kept != 1 && kept != -2) || !join(j.target, kept_packs, "/", j.layout.folder)) return P::s_refused;
-    if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) { // imported already (retained)
+    const int retained = kept == 1 ? pack_kind(j.io, kept_packs, j.layout.folder) : -2;
+    if (retained == -1) return unread(j.io);
+    if (retained >= 0) { // imported already (retained)
         j.installed = true;
         return P::s_state;
     }
     if (pack_kind(j.io, "/yaffs2", "content") != 1) return P::s_refused;
     const int live = pack_kind(j.io, "/yaffs2/content", "dlc");
     if (live != -2 && live != 1) return P::s_state;
-    if (live == 1 && pack_kind(j.io, live_packs, j.layout.folder) != -2) {
+    const int there = live == 1 ? pack_kind(j.io, live_packs, j.layout.folder) : -2;
+    if (there == -1) return unread(j.io);
+    if (there >= 0) {
         j.installed = true;
         return P::s_state;
     }

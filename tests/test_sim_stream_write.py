@@ -134,6 +134,37 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual([name for _, _, name in dev.list_dir('/fat32')[1]], [b'projects'])
         self.assertEqual(free(), before)
 
+    @pytest.mark.sim
+    def test_a_failed_or_abandoned_fat32_replace_keeps_the_old_file(self):
+        """On /fat32 the bytes go to a temporary name in the target's own folder, renamed onto the target only after
+        every check: a failed check or a cut cable leaves the file being replaced as it was, and no temporary file.
+        (Before, the target itself was written in place and removed on failure.)"""
+        dev = self.connect(startup_ready=True)
+        target = '/fat32/xyf-test/song.bin'
+        old, new = b'my project\n' * 100, b'new bytes\n' * 50
+        self.assertEqual(host_write.write_stream(dev, target, old)[0], 0)
+
+        def kept(dev):
+            code, entries = dev.list_dir('/fat32/xyf-test')
+            self.assertEqual((code, [name for _, _, name in entries]), (0, [b'song.bin']))
+            self.assertEqual(host_write.stored_sha256(dev, target), (0, hashlib.sha256(old).digest()))
+
+        self.assertEqual(self.begin(dev, target, new, crc=0x12345678), 0)  # a wrong CRC: write_end refuses
+        self.assertEqual(dev.call(P.WRITE_DATA, struct.pack('<I', 0) + new)[0], 0)
+        self.assertEqual(dev.call(P.WRITE_END, b'', timeout=30.0)[0], P.S_CRC)
+        kept(dev)
+        self.assertEqual(self.begin(dev, target, new), 0)  # a cut cable: abandoned after 5 s without data
+        self.assertEqual(dev.call(P.WRITE_DATA, struct.pack('<I', 0) + new[:100])[0], 0)
+        dev.t.close()
+        self.links.remove(dev)
+        self.sim.advance(6000)
+        self.sim.advance(10)
+        dev = self.connect()
+        kept(dev)
+        self.assertEqual(host_write.write_stream(dev, target, new)[0], 0)
+        self.assertEqual(host_write.stored_sha256(dev, target), (0, hashlib.sha256(new).digest()))
+        self.assertEqual([name for _, _, name in dev.list_dir('/fat32/xyf-test')[1]], [b'song.bin'])
+
     # -- faults ---------------------------------------------------------------------------------
     @pytest.mark.sim
     def test_cable_pull_mid_write_leaves_the_old_file_and_removes_the_upload(self):

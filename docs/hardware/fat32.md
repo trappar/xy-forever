@@ -29,8 +29,12 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's
 - Never formatted: a failed mount is an error. The mount reads the MBR, the boot sector and FSINFO only; FSINFO is
   written back only after a change. No call while a boot partition is selected.
 - MTP and the serial file commands (the website's Files page, `xyf-host`): the whole volume, read and write, none of
-  `/yaffs2`'s write rules (marker, `upgrade/`, depth). Uploads and `file.write_begin`'s streamed writes go in place
-  (no `tmp/` rename); a failed one is removed. Renames never replace (EEXIST) and never cross volumes.
+  `/yaffs2`'s write rules (marker, `upgrade/`, depth). `file.write_begin`'s streamed writes go into `.xyf-write`,
+  MTP uploads into `.xyf-upload`, in the target's own folder; after the last check B unlinks the target and renames
+  the file onto it (`file_client::replace`), and a failed or abandoned one is removed, the target untouched. A power
+  cut between the unlink and the rename leaves the new file under the temporary name; one cut mid-write leaves a
+  partial one there. Either is taken over by the next write of its kind into that folder. Renames never replace
+  (EEXIST) and never cross volumes.
 - `storage.space`'s user storage (protocol 1.44): B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
   from FSINFO's free count once read).
 - A's own code: the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,

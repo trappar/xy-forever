@@ -31,5 +31,11 @@ void bind_file_client(nb::module_ m) {
         if (!child_path(folder, name, out)) return nb::none();
         return nb::bytes(out);
     });
+    // fat_temp_path(target, name) -> the temporary file's path, or None
+    m.def("fat_temp_path", [](xyf_glue::CStr target, xyf_glue::CStr name) -> nb::object {
+        char out[xy_forever::file_engine::max_path];
+        if (!fat_temp_path(target, name, out)) return nb::none();
+        return nb::bytes(out);
+    });
     m.def("readdir_result", [](int32_t value) { return readdir_result(value); });
 }

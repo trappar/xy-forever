@@ -74,6 +74,9 @@ static const uint32_t max_name = 255;
 uint32_t list_entry(const uint8_t* entry, bool have_record, const uint8_t* record, uint8_t* out, uint32_t room);
 // folder + '/' + name into out (file_engine::max_path bytes); false when it does not fit.
 bool child_path(const char* folder, const char* name, char* out);
+// A /fat32 write's temporary file: name in target's own folder into out (file_engine::max_path bytes); false when
+// target has no file name, its name is name (ASCII case aside: FAT's) or the path does not fit.
+bool fat_temp_path(const char* target, const char* name, char* out);
 // What one readdir answer means (pure; host-tested). Stock 889f6bfa..889f6c02 (1.2.1, A's
 // sector executor 889f6b7c, op 0x2f): the reply value is A's yaffs_readdir result, the address of
 // A's yaffs_dirent (any nonzero word, high bit set on the device), 0 at the end of the folder; the
@@ -227,6 +230,10 @@ uint32_t change(uint32_t op, const char* path, uint32_t& error, volatile uint32_
 // over: rename_over instead of rename_to: from is an upload (file_engine::upload_size), and an
 // existing file at to is replaced in one step (A checks the upload's size; a folder there: EISDIR).
 uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint32_t& mounted, bool over = false);
+// /fat32's replace (FatFs never renames over a file): the target unlinked (none there: fine), then from renamed onto
+// it (rename above). A power cut between the two leaves from alone, whole: never neither. gone: the old target was
+// removed, so from holds the only copy and must stay when the rename failed. A folder at to: EISDIR, storage.
+uint32_t replace(const char* from, const char* to, uint32_t& error, volatile uint32_t& mounted, bool& gone);
 // Streamed writes (file.write_*), FILE_WRITE's steps: open_write = op 8 when needed, mkdir -p below
 // /yaffs2/, open "wb" (fd); write_more = piece_max writes (written counts on); close_write; read_crc = open
 // read-only, read to EOF (at most size + 3 KiB) with CRC-32, close. mounted as write_file.

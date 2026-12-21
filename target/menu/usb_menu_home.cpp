@@ -318,6 +318,12 @@ const U32 rx_chunks_per_pass = 4;
 const U32 serial_burst_ms = 40, serial_quiet_ms = 3;
 bool serial_burst_on() { return pipe_depth() > 1 && serial_traffic(); } // the composite's (or the simulator's) serial
 static U32 home_receive_chunk();
+// The busy rule's refusal (busy_refuses) of a request that does not answer while busy. boot.uninstall_start ends the
+// Uninstall page's own check first: the uninstall checks again.
+static bool busy_for(U32 type, U32 gate, const uint8_t* payload, U32 length) {
+    if (type == P::t_uninstall_start) uninstall_check_yield(payload, length);
+    return busy_refuses(gate, P::saved_later(type, payload, length));
+}
 static U32 home_receive() {
     answers_from = file_client::answered();
     host_serving = 1;
@@ -564,8 +570,7 @@ static U32 home_receive_chunk() {
         else if (!c && !stage2_loaded()) status_only(type, seq, P::s_unsupported); // busy or not
         else if (boot_refuses(type, answers)) status_only(type, seq, P::s_booting); // a boot runs
         else if (const U32 refused = trust_refuses(type)) status_only(type, seq, refused); // asks, or not allowed
-        else if (!answers && busy_refuses(gate, P::saved_later(type, payload, length)))
-            status_only(type, seq, P::s_busy);
+        else if (!answers && busy_for(type, gate, payload, length)) status_only(type, seq, P::s_busy);
         else if (c) {
             if (serial_change(gate)) package_closed = 0; // a change after the window takes its save back
             c->run(seq, payload, length);

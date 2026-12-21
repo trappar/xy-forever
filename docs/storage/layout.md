@@ -24,7 +24,7 @@ leaves `/yaffs2/previous-os.ldr` (the OS it replaced), which the first start mov
   tmp/adopt-<id>/           the stock entry's adoption until its rename into firmware/ (jobs.md); swept by the next one
   tmp/cset-<id>             a base's content.sha256 until its rename into firmware/<id>/ (content-set.md); replaced by the next
   blobs/<sha256>            verified content referenced by firmware and imported sound packs (package-transactions.md)
-  tmp/put-<size>-<tag>      an upload (file.write_*, MTP SendObject) until A renames it onto its name (/yaffs2 targets only: /fat32 uploads are written in place); swept (below)
+  tmp/put-<size>-<tag>      an upload (file.write_*, MTP SendObject) until A renames it onto its name (/yaffs2 targets only: /fat32 uploads go through a temporary name in their own folder, docs/hardware/fat32.md); swept (below)
   job.json, job.json.old     content intent; menu/service replay or previous-entry undo (jobs.md)
   content-state.json        what /yaffs2/content/ matches, and what XY Forever installed there (below)
   content-official/         the official op1_factory.json and content.sha256, saved before the first content change
