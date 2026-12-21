@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from './cpu.ts';
 import type { Browser, Page, Locator } from '@playwright/test';
+import { ldrImage } from 'xy-forever/test/ldr-image.ts';
 import { startRelay } from 'xy-forever/test/relay.ts';
 import type { Relay } from 'xy-forever/test/relay.ts';
 import { control, findSimulator, startAll, until as simUntil } from 'xy-forever/test/simulators.ts';
@@ -333,7 +334,7 @@ async function simulatedTrack5(sim: SimInfo, bytes: Uint8Array): Promise<void> {
 
 /** A device with another firmware's content installed and an owner's files. Inspect the web app's requests and the resulting media.
  * previous: instead of OS 1.2.1 (no upgrade/ copy, no library entry), only the OS it ran before XY Forever, as library
- * entry previous under that name, version 0.0.8 (its bytes: stock's, any image the writer takes). */
+ * entry previous under that name, version 0.0.8. Its bytes must also differ from stock to exercise fallback. */
 async function installedWithOtherContent(build: string, interrupted: boolean, previous: string | null = null) {
   test.setTimeout(60_000);
   const candidate = readFileSync(build);
@@ -383,12 +384,13 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
     rmSync(file(ENTRY), { recursive: true });
     const entry = file('xy-forever/firmware/previous');
     mkdirSync(entry, { recursive: true });
-    const fields = { type: 'firmware', name: previous, version: '0.0.8', kind: 'unverified', bytes: stock.length };
+    const custom = ldrImage(12_288);
+    const fields = { type: 'firmware', name: previous, version: '0.0.8', kind: 'unverified', bytes: custom.length };
     writeFileSync(
       join(entry, 'manifest.json'),
-      `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...fields, crc32: wire.crc32(stock).toString(16).padStart(8, '0'), sha256: digestOf(stock) })}\n`,
+      `${JSON.stringify({ schema: 'xy-forever.package', schema_version: 1, ...fields, crc32: wire.crc32(custom).toString(16).padStart(8, '0'), sha256: digestOf(custom) })}\n`,
     );
-    writeFileSync(join(entry, 'os.ldr'), stock);
+    writeFileSync(join(entry, 'os.ldr'), custom);
     writeFileSync(
       file('xy-forever/content-state.json'),
       '{"schema":"xy-forever.content-state","schema_version":1,"state":"installed","entry":"previous","files":[\n]}\n',

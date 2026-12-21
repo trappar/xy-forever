@@ -16,22 +16,7 @@ import type { Client } from '../src/client.ts';
 import { firmwareName } from '../src/library.ts';
 import type { BaseEntry } from '../src/library.ts';
 
-/** The smallest image XY Forever boots: one instruction at the entry 0x11a00000. */
-function ldrImage(): Uint8Array {
-  const data = new Uint8Array(52);
-  const view = new DataView(data.buffer);
-  const header = (at: number, flags: number, target: number, count: number, argument: number) => {
-    view.setUint32(at, (0xad000000 | flags) >>> 0, true);
-    view.setUint32(at + 4, target, true);
-    view.setUint32(at + 8, count, true);
-    view.setUint32(at + 12, argument, true);
-    data[at + 2] = data.subarray(at, at + 16).reduce((x, b) => x ^ b, 0);
-  };
-  header(0, 0x5004, 0x11a00000, 0, 36);
-  header(16, 4, 0x11a00000, 4, 0);
-  header(36, 0x8004, 0x11a00000, 0, 0);
-  return data;
-}
+import { ldrImage } from './ldr-image.ts';
 
 test('an image is refused with the reason the OP-XY would refuse it', () => {
   expect(firmwareRefusal(ldrImage())).toBeNull();
