@@ -490,6 +490,10 @@
 .home .recovery .wire::after {
   display: none;
 }
+/* Two ways in, so two drops: no middle one (the boot fan's third branch). */
+.home .recovery .fan::before {
+  display: none;
+}
 .home .recovery .fan::after {
   opacity: 1;
   transition: none;
