@@ -14,7 +14,7 @@ files), or any other image. Here:
          "can't tell" without the stock os.ldr (`xyf stock-os`) or Open-XY's profile (--sdk) to compare with
   kind   one rule for every firmware added to the library, here and on the website (clients/ts/src/firmware.ts): an
          Open-XY build is kind open-xy and may ship content/; any other image is kind custom and boots as given (no
-         content, packs or mods; target/xyf_store.hpp kind_user). An image that is not Open-XY, or that xyf can't
+         content, packs or mods; target/xyf_store.hpp kind_custom). An image that is not Open-XY, or that xyf can't
          tell, is refused with content/
   push   one package transaction (package_store: staged, read back, published by one rename) of library entry
          xyf-dev. With content: os.ldr, content/... and a manifest marking it an assembled set (generation,
