@@ -46,9 +46,11 @@ class GuardTest(unittest.TestCase):
                 no_device.refuse('it')
 
     def test_off_outside_tests(self):
+        """Only XYF_NO_DEVICE turns it on: a user's own pytest or unittest.mock run may open their OP-XY."""
         env = {k: v for k, v in os.environ.items() if k != no_device.ENV}
+        code = 'import unittest.mock, xy_forever; from xy_forever import no_device; no_device.refuse("it"); print("allowed")'
         out = subprocess.run(
-            [sys.executable, '-c', 'from xy_forever import no_device; no_device.refuse("it"); print("allowed")'],
+            [sys.executable, '-c', code],
             capture_output=True,
             text=True,
             check=True,
