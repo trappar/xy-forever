@@ -79,6 +79,11 @@ TEST_CASE("record, page and gate") {
            !*effect(rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
+    // #516: settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
+    CHECK((usb_settings == 4 && usb_row(0, power_always) == row_power_on && usb_row(1, usb_serial) == row_usb &&
+           usb_row(2, 0) == row_confirm && usb_row(3, saver_off) == row_saver));
+    CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&
+           usb_row(3, saver_modes) == rows && usb_row(4, 0) == rows && usb_row(0xffffffffu, 0) == rows));
     // The sections: every setting once, then About's facts.
     uint32_t seen = 0, all = 0;
     for (uint32_t s = 0; s != sections; ++s) {

@@ -37,9 +37,7 @@ bool settings_load() {
 }
 xs::Record& settings() { return settings_record; }
 xs::Gate confirm_gate __attribute__((section(".data"))) = {xs::idle};
-U32 key_from_host __attribute__((section(".data"))) = 0;               // the last key event was injected (diag.key)
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
-    key_from_host = injected;
     if (confirm_gate.state != xs::pending) return false;
     xs::gate_key(confirm_gate, key, pressed, injected);
     return true;
@@ -114,7 +112,6 @@ const char* settings_set(uint32_t row, uint32_t value) {
     if (!settings_loaded) return xs::note_loading;
     xs::Record& r = settings_record;
     if (r.newer) return xs::note_newer; // a newer record: never rewritten here
-    if (row == xs::row_confirm && key_from_host) return xs::note_on_device; // #65: never from the host
     if (row >= xs::rows || value >= xs::option_counts[row]) return 0;
     if (row == xs::row_power_on) r.power_on = value;
     else if (row == xs::row_usb) r.usb = value;
@@ -162,6 +159,11 @@ const char* settings_step(bool now_due) {
     settings_job = v.id;
     settings_due = 0;
     return 0;
+}
+// #516 settings.get's saving: 0 saved, 1 a change waits for its quiet moment or is being written, 2 its write failed.
+uint32_t settings_saving() {
+    if (settings_job || (settings_due == 1 && settings_marks())) return 1;
+    return settings_due == 2 ? 2u : 0u;
 }
 bool settings_waiting() { return settings_due == 1 && !settings_job && settings_marks(); }
 void settings_now() { settings_left = 1; }
