@@ -760,7 +760,7 @@ class FileEngineWiringTest(unittest.TestCase):
         before any executor runs, so the executor uses the path that was checked."""
         engine = self.body(self.server, 'void serve_engine(')
         copy = engine.index('if (!(path_copy[i] = char(byte(path_buffer + i)))) break;')
-        point = engine.index('word(request + 0x18) = reinterpret_cast<U32>(path_copy);')
+        point = engine.index('word(request + 0x18) = XYF_ADDR(U32, path_copy);')
         decide = engine.index('file_engine::decide_request(')
         self.assertLess(copy, point)
         self.assertLess(point, decide)

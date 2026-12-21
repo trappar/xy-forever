@@ -22,14 +22,14 @@ namespace {
 // by the menu loop's settle window_settle_ms after the last one (as after serial writes).
 namespace ms = xy_forever::mtp_session;
 namespace mr = xyf_core::mtp;
-ms::Session& mslot() { return *reinterpret_cast<ms::Session*>(mtp_slot); }
+ms::Session& mslot() { return *XYF_PTR(ms::Session*, mtp_slot); }
 static_assert(sizeof(ms::Session) <= mtp_slot_bytes - file_client::stream_capacity &&      // #144: the read-ahead
                   mtp_slot + mtp_slot_bytes == file_client::stream_buffer + file_client::stream_capacity,
               "the session fits its slot below the file client's read-ahead buffer (the slot's top)");
 const uint8_t t_mtp_tunnel = 0x61; // diag.mtp (dev, test only): the test transport
 const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000, mtp_hold_ms = 5000;
-volatile U32 mtp_pass_ms __attribute__((section(".data"))) = 0; // the composite's longest menu-loop pass
-volatile U32 mtp_on __attribute__((section(".data"))) = 0; // the session is enabled
+volatile U32 mtp_pass_ms XYF_DATA = 0; // the composite's longest menu-loop pass
+volatile U32 mtp_on XYF_DATA = 0; // the session is enabled
 uint32_t mtp_window() { // the first change: A's write window
     if (external_change_blocked()) return P::s_busy;
     U32 code = enter_writes();
@@ -121,7 +121,7 @@ void mtp_say(bool force) {
 // dev-menu MTP repeats in DeviceInfo: the stock metadata's "serial" (8 characters), from its RAM copy, which the
 // stack's controller start (88a08d90 through 88a34edc) takes with each byte outside 0x20..0x7e made '0'. A plain
 // memory read; empty (the simulator; a unit without one): DeviceInfo says "0".
-char unit_serial_text[17] __attribute__((section(".data"))) = {};
+char unit_serial_text[17] XYF_DATA = {};
 const char* unit_serial() {
     const U32 metadata_serial = 0x8803d880u;
     U32 n = 0;

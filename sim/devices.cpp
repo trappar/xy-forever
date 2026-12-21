@@ -164,11 +164,10 @@ void cold_state(int which, bool power_on, bool play) {
 }
 }
 
-// cold.cpp: the cold LDR policy published for file boot's admission check (same ranges,
-// extracted from target/cold.cpp by xy_forever/sim.py).
+// cold.cpp: the cold LDR policy published for file boot's admission check (the same ranges: target/cold_policy.inc).
 namespace {
 using xyf_core::Range;
-#include "cold_policy.inc"
+#include "../target/cold_policy.inc"
 const xyf_core::Policy sim_policy = {allowed, sizeof(allowed) / sizeof(allowed[0]), protected_ranges,
                                      sizeof(protected_ranges) / sizeof(protected_ranges[0])};
 }

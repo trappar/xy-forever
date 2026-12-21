@@ -6,10 +6,10 @@
 const U32 menu_log_bytes = 0x10000u, menu_log_area = XYF_JOB_REGION_END - 0x20000u;
 namespace mlg = xyf::menu_log;
 static_assert(sizeof(mlg::Log) <= menu_log_bytes, "the menu log fits its slot");
-mlg::Log& mlog() { return *reinterpret_cast<mlg::Log*>(menu_log_area); }
-volatile U32 menu_log_on __attribute__((section(".data"))) = 0;   // begin() ran this boot
-U32 menu_log_ms __attribute__((section(".data"))) = 0;            // the last line's time
-U32 menu_log_started __attribute__((section(".data"))) = 0;       // the file read and the boot's first lines written
+mlg::Log& mlog() { return *XYF_PTR(mlg::Log*, menu_log_area); }
+volatile U32 menu_log_on XYF_DATA = 0;   // begin() ran this boot
+U32 menu_log_ms XYF_DATA = 0;            // the last line's time
+U32 menu_log_started XYF_DATA = 0;       // the file read and the boot's first lines written
 // storage.space v1 (startup readiness) answers busy until then, while storage is ready: a host's first storage steps
 // never meet that write.
 bool menu_log_starting() {

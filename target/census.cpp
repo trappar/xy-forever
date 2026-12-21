@@ -1,4 +1,5 @@
 #include "census.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_crc32.hpp"
 #include "xyf_smmr.hpp"
 #include "cold_heap.hpp"
@@ -119,7 +120,7 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         ++n;
     }
     uint32_t low, high;
-    __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(low), "=d"(high));
+    XYF_CYCLES(low, high);
     for (uint32_t i = 0; i != header_bytes; ++i) out[i] = 0;
     put(out, magic);
     put(out + 4, 1);

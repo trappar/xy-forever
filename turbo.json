@@ -14,6 +14,7 @@
         "target/*.cpp",
         "target/*.hpp",
         "target/*.ipp",
+        "target/*.inc",
         "target/*.s",
         "native/*.cpp",
         "native/*.hpp",

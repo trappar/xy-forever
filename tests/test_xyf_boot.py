@@ -222,7 +222,7 @@ class XyfBootTest(unittest.TestCase):
         prepare = body(SOURCE, 'U32 a_prepare(')
         self.assertLess(
             prepare.index('xyf::cold_library::matches(selection, bytes, crc)'),
-            prepare.index('admit(reinterpret_cast<Byte*>(staging)'),
+            prepare.index('admit(XYF_PTR(Byte*, staging)'),
         )
         boot = owner[owner.index('U32 reason = a_prepared == index ?') :]
         self.assertLess(boot.index('storage.end()'), boot.index('session.freeze_image('))
@@ -281,7 +281,7 @@ class XyfBootTest(unittest.TestCase):
         for text in (
             'request_pool_slot(driver_, request)',
             'word(request) == 0x11907694u',
-            '!*reinterpret_cast<volatile unsigned short*>(request + 0x1c)',
+            '!*XYF_PTR(volatile unsigned short*, request + 0x1c)',
             'command_request(byte(request + 5), word(request + 8), word(request + 0x18))',
             'word(primary_ + 4) = 0;\n                pending_ = request;',
             'const U32 value = word(request + 8);\n                last_activity_ = now;',

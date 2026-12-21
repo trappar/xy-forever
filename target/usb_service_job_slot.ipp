@@ -31,16 +31,15 @@ struct JobSlot {
     Sweep leftovers;
 };
 static_assert(sizeof(JobSlot) <= job_slot_bytes, "the job's state fits before its work region");
-volatile U32 job_state __attribute__((section(".data"))) = job_none;
-volatile U32 job_counter __attribute__((section(".data"))) = 0;
-volatile U32 job_kind __attribute__((section(".data"))) =
-    0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
-volatile U32 job_usb __attribute__((section(".data"))) = 0; // the job was started over USB
+volatile U32 job_state XYF_DATA = job_none;
+volatile U32 job_counter XYF_DATA = 0;
+volatile U32 job_kind XYF_DATA = 0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
+volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
 // #290: the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
 // plan runs) and the step's label. Every job.status reply ends with it (job_status_send).
-U32 plan_step_now __attribute__((section(".data"))) = 0;
-U32 plan_steps_now __attribute__((section(".data"))) = 0;
-char plan_label_now[32] __attribute__((section(".data"))) = {};
+U32 plan_step_now XYF_DATA = 0;
+U32 plan_steps_now XYF_DATA = 0;
+char plan_label_now[32] XYF_DATA = {};
 // A job.status reply's 80 bytes at p (the status, 11 words, detail), then the plan's 40: sent.
 void job_status_send(uint8_t seq, uint8_t* p) {
     P::put32(p + 80, plan_step_now);
@@ -52,15 +51,15 @@ void job_status_send(uint8_t seq, uint8_t* p) {
     }
     send(P::t_job_status, seq, p, 120);
 }
-JobSlot& slot() { return *reinterpret_cast<JobSlot*>(XYF_JOB_REGION_BEGIN); }
-volatile U32 blob_collecting __attribute__((section(".data"))) = 0;
-volatile U32 package_active __attribute__((section(".data"))) = 0;
-volatile U32 package_file __attribute__((section(".data"))) = 0;
-volatile U32 package_ms __attribute__((section(".data"))) = 0;
+JobSlot& slot() { return *XYF_PTR(JobSlot*, XYF_JOB_REGION_BEGIN); }
+volatile U32 blob_collecting XYF_DATA = 0;
+volatile U32 package_active XYF_DATA = 0;
+volatile U32 package_file XYF_DATA = 0;
+volatile U32 package_ms XYF_DATA = 0;
 // Only a completed package window can authorize a startup change, once. Opening another
 // window invalidates the previous confirmation even if it publishes to the same slot.
-volatile U32 package_closed __attribute__((section(".data"))) = 0;
-uint8_t package_token[32] __attribute__((section(".data"))) = {0};
+volatile U32 package_closed XYF_DATA = 0;
+uint8_t package_token[32] XYF_DATA = {0};
 // Keep the verified upload stable until the choice is committed. Only external writers
 // participate: the menu's own log and the save's content and config jobs also use enter_writes.
 bool startup_busy() { return xy_forever::mods_io::saving_startup(); }
@@ -77,9 +76,9 @@ bool serial_change_blocked(U32 type) {
         return external_change_blocked();
     return false;
 }
-volatile U32 recovery_pending __attribute__((section(".data"))) = 1;
-volatile U32 journal_present __attribute__((section(".data"))) = 0;
-volatile U32 reporting __attribute__((section(".data"))) = 0;
+volatile U32 recovery_pending XYF_DATA = 1;
+volatile U32 journal_present XYF_DATA = 0;
+volatile U32 reporting XYF_DATA = 0;
 bool journal_kept() {
     if (journal_present || recovery_pending) return true;
     uint8_t record[file_client::record_bytes];
@@ -90,11 +89,11 @@ bool journal_kept() {
     }
     return false;
 }
-volatile U32 pack_import_active __attribute__((section(".data"))) = 0;
+volatile U32 pack_import_active XYF_DATA = 0;
 // #290: a boot plan's pack step that writes or collects (usb_service_pack_plan.ipp): no other job starts meanwhile.
-volatile U32 pack_holding __attribute__((section(".data"))) = 0;
+volatile U32 pack_holding XYF_DATA = 0;
 // #424: a take-over's file read or copied (usb_service_pack_take.ipp) turns the USB: its requests answer busy.
-volatile U32 pack_taking __attribute__((section(".data"))) = 0;
+volatile U32 pack_taking XYF_DATA = 0;
 bool job_running_not_gc() {
     return pack_import_active || job_state == job_busy || package_active || reporting || pack_holding;
 }
@@ -323,8 +322,8 @@ void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
 // that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
 // menu pass while nothing else uses the files (no job, upload, window close or MTP operation); the job
 // slot's sweep and page are free then. A job that starts ends it. Bounded: sweep_cap calls, the first failure ends it.
-volatile U32 gc_defer_ms __attribute__((section(".data"))) = 0;
-volatile U32 boot_sweep __attribute__((section(".data"))) = 0; // 0 waiting, 1 running, 2 ended
+volatile U32 gc_defer_ms XYF_DATA = 0;
+volatile U32 boot_sweep XYF_DATA = 0; // 0 waiting, 1 running, 2 ended
 // Background collection yields only between completed IO calls. Foreground
 // jobs may then reuse the workspace; deletion was based on a complete snapshot.
 void stop_idle_gc() {
@@ -377,7 +376,7 @@ void boot_sweep_turn() {
             boot_sweep = 2;
             return;
         }
-        xyf::blob::collect_begin(s.garbage, reinterpret_cast<uint8_t*>(job_work_end - xyf::blob::index_bytes),
+        xyf::blob::collect_begin(s.garbage, XYF_PTR(uint8_t*, job_work_end - xyf::blob::index_bytes),
                                  xyf::blob::index_bytes);
         blob_collecting = 1;
         return;

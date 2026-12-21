@@ -12,14 +12,14 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     if (path_pointer == path_buffer) {
         for (U32 i = 0; i != max_path; ++i)
             if (!(path_copy[i] = char(byte(path_buffer + i)))) break;
-        word(request + 0x18) = reinterpret_cast<U32>(path_copy);
+        word(request + 0x18) = XYF_ADDR(U32, path_copy);
     }
     const U32 handle = word(request + 8);
     const char* source = rename_armed ? rename_source : 0;           // the request just before only
     rename_armed = 0;
     // #144: rename_upload carries its source in its path (file_engine::split_upload: path_copy keeps the target).
     if (vtable == path_class && op == 0x21u && handle == file_engine::rename_upload)
-        source = word(request + 0x18) == reinterpret_cast<U32>(path_copy) && // A's copy of the stock buffer's path
+        source = word(request + 0x18) == XYF_ADDR(U32, path_copy) && // A's copy of the stock buffer's path
                          file_engine::split_upload(path_copy, rename_source) ?
                      rename_source :
                      0;
@@ -162,8 +162,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             // of that size (stat/statfs -1 with the errno; 0x31 value 0).
             const U32 bytes = op == 0x23u ? 0x0cu : op == 0x31u ? 8u : 0x34u;
             for (U32 i = 0; i != dirent_bytes / 4; ++i) dirent_zero[i] = 0;
-            stock<0x889f4f10u, void>(reinterpret_cast<U32>(dirent_zero), bytes);
-            word(request + 0x20) = reinterpret_cast<U32>(dirent_zero);
+            stock<0x889f4f10u, void>(XYF_ADDR(U32, dirent_zero), bytes);
+            word(request + 0x20) = XYF_ADDR(U32, dirent_zero);
             word(request + 0x24) = bytes;
             session.reply(request, op == 0x31u ? 0u : 0xffffffffu, error);
             ++r.refused;
@@ -177,8 +177,8 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
             // the stock end of folder, 0, so B's file.list reports it; the stock result is A's
             // dirent address, any nonzero word, so the body travels the same way).
             for (U32 i = 0; i != dirent_bytes / 4; ++i) dirent_zero[i] = 0;
-            stock<0x889f4f10u, void>(reinterpret_cast<U32>(dirent_zero), dirent_bytes); // as stock (cache)
-            word(request + 0x20) = reinterpret_cast<U32>(dirent_zero);
+            stock<0x889f4f10u, void>(XYF_ADDR(U32, dirent_zero), dirent_bytes); // as stock (cache)
+            word(request + 0x20) = XYF_ADDR(U32, dirent_zero);
             word(request + 0x24) = dirent_bytes;
             session.reply(request, 0xffffffffu, error);
             ++r.refused;

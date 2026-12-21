@@ -2,7 +2,7 @@
 #if defined(XYF_MTP_USB)
 // The MTP mark turns hollow and solid like the USB mark (xyf_usb_pulse.hpp, the same rule) while a transfer runs, by what
 // the responder moved (bytes and steps); solid while the session only idles.
-xyf::usb_pulse::Pulse mtp_pulse __attribute__((section(".data"))) = {};
+xyf::usb_pulse::Pulse mtp_pulse XYF_DATA = {};
 bool mtp_hollow() {
     const ms::Session& m = mslot();
     return xyf::usb_pulse::step(mtp_pulse, mtp_busy() || mtp_traffic(), m.bytes_in + m.bytes_out + m.steps, now());
@@ -13,7 +13,7 @@ bool mtp_seen() { return composite_on && (mtp_busy() || (last_commands && now() 
 // next command waited for it: about 4 ms of each small file's 15). loop_from: nonzero when home_pump's pass ended
 // while MTP traffic was active.
 const U32 mtp_pause_us = 500;
-uint64_t loop_from __attribute__((section(".data"))) = 0;
+uint64_t loop_from XYF_DATA = 0;
 #endif
 // Serial requests one after another (a transfer, a screenshot) were each answered one menu-loop pass later: the pass's
 // 5 ms pause was the whole of a request's ~5.2 ms on the device (2026-11-24, N = 500: hello 5.16 ms, a 1 KiB file.read
@@ -44,12 +44,12 @@ uint32_t menu_pause_us() {
 bool host_seen() { return host_framed && now() - host_frame_ms < host_seen_ms; }
 // A host's write: a package transaction (its listing, hashing and renames too), a streamed file with its read-back, a
 // build being staged or installed.
-xyf::usb_pulse::Pulse host_pulse __attribute__((section(".data"))) = {};
+xyf::usb_pulse::Pulse host_pulse XYF_DATA = {};
 // The storage requests a host's own requests made (home_receive: all of a host's writes run there), never the
 // device's own (the home page's content scan): those must not turn a stuck upload's mark.
-volatile U32 host_answers __attribute__((section(".data"))) = 0;
-volatile U32 answers_from __attribute__((section(".data"))) = 0;
-volatile U32 host_serving __attribute__((section(".data"))) = 0;
+volatile U32 host_answers XYF_DATA = 0;
+volatile U32 answers_from XYF_DATA = 0;
+volatile U32 host_serving XYF_DATA = 0;
 U32 host_answered() {
     if (host_serving) {
         const U32 answers = file_client::answered();
@@ -62,7 +62,7 @@ bool host_hollow() {
     const bool work = package_active || stream_ending || uploading() || host_installs;
     return xyf::usb_pulse::step(host_pulse, work, host_answered() + result.put_received + install_moves, now());
 }
-volatile U32 boot_claimed __attribute__((section(".data"))) = 0;
+volatile U32 boot_claimed XYF_DATA = 0;
 void boot_claim(bool on) { boot_claimed = on ? 1u : 0u; }
 bool boot_running() {
     if (xy_forever::mods_io::booting()) return true;
@@ -123,7 +123,7 @@ const char* home_why() {
         return r.crash_restarts >= max_crash_restarts ? "no menu: the menu restarted too often in a row" :
                                                         "the menu restarted while it ran (reboot marker)";
     // "a restart into the menu (reboot marker 0x401)": the value as STATUS boot_marker shows it.
-    static char text[48] __attribute__((section(".data")));
+    static char text[48] XYF_DATA;
     U32 n = 0;
     for (const char* s = "a restart into the menu (reboot marker 0x"; *s; ++s) text[n++] = *s;
     bool digits = false;
@@ -138,7 +138,7 @@ const char* home_why() {
     return text;
 }
 const char* start_note() {
-    static bool told __attribute__((section(".data"))) = false;
+    static bool told XYF_DATA = false;
     if (told || !(result.boot_marker & marker_installed)) return nullptr;
     told = true;
     return "XY Forever installed.";
@@ -341,7 +341,7 @@ static U32 home_receive_chunk() {
         }
         return 0;
     }
-    uint8_t* const chunk = reinterpret_cast<uint8_t*>(rx_chunk);
+    uint8_t* const chunk = XYF_PTR(uint8_t*, rx_chunk);
     const U32 got = cdc_read(chunk, avail < rx_chunk_bytes ? avail : rx_chunk_bytes);
     ++r.rx_events;
     r.rx_bytes += got;
@@ -531,6 +531,6 @@ void menu_release() {
 
 void reset_self() {
     key_ui::crash_disarm(); // the stock exception vector, before the reset
-    stock<0x11a03518u, void>(U32(*reinterpret_cast<volatile uint16_t*>(0x88a35938u)), 0u); // stock "6. reset"
+    stock<0x11a03518u, void>(U32(*XYF_PTR(volatile uint16_t*, 0x88a35938u)), 0u); // stock "6. reset"
     for (;;) {}
 }

@@ -47,7 +47,7 @@ NAME = 'Development build (xyf)'
 ENTRY_POINT = 0x11A00000
 MAX_IMAGE = MAX_FIRMWARE  # the largest os.ldr a tool adds to the library (below file boot's read limit)
 LIBRARY_MAX = MAX_LIBRARY  # library entries: a new one is refused at this many
-# target/cold.cpp's cold policy (allowed, protected_ranges) in the product build (XYF_STACK_END: xyf_build.WIDE_STACK_END)
+# target/cold_policy.inc (allowed, protected_ranges) in the product build (XYF_STACK_END: xyf_build.WIDE_STACK_END)
 ALLOWED = ((0x08000000, 0x08040000), (0x11800000, 0x11C00000), (0x80000000, 0x90000000))
 PROTECTED = (
     (0x0803E0C0, 0x0803E142),

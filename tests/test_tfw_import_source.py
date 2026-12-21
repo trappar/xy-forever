@@ -16,7 +16,7 @@ class TfwImportSourceTests(unittest.TestCase):
     def test_binds_and_releases_the_source(self):
         with tempfile.TemporaryDirectory(prefix='xyf-tfw-source-') as temporary:
             directory = Path(temporary)
-            bridge = xyf_hosttest.program('tfw_import_source')  # with the simulator's rewrite of the dispatcher
+            bridge = xyf_hosttest.program('tfw_import_source')  # the dispatcher on the device's path
             archive, _, _ = build_zip(standard())
             package = signed(container(archive))
             inputs = [directory / name for name in ('synthetic.tfw', 'clear.zip')]

@@ -1,4 +1,5 @@
 #include "cold_layout.hpp"
+#include "xyf_hw.hpp"
 #include "cold.hpp"
 #include "xyf_crc32.hpp"
 #include "xyf_smmr.hpp"
@@ -14,7 +15,7 @@ extern "C" volatile uint32_t xy_forever_storage_image_plain;   // file_boot admi
 extern "C" void xy_forever_no_image();
 // The cold LDR policy, published for file boot's admission check.
 extern "C" {
-const xyf_core::Policy* volatile xy_forever_cold_policy __attribute__((section(".data"))) = 0;
+const xyf_core::Policy* volatile xy_forever_cold_policy XYF_DATA = 0;
 }
 
 // #378: the stock CPLB tables (docs/hardware/boot.md) describe the SPI2 memory-mapped window
@@ -120,17 +121,7 @@ __attribute__((noreturn)) void stop() {
     for (;;) __asm__ volatile("IDLE;");
 }
 
-const Range allowed[] = {{0x08000000u, 0x08040000u}, {0x11800000u, 0x11c00000u}, {0x80000000u, 0x90000000u}};
-const Range protected_ranges[] = {
-    {0x0803e0c0u, 0x0803e142u}, // stock L1-copy routine, including tail
-    {0x11803000u, 0x11804000u}, // incoming call stack
-    {0x8803d000u, 0x8803d02au}, // stock FLUSH/FLUSHINV routine
-    {0x88a346a6u, 0x88a3481cu}, // stock RAM source callback + ROM wrapper
-    {0x88a34aecu, 0x88a34d6cu}, // stock ROM context/configuration/auxiliary
-    {0x8a000000u, 0x8a800000u}, // ROM stream source
-    {0x8ab00000u, XYF_STACK_END}, // module + stack ABOVE retained heap0 end
-    {0x8b000000u, 0x8b800000u}  // embedded source before relocation
-};
+#include "cold_policy.inc"
 }
 
 void xy_forever_cold_run() {

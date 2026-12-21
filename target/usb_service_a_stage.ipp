@@ -8,8 +8,8 @@ struct Rehearsal {
     uint32_t expected_ack;
     uint8_t sha[32], observed[32];
 };
-Rehearsal rehearsal __attribute__((section(".data"))) = {};
-U32 rehearsal_counter __attribute__((section(".data"))) = 0;
+Rehearsal rehearsal XYF_DATA = {};
+U32 rehearsal_counter XYF_DATA = 0;
 bool rehearsal_active() { return rehearsal.active != 0; }
 void rehearsal_end(U32 code) {
     rehearsal.code = code;

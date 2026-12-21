@@ -11,10 +11,10 @@
 const char marker_path[] = "/yaffs2/bootloader.dev";
 static const U32 record_words = 0x80 / 4;                             // >= the stock stat record (0x34)
 // [0] the marker, [1] a path, [2] the inbox, [3] a physical ancestor, [4] the mount root.
-U32 marker_record[5][record_words] __attribute__((section(".data"))) = {};
+U32 marker_record[5][record_words] XYF_DATA = {};
 // #144: whether the marker and the inbox exist, each stat'ed at most once per request (protect_reset at its start:
 // nothing changes storage between a request's checks and its operation): bit 0/2 asked, bit 1/3 found.
-U32 protect_known __attribute__((section(".data"))) = 0;
+U32 protect_known XYF_DATA = 0;
 void protect_reset() { protect_known = 0; }
 __attribute__((noinline)) bool stat_into(const char* path, U32* record) {   // noinline: the builder's scope
     for (U32 i = 0; i != record_words; ++i) record[i] = 0;
@@ -56,7 +56,7 @@ bool same_identity(const U32* a, const U32* b) { return a[0] == b[0] && a[1] == 
 // bound: deeper aliases are refused if ancestry cannot be established, never mistaken for outside the inbox.
 // YAFFS resolves internal ".." after following directory links (1.2.1: 889fa246/889fa258; final ..: 889fa300).
 const U32 protect_parent_steps = max_path / 2;
-char protect_walk[max_path + 3 * protect_parent_steps] __attribute__((section(".data"))) = {0};
+char protect_walk[max_path + 3 * protect_parent_steps] XYF_DATA = {0};
 bool directory_reaches_inbox(const char* path) {
     U32 end = 0;
     while (end != max_path && path[end]) {
@@ -94,7 +94,7 @@ bool directory_reaches_inbox(const char* path) {
 // parent +0x1c (889fa248), type +0x64 (2 link, 3 folder: 889fa158, 889fa26a), link text +0x68 (889fa15c).
 const U32 object_parent = 0x1c, object_type = 0x64, object_alias = 0x68, type_link = 2, type_folder = 3;
 const U32 final_links = 6;                 // stock gives up past 6 (depth > 5: 889fa1ac), each at depth 0, 1, ...
-char link_text[max_path] __attribute__((section(".data"))) = {0};
+char link_text[max_path] XYF_DATA = {0};
 // noinline: the builder's scope (A_FIND_CALLERS). no-move-loop-invariants: the wrapper's address is loaded beside its
 // call inside the loop, where the builder's straight-line call audit resolves it (hoisted, it was "unresolved").
 __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_reaches_inbox(const char* path) {

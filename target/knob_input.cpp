@@ -1,9 +1,10 @@
 #include "knob_input.hpp"
+#include "xyf_hw.hpp"
 // Knob turns (knob_input.hpp). Reads only: the two index words and the slots between them.
 namespace xy_forever { namespace knob_input {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result __attribute__((section(".data"))) = {magic};
-InputLog input_log __attribute__((section(".data"))) = {log_magic, 1};
+Result result XYF_DATA = {magic};
+InputLog input_log XYF_DATA = {log_magic, 1};
 
 void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms) {
     InputLog& l = input_log;
@@ -15,12 +16,12 @@ void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms) {
 
 namespace {
 using namespace xy_forever::knob_input;
-uint32_t cursor __attribute__((section(".data"))) = 0;           // the next slot index to read
-int32_t pending[4] __attribute__((section(".data"))) = {};      // per knob: counts not yet a row
-uint32_t pending_ms[4] __attribute__((section(".data"))) = {};   // when its counts last arrived
+uint32_t cursor XYF_DATA = 0;           // the next slot index to read
+int32_t pending[4] XYF_DATA = {};      // per knob: counts not yet a row
+uint32_t pending_ms[4] XYF_DATA = {};   // when its counts last arrived
 
-uint32_t byte(uint32_t address) { return *reinterpret_cast<const volatile uint8_t*>(address); }
-uint32_t word(uint32_t address) { return *reinterpret_cast<const volatile uint32_t*>(address); }
+uint32_t byte(uint32_t address) { return *XYF_PTR(const volatile uint8_t*, address); }
+uint32_t word(uint32_t address) { return *XYF_PTR(const volatile uint32_t*, address); }
 uint32_t magnitude(int32_t v) { return v < 0 ? uint32_t(-v) : uint32_t(v); }
 
 // Slots from index `from` up to `to`, if that is a plausible step: counting on (at most a queue's worth),

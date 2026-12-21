@@ -11,11 +11,11 @@
 // pass from the menu's start; image_finish() completes the rest at once (HELLO).
 const U32 boot_source = 0x8a000000u, boot_source_max = 0x800000u, image_slice = 0x1000u;
 enum ImageState : U32 { image_none, image_hashing, image_known, image_unknown };
-U32 image_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
+U32 image_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 xyf_core::hash::Sha256& image_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(image_hash_storage); }
-volatile U32 image_bytes __attribute__((section(".data"))) = 0;
-volatile U32 image_done __attribute__((section(".data"))) = 0;
-char image_text[16] __attribute__((section(".data"))) = "image ...";         // the Info page's line, once settled
+volatile U32 image_bytes XYF_DATA = 0;
+volatile U32 image_done XYF_DATA = 0;
+char image_text[16] XYF_DATA = "image ...";         // the Info page's line, once settled
 
 void image_label_set(const char* tail) {
     for (U32 i = 0; i != sizeof(image_text) - 6; ++i) {
@@ -29,7 +29,7 @@ void image_begin() {
     r.release = XYF_VERSION_CODE;
     r.image_state = image_unknown;
     r.image_ms = now();                                 // the start; the time it took once known
-    const uint8_t* s = reinterpret_cast<const uint8_t*>(boot_source);
+    const uint8_t* s = XYF_PTR(const uint8_t*, boot_source);
     uint8_t sum = 0;
     for (U32 i = 0; i != 16; ++i) sum ^= s[i];
     const U32 code = P::get32(s), bytes = P::get32(s + 12) + 16;
@@ -51,7 +51,7 @@ void image_hash_some(U32 limit) {
     if (r.image_state != image_hashing) return;
     const U32 start = cycles_div1024();
     const U32 n = image_bytes - image_done < limit ? image_bytes - image_done : limit;
-    image_hash().update(reinterpret_cast<const uint8_t*>(boot_source) + image_done, n);
+    image_hash().update(XYF_PTR(const uint8_t*, boot_source) + image_done, n);
     image_done = image_done + n;
     r.image_kcycles += cycles_div1024() - start;
     if (image_done != image_bytes) return;

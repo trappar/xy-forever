@@ -23,8 +23,8 @@ U32 fat_mismatch() {
     return bits;
 }
 // 0 not attached, 1 attached, 2 refused for this boot (the spans differ).
-volatile U32 fat_state __attribute__((section(".data"))) = 0;
-volatile U32 fat_spans_seen __attribute__((section(".data"))) = 0;    // fat_mismatch() at the refusal
+volatile U32 fat_state XYF_DATA = 0;
+volatile U32 fat_spans_seen XYF_DATA = 0;    // fat_mismatch() at the refusal
 bool sectors_read(void*, uint32_t physical, uint8_t* buffer, uint32_t count) {
     return a_side::fat_sectors(physical, buffer, count, false);
 }
@@ -76,29 +76,29 @@ int p_mkdir(U32, const char* path, U32) {
     return fat_path(path) ? fat_result(F::make_folder(path)) : fat_fail(-F::e_io);
 }
 // A folder handle: the address of its slot word (the stock layer keeps it as an opaque DIR pointer).
-U32 fat_dirs[F::max_folders] __attribute__((section(".data"))) = {};
+U32 fat_dirs[F::max_folders] XYF_DATA = {};
 U32 p_opendir(U32, const char* path) {
     const int r = fat_path(path) ? F::open_folder(path) : -F::e_io;
     if (r < 0) {
         fat_fail(r);
         return 0;
     }
-    return reinterpret_cast<U32>(&fat_dirs[r]);
+    return XYF_ADDR(U32, &fat_dirs[r]);
 }
 int dir_slot(U32 dir) {
     for (U32 i = 0; i != F::max_folders; ++i)
-        if (dir == reinterpret_cast<U32>(&fat_dirs[i])) return int(i);
+        if (dir == XYF_ADDR(U32, &fat_dirs[i])) return int(i);
     return -1;
 }
 int p_closedir(U32, U32 dir) { return fat_result(F::close_folder(dir_slot(dir))); }
-F::Info fat_info __attribute__((section(".data"))) = {};
+F::Info fat_info XYF_DATA = {};
 int p_access(U32, const char* path, int) {
     return fat_path(path) ? fat_result(F::stat(path, fat_info)) : fat_fail(-F::e_io);
 }
 int p_rmdir(U32, const char* path) { return fat_path(path) ? fat_result(F::remove_folder(path)) : fat_fail(-F::e_io); }
 int p_unlink(U32, const char* path) { return fat_path(path) ? fat_result(F::remove_file(path)) : fat_fail(-F::e_io); }
 // The entry the stock readdir executor copies (889f6b7c: 0x10c bytes, after a cache flush of them).
-uint8_t fat_entry[0x120] __attribute__((section(".data"), aligned(32))) = {};
+uint8_t fat_entry[0x120] XYF_DATA __attribute__((aligned(32))) = {};
 U32 p_readdir(U32, U32 dir) {
     const int r = F::next(dir_slot(dir), fat_info);
     if (r <= 0) {
@@ -106,7 +106,7 @@ U32 p_readdir(U32, U32 dir) {
         return 0;                                   // the end of the folder, as stock
     }
     F::entry_record(fat_info, fat_entry);
-    return reinterpret_cast<U32>(fat_entry);
+    return XYF_ADDR(U32, fat_entry);
 }
 int p_stat(U32, const char* path, uint8_t* record) {
     if (!fat_path(path)) return fat_fail(-F::e_io);
@@ -137,15 +137,14 @@ const Slot fat_vtable[19] = {
 };
 #undef XYF_FAT_SLOT
 const char fat_name[] = "/fat32";
-volatile U32 fat_object __attribute__((section(".data"))) = 0;   // {vtable}, as the stock providers
+volatile U32 fat_object XYF_DATA = 0;   // {vtable}, as the stock providers
 // After the yaffs registration: the registry then holds both. false: it does not (A's storage refuses then).
 bool register_fat() {
-    fat_object = reinterpret_cast<U32>(fat_vtable);
-    stock<0x889f3910u, void>(&fat_object, reinterpret_cast<U32>(fat_name));
+    fat_object = XYF_ADDR(U32, fat_vtable);
+    stock<0x889f3910u, void>(&fat_object, XYF_ADDR(U32, fat_name));
     const U32 begin = word(0x8803f6bcu), end = word(0x8803f6c0u);
-    return end - begin == 16 && word(begin) == reinterpret_cast<U32>(&provider_object) &&
-           word(begin + 4) == 0x119073acu && word(begin + 8) == reinterpret_cast<U32>(&fat_object) &&
-           word(begin + 12) == reinterpret_cast<U32>(fat_name);
+    return end - begin == 16 && word(begin) == XYF_ADDR(U32, &provider_object) && word(begin + 4) == 0x119073acu &&
+           word(begin + 8) == XYF_ADDR(U32, &fat_object) && word(begin + 12) == XYF_ADDR(U32, fat_name);
 }
 // #508: A's own /fat32 calls (the boot-time workspace convergence) are the volume's API (native/fat_volume.hpp:
 // stat, open/read/write/seek/close, make_folder, remove_file, rename never over) after fat_ready(), every path

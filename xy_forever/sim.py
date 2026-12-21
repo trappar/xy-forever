@@ -7,18 +7,16 @@ injects faults and power-cycles. B's USB CDC endpoint is a TCP port on 127.0.0.1
 the device's raw byte stream; it exists only while the service has USB on, so a restart drops
 the connection and the port comes back as the device re-enumerates.
 
-The device sources are copied into the build folder and rewritten mechanically (REWRITES):
-casts between device addresses and pointers go through emulated memory, stock calls reach the
-host shims in sim/stock.cpp, and the Blackfin asm (cycle counter, cache, stack pointer) becomes
-host calls. Nothing is rewritten that decides anything; a rewrite that no longer matches stops
-the build. The stock 1.2.1 bootloader image (private) is loaded into each processor's memory,
-so every CRC identity check runs against the real bytes.
+The simulator compiles target/ as the product does, with XYF_SIM: target/xyf_hw.hpp holds the few hardware
+primitives twice (device addresses through emulated memory, stock calls to the host shims in sim/stock.cpp, the
+cycle counter, cache and stack pointer from the board), and a hosted source's device part is guarded
+`defined(__bfin__) || defined(XYF_SIM)`. The stock 1.2.1 bootloader image (private) is loaded into each processor's
+memory, so every CRC identity check runs against the real bytes.
 """
 
 import hashlib
 import json
 import os
-import re
 import shutil
 import socket
 import struct
@@ -29,7 +27,6 @@ import time
 from pathlib import Path
 
 from xy_forever import bounds, paths, procgroup, usb_proto_ids
-from xy_forever.sim_sources import DEVICE_PARTS, TARGET_SOURCES
 from xy_forever.startup_ready import wait_startup_ready
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,74 +37,6 @@ DEFAULT_CONTROL_PORT = 7342  # and the control port (each its own setting: never
 STOCK_BOOTLOADER = paths.STOCK_121 / 'bootloader.ldr'
 STOCK_OS = paths.STOCK_121 / 'os.ldr'
 STATE = paths.SESSIONS / 'simulator'  # default storage folder, boot partition and build cache
-
-STOCK_TEMPLATE = re.compile(
-    r'template<U32 A,\s*class R,\s*class\.\.\. Args>\s*__attribute__\(\(noinline,\s*noclone\)\)\s*'
-    r'R stock\(Args\.\.\. args\)\s*\{\s*return reinterpret_cast<R\s*\(\*\)\(Args\.\.\.\)>\(A\)\(args\.\.\.\);\s*\}'
-)
-REWRITES = (  # (pattern, replacement, files it must match in: exact count per file)
-    (
-        STOCK_TEMPLATE,
-        'template<U32 A, class R, class... Args> R stock(Args... args) { return ::xyf_sim::stock<A, R>(args...); }',
-        {
-            'usb_service_transport.ipp': 1,
-            'storage_server.cpp': 1,
-            'file_client.cpp': 1,
-            'peer_services.cpp': 1,
-            'otp_keys.cpp': 1,
-        },
-    ),
-    (
-        re.compile(r'template<class F> F\* call\(U32 address\) \{ return reinterpret_cast<F\*>\(address\); \}'),
-        'template<class F> ::xyf_sim::Call<F> call(U32 address) { return ::xyf_sim::Call<F>{address}; }',
-        {'cold_storage.cpp': 1},
-    ),
-    (
-        re.compile(r'__asm__ volatile\("%0 = CYCLES; %1 = CYCLES2;" : "=d"\((\w+)\), "=d"\((\w+)\)\);'),
-        r'::xyf_sim::cycles(\1, \2);',
-        {'usb_service_transport.ipp': 1, 'file_boot.cpp': 1, 'xyf_clock.hpp': 1},
-    ),
-    (
-        re.compile(r'__asm__ volatile\("(?:FLUSHINV|FLUSH|IFLUSH) \[%0\];" : : "a"\((\w+)\) : "memory"\);'),
-        r'(void)(\1);',
-        {'usb_service_transport.ipp': 2, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 2},
-    ),
-    (
-        re.compile(r'__asm__ volatile\("SSYNC;(?: CSYNC;)?" : : : "memory"\);'),
-        ';',
-        {'usb_service_transport.ipp': 1, 'usb_service_stage2.ipp': 1, 'file_client.cpp': 1},
-    ),
-    (re.compile(r'section\("\.text\.entry"\), '), '', {'stage2_main.cpp': 1}),  # no such Mach-O section
-    (  # the anomaly 19000058 padding around a system MMR read (never compiled here: its host branch reads plainly)
-        re.compile(
-            r'__asm__ volatile\("NOP; NOP; NOP;\\n\\t\.p2align 3\\n\\t%0 = (?:W )?\[%1\](?: \(Z\))?;\\n\\tNOP; NOP; NOP;"'
-            r'\s*: "=d"\(value\)\s*: "a"\(address\)\s*: "memory"\);'
-        ),
-        'value = 0;',
-        {'xyf_smmr.hpp': 2},
-    ),
-    # 192: 7 -> 10, the three in repair_fresh (as the write window; changing these counts needs the
-    # developer's explicit yes, docs/SAFETY.md).
-    (re.compile(r'__asm__ volatile\("ssync;" ::: "memory"\);'), ';', {'cold_storage.cpp': 10}),
-    (
-        re.compile(r'__asm__ volatile\("%0 = SP;" : "=d"\((\w+)\)\);'),
-        r'\1 = ::xyf_sim::stack_pointer();',
-        {'file_boot.cpp': 1},
-    ),
-    (
-        re.compile(r'extern "C" char xy_forever_module_end\[\] __asm__\("__end"\);'),
-        'static char* const xy_forever_module_end = static_cast<char*>(::xyf_sim::host(0x8ab80000u));',
-        {'file_boot.cpp': 1},
-    ),
-    (re.compile(r'__attribute__\(\(section\("\.data"\)\)\)'), '', None),
-    (re.compile(r'__attribute__\(\(section\("\.data"\), (aligned\(\d+\))\)\)'), r'__attribute__((\1))', None),
-    (re.compile(r'\breinterpret_cast<'), '::xyf_sim::cast<', None),
-)
-HELLO_HOOK = '#include "usb_service.hpp"\n'
-HELLO_OVERRIDE = (
-    '#if defined(XYF_SIM_HELLO_TEXT)\n#undef XYF_USBP_HELLO_TEXT\n'
-    '#define XYF_USBP_HELLO_TEXT XYF_SIM_HELLO_TEXT\n#endif\n'
-)
 
 
 def product_defines(version=None, mode='xyf-product', switches=None, hello=None):
@@ -133,33 +62,6 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
     if hello is not None:
         flags.append('-DXYF_SIM_HELLO_TEXT="%s"' % hello)
     return flags
-
-
-def rewrite(name, text):
-    for pattern, replacement, counts in REWRITES:
-        text, n = pattern.subn(replacement, text)
-        if counts is not None and name in counts and n != counts[name]:
-            raise RuntimeError(
-                'simulator rewrite %r matched %d times in %s, expected %d: update xy_forever/sim.py'
-                % (pattern.pattern[:40], n, name, counts.get(name, 0))
-            )
-    if name in DEVICE_PARTS or name.startswith('usb_service_'):  # usb_service.cpp's parts (.ipp)
-        text = text.replace('defined(__bfin__)', '(defined(__bfin__) || defined(XYF_SIM))')
-    if name == 'usb_service.cpp':
-        if text.count(HELLO_HOOK) != 1:
-            raise RuntimeError('usb_service.cpp: hello hook not found')
-        text = text.replace(HELLO_HOOK, HELLO_HOOK + HELLO_OVERRIDE)
-    return text
-
-
-def policy_source():
-    """cold.cpp's allowed and protected ranges, verbatim."""
-    source = (ROOT / 'target/cold.cpp').read_text()
-    parts = []
-    for name in ('allowed', 'protected_ranges'):
-        start = source.index('const Range %s[] = {' % name)
-        parts.append(source[start : source.index('};', start) + 2])
-    return '\n'.join(parts) + '\n'
 
 
 ZERO_RUN = 0x80000000  # a stock image record's bytes with this bit: that many zero bytes, none stored
@@ -249,27 +151,12 @@ def stock_mem():
     return out
 
 
-def write_sources(out, write):
-    """The simulator's sources as it compiles them, into out (hosttest/generate.py, at build time): target/ rewritten
-    (REWRITES), native/ and third_party/ as they are, gen/ cold.cpp's ranges and the trace fixture. write(path, bytes)
-    writes one file."""
+def write_generated(out, write):
+    """The simulator's generated include (hosttest/generate.py, at build time): gen/trace_expected.inc, the trace
+    fixture. write(path, bytes) writes one file."""
     from xy_forever.probe_report import report_only_fixture
 
-    out = Path(out)
-    for path in ROOT.glob('target/*.?pp'):
-        text = rewrite(path.name, path.read_text())
-        owner = re.match(r'// Part of (\w+)\.cpp', text)  # a part of a source the simulator does not host
-        hosted = not owner or owner.group(1) in TARGET_SOURCES  # (key_ui's) is not compiled either
-        if hosted and '__asm__ volatile' in text and (path.suffix in ('.hpp', '.ipp') or path.stem in TARGET_SOURCES):
-            raise RuntimeError('simulator: %s has asm no rewrite covers' % path.name)
-        write(out / 'target' / path.name, text)
-    for path in [*ROOT.glob('native/*.?pp'), *ROOT.glob('native/*.inc')]:
-        write(out / 'native' / path.name, path.read_bytes())
-    for path in (ROOT / 'third_party').rglob('*'):
-        if path.is_file():
-            write(out / path.relative_to(ROOT), path.read_bytes())
-    write(out / 'gen/cold_policy.inc', policy_source())
-    write(out / 'gen/trace_expected.inc', ','.join(str(b) for b in report_only_fixture()) + '\n')
+    write(Path(out) / 'gen/trace_expected.inc', ','.join(str(b) for b in report_only_fixture()) + '\n')
 
 
 def slot_text(default, seq):

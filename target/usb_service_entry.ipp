@@ -6,7 +6,7 @@ const char* menu_uninstall() {
                                "Uninstall can't start: check storage.";
 }
 // #417: the page's check: 0 not started this visit, else what the page says (1 while its job, id, runs)
-U32 check_state __attribute__((section(".data"))) = 0, check_id __attribute__((section(".data"))) = 0;
+U32 check_state XYF_DATA = 0, check_id XYF_DATA = 0;
 uint32_t uninstall_check(bool shown) {
     U32 &state = check_state, &id = check_id;
     AdoptSlot& a = aslot();
@@ -126,7 +126,7 @@ void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::li
         else {
             state::Choice choice;
             for (U32 i = 0; i != sizeof(choice); ++i) reinterpret_cast<char*>(&choice)[i] = 0;
-            uint8_t* text = reinterpret_cast<uint8_t*>(state_write::a_scan);
+            uint8_t* text = XYF_PTR(uint8_t*, state_write::a_scan);
             for (U32 k = 0; k != 2; ++k) {
                 services::U32 length = 0;
                 if (library::detail::read_text(storage, k ? state_write::slot_b_path : state_write::slot_a_path, text,
@@ -134,13 +134,13 @@ void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::li
                     state::consider(choice, k ? state::source_b : state::source_a, reinterpret_cast<char*>(text),
                                     length);
             }
-            state_write::Plan& plan = *reinterpret_cast<state_write::Plan*>(state_write::a_plan);
+            state_write::Plan& plan = *XYF_PTR(state_write::Plan*, state_write::a_plan);
             if (!state_write::plan_default_id(choice, entry->id, plan)) status = state_write::status_plan;
             else {
                 seq = plan.seq;
                 const cold_storage::Result w =
                     storage.write_state_slot(plan.path, reinterpret_cast<const uint8_t*>(plan.text), plan.length,
-                                             reinterpret_cast<uint8_t*>(state_write::a_readback), step);
+                                             XYF_PTR(uint8_t*, state_write::a_readback), step);
                 written = U32(w);
                 status = w == cold_storage::Result::ok ? state_write::status_ok : state_write::status_storage;
             }
@@ -173,10 +173,10 @@ void dry_run_finish(const void* block, uint32_t bytes) {
 // Test 058: the XY Forever menu keeps USB (key_ui opens the menu without PLAY).
 bool menu_requested() { return menu_usb == 1u || menu_usb == 2u; }   // 3: USB kept, no menu asked
 // Test 060: PLAY at power-on: the menu starts USB itself so the host can attach.
-volatile U32 usb_off __attribute__((section(".data"))) = 0;   // 097: why the menu has no USB (0 = none)
+volatile U32 usb_off XYF_DATA = 0;   // 097: why the menu has no USB (0 = none)
 #if defined(XYF_MTP_USB)
-volatile U32 usb_deferred __attribute__((section(".data"))) = 0;   // menu_usb 2, USB not started yet
-volatile U32 usb_deferred_ms __attribute__((section(".data"))) = 0;   // #21: since when (USB mode read first)
+volatile U32 usb_deferred XYF_DATA = 0;   // menu_usb 2, USB not started yet
+volatile U32 usb_deferred_ms XYF_DATA = 0;   // #21: since when (USB mode read first)
 const U32 usb_settings_ms = 3000;
 #endif
 void menu_start_usb() {
@@ -215,16 +215,16 @@ void stack_watch(uint32_t painted_begin) { stack_paint_begin = painted_begin; }
 bool home_active() { return home != 0; }
 bool home_usb() { return menu_usb != 0; }
 // The menu's USB mark and activity line (usb_service.hpp).
-volatile U32 host_framed __attribute__((section(".data"))) = 0;          // a valid frame arrived this boot
-volatile U32 host_frame_ms __attribute__((section(".data"))) = 0;        // now() at the last one
+volatile U32 host_framed XYF_DATA = 0;          // a valid frame arrived this boot
+volatile U32 host_frame_ms XYF_DATA = 0;        // now() at the last one
 // now() | 1 at the last file transfer request or screen.read (serial_traffic); 0: none this boot.
-volatile U32 serial_ms __attribute__((section(".data"))) = 0;
-volatile U32 host_change __attribute__((section(".data"))) = 0;          // the last changing request's line
-volatile U32 host_change_ms __attribute__((section(".data"))) = 0;
+volatile U32 serial_ms XYF_DATA = 0;
+volatile U32 host_change XYF_DATA = 0;          // the last changing request's line
+volatile U32 host_change_ms XYF_DATA = 0;
 // A host's INSTALL runs, or ended well: its line stays until the restart (the host's next request), another change or the
 // host's silence (host_seen). A failed one clears it.
-volatile U32 install_line __attribute__((section(".data"))) = 0;
-volatile U32 installed __attribute__((section(".data"))) = 0; // this boot's last INSTALL ended well (home_reboot)
+volatile U32 install_line XYF_DATA = 0;
+volatile U32 installed XYF_DATA = 0; // this boot's last INSTALL ended well (home_reboot)
 enum HostLine : U32 {
     line_none = 0,
     line_install,

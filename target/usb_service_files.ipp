@@ -36,10 +36,10 @@ void read_file(uint8_t seq, const uint8_t* payload, U32 length) {
 
 // Test 054: the service screen (b's display); no-op before the first HELLO of this boot: a boot without the host
 // tool never draws (normal use is unchanged even if drawing were ever to fail).
-volatile U32 screen_on __attribute__((section(".data"))) = 0;
-volatile U32 home __attribute__((section(".data"))) = 0;             // Test 065: our reboot -> the menu is home
-volatile U32 home_greeted __attribute__((section(".data"))) = 0;
-volatile U32 menu_usb __attribute__((section(".data"))) = 0;     // Test 058: USB kept up for the menu
+volatile U32 screen_on XYF_DATA = 0;
+volatile U32 home XYF_DATA = 0;             // Test 065: our reboot -> the menu is home
+volatile U32 home_greeted XYF_DATA = 0;
+volatile U32 menu_usb XYF_DATA = 0;     // Test 058: USB kept up for the menu
 void say(const char* a, const char* b = "", const char* c = "", const char* d = "") {
     menu_log_add(true, a, b, c, d);                      // #356: what the service says, logged too
     if (screen_on) key_ui::service_screen(a, b, c, d);
@@ -210,7 +210,7 @@ U32 validate_image(U32 size, bool uninstall, const uint8_t* previous = nullptr) 
 
 // Read the freshly written boot partition back and compare every byte.
 U32 verify(U32 size, U32 crc) {
-    uint8_t* back = reinterpret_cast<uint8_t*>(readback_buffer);
+    uint8_t* back = XYF_PTR(uint8_t*, readback_buffer);
     U32 active = 0;
     for (U32 p = 1; p <= 2 && !active; ++p) {
         if (select_partition(p) != 0) continue;
@@ -254,17 +254,17 @@ U32 verify(U32 size, U32 crc) {
 // for (install, set default, CONTINUE, REBOOT): A closing it in its own loop (window_idle_ms, the
 // fallback) would leave B's probes unanswered while yaffs writes its checkpoint. Then B fetches the
 // catalog A scanned again after the close and the menu shows it (no fresh boot).
-volatile U32 writes_due __attribute__((section(".data"))) = 0;
-volatile U32 writes_ms __attribute__((section(".data"))) = 0;
+volatile U32 writes_due XYF_DATA = 0;
+volatile U32 writes_ms XYF_DATA = 0;
 // 1 while an op 9 started by settle_begin is out (file commands answer busy: job_blocks).
-volatile U32 closing __attribute__((section(".data"))) = 0;
+volatile U32 closing XYF_DATA = 0;
 // #21: the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
 // row). Taken by that close's settle_end.
-U32 settle_quiet __attribute__((section(".data"))) = 0;
+U32 settle_quiet XYF_DATA = 0;
 // Every close from the confirmed job (including its content switch and tidy) must acknowledge
 // success. No close needed leaves this clear; stale close results from earlier work do not count.
 bool uninstall_active();
-bool uninstall_close_failed __attribute__((section(".data"))) = false;
+bool uninstall_close_failed XYF_DATA = false;
 void settle_end(U32 v, bool catalog);
 void settle_writes(bool catalog = true) {
     if (!writes_due) return;

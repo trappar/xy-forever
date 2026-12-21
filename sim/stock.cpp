@@ -1,5 +1,5 @@
-// Host shims for the stock 1.2.1 bootloader functions the hosted XY Forever code calls,
-// with the same call shapes (sim.hpp: stock<ADDRESS, R>(args...)). Grouped by what they
+// Host shims for the stock 1.2.1 bootloader functions the hosted XY Forever code calls, with the same call
+// shapes (each source's stock<ADDRESS, R>(args...) through target/xyf_hw.hpp fn<F>(ADDRESS)). Grouped by what they
 // stand for: the USB CDC endpoint (a local TCP port), interrupt registration and reset,
 // the SPI link (sim/link.cpp), B's stock storage client (each call one request to A, waiting
 // without a bound as the stock RPC does), A's stock request executors, the yaffs device and

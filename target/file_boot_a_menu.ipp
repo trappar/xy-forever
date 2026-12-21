@@ -7,11 +7,11 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
     // this session (RPC mode) on the same storage session the library scan and boot use.
     cold_storage::Stock121ReadOnlySession storage(r.storage);
     storage_server::install(session, storage);
-    SessionResult status = session.begin(services::Phase::cold_after_teardown, reinterpret_cast<Byte*>(scratch),
-                                         scratch_bytes, 0, 0, now(), xyf_boot::role0_cap_ms);
+    SessionResult status = session.begin(services::Phase::cold_after_teardown, XYF_PTR(Byte*, scratch), scratch_bytes,
+                                         0, 0, now(), xyf_boot::role0_cap_ms);
     r.begin_result = U32(status);
     bool mounted = false;
-    xyf::library::Library& lib = *reinterpret_cast<xyf::library::Library*>(xyf_boot::library_buffer);
+    xyf::library::Library& lib = *XYF_PTR(xyf::library::Library*, xyf_boot::library_buffer);
     xyf::library::detail::reset(lib);
     U32 catalog_bytes = 0;
     if (running(status)) {
@@ -28,15 +28,15 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         a_note_mount(storage, r.storage_begin, now() - mount_start);
         const bool ready = mounted && storage.direct_ready();
         if (ready) {
-            const xyf::library::Error error = xyf::library::scan_direct(
-                storage, lib, reinterpret_cast<Byte*>(xyf_boot::scan_buffer), xyf_boot::scan_capacity);
+            const xyf::library::Error error =
+                xyf::library::scan_direct(storage, lib, XYF_PTR(Byte*, xyf_boot::scan_buffer), xyf_boot::scan_capacity);
             r.menu.scan_error = U32(error);
             if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
         } else r.menu.scan_error = 0xffu;
         r.library.count = lib.count;
         r.library.skipped = lib.skipped;
-        catalog_bytes = xyf::catalog::encode(lib, reinterpret_cast<Byte*>(xyf_boot::catalog_buffer),
-                                             xyf_boot::catalog_capacity, XYF_A_STORAGE_WORD);
+        catalog_bytes = xyf::catalog::encode(lib, XYF_PTR(Byte*, xyf_boot::catalog_buffer), xyf_boot::catalog_capacity,
+                                             XYF_A_STORAGE_WORD);
         r.menu.catalog_bytes = catalog_bytes;
         r.storage_ms = now();
         r.timing.a_scan_ms = now() - scan_start;
@@ -127,13 +127,13 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             r.menu.scan_error = 0xffu;
             if (mounted && storage.direct_ready()) {
                 const xyf::library::Error error = xyf::library::scan_direct(
-                    storage, lib, reinterpret_cast<Byte*>(xyf_boot::scan_buffer), xyf_boot::scan_capacity);
+                    storage, lib, XYF_PTR(Byte*, xyf_boot::scan_buffer), xyf_boot::scan_capacity);
                 r.menu.scan_error = U32(error);
                 if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
             }
             r.library.count = lib.count;
             r.library.skipped = lib.skipped;
-            catalog_bytes = xyf::catalog::encode(lib, reinterpret_cast<Byte*>(xyf_boot::catalog_buffer),
+            catalog_bytes = xyf::catalog::encode(lib, XYF_PTR(Byte*, xyf_boot::catalog_buffer),
                                                  xyf_boot::catalog_capacity, XYF_A_STORAGE_WORD);
             r.menu.catalog_bytes = catalog_bytes;
             session.touch(now());
@@ -147,8 +147,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
                 catalog_bytes = a_rescan(storage, mounted, lib);
                 session.touch(now());
             }
-            if (session.freeze_blob(reinterpret_cast<const Byte*>(xyf_boot::catalog_buffer), catalog_bytes) ==
-                SessionResult::ok)
+            if (session.freeze_blob(XYF_PTR(const Byte*, xyf_boot::catalog_buffer), catalog_bytes) == SessionResult::ok)
                 r.menu.catalog_ok = 1;
             if (!mounted) a_failure_served = 1;
             continue;
@@ -187,7 +186,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
                     0u;
             const U32 converge =
                 item == xyf_boot::item_check_default ? a_converge(storage, mounted, lib, settings.workspaces != 0) : 0u;
-            xyf_boot::CheckStatus& s = *reinterpret_cast<xyf_boot::CheckStatus*>(xyf_boot::status_buffer);
+            xyf_boot::CheckStatus& s = *XYF_PTR(xyf_boot::CheckStatus*, xyf_boot::status_buffer);
             for (U32 i = 0; i != sizeof(s); ++i) reinterpret_cast<volatile Byte*>(&s)[i] = 0;
             s.magic = xyf_boot::check_magic;
             s.reason = reason;
@@ -199,7 +198,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             s.converge = converge;
             if (index < lib.count)
                 for (U32 i = 0; i != 31 && lib.entries[index].id[i]; ++i) s.id[i] = lib.entries[index].id[i];
-            session.freeze_blob(reinterpret_cast<const Byte*>(xyf_boot::status_buffer), sizeof(s));
+            session.freeze_blob(XYF_PTR(const Byte*, xyf_boot::status_buffer), sizeof(s));
             session.touch(now());
             continue;
         }
@@ -218,8 +217,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         if (reason == reason_ok) {
             // crc: a_prepare's CRC of exactly these staged bytes (checked against manifest.json).
             const U32 freeze_start = now();
-            serve =
-                session.freeze_image(reinterpret_cast<const Byte*>(staging), bytes, crc, digest) == SessionResult::ok;
+            serve = session.freeze_image(XYF_PTR(const Byte*, staging), bytes, crc, digest) == SessionResult::ok;
             r.timing.a_freeze_ms = now() - freeze_start;
             r.timing.valid |= xyf_boot::timing_freeze;
             if (serve) {

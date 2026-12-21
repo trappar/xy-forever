@@ -1,8 +1,7 @@
 // Part of file_boot.cpp: B's xyf_boot functions (xyf_boot.hpp: the link hooks for key_ui, the file client and
 // the USB service; the menu's status and choices), included in place.
 namespace xy_forever { namespace xyf_boot {
-StorageStart storage_start
-    __attribute__((section(".data"))) = {start_magic, 2, 0, 0, 0, 0, 0, 0};   // 192: version 2 (repair)
+StorageStart storage_start XYF_DATA = {start_magic, 2, 0, 0, 0, 0, 0, 0};   // 192: version 2 (repair)
 // 191: a link user (a USB file command, a menu command) while the catalog request is out: its end
 // first (A's answer is normally milliseconds away), at most fetch_wait_ms. True when none is out.
 bool fetch_wait() {

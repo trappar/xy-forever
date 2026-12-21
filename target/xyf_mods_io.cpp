@@ -1,5 +1,6 @@
 #include "xyf_mods_io.hpp"
-#if defined(__bfin__)
+#include "xyf_hw.hpp"
+#if defined(__bfin__) || defined(XYF_SIM)
 #include "xyf_clock.hpp"
 #include "xyf_step_times.hpp" // #418: the steps' expected times
 #include "xyf_boot.hpp"
@@ -23,9 +24,6 @@ namespace {
 namespace fc = file_client;
 namespace m = xyf::mods;
 using xyf::usbp::s_ok;
-#if defined(__bfin__)
-#define XYF_DATA __attribute__((section(".data")))
-#endif
 struct Io {
     uint32_t why;          // the status of a failed request
     uint32_t longest;      // the longest pump pass (ms)
@@ -40,7 +38,7 @@ Io io XYF_DATA = {};
 // The cycle counter in 1024-cycle units (390.625 per ms; ms only for the longest-pass record).
 inline __attribute__((always_inline)) uint32_t units() {
     uint32_t low, high;
-    __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(low), "=d"(high));
+    XYF_CYCLES(low, high);
     return (low >> 10) | (high << 22);
 }
 const uint32_t redraw_units = redraw_ms * 390u + redraw_ms * 5u / 8u;

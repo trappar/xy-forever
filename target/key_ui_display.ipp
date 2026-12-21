@@ -1,16 +1,16 @@
 // Part of key_ui.cpp: B's screen (the screen model, the draw, the present), included in place.
 // Screen model for the next present (set by show()).
-volatile uint32_t ui_screen __attribute__((section(".data"))) = 0;
-const char* volatile ui_status __attribute__((section(".data"))) = 0;
+volatile uint32_t ui_screen XYF_DATA = 0;
+const char* volatile ui_status XYF_DATA = 0;
 // Test 054: the USB service's own screen (b), screen 4; #187: titled "can't start" for a fault (fault_screen).
-const char* volatile service_lines[4] __attribute__((section(".data"))) = {"", "", "", ""};
-const char* volatile service_title __attribute__((section(".data"))) = "USB service";
-const char* volatile service_foot __attribute__((section(".data"))) = "connected to a computer.";
+const char* volatile service_lines[4] XYF_DATA = {"", "", "", ""};
+const char* volatile service_title XYF_DATA = "USB service";
+const char* volatile service_foot XYF_DATA = "connected to a computer.";
 // #187: the starting screen (screen 2): what starts (the catalog entry the menu chose: boot_entry, else the default)
 // and why the menu did not run (0: it did).
-const char* volatile starting_why __attribute__((section(".data"))) = 0;
-uint32_t boot_entry __attribute__((section(".data"))) = ~0u;
-char starting_what[64] __attribute__((section(".data"))) = "the OP-XY";
+const char* volatile starting_why XYF_DATA = 0;
+uint32_t boot_entry XYF_DATA = ~0u;
+char starting_what[64] XYF_DATA = "the OP-XY";
 void starting_name() {
     const xyf::catalog::Catalog* c = xy_forever::xyf_boot::catalog();
     const uint32_t i = boot_entry != ~0u ? boot_entry : c ? c->default_index : ~0u;
@@ -28,11 +28,11 @@ void starting_name() {
 // The USB mark, activity line and image line on screen (set by draw_screen), and whether the menu loop has
 // the screen (key_ui::host_view redraws only then). The image line counts only on the Info page, the one that
 // shows it: it redraws when the image's hash settles (image_label's pointer changes) while it is open.
-volatile uint32_t usb_drawn __attribute__((section(".data"))) = 0;
-const char* volatile usb_drawn_line __attribute__((section(".data"))) = 0;
-const char* volatile image_drawn __attribute__((section(".data"))) = 0;
-volatile uint32_t menu_screen __attribute__((section(".data"))) = 0;
-volatile uint32_t trust_drawn __attribute__((section(".data"))) = 0;      // #65: the question on screen
+volatile uint32_t usb_drawn XYF_DATA = 0;
+const char* volatile usb_drawn_line XYF_DATA = 0;
+const char* volatile image_drawn XYF_DATA = 0;
+volatile uint32_t menu_screen XYF_DATA = 0;
+volatile uint32_t trust_drawn XYF_DATA = 0;      // #65: the question on screen
 bool usb_view_changed() {
     if (xy_forever::usb_service::trust_prompt() != (trust_drawn != 0)) return true;
     return xy_forever::usb_service::host_marks() != usb_drawn ||
@@ -41,9 +41,9 @@ bool usb_view_changed() {
 }
 
 // The framebuffer bytes a present flushes (draw_screen narrows it for a saver frame; present resets it).
-uint32_t flush_from __attribute__((section(".data"))) = 0;
-uint32_t flush_to __attribute__((section(".data"))) = framebuffer_bytes;
-uint32_t saver_corner __attribute__((section(".data"))) = 0;   // the last saver frame had a where code in its corner
+uint32_t flush_from XYF_DATA = 0;
+uint32_t flush_to XYF_DATA = framebuffer_bytes;
+uint32_t saver_corner XYF_DATA = 0;   // the last saver frame had a where code in its corner
 // #315: a saver frame; after the first, only the mark's old and new boxes are drawn and flushed (their columns, which
 // are one run of the column-major framebuffer). A where code in the corner (now or on the last frame): all of it.
 void draw_saver(uint16_t* fb) {
@@ -61,7 +61,7 @@ void log_shown(const char* line) {
     if (line && *line && !(line[0] == ' ' && !line[1])) xy_forever::usb_service::menu_log_shown("screen:", line);
 }
 // #418: the uninstall's progress screen (xyf_mods_view.hpp uninstall_progress), in the plans' layout.
-xyf::mods::Progress uninstall_run __attribute__((section(".data"))) = {};
+xyf::mods::Progress uninstall_run XYF_DATA = {};
 bool uninstall_runs() {
     uint32_t part, parts, done, total, unit;
     return xy_forever::usb_service::uninstall_progress(part, parts, done, total, unit) != 0;
@@ -77,7 +77,7 @@ bool draw_uninstall(uint16_t* fb, const char* line, const xyf::ui::Chrome& chrom
 }
 // #455: the screen a frame shows (xyf_screen.hpp; the simulator's frame log asks the same): leaving, set when the menu
 // leaves for a boot (only the starting screen from then on).
-volatile uint32_t leaving __attribute__((section(".data"))) = 0;
+volatile uint32_t leaving XYF_DATA = 0;
 // #456: and USB refuses anything new from then on (usb_service boot_claim)
 void set_leaving(bool on) {
     leaving = on ? 1u : 0u;
@@ -158,8 +158,8 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
 
 // Same cache maintenance as the stock render (889eea0e -> 8803d000 FLUSH loop), over bytes from..to of it.
 void flush_framebuffer(uint32_t fb, uint32_t from = 0, uint32_t to = framebuffer_bytes) {
-    for (uint32_t a = fb + (from & ~31u); a < fb + to; a += 32) __asm__ volatile("FLUSH [%0];" : : "a"(a) : "memory");
-    __asm__ volatile("SSYNC;" : : : "memory");
+    for (uint32_t a = fb + (from & ~31u); a < fb + to; a += 32) XYF_FLUSH(a);
+    XYF_SSYNC();
 }
 
 // Bounded: the stock 889eed4c spins until the DMA is idle, so check first. The DMA status is a system MMR: read
@@ -179,9 +179,9 @@ void sample(uint32_t value, uint32_t& last, uint32_t& low, uint32_t& high) {
 }
 
 // #416: when the last frame was sent (cycles_div1024), and a present is running (a wait inside it draws nothing).
-uint32_t presented_at __attribute__((section(".data"))) = 0;
-volatile uint32_t presenting __attribute__((section(".data"))) = 0;
-volatile uint32_t frame_sending __attribute__((section(".data"))) = 0; // #416: a frame's DMA was started (B only)
+uint32_t presented_at XYF_DATA = 0;
+volatile uint32_t presenting XYF_DATA = 0;
+volatile uint32_t frame_sending XYF_DATA = 0; // #416: a frame's DMA was started (B only)
 // #416: a plan's progress screen: a frame every frame_ms, about 25 a second, each about 3 ms of B's time (the draw and
 // the transfer's start; the display DMA then runs on its own). #413: host work draws no progress (its frames cost the
 // transfer's pace): the USB mark's turns say it advances (xyf_usb_pulse.hpp), at most four frames a second.

@@ -1,5 +1,6 @@
 #include "tfw_device_check.hpp"
-#if defined(__bfin__)
+#include "xyf_hw.hpp"
+#if defined(__bfin__) || defined(XYF_SIM)
 #include "otp_keys.hpp"
 #include "usb_proto.hpp"
 namespace {
@@ -8,8 +9,8 @@ using xyf_core::U32;
 using namespace xy_forever;
 // Separate address spaces on A/B. Existing command/request exclusion makes this invocation
 // synchronous. Only run() sets this pointer to its caller's live automatic File, then clears it.
-const xyf_core::tfw_check::File* active_file __attribute__((section(".data"))) = 0;
-const tfw_device_check::Opening* active_open __attribute__((section(".data"))) = 0;
+const xyf_core::tfw_check::File* active_file XYF_DATA = 0;
+const tfw_device_check::Opening* active_open XYF_DATA = 0;
 __attribute__((noinline, noclone)) U32 tfw_check_run(const char* path, Byte* reply) {
     (void)path;
     xyf_core::tfw_check::Keys keys = {0, otp_keys::public_key, {0, otp_keys::aes_key}};

@@ -2,15 +2,14 @@
 // settings.json (xyf_settings.hpp; usb_service.hpp).
 namespace xs = xyf::settings;
 #include "usb_service_pack_list.ipp"   // #292: the Content page
-xs::Record settings_record
-    __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
-U32 settings_loaded __attribute__((section(".data"))) = 0;
+xs::Record settings_record XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
+U32 settings_loaded XYF_DATA = 0;
 // #21: what settings.json holds (as read or last saved): the page marks a row whose value differs from it.
-U32 stored_power_on __attribute__((section(".data"))) = xs::power_play;
-U32 stored_usb __attribute__((section(".data"))) = xs::usb_mtp_serial;
-U32 stored_confirm __attribute__((section(".data"))) = 1;
-U32 stored_saver __attribute__((section(".data"))) = xs::saver_1;
-U32 stored_workspaces __attribute__((section(".data"))) = 1;
+U32 stored_power_on XYF_DATA = xs::power_play;
+U32 stored_usb XYF_DATA = xs::usb_mtp_serial;
+U32 stored_confirm XYF_DATA = 1;
+U32 stored_saver XYF_DATA = xs::saver_1;
+U32 stored_workspaces XYF_DATA = 1;
 bool settings_load() {
     if (settings_loaded) return true;
     if (!menu_link::usb_idle()) return false;                           // 191: not while A's catalog is on its way
@@ -35,7 +34,7 @@ bool settings_load() {
     return true;
 }
 xs::Record& settings() { return settings_record; }
-xs::Gate confirm_gate __attribute__((section(".data"))) = {xs::idle};
+xs::Gate confirm_gate XYF_DATA = {xs::idle};
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
     if (confirm_gate.state != xs::pending) return false;
     xs::gate_key(confirm_gate, key, pressed, injected);
@@ -45,17 +44,16 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
 // record, quiet_ms after the last pick (quick picks: one write), or the pass after the page is left. due: 1 a pick
 // waits for its write, 2 its write failed (the next pick or leaving tries again); since: the last pick; job: the write's
 // config job (0: none); written: the record it writes (stored_* once it is done); left: 1 the page was just left.
-U32 settings_due __attribute__((section(".data"))) = 0;
-U32 settings_since __attribute__((section(".data"))) = 0;
-U32 settings_job __attribute__((section(".data"))) = 0;
-U32 settings_left __attribute__((section(".data"))) = 0;
-xs::Record settings_written
-    __attribute__((section(".data"))) = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
+U32 settings_due XYF_DATA = 0;
+U32 settings_since XYF_DATA = 0;
+U32 settings_job XYF_DATA = 0;
+U32 settings_left XYF_DATA = 0;
+xs::Record settings_written XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
 // #289: the setup's end (#407: no question): 1 its record "done" due, 2 that write runs.
-U32 setup_stage __attribute__((section(".data"))) = 0;
-U32 setup_job __attribute__((section(".data"))) = 0;
+U32 setup_stage XYF_DATA = 0;
+U32 setup_job XYF_DATA = 0;
 // #407: the first start's setup runs this boot: its computer is trusted without the #65 question (usb_service_trust.ipp)
-U32 trust_first __attribute__((section(".data"))) = 0;
+U32 trust_first XYF_DATA = 0;
 uint32_t setup_store(bool done) {
     namespace cv = xyf::converge;
     const char* text = done ? cv::setup_done_text : cv::setup_running_text;

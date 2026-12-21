@@ -2,6 +2,7 @@
 // tests/native/extract.py) against fault-injected YAFFS calls. Only the Blackfin memory barrier is replaced; this
 // validates control flow, not the stock implementation or physical storage.
 #include "doctest.h"
+#include "xyf_hw.hpp"
 #include <cstdint>
 #include <map>
 #include <vector>

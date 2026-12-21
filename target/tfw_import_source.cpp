@@ -1,5 +1,5 @@
 #include "tfw_import_source.hpp"
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 #include "boot_services.hpp"
 #include "tfw_device_check.hpp"
 #include "usb_proto.hpp"

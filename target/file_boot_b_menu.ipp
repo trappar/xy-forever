@@ -1,15 +1,13 @@
 // Part of file_boot.cpp: B's menu boot (the checks and catalog requests, stage 2's load, role1_menu_boot),
 // included in place (in file_boot's anonymous namespace).
 // Test 059 (b): menu-on-failure state and helpers.
-volatile U32 b_failed __attribute__((section(".data"))) = 0;   // a check failed: the menu waits (no idle timeout)
-volatile U32 b_power_on __attribute__((section(".data"))) = 0;   // #21: Menu at power-on "always" opened it
-volatile U32 b_onboard __attribute__((section(".data"))) = 0;    // #289: A found the first start's setup due
-volatile U32 b_doubt __attribute__((section(".data"))) = 0;      // #197: A's doubt at power-on: converge first
-volatile U32 b_doubt_taken __attribute__((section(".data"))) = 0;
-char b_notice[64] __attribute__((section(".data"))) = {0};
-const xyf_boot::CheckStatus& b_status() {
-    return *reinterpret_cast<const xyf_boot::CheckStatus*>(xyf_boot::b_status_buffer);
-}
+volatile U32 b_failed XYF_DATA = 0;   // a check failed: the menu waits (no idle timeout)
+volatile U32 b_power_on XYF_DATA = 0;   // #21: Menu at power-on "always" opened it
+volatile U32 b_onboard XYF_DATA = 0;    // #289: A found the first start's setup due
+volatile U32 b_doubt XYF_DATA = 0;      // #197: A's doubt at power-on: converge first
+volatile U32 b_doubt_taken XYF_DATA = 0;
+char b_notice[64] XYF_DATA = {0};
+const xyf_boot::CheckStatus& b_status() { return *XYF_PTR(const xyf_boot::CheckStatus*, xyf_boot::b_status_buffer); }
 
 const char* reason_text(U32 reason) {
     return reason == reason_no_library     ? "not in the library" :
@@ -47,7 +45,7 @@ void b_note(bool is_default, U32 reason) {
 U32 b_check(Stock121PeerSession& session, U32 item) {
     const U32 check_start = now();
     result.timing.valid = 0;                         // a failed new CHECK must not show old timings
-    Byte* status = reinterpret_cast<Byte*>(xyf_boot::b_status_buffer);
+    Byte* status = XYF_PTR(Byte*, xyf_boot::b_status_buffer);
     for (U32 i = 0; i != sizeof(xyf_boot::CheckStatus); ++i) status[i] = 0;
     if (!b_send(session, item) ||
         session.transfer(status, xyf_boot::b_status_capacity, true) != SessionResult::waiting) {
@@ -75,8 +73,8 @@ U32 b_check(Stock121PeerSession& session, U32 item) {
 bool b_take_catalog(Stock121PeerSession& session) {
     Result& r = result;
     r.menu.catalog_bytes = session.image_size();
-    b_catalog_ok = xyf::catalog::decode(reinterpret_cast<const Byte*>(xyf_boot::catalog_buffer), session.image_size(),
-                                        b_catalog());
+    b_catalog_ok =
+        xyf::catalog::decode(XYF_PTR(const Byte*, xyf_boot::catalog_buffer), session.image_size(), b_catalog());
     r.menu.catalog_ok = b_catalog_ok;
     r.menu.catalog_entries = b_catalog_ok ? b_catalog().count : 0;
     r.menu.catalog_ms = now();
@@ -85,7 +83,7 @@ bool b_take_catalog(Stock121PeerSession& session) {
 bool b_fetch_catalog(Stock121PeerSession& session) {
     Result& r = result;
     if (!b_send(session, xyf_boot::item_catalog) ||
-        session.transfer(reinterpret_cast<Byte*>(xyf_boot::catalog_buffer), xyf_boot::catalog_capacity, true) !=
+        session.transfer(XYF_PTR(Byte*, xyf_boot::catalog_buffer), xyf_boot::catalog_capacity, true) !=
             SessionResult::waiting) {
         b_lost = 1;
         return false;
@@ -127,7 +125,7 @@ bool b_fetch_step(Stock121PeerSession& session) {
     if (waited > st.longest_ms) st.longest_ms = waited;
     if (alive && b_fetching == 1 && !session.busy()) {
         if (session.echoes() != b_fetch_echoes + 1 ||
-            session.transfer(reinterpret_cast<Byte*>(xyf_boot::catalog_buffer), xyf_boot::catalog_capacity, true) !=
+            session.transfer(XYF_PTR(Byte*, xyf_boot::catalog_buffer), xyf_boot::catalog_capacity, true) !=
                 SessionResult::waiting)
             b_lost = 1;
         else {
@@ -145,8 +143,7 @@ bool b_fetch_step(Stock121PeerSession& session) {
         if (!result.storage_ms) result.storage_ms = t;
         if (!st.answered_ms) st.answered_ms = t;
         b_take_catalog(session);
-        const U32 word =
-            b_catalog_ok ? xyf::catalog::reserved(reinterpret_cast<const Byte*>(xyf_boot::catalog_buffer)) : 0u;
+        const U32 word = b_catalog_ok ? xyf::catalog::reserved(XYF_PTR(const Byte*, xyf_boot::catalog_buffer)) : 0u;
         st.a_word = word;
         const bool failed = !b_catalog_ok || xyf_boot::storage_failed(word);
         st.phase = failed ? 3 : 2;
@@ -184,8 +181,8 @@ bool role1_menu_boot(U32& bytes) {
     else if (const char* marker = usb_service::home_why()) usb_service::menu_log_event("boot:", marker);
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);
-    SessionResult status = session.begin(services::Phase::cold_after_teardown, reinterpret_cast<Byte*>(scratch),
-                                         scratch_bytes, reinterpret_cast<Byte*>(staging), staging_bytes, now(),
+    SessionResult status = session.begin(services::Phase::cold_after_teardown, XYF_PTR(Byte*, scratch), scratch_bytes,
+                                         XYF_PTR(Byte*, staging), staging_bytes, now(),
                                          xyf_boot::role1_menu_cap_ms); // Test 059: a failed default opens the menu
     r.begin_result = U32(status);
     b_lost = running(status) ? 0 : 1;
@@ -276,7 +273,7 @@ bool role1_menu_boot(U32& bytes) {
     usb_service::menu_release(); // Test 058: USB off before any boot
     if (!b_lost && boot_item) {
         if (b_send(session, boot_item) &&
-            session.transfer(reinterpret_cast<Byte*>(staging), staging_bytes, false) == SessionResult::waiting) {
+            session.transfer(XYF_PTR(Byte*, staging), staging_bytes, false) == SessionResult::waiting) {
             status = SessionResult::waiting;
             r.menu.boot_ms = now();
             xyf_boot::TimingDetail& d = r.detail;
@@ -294,7 +291,7 @@ bool role1_menu_boot(U32& bytes) {
                     d.b_last_poll_ms = r.admit_ms - poll_start;
                     r.timing.b_receive_ms = r.admit_ms - r.menu.boot_ms;
                     r.timing.valid |= xyf_boot::timing_receive;
-                    r.admit_reason = admit(reinterpret_cast<Byte*>(staging), r.received_bytes);
+                    r.admit_reason = admit(XYF_PTR(Byte*, staging), r.received_bytes);
                     d.b_policy_ms = now() - r.admit_ms;
                     if (r.admit_reason != reason_ok) break; // not admitted: never release
                     const xyf_core::hash::Digest& received = session.received_digest();

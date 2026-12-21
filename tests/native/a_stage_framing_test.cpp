@@ -2,6 +2,7 @@
 // fields: count, queue and body stay distinct. State/admission and storage effects are covered by
 // test_a_install_stage's full simulator.
 #include "doctest.h"
+#include "xyf_hw.hpp"
 #include <stdint.h>
 #include <map>
 
@@ -19,6 +20,7 @@ enum { s_ok = 0, s_bad_request = 1, s_busy = 2 };
 U32 get32(const uint8_t* p) { return U32(p[0]) | U32(p[1]) << 8 | U32(p[2]) << 16 | U32(p[3]) << 24; }
 }
 }
+namespace usbp = xyf::usbp;   // the stand-in (::xyf holds the hardware layer)
 namespace xy_forever { namespace a_install_stage {
 enum { handle = 0x41535447, magic = 0x31534941, version = 1, header_bytes = 32, begin = 0, digest = 3, preflight = 5 };
 unsigned applied = 0;
@@ -108,7 +110,7 @@ TEST_CASE("stock request layout and malformed quarantine") {
         a_stage.active = 1;
         Stock121PeerSession s;
         REQUIRE(stage_query(request, s));
-        REQUIRE((s.replies == 1 && s.result == xyf::usbp::s_bad_request));
+        REQUIRE((s.replies == 1 && s.result == usbp::s_bad_request));
         REQUIRE((!a_stage.active && !ais::applied));
     }
     // An inactive sentinel in the wrong operation stays quarantined before any FD dispatch.

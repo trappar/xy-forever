@@ -4,24 +4,24 @@ using namespace xy_forever::usb_service;
 namespace P = xyf::usbp;
 typedef unsigned int U32;
 template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return reinterpret_cast<R (*)(Args...)>(A)(args...);
+    return XYF_FN(R(Args...), A)(args...);
 }
-volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
-volatile uint8_t& byte(U32 address) { return *reinterpret_cast<volatile uint8_t*>(address); }
-U32 half(U32 address) { return *reinterpret_cast<volatile uint16_t*>(address); }
+volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
+volatile uint8_t& byte(U32 address) { return *XYF_PTR(volatile uint8_t*, address); }
+U32 half(U32 address) { return *XYF_PTR(volatile uint16_t*, address); }
 U32 cycles_div1024() {
     U32 low, high;
-    __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(low), "=d"(high));
+    XYF_CYCLES(low, high);
     return (low >> 10) | (high << 22);
 }
-volatile U32 start_ms __attribute__((section(".data"))) = 0;   // xyf_clock: wrap-safe
+volatile U32 start_ms XYF_DATA = 0;   // xyf_clock: wrap-safe
 U32 now() { return xyf::clock::ms() - start_ms; }
 void lines(U32 address, U32 bytes, bool invalidate) {
     for (U32 a = address & ~31u; a < address + bytes; a += 32) {
-        if (invalidate) __asm__ volatile("FLUSHINV [%0];" : : "a"(a) : "memory");
-        else __asm__ volatile("FLUSH [%0];" : : "a"(a) : "memory");
+        if (invalidate) XYF_FLUSHINV(a);
+        else XYF_FLUSH(a);
     }
-    __asm__ volatile("SSYNC;" : : : "memory");
+    XYF_SSYNC();
 }
 
 // Stock entries (all inside usb_spans.hpp or the peer/server spans).
@@ -31,7 +31,7 @@ void usb_stop() { stock<0x88a34fecu, void>(1u); }                    // release 
 // The serial service's transport is our composite's CDC while it is up (composite_on), else the stock
 // CDC's four calls exactly as in the product. Writes on the composite go out as one urb of up to
 // kSerialInMax bytes (write_chunk), not 512.
-volatile U32 composite_on __attribute__((section(".data"))) = 0;   // usb_begin sets it, menu_release clears it
+volatile U32 composite_on XYF_DATA = 0;   // usb_begin sets it, menu_release clears it
 U32 cdc_available() {
     if (composite_on) return xyf::mtp_usb::serial_available();
     const int n = stock<0x88a13328u, int>(0u);
@@ -86,33 +86,33 @@ U32 select_partition(U32 p) { return stock<0x889f683cu, U32>(p); }     // 0 = se
 U32 read_sector0(U32 sector, uint8_t* out) { return stock<0x889f6a6au, U32>(sector, out); }   // 0 = ok
 U32 read_sectors(U32 sector, uint8_t* out, U32 count) { return stock<0x889f6abeu, U32>(sector, out, count); }
 
-uint8_t* const rx = reinterpret_cast<uint8_t*>(rx_frame);
-uint8_t* const tx = reinterpret_cast<uint8_t*>(tx_frame);
-uint8_t* const files = reinterpret_cast<uint8_t*>(file_buffer);
-uint8_t* const staged = reinterpret_cast<uint8_t*>(image);
-P::Parser parser __attribute__((section(".data"))) = {0, 0, 0, 0};
-volatile U32 rx_quiet_from __attribute__((section(".data"))) = 0;   // now() when input last ended
+uint8_t* const rx = XYF_PTR(uint8_t*, rx_frame);
+uint8_t* const tx = XYF_PTR(uint8_t*, tx_frame);
+uint8_t* const files = XYF_PTR(uint8_t*, file_buffer);
+uint8_t* const staged = XYF_PTR(uint8_t*, image);
+P::Parser parser XYF_DATA = {0, 0, 0, 0};
+volatile U32 rx_quiet_from XYF_DATA = 0;   // now() when input last ended
 
 // PUT state.
-volatile U32 put_expected __attribute__((section(".data"))) = 0;
-uint8_t put_sha[32] __attribute__((section(".data"))) = {0};
+volatile U32 put_expected XYF_DATA = 0;
+uint8_t put_sha[32] XYF_DATA = {0};
 // Raw storage: a global with a constructor would need dynamic init (none in
 // the cold link). put_begin() calls reset() before any use.
-U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
+U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 xyf_core::hash::Sha256& put_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(put_hash_storage); }
-volatile U32 put_running_crc __attribute__((section(".data"))) = 0;
-volatile uint32_t mounted __attribute__((section(".data"))) = 0;
-volatile U32 read_enabled __attribute__((section(".data"))) = 0;
-volatile U32 storage_used __attribute__((section(".data"))) = 0;   // Test 048: a wrote (set default)
+volatile U32 put_running_crc XYF_DATA = 0;
+volatile uint32_t mounted XYF_DATA = 0;
+volatile U32 read_enabled XYF_DATA = 0;
+volatile U32 storage_used XYF_DATA = 0;   // Test 048: a wrote (set default)
 
-volatile U32 held __attribute__((section(".data"))) = 0;
-volatile U32 dry_run __attribute__((section(".data"))) = 0;      // this boot ends in a dry-run reset
-volatile U32 carried_flags __attribute__((section(".data"))) = 0; // hold for the dry-run marker
+volatile U32 held XYF_DATA = 0;
+volatile U32 dry_run XYF_DATA = 0;      // this boot ends in a dry-run reset
+volatile U32 carried_flags XYF_DATA = 0; // hold for the dry-run marker
 U32 flags() { return held ? marker_held : 0; }
 // Before resetting B, close its pending link request (at most close_ms), then the master link;
 // stop USB afterwards. A lone B restart hangs in its stock bootloader until A restarts too.
 // False: the link could not be shown closed, so B does not reset or retry this boot.
-volatile U32 reset_refused __attribute__((section(".data"))) = 0;
+volatile U32 reset_refused XYF_DATA = 0;
 bool b_link_closed(bool wait) {
     if (reset_refused || !xyf_boot::link_close(wait)) {
         reset_refused = 1;
@@ -135,8 +135,8 @@ void tick() { menu_link::tick(); }
 
 // Install log (usb_service.hpp, Test 035). Runs inside the stock writer: no
 // session step here (poll() requires muted sinks), bounded CDC waits only.
-volatile U32 log_open __attribute__((section(".data"))) = 0;   // INSTALL running and the host keeps up
-U32 saved_sinks[4] __attribute__((section(".data"))) = {0, 0, 0, 0};
+volatile U32 log_open XYF_DATA = 0;   // INSTALL running and the host keeps up
+U32 saved_sinks[4] XYF_DATA = {0, 0, 0, 0};
 // Core IPEND (BF70x 0x1fc02108, read by the stock dispatcher 11a007a8): any of
 // IVG5..IVG14 pending means a log call from an interrupt handler.
 bool in_interrupt() { return (word(0x1fc02108u) & 0x7fe0u) != 0; }
@@ -166,7 +166,7 @@ bool event_open() {
     return false;
 }
 void event_send(uint8_t type, U32 n) {
-    uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
+    uint8_t* const payload = XYF_PTR(uint8_t*, log_frame);
     uint8_t* const out = payload + 0x100;
     const U32 size = P::encode(uint8_t(type | P::t_reply), 0, payload, n, out, 0x100);
     if (size && raw_send(out, size)) ++result.log_sent;
@@ -177,7 +177,7 @@ void event_send(uint8_t type, U32 n) {
 }
 void log_line(const char* text) {
     if (!event_open()) return;
-    uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
+    uint8_t* const payload = XYF_PTR(uint8_t*, log_frame);
     P::put32(payload, P::s_ok);
     P::put32(payload + 4, now());
     U32 n = 8;
@@ -186,17 +186,17 @@ void log_line(const char* text) {
 }
 // boot.install's progress (1.37, #283): phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
 // before the writer runs: log_sink has no other way to know it.
-volatile U32 progress_total __attribute__((section(".data"))) = 0;
+volatile U32 progress_total XYF_DATA = 0;
 // A host's INSTALL or UNINSTALL runs, and its progress so far: each report turns the USB mark (host_hollow).
-volatile U32 host_installs __attribute__((section(".data"))) = 0;
-volatile U32 install_moves __attribute__((section(".data"))) = 0;
+volatile U32 host_installs XYF_DATA = 0;
+volatile U32 install_moves XYF_DATA = 0;
 void install_progress(U32 phase, U32 done, U32 total) {
     if (host_installs && !in_interrupt()) {
         install_moves = install_moves + 1;
         key_ui::host_view();
     }
     if (!event_open()) return;
-    uint8_t* const payload = reinterpret_cast<uint8_t*>(log_frame);
+    uint8_t* const payload = XYF_PTR(uint8_t*, log_frame);
     P::put32(payload, P::s_ok);
     P::put32(payload + 4, phase);
     P::put32(payload + 8, done);
@@ -221,7 +221,7 @@ void hook_logs() {
         word(log_sinks + 4 * i) = 0;
     }
     r.log_sink_before = any;
-    word(log_sinks) = reinterpret_cast<U32>(&log_sink);
+    word(log_sinks) = XYF_ADDR(U32, &log_sink);
     if (r.log_level_before < log_level) word(log_level_address) = log_level;
 }
 void unhook_logs() {
@@ -329,12 +329,12 @@ U32 append_block(uint8_t* p, U32 n, const void* data, U32 bytes) {
     return n;
 }
 // where key_ui painted B's stack (0: not painted, as in the simulator).
-volatile U32 stack_paint_begin __attribute__((section(".data"))) = 0;
+volatile U32 stack_paint_begin XYF_DATA = 0;
 void status(uint8_t seq) {
     uint8_t* p = files;
     if (stack_paint_begin)
-        result.stack_used = stack_mark::used(reinterpret_cast<const volatile uint32_t*>(stack_paint_begin),
-                                             reinterpret_cast<const volatile uint32_t*>(XYF_STACK_END));
+        result.stack_used = stack_mark::used(XYF_PTR(const volatile uint32_t*, stack_paint_begin),
+                                             XYF_PTR(const volatile uint32_t*, XYF_STACK_END));
     P::put32(p, P::s_ok);
     U32 n = append_block(p, 4, &result, sizeof(Result));
     n = append_block(p, n, &menu_link::result, sizeof(menu_link::Result));
@@ -343,7 +343,7 @@ void status(uint8_t seq) {
     n = append_block(p, n, &file_boot::result.timing, sizeof(xyf_boot::TimingInfo));
     n = append_block(p, n, &xyf_boot::storage_start, sizeof(xyf_boot::StorageStart));   // 191
     if (word(dry_run_area) == dry_run_magic && word(dry_run_area + 4) <= dry_run_max_bytes)   // last dry-run boot
-        n = append_block(p, n, reinterpret_cast<const void*>(dry_run_area + 8), word(dry_run_area + 4));
+        n = append_block(p, n, XYF_PTR(const void*, dry_run_area + 8), word(dry_run_area + 4));
     // #288, last: a block that does not fit is left out (append_block), never an earlier one
     n = append_block(p, n, &knob_input::input_log, sizeof(knob_input::InputLog));   // #288: keys and knob records
     n = append_block(p, n, &key_ui::frames, sizeof(key_ui::Frames));                 // #288: the menu's frame times

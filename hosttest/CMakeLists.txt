@@ -185,25 +185,20 @@ function(xyf_program name)
                "\"${name}\": {\"file\": \"$<TARGET_FILE_NAME:${name}>\", \"sources\": [${listed}]}")
 endfunction()
 
-# The simulator's rewritten sources (sim_sources), its gen/cold_policy.inc the host tools include, xyf_simulator().
+# The simulator: its source lists (sim_sources), its generated trace fixture, xyf_simulator().
 include(${CMAKE_CURRENT_SOURCE_DIR}/simulator.cmake)
 set(STRICT -Wall -Wextra -Werror)
 set(ASAN -fsanitize=address,undefined -fno-omit-frame-pointer)
 set(ASAN_STRICT -O1 -g ${ASAN} -fno-sanitize-recover=all)
 set(FREESTANDING -ffreestanding -fno-builtin)
 
-# tfw_import_source on the device's path (__bfin__) with the simulator's rewrite of the dispatcher.
-set(REWRITTEN ${CMAKE_BINARY_DIR}/rewritten/tfw_device_check.cpp)
-add_custom_command(OUTPUT ${REWRITTEN}
-  COMMAND ${Python_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/generate.py rewrite ${ROOT}
-          ${ROOT}/target/tfw_device_check.cpp ${REWRITTEN}
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/generate.py ${ROOT}/xy_forever/sim.py ${ROOT}/target/tfw_device_check.cpp VERBATIM)
+# tfw_import_source on the device's path (__bfin__).
 xyf_program(tfw_import_source OPTIONS -O2 ${STRICT} -Wno-unknown-attributes -D__bfin__=1
   -DXYF_HOST_CYCLES=1
-  INCLUDES ${ROOT}/target USES target/tfw_device_check.cpp
-  SOURCES tests/tfw_import_source_bridge.cpp ${REWRITTEN} target/tfw_import_source.cpp target/file_engine.cpp
-          target/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp native/p224.cpp
-          native/aes.cpp native/hash.cpp)
+  INCLUDES ${ROOT}/target
+  SOURCES tests/tfw_import_source_bridge.cpp target/tfw_device_check.cpp target/tfw_import_source.cpp
+          target/file_engine.cpp target/boot_services.cpp native/tfw_check.cpp native/tfw.cpp native/tfw_signature.cpp
+          native/p224.cpp native/aes.cpp native/hash.cpp)
 xyf_program(clock LIBRARY OPTIONS ${STRICT} INCLUDES ${ROOT}/target SOURCES tests/clock_bridge.cpp)
 # The composite USB driver against the stack model.
 xyf_program(mtp_usb OPTIONS ${STRICT} ${ASAN} SOURCES target/mtp_usb.cpp target/mtp_usb_test.cpp native/mtp_responder.cpp)
@@ -223,11 +218,10 @@ install(TARGETS zip_freestanding ARCHIVE DESTINATION xyf_hosttest/bin)
 set_property(GLOBAL APPEND PROPERTY XYF_PROGRAMS "\"zip_freestanding\": {\"file\": \
 \"$<TARGET_FILE_NAME:zip_freestanding>\", \"sources\": [\"native/zip.cpp\", \"native/inflate.cpp\", \"target/xyf_crc32.cpp\"]}")
 
-# The product's module + stack reservation (xyf-build --xyf-product), cold.cpp's ranges (gen/cold_policy.inc).
-set(POLICY ${CMAKE_BINARY_DIR}/sim-sources/gen/cold_policy.inc)
+# The product's module + stack reservation (xyf-build --xyf-product), cold.cpp's ranges (target/cold_policy.inc).
 set(EXTRACT_SOURCES host/tfw_extract.cpp native/tfw_os.cpp native/tfw.cpp native/tfw_check.cpp native/tfw_signature.cpp
                     native/p224.cpp native/aes.cpp native/hash.cpp native/inflate.cpp target/xyf_crc32.cpp native/ldr.cpp
-                    native/package_policy.cpp ${POLICY})
+                    native/package_policy.cpp)
 set(PRODUCT -DXYF_STACK_END=0x8ab84000u)
 foreach(variant "" _sanitized)
   set(flags -O2)
@@ -237,7 +231,7 @@ foreach(variant "" _sanitized)
     set(each FORK_EACH)  # many runs for one sanitizer start (tests/fork_each.py)
   endif()
   xyf_program(tfw_extract${variant} ${each} OPTIONS ${flags} ${STRICT} ${PRODUCT}
-    INCLUDES ${CMAKE_BINARY_DIR}/sim-sources/gen USES target/cold.cpp SOURCES ${EXTRACT_SOURCES})
+    USES target/cold_policy.inc SOURCES ${EXTRACT_SOURCES})
 endforeach()
 
 # The simulator variants the tests start (xy_forever/sim.py VARIANTS); another one builds on demand (hosttest/sim/).

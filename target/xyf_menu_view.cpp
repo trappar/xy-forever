@@ -1,15 +1,10 @@
 #include "xyf_menu_view.hpp"
+#include "xyf_hw.hpp"
 #include "ui_frame.hpp"
 #include "ui_pages.hpp"
 #include "ui_pages.hpp"
 #include "xyf_settings.hpp"
 #include "xyf_store.hpp"
-// Device: initialized data, not BSS (the cold link has no zero-initialization).
-#if defined(__bfin__)
-#define XYF_DATA __attribute__((section(".data")))
-#else
-#define XYF_DATA
-#endif
 namespace xyf { namespace menu {
 namespace {
 const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";   // 193

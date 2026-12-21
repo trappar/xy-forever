@@ -1,4 +1,4 @@
-"""Source groups built by the device simulator."""
+"""Source groups built by the device simulator: target/ (TARGET_SOURCES, the hosted ones), native/, sim/."""
 
 TARGET_SOURCES = (
     'usb_service',
@@ -57,24 +57,3 @@ NATIVE_SOURCES = (
 )  # the MTP responder; not memory.cpp: the host's libc serves memcpy and the rest (its byte loops took every copy, the
 # stock image's at each processor start among them, a byte at a time)
 SIM_SOURCES = ('clock', 'runtime', 'link', 'stock', 'devices', 'boot', 'stage2')
-# Files whose device-only (__bfin__) part the simulator hosts. boot_services.cpp is not one:
-# its device part reads the OTP key and stays out.
-DEVICE_PARTS = (
-    'usb_service.cpp',
-    'usb_service.hpp',
-    'storage_server.cpp',
-    'storage_server.hpp',
-    'file_client.cpp',
-    'file_client.hpp',
-    'peer_services.cpp',
-    'cold_storage.cpp',
-    'retained_lookup.cpp',
-    'cold_heap.cpp',
-    'xyf_clock.hpp',
-    'otp_keys.cpp',
-    'tfw_device_check.cpp',
-    'tfw_import_source.cpp',
-    'xyf_mods_io.cpp',
-    'xyf_mods_io.hpp',
-    'mtp_session.cpp',
-)

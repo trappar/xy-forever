@@ -1,4 +1,5 @@
 #include "cold_layout.hpp"
+#include "xyf_hw.hpp"
 #include "peer_services.hpp"
 #include "xyf_crc32.hpp"
 #include "cold_heap.hpp"
@@ -191,8 +192,8 @@ Result Stock121PeerSession::freeze_blob(const Byte* data, U32 size) {
 Result Stock121PeerSession::transfer(Byte* destination, U32 capacity, bool blob) {
     if (!staged_ || !role() || !link_ready() || active_ || transferring_ || agreed_ || declined_)
         return Result::unavailable;
-#if defined(__bfin__)
-    const U32 first = reinterpret_cast<U32>(scratch_), second = reinterpret_cast<U32>(destination);
+#if defined(__bfin__) || defined(XYF_SIM)
+    const U32 first = XYF_ADDR(U32, scratch_), second = XYF_ADDR(U32, destination);
     if (!dma_buffer_range(second, capacity) || (first < second + capacity && second < first + 65536))
         return fail(Result::bounds);
 #endif
@@ -227,8 +228,8 @@ Result Stock121PeerSession::start_receiving() {
 }
 Result Stock121PeerSession::freeze(const Byte* image, U32 size, const xyf_core::hash::Digest& admitted) {
     if (!opened_ || failed_ || role() || agreed_ || handshake_only_ || decline_) return Result::unavailable;
-#if defined(__bfin__)
-    const U32 begin = reinterpret_cast<U32>(image), scratch = reinterpret_cast<U32>(scratch_);
+#if defined(__bfin__) || defined(XYF_SIM)
+    const U32 begin = XYF_ADDR(U32, image), scratch = XYF_ADDR(U32, scratch_);
     if (!size || size > xyf_core::peer::maximum_image || !owned_buffer_range(begin, size) ||
         (begin < scratch + 65536 && scratch < begin + size))
         return fail(Result::bounds);
@@ -240,8 +241,8 @@ Result Stock121PeerSession::freeze(const Byte* image, U32 size, const xyf_core::
 }
 Result Stock121PeerSession::freeze_image(const Byte* image, U32 size, U32 crc, xyf_core::hash::Digest& digest) {
     if (!opened_ || failed_ || role() || agreed_ || handshake_only_ || decline_) return Result::unavailable;
-#if defined(__bfin__)
-    const U32 begin = reinterpret_cast<U32>(image), scratch = reinterpret_cast<U32>(scratch_);
+#if defined(__bfin__) || defined(XYF_SIM)
+    const U32 begin = XYF_ADDR(U32, image), scratch = XYF_ADDR(U32, scratch_);
     if (!size || size > xyf_core::peer::maximum_image || !owned_buffer_range(begin, size) ||
         (begin < scratch + 65536 && scratch < begin + size))
         return fail(Result::bounds);
@@ -259,24 +260,24 @@ Result Stock121PeerSession::admit(const xyf_core::hash::Digest& admitted) {
     diagnostic_.stage = Stage::receiving;
     return Result::ok;
 }
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 namespace {
 // One noinline, noclone instantiation per stock entry: its address load sits
 // beside the jump, which keeps the builder's straight-line call audit exact.
 template<U32 A, class R, class... Args> __attribute__((noinline, noclone)) R stock(Args... args) {
-    return reinterpret_cast<R (*)(Args...)>(A)(args...);
+    return XYF_FN(R(Args...), A)(args...);
 }
-volatile U32& word(U32 address) { return *reinterpret_cast<volatile U32*>(address); }
-volatile Byte& byte(U32 address) { return *reinterpret_cast<volatile Byte*>(address); }
+volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
+volatile Byte& byte(U32 address) { return *XYF_PTR(volatile Byte*, address); }
 // A system MMR read (SEC, ports, SPI, DMA): with the anomaly 19000058 workaround (xyf_smmr.hpp, #314). The poll
 // reads a dozen of them at every pass of a wait for the peer, while the link's interrupts arrive. One copy, out
 // of line: never inside a loop's body.
 __attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
 volatile U32 owner = 0xffffffffu; // initialized data; the cold link has no CRT.
-volatile U32 stale_deferred_node __attribute__((section(".data"))) = 0;     // first (cold entry)
-volatile U32 stale_deferred_latest __attribute__((section(".data"))) = 0;     // latest (e.g. after release 7)
+volatile U32 stale_deferred_node XYF_DATA = 0;     // first (cold entry)
+volatile U32 stale_deferred_latest XYF_DATA = 0;     // latest (e.g. after release 7)
 U32 crc(U32 address, U32 count) {
-    return xyf::crc::update_volatile(0, reinterpret_cast<const volatile uint8_t*>(address), count);
+    return xyf::crc::update_volatile(0, XYF_PTR(const volatile uint8_t*, address), count);
 }
 bool identity() {
     // Never L1 instruction SRAM (0x11a00000..0x11a0c000): cold core data
@@ -298,7 +299,7 @@ bool logs_muted() {
         if (word(0x8803d06cu + 4 * i)) return false;
     return true;
 }
-bool dma_buffer(const Byte* buffer, U32 count) { return dma_buffer_range(reinterpret_cast<U32>(buffer), count); }
+bool dma_buffer(const Byte* buffer, U32 count) { return dma_buffer_range(XYF_ADDR(U32, buffer), count); }
 void interrupt(Interrupt& irq, U32 id) {
     irq.id = id;
     irq.index = byte(0x11b00ac4u + id);
@@ -427,7 +428,7 @@ bool Stock121PeerSession::capture_state(Snapshot& s) {
     s.spi_count = smmr(s.spi + 0x20);
     s.tx_config = smmr(s.tx_dma + 8);
     s.rx_config = smmr(s.rx_dma + 8);
-    s.driver_phase = *reinterpret_cast<volatile unsigned short*>(s.driver + 4);
+    s.driver_phase = *XYF_PTR(volatile unsigned short*, s.driver + 4);
     s.active_request = word(s.driver + (s.role ? 0xb0 : 0x30));
     s.queue_head = word(s.driver + (s.role ? 0xac : 0x1c4));
     s.queue_tail = s.role ? 0 : word(s.driver + 0x1c8);
@@ -469,7 +470,7 @@ Result Stock121PeerSession::begin(services::Phase phase, Byte* scratch, U32 capa
                    client_.initialize(destination, destination_capacity, false) != xyf_core::peer::Status::ok))
         return fail(Result::bounds);
     if (role()) {
-        const U32 first = reinterpret_cast<U32>(scratch), second = reinterpret_cast<U32>(destination);
+        const U32 first = XYF_ADDR(U32, scratch), second = XYF_ADDR(U32, destination);
         if (first < second + destination_capacity && second < first + 65536) return fail(Result::bounds);
     }
     scratch_ = scratch;
@@ -480,7 +481,7 @@ Result Stock121PeerSession::begin(services::Phase phase, Byte* scratch, U32 capa
     diagnostic_.started_ms = now;
     diagnostic_.elapsed_ms = 0;
     identity_ms_ = now;
-    owner = reinterpret_cast<U32>(this);
+    owner = XYF_ADDR(U32, this);
     guarded_ = true;
     for (U32 i = 0; i < 4; ++i) {
         saved_logs_[i] = word(0x8803d06cu + 4 * i);
@@ -621,7 +622,7 @@ void Stock121PeerSession::respond(U32 result) {
 }
 Result Stock121PeerSession::poll(U32 now) {
     if (safe_to_handoff()) return Result::ready;
-    if (failed_ || !opened_ || owner != reinterpret_cast<U32>(this) || !logs_muted()) return fail(Result::lifecycle);
+    if (failed_ || !opened_ || owner != XYF_ADDR(U32, this) || !logs_muted()) return fail(Result::lifecycle);
     diagnostic_.elapsed_ms = now - diagnostic_.started_ms;
     if (timeout_ != no_cap && diagnostic_.elapsed_ms >= timeout_) return fail(Result::timeout);
     if (hold_ && role() && !diagnostic_.link_initialized && diagnostic_.elapsed_ms >= handshake_ms_)
@@ -649,7 +650,7 @@ Result Stock121PeerSession::poll(U32 now) {
         // b restarted alone. Never answer its bootloader: hold its first boot
         // request unanswered (a's bootloader answers it after a restarts) and serve nothing else.
         if (staged_ && !agreed_ && !pending_ && queued && request_pool_slot(driver_, queued) &&
-            !*reinterpret_cast<volatile unsigned short*>(queued + 0x1c) &&
+            !*XYF_PTR(volatile unsigned short*, queued + 0x1c) &&
             boot_request(word(queued), byte(queued + 5), word(queued + 8), word(queued + 0x18)) &&
             (peer_restart_ || (!rpc_ && !blob_ && !declined() && server_.phase() == xyf_core::peer::Phase::waiting))) {
             word(primary_ + 4) = 0;                                   // taken, as stock 889f65c2, never answered
@@ -667,7 +668,7 @@ Result Stock121PeerSession::poll(U32 now) {
         if (staged_ && !agreed_ && !pending_) {
             const U32 request = queued;
             if (request && request_pool_slot(driver_, request) && word(request) == 0x11907694u &&
-                !*reinterpret_cast<volatile unsigned short*>(request + 0x1c) &&
+                !*XYF_PTR(volatile unsigned short*, request + 0x1c) &&
                 command_request(byte(request + 5), word(request + 8), word(request + 0x18))) {
                 word(primary_ + 4) = 0;
                 pending_ = request;                 // as stock 889f65c2: take, clear
@@ -733,7 +734,7 @@ Result Stock121PeerSession::poll(U32 now) {
                 xyf_core::peer::Request req = {byte(pending_ + 5), word(pending_ + 8), word(pending_ + 0x18)};
                 if ((req.operation != 0x11 && req.operation != 0x12 && req.operation != 0x18) ||
                     word(pending_) != (req.operation == 0x18 ? 0x11907694u : 0x11907348u) ||
-                    *reinterpret_cast<volatile unsigned short*>(pending_ + 0x1c))
+                    *XYF_PTR(volatile unsigned short*, pending_ + 0x1c))
                     return fail(Result::protocol);
                 if (declined()) {
                     // No image (or already refused): only a partition select may be
@@ -754,7 +755,7 @@ Result Stock121PeerSession::poll(U32 now) {
                 if (status != xyf_core::peer::Status::ok) return fail(Result::protocol);
                 word(pending_ + 0x10) = word(pending_ + 0x14) = 0;
                 if (req.operation != 0x18) {
-                    word(pending_ + 0x20) = reinterpret_cast<U32>(scratch_);
+                    word(pending_ + 0x20) = XYF_ADDR(U32, scratch_);
                     word(pending_ + 0x24) = produced;
                     stock<0x889f4f10u, void>(scratch_, produced);
                 }
@@ -887,7 +888,7 @@ Result Stock121PeerSession::poll(U32 now) {
     return end();
 }
 Result Stock121PeerSession::end() {
-    if (!opened_ || !guarded_ || owner != reinterpret_cast<U32>(this) || !identity() || !logs_muted())
+    if (!opened_ || !guarded_ || owner != XYF_ADDR(U32, this) || !identity() || !logs_muted())
         return fail(Result::close);
     // Not agreed or not drained (e.g. a caller abandoning a held session): mark
     // the failure but still close, so no stock SPI handler stays registered

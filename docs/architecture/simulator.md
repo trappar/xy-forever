@@ -7,8 +7,10 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 The device's own C++ on the Mac, speaking the protocol on 127.0.0.1 (raw byte stream, no
 framing of its own). Code reaches the device only after it passes here.
 
-- **Hosted** (compiled from `target/`, rewritten mechanically by `xy_forever/sim.py`: casts through emulated
-  memory, `stock<>` calls to `sim/stock.cpp`, asm to host calls; a rewrite that stops matching fails the build):
+- **Hosted** (`target/` compiled as it is, with `XYF_SIM`; the list: `xy_forever/sim_sources.py`). Hardware goes
+  through `target/xyf_hw.hpp`, one Blackfin and one simulator side: `XYF_PTR`/`XYF_ADDR` (a device address and a
+  pointer: emulated memory), `XYF_FN` (stock calls: `sim/stock.cpp`), the asm (cycle counter, cache, stack pointer),
+  `XYF_DATA`. A hosted source's device part is `#if defined(__bfin__) || defined(XYF_SIM)`:
   `usb_service`, `usb_proto`, `storage_server`, `menu_link`, `file_boot` (both roles), `peer_services` (incl.
   `poll`), `cold_storage`, `retained_lookup`, `cold_heap`, the library/catalog/state modules, `native/` ldr, hash,
   peer_boot, trace_slot. Each processor is a process; the stock 1.2.1 image (private) is in its memory, so every

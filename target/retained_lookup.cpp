@@ -1,4 +1,5 @@
 #include "retained_lookup.hpp"
+#include "xyf_hw.hpp"
 #include "cold_heap.hpp"
 namespace xy_forever { namespace retained_lookup {
 namespace {
@@ -96,10 +97,10 @@ Result find_exact(const Memory& m, U32 sentinel, const char* name, U32& device, 
     d.offending_address = 0;
     return Result::ok;
 }
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 namespace {
 bool native_read(void*, U32 address, Byte* output, U32 count) {
-    const volatile Byte* input = reinterpret_cast<const volatile Byte*>(address);
+    const volatile Byte* input = XYF_PTR(const volatile Byte*, address);
     for (U32 i = 0; i != count; ++i) output[i] = input[i];
     return true;
 }
@@ -112,7 +113,7 @@ Result stock121_yaffs_device(U32& device, Diagnostic& diagnostic) {
     device = 0;
     diagnostic.visited = diagnostic.name_bytes = diagnostic.reads = diagnostic.offending_address = 0;
     Result (*const self)(U32&, Diagnostic&) = &stock121_yaffs_device;
-    const U32 code = reinterpret_cast<U32>(self);
+    const U32 code = XYF_ADDR(U32, self);
     if (code >= cold_heap::arena_context && code < cold_heap::arena_end) return Result::placement;
     cold_heap::Snapshot heap;
     cold_heap::Result result;

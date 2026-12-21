@@ -16,12 +16,11 @@
 // leaves the old file, or only the .part, which load() takes.
 const U32 menu_log_quiet_ms = 2000, menu_log_command_ms = 300, menu_log_gap_ms = 10000, menu_log_retry_ms = 60000,
           menu_log_plan_ms = 2000;
-U32 menu_log_flush_ms __attribute__((section(".data"))) = 0;
-U32 menu_log_failed __attribute__((section(".data"))) = 0;
-U32 menu_log_try_ms __attribute__((section(".data"))) = 0;
-U32 menu_log_plan_step __attribute__((section(".data"))) = 0; // #376: the plan step the file last had
-U32 menu_log_job_id __attribute__((section(".data"))) = 0, menu_log_job_state __attribute__((section(".data"))) = 0,
-                    menu_log_job_phase __attribute__((section(".data"))) = 0;
+U32 menu_log_flush_ms XYF_DATA = 0;
+U32 menu_log_failed XYF_DATA = 0;
+U32 menu_log_try_ms XYF_DATA = 0;
+U32 menu_log_plan_step XYF_DATA = 0; // #376: the plan step the file last had
+U32 menu_log_job_id XYF_DATA = 0, menu_log_job_state XYF_DATA = 0, menu_log_job_phase XYF_DATA = 0;
 
 void menu_log_number(const char* a, U32 v, const char* b = "") {
     char text[12];
@@ -65,7 +64,7 @@ struct MenuLogWrite {
     int fd;
     bool opened;
 };
-MenuLogWrite menu_log_writing __attribute__((section(".data"))) = {mw_idle, 0, 0, 0, 0, 0, -1, false};
+MenuLogWrite menu_log_writing XYF_DATA = {mw_idle, 0, 0, 0, 0, 0, -1, false};
 const U32 menu_log_step_ms = 8;
 U32 menu_log_written(U32 code) { // a write's end: its status
     mlg::Log& l = mlog();

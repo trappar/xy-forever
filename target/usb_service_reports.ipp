@@ -11,7 +11,7 @@ struct PackageReport {
     uint8_t buffer[xyf_core::json::document_bytes], prefix[268], identity[32];
 };
 static_assert(sizeof(PackageReport) <= 0x10000u, "report workspace fits below the reserved MTP slot");
-PackageReport& report_slot() { return *reinterpret_cast<PackageReport*>(job_work_end - 0x10000u); }
+PackageReport& report_slot() { return *XYF_PTR(PackageReport*, job_work_end - 0x10000u); }
 void report_end(U32 code, bool more = true) {
     PackageReport& r = report_slot();
     if (r.fd >= 0 && !r.io.lost()) r.io.close(r.fd);

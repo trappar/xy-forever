@@ -9,19 +9,19 @@
 // can be left, and it is removed when the abandoned write is noticed (stream_turn, the next write_begin) or at the
 // next USB start (boot_sweep_turn). #513: on /fat32 (another volume: no rename from tmp/) the bytes go into the
 // target itself, as MTP's uploads (stream_tmp empty); a failed or abandoned write removes it (and a file it replaced).
-volatile U32 stream_open __attribute__((section(".data"))) = 0;       // a streamed write is in progress
-volatile U32 stream_done __attribute__((section(".data"))) = 0;       // the last write_end succeeded (its retry: ok)
-volatile U32 stream_ms __attribute__((section(".data"))) = 0;         // now() at the last piece
-volatile U32 stream_ending __attribute__((section(".data"))) = 0; // #416: write_end's checks run (the screen moves)
-int stream_fd __attribute__((section(".data"))) = -1;
-uint32_t stream_size __attribute__((section(".data"))) = 0, stream_crc __attribute__((section(".data"))) = 0;
-uint32_t stream_received __attribute__((section(".data"))) = 0, stream_running __attribute__((section(".data"))) = 0;
-uint32_t stream_back __attribute__((section(".data"))) = 0, stream_error __attribute__((section(".data"))) = 0;
-uint8_t stream_sha[32] __attribute__((section(".data"))) = {0};
-uint8_t stream_back_sha[32] __attribute__((section(".data"))) = {0}; // #419: the read-back's (zero: not read)
-char stream_tmp[file_engine::upload_bytes] __attribute__((section(".data"))) = {0};
-char stream_target[file_engine::max_path] __attribute__((section(".data"))) = {0};
-U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
+volatile U32 stream_open XYF_DATA = 0;       // a streamed write is in progress
+volatile U32 stream_done XYF_DATA = 0;       // the last write_end succeeded (its retry: ok)
+volatile U32 stream_ms XYF_DATA = 0;         // now() at the last piece
+volatile U32 stream_ending XYF_DATA = 0; // #416: write_end's checks run (the screen moves)
+int stream_fd XYF_DATA = -1;
+uint32_t stream_size XYF_DATA = 0, stream_crc XYF_DATA = 0;
+uint32_t stream_received XYF_DATA = 0, stream_running XYF_DATA = 0;
+uint32_t stream_back XYF_DATA = 0, stream_error XYF_DATA = 0;
+uint8_t stream_sha[32] XYF_DATA = {0};
+uint8_t stream_back_sha[32] XYF_DATA = {0}; // #419: the read-back's (zero: not read)
+char stream_tmp[file_engine::upload_bytes] XYF_DATA = {0};
+char stream_target[file_engine::max_path] XYF_DATA = {0};
+U32 stream_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 xyf_core::hash::Sha256& stream_hash() { return *reinterpret_cast<xyf_core::hash::Sha256*>(stream_hash_storage); }
 const char* stream_file() { return stream_tmp[0] ? stream_tmp : stream_target; } // the file written: tmp/'s, or #513's
 static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons first
@@ -31,8 +31,8 @@ static const U32 stream_idle_ms = 5000; // below window_settle_ms: B abandons fi
 // stream_failed: a left write's failure found after its piece was answered, reported by the next write_data or
 // write_end instead of s_state.
 bool mtp_busy(); // usb_service_mtp_session.ipp
-uint32_t stream_left __attribute__((section(".data"))) = 0;
-uint32_t stream_failed __attribute__((section(".data"))) = 0;
+uint32_t stream_left XYF_DATA = 0;
+uint32_t stream_failed XYF_DATA = 0;
 
 // An upload is in progress: a staging still receiving, or a streamed write.
 bool uploading() { return (put_expected && result.put_received != put_expected) || stream_open; }
@@ -230,15 +230,15 @@ void write_end(uint8_t seq) {
 // (file_client::mount_epoch, as file.read_stream's); the menu loop's own file work waits meanwhile (transfer_held).
 // Its size counts in 32 bits: too_large past hash_max.
 static const U32 hash_max = 0xffff0000u, hash_slice_ms = 20;
-volatile U32 hash_active __attribute__((section(".data"))) = 0;
-U32 hash_seq __attribute__((section(".data"))) = 0;
-int hash_fd __attribute__((section(".data"))) = -1;
-U32 hash_epoch __attribute__((section(".data"))) = 0; // file_client::mount_epoch() at the open
-uint32_t hash_size __attribute__((section(".data"))) = 0; // the bytes hashed so far
-char hash_path[file_engine::max_path] __attribute__((section(".data"))) = {0};
-U32 hash_out __attribute__((section(".data"))) = 0; // a read left out on A, into the half hash_half
-U32 hash_half __attribute__((section(".data"))) = 0;
-U32 hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] __attribute__((section(".data"))) = {0};
+volatile U32 hash_active XYF_DATA = 0;
+U32 hash_seq XYF_DATA = 0;
+int hash_fd XYF_DATA = -1;
+U32 hash_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
+uint32_t hash_size XYF_DATA = 0; // the bytes hashed so far
+char hash_path[file_engine::max_path] XYF_DATA = {0};
+U32 hash_out XYF_DATA = 0; // a read left out on A, into the half hash_half
+U32 hash_half XYF_DATA = 0;
+U32 hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 xyf_core::hash::Sha256& hash_sha() { return *reinterpret_cast<xyf_core::hash::Sha256*>(hash_storage); }
 
 // A's answer to the read left out (busy: none left; mounted stale past its bound, as file.read's).

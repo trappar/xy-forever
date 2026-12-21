@@ -9,7 +9,7 @@
 // nothing itself: every write is a job's (the content switch, the config job's config.json).
 namespace xy_forever { namespace mods_io {
 static const uint32_t redraw_ms = 150, quiet_ms = 1000, read_bytes = 2048;
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 // One slice of the work, every menu-loop pass: the converge sequence's step, the record's read, a pack change's write.
 // Nonzero: draw again (the progress screen changed; #416: the progress screen's motion is key_ui's, every frame_ms).
 uint32_t pump();

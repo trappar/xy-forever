@@ -46,7 +46,7 @@ def lifecycle():
         function(storage, 'Result Stock121ReadOnlySession::' + name)
         for name in ('open_write_window(', 'close_write_window(', 'reopen_read_only(')
     )
-    bodies = bodies.replace('__asm__ volatile("ssync;" ::: "memory");', '')
+    bodies = bodies.replace('XYF_SSYNC();', '')
     bodies = 'namespace cold_storage {\n' + bodies + '\n}\n'
     return bodies + '\n'.join(function(server, name) for name in ('bool open_window(', 'void close_engine('))
 

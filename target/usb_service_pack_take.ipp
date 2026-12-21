@@ -37,7 +37,7 @@ struct TakeJob {
     uint8_t list[xyf::manifest::max_files * (xyf::manifest::list_line + 1)];
 };
 static_assert(sizeof(TakeJob) < job_work_end - pack_import_work, "take-over workspace");
-TakeJob& take_job() { return *reinterpret_cast<TakeJob*>(pack_import_work); } // (no import runs meanwhile)
+TakeJob& take_job() { return *XYF_PTR(TakeJob*, pack_import_work); } // (no import runs meanwhile)
 
 void take_hex(const uint8_t* sha, char* hex) {
     for (U32 i = 0; i != 32; ++i) {
@@ -51,7 +51,7 @@ U32 take_start(const char* id) {
     if (!xyf::manifest::pack_name(id)) return P::s_bad_request;
     const U32 ready = file_client::mount_ready(mounted);
     if (ready) return ready;
-    TakeJob& t = *new (reinterpret_cast<void*>(pack_import_work)) TakeJob;
+    TakeJob& t = *new (XYF_PTR(void*, pack_import_work)) TakeJob;
     xj::copy(t.id, id);
     t.io.link = 0;
     if (!join(t.live, live_packs, "/", id) || !join(t.sealed, take_scratch, "/sealed") ||

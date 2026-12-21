@@ -118,7 +118,7 @@ U32 put_managed(cold_storage::Stock121ReadOnlySession& storage, U32 request, U32
         close_managed_blob(storage);
         return HP::s_bad_request;
     }
-    if (storage.managed_blob_write(managed_blob_out, reinterpret_cast<const void*>(word(request + 0x20)), bytes) !=
+    if (storage.managed_blob_write(managed_blob_out, XYF_PTR(const void*, word(request + 0x20)), bytes) !=
         cold_storage::Result::ok) {
         close_managed_blob(storage);
         return HP::s_storage;

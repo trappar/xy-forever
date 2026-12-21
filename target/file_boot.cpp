@@ -1,4 +1,5 @@
 #include "cold_layout.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_clock.hpp"
 #include "file_boot.hpp"
 #include "cold_heap.hpp"
@@ -20,16 +21,15 @@
 // Test025 (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result __attribute__((section(".data"))) = {magic};
+Result result XYF_DATA = {magic};
 }}
 // Storage-image handoff read by cold.cpp: set to
 // 1 only after a commit and an exact copy to the RAM-boot source.
 extern "C" {
 volatile uint32_t xy_forever_storage_image_loaded = 0xffffffffu;
-volatile uint32_t xy_forever_storage_image_bytes __attribute__((section(".data"))) = 0;
+volatile uint32_t xy_forever_storage_image_bytes XYF_DATA = 0;
 extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 }
-extern "C" char xy_forever_module_end[] __asm__("__end");
 
 namespace {
 using xyf_core::Byte;
@@ -40,13 +40,13 @@ typedef peer_services::Result SessionResult;
 
 U32 cycles_div1024() {
     U32 low, high;
-    __asm__ volatile("%0 = CYCLES; %1 = CYCLES2;" : "=d"(low), "=d"(high));
+    XYF_CYCLES(low, high);
     return (low >> 10) | (high << 22);
 }
 // 400 MHz core clock: ms = units * 0.00256 ~= units * 21 / 8192 (see key_ui).
-volatile U32 start_ms __attribute__((section(".data"))) = 0; // xyf_clock: wrap-safe, no session cap needed
+volatile U32 start_ms XYF_DATA = 0; // xyf_clock: wrap-safe, no session cap needed
 U32 now() { return xyf::clock::ms() - start_ms; }
-Byte byte(U32 address) { return *reinterpret_cast<const volatile Byte*>(address); }
+Byte byte(U32 address) { return *XYF_PTR(const volatile Byte*, address); }
 
 // Table-driven (xyf_crc32): this runs up to four times over a 2-4 MB image.
 U32 crc32(const volatile Byte* data, U32 count) { return xyf::crc::update_volatile(0, data, count); }
@@ -54,21 +54,21 @@ U32 crc32(const volatile Byte* data, U32 count) { return xyf::crc::update_volati
 const U32 paint = 0x5ca1ab1eu, stack_top = XYF_STACK_END;
 U32 stack_pointer() {
     U32 sp;
-    __asm__ volatile("%0 = SP;" : "=d"(sp));
+    XYF_STACK_POINTER(sp);
     return sp;
 }
 U32 paint_stack() {
-    U32 begin = (reinterpret_cast<U32>(xy_forever_module_end) + 3u) & ~3u;
+    U32 begin = (XYF_ADDR(U32, XYF_MODULE_END) + 3u) & ~3u;
 #if defined(XYF_STACK_PAINT_FLOOR)
     if (begin < XYF_STACK_PAINT_FLOOR) begin = XYF_STACK_PAINT_FLOOR;
 #endif
     const U32 end = (stack_pointer() - 256u) & ~3u;
-    for (U32 a = begin; a < end; a += 4) *reinterpret_cast<volatile U32*>(a) = paint;
+    for (U32 a = begin; a < end; a += 4) *XYF_PTR(volatile U32*, a) = paint;
     return begin;
 }
 U32 stack_used(U32 begin) {
     U32 a = begin;
-    while (a < stack_top && *reinterpret_cast<volatile U32*>(a) == paint) a += 4;
+    while (a < stack_top && *XYF_PTR(volatile U32*, a) == paint) a += 4;
     return stack_top - a;
 }
 
@@ -80,7 +80,7 @@ U32 stack_used(U32 begin) {
 // Test 051: 1 when the last admitted image is plain (an official os.ldr: no
 // report slot, so no reporter); cold.cpp then boots it without the report patch.
 extern "C" {
-volatile uint32_t xy_forever_storage_image_plain __attribute__((section(".data"))) = 0;
+volatile uint32_t xy_forever_storage_image_plain XYF_DATA = 0;
 }
 
 U32 admit(Byte* image, U32 bytes) {
@@ -112,10 +112,10 @@ U32 admit(Byte* image, U32 bytes) {
 bool hand_off(U32 bytes, U32 crc) {
     Result& r = result;
     const U32 handoff_start = now();
-    const volatile U32* from = reinterpret_cast<const volatile U32*>(staging);
-    volatile U32* to = reinterpret_cast<volatile U32*>(boot_buffer);
+    const volatile U32* from = XYF_PTR(const volatile U32*, staging);
+    volatile U32* to = XYF_PTR(volatile U32*, boot_buffer);
     for (U32 i = 0; i != (bytes + 3) / 4; ++i) to[i] = from[i];
-    r.copy_crc = crc32(reinterpret_cast<const volatile Byte*>(boot_buffer), bytes);
+    r.copy_crc = crc32(XYF_PTR(const volatile Byte*, boot_buffer), bytes);
     if (r.role == 1) {
         r.timing.b_handoff_ms = now() - handoff_start;
         r.timing.valid |= xyf_boot::timing_handoff;
@@ -154,7 +154,7 @@ U32 read_image(cold_storage::Stock121ReadOnlySession& storage, const char* path,
     bytes = 0;
     const int fd = storage.direct_open(path);
     if (fd < 0) return reason_open;
-    Byte* target = reinterpret_cast<Byte*>(staging);
+    Byte* target = XYF_PTR(Byte*, staging);
     const U32 capacity = staging_bytes - 512; // client keeps the stock extra sector
     U32 reason = reason_ok;
     int got = 0;
@@ -199,9 +199,9 @@ void a_follow(cold_storage::Stock121ReadOnlySession& storage) {
     a_close_files(storage);
     usb_service::reset_self();
 }
-xyf::state_write::Collector a_collector __attribute__((section(".data"))) = {0, 0};
+xyf::state_write::Collector a_collector XYF_DATA = {0, 0};
 // Test 059 (a): index of the staged, checked image (0xffffffff = none).
-volatile U32 a_prepared __attribute__((section(".data"))) = 0xffffffffu;
+volatile U32 a_prepared XYF_DATA = 0xffffffffu;
 
 U32 a_default_index(xyf::library::Library& lib) {
     lib.state.once[0] = 0; // no "once" while read-only
@@ -226,7 +226,7 @@ void a_settings(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xy
     namespace xs = xyf::settings;
     xs::defaults(record);
     if (!mounted || !storage.direct_ready()) return;
-    Byte* text = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
+    Byte* text = XYF_PTR(Byte*, xyf_boot::scan_buffer);
     uint32_t length = 0;
     const char* file = xyf::library::detail::present(storage, xs::path) ? xs::path : xs::old_path;
     if (!xyf::library::detail::read_text(storage, file, text, xs::max_text, length)) return;
@@ -307,7 +307,7 @@ bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const
 int a_file_sha(cold_storage::Stock121ReadOnlySession& storage, const char* file, xyf_core::hash::Digest& d) {
     const int fd = storage.direct_open(file);
     if (fd < 0) return storage.direct_error() == -2 ? 0 : -1;
-    Byte* piece = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
+    Byte* piece = XYF_PTR(Byte*, xyf_boot::scan_buffer);
     xyf_core::hash::Sha256 h;
     bool ok = false;
     for (U32 guard = 0; guard != 64; ++guard) {
@@ -325,7 +325,7 @@ int a_file_sha(cold_storage::Stock121ReadOnlySession& storage, const char* file,
 bool a_list_line(cold_storage::Stock121ReadOnlySession& storage, const char* list, const char* rel, Byte* hex) {
     const int fd = storage.direct_open(list);
     if (fd < 0) return false;
-    Byte* piece = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
+    Byte* piece = XYF_PTR(Byte*, xyf_boot::scan_buffer);
     xyf::content::LineFinder f;
     xyf::content::find_begin(f, rel);
     for (U32 guard = 0; guard != 64 && !f.found; ++guard) { // 2.5 MiB: a list holds at most 4096 lines
@@ -375,7 +375,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // #204: another entry's content, booted once
     else if (a_content_set_missing(storage, lib, lib.entries[def])) doubt |= xc::doubt_content_set; // #289
     else if (a_catalog_changed(storage, lib, lib.entries[def])) doubt |= xc::doubt_catalog; // #507
-    Byte* text = reinterpret_cast<Byte*>(xyf_boot::scan_buffer);
+    Byte* text = XYF_PTR(Byte*, xyf_boot::scan_buffer);
     uint32_t length = 0;
     if (workspaces_on && def >= 0) { // #508: workspace-state.json (else .old) must be active for the default
         namespace xw = xyf::workspace;
@@ -426,7 +426,7 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
         timing.valid |= xyf_boot::timing_read;
         if (reason == reason_ok) {
             phase = now();
-            crc = crc32(reinterpret_cast<const volatile Byte*>(staging), bytes);
+            crc = crc32(XYF_PTR(const volatile Byte*, staging), bytes);
             timing.a_crc_ms = now() - phase;
             timing.valid |= xyf_boot::timing_crc;
             const bool matched = xyf::cold_library::matches(selection, bytes, crc);
@@ -435,7 +435,7 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
         }
         if (reason == reason_ok) {
             phase = now();
-            r.admit_reason = admit(reinterpret_cast<Byte*>(staging), bytes);
+            r.admit_reason = admit(XYF_PTR(Byte*, staging), bytes);
             timing.a_admit_ms = now() - phase;
             timing.valid |= xyf_boot::timing_a_admit;
             if (r.admit_reason != reason_ok) reason = reason_policy;
@@ -446,12 +446,12 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
 }
 
 // 191: A's storage start for B (the catalog's reserved word, xyf_boot.hpp) and its mount attempts.
-volatile U32 a_storage_word __attribute__((section(".data"))) = 0;
-volatile U32 a_attempts __attribute__((section(".data"))) = 0;
-volatile U32 a_failure_served __attribute__((section(".data"))) = 0; // B has seen the failed mount
+volatile U32 a_storage_word XYF_DATA = 0;
+volatile U32 a_attempts XYF_DATA = 0;
+volatile U32 a_failure_served XYF_DATA = 0; // B has seen the failed mount
 // 192: A's storage repair this boot (xyf_boot::repair_*): pending after a read-only mount failed with
 // write_attempt; done or failed after the one attempt (then no more mounts this boot).
-volatile U32 a_repair __attribute__((section(".data"))) = 0;
+volatile U32 a_repair XYF_DATA = 0;
 U32 cap255(U32 v) { return v > 0xffu ? 0xffu : v; }
 void a_note_mount(cold_storage::Stock121ReadOnlySession& storage, U32 outcome, U32 took_ms) {
     ++a_attempts;
@@ -489,15 +489,15 @@ U32 a_rescan(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xyf::
     xyf::library::detail::reset(lib);
     r.menu.scan_error = 0xffu;
     if (mounted && storage.direct_ready()) {
-        const xyf::library::Error error = xyf::library::scan_direct(
-            storage, lib, reinterpret_cast<Byte*>(xyf_boot::scan_buffer), xyf_boot::scan_capacity);
+        const xyf::library::Error error =
+            xyf::library::scan_direct(storage, lib, XYF_PTR(Byte*, xyf_boot::scan_buffer), xyf_boot::scan_capacity);
         r.menu.scan_error = U32(error);
         if (error != xyf::library::Error::ok) xyf::library::detail::reset(lib);
     }
     r.library.count = lib.count;
     r.library.skipped = lib.skipped;
-    r.menu.catalog_bytes = xyf::catalog::encode(lib, reinterpret_cast<Byte*>(xyf_boot::catalog_buffer),
-                                                xyf_boot::catalog_capacity, a_storage_word);
+    r.menu.catalog_bytes =
+        xyf::catalog::encode(lib, XYF_PTR(Byte*, xyf_boot::catalog_buffer), xyf_boot::catalog_capacity, a_storage_word);
     return r.menu.catalog_bytes;
 }
 
@@ -546,7 +546,7 @@ extern "C" void xy_forever_file_boot() {
             xy_forever_storage_image_loaded = 1;
             r.outcome = outcome_file;
             if (r.role == 1) // #345, #349 (a dry run writes its own after)
-                usb_service::home_os_start(b_dev_once != 0, reinterpret_cast<const Byte*>(boot_buffer), bytes);
+                usb_service::home_os_start(b_dev_once != 0, XYF_PTR(const Byte*, boot_buffer), bytes);
         } else r.outcome = outcome_copy;
     } else {
         r.outcome = r.declined ? (r.role == 0 && !serve ? outcome_no_image : outcome_refused) : outcome_link;

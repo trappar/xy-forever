@@ -109,7 +109,7 @@ U32 content_begin(const char* id, bool menu, bool write_default) {
     recovery_offer = 0;
     return P::s_ok;
 }
-volatile U32 recovery_scan __attribute__((section(".data"))) = 0;
+volatile U32 recovery_scan XYF_DATA = 0;
 void recovery_turn() {
     if (job_state == job_busy || package_active || reporting) return;
     const U32 view = xyf_boot::storage_view();

@@ -4,10 +4,10 @@
 // corner paints only while where_screen is set: from crash_on to crash_off (key_ui_crash.ipp), the span in which
 // the menu has the screen and its present works. A wait polls (where_wait) and paints once, with the menu's own
 // present, from the wait's loop: never from an interrupt (IPEND, as usb_service in_interrupt).
-volatile uint32_t where_word_now __attribute__((section(".data"))) = 0;
-volatile uint32_t where_since __attribute__((section(".data"))) = 0;
-volatile uint32_t where_shown __attribute__((section(".data"))) = 0;
-volatile uint32_t where_screen __attribute__((section(".data"))) = 0;
+volatile uint32_t where_word_now XYF_DATA = 0;
+volatile uint32_t where_since XYF_DATA = 0;
+volatile uint32_t where_shown XYF_DATA = 0;
+volatile uint32_t where_screen XYF_DATA = 0;
 void present();
 // From present, after the screen: the label in the top-right corner (where.hpp draw).
 void where_draw(uint16_t* fb) {

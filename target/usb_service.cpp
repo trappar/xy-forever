@@ -1,4 +1,5 @@
 #include "xyf_clock.hpp"
+#include "xyf_hw.hpp"
 #include "xyf_smmr.hpp"
 #if defined(XYF_SIM)
 #include <stdlib.h>                     // getenv: the simulator's official content digests (#183)
@@ -7,6 +8,10 @@
 #include "xyf_workspace.hpp"
 #include "xyf_usb_pulse.hpp"
 #include "usb_service.hpp"
+#if defined(XYF_SIM_HELLO_TEXT)         // a simulator variant's own hello text (a pre-v1 device: xy_forever/sim.py)
+#undef XYF_USBP_HELLO_TEXT
+#define XYF_USBP_HELLO_TEXT XYF_SIM_HELLO_TEXT
+#endif
 #include "usb_spans.hpp"
 #include "file_boot.hpp"
 #include "key_ui.hpp"
@@ -25,16 +30,16 @@
 // XY Forever USB service (see usb_service.hpp). Stock addresses: the
 // authenticated 1.2.1 bootloader, mapped offline (docs/hardware/usb.md, Boot partition and USB).
 namespace xy_forever { namespace usb_service {
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 // Initialized data, not BSS: the cold link has no zero-initialization.
-Result result __attribute__((section(".data"))) = {magic};
+Result result XYF_DATA = {magic};
 #endif
 
 uint32_t identity() {
     uint32_t bits = 0;
     for (uint32_t i = 0; i != xyf::usb_spans::count; ++i) {
         const uint32_t* s = xyf::usb_spans::table[i];
-        const volatile uint8_t* p = reinterpret_cast<const volatile uint8_t*>(s[0]);
+        const volatile uint8_t* p = XYF_PTR(const volatile uint8_t*, s[0]);
         if (xyf::crc::update_volatile(0, p, s[1]) != s[2]) bits |= 1u << (i & 31u);
     }
     return bits;
@@ -77,7 +82,7 @@ uint32_t writer_sectors(const char* line) {
 }
 }}
 
-#if defined(__bfin__)
+#if defined(__bfin__) || defined(XYF_SIM)
 #include "menu_link.hpp"
 #include "storage_server.hpp"
 #include "file_client.hpp"

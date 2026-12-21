@@ -174,7 +174,7 @@ struct AdoptSlot {
     uint8_t piece[file_client::piece_max];
 };
 // In the content switch's work region, as the config job (one job at a time).
-AdoptSlot& aslot() { return *reinterpret_cast<AdoptSlot*>(XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes); }
+AdoptSlot& aslot() { return *XYF_PTR(AdoptSlot*, XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes); }
 static_assert(sizeof(AdoptSlot) < 0x10000u, "below the save log's text");
 // #183: the content set's listing and list, above the save log's text (as the pack import's work: one job at a time).
 struct ContentSetWork {
@@ -200,7 +200,7 @@ struct ContentSetWork {
 };
 constexpr U32 content_set_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(content_set_work + sizeof(ContentSetWork) <= job_work_end - mods_metadata_bytes, "below the page's work");
-ContentSetWork& cwork() { return *reinterpret_cast<ContentSetWork*>(content_set_work); }
+ContentSetWork& cwork() { return *XYF_PTR(ContentSetWork*, content_set_work); }
 // 64 lowercase hex digits as 32 bytes (#417: the uninstall's previous entry; the simulator's digests below).
 bool hex_digest(const char* t, uint8_t* out) {
     for (U32 i = 0; i != 64; ++i) {
@@ -819,7 +819,7 @@ U32 adopt_read(AdoptSlot& a, U32 error) {
 // #419: upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption or the uninstall's check).
 // Nothing writes in upgrade/ while XY Forever runs (SAFETY.md: the engine refuses it on both processors, MTP too), so the
 // upgrade entry's adoption takes that answer instead of hashing the same bytes again.
-U32 upgrade_stock __attribute__((section(".data"))) = 0;
+U32 upgrade_stock XYF_DATA = 0;
 // #417: the entry's next copy to check (ad_open), after one missing or not what the entry takes. None left: it fails as
 // before: the OS 1.2.1 entry as upgrade/'s copy did (missing: "No OS 1.2.1 in upgrade/.", else not OS 1.2.1), the
 // previous entry missing, or not another OS.

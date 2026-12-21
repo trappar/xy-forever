@@ -24,11 +24,11 @@ enum PackBlobStep { pb_try, pb_stage, pb_clear, pb_replace, pb_publish, pb_open,
 // The record: version=1, sha256= the header's ciphertext digest, then (#290) source= the .tfw it was imported from
 // and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs), then
 // (#292) bytes= its unpacked size (every member's), which the Content page's disk figure counts.
-volatile U32 pack_import_phase __attribute__((section(".data"))) = pack_idle;
-U32 pack_import_done __attribute__((section(".data"))) = 0;
-U32 pack_import_total __attribute__((section(".data"))) = 0;
-U32 pack_import_error __attribute__((section(".data"))) = 0;
-U32 pack_import_members __attribute__((section(".data"))) = 0; // the members this run extracted (job.status steps)
+volatile U32 pack_import_phase XYF_DATA = pack_idle;
+U32 pack_import_done XYF_DATA = 0;
+U32 pack_import_total XYF_DATA = 0;
+U32 pack_import_error XYF_DATA = 0;
+U32 pack_import_members XYF_DATA = 0; // the members this run extracted (job.status steps)
 // #195: where a failed import stopped, for the menu log's line. site: the step << 8 | the call (pack_site),
 // plus pack_source_close / pack_link_lost / pack_cleanup; detail: the member << 16 | A's errno or 0x8000 | an outcome.
 enum PackSite : U32 {
@@ -40,8 +40,8 @@ enum PackSite : U32 {
     pack_link_lost = 0x20000,
     pack_cleanup = 0x40000
 };
-U32 pack_import_site __attribute__((section(".data"))) = 0;
-U32 pack_import_detail __attribute__((section(".data"))) = 0;
+U32 pack_import_site XYF_DATA = 0;
+U32 pack_import_detail XYF_DATA = 0;
 U32 pack_fail(U32 site, U32 detail, U32 code) {
     if (!pack_import_site) {
         pack_import_site = site;
@@ -96,7 +96,7 @@ struct PackImportJob {
 };
 constexpr U32 pack_import_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack import workspace");
-PackImportJob& import_job() { return *reinterpret_cast<PackImportJob*>(pack_import_work); }
+PackImportJob& import_job() { return *XYF_PTR(PackImportJob*, pack_import_work); }
 
 bool pack_import_checkpoint(void* context) {
     auto& j = *static_cast<PackImportJob*>(context);
@@ -161,7 +161,7 @@ struct PackPeek {
     char name[32], version[12], author[24], folder[xyf::packs::name_bytes];
     U32 bytes, status, done;
 };
-PackPeek pack_peek __attribute__((section(".data"))) = {};
+PackPeek pack_peek XYF_DATA = {};
 void pack_peek_take(PackImportJob& j) {
     namespace pk = xyf::packs;
     U32 f = 0;
@@ -191,7 +191,7 @@ U32 pack_import_start(const char* name, bool peek = false) {
     if (!a_serving()) return P::s_link;
     const U32 ready = file_client::mount_ready(mounted);
     if (ready) return ready;
-    auto& j = *new (reinterpret_cast<void*>(pack_import_work)) PackImportJob;
+    auto& j = *new (XYF_PTR(void*, pack_import_work)) PackImportJob;
     char path[file_engine::max_path];
     const int store = pack_kind(j.io, "/yaffs2", "xy-forever");
     if (store != 1) return store == -1 ? P::s_storage : P::s_refused;
