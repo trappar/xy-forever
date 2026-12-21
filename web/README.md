@@ -74,8 +74,8 @@ header: [Home and the site's flow](docs/site.md).
 - **Settings**: the OP-XY's settings, each value with what it does, applied at once:
   [the Settings page](docs/device.md#settings).
 
-File and package removals ask first in plain words. The sidebar shows the pages, the free space (`storage.space`)
-and the link with Disconnect; the Device page links to Firmware and Content.
+File and package removals ask first in plain words. The sidebar shows the pages, the free space on system and
+user (`storage.space`, `freeSpace`; system alone before protocol 1.44) and the link with Disconnect; the Device page links to Firmware and Content.
 
 ## Uninstall
 

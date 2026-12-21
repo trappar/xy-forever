@@ -32,7 +32,9 @@ def configure(sub):
     frames_cmd.add_argument(
         '--watch', action='store_true', help='keep reading: each new long interval, and a line a second (Ctrl-C ends)'
     )
-    sub.add_parser('space', help='free storage on /yaffs2 in bytes (storage.space, read-only)')
+    sub.add_parser(
+        'space', help='free bytes on the system (/yaffs2) and user (/fat32) storage (storage.space, read-only)'
+    )
 
 
 def blocks(body):
@@ -182,8 +184,14 @@ def frames(dev, watch=False, out=say, sleep=time.sleep):
 
 
 def space(dev, out=say):
-    free = host_inventory.free_bytes(dev)
-    out('free: %d bytes (%.1f MiB)' % (free, free / 2**20))
+    """Free bytes on each storage; an XY Forever before protocol 1.44 reports the system storage only."""
+    info = getattr(dev, 'hello_info', None)
+    names = [('system', host_inventory.SYSTEM)]
+    if info and info.user_space:
+        names.append(('user', host_inventory.USER))
+    for name, storage in names:
+        free = host_inventory.free_bytes(dev, storage)
+        out('%s: %d bytes free (%.1f MiB)' % (name, free, free / 2**20))
     return 0
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import bounds, host_write, sim, usb_proto
+from xy_forever import bounds, host_inventory, host_write, sim, usb_proto
 from xy_forever import usb_proto_ids as P
 from xy_forever import xyf_host as host
 
@@ -105,12 +105,18 @@ class StreamWriteTest(unittest.TestCase):
     @pytest.mark.sim
     def test_user_files_on_fat32(self):
         """#513: /fat32 (another volume: no rename from /yaffs2's tmp/) takes the streamed write in place, read back and
-        checked as any other; then renamed (never over a file) and deleted over serial, with nothing staged on /yaffs2."""
+        checked as any other; then renamed (never over a file) and deleted over serial, with nothing staged on /yaffs2.
+        #524: storage.space's user storage (1.44) is /fat32's free count, which the file takes and gives back."""
         dev = self.connect(startup_ready=True)
+        self.assertTrue(dev.hello_info.user_space)
+        free = lambda: host_inventory.free_bytes(dev, host_inventory.USER)
+        before = free()
+        self.assertGreater(before, 0)
         target = '/fat32/xyf-test/song.bin'
         data = bytes(range(256)) * 70  # 17.5 KiB: three pieces
         code, written, back, _, sha = host_write.write_stream(dev, target, data)
         self.assertEqual((code, written, back), (0, len(data), zlib.crc32(data) & 0xFFFFFFFF))
+        self.assertEqual(before - free(), 2 * 32768)  # a cluster for the folder, one for the file (32 KiB clusters)
         self.assertEqual(sha, hashlib.sha256(data).digest())
         self.assertEqual(self.uploads(), [])
         self.assertEqual(host_write.write_stream(dev, target, data[::-1])[0], 0)  # replaced
@@ -125,6 +131,7 @@ class StreamWriteTest(unittest.TestCase):
         self.assertEqual(dev.change(P.DELETE_FILE, '/fat32/xyf-test/moved.bin')[0], 0)
         self.assertEqual(dev.change(P.REMOVE_DIR, '/fat32/xyf-test')[0], 0)
         self.assertEqual([name for _, _, name in dev.list_dir('/fat32')[1]], [b'projects'])
+        self.assertEqual(free(), before)
 
     # -- faults ---------------------------------------------------------------------------------
     @pytest.mark.sim

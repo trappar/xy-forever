@@ -38,9 +38,13 @@ def list_directory(dev, path, as_json):
     return 0
 
 
-def free_bytes(dev):
+SYSTEM, USER = 0, 1  # storage.space's storage: /yaffs2, /fat32 (1.44; Hello.user_space)
+
+
+def free_bytes(dev, storage=SYSTEM):
     command = P.ids.STORAGE_SPACE
-    code, body = dev.call(command, struct.pack('<I', 1), timeout=P.ids.COMMANDS[command]['timeout_ms'] / 1000)
+    payload = struct.pack('<I', 1) if storage == SYSTEM else struct.pack('<II', 1, storage)
+    code, body = dev.call(command, payload, timeout=P.ids.COMMANDS[command]['timeout_ms'] / 1000)
     if code:
         raise OSError('storage.space: %s' % P.status_name(code))
     if len(body) < 12:

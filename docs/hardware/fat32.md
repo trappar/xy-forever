@@ -31,6 +31,8 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`) (#513), 
 - MTP and the serial file commands (the website's Files page, `xyf-host`): the whole volume, read and write, none of
   `/yaffs2`'s write rules (marker, `upgrade/`, depth). Uploads and `file.write_begin`'s streamed writes go in place
   (no `tmp/` rename); a failed one is removed. Renames never replace (EEXIST) and never cross volumes.
+- `storage.space`'s user storage (protocol 1.44, #524): B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
+  from FSINFO's free count once read).
 - A's own code (#508): the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
   `.oxy` and anything below `xy-forever/workspaces/`.
 - The read-only build (`FAT_READ_ONLY` in `xy_forever/xyf_build.py`) links the two reads only.

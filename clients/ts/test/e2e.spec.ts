@@ -10,10 +10,12 @@ import {
   SETTINGS,
   VERSION,
   decodeScreen,
+  freeSpace,
   isXyfError,
   settingsAnswered,
   settingsGet,
   settingsSet,
+  userSpaceAnswered,
 } from '../src/node.ts';
 import { control, simOpener } from './simulators.ts';
 import { countSim } from './cpu-setup.ts';
@@ -47,6 +49,14 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
     expect(client.info.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(client.info.image).toMatch(/^([0-9a-f]{8}|unknown)$/);
     expect((await client.status()).proto).toBe(VERSION);
+  });
+
+  test('free space on both storages: system (/yaffs2) and user (/fat32, the 8 GiB volume)', async () => {
+    expect(userSpaceAnswered(client)).toBe(true);
+    expect(await freeSpace(client)).toBeGreaterThan(0);
+    const user = await freeSpace(client, 'user');
+    expect(user).toBeGreaterThan(0);
+    expect(user).toBeLessThan(8 * 2 ** 30);
   });
 
   test('settings: read, one changed as its knob would (in effect at once, then saved), put back', async () => {
