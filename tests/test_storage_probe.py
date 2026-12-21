@@ -11,8 +11,7 @@ from pathlib import Path
 import xyf_hosttest
 
 from xyf_dev.build.build_formats import header
-from xyf_dev.build.probe_report import decode, report_only_fixture
-from xyf_dev.build.xyf_build import (
+from xyf_dev.build.inner_image import (
     CARRY,
     END,
     HEAP_BASE,
@@ -23,6 +22,7 @@ from xyf_dev.build.xyf_build import (
     patches,
     verify_inner,
 )
+from xyf_dev.build.probe_report import decode, report_only_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 
