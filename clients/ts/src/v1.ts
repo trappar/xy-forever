@@ -23,6 +23,12 @@ export const PUT_CHUNK = 1024;
 export const MAX_PATH = 240;
 /** largest staged image (7 MiB) */
 export const MAX_STAGE = 7340032;
+/** largest os.ldr the device boots from its firmware library: its boot staging (0x7e0000 bytes) less one 512-byte sector (target/file_boot.cpp admit) */
+export const MAX_FIRMWARE = 8257024;
+/** most entries in the device's firmware library: adding one is refused at this many */
+export const MAX_LIBRARY = 16;
+/** most sound packs turned on at once */
+export const MAX_PACKS = 24;
 /** largest text of a log event */
 export const MAX_LOG_TEXT = 200;
 /** most file.read_stream, file.write_data and stage.data requests a tool keeps in flight when hello says pipe is above 1 (1.33) */
@@ -124,6 +130,31 @@ export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly exc
   { status: "serial_off", except: ["hello"], doc: "1.25: USB mode is MTP (`serial`); answered at once" },
   { status: "booting", except: ["hello", "diag.status", "job.status", "menu.converge", "diag.menu_log", "screen.read"], doc: "1.42: from a boot's start on the device to the OS (#456; `busy` before 1.42), from a trusted computer, which may also send a key (for STOP) (an untrusted one gets it for those commands too); MTP answers `Device_Busy`" },
 ];
+/** What a field's values mean: `command.request.field` or `command.reply.field` -> value -> meaning. */
+export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+  "file.list.reply.more": { 0: "the folder ends in this page", 1: "ask again with skip + count" },
+  "file.copy.reply.partial": { 0: "no partial target left", 1: "a partial target may remain" },
+  "device.reboot.request.target": { 0: "the XY Forever menu with USB", 1: "the default firmware (OS)", 2: "the XY Forever menu with USB" },
+  "menu.continue.request.mode": { 0: "boot the default firmware", 1: "dry run: the whole boot path without starting the OS, then back to the menu" },
+  "service.hold.request.on": { 0: "off", 1: "on" },
+  "menu.converge.request.mode": { 0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the default (as PLAY on the menu's first row)", 2: "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay", 3: "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)" },
+  "menu.converge.reply.state": { 0: "idle: no sequence runs (the last one, if any, booted or ended with a note)", 1: "running on the menu's progress screen", 2: "the last sequence ended without booting: `reason`", 3: "booting: the menu closes on its next pass and USB goes away" },
+  "settings.get.reply.saving": { 0: "saved: the fields are what `settings.json` holds", 1: "a change waits for its quiet moment (1 s after the last) or is being written", 2: "the last write failed: the next change, or leaving the Settings pages, writes it again" },
+  "settings.set.request.setting": { 0: "power_on", 1: "usb", 2: "confirm", 3: "saver", 4: "workspaces" },
+  "config.boots_next.request.prepare": { 0: "save the pick only: the next start does the rest", 1: "pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in" },
+  "tfw.check.reply.verdict": { 0: "pass", 1: "fail" },
+  "tfw.check.reply.reason": { 0: "pass", 1: "a read failed", 2: "not a package, or its sizes differ from the file", 3: "an AES key index other than 0", 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: "the signature does not verify", 7: "the device's key does not decrypt the package", 8: "the decrypted ZIP directory is malformed" },
+  "mods.apply.request.flags": { 0: "a known base only, standard memory", 1: "the user confirmed a base that is not a known one", 2: "the 4 MiB mod memory layout (since 1.12; the base's `expanded_module_base`)", 3: "both" },
+  "mods.apply.reply.missing": { 0: "none", 1: "the base's `os.ldr`", 2: "the base's `content.sha256`", 3: "`/yaffs2/content/op1_factory.json`", 4: "the generation's base package metadata (`manifest.json`)", 5: "the generation's `store.json` (1.16; absent: an older layout, push the set again)" },
+  "job.status.reply.phase": { 0: "idle", 1: "inputs", 2: "link", 3: "patch", 4: "content", 5: "write", 6: "verify", 7: "finish", 8: "done", 9: "failed", 10: "cancelled" },
+  "job.status.reply.error": { 0: "none", 1: "argument", 2: "path", 3: "region", 4: "open", 5: "read", 6: "truncated", 7: "size", 8: "list", 9: "unlisted", 10: "sha256", 11: "info", 12: "base", 13: "linker", 14: "patch", 15: "content", 16: "write", 17: "rename", 18: "verify", 19: "cancelled", 20: "image", 21: "link", 22: "catalog" },
+  "job.status.reply.debris": { 0: "nothing left behind", 1: "a failed job's files or folders may remain in its output folder" },
+  "job.cancel.reply.debris": { 0: "nothing left behind", 1: "files or folders may remain in its output folder" },
+  "tfw.check_role.reply.verdict": { 0: "pass", 1: "fail" },
+  "tfw.check_role.reply.reason": { 0: "pass", 1: "a read failed", 2: "not a package, or its sizes differ from the file", 3: "an AES key index other than 0", 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: "the signature does not verify", 7: "the device's key does not decrypt the package", 8: "the decrypted ZIP directory is malformed" },
+  "storage.space.request.storage": { 0: "system storage (/yaffs2)", 1: "user storage (/fat32)" },
+  "config.get.reply.saving": { 0: "saved: the fields are what boots next", 1: "a set (or a Mods-page flip) waits for its quiet moment or is being written", 2: "the last write failed: the next set or flip writes it again" },
+};
 
 // ---- message types -----------------------------------------------------------------------------
 

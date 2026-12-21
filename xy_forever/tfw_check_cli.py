@@ -5,7 +5,7 @@ import struct
 
 from . import usb_proto as P
 
-REASONS = ('pass', 'read', 'not_package', 'key_index', 'no_otp', 'public_key', 'signature', 'decrypt', 'directory')
+REASONS = P.ids.VALUES['tfw.check', 'reply', 'reason']
 
 
 def configure(sub):
@@ -22,7 +22,7 @@ def command(dev, args, timeout):
         reason = fields['reason']
         report.update(
             verdict='pass' if fields['verdict'] == 0 else 'fail',
-            reason=REASONS[reason] if reason < len(REASONS) else 'reason_%d' % reason,
+            reason=REASONS.get(reason, 'reason %d' % reason),
             public_key_sha256=fields['public_key_sha256'].hex(),
         )
     print(json.dumps(report))

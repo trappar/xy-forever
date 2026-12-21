@@ -88,19 +88,6 @@ export interface Staged {
 
 const STATE_FILES = ['/yaffs2/xy-forever/state-a.json', '/yaffs2/xy-forever/state-b.json'] as const;
 
-/** tfw.check reasons (protocol/v1.json). */
-const TFW_REASONS = [
-  'pass',
-  'a read failed',
-  'not a package, or its sizes differ from the file',
-  'an AES key index other than 0',
-  'no key in the OTP',
-  'the public key is not on the curve',
-  'the signature does not verify',
-  "the device's key does not decrypt the package",
-  'the ZIP directory is malformed',
-] as const;
-
 const EMPTY = new Uint8Array(0);
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -788,7 +775,7 @@ export class Client {
     return {
       pass: r.verdict === 0,
       reason: r.reason,
-      why: TFW_REASONS[r.reason] ?? `reason ${r.reason}`,
+      why: v1.VALUES['tfw.check.reply.reason']?.[r.reason] ?? `reason ${r.reason}`,
       publicKeySha256: r.public_key_sha256,
     };
   }

@@ -452,7 +452,7 @@ def _run(argv, ports):
             print('DRY RUN: nothing sent. Re-run with --yes-write to write.')
             return 0
     if args.command.startswith('library-'):
-        code, files = library_add.plan(args, IMAGE_CAPACITY)
+        code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
         if files is None:
             return code
     if args.command == 'boots-next' and not ID_RE.match(args.id):

@@ -833,6 +833,17 @@ def py_fields(layout):
     )
 
 
+def field_values(commands):
+    """(command, part, field, {value: meaning}) of every request and reply field with `values`."""
+    return [
+        (cmd['name'], part, f['name'], {int(k): v for k, v in f['values'].items()})
+        for cmd in sorted(commands, key=lambda c: int(c['type'], 16))
+        for part in ('request', 'reply')
+        for f in cmd[part].get('fields', ())
+        if 'values' in f
+    ]
+
+
 def render_py(spec):
     out = [
         '"""%s' % NOTICE,
@@ -939,6 +950,11 @@ def render_py(spec):
             % (ev['type'], ev['name'], ev['symbol'], tuple(ev['payload']['size']), ev['payload']['extensible'])
         )
         out.append('             payload=%r),' % (py_fields(ev['payload']),))
+    out.append('}')
+    out.append("# What a field's values mean: (command, 'request' or 'reply', field) -> {value: meaning}.")
+    out.append('VALUES = {')
+    for name, part, field, values in field_values(spec['commands']):
+        out.append('    %r: %r,' % ((name, part, field), values))
     out.append('}')
     out += protogen_settings.render_py(spec)
     out.append('')
@@ -1909,6 +1925,19 @@ def render_ts(spec):
     ]
     out += [
         '];',
+        "/** What a field's values mean: `command.request.field` or `command.reply.field` -> value -> meaning. */",
+        'export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> = {',
+    ]
+    out += [
+        '  %s: { %s },'
+        % (
+            json.dumps('%s.%s.%s' % (name, part, field)),
+            ', '.join('%d: %s' % (k, json.dumps(v)) for k, v in values.items()),
+        )
+        for name, part, field, values in field_values([c for c in spec['commands'] if published(c)])
+    ]
+    out += [
+        '};',
         '',
         '// ---- message types -----------------------------------------------------------------------------',
         '',

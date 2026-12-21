@@ -444,6 +444,10 @@ class DeviceAgreesTest(unittest.TestCase):
             [int(v) for v in sorted(targets)],
         )
         self.assertEqual(header_value(text('target/storage_server.hpp'), 'max_path'), k['max_path'])
+        self.assertEqual(header_value(text('target/file_boot.hpp'), 'staging_bytes') - 512, k['max_firmware'])
+        self.assertEqual(header_value(text('target/xyf_library.hpp'), 'max_entries'), k['max_library'])
+        self.assertEqual(header_value(text('target/xyf_pack_plan.hpp'), 'max_packs'), k['max_packs'])
+        self.assertEqual(header_value(text('target/xyf_menu.hpp'), 'max_packs'), k['max_packs'])
         self.assertEqual(
             header_value(text('target/xyf_store.hpp'), 'max_id') + 1,
             command(s, 'config.boots_next')['request']['fields'][2]['max_bytes'],

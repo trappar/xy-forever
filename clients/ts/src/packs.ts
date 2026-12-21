@@ -20,8 +20,8 @@ const PACKS_ROOT = '/yaffs2/xy-forever/packs';
 const PACK_RECORDS = '/yaffs2/xy-forever/pack-records';
 const INBOX = '/yaffs2/xy-forever/inbox';
 const INBOX_FACTS = '/yaffs2/xy-forever/inbox-packs.json';
-/** The most packs the device plans for (xyf_pack_plan.hpp max_packs). */
-export const MAX_PACKS = 24;
+/** The most packs the device plans for (protocol constant `max_packs`). */
+export { MAX_PACKS } from './v1.ts';
 
 export type PackWhere = 'inbox' | 'retained' | 'enabled' | 'found';
 
