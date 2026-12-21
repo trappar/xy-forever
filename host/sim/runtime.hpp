@@ -135,6 +135,8 @@ struct Shared {
     std::atomic<int32_t> read_fault, read_fault_kind;
     // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails
     std::atomic<int32_t> fail_list;
+    // set fail_dlc_list 1: A's opendir of content/dlc fails with EMFILE (B: storage) while set (a pack's admission)
+    std::atomic<int32_t> fail_dlc_list;
     std::atomic<uint32_t> package_gc; // B: idle collector state, for deterministic foreground/preemption tests
     // Test hooks (control "knob ID DELTA [COUNT]", "knob_raw HEX [COUNT]", "knob_jump N"): PSoC frames for
     // B's stock receive queue, as the stock UART handler stores them. B's menu loop takes them where the stock

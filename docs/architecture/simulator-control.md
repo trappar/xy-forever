@@ -28,7 +28,8 @@ words of that processor (the reboot marker after the OS started).
   an IN urb that never completes).
 - **Storage** (storage operations, then a power cut and a PLAY power-on): `space`, `fail_write` (the Nth write,
   boot partition too), `fail_mount`, `vanish_marker`, `cut_after`, `fail_select` (switches, then fails),
-  `fail_unmount` (while set), `fail_open` (A's), `full_path` (240 B, no NUL).
+  `fail_unmount` (while set), `fail_open` (A's), `fail_list` (the library's), `fail_dlc_list` (content/dlc's
+  opendir: EMFILE), `full_path` (240 B, no NUL).
 - **Delays**, in device time: `mount_ms`, `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
 - **Ask before USB control:** `set ask 1` (or `--ask`: the setting as settings.json says, or as `settings.set`
   changes it, so requests answer `not_ready` until settings.json is read; else it reads Off, and hosts here

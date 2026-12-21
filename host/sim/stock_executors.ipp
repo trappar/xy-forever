@@ -33,10 +33,13 @@ void executor(uint32_t address, uint32_t request) {
             return finish(request, fat_path_op(op, path));
         if (op == 0x26 || op == 0x25 || op == 0x27 || op == 0x21)
             return finish(request, provider() ? path_op(op, path) : fail(19));
-        // A failed opendir answers 0 (NULL), as the stock client 889f7286 expects (was -1).
+        // A failed opendir answers 0 (NULL), as the stock client 889f7286 expects (was -1), with the posix errno
+        // (B's list: EMFILE is storage, any other not_found).
         if (op == 0x2e) {
             const uint32_t d = fat_path(path) ? fat_opendir(path) : provider() ? open_directory(path) : 0;
-            return finish(request, int(d));
+            w32(request + 0x10, d);
+            w32(request + 0x14, d ? 0 : uint32_t(last_error));
+            return a_respond(request);
         }
         if (op == 0x28 || op == 0x35) return finish(request, provider() ? 0 : fail(19)); // sync, set times
     }

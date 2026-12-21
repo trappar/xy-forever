@@ -279,6 +279,17 @@ class PackImport(PackSetup):
             self.assertEqual(sample.stat().st_mode & 0o777, 0o444)
         self.assertEqual(list(tmp.glob('put-*')), [])
 
+    def test_an_unreadable_pack_folder_is_never_installed(self):
+        """A listing that fails while the import checks whether the pack is installed already stops the plan with
+        storage and keeps the .tfw. (Before, the failure read as installed, and the plan deleted the .tfw as used up.)"""
+        (self.root / 'content/dlc/other').mkdir(parents=True)  # content/dlc there: its listing is read
+        self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
+        reason = self.stopped(lambda: self.sim.set('fail_dlc_list', 1))  # A's opendir answers EMFILE
+        self.sim.set('fail_dlc_list', 0)
+        self.assertEqual(reason, 'Failed: Importing a content pack (%d).' % ids.S_STORAGE)
+        self.assertTrue((self.inbox / 'test.tfw').exists())
+        self.assertFalse(self.live.exists())
+
     def test_too_little_space_writes_nothing(self):
         """Kept: an import that cannot fit is refused before any write."""
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)

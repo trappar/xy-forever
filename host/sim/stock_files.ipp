@@ -246,6 +246,12 @@ uint32_t open_directory(const char* path) {
         last_error = 2;
         return 0;
     }
+    const size_t length = strlen(path);
+    if (shared->fail_dlc_list && length >= 12 && !strcmp(path + length - 12, "/content/dlc")) { // fault hook
+        log("fault: content/dlc listing failed");
+        last_error = 24;
+        return 0;
+    }
     DIR* d = opendir(where.c_str());
     if (!d) {
         last_error = errno;
