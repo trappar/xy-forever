@@ -57,35 +57,40 @@ def compile_tfw(cpp, source):
         cpp(name, target_file(source, name + '.cpp'))
 
 
-# The Python modules the firmware build runs: xyf_build and what it imports. Only these are firmware inputs
-# (fingerprint, turbo.json, .github/filters.yml's site, pages.yml), so editing the rest (xyf.py, the host tools)
-# never rebuilds the firmware. tests/test_firmware_cache.py fails when this list and xyf_build's imports differ.
+# The Python files the firmware build runs: xyf_build.py and what it imports (by path from the repository). Only these are
+# firmware inputs (fingerprint, turbo.json, .github/filters.yml's site, pages.yml), so editing the rest (xyf.py, the
+# host tools) never rebuilds the firmware. tests/test_firmware_cache.py fails when this list and xyf_build's imports
+# differ.
 BUILD_PYTHON = (
-    '__init__',
-    'build_formats',
-    'build_modules',
-    'compile',
-    'ldr',
-    'managed_link_audit',
-    'otp_audit',
-    'outer',
-    'paths',
-    'probe_report',
-    'release',
-    'smmr_audit',
-    'stage2_audit',
-    'stock_facts',
-    'usb_proto',
-    'usb_proto_ids',
-    'xyf_build',
-    'xyf_stage2',
+    'clients/python/src/xy_forever/__init__.py',
+    'clients/python/src/xy_forever/common.py',
+    'clients/python/src/xy_forever/ldr.py',
+    'clients/python/src/xy_forever/usb_proto.py',
+    'clients/python/src/xy_forever/usb_proto_ids.py',
+    'xyf_dev/__init__.py',
+    'xyf_dev/build/__init__.py',
+    'xyf_dev/build/build_formats.py',
+    'xyf_dev/build/build_modules.py',
+    'xyf_dev/build/compile.py',
+    'xyf_dev/build/managed_link_audit.py',
+    'xyf_dev/build/otp_audit.py',
+    'xyf_dev/build/outer.py',
+    'xyf_dev/build/probe_report.py',
+    'xyf_dev/build/release.py',
+    'xyf_dev/build/smmr_audit.py',
+    'xyf_dev/build/stage2_audit.py',
+    'xyf_dev/build/stock_facts.py',
+    'xyf_dev/build/toolchain.py',
+    'xyf_dev/build/xyf_build.py',
+    'xyf_dev/build/xyf_stage2.py',
+    'xyf_dev/paths.py',
 )
 
 
 def own_sources(source, suffixes):
     """Build fingerprints include pinned vendor code and its provenance/license."""
     files = [p for d in ('target', 'native') for p in (source / d).rglob('*') if p.is_file() and p.suffix in suffixes]
-    files += [source / 'xy_forever' / (name + '.py') for name in BUILD_PYTHON if '.py' in suffixes]
+    files += [source / name for name in BUILD_PYTHON if '.py' in suffixes]
     files += [source / 'toolchains.json', source / 'stock_facts.json']
     files += [p for p in (source / 'third_party').rglob('*') if p.is_file()]
     return sorted(str(p.relative_to(source)) for p in files)

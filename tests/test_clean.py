@@ -49,11 +49,12 @@ class Clean(unittest.TestCase):
     def checkout(self, name, text):
         """A synthetic checkout with one source file, and a verified build folder of those sources."""
         tree = self.xyf.parent / name
-        for d in ('target', 'native', 'xy_forever', 'third_party'):
+        for d in ('target', 'native', 'third_party'):
             (tree / d).mkdir(parents=True)
         (tree / 'target/a.cpp').write_text(text)
-        for module in BUILD_PYTHON:
-            (tree / 'xy_forever' / (module + '.py')).write_text('')
+        for name in BUILD_PYTHON:
+            (tree / name).parent.mkdir(parents=True, exist_ok=True)
+            (tree / name).write_text('')
         (tree / 'toolchains.json').write_text('{}')
         (tree / 'stock_facts.json').write_text('{}')
         return tree

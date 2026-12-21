@@ -26,7 +26,7 @@ def write(path, data):
 
 def main(argv):
     command, root = argv[0], Path(argv[1]).resolve()
-    sys.path.insert(0, str(root))
+    sys.path[:0] = [str(root), str(root / 'clients/python/src')]  # built before uv sync installs the packages
     from xyf_dev import sim, sim_sources
 
     if command == 'sim-lists':

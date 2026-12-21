@@ -9,7 +9,7 @@ from pathlib import Path
 
 from xy_forever.common import sha256_hex
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 IN_IMAGE = '/opt/opxy-toolchain/out/blackfin'  # docker/toolchain.Dockerfile (open-xy's build path)
 PIN_SHA256 = '9a564de180954921cb2eccbe8fd9b2964072ccd4ca550eacb40c7f42394f0881'
 CXX_FLAGS = [

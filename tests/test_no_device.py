@@ -82,7 +82,7 @@ class SerialTest(unittest.TestCase):
 
     def test_a_script_run_by_a_test_refuses(self):
         code = (
-            'import sys\nfrom serial.tools import list_ports\nfrom xy_forever import xyf_host\n'
+            'import sys\nfrom serial.tools import list_ports\nfrom xyf_dev.host import xyf_host\n'
             'list_ports.comports = lambda: sys.exit("reached the port list")\nxyf_host.find_port()'
         )
         run = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)

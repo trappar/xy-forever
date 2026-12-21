@@ -1,4 +1,4 @@
-"""xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (#284; its page: pypi/README.md).
+"""xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (#284; its page: clients/python/README.md).
 
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
   xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
@@ -65,17 +65,13 @@ class Incompatible(Exception):
 
 
 def version():
+    """The installed version; an editable install (a checkout: its version is the floor, version.py) is marked."""
     try:
-        from importlib.metadata import version as installed
+        from importlib.metadata import distribution
 
-        return installed('xy-forever')
-    except Exception:
-        pass
-    try:  # a checkout (the package is not installed under its own name): pypi/pyproject.toml's floor, marked
-        import tomllib
-
-        meta = Path(__file__).resolve().parent.parent / 'pypi' / 'pyproject.toml'
-        return '%s (checkout)' % tomllib.loads(meta.read_text())['project']['version']
+        dist = distribution('xy-forever')
+        editable = json.loads(dist.read_text('direct_url.json') or '{}').get('dir_info', {}).get('editable')
+        return '%s (checkout)' % dist.version if editable else dist.version
     except Exception:
         return '?'
 

@@ -1,7 +1,6 @@
 """turbo.json: the firmware build's cache inputs are exactly the sources xyf_build.py hashes (own_sources), and the
 cache stays local (scripts/firmware_cache.py)."""
 
-import ast
 import json
 import re
 import shutil
@@ -12,6 +11,7 @@ from unittest import mock
 
 import clean
 import firmware_cache
+import python_imports
 
 from xyf_dev.build import xyf_build
 from xyf_dev.build.build_modules import BUILD_PYTHON
@@ -31,35 +31,23 @@ class FirmwareCache(unittest.TestCase):
         self.assertEqual(TURBO['globalEnv'], ['XYF_BUILD_KEY'])
 
     def test_python_inputs_are_what_the_build_imports(self):
-        seen, todo = set(), ['xyf_build']
-        while todo:
-            name = todo.pop()
-            if name in seen:
-                continue
-            seen.add(name)
-            for node in ast.walk(ast.parse((ROOT / 'xy_forever' / (name + '.py')).read_text())):
-                if isinstance(node, ast.ImportFrom) and node.module == 'xy_forever':
-                    todo += [a.name for a in node.names if (ROOT / 'xy_forever' / (a.name + '.py')).exists()]
-                elif isinstance(node, ast.ImportFrom) and (node.module or '').startswith('xy_forever.'):
-                    todo.append(node.module.split('.')[1])
-                elif isinstance(node, ast.Import):
-                    todo += [a.name.split('.')[1] for a in node.names if a.name.startswith('xy_forever.')]
-        self.assertEqual(set(BUILD_PYTHON), seen | {'__init__'})
-        self.assertNotIn('xyf', BUILD_PYTHON)
+        found = {str(p.relative_to(ROOT)) for p in python_imports.closure('xyf_dev.build.xyf_build')}
+        self.assertEqual(set(BUILD_PYTHON), found)
+        self.assertNotIn('clients/python/src/xy_forever/xyf.py', BUILD_PYTHON)
 
     def test_ci_paths_name_the_same_python_files(self):
-        wanted = {'xy_forever/%s.py' % n for n in BUILD_PYTHON}
         site = (ROOT / '.github/filters.yml').read_text().split('site:')[1].split('\npypi:')[0]
         pages = (ROOT / '.github/workflows/pages.yml').read_text()
         for text in (site, pages):
-            self.assertEqual(set(re.findall(r"'(xy_forever/[^']*)'", text)), wanted)
+            self.assertEqual(set(re.findall(r"'((?:clients/python|xyf_dev)/[\w/]+\.py)'", text)), set(BUILD_PYTHON))
 
     def test_only_build_modules_change_the_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
             for name in ('target', 'native', 'third_party', 'toolchains.json', 'stock_facts.json'):
                 (tree / name).symlink_to(ROOT / name)
-            shutil.copytree(ROOT / 'xy_forever', tree / 'xy_forever', ignore=shutil.ignore_patterns('__pycache__'))
+            for name in ('clients/python/src/xy_forever', 'xyf_dev'):
+                shutil.copytree(ROOT / name, tree / name, ignore=shutil.ignore_patterns('__pycache__'))
             before = clean.source_hashes(tree)
             (tree / 'clients/python/src/xy_forever/xyf.py').write_text('# edited\n')
             self.assertEqual(clean.source_hashes(tree), before)

@@ -1,60 +1,61 @@
-"""The developer package `xy-forever` (#284; pypi/pyproject.toml): stage, build, check, and what to publish.
+"""The developer package `xy-forever` (#284; clients/python/): build, check, and what to publish.
 
-    uv run scripts/xyf_dist.py build [--version V] [--out DIR]       stage the package's inputs, then `uv build`
+    uv run scripts/xyf_dist.py build [--version V] [--out DIR]       `uv build` of clients/python at version V
     uv run scripts/xyf_dist.py check DIR [--python PY]               the built wheel, installed and run (below)
     uv run scripts/xyf_dist.py plan --event EVENT                    version= and publish= lines (GITHUB_OUTPUT)
     uv run scripts/xyf_dist.py version [--dev]                       the next normal version (or this commit's dev one)
 
-The package's inputs: pypi/ (its pyproject.toml, README.md), LICENSE and the modules pypi/pyproject.toml lists. build
-copies them into a fresh folder (the version written into its pyproject.toml) and
-runs `uv build` there: an sdist, then the wheel built from that sdist, so the sdist builds on its own.
+The package's inputs: clients/python/ (its pyproject.toml, README.md, LICENSE, version.py and src/xy_forever/, the
+package). build runs `uv build` there with XYF_VERSION set (version.py): an sdist, then the wheel built from that sdist,
+so the sdist builds on its own.
 
-check takes the wheel and sdist in DIR: the wheel holds exactly the listed files and stays small; a new virtual
-environment (PY: the oldest supported Python, 3.11) installs it; `xyf --help` and `xyf --version` run; every module
-imports; and `xyf logs` against a stand-in OP-XY whose HELLO names protocol 1.4 stops with the mismatch line and
+check takes the wheel and sdist in DIR: the wheel holds exactly src/xy_forever/'s modules and the repository's LICENSE
+and stays small; a new virtual environment (PY: the oldest supported Python, 3.11) installs it; `xyf --help` and
+`xyf --version` run; every module imports; and `xyf logs` against a stand-in OP-XY whose HELLO names protocol 1.4 stops with the mismatch line and
 exit code 2 (the simulator needs the private stock bootloader, which CI never has).
 
 Versions (docs/operating/pypi.md): the package's own. A normal version is published by an XY Forever release when
 the inputs changed since the last one (tag xyf-vX.Y.Z); a push to main publishes NEXT.devN, N the commit count of
 main (unique and increasing), when the inputs changed since the commit of the newest dev version on PyPI (so a run
-that was cancelled or failed is caught up by the next one). NEXT: pypi/pyproject.toml's version, or the patch
-after the last xyf-v tag when that one is not lower.
+that was cancelled or failed is caught up by the next one). NEXT: version.py's FLOOR, or the patch after the last xyf-v
+tag when that one is not lower.
 """
 
 import argparse
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
-import tomllib
 import urllib.request
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = ROOT / 'pypi'
+PROJECT = ROOT / 'clients' / 'python'
+PACKAGE = PROJECT / 'src' / 'xy_forever'
 TAG = 'xyf-v'
 WHEEL_LIMIT = 150 * 1024  # bytes: the wheel is source only (about 90 KB)
 ZERO = '0' * 40  # no commit
 PYPI = 'https://pypi.org/pypi/xy-forever/json'
 
 
-def config():
-    return tomllib.loads((PROJECT / 'pyproject.toml').read_text())
+def floor():
+    """version.py's FLOOR: the lowest the next normal version may be."""
+    return re.search(r"^FLOOR = '([^']+)'", (PROJECT / 'version.py').read_text(), re.M).group(1)
 
 
 def modules():
-    return config()['tool']['xyf']['modules']
+    """The package's modules: src/xy_forever/'s, whatever it holds."""
+    return sorted(p.stem for p in PACKAGE.glob('*.py'))
 
 
 def inputs():
     """Every path whose content goes into the package (relative to the repository)."""
-    return ['pypi', 'LICENSE'] + ['xy_forever/%s.py' % m for m in modules()]
+    return ['clients/python']
 
 
 def git(*args):
@@ -85,7 +86,7 @@ def next_version(floor, done):
 
 
 def version(dev=False):
-    nxt = text(next_version(parse(config()['project']['version']), released()))
+    nxt = text(next_version(parse(floor()), released()))
     return '%s.dev%s' % (nxt, git('rev-list', '--count', 'HEAD')) if dev else nxt
 
 
@@ -133,27 +134,15 @@ def plan(event):
 
 
 # -- build ----------------------------------------------------------------------------------------------
-def stage(out, release=None):
-    """The package's inputs in out, ready for `uv build` (release: the version written into pyproject.toml)."""
-    out = Path(out)
-    (out / 'xy_forever').mkdir(parents=True)
-    project = (PROJECT / 'pyproject.toml').read_text()
-    if release:
-        project, n = re.subn(r'^version = "[^"]*"', 'version = "%s"' % release, project, count=1, flags=re.M)
-        assert n == 1, 'pypi/pyproject.toml: no version line'
-    (out / 'pyproject.toml').write_text(project)
-    shutil.copy2(PROJECT / 'README.md', out / 'README.md')
-    shutil.copy2(ROOT / 'LICENSE', out / 'LICENSE')
-    for name in modules():
-        shutil.copy2(ROOT / 'xy_forever' / (name + '.py'), out / 'xy_forever' / (name + '.py'))
-    return out
-
-
 def build(out, release=None):
+    """The sdist and the wheel of clients/python in out (release: their version, else version.py's FLOOR)."""
     out = Path(out).resolve()
-    with tempfile.TemporaryDirectory(prefix='xyf-dist-') as tmp:
-        staged = stage(Path(tmp) / 'xy-forever', release)
-        subprocess.run(['uv', 'build', '--quiet', '--out-dir', str(out), str(staged)], check=True)
+    env = (
+        dict(os.environ, XYF_VERSION=release)
+        if release
+        else {k: v for k, v in os.environ.items() if k != 'XYF_VERSION'}
+    )
+    subprocess.run(['uv', 'build', '--quiet', '--out-dir', str(out), str(PROJECT)], check=True, env=env)
     return sorted(out.glob('xy_forever-*'))
 
 
@@ -164,8 +153,8 @@ class StandIn:
     HELLO = 'XYF1;service=usb;role=b;proto=1.4;build=150;mode=product'
 
     def __init__(self):
-        if str(ROOT) not in sys.path:  # run without the repository's environment (the Windows check)
-            sys.path.insert(0, str(ROOT))
+        if str(PACKAGE.parent) not in sys.path:  # run without the repository's environment (the Windows check)
+            sys.path.insert(0, str(PACKAGE.parent))
         from xy_forever import usb_proto as P  # the repository's: the frames the OP-XY sends
 
         self.P = P
@@ -203,10 +192,13 @@ def check(folder, python='3.11'):
         return ['%s: want one wheel and one sdist, found %s' % (folder, [p.name for p in wheels + sdists])]
     wheel, failures = wheels[0], []
     with zipfile.ZipFile(wheel) as z:
-        names = {n for n in z.namelist() if '.dist-info/' not in n}
-    want = {'xy_forever/%s.py' % m for m in modules()}
+        names = {n for n in z.namelist() if '.dist-info/' not in n or n.endswith('.dist-info/licenses/LICENSE')}
+    license = '%s.dist-info/licenses/LICENSE' % wheel.name.rsplit('-', 3)[0]
+    want = {'xy_forever/%s.py' % m for m in modules()} | {license}
     if names != want:
         failures.append('wheel files: extra %s, missing %s' % (sorted(names - want), sorted(want - names)))
+    elif zipfile.ZipFile(wheel).read(license) != (ROOT / 'LICENSE').read_bytes():
+        failures.append("the wheel's LICENSE is not the repository's: copy LICENSE to clients/python/")
     if wheel.stat().st_size > WHEEL_LIMIT:
         failures.append('wheel is %d bytes, over %d' % (wheel.stat().st_size, WHEEL_LIMIT))
     with tempfile.TemporaryDirectory(prefix='xyf-check-') as tmp:

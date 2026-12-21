@@ -14,7 +14,7 @@
 // Serial ones have a relay too (test/relay.ts, a free port). They start at the same time. State under
 // <private sessions>/ts-client-PID (XYF_TS_SIM_STATE), removed afterwards unless XYF_KEEP_SIM=1. Without the private stock images or clang++ (CI), the simulator tests are
 // skipped with the reason; the codec tests still run. Anything else that stops a simulator (no venv, a venv that
-// cannot load xy_forever, a simulator that does not start) fails the run.
+// cannot load xyf_dev, a simulator that does not start) fails the run.
 // web/e2e uses the same functions with its own ports and folders.
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -64,7 +64,7 @@ export const venvBin = (name: string): string => join(REPO, '.venv', 'bin', name
 export const PYTHON = venvBin('python');
 const QUERY = `
 import json
-from xy_forever import paths, sim
+from xyf_dev import paths, sim
 build, no_build = paths.verified_build()
 print(json.dumps({
     'no_build': no_build,
@@ -229,7 +229,7 @@ export function findSimulator(): Found {
   const query = spawnSync(PYTHON, ['-c', QUERY], { cwd: REPO, encoding: 'utf-8' });
   if (query.error || query.status !== 0)
     throw new Error(
-      `the project venv's ${PYTHON} ${query.error ? 'is missing' : `could not load xy_forever (${query.stderr.trim().split('\n').pop()})`}: run \`mise run setup\` in ${REPO}`,
+      `the project venv's ${PYTHON} ${query.error ? 'is missing' : `could not load xyf_dev (${query.stderr.trim().split('\n').pop()})`}: run \`mise run setup\` in ${REPO}`,
     );
   const found = JSON.parse(query.stdout) as {
     why: string | null;

@@ -7,7 +7,7 @@ from xy_forever.common import sha256_hex
 
 from .toolchain import CXX_FLAGS, authenticate
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 
 
 def sha(data):
