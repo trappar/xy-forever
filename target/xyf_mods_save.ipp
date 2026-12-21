@@ -62,6 +62,7 @@ char label[48] XYF_DATA = {};
 #include "xyf_mods_packs.ipp" // #290: the saved pack inputs
 xpk::Actual pk_actual XYF_DATA = {}; // the packs on the device (the plan's scan)
 xpk::Plan pk_plan XYF_DATA = {};
+static_assert(xyf::catalog::max_entries <= xpk::max_firmware, "a delete mark for every firmware fits");
 uint32_t pk_ms[xpk::max_steps] XYF_DATA = {}; // #418: each pack step's expected time (xyf_step_times.hpp)
 uint32_t plan_ms XYF_DATA = 0; // and the whole plan's
 char pk_label[xpk::label_bytes] XYF_DATA = {};
@@ -385,7 +386,6 @@ uint32_t pack_scan_step() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     for (uint32_t i = 0; c && i != c->count; ++i) // the firmwares marked for deletion: steps of the same plan
         if (base_doomed(i)) {
-            if (pk_actual.count == xpk::max_packs) return fail(prefix(), "too many content packs.");
             xpk::Pack& f = pk_actual.packs[pk_actual.count++];
             f.kind = xpk::k_library;
             f.runs_official = 0;

@@ -30,7 +30,10 @@
 // the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
-static const uint32_t max_packs = 24, name_bytes = 64, max_steps = 2 * max_packs + 1, label_bytes = 32,
+// #535: room beside the packs for the firmwares marked for deletion (the library's entries: xyf_library.hpp), which are
+// no packs: the scan never fills it (max_packs), the boot plan adds them.
+static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64, max_steps = 2 * max_packs + 1 + max_firmware,
+                      label_bytes = 32,
                       heading_chars = 26; // #418: about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
@@ -40,7 +43,7 @@ struct Pack {
 };
 struct Actual {
     uint32_t count, overflow;           // overflow: more packs than max_packs (the plan refuses then)
-    Pack packs[max_packs];
+    Pack packs[max_packs + max_firmware];
 };
 enum Op : uint8_t { op_delete = 1, op_collect, op_unlink, op_link, op_import, op_take };
 struct Step {
