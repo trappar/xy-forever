@@ -23,7 +23,7 @@ framing of its own). Code reaches the device only after it passes here.
   start stops both processes: `os`; no image: `halted`) and `key_ui.cpp`'s hardware (`host/sim/key_ui.cpp`: the key
   poll takes the PSoC frames and keys control queues, a frame logs what it shows, each pass ends in B's pause; SCREEN
   shows a test pattern). B's keys and menu loop are key_ui's own (`key_ui_keys.ipp`, `key_ui_where.ipp`,
-  `key_ui_menu.ipp`, hosted; `XYF_SIM_LOG` adds their log lines). #455: the log names each screen key_ui draws
+  `key_ui_menu.ipp`, hosted; `XYF_SIM_LOG` adds their log lines). The log names each screen key_ui draws
   ("frame: progress at N ms", by `screen.hpp`), where it presents.
 - **Device time** (`host/sim/clock.cpp`, every run: tests, `uv run -m xyf_dev.sim`, the web app, `conformance.py
   --sim`): a clock only the simulator moves, never host time. The board steps it (1 ms after activity, doubling

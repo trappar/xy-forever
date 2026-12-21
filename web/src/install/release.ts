@@ -1,7 +1,7 @@
 // Our os.ldr, served from this app's own origin (release/os.ldr, staged by scripts/web/web_release.py) and pinned here
 // by its SHA-256 (release.json, written by that script from a verified build; committed in a release pull request).
 // The page refuses any other bytes. Builds are deterministic, so anyone can rebuild the pinned image from its commit.
-// Canary and preview (#301, #477): the Pages deploy bakes the commit's built os.ldr (scripts/web/web_canary.py) as
+// Canary and preview: the Pages deploy bakes the commit's built os.ldr (scripts/web/web_canary.py) as
 // canary/os.ldr with its pin, canary/release.json (channel 'canary' on main, 'preview' on PR previews), read at run
 // time; without one the app offers Stable only.
 import pin from '@/install/release.json';

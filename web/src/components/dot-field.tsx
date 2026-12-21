@@ -1,4 +1,4 @@
-// The Device and Home pages’ figure (#457): a field of grey dots with an orange figure-eight traced through it, its head going
+// The Device and Home pages’ figure: a field of grey dots with an orange figure-eight traced through it, its head going
 // round once every eight seconds, the dots shimmering and now and then sparking. With reduced motion: one still frame.
 import { useEffect, useRef, type RefObject } from 'react';
 import { Field } from '@/lib/dot-field.ts';

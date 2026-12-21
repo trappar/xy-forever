@@ -35,7 +35,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
     (B's main loop is safe; an interrupt above the USB interrupt is not).
   - A stock flag `B[0x88a1cdc1]` (set by the inter-CPU command handler `0x88a5a454`)
     makes a bootloader reset itself; unused by XY Forever.
-- **The OS restarts on TE's SysEx reboot command** (#345, `clients/python/src/xy_forever/midi_menu.py`): on USB MIDI,
+- **The OS restarts on TE's SysEx reboot command** (`clients/python/src/xy_forever/midi_menu.py`): on USB MIDI,
   `F0 00 20 76 21 40 40 00 03 00 05 F7` (TE's command framing, byte 5 `0x40`, parsed at `8c046ba0`; flags
   `0x40`: a request; command 3; payload `[5]` packed 7-bit). Dispatch `8d57aa2c` (table `0x84075f9c`), command 3 at
   `8d57ad34`: `[5]` restarts (control `0x14`, 500 ms); `[1, m, delay]` picks codes `0x1e`, `0x0a` or `0x28`, the
@@ -43,7 +43,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The storage requests th
   MIDI object's constructor (`8d578010`), set by `8d575e6a` from the start-up init `8c0b704c` (when
   `B[0x86c05ca4]` is not 0). Open-XY's ferret framing (byte 5 `0x66`: COBS, CRC-8) is read after it, into a
   separate stream (`8d575496`). The 1.2.1 bootloader's te-boot also restarts on this message (`88a22b32`).
-- **The greet flag** (#349): command 1 with no payload, `F0 00 20 76 21 40 40 00 01 F7` (op 1 at `8d57abb8`), sets
+- **The greet flag:** command 1 with no payload, `F0 00 20 76 21 40 40 00 01 F7` (op 1 at `8d57abb8`), sets
   `B[0x840068ac] = 1` (`8d57abc6`; "enable secret MTP mode until disconnect": it picks the vendor MTP descriptor at
   the next enumeration) and answers with the device's identity. The OS image's data holds 0 there (loaded at every OS
   start); `8d4d579e` clears it, `8d57a974` sets it from a state machine. The OS resets in two places only

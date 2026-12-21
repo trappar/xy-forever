@@ -1,4 +1,4 @@
-// A file sent beside the serial service (#470): the web app's MTP over WebUSB, about four times serial's speed on
+// A file sent beside the serial service: the web app's MTP over WebUSB, about four times serial's speed on
 // a Mac. The serial service still checks it (file.hash) and does everything else; any failure falls back to serial.
 import { sha256 } from './client.ts';
 import type { Client, TransferOptions } from './client.ts';

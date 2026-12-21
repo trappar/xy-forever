@@ -1,10 +1,10 @@
-// Install from the web app (#178), after Track 5: XY Forever sets itself up at its first start, on the OP-XY. Since
-// #289 that first start opens the XY Forever menu and runs the setup there, in steps job.status reports (plan_step of
+// Install from the web app, after Track 5: XY Forever sets itself up at its first start, on the OP-XY. That first
+// start opens the XY Forever menu and runs the setup there, in steps job.status reports (plan_step of
 // plan_steps, plan_label): with no stock entry in its library it adopts the device's own
 // /yaffs2/upgrade/firmware/blackfin/bin/os.ldr (hashed on the device, against the stock 1.2.1 SHA-256), copies it into
-// library entry opxy-121 and saves it as the base and the default (#407: asking nothing); the menu stays
+// library entry opxy-121 and saves it as the base and the default, asking nothing; the menu stays
 // (docs/storage/onboarding.md). An earlier XY Forever adopted it the same way, then booted it (target/menu/usb_menu_adopt.cpp;
-// docs/storage/jobs.md). #407: it also adds the OS the install page kept (/yaffs2/previous-os.ldr) as library entry
+// docs/storage/jobs.md). It also adds the OS the install page kept (/yaffs2/previous-os.ldr) as library entry
 // `previous`, with the content as found, and makes it the default; a stock os.ldr that is missing or not 1.2.1 means no
 // OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's
 // content as found differs from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
@@ -20,7 +20,7 @@ import type { ReleasePin } from '@/install/release.ts';
 export const ENTRY = STOCK_ID;
 /** job.status detail of the adoption while it runs or after it failed ('opxy-121' once done). */
 export const ADOPT_DETAIL = `adopt ${ENTRY}`;
-/** #407: the previous OS's library entry, and its adoption's job.status detail. */
+/** The previous OS's library entry, and its adoption's job.status detail. */
 export const PREVIOUS = 'previous';
 export const PREVIOUS_DETAIL = `adopt ${PREVIOUS}`;
 /** What the first start found ("differs": whether OS 1.2.1's content differs from official). */
@@ -30,7 +30,7 @@ export const FOUND_FILE = `${XYF_ROOT}/found.json`;
 export type Setup =
   | { readonly kind: 'installed'; readonly firstStart: string | null }
   | { readonly kind: 'adopting'; readonly done: number; readonly total: number }
-  /** The first start's setup in the menu (#289): its step of steps (job.status plan_step, plan_steps, plan_label), and
+  /** The first start's setup in the menu: its step of steps (job.status plan_step, plan_steps, plan_label), and
    * the adoption's bytes while it copies (done of total; 0 of 0 otherwise). */
   | {
       readonly kind: 'onboarding';
@@ -45,7 +45,7 @@ export type Setup =
   | { readonly kind: 'waiting'; readonly other: boolean };
 
 /**
- * #407: an adoption that ends this way is no stop: no stock os.ldr, or not OS 1.2.1 (no OS 1.2.1 entry); no OS kept,
+ * An adoption that ends this way is no stop: no stock os.ldr, or not OS 1.2.1 (no OS 1.2.1 entry); no OS kept,
  * or stock 1.2.1 or an XY Forever kept (the device's e_info, 9: no previous entry). The setup goes on.
  */
 function expected(detail: string, error: string): boolean {
@@ -165,7 +165,7 @@ async function defaultListed(client: Client): Promise<boolean> {
 /**
  * Where the setup stands on an OP-XY running XY Forever. Reads only. installed: the default names a library entry (OS
  * 1.2.1, the previous OS, or one with mods; any XY Forever) and no setup step runs. onboarding: the first start's setup
- * runs in the menu (#289). adopting: the device's setup job runs (file
+ * runs in the menu. adopting: the device's setup job runs (file
  * reads answer busy meanwhile). refused: it stopped, with the device's reason. waiting: the setup has not started
  * (yet). InstallStop: an opxy-121 entry holding other firmware.
  */
@@ -194,7 +194,7 @@ export async function installState(client: Client, release: ReleasePin): Promise
       total: copying ? job.total : 0,
     };
   }
-  // an XY Forever before the setup in the menu (#289): the adoption, then it boots the OS
+  // an older XY Forever, before the setup in the menu: the adoption, then it boots the OS
   if (job?.detail === ADOPT_DETAIL && !job.final) return { kind: 'adopting', done: job.done, total: job.total };
   try {
     await checkEntry(client);

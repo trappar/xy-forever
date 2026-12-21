@@ -86,8 +86,7 @@ Pull requests never deploy production; same-repo pull requests touching those pa
 ## Deploy an approved release
 
 Attach the verified `os.ldr` to the repository's GitHub release tagged `v<version>`, where
-`<version>` matches `web/src/install/release.json` on `main`. After publication is approved in
-[#223](https://github.com/trappar/xy-forever/issues/223), the merge that changes the pin deploys it; a deploy
+`<version>` matches `web/src/install/release.json` on `main`. The merge that changes the pin deploys it; a deploy
 fails while the pinned asset is missing, so attach it first, or run the workflow on `main` once it is attached.
 
 The workflow builds `os.ldr` for `main`, downloads the pinned release asset with GitHub's built-in token, verifies the

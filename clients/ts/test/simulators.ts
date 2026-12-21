@@ -84,7 +84,7 @@ async function start(name: string, state: string, extra: string[]): Promise<[Sim
   mkdirSync(dir, { recursive: true });
   const log = openSync(join(dir, 'sim.log'), 'a');
   // In this process's group (a group kill of the test run reaches it); the wrapper ends its own
-  // xyf_sim group when it is terminated or this process is gone (xyf_dev/procgroup.py, #133).
+  // xyf_sim group when it is terminated or this process is gone (xyf_dev/procgroup.py).
   // Device time moves only under the simulator's control, so a loaded host never runs out a device
   // time-out (host/sim/clock.cpp). Its output goes to sim.log through here: its first line names its control port, then
   // B's "USB on: listening" line its endpoint's and that it is up (no polling); then the control port's settle answers once the power-on's work is done and the

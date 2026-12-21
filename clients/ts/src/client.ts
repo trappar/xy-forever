@@ -58,7 +58,7 @@ export interface DeviceInfo {
   readonly limits: { readonly payload: number; readonly read: number; readonly stage: number };
   /** The build answers developer commands. */
   readonly dev: boolean;
-  /** From 1.23 (#65): Ask before USB control is on, and its question's state on this connection (else null). */
+  /** From 1.23: Ask before USB control is on, and its question's state on this connection (else null). */
   readonly ask: boolean;
   readonly trust: Trust | null;
   /** False when USB mode on the OP-XY is MTP (hello serial=off): every command but hello is refused. */
@@ -244,7 +244,7 @@ async function handshake(open: Opener, options: ConnectOptions): Promise<[Link, 
 }
 
 /**
- * Read-only commands sent once more when their reply does not come within RESEND_MS (#306): on the Web Serial path
+ * Read-only commands sent once more when their reply does not come within RESEND_MS: on the Web Serial path
  * about one reply in 250-300 lost its tail before the page read it (the device sent it whole), and waiting the full
  * timeout for it stalled a package push. A second request of the same kind gets the same answer; the first one's late
  * reply, if any, has the old seq and is dropped. Nothing that changes the device is ever sent twice this way.
@@ -298,7 +298,7 @@ export async function invoke(
     asking = false;
   try {
     for (;;) {
-      // #65 (trust.ts): sent again while the device asks, or (#474) has not read its settings yet
+      // trust.ts: sent again while the device asks, or has not read its settings yet
       const reply = await requestOnce(client.link, command, payload, options);
       try {
         decoded = codec.decodeReply(reply);
@@ -405,7 +405,7 @@ export class Client {
   }
 
   /**
-   * #65: the device asks "Allow this computer to control your OP-XY?" (true: show ASK_TEXT, the call waits for the
+   * The device asks "Allow this computer to control your OP-XY?" (true: show ASK_TEXT, the call waits for the
    * answer and sends again) or no longer does for that call (false); returns the unsubscribe function.
    */
   onAsk(listener: (asking: boolean) => void): () => void {
@@ -650,7 +650,7 @@ export class Client {
 
   /**
    * Destructive: renames or moves a file or a whole folder (file.rename, 1.8). Both paths under
-   * WRITE_ROOTS (else `refused` here, nothing sent), and (#513) on the same one: never between /yaffs2 and /fat32;
+   * WRITE_ROOTS (else `refused` here, nothing sent), and on the same one: never between /yaffs2 and /fat32;
    * the target must not exist (`state`, nothing replaced) and its parent must (`not_found`); a folder into itself is
    * `storage`. Ask first.
    */

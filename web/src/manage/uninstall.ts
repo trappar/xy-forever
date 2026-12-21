@@ -20,7 +20,7 @@ export async function stockVisible(serial: string, usb: Usb | undefined): Promis
   );
 }
 
-/** #417: the copies the OP-XY may restore, in its order (target/menu/usb_menu_adopt.hpp check_sources): OS 1.2.1 from
+/** The copies the OP-XY may restore, in its order (target/menu/usb_menu_adopt.hpp check_sources): OS 1.2.1 from
  * upgrade/ (any os.ldr there counts: only its bytes say whether it is OS 1.2.1) or the library's OS 1.2.1 entry, then
  * the previous OS's entry, then the upgrade entry's. */
 const STOCK_COPIES = ['/yaffs2/upgrade/firmware/blackfin/bin', `${LIBRARY}/${STOCK_ID}`];
@@ -80,7 +80,7 @@ const FAILURES: Record<number, (os: string | null) => string> = {
 };
 
 /** Starts the OP-XY's job once, after confirmation. USB only carries its receipt and progress: step gets what the
- * OP-XY does now and how far (#369's bar: null, no measure). os: the OS it restored, when certain (restoredOs). */
+ * OP-XY does now and how far (null: no measure). os: the OS it restored, when certain (restoredOs). */
 export async function uninstallXyf(
   client: Client,
   step: (label: string, fraction: number | null) => void,

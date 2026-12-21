@@ -1,4 +1,4 @@
-// Web Serial (#178): how a port is opened decides whether XY Forever's larger replies arrive. The fake port
+// Web Serial: how a port is opened decides whether XY Forever's larger replies arrive. The fake port
 // (fake-serial.ts) keeps Chrome's receive buffer: bufferSize, 255 bytes unless open() names one, and a burst that
 // does not fit is lost. And Chrome on a Mac lists one OP-XY twice (cu. and tty.): two open entries split its replies.
 import { afterEach, beforeEach, describe, expect, inject, test, vi } from 'vitest';

@@ -1,4 +1,4 @@
-// The Install page's live checklist (#283, src/install/checklist.ts) in Node: each group ticks itself from what the page
+// The Install page's live checklist (src/install/checklist.ts) in Node: each group ticks itself from what the page
 // sees (the Mac copy and its read-back, WebUSB's disconnect when the owner leaves file transfer, XY Forever answering,
 // the first start's setup in the menu step by step), the help's stall clock, the refusals (Field Kit holding USB, a
 // skipped write, the 1.2.5 bootloader behind "I don't see 3. dev menu", an older image) and the hand-over. Fakes:
@@ -14,7 +14,7 @@ import type { InstallDeps, Lease } from '@/install/checklist.ts';
 import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
 
-const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts."; // the installed note (#407)
+const BOOTS_121 = "Your OP-XY's OS 1.2.1 is the firmware it starts."; // the installed note
 
 const IMAGE = Uint8Array.from({ length: 5_000 }, (_, i) => (i * 7) & 0xff);
 const SHA = await sha256Hex(IMAGE);
@@ -135,7 +135,7 @@ describe('the live checklist', () => {
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(v().setup).toMatchObject({ step: 4, note: '' });
     expect(handed).toEqual([]); // not before the setup ended
-    device.plan = null; // #407: it ends on its own, asking nothing
+    device.plan = null; // it ends on its own, asking nothing
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(handed).toEqual([[true, BOOTS_121]]); // Device, while the OP-XY stays in its menu
   });

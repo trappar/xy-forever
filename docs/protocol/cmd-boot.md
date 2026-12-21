@@ -18,10 +18,10 @@ Errors: `bad_request`. Tool timeout: 5 s. Since 1.0.
 
 ### 0x31 `menu.continue`
 
-Leave the menu and boot the startup firmware. Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence, #471: the menu's
-progress screen when there is anything to apply; `menu.converge` mode 0 reports it); then the menu closes and USB goes away. `busy` while a sequence or a job
-runs, or a change is still being saved. Mode 1 restarts at once. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry
-run processor A did not accept. Modes 2 and 3 ("open the menu with USB", outside boot model v3) are not part of v1: the menu is the home loop that answers this
+Leave the menu and boot the startup firmware. Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence: the menu's progress
+screen when there is anything to apply; `menu.converge` mode 0 reports it); then the menu closes and USB goes away. `busy` while a sequence or a job runs, or a
+change is still being saved. Mode 1 restarts at once. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry run
+processor A did not accept. Modes 2 and 3 ("open the menu with USB", outside boot model v3) are not part of v1: the menu is the home loop that answers this
 protocol, so a tool that is connected is already in the menu.
 
 | Request field (0 to 4 bytes) | Type | Meaning |
@@ -51,11 +51,11 @@ runs the sequence on its progress screen and USB stays up, so `job.status` follo
 it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that
 reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but
 installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job
-makes it, #284), and changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf
-dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB
-open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is
-inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such
-entry; `state`, no image or an invalid base; `link`, processor A does not serve.
+makes it), and changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf dev).
+Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB open. It
+never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is inconclusive.
+`busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`,
+no image or an invalid base; `link`, processor A does not serve.
 
 | Request field (41 to 72 bytes) | Type | Meaning |
 |---|---|---|

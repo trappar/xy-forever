@@ -19,7 +19,7 @@ try {
   });
   // ?sim= below makes the pages look for the simulator: WebSockets to /xyf-relay, which this build has no relay for.
   // wrangler pages dev refuses such an upgrade with a 404, then never answers the next request on that connection,
-  // and Chrome reuses it: a navigation sent on it hangs (#475). The page gets the refusal here instead, never wrangler.
+  // and Chrome reuses it: a navigation sent on it hangs. The page gets the refusal here instead, never wrangler.
   let upgrades = 0;
   let looked = (): void => {};
   const relayLooked = new Promise<void>((resolve) => (looked = resolve));

@@ -20,7 +20,7 @@ const shown = () => [...(queryClient.getQueryData<Packs>(['packs'])?.saved.packs
 const settled = () => vi.waitFor(() => expect(queryClient.isMutating()).toBe(0));
 
 /** A connected OP-XY with snaps and tes on; sets: the pack lists config.set saved, in order; booted: from the second
- * config.set on, the OP-XY has started booting (#470). */
+ * config.set on, the OP-XY has started booting. */
 function device(booted = false) {
   let packs = 'packs=snaps,tes\n';
   let hold: (() => void) | null = null;

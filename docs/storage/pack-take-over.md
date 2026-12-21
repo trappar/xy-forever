@@ -1,9 +1,9 @@
 # XY Forever storage layout: pack take-over
 
-Part of [Package transactions](package-transactions.md) (#424).
+Part of [Package transactions](package-transactions.md).
 
 A pack put in `content/dlc/` some other way (teenage engineering's updater: no records) is taken over in place when
-it is turned off (#424, `usb_menu_pack_take.cpp`), as the plan's step before its turn-off. It walks the folder
+it is turned off (`usb_menu_pack_take.cpp`), as the plan's step before its turn-off. It walks the folder
 (regular files and folders only, at most 4,096 files and 160-byte paths), then for each file: B reads it, hashing, and
 puts it into a new read-only file A creates under `tmp/pkg-take/`, which one rename makes `blobs/<sha256>`. An
 existing blob is kept and read back instead; a writable one is replaced. The blob is linked as a staged alias, and one

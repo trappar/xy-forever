@@ -1,4 +1,4 @@
-// The Settings page's data (#516): the OP-XY's settings (settings.get).
+// The Settings page's data: the OP-XY's settings (settings.get).
 // A pick is shown at once and sent as the OP-XY's own Settings pages take it: in effect at once, saved by the OP-XY a
 // moment later; nothing waits for that. One the OP-XY refuses is put back, with its reason in the notice. USB mode MTP
 // asks first: serial goes off, so the app disconnects and can reconnect only once it is changed back on the OP-XY.

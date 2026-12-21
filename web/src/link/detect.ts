@@ -1,4 +1,4 @@
-// Finding XY Forever without a click (#316). When an OP-XY this browser was given before (a
+// Finding XY Forever without a click. When an OP-XY this browser was given before (a
 // granted Web Serial port: never the chooser) or the simulator answers as XY Forever, the app takes the connection
 // and switches to Manage. Install looks through its checklist (install/checklist.ts: on load, when a port
 // appears), which also follows XY Forever's first setup, then calls toManage; Home and the header's connect dialog

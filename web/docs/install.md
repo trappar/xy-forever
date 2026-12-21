@@ -1,6 +1,6 @@
 # The Install page
 
-The web app's **Install** page (#178, #283, `src/pages/install.tsx`, `src/install/`), in full; the summary is in
+The web app's **Install** page (`src/pages/install.tsx`, `src/install/`), in full; the summary is in
 [the web app's README](../README.md#pages).
 
 It installs XY Forever on a stock OP-XY, no other apps, as one live checklist (`src/install/checklist.ts`): three
@@ -11,8 +11,8 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
 
 1. **Open file transfer, then send (or copy).** The dev menu is assumed on: hold COM at power-on, then 3 (dev menu)
    and 2 (Mac) or 3 (Windows); the computer comes from the browser. On a Mac, **Send XY Forever** reads the top folder's
-   `os.ldr` over WebUSB and keeps another OS (not stock 1.2.1, not an XY Forever) as `previous-os.ldr`, read back
-   (#407); with no OS kept it checks that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock
+   `os.ldr` over WebUSB and keeps another OS (not stock 1.2.1, not an XY Forever) as `previous-os.ldr`, read back;
+   with no OS kept it checks that the stock `upgrade/firmware/blackfin/bin/os.ldr` is there (by its stock
    1.2.1 size). Then the free storage; it copies our `os.ldr` to the top folder and reads it back: "Copied and read back" ticks. Field Kit, OpenMTP or
    Android File Transfer holding USB shows as an error there, nothing copied. On Windows the owner checks that stock
    file in Explorer (about 2,318 KB; "missing or another size" stops with the official 1.2.1 download), renames
@@ -26,10 +26,10 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    has no serial port): the step's help says how to tell, and a Connect that finds no XY Forever after the copy says
    so. A write stuck on "looking for /os.ldr" after file transfer has its own help (closed until asked): off, then COM,
    3, 5 without file transfer; the looks then find XY Forever as usual.
-3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there (#289): it adopts that
+3. **XY Forever sets itself up.** Its first start opens its menu and runs the setup there: it adopts that
    stock file (hashed, copied into library entry `opxy-121`; `docs/storage/jobs.md`) and the previous OS (entry
-   `previous` with the content as found, the default; #407), reads the add-ons and saves the base, asking nothing
-   (#407: power-on stays PLAY held; the step and the installed notice say to hold PLAY for the menu, and the
+   `previous` with the content as found, the default), reads the add-ons and saves the base, asking nothing
+   (power-on stays PLAY held; the step and the installed notice say to hold PLAY for the menu, and the
    installing computer is not asked to be allowed). The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, the copy's bytes), shows the device's allow question if it asks, and once the setup ended and
    the default is a library entry, hands the connection to the app: the page shows every step done and an "XY Forever is installed" notice

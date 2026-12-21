@@ -1,4 +1,4 @@
-// shadcn/ui Toaster (sonner): small square notices over the sidebar's status area (#457).
+// shadcn/ui Toaster (sonner): small square notices over the sidebar's status area.
 import { Toaster as Sonner } from 'sonner';
 import type { ToasterProps } from 'sonner';
 

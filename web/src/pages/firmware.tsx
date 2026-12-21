@@ -1,4 +1,4 @@
-// Firmware (#457): the OP-XY's firmware library. The startup firmware is exactly one, saved as the OP-XY's own Firmware page saves it
+// Firmware: the OP-XY's firmware library. The startup firmware is exactly one, saved as the OP-XY's own Firmware page saves it
 // (setStartup: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
 // on its row) and renamed; any other firmware but OP-XY 1.2.1 and the startup one is marked for

@@ -1,7 +1,7 @@
 # /fat32: the OS's user volume
 
 The stock OS keeps projects, samples and presets on a FAT32 volume on the same eMMC user area as yaffs. XY Forever
-serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`) (#513), and A's own code can use it (#508).
+serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`), and A's own code can use it.
 
 ## Where it is (1.2.1 OS, read on the device 2026-12-20)
 
@@ -31,9 +31,9 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`) (#513), 
 - MTP and the serial file commands (the website's Files page, `xyf-host`): the whole volume, read and write, none of
   `/yaffs2`'s write rules (marker, `upgrade/`, depth). Uploads and `file.write_begin`'s streamed writes go in place
   (no `tmp/` rename); a failed one is removed. Renames never replace (EEXIST) and never cross volumes.
-- `storage.space`'s user storage (protocol 1.44, #524): B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
+- `storage.space`'s user storage (protocol 1.44): B's statfs of `/fat32`, A's `fat::space()` (FatFs `f_getfree`,
   from FSINFO's free count once read).
-- A's own code (#508): the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
+- A's own code: the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
   `.oxy` and anything below `xy-forever/workspaces/`.
 - The read-only build (`FAT_READ_ONLY` in `xyf_dev/build/xyf_build.py`) links the two reads only.
 

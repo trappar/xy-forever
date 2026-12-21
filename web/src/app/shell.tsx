@@ -1,5 +1,5 @@
-// The app's frame (#457). Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware, Content with its packs on, Files; Settings, #516) and the OP-XY's status (free
+// The app's frame. Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
+// Firmware, Content with its packs on, Files, Settings) and the OP-XY's status (free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.

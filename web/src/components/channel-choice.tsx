@@ -1,4 +1,4 @@
-// The firmware channel (#301, #477): Stable, the pinned release; Canary (on main deploys, opt-in); or Preview (on PR
+// The firmware channel: Stable, the pinned release; Canary (on main deploys, opt-in); or Preview (on PR
 // preview deploys, selected by default). Install and Device show the selector only when the site offers a canary or
 // preview build.
 import { useEffect, useState } from 'react';

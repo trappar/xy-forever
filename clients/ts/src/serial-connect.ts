@@ -1,4 +1,4 @@
-// Connecting over Web Serial without asking the owner to choose (#178): a port Chrome already granted is used
+// Connecting over Web Serial without asking the owner to choose: a port Chrome already granted is used
 // when it answers HELLO; the chooser opens only when none does, filtered to the given USB ids. Chrome may list a
 // port that opens but never answers (an entry left from before a restart, or another device on the same ids: an
 // install saw two entries): a probe passes over it, here and when reconnecting after a restart.
@@ -15,7 +15,7 @@ type Filter = { readonly usbVendorId: number; readonly usbProductId: number };
 /** The one USB id pair a release image's service has (the composite from 189-002, and its serial fallback). */
 export const RELEASE_FILTERS: readonly Filter[] = [USB_FILTERS[1]];
 
-/** What to choose. Chrome remembers one Web Serial port for the OP-XY in every mode (on macOS, #288), named as it was
+/** What to choose. Chrome remembers one Web Serial port for the OP-XY in every mode (on macOS), named as it was
  * when first chosen: "OP-XY (XY Forever)", or "OP-XY Boot" (the stock recovery menu's port, or XY Forever's
  * stock-CDC fallback). Only XY Forever answers on it (docs/hardware/usb-identity.md). */
 export const CHOOSE_TEXT =

@@ -28,7 +28,7 @@ export interface PipelineOptions {
   /** Requests in flight at most (hello `pipe`); 1 is one at a time. */
   depth: number;
   timeoutMs: number;
-  /** The first wait for the oldest reply before that request is sent once more (#306: a lost reply tail). */
+  /** The first wait for the oldest reply before that request is sent once more (a lost reply tail). */
   resendMs: number;
   signal?: AbortSignal | undefined;
   /** The next request's payload; null: no more. */
@@ -125,7 +125,7 @@ export class Link {
    * file.write_data only). The device answers in order, so a reply that is missing while a later one came was lost on
    * the way: that request is sent once more (both commands answer a resend), as is the oldest when its reply has not
    * come in resendMs. Stopping early (reply returns false) leaves the requests still out unanswered: their replies are
-   * dropped as stale. The caller sends a transfer's first request with request() (the #65 question, the cmds check).
+   * dropped as stale. The caller sends a transfer's first request with request() (the Ask before USB control question, the cmds check).
    */
   pipeline(type: number, options: PipelineOptions): Promise<void> {
     return this.serial(options.signal, async () => {

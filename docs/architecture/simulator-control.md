@@ -14,9 +14,9 @@ not its own simulator's).
 ## Power, cable and resets
 
 `power [play|plain|fast]` (fast: plain with SDRAM kept, as a quick off and on may leave it), `cut`; `unplug` (the
-cable out and in: the connection closes and the bus-reset count that ends #65's trust moves); `reset a|b`; `os reboot`
-(both processors in the OS restart, SDRAM kept: the OS's own reboot, #345); `os greet` (a host's greet: B's greet flag
-set, #349; every OS start clears it); `set a_boot_ms|b_boot_ms|a_redeliver|boot_a_window_ms|a_stall_now`. `peek a|b ADDR` (decimal): four SDRAM
+cable out and in: the connection closes and the bus-reset count that ends a connection's `trust` moves); `reset a|b`; `os reboot`
+(both processors in the OS restart, SDRAM kept: the OS's own reboot); `os greet` (a host's greet: B's greet flag
+set; every OS start clears it); `set a_boot_ms|b_boot_ms|a_redeliver|boot_a_window_ms|a_stall_now`. `peek a|b ADDR` (decimal): four SDRAM
 words of that processor (the reboot marker after the OS started).
 
 ## Faults
@@ -25,13 +25,13 @@ words of that processor (the reboot marker after the OS started).
 
 - **Link:** `a_silent` (status `a_silenced`: B's class requests kept from A or A's answers to them dropped),
   `a_slow_ms`, `drop_request`, `drop_body`, `cable_pull` (bytes), `stall_replies` (while set, no reply leaves B, as
-  an IN urb that never completes: #314).
+  an IN urb that never completes).
 - **Storage** (storage operations, then a power cut and a PLAY power-on): `space`, `fail_write` (the Nth write,
   boot partition too), `fail_mount`, `vanish_marker`, `cut_after`, `fail_select` (switches, then fails),
   `fail_unmount` (while set), `fail_open` (A's), `full_path` (240 B, no NUL).
 - **Delays**, in device time: `mount_ms`, `rw_mount_ms`, `unmount_ms`, `a_stall_now`.
-- **Ask before USB control:** `set ask 1` (or `--ask`: #65's setting as settings.json says, or as `settings.set`
-  changes it, so requests answer `not_ready` until settings.json is read, #474; else it reads Off, and hosts here
+- **Ask before USB control:** `set ask 1` (or `--ask`: the setting as settings.json says, or as `settings.set`
+  changes it, so requests answer `not_ready` until settings.json is read; else it reads Off, and hosts here
   wait on it at most `XYF_ASK_LIMIT_S`).
 
 ## Stock calls and A's requests

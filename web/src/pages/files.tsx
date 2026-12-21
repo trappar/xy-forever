@@ -1,4 +1,4 @@
-// Files: browse the OP-XY's two storages, system (/yaffs2) and user (/fat32, #513), named as MTP names them; download,
+// Files: browse the OP-XY's two storages, system (/yaffs2) and user (/fat32), named as MTP names them; download,
 // upload, new folder, rename/move, copy, delete. A folder opens by its name (its path in the address: ?dir=) or unfolds
 // in place by its chevron. Changes are allowed only in the write area (manage/model.ts: the device refuses the rest too);
 // removals ask first.

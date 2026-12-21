@@ -59,9 +59,9 @@ Part of [XY Forever goals](../GOALS.md).
       entry and keeps the previous version. If a new version fails, the
       starter falls back to the previous one.
 - **Mods.** XY Forever is a manager for Open-XY: it installs and boots Open-XY like any firmware.
-  Loadable mods (planned, #428) load in Open-XY at run time; XY Forever only turns them on or off
+  Loadable mods (planned) load in Open-XY at run time; XY Forever only turns them on or off
   for the next boot and places `.xymod` files a user uploads. It never builds mods (on-device
-  building is removed, #402) and never reads Open-XY's catalog.
+  building is removed) and never reads Open-XY's catalog.
   - **Saved projects stay safe.** open-xy already writes a small "companion"
     file next to each project, recording which machine each number meant, so
     projects open correctly after the machine set changes.

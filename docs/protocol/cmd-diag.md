@@ -5,7 +5,7 @@ Part of the [XY Forever serial protocol 1.47](../PROTOCOL.md).
 
 ### 0x65 `diag.menu_log`
 
-Read the XY Forever menu's log of this boot, live. Development aid (#356): what the menu showed and did this boot (its boot decision, notices and errors, jobs,
+Read the XY Forever menu's log of this boot, live. Development aid: what the menu showed and did this boot (its boot decision, notices and errors, jobs,
 restarts), from RAM, so it answers while storage does not. `state`: no menu log this boot. Changes nothing. `uv run xyf-host menu-log --follow` follows it.
 
 | Request field (4 bytes) | Type | Meaning |

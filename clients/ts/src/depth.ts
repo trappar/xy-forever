@@ -1,4 +1,4 @@
-// The depth rule (#124, docs/SAFETY.md; clients/python/src/xy_forever/depth.py): no file more than MAX_FOLDERS folders below
+// The depth rule (docs/SAFETY.md; clients/python/src/xy_forever/depth.py): no file more than MAX_FOLDERS folders below
 // /yaffs2. After the stock dev-menu MTP has walked a file 7 folders deep, the dev menu's Track 5 in that boot
 // hangs and the next boot needs a storage repair (8: unreadable; 9: it crashes). XY Forever (protocol 1.16)
 // refuses deeper folders and files; these refuse first, with the reason. Reads, listing and deletes work at any depth.
@@ -6,8 +6,8 @@ import type { DirEntry } from './client.ts';
 
 export const MAX_FOLDERS = 6;
 
-/** The folders below /yaffs2 that a device path sits in (a folder: counting itself); 0 elsewhere (#513: /fat32 has
- * no depth rule). */
+/** The folders below /yaffs2 that a device path sits in (a folder: counting itself); 0 elsewhere (/fat32 has no
+ * depth rule). */
 export function foldersOf(path: string, folder = false): number {
   if (path !== '/yaffs2' && !path.startsWith('/yaffs2/')) return 0;
   return (

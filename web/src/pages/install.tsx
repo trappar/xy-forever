@@ -1,4 +1,4 @@
-// The Install page (#178, #283): the live checklist (install/checklist.ts) in one instance kept for the document, and
+// The Install page: the live checklist (install/checklist.ts) in one instance kept for the document, and
 // the app's side of it: the connection it may lend, find or open, and the switch to Manage (link/detect.ts).
 import { useEffect } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
@@ -30,7 +30,7 @@ function own(): Lease | null {
   const { client } = useConnection.getState();
   return client?.connected ? { client, close: async () => {} } : null;
 }
-/** A connection the page found or opened. #65: while the OP-XY asks to allow this computer, the notice says so, as for
+/** A connection the page found or opened. While the OP-XY asks to allow this computer, the notice says so, as for
  * the app's own (otherwise the page would wait on the question with nothing on screen). */
 const lease = (found: Client): Lease => {
   const stop = found.onAsk(askNotice);

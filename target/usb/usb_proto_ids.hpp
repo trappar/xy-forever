@@ -96,8 +96,8 @@ enum Status : uint32_t {
     s_declined = 19,                            // not allowed: the user answered Don't allow (Ask before USB control, hello trust); nothing was done (sent since 1.23)
     s_waiting = 20,                             // the device asks the user to allow this computer (no time limit); nothing done: show "Allow on your OP-XY", retry
     s_serial_off = 21,                          // serial is off: USB mode on the OP-XY is MTP (Settings, hello serial); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial
-    s_booting = 22,                             // the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken (#456, #470); nothing was done, and it will not be: answered at once. Show that the change was not made
-    s_not_ready = 23,                           // the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control (#474); nothing was done: send it again
+    s_booting = 22,                             // the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken; nothing was done, and it will not be: answered at once. Show that the change was not made
+    s_not_ready = 23,                           // the OP-XY is starting: it has not read its settings yet (a slow storage start or a repair), so it does not know whether to ask before USB control; nothing was done: send it again
 };
 } }
 // hello text (docs/protocol/cmd-session.md, hello). The build defines XYF_VERSION and XYF_BUILD_MODE (string literals).

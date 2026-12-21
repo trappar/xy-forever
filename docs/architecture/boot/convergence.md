@@ -2,14 +2,14 @@
 
 Part of [boot architecture](../boot.md).
 
-### Converge at power-on (#197)
+### Converge at power-on
 
 Every convergence ends by storing `/yaffs2/xy-forever/converged.json` (`target/boot/converge.hpp`): the
 SHA-256 of the [selected configuration](../../storage/state.md#saved-configuration) and the default it
 converged to. A's check at a plain power-on (`file_boot.cpp` `a_converge`) reads the configuration and mark. The same record and no doubt: the default boots
 at once, writing nothing. B opens the menu on the progress screen if the fingerprint differs or is missing, a
 journal or unfinished switch exists, or the default or its content is missing. It also does when another tool
-changed `content/op1_factory.json` (#507, `doubt_catalog`: A reads it, about 8 KB, and hashes it): its SHA-256 differs
+changed `content/op1_factory.json` (`doubt_catalog`: A reads it, about 8 KB, and hashes it): its SHA-256 differs
 from the catalog line of the installed entry's `files.sha256`, or, in the official state, of the stock default's
 `content.sha256` while `content-official/` holds that catalog (the first start saves it; an older install's menu
 start does, [content set](../../storage/content-set.md)). The plan then switches to the same target again, which
@@ -19,16 +19,16 @@ the operations returned by `plan()`, stores the
 fingerprint and boots. With no setup saved, that plan is the switch back
 to the default's own content alone (nothing saved is written; the switch ends its journal). Menu at power-on set to
 Always opens the menu instead when only the default's content is missing; its first row converges. No stock entry, or no record and no
-default: it adopts the stock entry first ([jobs.md](../../storage/jobs.md#the-stock-entrys-adoption-178)). PLAY at power-on only opens the menu,
+default: it adopts the stock entry first ([jobs.md](../../storage/jobs.md#the-stock-entrys-adoption)). PLAY at power-on only opens the menu,
 except to adopt, or to finish a plan
 that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). The menu stays open.
 
-Over USB, `menu.converge` (protocol 1.30) starts the same sequence: mode 1 as the first row's PLAY (`menu.continue` runs it too, #471), mode 2 a library
-entry booted once with its own content (since 1.31 the stock base's content set first when it has none, #284; the
-content pack steps, as every boot runs them (#455: content is global; the pack lists saved with the default as it is); its
+Over USB, `menu.converge` (protocol 1.30) starts the same sequence: mode 1 as the first row's PLAY (`menu.continue` runs it too), mode 2 a library
+entry booted once with its own content (since 1.31 the stock base's content set first when it has none; the
+content pack steps, as every boot runs them (content is global; the pack lists saved with the default as it is); its
 content switch, then the boot: no record, default or fingerprint written; `library.boot` runs it too); `job.status` follows its jobs and mode 0 reports it (running, booting, or why it stopped).
 
-**Per-firmware workspaces** (#508, `target/content/workspace.hpp`, `target/menu/usb_menu_workspace.cpp`): when
+**Per-firmware workspaces** (`target/content/workspace.hpp`, `target/menu/usb_menu_workspace.cpp`): when
 `settings.json` has `workspaces` enabled (the default), A's `a_converge` shares the `settings.json` read
 with `power_on` and checks `/yaffs2/xy-forever/workspace-state.json` (else `.old`), never mounting `/fat32`.
 If `workspace-state.json` is present and `active` for `default_id`, zero doubt is added (zero-write fast

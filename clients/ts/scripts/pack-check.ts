@@ -1,4 +1,4 @@
-// The published package as another app gets it (#502): `pnpm pack` (prepack builds dist/), the tarball installed with
+// The published package as another app gets it: `pnpm pack` (prepack builds dist/), the tarball installed with
 // npm into a new project outside the repository, then plain tsc on a browser-style file (no Node types) and a Node
 // file, and Node importing every published entry, the workspace-only ones (./app, ./test/*) refused.
 // node scripts/pack-check.ts [OUT]: OUT keeps the tarball (the publish workflow publishes it); default a temp folder.

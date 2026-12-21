@@ -1,4 +1,4 @@
-// Web Serial (#178): connecting without asking the owner to choose. Chrome listed two entries for one OP-XY at the
+// Web Serial: connecting without asking the owner to choose. Chrome listed two entries for one OP-XY at the
 // install's "Connect and finish"; here the fake navigator.serial (fake-serial.ts) adds a stale entry with XY
 // Forever's USB ids that opens and never answers, next to the simulator's live port.
 import { afterEach, beforeEach, describe, expect, inject, test, vi } from 'vitest';

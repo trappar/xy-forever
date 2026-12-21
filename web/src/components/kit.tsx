@@ -1,4 +1,4 @@
-// The pieces the Manage pages share (#457): row icons, the switch, a progress panel, the drop zone with "Choose a
+// The pieces the Manage pages share: row icons, the switch, a progress panel, the drop zone with "Choose a
 // file", and dropping a file anywhere on a page.
 import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, ReactNode } from 'react';

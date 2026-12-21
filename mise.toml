@@ -113,7 +113,7 @@ quiet = true
 run = 'uv run scripts/dev/firmware_cache.py verify {% if usage.force %}--force{% endif %}'
 
 [tasks.build-frames]
-description = "#415: the measuring build (the product plus the frame log) into build/frames, verified; never the product"
+description = "The measuring build (the product plus the frame log) into build/frames, verified; never the product"
 run = """
 rm -rf build/frames
 uv run -m xyf_dev.build.container run xyf-build --xyf-frames --out build/frames
@@ -121,7 +121,7 @@ uv run -m xyf_dev.build.container run xyf-build --verify --out build/frames
 """
 
 [tasks.build-rehearsal]
-description = "#417: the uninstall rehearsal build (the product whose uninstall skips the stock boot write) into build/rehearsal, verified; never the product"
+description = "The uninstall rehearsal build (the product whose uninstall skips the stock boot write) into build/rehearsal, verified; never the product"
 run = """
 rm -rf build/rehearsal
 uv run -m xyf_dev.build.container run xyf-build --xyf-uninstall-rehearsal --out build/rehearsal

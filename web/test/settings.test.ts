@@ -1,4 +1,4 @@
-// The Settings page's picks (src/manage/settings.ts, #516): shown at once and sent as the OP-XY's own knob; one the OP-XY
+// The Settings page's picks (src/manage/settings.ts): shown at once and sent as the OP-XY's own knob; one the OP-XY
 // refuses goes back with its reason; USB mode MTP asks first and, once sent, ends the connection with the way back; a
 // change made on the OP-XY shows at the next check. A fake connection whose settings.get answers what settings.set set.
 import { afterEach, expect, it, vi } from 'vitest';

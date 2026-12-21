@@ -274,7 +274,7 @@ describe('calls', () => {
     stop();
   });
 
-  test('#65: waiting is sent again until the device is answered; declined is not allowed', async () => {
+  test('Ask before USB control: waiting is sent again until the device is answered; declined is not allowed', async () => {
     let waits = 2;
     const dev = new FakeDevice((f, d) =>
       d.reply(f, waits-- > 0 ? v1.STATUS.waiting : 0, cat(le32(1), le32(1), le32(8))),
@@ -296,7 +296,7 @@ describe('calls', () => {
     });
   });
 
-  test('#474: not_ready is sent again until the device has read its settings, with no question', async () => {
+  test('not_ready is sent again until the device has read its settings, with no question', async () => {
     let starting = 2;
     const dev = new FakeDevice((f, d) =>
       d.reply(f, starting-- > 0 ? v1.STATUS.not_ready : 0, cat(le32(1), le32(1), le32(8))),
@@ -333,7 +333,7 @@ describe('calls', () => {
   });
 });
 
-describe('lost and split replies (#306)', () => {
+describe('lost and split replies', () => {
   /** A device whose replies reach the page in pieces of 1..max bytes (seeded), as a serial port's reads may cut them. */
   class SplittingDevice extends FakeDevice {
     private seed = 1;
@@ -477,7 +477,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect([fallback.count(v1.TYPE['file.write_data']), fallback.mostOutstanding]).toEqual([22, 1]);
   });
 
-  test('#371: file.hash refusing a file over its limit (too_large) is no mismatch: read back and hashed here', async () => {
+  test('file.hash refusing a file over its limit (too_large) is no mismatch: read back and hashed here', async () => {
     const hash = v1.TYPE['file.hash'];
     class HashDevice extends FileDevice {
       status: number = v1.STATUS.too_large;
@@ -496,7 +496,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     await expect(client.fileSha256('/yaffs2/big', FILE.length)).rejects.toMatchObject({ code: 'not_found' });
   });
 
-  test('#306: a reply in flight loses its tail: sent once more as soon as a later one comes, the file whole', async () => {
+  test('a reply in flight loses its tail: sent once more as soon as a later one comes, the file whole', async () => {
     const dev = new FileDevice();
     dev.cuts.set(3, 90); // hello, the first piece (sent alone), then the second piece's reply is cut
     const client = await connected(dev);
@@ -504,7 +504,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.count(STREAM)).toBe(6 + 3 + 1); // the pieces, the three sent past the end, the resend
   });
 
-  test('#306: the last reply in flight loses its tail: sent once more after a short wait', async () => {
+  test('the last reply in flight loses its tail: sent once more after a short wait', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
     dev.cuts.set(8, 90); // the reply that ends the file (piece 6), the last of those in flight
@@ -598,7 +598,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     while (!dev.count(type)) await new Promise((r) => setImmediate(r));
   };
 
-  test('#540: a piece cut on the way: the later ones answer range; resumes at the gap in 1 KiB pieces', async () => {
+  test('a piece cut on the way: the later ones answer range; resumes at the gap in 1 KiB pieces', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
     dev.requestCuts.set(4, 12); // after hello and write_begin: the second piece loses its last 12 bytes
@@ -619,7 +619,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
   });
 
-  test('#540: losses in 1 KiB pieces and a lost lone piece: each resumes, staging too', async () => {
+  test('losses in 1 KiB pieces and a lost lone piece: each resumes, staging too', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
     dev.requestCuts.set(4, 12); // a 4 KiB piece: range on the later ones
@@ -638,7 +638,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(progress.every((n, i) => i === 0 || n > progress[i - 1]!)).toBe(true);
   });
 
-  test('#540: a stalled write resumes at what the device has: no byte sent past it twice', async () => {
+  test('a stalled write resumes at what the device has: no byte sent past it twice', async () => {
     const dev = new FileDevice();
     const client = await connected(dev);
     dev.cuts.set(8, 6); // the last piece's reply (hello, write_begin, then six pieces), and its resend's
@@ -656,7 +656,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(progress).toEqual([4096, 8192, 12288, 16384, 20480, FILE.length]);
   });
 
-  test('#540: a silent write stops after bounded tries, the last with the requested timeout; no write_end', async () => {
+  test('a silent write stops after bounded tries, the last with the requested timeout; no write_end', async () => {
     const dev = new FileDevice();
     const answer = dev.answer.bind(dev);
     dev.answer = (f) => (f.type === WRITE_DATA ? undefined : answer(f));
@@ -672,7 +672,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.count(v1.TYPE['file.write_end'])).toBe(0);
   });
 
-  test('#540: cancelling a resumed write stops further tries', async () => {
+  test('cancelling a resumed write stops further tries', async () => {
     const dev = new FileDevice();
     const answer = dev.answer.bind(dev);
     dev.answer = (f) => (f.type === WRITE_DATA ? undefined : answer(f));
@@ -690,7 +690,7 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(dev.count(v1.TYPE['file.write_end'])).toBe(0);
   });
 
-  test('#540: other refusals while resuming, and range on the lone piece, stop the write: no write_end', async () => {
+  test('other refusals while resuming, and range on the lone piece, stop the write: no write_end', async () => {
     // a piece lost on the way, then storage for a later one: storage, never retried as range
     const full = new FileDevice();
     const fullClient = await connected(full);

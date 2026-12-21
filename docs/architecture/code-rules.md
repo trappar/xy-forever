@@ -13,7 +13,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
   but memcpy and the OTP read/init (`tfw.check` only). Scoped groups: the five request builders
   only from `file_client`, A's posix stat/open/close only from the marker check, rename only A's.
   OTP is only read, on A or B, through boot-ROM read `0x04000048` and init `0x04000054` as stock does
-  (`tfw.check[_role]`, #15); the other ROM entries `0x0400004c` and `0x04000050` (never called by the
+  (`tfw.check[_role]`); the other ROM entries `0x0400004c` and `0x04000050` (never called by the
   1.2.1 bootloader: unknown, possibly the program entry) are forbidden.
 - The audits (call allowlist, CRC spans, symbol rules) are code: they change like other code, and the PR
   names the change.
@@ -23,7 +23,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 - Every system MMR read (0x2000_0000 up) in our own code goes through `xyf::smmr` (`target/platform/smmr.hpp`): the
   ADSP-BF70x anomaly 19000058 workaround, NOPs on both sides and the load 8-byte aligned. Without it a read can
   hang the core for good, with no interrupt getting in. Our GCC does not apply it; Analog Devices' toolchain,
-  which built the stock code, does (#314). The build checks the linked listings (`xyf_dev/build/smmr_audit.py`);
+  which built the stock code, does. The build checks the linked listings (`xyf_dev/build/smmr_audit.py`);
   `test_smmr_reads` checks the sources.
 - The real bootloader is never written. The 1.2.5 bootloader is never installed.
 

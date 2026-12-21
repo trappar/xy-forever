@@ -33,14 +33,13 @@ Part of [XY Forever goals](../GOALS.md).
   command is a product command and is documented. Commands used only for testing
   (memory peek, key injection, hang test) stay in every build but are left out of the
   published documentation.
-- **Destructive host commands:** on-device confirmation policy remains undecided in
-  [issue #56](https://github.com/trappar/xy-forever/issues/56); the setting is tracked in #21.
-  The web app targets Chrome.
+- **Destructive host commands:** on-device confirmation is on by default (Settings → USB → ask
+  before control). The web app targets Chrome.
 - **A manager for Open-XY, never a mod builder:** XY Forever installs and boots Open-XY like any firmware.
   Loadable mods are an Open-XY feature (Open-XY owns loading and the on-device contract); XY Forever will turn
-  them on or off for the next boot and take `.xymod` files a user uploads on the website (#428, planned). It
-  never builds mods and never reads Open-XY's catalog: the Open-XY website hosts that. XY Forever launched
-  without mods (#393), and on-device mod building is removed (#402).
+  them on or off for the next boot and take `.xymod` files a user uploads on the website (planned). It
+  never builds mods and never reads Open-XY's catalog: the Open-XY website hosts that. On-device mod
+  building is removed.
 - **open-xy facts** come from a fresh copy of upstream, with its commit cited; a fork or
   working checkout shows only what that fork does.
 - **One image, not two stages:** one larger image now; stage 2 only if needed later
@@ -58,11 +57,11 @@ Part of [XY Forever goals](../GOALS.md).
   instead. A real hang needs a manual power cycle.
 - **Keys on the device need no protection** (no peek exclusion, no key hiding in the
   firmware); keys stay out of the repository, commits and published files.
-- **The owner's files are in scope** (#513): MTP shows `/fat32` (projects, samples, presets) as the
-  `user` storage next to `system` (`/yaffs2`), read and write, and A's own code may use it (#508's
-  workspaces). Never formatted. **Not planned:** a fix for projects that use a mod which is off (at most
+- **The owner's files are in scope**: MTP shows `/fat32` (projects, samples, presets) as the
+  `user` storage next to `system` (`/yaffs2`), read and write, and A's own code may use it
+  (workspaces). Never formatted. **Not planned:** a fix for projects that use a mod which is off (at most
   a notice before boot).
-- **Per-firmware workspaces (#508):** on by default (Settings → start-up → workspaces). When booting another
+- **Per-firmware workspaces:** on by default (Settings → start-up → workspaces). When booting another
   library entry (startup change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
   `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
   duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those two workspace

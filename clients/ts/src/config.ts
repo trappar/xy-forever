@@ -1,7 +1,7 @@
-// The saved inputs over USB (#26, protocol 1.24): config.get reads them, config.set saves them. Nothing changes then:
-// the next boot of XY Forever converges to what is saved (#197). Version 2 of both (protocol 1.36, #290) carries the
-// content packs: the names turned on (one choice for every base since 1.39, #413) and the delete marks (the next boot
-// applies them). The mod fields stay in the wire format, always empty: XY Forever builds no mods (#402).
+// The saved inputs over USB (protocol 1.24): config.get reads them, config.set saves them. Nothing changes then:
+// the next boot of XY Forever converges to what is saved. Version 2 of both (protocol 1.36) carries the
+// content packs: the names turned on (one choice for every base since 1.39) and the delete marks (the next boot
+// applies them). The mod fields stay in the wire format, always empty: XY Forever builds no mods.
 import { sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';

@@ -29,7 +29,7 @@ On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `lin
 
 #### `config.get` version 2
 
-Version 2 (#290) adds the content packs: the packs turned on (since 1.39 one list for every base) and the delete marks. The same request with `version` 2; the
+Version 2 adds the content packs: the packs turned on (since 1.39 one list for every base) and the delete marks. The same request with `version` 2; the
 selection ends in a NUL, and `saving` covers a pack change too (one saved on the Content page or by `config.set`).
 
 | Request field (4 bytes) | Type | Meaning |
@@ -46,15 +46,15 @@ selection ends in a NUL, and `saving` covers a pack change too (one saved on the
 | `base` | cstr ASCII, 1..32 B | as version 1 |
 | `generation` | cstr ASCII, 1..32 B | as version 1 |
 | `mods` | cstr ASCII, 1..2048 B | as version 1 |
-| `packs` | text ASCII, 0..1023 B | the content packs as saved (#290): a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), and `off=<names>` (#424), packs in `content/dlc` without our records turned off (the next boot takes them over first), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on) |
+| `packs` | text ASCII, 0..1023 B | the content packs as saved: a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), and `off=<names>`, packs in `content/dlc` without our records turned off (the next boot takes them over first), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on) |
 
 On an error: the status only. The reply never gains fields (it ends in `text`). Since 1.36.
 
 ### 0x4e `config.set`
 
 Save the content packs (version 2), applied at the next boot. Version 1 changes nothing: an empty selection with neither Mod memory nor safe mode is `ok`,
-anything else `refused` (since 1.46 the device has no mods, #402; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there;
-the record is written at the next quiet moment (`config.get` `saving`). It never changes the startup firmware: the next boot converges to it
+anything else `refused` (since 1.46 the device has no mods; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there; the
+record is written at the next quiet moment (`config.get` `saving`). It never changes the startup firmware: the next boot converges to it
 (docs/storage/state.md). `busy` while the device converges or a job runs.
 
 | Request field (41 to 2088 bytes) | Type | Meaning |
@@ -74,12 +74,11 @@ On an error: every field (zero where not reached). Errors: `bad_request`, `unsup
 
 #### `config.set` version 2
 
-Version 2 (#290) saves the content packs with the selection, both or neither: the packs turned on and the delete marks are replaced by `packs` (a pack turned
-on, off or marked here is applied at the next boot, as one saved on the Content page; since 1.39 one choice for every base: a base switch never changes the
-packs). `base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on
-its way to the inbox); a line that is not `packs=`, `deleted=` or `off=` with pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over
-1023 bytes `refused`. Since 1.42 (#470), one keeping the saved selection and flags changes only the packs, at once: no list read, no `busy` for an unwritten
-pack change.
+Version 2 saves the content packs with the selection, both or neither: the packs turned on and the delete marks are replaced by `packs` (a pack turned on, off
+or marked here is applied at the next boot, as one saved on the Content page; since 1.39 one choice for every base: a base switch never changes the packs).
+`base` binds the request to the base `config.get` reported: another one saved now is `refused`. Pack names are not looked up (a `.tfw` may still be on its way
+to the inbox); a line that is not `packs=`, `deleted=` or `off=` with pack names (a `packs:<base>=` line too, since 1.39) is `bad_request`, lists over 1023
+bytes `refused`. Since 1.42, one keeping the saved selection and flags changes only the packs, at once: no list read, no `busy` for an unwritten pack change.
 
 | Request field (43 to 3144 bytes) | Type | Meaning |
 |---|---|---|

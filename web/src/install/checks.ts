@@ -1,4 +1,4 @@
-// Install from the web app (#178): the pure checks, in plain words. No DOM, no device: unit tested in
+// Install from the web app: the pure checks, in plain words. No DOM, no device: unit tested in
 // test/install.test.ts. The stock pins equal pins/stock.json (tests/test_web.py checks that).
 
 import { STOCK_SHA256, XYF_ROOT, hex, sha256 } from 'xy-forever';
@@ -18,7 +18,7 @@ const BOOTLOADER_125 = 23;
 /** teenage engineering's own 1.2.1 update: named exactly, never "the latest" (1.2.5 cannot be undone). */
 export const OFFICIAL_121_TFW = 'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw';
 /**
- * #407: the OS at the top level (os.ldr) before ours, kept: moved here before our os.ldr replaces it, then added to the
+ * The OS at the top level (os.ldr) before ours, kept: moved here before our os.ldr replaces it, then added to the
  * library at the first start (the previous OS, the default). Stock 1.2.1, an XY Forever or a missing file is not kept.
  */
 export const PREVIOUS_PATH = 'previous-os.ldr';
@@ -40,7 +40,7 @@ export async function topOs(os: Uint8Array): Promise<TopOs> {
   return 'other';
 }
 /**
- * Whether the top-level OS is kept (previous-os.ldr): another OS always; #417: stock 1.2.1 too when upgrade/ holds no
+ * Whether the top-level OS is kept (previous-os.ldr): another OS always; stock 1.2.1 too when upgrade/ holds no
  * stock-size os.ldr (upgradeBytes: its size, null: none), so the first start adopts it as OS 1.2.1. Never an XY Forever.
  */
 export function keepsTop(top: TopOs, upgradeBytes: number | null): boolean {
@@ -152,7 +152,7 @@ export const STOCK_WRONG: Verdict = {
 
 /**
  * Free bytes needed: our os.ldr at the top level, the stock entry's copy (made on the device), the previous OS kept
- * (#407: previous-os.ldr, which the first start moves into its entry: no second copy), and HEADROOM.
+ * (previous-os.ldr, which the first start moves into its entry: no second copy), and HEADROOM.
  */
 export function needBytes(imageBytes: number, previousBytes = 0): number {
   return imageBytes + STOCK_121.bytes + previousBytes + HEADROOM;

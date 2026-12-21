@@ -1,6 +1,6 @@
 // Install switches to Manage by itself when XY Forever answers on a
 // port this browser was given (on load, or when a port appears), and stays where it is when nothing answers. The
-// install checklist (#283) and the app's finder (link/detect.ts) run as they do in the page; the router's navigation and
+// install checklist and the app's finder (link/detect.ts) run as they do in the page; the router's navigation and
 // the port's opening are stand-ins.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { XyfError } from 'xy-forever';
@@ -46,7 +46,7 @@ function installed(): Client {
     },
     readState: async () => ({ default: ENTRY }),
     readFile: async () => {
-      throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 }); // no found.json (#407)
+      throw new XyfError('not_found', 'no such file', { command: 'file.read', status: 3 }); // no found.json
     },
   };
   return fake as unknown as Client;

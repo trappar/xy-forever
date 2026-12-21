@@ -1,4 +1,4 @@
-// Streamed, replace-safe file writes (file.write_begin, file.write_data, file.write_end; #4). The bytes
+// Streamed, replace-safe file writes (file.write_begin, file.write_data, file.write_end). The bytes
 // go straight into a temporary file on the OP-XY; the device checks them, reads the file back and renames it onto the
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
 import { XyfError, isXyfError, statusError } from './errors.ts';
@@ -30,7 +30,7 @@ export async function writeStream(
       { command: 'file.write_end' },
     );
   }
-  // #419 (1.40): the read-back's SHA-256 too, which the device checked against the one sent: no file.hash after it
+  // 1.40: the read-back's SHA-256 too, which the device checked against the one sent: no file.hash after it
   const back = reply.readback_sha256 as Uint8Array | undefined;
   if (back && !(back.length === digest.length && back.every((byte, index) => byte === digest[index]))) {
     throw new XyfError('sha', `file.write_end ${path}: the read-back's SHA-256 differs`, {
@@ -40,8 +40,8 @@ export async function writeStream(
   return { written: reply.written, readbackCrc: reply.readback_crc, hashed: back !== undefined };
 }
 
-// A piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer `range`
-// (#540). Resume at the first unconfirmed byte in smaller pieces, as reads do (#539). The wait is past the device's
+// A piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer `range`.
+// Resume at the first unconfirmed byte in smaller pieces, as reads do. The wait is past the device's
 // partial-frame reset (IDLE_RESET_MS), so a resend is not swallowed by a cut frame, and far below its 5 s write limit.
 const WRITE_RETRY_MS = v1.IDLE_RESET_MS + 100;
 const WRITE_RESUMES = 4;

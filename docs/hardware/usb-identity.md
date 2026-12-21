@@ -1,7 +1,7 @@
 # Hardware and stock-code facts: USB identity
 
 Part of [Hardware and stock-code facts](../HARDWARE.md). How the OP-XY names itself on USB in each mode, and
-what a browser remembers a permission by (#288). The protocol's summary: [transport](../protocol/transport.md).
+what a browser remembers a permission by. The protocol's summary: [transport](../protocol/transport.md).
 
 ## The serial number
 
