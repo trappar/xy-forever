@@ -47,3 +47,13 @@ What will change at the next start shows in orange. Up to 24 packs can be on at 
 
 **Faster uploads:** on a Mac, choose **Allow faster uploads** once and files go over the OP-XY's file transfer
 connection, about four times faster.
+
+## Files
+
+Browse the OP-XY's two storages: **system** (XY Forever, your firmware library and the content) and **user** (your
+projects, samples and presets). Download, upload, make a folder, rename or move, copy and delete; a delete asks
+first, and a folder must be empty to delete. The OP-XY's `bootloader.dev` and the `upgrade/` folder on system are
+read-only, and system takes folders at most six deep.
+
+While the XY Forever menu is open, the OP-XY also shows both storages to MTP apps such as OpenMTP (with
+**Settings → USB → USB mode** at **MTP + serial** or **MTP**).

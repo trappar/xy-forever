@@ -43,10 +43,18 @@ CAPS = {
 }
 
 # Files outside docs/ whose relative links must resolve.
-LINKED = ['AGENTS.md', 'ONBOARDING.md', 'README.md', 'web/README.md', 'clients/ts/README.md', 'pypi/README.md']
+LINKED = [
+    'AGENTS.md',
+    'ONBOARDING.md',
+    'README.md',
+    'CONTRIBUTING.md',
+    'web/README.md',
+    'clients/ts/README.md',
+    'pypi/README.md',
+]
 
-# The packages' READMEs: the leaf budget, as any other doc.
-PACKAGE_READMES = ['web/README.md', 'clients/ts/README.md', 'pypi/README.md']
+# The packages' READMEs and CONTRIBUTING.md: the leaf budget, as any other doc.
+LEAVES_OUTSIDE_DOCS = ['web/README.md', 'clients/ts/README.md', 'pypi/README.md', 'CONTRIBUTING.md']
 
 LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
 HEADING = re.compile(r'^#{1,6}\s+(.*?)\s*#*\s*$')
@@ -141,8 +149,8 @@ class DocsBudget(unittest.TestCase):
             with self.subTest(doc=rel(path)):
                 self.assertEqual(broken, [], f'{rel(path)} has broken links')
 
-    def test_package_readmes(self):
-        for name in PACKAGE_READMES:
+    def test_leaves_outside_docs(self):
+        for name in LEAVES_OUTSIDE_DOCS:
             self.check(ROOT / name, LEAF)
 
     def test_every_other_doc_is_a_leaf(self):

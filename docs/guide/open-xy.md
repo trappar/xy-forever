@@ -43,4 +43,5 @@ directly and XY Forever's menu no longer opens. It also leaves its catalog in yo
 
 Pick the firmware on the menu's Firmware page or on the website. Each switch puts the right content in place:
 an Open-XY build gets its machines and presets, and OP-XY 1.2.1 gets the official content back. Your sound packs
-and projects stay as they are.
+and saved projects stay as they are. Each firmware keeps its own workspace, unless you turn
+[workspaces](menu.md#settings) off.

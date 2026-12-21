@@ -74,7 +74,7 @@ Part of [XY Forever goals](../GOALS.md).
   `user` storage next to `system` (`/yaffs2`), read and write, and A's own code may use it (#508's
   workspaces). Never formatted. **Not planned:** a fix for projects that use a mod which is off (at most
   a notice before boot).
-- **Per-firmware workspaces (#508):** on by default (Settings > Start-up > Workspaces). When booting another
+- **Per-firmware workspaces (#508):** on by default (Settings → start-up → workspaces). When booting another
   library entry (default change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
   `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
   duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those two workspace

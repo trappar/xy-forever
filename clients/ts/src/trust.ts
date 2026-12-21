@@ -12,6 +12,6 @@ export const NOT_ALLOWED_TEXT =
 export const RETRY_MS = 500;
 /** #191: USB mode MTP (hello serial=off): every command but hello answers `serial_off`; apps show this. */
 export const SERIAL_OFF_TEXT =
-  'Serial is off on your OP-XY: its USB mode is MTP. Pick MTP + Serial in Settings > USB mode on the OP-XY.';
+  'Serial is off on your OP-XY: its USB mode is MTP. On the OP-XY, set Settings → USB → USB mode to MTP + serial.';
 /** hello trust=: the question on this connection. */
 export type Trust = 'none' | 'asking' | 'allowed' | 'refused';

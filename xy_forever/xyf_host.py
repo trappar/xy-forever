@@ -281,7 +281,7 @@ def _run(argv, ports):
     )
     bootp = sub.add_parser(
         'boot',
-        help='boot library entry ID once, as PLAY on it in the library menu (leaves '
+        help='boot library entry ID once; the firmware that boots next stays (leaves '
         'XY Forever: a power cycle with PLAY held comes back)',
     )
     bootp.add_argument('id')
@@ -316,15 +316,13 @@ def _run(argv, ports):
     sub.add_parser('rmdir', help='remove an empty device folder (as rm --dir)').add_argument('path')
     mvp = sub.add_parser(
         'mv',
-        help='rename or move a device file or folder (both under /yaffs2/xy-forever/ or '
-        '/yaffs2/content/; the target must not exist)',
+        help='rename or move a device file or folder (both %s, on one storage; the target must not exist)' % AREA_TEXT,
     )
     mvp.add_argument('source')
     mvp.add_argument('target')
     cpp = sub.add_parser(
         'cp',
-        help='copy a device file on the device (-r: a folder); the target must not exist and '
-        'be under /yaffs2/xy-forever/ or /yaffs2/content/',
+        help='copy a device file on the device (-r: a folder); the target must not exist and be %s' % AREA_TEXT,
     )
     cpp.add_argument('source')
     cpp.add_argument('target')
@@ -454,7 +452,7 @@ def _run(argv, ports):
         if not ID_RE.match(args.id):
             print('refused: id must be 1-31 of [a-z0-9_-]')
             return 2
-        print('Plan: the device boots firmware/%s once, as PLAY on it in the library menu: the saved pack' % args.id)
+        print('Plan: the device boots firmware/%s once: the saved pack' % args.id)
         print('      changes first, then the menu closes, USB goes away and the OS does not answer this tool (this')
         print('      waits for that). The default and the state files stay.')
         print('      Back to XY Forever: uv run xyf menu (the OS restarts into the menu), else power off, then on')

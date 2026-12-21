@@ -12,6 +12,10 @@
 </p>
 
 <p align="center">
+  <img alt="The XY Forever menu on the OP-XY's screen: firmware Open-XY 0.0.8, content, settings, boot" src="web/src/assets/menu-open-xy.png" width="480">
+</p>
+
+<p align="center">
   <a href="https://github.com/trappar/xy-forever/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/trappar/xy-forever/actions/workflows/checks.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/trappar/xy-forever/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/trappar/xy-forever?label=release&color=ffa500"></a>
   <a href="https://pypi.org/project/xy-forever/"><img alt="PyPI" src="https://img.shields.io/pypi/v/xy-forever?label=xyf"></a>
@@ -46,9 +50,9 @@ one boots.
 |---|---|
 | [Install](docs/guide/install.md) | What you need, installing from the website, and what the first start does |
 | [The menu](docs/guide/menu.md) | Keys and knobs, picking firmware, sound packs, settings |
-| [The website](docs/guide/website.md) | Firmware, content, updates and uninstall from your browser |
+| [The website](docs/guide/website.md) | Firmware, content, files, updates and uninstall from your browser |
 | [Open-XY](docs/guide/open-xy.md) | Using XY Forever alongside Open-XY, and installing new Open-XY builds |
-| [Troubleshooting](docs/guide/troubleshooting.md) | When something goes wrong, going back to stock, uninstalling |
+| [Troubleshooting](docs/guide/troubleshooting.md) | When something goes wrong, going back to stock, uninstalling, reporting a problem |
 
 ## For developers
 
@@ -56,14 +60,15 @@ one boots.
 |---|---|
 | [Firmware development](docs/develop/firmware.md) | Build Open-XY or your own firmware and boot it with `xyf`; live testing with `opxy-dev` |
 | [Talking to XY Forever](docs/develop/clients.md) | The `xyf` command line, the Python and TypeScript clients, and the serial protocol |
-| [Contributing](docs/develop/contributing.md) | Working on XY Forever itself |
+| [Contributing](CONTRIBUTING.md) | Working on XY Forever itself |
 
 ## How it works
 
 XY Forever is a second-stage `os.ldr`, not a bootloader. The real 1.2.1 bootloader loads it from the OP-XY's boot
 partition, exactly as it would load the stock OS; XY Forever then starts the firmware you picked from its library
-in `xy-forever/` on the device. The deep reference (hardware, storage formats, the protocol, the boot path) is
-written for contributors and their coding agents, starting at [AGENTS.md](AGENTS.md).
+in `xy-forever/` on the device. Every guide and the deep reference (hardware, storage formats, the protocol,
+the boot path, written for contributors and their coding agents) are listed in the
+[documentation index](docs/README.md).
 
 XY Forever is an independent project, not made or endorsed by teenage engineering. Back up your projects before you
 install it.

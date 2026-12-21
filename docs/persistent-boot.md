@@ -1,6 +1,6 @@
 # Keep a development build across restarts
 
-Use a CLI with `--persist` and XY Forever firmware that speaks protocol 1.41 or later in the 1.x series.
+Use a CLI with `--persist` and XY Forever 0.3.0 or later on the OP-XY.
 Both sides must support saving a startup image. Older firmware can still use the default one-time trial.
 
 ```sh
@@ -14,9 +14,9 @@ build's `candidate/` folder. Wait for the build to finish. A standalone folder c
 A single Open-XY `os.ldr` uses official content. An image that is not an Open-XY build boots as given: no content,
 packs or mods; the save leaves the content as it is, and a build that ships `content/` with one is refused. When
 the CLI can't tell (no `xyf stock-os` copy or `--sdk` profile), a bare image boots as given and one with `content/`
-is refused. The command never changes settings. With **Menu at power-on** set to
-**Play held** (the default), an ordinary start boots the saved image without a computer, and holding PLAY opens the
-menu. With **Always**, the menu opens at every power-on and boot (m4) starts the saved build; the CLI says so after
+is refused. The command never changes settings. With **Settings → start-up → menu at
+power-on** set to **play held** (the default), an ordinary start boots the saved image without a computer, and holding
+PLAY opens the menu. With **always**, the menu opens at every power-on and boot (m4) starts the saved build; the CLI says so after
 the save. A deliberate [`xyf menu` request](operating/menu-restart.md) also opens the menu on supported operating systems.
 
 The CLI rotates three library entries, **Development A**, **B** and **C**. It stages and verifies the next entry

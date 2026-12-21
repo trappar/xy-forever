@@ -38,5 +38,5 @@ command but `hello`: 1.25: USB mode is MTP (`serial`); answered at once. `bootin
 | 18 | `started` | 1.10 | the request started a job (`library.set_default`: the content switch); follow it with `job.status`, whose end is the request's result |
 | 19 | `declined` | 1.11 | not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23) |
 | 20 | `waiting` | 1.23 | the device asks the user to allow this computer (no time limit); nothing done: show "Allow on your OP-XY", retry |
-| 21 | `serial_off` | 1.25 | serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show "Serial is off on your OP-XY: Settings > USB mode" |
+| 21 | `serial_off` | 1.25 | serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial |
 | 22 | `booting` | 1.42 | the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken (#456, #470); nothing was done, and it will not be: answered at once. Show that the change was not made |

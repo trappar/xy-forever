@@ -1,0 +1,45 @@
+name: Bug report
+description: Something on the OP-XY, the website or xyf doesn't work as it should
+body:
+  - type: input
+    id: version
+    attributes:
+      label: XY Forever version
+      description: On the OP-XY, Settings → about → XY Forever. The website's Device page shows it too.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware that was booted
+      description: As the menu's Firmware page names it, or "none" if it happened in the menu.
+      placeholder: "OP-XY 1.2.1, Open-XY 0.0.8, ..."
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      description: Only if it happened on the website or with xyf.
+      placeholder: "Chrome 143, macOS 26"
+  - type: textarea
+    id: screen
+    attributes:
+      label: What the OP-XY's screen says
+      description: The exact words, or a photo.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: xyf logs output
+      description: If you have xyf, power on holding ▶ (PLAY), run `xyf logs` and paste what it printed.
+      render: text

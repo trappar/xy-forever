@@ -2,11 +2,12 @@
 
 The file methods of `Client` (`src/client.ts`; [the client](../README.md)).
 
-Files (`test/files.spec.ts`). Paths are absolute under `/yaffs2`; changes only under `WRITE_ROOTS`
-(`/yaffs2/xy-forever/`, `/yaffs2/content/`); destructive calls: show the user the path and ask first.
-A change whose path fails `inWriteArea(path)` (outside the roots, an empty, `.` or `..` part, a name
-holding `bootloader`) is `refused` here with the device's reason and `status: null`, nothing sent;
-the device checks again.
+Files (`test/files.spec.ts`). Paths are absolute, on the OP-XY's two storages: `/yaffs2` (system) and
+`/fat32` (user). Changes only under `WRITE_ROOTS` (`/yaffs2/`, `/fat32/`), never `PROTECTED_NAMES`
+(`/yaffs2/bootloader.dev`, `/yaffs2/upgrade` and below); destructive calls: show the user the path and
+ask first. A change whose path fails `inWriteArea(path)` (outside the roots, an empty, `.` or `..` part,
+a protected name) is `refused` here with the device's reason and `status: null`, nothing sent; the
+device checks again.
 
 | Method | Does |
 |---|---|

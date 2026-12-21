@@ -1,10 +1,11 @@
 # XY Forever Web
 
-The friendly front end for XY Forever, the firmware and mod manager for the OP-XY: a package manager for
-Open-XY mods and a file manager, talking to the OP-XY over Web Serial. Desktop Chrome (or Edge) only.
+The website of XY Forever, the firmware manager for the OP-XY: it installs XY Forever, keeps the firmware library and
+the sound packs, browses the OP-XY's files, and updates or uninstalls XY Forever, talking to the OP-XY over Web
+Serial. Desktop Chrome (or Edge) only.
 
-The host never assembles firmware: it sends mod packages and asks the OP-XY to build.
-Mods are off for launch (#393, `src/flags.ts`): no Mods page or link; its tests turn them on (`globalThis.xyfMods`).
+Mods are off in what ships (#393, `src/flags.ts`): no Mods page or link; its tests turn them on (`globalThis.xyfMods`).
+With them on, the host never assembles firmware: it sends mod packages and asks the OP-XY to build.
 
 ## Run
 
@@ -76,7 +77,7 @@ and the link with Disconnect; the Device page links to Firmware and Content.
 ## Uninstall
 
 On the OP-XY: Settings → about → uninstall, then hold m4 until the band fills. In the web app:
-**Uninstall XY Forever** on the **Device** page (device protocol 1.38 or later). After confirmation
+**Uninstall XY Forever** on the **Device** page (XY Forever 0.2.0 or later). After confirmation
 the OP-XY restores official OS 1.2.1 and its content, removes its XY Forever library, mods and
 settings, and restarts. Progress appears on the
 device and in the connected browser. The device continues if USB disconnects. The browser confirms
@@ -106,8 +107,8 @@ The pinned release image, the canary and the Cloudflare Pages deployment are des
 
 ## Not built yet
 
-- Firmware library management beyond custom firmware, firmware and companion install, Bluetooth.
-- Recursive delete of a non-empty folder, drag and drop upload, upload of folders.
+- Files: recursive delete of a non-empty folder, drag and drop upload, upload of folders.
+- Bluetooth.
 
 ## Licence
 
