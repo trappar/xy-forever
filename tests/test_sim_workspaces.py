@@ -343,13 +343,21 @@ class WorkspacesUninstall(FatHelpers, U.UninstallBase):
         self.sim.wait_listening(30.0)
         self.connect()
         self.sim.settle()
+        # The first start's settings save (a config job, deferred to idle) answers file commands S_BUSY while it runs.
+        self.assertEqual(
+            self.unbusy(self.dev.read_file, FAT_PROJECTS + '/workspace.xy'), (ids.S_OK, b'stock-parked-xy')
+        )
+        self.assertEqual(
+            self.unbusy(self.dev.read_file, FAT_PROJECTS + '/workspace.oxy'), (ids.S_OK, b'stock-parked-oxy')
+        )
+        self.assertEqual(self.unbusy(self.dev.list_dir, '/fat32/xy-forever')[0], ids.S_NOT_FOUND)
+
+    def unbusy(self, call, path):
         deadline = time.monotonic() + bounds.WAIT_S
-        while self.dev.read_file(FAT_PROJECTS + '/workspace.xy')[0] == ids.S_BUSY:
+        while (reply := call(path))[0] == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)
-        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.xy'), b'stock-parked-xy')
-        self.assertEqual(self.fat_read(FAT_PROJECTS + '/workspace.oxy'), b'stock-parked-oxy')
-        self.assertIsNone(self.fat_list('/fat32/xy-forever'))
+        return reply
 
 
 if __name__ == '__main__':
