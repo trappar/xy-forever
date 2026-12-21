@@ -65,9 +65,8 @@ enum class Action : uint32_t {
                // settings_note)
     pick_startup, // knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup
     // base
-    check_stock, // m3 on Firmware verifies stock recovery, independent of the selection
-    mark_base // m4 on a Firmware row: catalog entry `entry` marked for deletion, or its mark taken away (the caller's;
-    // base_note: why not)
+    mark_base, // m4 on a Firmware row: mark or unmark deletion. base_note explains a refusal.
+    check_stock // m3 on Firmware verifies stock recovery, independent of the selection
 };
 // Main menu rows, in order. No MTP mode row (MTP is always on with the composite USB device). No Info
 // row (Settings' About). No Uninstall row on home (it is About's last row, and the web app's).

@@ -17,7 +17,7 @@ log names (`setup: step | i/5 | label`):
    With neither OS, setup finishes with an empty startup choice and leaves the menu open.
    The owner can add firmware later.
 3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps)), its own
-   step so its MiB count has its own bar. Setup also [checks stock recovery](content-state.md#stock-recovery).
+   step so its MiB count has its own bar. Setup also [checks stock recovery](stock-recovery.md).
    Missing recovery files do not prevent setup from finishing.
 4. "Reading content packs": the content packs on the device (the boot plan's pack scan).
 5. "Saving settings": `config.json` with the default as its base (read back from the record, never a

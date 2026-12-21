@@ -99,6 +99,29 @@ class RecoveryImport(packs.PackSetup):
         self.edited.parent.mkdir(exist_ok=True)
         self.edited.write_bytes(b'owner edit')
 
+    def test_another_installed_version_can_supply_all_the_factory_assets(self):
+        self.archive.unlink()
+        (self.inbox / 'newer.tfw').write_bytes(firmware())
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        self.boot()
+        # Remove both recovery records and the other image. Only the installed 1.2.6 list
+        # and shared blobs can supply the factory set. The owner-edited live file stays put.
+        listing = self.recovery / 'content.sha256'
+        pin = self.base / 'pack-records/.stock-recovery/xyf-pack-v1.sha256'
+        self.assertEqual(listing.read_bytes(), adopt.official_list(FACTORY))
+        listing.unlink()
+        pin.unlink()
+        (self.base / 'firmware/opxy-126/os.ldr').unlink()
+        self.assertEqual(self.check(), (0, 1))
+        self.assertEqual(self.edited.read_bytes(), b'owner edit')
+        self.assertEqual(listing.read_bytes(), adopt.official_list(FACTORY))
+        self.assertEqual(pin.read_bytes(), listing.read_bytes())
+        unchanged = listing.stat().st_ino, pin.stat().st_ino
+        self.assertEqual(self.check(), (0, 1))
+        self.assertEqual(unchanged, (listing.stat().st_ino, pin.stat().st_ino))
+
     def test_wrong_explicit_archive_does_not_block_boot(self):
         wrong = firmware((1, 2, 6, 0))
         self.archive.write_bytes(wrong)

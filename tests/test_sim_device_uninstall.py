@@ -258,6 +258,7 @@ class DeviceUninstall(UninstallBase):
         for path, data in SOURCE_EXTRAS.items():
             (self.root / 'content' / path).parent.mkdir(parents=True, exist_ok=True)
             (self.root / 'content' / path).write_bytes(data)
+        (self.root / 'content/op1_factory.json').unlink()  # replace the sealed live alias
         (self.root / 'content/op1_factory.json').write_bytes(SOURCE_BUILT)
         (self.root / 'bootloader.dev').touch()
         folder = self.root / 'xy-forever/saved'

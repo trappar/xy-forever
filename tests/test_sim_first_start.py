@@ -283,8 +283,7 @@ class FirstStart(A.AdoptBase):
                     found = self.first_start(seed, {'space': ROOM} if full else None)
                 finally:
                     del os.environ['XYF_SIM_KEPT_MAX']
-                stops = self.lines('menu: save failed: ')
-                self.assertEqual(stops, [], name)
+                self.assertEqual(self.lines('menu: save failed: '), [], name)
                 self.assertIn(note, self.lines('menu: line: '))
                 self.sim.advance(5100)
                 gone = [line.split(' at ', 1)[0] for line in self.lines('menu: line gone: ')]
