@@ -31,7 +31,9 @@ On builds with stock recovery, **Device** shows whether your OP-XY has verified 
 files. Without these files, uninstall can’t fully restore your OP-XY to stock. You can still use XY Forever.
 
 - Choose **Add recovery file** for your original 1.2.1 `.tfw`. Restart your OP-XY to unpack it. Your startup
-  choice and previous firmware stay in place. Use **Check again** to verify the result.
+  choice and previous firmware stay in place. Use **Check again** to verify the result. If the OP-XY
+  rejects a damaged recovery upload, look for `rejected-….tfw` in `xy-forever/recovery`. You can
+  delete that file and add a fresh copy.
 - **Back up OS 1.2.1** saves a verified OS-only `.ldr` on your computer. You can supply it with **Add
   recovery file**. Keep your original `.tfw` too, because it includes the factory files.
 - Files go directly to your OP-XY over USB. You can supply a saved file even if the download disappears.
