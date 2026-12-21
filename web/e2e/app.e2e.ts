@@ -432,7 +432,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const was = (await before.getAttribute('aria-label'))!.replace(/ boots next$/, '');
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
-    await fw.getByRole('radio', { name: `${name} boots next` }).click();
+    await fw
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: `${name} boots next` }) })
+      .click(); // its drawn indicator
     await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
     await expect
       .poll(async () => {
@@ -471,19 +474,16 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const checked = group.getByRole('radio', { checked: true });
   await expect(checked).toBeEnabled();
   await expect(checked).toHaveAttribute('aria-label', `${was} boots next`);
-  await expect(group.getByRole('radio', { checked: false }).first()).toHaveAttribute('tabindex', '-1');
-  // held a moment, as a person's key is (Radix selects on the focus an arrow key's keydown moves)
-  const arrow = async (key: string) => {
-    await page.keyboard.down(key);
-    await page.waitForTimeout(50);
-    await page.keyboard.up(key);
-  };
   await checked.focus();
-  await arrow('ArrowDown');
+  await page.keyboard.press('Shift+Tab');
+  await expect(checked).not.toBeFocused();
+  await page.keyboard.press('Tab'); // into the group: the checked option
+  await expect(checked).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   const moved = group.getByRole('radio', { checked: true });
   await expect(moved).toBeFocused();
   await expect(moved).not.toHaveAttribute('aria-label', `${was} boots next`);
-  await arrow('ArrowUp');
+  await page.keyboard.press('ArrowUp');
   await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeChecked();
   await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeFocused();
   await expect
@@ -610,7 +610,10 @@ test('Firmware: imports an Open-XY .zip; Boots next only saves the pick, the nex
   // next start switches it
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
-    await fw.getByRole('radio', { name: `${name} boots next` }).click();
+    await fw
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: `${name} boots next` }) })
+      .click(); // its drawn indicator
     await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
     await expect(fw.getByTestId('progress')).toHaveCount(0);
     await expect
