@@ -14,6 +14,8 @@ and says why.
 - **"content needs repair"** after a power cut while content was changing: boot again (m4) to finish. If it says
   "Source missing: m4 undoes …", m4 puts that file back.
 - **"Too little space for the packs"**: turn a pack off, or delete one, then boot.
+- **"too many content packs"**: the OP-XY holds 24 packs, those waiting in `xy-forever/inbox/` included. Remove
+  some `.tfw` files from there (the website's Files page, or file transfer), then boot.
 - **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
   again.
 

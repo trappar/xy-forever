@@ -3,7 +3,8 @@
 // at once as the OP-XY's own Content page saves it, and the next start carries it out; a pack sent here goes into the
 // inbox, on, and is imported at the next start.
 import { useState } from 'react';
-import { MAX_PACKS, packMarked, packOn, packRefusal, sendPack } from 'xy-forever';
+import { Link } from '@tanstack/react-router';
+import { MAX_PACKS, packMarked, packOn, packRefusal, packsFullText, sendPack } from 'xy-forever';
 import type { ContentPack, PackChange } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import {
@@ -79,10 +80,12 @@ export default function ContentPage() {
         <Reading query={packsQuery} what="the content packs" />
       </>
     );
-  const { packs, saved } = data;
+  const { packs, held, saved } = data;
   const inputs = saved.packs;
   const on = packs.filter((p) => packOn(p, inputs)).length;
-  const full = on >= MAX_PACKS;
+  const full = on >= MAX_PACKS; // none other turns on (the OP-XY is full then too: packsFullText)
+  // the OP-XY holds MAX_PACKS, on, off and in the inbox: past it, its boot plan refuses, every start fails
+  const over = held > MAX_PACKS;
   const pending = packs.some((p) => packMarked(p, inputs) || packOn(p, inputs) !== onNow(p));
 
   return (
@@ -176,13 +179,28 @@ export default function ContentPage() {
             starts.
           </p>
         )}
-        {full && (
-          <p className="-mt-4 m-0 text-muted-foreground">
-            {MAX_PACKS} packs are on: the most your <OpXy /> runs. Turn one off to turn another on.
-          </p>
-        )}
 
-        {sending ? (
+        {over ? (
+          <Refused
+            title="Too many sound packs"
+            actions={
+              <Button variant="ghost" onClick={() => void reread('packs', 'space')}>
+                Check again
+              </Button>
+            }
+          >
+            {held} sound packs are on your <OpXy />, more than the {MAX_PACKS} it holds, so it starts no firmware.
+            Remove some on the{' '}
+            <Link
+              to="/manage/files/"
+              search={(prev) => ({ ...prev, dir: 'system/xy-forever/inbox' })}
+              className="text-primary underline"
+            >
+              Files
+            </Link>{' '}
+            page: packs waiting to be imported are in xy-forever/inbox.
+          </Refused>
+        ) : sending ? (
           <ProgressPanel title={sending.title} fraction={sending.fraction} />
         ) : refused ? (
           <Refused
@@ -198,6 +216,10 @@ export default function ContentPage() {
           >
             {refused.why}
           </Refused>
+        ) : held >= MAX_PACKS ? (
+          <p data-testid="content-full" className="m-0 text-muted-foreground">
+            {packsFullText}
+          </p>
         ) : (
           <DropZone
             over={drop.over}

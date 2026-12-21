@@ -22,8 +22,10 @@ const PACKS_ROOT = `${XYF_ROOT}/packs`;
 const PACK_RECORDS = `${XYF_ROOT}/pack-records`;
 const INBOX = `${XYF_ROOT}/inbox`;
 const INBOX_FACTS = `${XYF_ROOT}/inbox-packs.json`;
-/** The most packs the device plans for (protocol constant `max_packs`). */
-export { MAX_PACKS } from './v1.ts';
+import { MAX_PACKS } from './v1.ts';
+/** The most packs the OP-XY holds, on, off and in the inbox (protocol constant `max_packs`): past it, its boot plan
+ * refuses every pack change. */
+export { MAX_PACKS };
 
 export type PackWhere = 'inbox' | 'retained' | 'enabled' | 'found';
 
@@ -159,12 +161,33 @@ async function folderPack(client: Client, root: string, folder: string, enabled:
   } satisfies ContentPack;
 }
 
+/** Whether an inbox file is one the OP-XY's pack scan counts (usb_menu_pack_import.cpp pack_import_name). */
+const inboxPackFile = (entry: DirEntry): boolean =>
+  entry.kind === 'file' && /\.tfw$/i.test(entry.name) && packNameRefusal(entry.name) === null;
+
+/** How many packs the OP-XY's pack scan counts (usb_menu_pack_plan.cpp pack_scan, pack_plan.hpp Actual): every folder
+ * pack, and every .tfw in the inbox, an OS update or a copy of a pack there already included. Past MAX_PACKS its boot
+ * plan refuses every pack change. */
+const heldPacks = (packs: readonly ContentPack[], inbox: readonly DirEntry[]): number =>
+  packs.filter((p) => p.where !== 'inbox').length + inbox.filter(inboxPackFile).length;
+
+/** The packs listPacks lists, and how many the OP-XY counts against MAX_PACKS (held: at least as many). */
+export interface PackList {
+  readonly packs: ContentPack[];
+  readonly held: number;
+}
+
 /**
  * Every sound pack on the OP-XY, as its Content page lists them: content/dlc's and the retained ones by name, then the
  * inbox's .tfw files not imported yet. A .tfw whose pack is on the device already (imported from it, or the same
  * folder) is left out: the OP-XY removes it.
  */
 export async function listPacks(client: Client, options: CallOptions = {}): Promise<ContentPack[]> {
+  return (await readPacks(client, options)).packs;
+}
+
+/** listPacks, with how many packs the OP-XY counts (held). */
+export async function readPacks(client: Client, options: CallOptions = {}): Promise<PackList> {
   // (a .tfw just sent: the OP-XY reads it in a job of its own about a second later; each file command waits for it)
   const packs: ContentPack[] = [];
   for (const [root, enabled] of [
@@ -177,7 +200,8 @@ export async function listPacks(client: Client, options: CallOptions = {}): Prom
       if (pack) packs.push(pack as ContentPack);
     }
   packs.sort((a, b) => a.name.localeCompare(b.name));
-  const files = (await list(client, INBOX, options)).filter((e) => e.kind === 'file' && /\.tfw$/i.test(e.name));
+  const entries = await list(client, INBOX, options);
+  const files = entries.filter((e) => e.kind === 'file' && /\.tfw$/i.test(e.name));
   const facts = files.length ? await inboxFacts(client, options) : [];
   const inbox: ContentPack[] = [];
   for (const file of files) {
@@ -195,7 +219,7 @@ export async function listPacks(client: Client, options: CallOptions = {}): Prom
       bytes: fact?.bytes || file.size,
     });
   }
-  return [...packs, ...inbox.sort((a, b) => a.name.localeCompare(b.name))];
+  return { packs: [...packs, ...inbox.sort((a, b) => a.name.localeCompare(b.name))], held: heldPacks(packs, entries) };
 }
 
 const named = (list: readonly string[] | null | undefined, pack: ContentPack): boolean =>
@@ -285,9 +309,13 @@ export async function savePackChanges(
   return inputs;
 }
 
+/** Why a pack can't be added once the OP-XY holds MAX_PACKS (the site's Content page says it too). */
+export const packsFullText = `${MAX_PACKS} sound packs are on your OP-XY: the most it holds. To add another, delete one: it goes the next time your OP-XY starts.`;
+
 /**
  * Sends a .tfw sound pack to the inbox (its file name, as given: a pack name), refused before anything is sent when
- * data is not one or the name is taken there; then saves it turned on, so the next start imports it and turns it on.
+ * data is not one, the name is taken there or the OP-XY holds MAX_PACKS already (packs: listPacks's, counted with
+ * the inbox as it is now); then saves it turned on, so the next start imports it and turns it on.
  * sender: the file goes that way (MTP), checked by hash; serial when it fails. untilWritten false: resolved once the
  * device took the saved inputs, not once it wrote them (its quiet moment, about 2 s later), as savePackChange.
  */
@@ -302,8 +330,10 @@ export async function sendPack(
   const why = packNameRefusal(fileName) ?? packRefusal(data.subarray(0, TFW_HEAD));
   if (why) throw new Error(`${fileName}: ${why}`);
   if (!/\.tfw$/i.test(fileName)) throw new Error(`${fileName}: a sound pack is a .tfw file.`);
-  if ((await list(client, INBOX, transfer)).some((e) => e.name.toLowerCase() === fileName.toLowerCase()))
+  const inbox = await list(client, INBOX, transfer);
+  if (inbox.some((e) => e.name.toLowerCase() === fileName.toLowerCase()))
     throw new Error(`${fileName} is on your OP-XY already: it is imported at the next start.`);
+  if (heldPacks(packs, inbox) >= MAX_PACKS) throw new Error(packsFullText);
   const { onProgress: _progress, onCheck: _check, ...call } = transfer;
   const saved = await configGet(client, call);
   const path = `${INBOX}/${fileName}`;

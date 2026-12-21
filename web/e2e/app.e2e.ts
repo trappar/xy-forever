@@ -5,7 +5,7 @@
 // private folder of xyf_dev/paths.py, so XYF_PRIVATE applies; override with XYF_SIM_STATE), and
 // removes the state afterwards. Skipped with the reason without the private stock files or clang++.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from './cpu.ts';
 import type { Browser, Locator, Page, Route } from '@playwright/test';
@@ -961,4 +961,49 @@ test('Files: an upload says Checking while the OP-XY reads the file back, as Con
   await expect(page.locator('[data-path="/yaffs2/check.txt"]')).toBeVisible();
   rmSync(join(simRoot, 'check.txt'));
   await page.close();
+});
+
+test('Content: the OP-XY holds 24 packs, the inbox counted; a full one takes no more, one past it says what to do', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const inbox = join(simRoot, 'xy-forever/inbox');
+  const tfw = (n: number): Buffer => {
+    const data = Buffer.alloc(400);
+    data.set([0xba, 0xbe, 0xca, 0xfe], 0);
+    data.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+    data[0x44] = data[0x80 + 0x9c] = 6; // a sound pack, not an OS update
+    data[0x80 + 0x9c + 1] = n; // its own identity
+    return data;
+  };
+  mkdirSync(inbox, { recursive: true });
+  for (let n = 1; n < v1.MAX_PACKS; n++) writeFileSync(join(inbox, `p${n}.tfw`), tfw(n));
+  const page = await newPage();
+  try {
+    await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+    await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });
+    await page
+      .locator('input[type=file]')
+      .first()
+      .setInputFiles({ name: 'last.tfw', mimeType: '', buffer: tfw(99) });
+    await expect(page.getByTestId('content-status')).toContainText('last.tfw is on your OP-XY');
+    // full: no drop zone, why instead
+    await expect(page.getByTestId('content-full')).toHaveText(
+      '24 sound packs are on your OP-XY: the most it holds. To add another, delete one: it goes the next time your OP-XY starts.',
+    );
+    await expect(page.getByTestId('drop-zone')).toHaveCount(0);
+    // one more copied in by hand: past the limit, the way out named
+    writeFileSync(join(inbox, 'hand.tfw'), tfw(100));
+    await page.reload();
+    const over = page.getByRole('alert', { name: 'Too many sound packs' });
+    await expect(over).toContainText('25 sound packs are on your OP-XY, more than the 24 it holds', {
+      timeout: 20_000,
+    });
+    await over.getByRole('link', { name: 'Files' }).click();
+    await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('OP-XY/system/xy-forever/inbox', {
+      timeout: 20_000,
+    });
+    expect(new URL(page.url()).searchParams.get('sim')).toBe(String(simPort));
+  } finally {
+    rmSync(inbox, { recursive: true, force: true });
+    await page.close();
+  }
 });

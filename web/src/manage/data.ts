@@ -11,8 +11,8 @@ import {
   freeSpace,
   isXyfError,
   libraryBases,
-  listPacks,
   packOn,
+  readPacks,
   replaceable,
   savePackChanges,
   userSpaceAnswered,
@@ -46,6 +46,8 @@ export const useFreeSpace = (enabled: boolean) =>
 
 export interface Packs {
   readonly packs: readonly ContentPack[];
+  /** How many packs the OP-XY counts against MAX_PACKS (readPacks): at least packs.length. */
+  readonly held: number;
   /** The saved inputs (config.get). */
   readonly saved: SavedInputs;
 }
@@ -55,7 +57,7 @@ export const usePacks = (enabled = true) =>
     queryKey: ['packs'],
     queryFn: async (): Promise<Packs> => {
       const client = device();
-      return { packs: await listPacks(client), saved: await configGet(client) };
+      return { ...(await readPacks(client)), saved: await configGet(client) };
     },
     enabled,
   });
