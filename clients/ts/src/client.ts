@@ -248,6 +248,11 @@ const RESENT: ReadonlySet<string> = new Set([
 /** The first try's wait for a resent command: its replies take milliseconds (at most 36 ms seen on a device). */
 export const RESEND_MS = 3_000;
 
+// Web Serial can lose the tail of a full read reply twice in a row. Resume with smaller
+// pieces after a short wait. Bound the retries without progress, even on a silent port.
+const READ_RETRY_MS = 100;
+const READ_RESUMES = 4;
+
 /** Sends one command after the cmds check; resolves with its ok fields, or throws XyfError. */
 export async function invoke(
   client: Client,
@@ -423,7 +428,7 @@ export class Client {
 
   /**
    * A whole file of any size, until a short piece: from 1.33 a read stream (file.read_stream: the file kept open on
-   * the device, MAX_DATA pieces with hello `pipe` of them in flight), before in ranges of info.limits.read bytes.
+   * the device, up to MAX_DATA bytes per piece with hello `pipe` of them in flight), before in ranges of info.limits.read bytes.
    */
   async readFile(path: string, options: TransferOptions = {}): Promise<Uint8Array> {
     if (this.infoNow.hello.answers(v1.COMMANDS['file.read_stream'].type)) return this.readStream(path, options);
@@ -440,43 +445,57 @@ export class Client {
 
   private async readStream(path: string, options: TransferOptions): Promise<Uint8Array> {
     const depth = this.infoNow.hello.pipe;
-    const step = depth > 1 ? v1.MAX_DATA : this.infoNow.limits.read;
-    const first = (await this.fileCall('file.read_stream', { path, offset: 0, length: step }, path, options)).data;
-    const parts: Uint8Array[] = [first];
-    let done = first.length;
-    options.onProgress?.(done, null);
-    if (first.length < step) return concat(parts);
-    const codec = v1.codecs['file.read_stream'] as unknown as AnyCodec;
     const command = v1.COMMANDS['file.read_stream'];
-    let next = step,
-      ended = false;
-    const pipeline = this.link.pipeline(command.type, {
-      depth,
-      timeoutMs: options.timeoutMs ?? command.timeoutMs,
-      resendMs: RESEND_MS,
-      signal: options.signal,
-      next: () => {
-        const payload = codec.encodeRequest({ path, offset: next, length: step });
-        next += step;
-        return payload;
-      },
-      reply: (payload) => {
-        const decoded = codec.decodeReply(payload);
-        if (!decoded.ok) throw statusError(command.name, decoded.status, decoded.fields);
-        const data = decoded.fields['data'] as Uint8Array;
-        parts.push(data);
-        done += data.length;
-        options.onProgress?.(done, null);
-        ended = data.length < step;
-        return !ended;
-      },
-    });
-    try {
-      await pipeline;
-    } catch (error) {
-      throw plainFileError(error, path);
+    const codec = v1.codecs['file.read_stream'];
+    const parts: Uint8Array[] = [];
+    let done = 0;
+    let step = depth > 1 ? v1.MAX_DATA : this.infoNow.limits.read;
+    const timeout = options.timeoutMs ?? command.timeoutMs;
+    const wait = Math.min(READ_RETRY_MS, timeout);
+    const maxResumes = timeout > wait ? READ_RESUMES : 0;
+    let stalled = 0;
+    const accept = (data: Uint8Array): boolean => {
+      parts.push(data);
+      done += data.length;
+      options.onProgress?.(done, null);
+      return data.length === step;
+    };
+    for (;;) {
+      try {
+        // Read one piece alone first (including the trust prompt). After a timeout, discard
+        // pending replies and start at the first unconfirmed byte, with new sequence numbers.
+        const first = await this.fileCall('file.read_stream', { path, offset: done, length: step }, path, {
+          timeoutMs: stalled === maxResumes ? timeout : wait,
+          signal: options.signal,
+        });
+        stalled = 0;
+        if (!accept(first.data)) break;
+        let next = done;
+        await this.link.pipeline(command.type, {
+          depth,
+          timeoutMs: wait,
+          resendMs: wait,
+          signal: options.signal,
+          next: () => {
+            const payload = codec.encodeRequest({ path, offset: next, length: step });
+            next += step;
+            return payload;
+          },
+          reply: (payload) => {
+            const decoded = codec.decodeReply(payload);
+            if (!decoded.ok) throw statusError(command.name, decoded.status, decoded.fields);
+            return accept(decoded.fields.data);
+          },
+        });
+        break;
+      } catch (error) {
+        if (!isXyfError(error, 'timeout') || stalled === maxResumes) {
+          throw plainFileError(error, path);
+        }
+        stalled++;
+        step = Math.min(step, v1.MAX_READ);
+      }
     }
-    if (!ended) throw new XyfError('protocol', `file.read_stream ${path}: the read ended early`);
     return concat(parts);
   }
 
