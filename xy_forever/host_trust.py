@@ -15,7 +15,10 @@ ASK = 'Allow on your OP-XY: it asks "Allow this computer to control your OP-XY?"
 NOT_ALLOWED = (
     "not allowed: Don't allow was chosen on the OP-XY; unplug the USB cable and plug it in again to be asked again"
 )
-SERIAL_OFF = 'Serial is off on your OP-XY: its USB mode is MTP. Pick MTP + Serial in Settings > USB mode on the OP-XY.'
+# ASCII (a Windows console's code page): the menu's labels, with > for the TS client's arrows
+SERIAL_OFF = (
+    'Serial is off on your OP-XY: its USB mode is MTP. On the OP-XY, set Settings > USB > USB mode to MTP + serial.'
+)
 RETRY_S = 0.5
 
 

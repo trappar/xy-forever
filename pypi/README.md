@@ -2,13 +2,13 @@
 
 Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other full firmware image, on an OP-XY running
 [XY Forever](https://xy-forever.trappar.com), without cloning XY Forever. `xyf` checks the image for the
-library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` (protocol 1.41+) to keep a build across
+library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` to keep a build across
 restarts; hold PLAY at power-on to switch back in Firmware.
 
 ## Needs
 
-- An OP-XY running XY Forever with protocol 1.31 or later (update at https://xy-forever.trappar.com, Manage → Device
-  → Update), connected over USB.
+- An OP-XY running XY Forever 0.2.0 or later, connected over USB (to update: **Connect device** on
+  https://xy-forever.trappar.com, then **Update**).
 - macOS, Linux or Windows, and Python 3.11 or later in a virtual environment (a stock Mac has only `python3` 3.9 and
   no `python`; [uv](https://docs.astral.sh/uv/) brings its own Python).
 - An Open-XY checkout with its toolchain (`python sdk.py toolchain fetch`) and your machine (`python sdk.py new`).
@@ -100,6 +100,6 @@ again.
 
 ## Compatibility
 
-`xyf --version` lists the minimum XY Forever protocol within the 1.x series. Use 1.31 or later for a one-time
-boot, 1.41 or later for `xyf add` and `xyf dev --persist` and 1.5 or later for the other commands. The package has separate
-versions. Use `pip install xy-forever` for a release or `pip install --pre xy-forever` for a development build.
+A one-time boot (`xyf dev`) needs XY Forever 0.2.0 or later; `xyf add` and `xyf dev --persist` need 0.3.0 or later;
+the other commands work with every release. `xyf --version` names the protocol versions behind these. The package
+has separate versions. Use `pip install xy-forever` for a release or `pip install --pre xy-forever` for a development build.

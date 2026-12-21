@@ -23,7 +23,7 @@ and says why.
 - Open the XY Forever menu first (power on holding ▶ PLAY): the OP-XY's own OS doesn't talk to the website.
 - Close other apps that hold the OP-XY's USB connection (Field Kit, OpenMTP, Android File Transfer).
 - If the OP-XY asked "Allow this computer?", press m4 (allow).
-- If **Settings → usb → usb mode** is **mtp**, set it back to **mtp + serial**.
+- If **Settings → USB → USB mode** is **MTP**, set it back to **MTP + serial**.
 
 ## Uninstall
 
@@ -34,9 +34,17 @@ Either:
 
 The OP-XY goes back to the official OS 1.2.1 with its official content, removes XY Forever and its firmware library,
 and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
-it, so keep a copy of any build you want back.
+it, so keep a copy of any build you want back. The workspace the restored OS last used comes back; the workspaces
+other firmware kept aside are deleted, so copy any you want from `xy-forever/workspaces/` on the user storage first
+(the website's Files page, or MTP from the menu).
 
 ## The last resort
 
 XY Forever never touches the OP-XY's bootloader. Hold COM at power-on to reach teenage engineering's recovery menu,
 and reinstall the official OS 1.2.1 from there.
+
+## Report a problem
+
+[Open an issue](https://github.com/trappar/xy-forever/issues/new?template=bug.yml). The form asks
+for your XY Forever version (Settings → about → XY Forever), the firmware that was booted, what the screen says and
+the steps. If you use [`xyf`](../develop/clients.md#xyf), power on holding ▶ (PLAY) and add what `xyf logs` prints.

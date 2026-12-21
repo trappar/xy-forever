@@ -89,7 +89,7 @@ enum Status : uint32_t {
     s_started = 18,                             // the request started a job (library.set_default: the content switch); follow it with job.status, whose end is the request's result
     s_declined = 19,                            // not allowed: the user answered Don't allow (Ask before USB control, hello trust); nothing was done (sent since 1.23)
     s_waiting = 20,                             // the device asks the user to allow this computer (no time limit); nothing done: show "Allow on your OP-XY", retry
-    s_serial_off = 21,                          // serial is off: USB mode on the OP-XY is MTP (Settings, hello serial); nothing was done. Show "Serial is off on your OP-XY: Settings > USB mode"
+    s_serial_off = 21,                          // serial is off: USB mode on the OP-XY is MTP (Settings, hello serial); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial
     s_booting = 22,                             // the OP-XY is booting: from the boot's key on the device (or a boot plan's start) to the OS, nothing new is taken (#456, #470); nothing was done, and it will not be: answered at once. Show that the change was not made
 };
 } }

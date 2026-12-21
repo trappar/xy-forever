@@ -73,10 +73,15 @@ If the packs to unpack won't fit, m4 refuses and says how much space is missing:
 Each setting's page lists its values and what each does. A value applies at once and is saved by itself; nothing
 restarts.
 
+With **workspaces** on, switching firmware puts the current workspace (`projects/workspace.xy` and `workspace.oxy`)
+aside and brings back the one the other firmware last used, so stock and Open-XY never open each other's workspace.
+A firmware with none set aside yet starts with a fresh one. Your saved projects are shared by every firmware.
+
 | Setting | Values |
 |---|---|
 | start-up → menu at power-on | **play held** (default) or always |
-| usb → usb mode | **mtp + serial** (default), mtp or serial |
-| usb → ask before control | **on** (default): a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
+| start-up → workspaces | **on** (default): each firmware keeps its own workspace; off: all firmware share one |
+| USB → USB mode | **MTP + serial** (default), MTP or serial |
+| USB → ask before control | **on** (default): a computer's first command asks you to allow it (m4) or not (m1), until you unplug or restart |
 | screen → screen saver | **1** (default), 2, 5 or 10 minutes idle, or off |
 | about | versions, and **uninstall** ([troubleshooting](troubleshooting.md#uninstall)) |

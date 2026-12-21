@@ -1,8 +1,8 @@
 # Contributing to XY Forever
 
-[← XY Forever](../../README.md)
+[← XY Forever](README.md)
 
-XY Forever is developed with coding agents, and its repository is set up for them: [AGENTS.md](../../AGENTS.md) is
+XY Forever is developed with coding agents, and its repository is set up for them: [AGENTS.md](AGENTS.md) is
 the entry point, and the reference under `docs/` (hardware, storage, the protocol, the boot path, the device safety
 rules) is written for them. You can work by hand too; the commands are the same.
 
@@ -33,7 +33,7 @@ In later sessions, open the agent in the workspace folder and say "Continue deve
 
 ## Set up by hand
 
-[ONBOARDING.md](../../ONBOARDING.md) lists every step and the supported hosts. In short, on macOS:
+[ONBOARDING.md](ONBOARDING.md) lists every step and the supported hosts. In short, on macOS:
 
 ```sh
 xcode-select --install
@@ -58,8 +58,8 @@ gh auth login
 Firmware builds run in a pinned container and need no device: the same tree builds the same `os.ldr` everywhere.
 The simulator, the device tests and installing your build need the stock 1.2.1 files from your own OP-XY, which are
 never distributed or committed. Tests that need them skip when they're missing. The
-[first device install](../operating/first-install.md) copies them off the device, and
-[SAFETY.md](../SAFETY.md) sets the rules for anything that touches it.
+[first device install](docs/operating/first-install.md) copies them off the device, and
+[SAFETY.md](docs/SAFETY.md) sets the rules for anything that touches it.
 
 ## Where things are
 
@@ -69,7 +69,7 @@ never distributed or committed. Tests that need them skip when they're missing. 
 | `native/` | Shared C++: file formats, hashing, content handling |
 | `sim/` | The device simulator |
 | `xy_forever/` | Python: the build, `xyf`, host tools and tests' helpers |
-| `web/` | The website ([README](../../web/README.md)) |
-| `clients/ts/` | The TypeScript client ([README](../../clients/ts/README.md)) |
+| `web/` | The website ([README](web/README.md)) |
+| `clients/ts/` | The TypeScript client ([README](clients/ts/README.md)) |
 | `protocol/` | The serial protocol's specification |
-| `docs/` | The reference; the [code map](../architecture/code-map.md) goes file by file |
+| `docs/` | The reference; the [code map](docs/architecture/code-map.md) goes file by file |

@@ -1,6 +1,6 @@
 # XY Forever: goals
 
-XY Forever is a firmware and mod manager that runs before the OP-XY
+XY Forever is a firmware manager, with sound packs, that runs before the OP-XY
 software. Once it is installed, the user never needs the stock bootloader or
 the dev menu again. Trying out firmware and mods should be easy.
 

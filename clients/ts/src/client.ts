@@ -743,9 +743,9 @@ export class Client {
   }
 
   /**
-   * Boots library entry id once, as PLAY on it in the library menu (1.7): the menu closes, USB goes
-   * away (this waits up to goneMs for the link to drop) and the OS does not answer this client; the
-   * default stays. Back to XY Forever needs the user: power off, power on holding PLAY. confirm must
+   * Boots library entry id once (1.7); the firmware that boots next stays. The menu closes, USB goes
+   * away (this waits up to goneMs for the link to drop) and the OS does not answer this client. Back
+   * to XY Forever needs the user: power off, power on holding PLAY. confirm must
    * be true (as the host tool's --yes-boot); without it nothing is sent.
    */
   async libraryBoot(id: string, options: CallOptions & { confirm: true; goneMs?: number }): Promise<void> {

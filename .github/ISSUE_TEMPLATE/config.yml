@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting guide
+    url: https://github.com/trappar/xy-forever/blob/main/docs/guide/troubleshooting.md
+    about: Fixes for the common problems, going back to stock and uninstalling.

@@ -38,7 +38,9 @@ MAJOR = 1  # every later 1.x answers what an earlier one did
 # logs and stock-os, file.list (1.5) and file.read.
 NEEDS = {'dev': (1, 31), 'persist': (1, 41), 'add': (1, 41), 'logs': (1, 5), 'stock-os': (1, 5), 'menu': (1, 5)}
 SITE = 'https://xy-forever.trappar.com'
-UPDATE_FIRMWARE = 'Update XY Forever at %s (Manage > Device > Update)' % SITE  # ASCII: a Windows pipe is cp1252
+UPDATE_FIRMWARE = (
+    'Update XY Forever at %s (Connect device, then Update on the Device page)' % SITE
+)  # ASCII: a Windows pipe is cp1252
 UPDATE_XYF = 'Update xyf: pip install -U xy-forever (or uvx xy-forever@latest)'
 DONE = 'verification.json'  # `sdk.py build` writes it last, once the build passed its checks
 POLL_S = 0.5  # --watch: how often it looks for a new build
