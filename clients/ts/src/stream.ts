@@ -18,6 +18,7 @@ export async function writeStream(
   const digest = await sha256(data);
   await client.call('file.write_begin', { path, size: data.length, crc, sha256: digest }, call);
   await sendPieces(client, 'file.write_data', data, options);
+  options.onCheck?.(); // file.write_end reads the file back before it answers
   const reply = await client.call('file.write_end', undefined, {
     signal: options.signal,
     timeoutMs: options.timeoutMs ?? 60_000 + Math.ceil(data.length / 20),

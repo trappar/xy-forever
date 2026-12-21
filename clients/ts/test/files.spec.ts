@@ -781,6 +781,54 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('a .tfw sent says when every byte is out and the OP-XY checks the stored file: by MTP, over serial, and again after a failed check', async () => {
+    const pack = new Uint8Array(3000);
+    pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
+    pack.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+    pack[0x44] = pack[0x80 + 0x9c] = 6;
+    const mtp = (bent = false): FileSender => ({
+      send: async (path, data, onProgress) => {
+        const copy = data.slice();
+        if (bent) copy[100]! ^= 1;
+        seed(path, copy);
+        onProgress?.(1);
+      },
+    });
+    // what the page hears (all sent, the check) and the commands that check the stored file, in order
+    const events: string[] = [];
+    const original = client.call.bind(client);
+    const call = vi.spyOn(client, 'call').mockImplementation(((name: string, request: unknown, options: unknown) => {
+      if (name === 'file.hash' || name === 'file.write_end') events.push(name);
+      return original(name as never, request as never, options as never);
+    }) as typeof client.call);
+    const send = async (name: string, sender?: FileSender): Promise<string[]> => {
+      events.length = 0;
+      await sendPack(client, pack, name, await listPacks(client), {
+        sender,
+        untilWritten: false,
+        onProgress: (done, total) => done === total && events.push('all sent'),
+        onCheck: () => events.push('check'),
+      });
+      return [...events];
+    };
+    try {
+      expect(await send('mtp.tfw', mtp())).toEqual(['all sent', 'check', 'file.hash']);
+      expect(await send('serial.tfw')).toEqual(['all sent', 'check', 'file.write_end']);
+      // a copy that differs: sent again over serial, its progress and its check again
+      expect(await send('bent.tfw', mtp(true))).toEqual([
+        'all sent',
+        'check',
+        'file.hash',
+        'all sent',
+        'check',
+        'file.write_end',
+      ]);
+    } finally {
+      call.mockRestore();
+      rmSync(host('/yaffs2/xy-forever/inbox'), { recursive: true, force: true });
+    }
+  });
+
   test('after a .tfw is sent, the packs, the firmware list and a file delete wait out the job the OP-XY starts', async () => {
     const data = new Uint8Array(2000);
     data.set([0xba, 0xbe, 0xca, 0xfe], 0);

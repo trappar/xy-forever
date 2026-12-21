@@ -30,7 +30,8 @@ const onNow = (pack: ContentPack): boolean => pack.where === 'enabled' || pack.w
 export default function ContentPage() {
   const packsQuery = usePacks();
   const { data } = packsQuery;
-  const [sending, setSending] = useState<{ name: string; fraction: number } | null>(null);
+  // what the panel says: the bytes going out, then (no measure) the OP-XY reading the stored file back to check it
+  const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
   const [refused, setRefused] = useState<{ file: string; why: string } | null>(null);
   const [done, setDone] = useState('');
 
@@ -47,12 +48,15 @@ export default function ContentPage() {
       setRefused({ file: file.name, why: why[0]!.toUpperCase() + why.slice(1) });
       return;
     }
-    setSending({ name: file.name, fraction: 0 });
+    const sent = (fraction: number | null) =>
+      setSending({ title: `${fraction === null ? 'Checking' : 'Sending'} ${file.name}`, fraction });
+    sent(0);
     try {
       await sendPack(device(), bytes, file.name, data?.packs ?? [], {
         sender: await uploadSender(),
         untilWritten: false, // as a switch: the OP-XY writes it at its quiet moment, nothing waits for that
-        onProgress: (n) => setSending({ name: file.name, fraction: n / bytes.length }),
+        onProgress: (n) => sent(n / bytes.length),
+        onCheck: () => sent(null),
       });
       setDone(`${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`);
     } catch (error) {
@@ -176,7 +180,7 @@ export default function ContentPage() {
         )}
 
         {sending ? (
-          <ProgressPanel title={`Sending ${sending.name}`} fraction={sending.fraction} />
+          <ProgressPanel title={sending.title} fraction={sending.fraction} />
         ) : refused ? (
           <Refused
             title={`${refused.file} can't be added`}

@@ -120,6 +120,7 @@ export default function FilesPage() {
         refuse(changeRefusal(target));
         await device().writeFile(target, new Uint8Array(await f.arrayBuffer()), {
           onProgress: (done, total) => setProgress(total ? done / total : null),
+          onCheck: () => setProgress(null), // the OP-XY reads it back: no measure
         });
       }
     } finally {
