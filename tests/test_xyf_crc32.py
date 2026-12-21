@@ -16,6 +16,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.gate
 class Crc32Test(unittest.TestCase):
+    def test_every_byte_in_each_word_lane(self):
+        crc = xyf_hosttest.module('crc32')
+        # Seed so the word is XORed with zero, exercising every table entry.
+        for lane in range(4):
+            for value in range(256):
+                data = (value << (8 * lane)).to_bytes(4, 'little')
+                for update in (crc.update, crc.update_volatile):
+                    self.assertEqual(update(0xFFFFFFFF, data), zlib.crc32(data, 0xFFFFFFFF))
+
     def test_matches_zlib_including_chaining(self):
         crc = xyf_hosttest.module('crc32')
         for name in ('update', 'update_volatile'):
