@@ -405,7 +405,7 @@ class BuilderRules(unittest.TestCase):
         self.assertEqual(keys.count('stock<0x04000048u, U32>(selector, buffer)'), 1)
         self.assertNotRegex(keys, r'0x0400004c|0x04000050|selector, 5|5u, scratch|6u, scratch')
         for path in [*ROOT.glob('target/*/*.?pp'), *ROOT.glob('native/*.?pp')]:
-            if path.name not in ('otp_keys.cpp', 'boot_services.cpp'):
+            if path.name != 'otp_keys.cpp':
                 self.assertNotIn('0x04000048', path.read_text(), path.name)
                 self.assertNotIn('0x04000054', path.read_text(), path.name)
         service = usb_menu_text()

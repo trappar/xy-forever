@@ -382,7 +382,7 @@ U32 trial_start() {
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (!menu_usb || composite_on) return P::s_state;
     if (probe_spans()) return P::s_identity;
-    return file_put(flag_path, "T2a\n", 4);
+    return file_put(flag_path, "", 0);
 }
 void probe_result(uint8_t seq) {
     U32 driver[n_driver_words];
