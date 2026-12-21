@@ -204,10 +204,12 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
-  // the header's button, a click: it looks again and connects in place; the Device page leads to Firmware and Content
+  // the header's button, a click: it looks again and connects in place; the Device page shows what boots next
   await page.getByRole('button', { name: 'Open my OP-XY' }).click();
-  await expect(page.getByTestId('to-content')).toHaveText(/^0 content packs on/, { timeout: 20_000 });
-  await page.getByTestId('to-firmware').click();
+  await expect(page.getByTestId('boots-next')).toContainText('Boots next', { timeout: 20_000 });
+  await expect(page.getByTestId('boots-next').getByRole('link')).toHaveCount(0); // the sidebar leads to Firmware
+  await expect(page.getByTestId('content-state')).toHaveCount(0);
+  await nav(page, 'Firmware').click();
   await expect(nav(page, 'Firmware')).toHaveAttribute('data-status', 'active');
   // while connected the logo shows Home, and stays there
   await page.getByRole('link', { name: 'XY Forever' }).first().click();
@@ -687,6 +689,10 @@ test('switches Stable to Canary, then offers Stable back at once: the offer foll
 
     await expect(page.locator('[data-fact=version]')).toHaveAttribute('data-image', stable.image, { timeout: 20_000 });
     await expect(none).toHaveText('Up to date'); // Stable chosen: already running
+    // the switch sits on the version row, after the update status
+    const [rowTop, switchTop] = await Promise.all([none.boundingBox(), canarySwitch.boundingBox()]);
+    expect(Math.abs(rowTop!.y + rowTop!.height / 2 - (switchTop!.y + switchTop!.height / 2))).toBeLessThan(20);
+    expect(switchTop!.x).toBeGreaterThan(rowTop!.x);
     await canarySwitch.click();
     await expect(offer).toHaveText(`Canary ${stable.version} (0123456) ready`);
     await expect(page.getByTestId('running-build')).toHaveCount(0); // the stable release: its version says it all

@@ -4,19 +4,17 @@
 // copy, then the app goes to Install). The dot figure is the page's backdrop.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import type { DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
 import { bootsNext } from '@/boots-next.ts';
 import { DotField } from '@/components/dot-field.tsx';
-import { ArrowRight } from '@/components/icons.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
 import { cn } from '@/lib/utils.ts';
 import { confirmAction } from '../ask.tsx';
 import { useConnection } from '../connection.ts';
-import { reread, useLibrary, usePacksOn } from '../data.ts';
+import { reread, useLibrary } from '../data.ts';
 import { device, errorText, readText, useAction } from '../device.ts';
 import { channelOf, pinned, releaseName, validPin } from '../install/release.ts';
 import type { Channel, ReleasePin } from '../install/release.ts';
@@ -49,7 +47,7 @@ export default function DevicePage() {
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
   const repair = data && !/^(Official content|Mod content installed)/.test(data.content) ? data.content : null;
   return (
-    <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-16">
+    <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-6">
       <DotField quiet={facts} />
       <PageTitle>Device</PageTitle>
       {data && !work && (
@@ -58,23 +56,16 @@ export default function DevicePage() {
         </div>
       )}
       {data && (
-        <div id="device-facts" ref={setFacts} className="relative flex max-w-[760px] flex-col gap-7">
+        <div id="device-facts" ref={setFacts} className="relative flex max-w-[960px] flex-col gap-7">
           <div className="flex flex-col gap-4">
-            <Link
-              to="/manage/firmware/"
-              data-testid="to-firmware"
-              className="group flex flex-col gap-1 text-foreground no-underline hover:text-foreground"
-            >
-              <span className="text-muted-foreground">
-                Boots next <MoreArrow />
-              </span>
+            <div data-testid="boots-next" className="flex flex-col gap-1">
+              <span className="text-muted-foreground">Boots next</span>
               <OneLine
                 data-fact="boots"
                 className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
                 text={bootsNext(lib)}
               />
-            </Link>
-            <PacksLine />
+            </div>
           </div>
           {repair && (
             <p data-testid="content-state" role="status" className="m-0 text-primary">
@@ -90,30 +81,6 @@ export default function DevicePage() {
         </div>
       )}
     </div>
-  );
-}
-
-/** A fact's way to its page: the arrow nudges on hover. */
-const MoreArrow = () => (
-  <ArrowRight
-    aria-hidden
-    size={16}
-    className="inline-block align-[-2px] transition-transform group-hover:translate-x-1 group-hover:text-primary"
-  />
-);
-
-/** The packs on, a way to Content. */
-function PacksLine() {
-  const packs = usePacksOn();
-  if (!packs) return null;
-  return (
-    <Link
-      to="/manage/content/"
-      data-testid="to-content"
-      className="group w-fit text-muted-foreground no-underline hover:text-foreground"
-    >
-      {packs.on} content {packs.on === 1 ? 'pack' : 'packs'} on <MoreArrow />
-    </Link>
   );
 }
 
@@ -314,17 +281,17 @@ function UpdateRow({ info, onWork }: { info: DeviceInfo; onWork: (work: Work | n
             {upToDateNote(info, target, stable)}
           </span>
         )}
+        {canary && (
+          <Switch
+            on={useOffered}
+            onChange={choose}
+            disabled={update.isPending}
+            label={isPreview ? 'Preview build' : 'Canary builds'}
+          >
+            {isPreview ? 'Preview build' : 'Canary builds'}
+          </Switch>
+        )}
       </div>
-      {canary && (
-        <Switch
-          on={useOffered}
-          onChange={choose}
-          disabled={update.isPending}
-          label={isPreview ? 'Preview build' : 'Canary builds'}
-        >
-          {isPreview ? 'Preview build' : 'Canary builds'}
-        </Switch>
-      )}
       {useOffered && canary && (
         <p className="m-0 max-w-[640px] text-sm text-muted-foreground">
           {isPreview
