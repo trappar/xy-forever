@@ -42,6 +42,7 @@ export { CONTENT_STATE, CONTENT_STATE_OLD, XYF_ROOT } from './paths.ts';
 export {
   STOCK_ID,
   addFirmware,
+  addFirmwareTfw,
   addOpenXyFirmware,
   firmwareRefusal,
   nameRefusal,
@@ -56,6 +57,7 @@ export type {
   FirmwareStage,
   FirmwareTarget,
 } from './firmware.ts';
+export { firmwareInboxSupported, firmwareTfw } from './firmware-tfw.ts';
 export { STOCK_SHA256, defaultOpenXyName, isZipData, parseOpenXyZip } from './open-xy-zip.ts';
 export type { OpenXyBundle } from './open-xy-zip.ts';
 export {

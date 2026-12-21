@@ -31,7 +31,7 @@
 ---
 
 XY Forever is a firmware manager for the teenage engineering OP-XY. It keeps a library of firmware on the device
-and lets you pick which one starts: the official OS 1.2.1, an [Open-XY](https://open-xy.com) build, or a
+and lets you pick which one starts. Choose an official OS from a `.tfw` file, an [Open-XY](https://open-xy.com) build, or a
 custom image of your own. Each firmware gets the content it needs, and your sound packs stay installed whichever
 one boots.
 

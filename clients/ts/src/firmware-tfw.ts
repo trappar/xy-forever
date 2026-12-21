@@ -1,0 +1,40 @@
+// The outer header is a preview only. The device checks the package before publishing anything.
+import type { CallOptions, Client, DirEntry } from './client.ts';
+import { isXyfError } from './errors.ts';
+import { XYF_ROOT } from './paths.ts';
+
+export const INBOX = `${XYF_ROOT}/inbox`;
+export const TFW_HEAD = 0x80 + 0x9c + 32;
+
+export const magic = (head: Uint8Array, at: number, a: number, b: number): boolean =>
+  head.length >= at + 4 && head[at] === a && head[at + 1] === b && head[at + 2] === 0xca && head[at + 3] === 0xfe;
+
+/** The firmware inbox and deletion of any base arrived together in protocol 1.49. */
+export const firmwareInboxSupported = (client: Client): boolean =>
+  client.info.proto.startsWith('1.') && Number(client.info.proto.slice(2)) >= 49;
+
+/** The provisional library identity of an OP-XY firmware .tfw. Returns null for a sound pack or malformed header. */
+export function firmwareTfw(head: Uint8Array) {
+  if (head.length < TFW_HEAD || !magic(head, 0, 0xba, 0xbe) || !magic(head, 64, 0xbe, 0xef) || head[68] !== 1)
+    return null;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const parts = [8, 10, 12].map((at) => view.getUint16(at, true));
+  const build = view.getUint16(14, true);
+  const version = parts.join('.') + (build ? `+${build}` : '');
+  if (build) parts.push(build);
+  const id = 'opxy-' + parts.join(build || parts.some((n) => n > 9) ? '-' : '');
+  return { id, name: `OP-XY ${version}`, version };
+}
+
+export async function inboxFiles(client: Client, options: CallOptions) {
+  return client.listDir(INBOX, options).catch((error: unknown) => {
+    if (isXyfError(error, 'not_found')) return [];
+    throw error;
+  });
+}
+
+export async function inboxHead(client: Client, file: DirEntry, options: CallOptions) {
+  return file.size
+    ? client.readRange(`${INBOX}/${file.name}`, 0, Math.min(TFW_HEAD, file.size), options)
+    : new Uint8Array();
+}

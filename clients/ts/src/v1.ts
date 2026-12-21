@@ -27,7 +27,7 @@ export const MAX_STAGE = 7340032;
 export const MAX_FIRMWARE = 7340032;
 /** most entries in the device's firmware library: adding one is refused at this many */
 export const MAX_LIBRARY = 16;
-/** most sound packs on the device, on, off or in the inbox (every .tfw there counts): past it the boot plan refuses every pack change and starts no firmware, so adding one is refused at this many */
+/** most sound packs on the device, on, off or in the inbox (since 1.49 firmware .tfw files have their own library limit): past it the boot plan refuses every pack change and starts no firmware, so adding one is refused at this many */
 export const MAX_PACKS = 24;
 /** largest text of a log event */
 export const MAX_LOG_TEXT = 200;

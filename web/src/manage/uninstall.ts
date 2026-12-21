@@ -71,7 +71,8 @@ async function restoredOs(client: Client): Promise<string | null> {
 const FAILURES: Record<number, (os: string | null) => string> = {
   [STATUS.sha]: () => 'An OS copy on your OP-XY did not verify',
   [STATUS.storage]: () => 'Your OP-XY could not read or write its storage',
-  [STATUS.not_found]: () => 'A file the uninstall needs is missing on your OP-XY',
+  [STATUS.not_found]: () =>
+    'A file the uninstall needs is missing on your OP-XY. If you deleted OP-XY 1.2.1, add its .tfw on the Firmware page and restart before trying again',
   [STATUS.too_large]: (os) => `${os ?? 'The OS to restore'} is too large to restore`,
   [STATUS.image]: (os) => `${os ?? 'The OS to restore'} is not a valid OS image`,
   [STATUS.install]: (os) => (os ? `${os}: boot partition check failed` : 'Boot partition check failed'),

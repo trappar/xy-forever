@@ -13,6 +13,7 @@ import {
   STOCK_SHA256,
   XyfError,
   addFirmware,
+  addFirmwareTfw,
   addOpenXyFirmware,
   configGet,
   crc32,
@@ -734,6 +735,40 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('multiple pending firmware packages, counted separately and never selected by upload', async () => {
+    const data = new Uint8Array(512);
+    data.set([0xba, 0xbe, 0xca, 0xfe]);
+    data.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    const inbox = '/yaffs2/xy-forever/inbox';
+    const startup = (await configGet(client)).base;
+    try {
+      data.set([1, 0, 2, 0, 1], 8);
+      expect((await addFirmwareTfw(client, data)).outcome).toBe('installed');
+      for (const n of [5, 6]) {
+        data[12] = n;
+        const sender: FileSender = {
+          send: async (path, bytes) => {
+            expect(path).toMatch(/\.part$/);
+            const file = bytes.slice();
+            if (n === 6) file[350] = 1; // damaged MTP upload must fall back to verified serial
+            seed(path, file);
+          },
+        };
+        const added = await addFirmwareTfw(client, data, { sender });
+        expect(added).toMatchObject({ id: `opxy-12${n}`, name: `OP-XY 1.2.${n}`, outcome: 'queued' });
+        expect(readFileSync(host(`${inbox}/${added.id}.tfw`))).toEqual(Buffer.from(data));
+        expect((await addFirmwareTfw(client, data)).outcome).toBe('pending');
+      }
+      expect(readdirSync(host(inbox)).sort()).toEqual(['opxy-125.tfw', 'opxy-126.tfw']);
+      const entries = (await libraryBases(client)).filter((e) => e.pending);
+      expect(entries.map((e) => e.id).sort()).toEqual(['opxy-125', 'opxy-126']);
+      expect((await readPacks(client)).held).toBe(0);
+      expect((await configGet(client)).base).toBe(startup);
+    } finally {
+      rmSync(host(inbox), { recursive: true, force: true });
+    }
+  });
+
   test('the pack limit: on, off and the inbox count as the OP-XY counts them; a pack past it refused, nothing sent', async () => {
     const tfw = (kind: number, n: number, size = 400) => {
       const data = new Uint8Array(size);
@@ -752,15 +787,15 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     seed('/yaffs2/xy-forever/packs/dc/manifest.json', JSON.stringify({ name: 'Douglas Carr' }));
     seed('/yaffs2/xy-forever/pack-records/dc/xyf-pack.json', record('dc.tfw'));
     seed('/yaffs2/xy-forever/packs/bare/manifest.json', '{}'); // retained without records: not a pack
-    seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1, 0)); // an OS update: no row, but the OP-XY counts it
+    seed('/yaffs2/xy-forever/inbox/os.tfw', tfw(1, 0)); // firmware has its own limit
     seed('/yaffs2/xy-forever/inbox/notes.txt', 'x'); // not a .tfw: not counted
-    for (let i = 1; i <= MAX_PACKS - 5; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
+    for (let i = 1; i <= MAX_PACKS - 4; i++) seed(`/yaffs2/xy-forever/inbox/p${i}.tfw`, tfw(6, i));
     try {
       let list = await readPacks(client);
-      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 2, MAX_PACKS - 1]);
+      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 1, MAX_PACKS - 1]);
       await sendPack(client, tfw(6, 100), 'last.tfw', list.packs, { untilWritten: false });
       list = await readPacks(client);
-      expect([list.packs.length, list.held]).toEqual([MAX_PACKS - 1, MAX_PACKS]);
+      expect([list.packs.length, list.held]).toEqual([MAX_PACKS, MAX_PACKS]);
       const saved = await configGet(client);
       const error = await failure(sendPack(client, tfw(6, 101), 'more.tfw', list.packs));
       expect(error.message).toBe(packsFullText);
@@ -772,7 +807,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       expect((await readPacks(client)).held).toBe(MAX_PACKS + 1);
       // one removed: room for one again
       rmSync(host('/yaffs2/xy-forever/inbox/hand.tfw'));
-      rmSync(host('/yaffs2/xy-forever/inbox/os.tfw'));
+      rmSync(host('/yaffs2/xy-forever/inbox/p1.tfw'));
       list = await readPacks(client);
       expect(list.held).toBe(MAX_PACKS - 1);
       await sendPack(client, tfw(6, 101), 'more.tfw', list.packs, { untilWritten: false });

@@ -26,12 +26,16 @@ installs; an OP-XY on 0.4.0 (1.42) or older gets the update alone.
 
 ## Firmware
 
-The library's firmware, one per row. The **Startup** firmware is exactly one, as `config.get` reports it: picking another
+The library's firmware, one per row. **Startup** shows the selection from `config.get`. Picking a firmware
 saves it as the OP-XY's own Firmware page does (`config.startup`, `setStartup`; written to `config.json`
 at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 
+Choose or drop an OP-XY firmware `.tfw` (protocol 1.49 and later) to send it to the device inbox.
+The page displays the package version and marks it queued. Adding a firmware leaves the startup choice alone.
+The device imports queued versions at the next start. An Open-XY ZIP goes into the library with its content.
+
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
-7,340,032 bytes; an OS update `.tfw` is refused as not supported yet), name it, read the one warning, and it is sent
+7,340,032 bytes), name it, read the one warning, and it is sent
 as a library entry of kind `custom` (`clients/ts/src/firmware.ts`). A new name is refused when another firmware has it,
 case aside, or it is Development A, B or C (`xyf dev --persist`'s), and a new firmware when the library holds 16. A
 firmware added here or by `xyf dev --persist` can be replaced (chosen, or a file dropped on its row: the name is kept)
@@ -39,8 +43,9 @@ and renamed (`renameFirmware`: its manifest and `files.sha256` rewritten in one 
 it exactly as it is ([package files](../../docs/storage/packages.md)).
 
 Delete marks a firmware for deletion, saved at once in the selection's `deleted` list as the OP-XY's own Firmware page
-does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1 and the startup one can't be marked, and
-a marked one can't be picked (its radio is disabled). The one that ran is deleted after the switch to the new startup one.
+does. The next start deletes it, and Keep takes the mark away. A marked firmware can't be picked.
+Protocol 1.49 allows deletion of OP-XY 1.2.1 and the startup firmware too. Deleting the startup choice without
+picking a replacement leaves the menu as the startup destination.
 
 A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/manage/data.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change

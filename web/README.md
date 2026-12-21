@@ -53,7 +53,7 @@ header: [Home and the site's flow](docs/site.md).
   menu"); XY Forever then sets itself up in its menu, the page follows each step and hands off to Manage's Device page. It installs Stable, or the site's Canary (opt-in) or Preview (default on PR previews) build. The whole flow: [the Install page](docs/install.md).
 - **Device**: the startup firmware and the XY Forever build, with the Update offer and Uninstall:
   [the Device page](docs/device.md).
-- **Firmware**: the firmware library. The startup firmware, add a bare `os.ldr` under a name, replace, rename, mark for
+- **Firmware**: the firmware library. Add an official `.tfw`, Open-XY `.zip` or custom `.ldr`, pick startup, mark for
   deletion: [the Firmware page](docs/device.md#firmware).
 - **Content**: the sound packs, on or off, marked for deletion, and new `.tfw` packs sent to the inbox:
   [the Content page](docs/device.md#content).

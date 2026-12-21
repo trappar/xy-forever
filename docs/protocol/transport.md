@@ -55,7 +55,7 @@ Optional fields come last and are all present or all absent. A reply payload is 
 | `max_stage` | 7340032 | largest staged image (7 MiB) |
 | `max_firmware` | 7340032 | largest `os.ldr` a tool adds to the firmware library (7 MiB, as `max_stage`): below what the device's file boot reads (target/boot/file_boot.cpp `read_image`, under 0x7e0000 bytes less one sector), so it also stays clear of B's reboot-marker page at the top of that staging; images this large are not tested on the device |
 | `max_library` | 16 | most entries in the device's firmware library: adding one is refused at this many |
-| `max_packs` | 24 | most sound packs on the device, on, off or in the inbox (every `.tfw` there counts): past it the boot plan refuses every pack change and starts no firmware, so adding one is refused at this many |
+| `max_packs` | 24 | most sound packs on the device, on, off or in the inbox (since 1.49 firmware `.tfw` files have their own library limit): past it the boot plan refuses every pack change and starts no firmware, so adding one is refused at this many |
 | `max_log_text` | 200 | largest text of a `log` event |
 | `max_pipe` | 4 | most `file.read_stream`, `file.write_data` and `stage.data` requests a tool keeps in flight when `hello` says `pipe` is above 1 (1.33) |
 | `idle_reset_ms` | 250 | the device drops a partial frame once its receive buffer has been empty for this long |

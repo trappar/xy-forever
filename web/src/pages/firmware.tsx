@@ -1,12 +1,15 @@
-// Firmware: the OP-XY's firmware library. The startup firmware is exactly one, saved as the OP-XY's own Firmware page saves it
+// Firmware: the OP-XY's firmware library. The startup pick is saved as the OP-XY's own Firmware page saves it
 // (setStartup: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
-// on its row) and renamed; any other firmware but OP-XY 1.2.1 and the startup one is marked for
+// on its row) and renamed. Firmware .tfw files are queued unchanged. Any firmware can be marked for
 // deletion (the one that ran too: the next start switches first, then deletes it), saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 import {
   addFirmware,
+  addFirmwareTfw,
+  firmwareInboxSupported,
+  firmwareTfw,
   addOpenXyFirmware,
   defaultOpenXyName,
   firmwareName,
@@ -44,6 +47,7 @@ const WARNING = "XY Forever doesn't check what this firmware does. Only install 
 /** A file chosen or dropped: to add (replace: null) or to put in place of an added firmware's image. */
 interface Chosen {
   file: string;
+  official: boolean;
   data: Uint8Array;
   bundle: OpenXyBundle | null;
   replace: FirmwareRow | null;
@@ -62,7 +66,7 @@ function bundleSummary(bundle: OpenXyBundle): string {
   return parts.join(' · ');
 }
 
-/** Parses and checks a dropped/chosen firmware file (.ldr or Open-XY .zip). */
+/** Parses and checks a dropped/chosen firmware file (.tfw, .ldr or Open-XY .zip). */
 async function inspectFile(
   file: string,
   data: Uint8Array,
@@ -71,7 +75,11 @@ async function inspectFile(
   if (tfw || /\.tfw$/i.test(file))
     return {
       bundle: null,
-      refusal: "OS update files (.tfw) aren't supported here yet. Add a bare .ldr or Open-XY .zip.",
+      refusal: !firmwareTfw(data)
+        ? 'Choose an OP-XY firmware .tfw file. Add sound packs on the Content page.'
+        : !firmwareInboxSupported(device())
+          ? 'Update XY Forever to add firmware .tfw files.'
+          : null,
     };
   if (isZipData(data) || /\.zip$/i.test(file)) {
     try {
@@ -82,13 +90,6 @@ async function inspectFile(
   }
   const why = firmwareRefusal(data);
   return { bundle: null, refusal: why && `It isn't an OP-XY firmware: ${why}` };
-}
-
-/** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, mods_changes.ipp base_kept). */
-function kept(row: FirmwareRow, lib: Library): string | null {
-  if (row.id === STOCK_ID) return 'OP-XY 1.2.1 stays: uninstall needs it.';
-  if (row.id === lib.saved.base) return "Startup firmware: it can't be deleted.";
-  return null;
 }
 
 export default function FirmwarePage() {
@@ -105,8 +106,17 @@ export default function FirmwarePage() {
     const data = new Uint8Array(await file.arrayBuffer());
     const { bundle, refusal } = await inspectFile(file.name, data);
     setDone('');
-    setName(!replace && bundle ? defaultOpenXyName(bundle) : '');
-    setChosen({ file: file.name, data, bundle, replace, refusal });
+    const preview = firmwareTfw(data);
+    setName(preview?.name ?? (!replace && bundle ? defaultOpenXyName(bundle) : ''));
+    setChosen({
+      file: file.name,
+      data,
+      bundle,
+      replace,
+      official: !!preview,
+      refusal:
+        refusal ?? (replace && preview ? 'A firmware .tfw has its own name. Drop it in Add firmware instead.' : null),
+    });
   };
   const install = useAction(
     async ({
@@ -132,6 +142,23 @@ export default function FirmwarePage() {
       const client = device();
       setSending({ title: `Sending ${label}`, fraction: 0 });
       try {
+        if (firmwareTfw(data)) {
+          const result = await addFirmwareTfw(client, data, {
+            sender,
+            onProgress: (done, total) =>
+              setSending({ title: `Sending ${label}`, fraction: total ? done / total : null }),
+            onCheck: () => setSending({ title: `Checking ${label}`, fraction: null }),
+          });
+          setChosen(null);
+          setDone(
+            result.outcome === 'installed'
+              ? `${result.name} is already installed.`
+              : result.outcome === 'pending'
+                ? `${result.name} is already queued for the next start.`
+                : `${result.name} will install at the next start. Select it under Startup to boot it then.`,
+          );
+          return;
+        }
         const target = replace ? { replace: replace.id } : { name };
         const result = bundle
           ? await addOpenXyFirmware(client, bundle, target, { sender, onStage })
@@ -202,7 +229,7 @@ export default function FirmwarePage() {
         <Reading query={libQuery} what="the firmware library" />
       </>
     );
-  const own = lib.entries.filter((e) => e.own).length;
+  const supportsInbox = firmwareInboxSupported(device());
   const marked = (row: FirmwareRow) => packMarked({ id: row.id, source: '' }, lib.saved.packs);
   const nameWhy = chosen && !chosen.replace && name ? nameRefusal(name) : null;
 
@@ -264,7 +291,7 @@ export default function FirmwarePage() {
               const deleting = marked(row);
               const here = dropRow === row.id;
               const editing = renaming?.id === row.id;
-              const why = kept(row, lib);
+              const deletable = supportsInbox || (!next && row.id !== STOCK_ID);
               return (
                 <tr
                   key={row.id}
@@ -319,8 +346,11 @@ export default function FirmwarePage() {
                     )}
                   </th>
                   {!editing && (
-                    <td className={cn('py-2.5', here || deleting ? 'text-primary' : 'text-soft')} data-state>
-                      {here ? 'replace' : deleting ? 'delete' : ''}
+                    <td
+                      className={cn('py-2.5', here || deleting || row.pending ? 'text-primary' : 'text-soft')}
+                      data-state
+                    >
+                      {here ? 'replace' : deleting ? 'delete' : row.pending ? 'queued' : ''}
                     </td>
                   )}
                   <td className="py-2.5">
@@ -366,7 +396,7 @@ export default function FirmwarePage() {
                                 onClick={() => setRenaming({ id: row.id, draft: row.name })}
                               />
                             )}
-                            {!why && (
+                            {deletable && (
                               <IconButton
                                 icon="remove"
                                 tone="del"
@@ -387,6 +417,10 @@ export default function FirmwarePage() {
         {lib.entries.some(marked) && (
           <p className="-mt-4 m-0 text-muted-foreground">
             Firmware marked <span className="text-primary">delete</span> is deleted the next time your <OpXy /> starts.
+            {lib.entries.some((row) => row.id === lib.saved.base && marked(row)) &&
+              ' Choose another startup firmware or your OP-XY will open the menu.'}
+            {lib.entries.some((row) => row.id === STOCK_ID && marked(row)) &&
+              ' You may need to add the OP-XY 1.2.1 .tfw again before uninstalling XY Forever.'}
           </p>
         )}
 
@@ -399,7 +433,7 @@ export default function FirmwarePage() {
               <>
                 <ChooseFile
                   label="Choose another file"
-                  accept=".ldr,.zip"
+                  accept={chosen.replace ? '.ldr,.zip' : '.tfw,.ldr,.zip'}
                   onFile={(f) => void take(f, chosen.replace)}
                 />
                 <Button variant="ghost" onClick={() => setChosen(null)}>
@@ -426,7 +460,8 @@ export default function FirmwarePage() {
                 </p>
               )}
             </div>
-            {!chosen.replace && (
+            {chosen.official && <p className="m-0 text-lg">{name}</p>}
+            {!chosen.replace && !chosen.official && (
               <label className="flex max-w-[420px] flex-col gap-1.5">
                 <span className="text-sm text-muted-foreground">Name it</span>
                 <input
@@ -441,11 +476,13 @@ export default function FirmwarePage() {
             {nameWhy && <p className="m-0 text-destructive">{nameWhy}</p>}
             <p className="m-0 max-w-[620px] text-pretty text-soft">
               {chosen.replace ? `It keeps the name ${chosen.replace.name}. ` : ''}
-              {chosen.bundle
-                ? 'XY Forever manages its content automatically when you switch to or from it. '
-                : !chosen.replace
-                  ? 'XY Forever starts it exactly as it is. '
-                  : ''}
+              {chosen.official
+                ? 'Your OP-XY checks and unpacks the firmware and its factory content at the next start. You can choose it under Startup before then. '
+                : chosen.bundle
+                  ? 'XY Forever manages its content automatically when you switch to or from it. '
+                  : !chosen.replace
+                    ? 'XY Forever starts it exactly as it is. '
+                    : ''}
               {WARNING}
             </p>
             <div className="flex gap-3">
@@ -470,13 +507,13 @@ export default function FirmwarePage() {
           <DropZone
             over={drop.over && !dropRow}
             label="Add firmware"
-            accept=".ldr,.zip"
+            accept=".tfw,.ldr,.zip"
             onFile={(f) => void take(f)}
             disabled={working}
             text={
-              own
-                ? 'Drop an .ldr or Open-XY .zip file here to add it'
-                : 'No custom firmware yet. Drop an .ldr or Open-XY .zip file here to add one.'
+              supportsInbox
+                ? 'Drop an OP-XY .tfw, Open-XY .zip or .ldr file here to add it'
+                : 'Drop an Open-XY .zip or .ldr file here to add it'
             }
           />
         )}

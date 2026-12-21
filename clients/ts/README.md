@@ -64,6 +64,13 @@ await settingsSet(client, 'saver', 4); // in effect at once, saved by the OP-XY;
 Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpace(client)` for system (`/yaffs2`), and
 `await freeSpace(client, 'user')` for user (`/fat32`).
 
+On protocol 1.49 or later, send an OP-XY firmware file with `await addFirmwareTfw(client, data)`, where
+`data` is a `Uint8Array`. The return value includes `id`, `name`, `version` and `outcome` (`queued`, or `pending`
+or `installed` if the version was already there). Pass `{ onProgress, onCheck }` as the third argument to follow
+the upload and read-back check. The OP-XY verifies and unpacks the firmware at the next start. Until then,
+`libraryBases(client)` shows it with `pending: true`. To boot it on that start, call `await setStartup(client, id)`
+without `prepare`. Uploading alone leaves the startup choice unchanged.
+
 The startup firmware: `await setStartup(client, id)` picks a library entry as the OP-XY's Firmware page does (protocol 1.45+):
 saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
 it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots

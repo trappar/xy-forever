@@ -20,7 +20,7 @@ import { XYF_ROOT } from './paths.ts';
 const CONTENT_DLC = '/yaffs2/content/dlc';
 const PACKS_ROOT = `${XYF_ROOT}/packs`;
 const PACK_RECORDS = `${XYF_ROOT}/pack-records`;
-const INBOX = `${XYF_ROOT}/inbox`;
+import { INBOX, TFW_HEAD, firmwareInboxSupported, firmwareTfw, inboxHead, magic } from './firmware-tfw.ts';
 const INBOX_FACTS = `${XYF_ROOT}/inbox-packs.json`;
 import { MAX_PACKS } from './v1.ts';
 /** The most packs the OP-XY holds, on, off and in the inbox (protocol constant `max_packs`): past it, its boot plan
@@ -50,11 +50,7 @@ export function packNameRefusal(name: string): string | null {
   return null;
 }
 
-const magic = (head: Uint8Array, at: number, a: number, b: number): boolean =>
-  head.length >= at + 4 && head[at] === a && head[at + 1] === b && head[at + 2] === 0xca && head[at + 3] === 0xfe;
-
-/** The bytes of a .tfw's start that tell its kind and identity (pack_plan.hpp identity_head). */
-export const TFW_HEAD = 0x80 + 0x9c + 32;
+export { TFW_HEAD };
 
 /**
  * Why data's first bytes (at least TFW_HEAD of them) are not a sound pack, or null: teenage engineering's package
@@ -162,14 +158,21 @@ async function folderPack(client: Client, root: string, folder: string, enabled:
 }
 
 /** Whether an inbox file is one the OP-XY's pack scan counts (usb_menu_pack_import.cpp pack_import_name). */
-const inboxPackFile = (entry: DirEntry): boolean =>
+export const inboxPackFile = (entry: DirEntry): boolean =>
   entry.kind === 'file' && /\.tfw$/i.test(entry.name) && packNameRefusal(entry.name) === null;
 
-/** How many packs the OP-XY's pack scan counts (usb_menu_pack_plan.cpp pack_scan, pack_plan.hpp Actual): every folder
- * pack, and every .tfw in the inbox, an OS update or a copy of a pack there already included. Past MAX_PACKS its boot
- * plan refuses every pack change. */
-const heldPacks = (packs: readonly ContentPack[], inbox: readonly DirEntry[]): number =>
-  packs.filter((p) => p.where !== 'inbox').length + inbox.filter(inboxPackFile).length;
+/** Before 1.49 even an OS update counted against the sound pack limit. */
+async function heldPacks(
+  client: Client,
+  packs: readonly ContentPack[],
+  inbox: readonly DirEntry[],
+  options: CallOptions,
+) {
+  let count = packs.filter((p) => p.where !== 'inbox').length;
+  for (const file of inbox.filter(inboxPackFile))
+    if (!firmwareInboxSupported(client) || !firmwareTfw(await inboxHead(client, file, options))) count++;
+  return count;
+}
 
 /** The packs listPacks lists, and how many the OP-XY counts against MAX_PACKS (held: at least as many). */
 export interface PackList {
@@ -201,12 +204,15 @@ export async function readPacks(client: Client, options: CallOptions = {}): Prom
     }
   packs.sort((a, b) => a.name.localeCompare(b.name));
   const entries = await list(client, INBOX, options);
-  const files = entries.filter((e) => e.kind === 'file' && /\.tfw$/i.test(e.name));
+  const files = entries.filter(inboxPackFile);
   const facts = files.length ? await inboxFacts(client, options) : [];
   const inbox: ContentPack[] = [];
+  let held = packs.length;
   for (const file of files) {
+    const head = await inboxHead(client, file, options);
+    if (firmwareInboxSupported(client) && firmwareTfw(head)) continue;
+    held++;
     if (packs.some((p) => p.source === file.name)) continue;
-    const head = await client.readRange(`${INBOX}/${file.name}`, 0, Math.min(TFW_HEAD, file.size), options);
     if (packRefusal(head)) continue; // an OS update or not a package: never a pack
     const identity = tfwIdentity(head);
     const fact = facts.find((f) => f.id === identity && f.size === file.size);
@@ -219,7 +225,7 @@ export async function readPacks(client: Client, options: CallOptions = {}): Prom
       bytes: fact?.bytes || file.size,
     });
   }
-  return { packs: [...packs, ...inbox.sort((a, b) => a.name.localeCompare(b.name))], held: heldPacks(packs, entries) };
+  return { packs: [...packs, ...inbox.sort((a, b) => a.name.localeCompare(b.name))], held };
 }
 
 const named = (list: readonly string[] | null | undefined, pack: ContentPack): boolean =>
@@ -339,7 +345,7 @@ export async function sendPack(
   // a pack imported from a file of this name: the OP-XY would remove the copy unread (pack_plan.hpp duplicate_of)
   const imported = packs.find((p) => p.where !== 'inbox' && p.source === fileName && !packMarked(p, saved.packs));
   if (imported) throw new Error(`${fileName} is on your OP-XY already, as ${imported.name}.`);
-  if (heldPacks(packs, inbox) >= MAX_PACKS) throw new Error(packsFullText);
+  if ((await heldPacks(client, packs, inbox, call)) >= MAX_PACKS) throw new Error(packsFullText);
   const path = `${INBOX}/${fileName}`;
   if (!sender || !(await sendAside(client, sender, path, data, transfer))) await client.writeFile(path, data, transfer);
   const added: ContentPack = { id: fileName, name: fileName, where: 'inbox', source: fileName, bytes: data.length };

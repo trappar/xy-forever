@@ -39,13 +39,20 @@ power-on. A firmware marked for deletion says **delete**; one that can't start i
 - **Knob 1** moves through the list; its push picks the selected firmware as the startup firmware.
 - **Knob 2** picks too, turned or pushed. On Home, knob 2 on the firmware row steps through them.
 - **m4** marks the selected firmware for deletion; the next boot deletes it and frees its space. m4 again keeps it.
-  The startup firmware and OP-XY 1.2.1 can't be deleted, and a firmware marked for deletion can't be picked.
-  The firmware that ran last is deleted after the OP-XY has switched to the new one.
+  Pick a new startup firmware if you delete the current one. Otherwise the OP-XY opens the menu on startup.
+  You can't pick a firmware marked for deletion. Deleting a version frees the content only that version used.
 
 A pick is saved at once; the OP-XY switches to it at the next boot.
 
-Each firmware gets the content it needs: picking an Open-XY build installs its content, and picking OP-XY 1.2.1 puts
-the official content back. A custom firmware starts exactly as it is.
+Add an official firmware on the [website](website.md#firmware), or copy its `.tfw` to `xy-forever/inbox/` on
+the system storage. You can pick it before it unpacks. The OP-XY installs all queued firmware at the next start,
+even if you keep your current startup choice. It removes each upload after installation.
+
+XY Forever shares identical factory files across versions. Switching versions changes only the factory files
+that differ. Open-XY builds get their own content. A bare `.ldr` starts with the content already in place.
+
+XY Forever leaves the bootloader and companion chips alone. If a newer firmware needs changes to those chips,
+it might not work. Power on holding PLAY and pick another version.
 
 ## Content
 

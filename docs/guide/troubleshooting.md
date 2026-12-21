@@ -36,8 +36,11 @@ Either:
 - **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
 - **On the website:** Device → **Uninstall** (on XY Forever 0.4.0 or older, update first, or use the menu).
 
-The OP-XY goes back to the official OS 1.2.1 with its official content, removes XY Forever and its firmware library,
-and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
+To restore OP-XY 1.2.1 after deleting it, [add its firmware `.tfw`](website.md#firmware) and restart before
+uninstalling. Without a verified copy, XY Forever tries the OS it kept from before your first install.
+If neither is available, uninstall stops.
+
+The OP-XY restores the OS and its content, removes XY Forever and its firmware library, and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
 it, so keep a copy of any build you want back. The workspace the restored OS last used comes back; the workspaces
 other firmware kept aside are deleted, so copy any you want from `xy-forever/workspaces/` on the user storage first
 (the website's Files page, or MTP from the menu).

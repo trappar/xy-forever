@@ -358,6 +358,40 @@ async function serveRelease(page: Page, stable: object, image?: Buffer): Promise
 /** The most a firmware's name holds (47 bytes): the Device page's heading still fits it on one line. */
 const LONG = 'Understudy with the longest name a firmware has';
 
+test('Firmware: queue a .tfw with its own name without changing startup, and show it only once', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  const path = join(simRoot, 'xy-forever/inbox/opxy-126.tfw');
+  try {
+    await page.goto(appUrl(`?sim=${simPort}`));
+    await nav(page, 'Firmware').click({ timeout: 20_000 });
+    const fw = page.getByTestId('firmware');
+    const tfw = Buffer.alloc(400);
+    tfw.set([0xba, 0xbe, 0xca, 0xfe]);
+    tfw.set([0xbe, 0xef, 0xca, 0xfe, 1], 64);
+    tfw.set([1, 0, 2, 0, 6], 8);
+    for (const status of ['will install', 'already queued']) {
+      await fw
+        .getByTestId('drop-zone')
+        .locator('input[type=file]')
+        .setInputFiles({ name: 'os.tfw', mimeType: '', buffer: tfw });
+      const add = fw.getByTestId('add-firmware');
+      await expect(add).toContainText('OP-XY 1.2.6');
+      await expect(add.getByLabel('Name it')).toHaveCount(0);
+      await add.getByRole('button', { name: 'Add' }).click();
+      await expect(fw.getByTestId('firmware-status')).toContainText(status);
+      const row = fw.locator('[data-firmware=opxy-126]');
+      await expect(row.locator('td[data-state]')).toHaveText('queued');
+      await expect(row.getByRole('radio')).toBeEnabled();
+      await expect(row.getByRole('radio')).not.toBeChecked();
+      expect(readFileSync(path).equals(tfw)).toBe(true);
+    }
+  } finally {
+    await page.close();
+    rmSync(path, { force: true });
+  }
+});
+
 test('Firmware: refuses what is not an image, adds one under a name, replaces, renames and marks it', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const page = await newPage();
@@ -378,7 +412,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   const tfw = Buffer.alloc(400);
   tfw.set([0xba, 0xbe, 0xca, 0xfe]);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'update.tfw', mimeType: '', buffer: tfw });
-  await expect(refusal).toContainText("OS update files (.tfw) aren't supported here yet.");
+  await expect(refusal).toContainText('Choose an OP-XY firmware .tfw file.');
   const image = readFileSync(found.fixtures['stock_os_ldr']!);
   await refusal.locator('input[type=file]').setInputFiles({ name: 'os.ldr', mimeType: '', buffer: image });
   const add = fw.getByTestId('add-firmware');
@@ -413,7 +447,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       timeout: 20_000,
     })
     .toBe(LONG);
-  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept: always
+  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(1); // any firmware can be marked
   // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
   // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
   const config = join(simRoot, 'xy-forever/config.json');
@@ -456,6 +490,12 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   };
   const wasId = (await before.locator('xpath=ancestor::tr').getAttribute('data-firmware'))!;
   await pick(LONG, 'user-stand-in');
+  await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
+  await expect(fw).toContainText('Choose another startup firmware');
+  await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
+  await fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true }).click();
+  await expect(fw).toContainText('before uninstalling XY Forever');
+  await fw.getByRole('button', { name: 'Keep OP-XY 1.2.1', exact: true }).click();
   // the Device page names the startup firmware in full, on one line however long (scaled down to fit)
   await nav(page, 'Device').click();
   const boots = page.locator('[data-fact=boots]');
