@@ -46,6 +46,7 @@ class StockRecovery(packs.PackSetup):
         self.fail('stock check never completed')
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
+    @pytest.mark.uses('host/sim/')
     def test_verify_each_source(self):
         self.assertEqual(self.check(), (1, 1))
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), self.os.read_bytes())
@@ -58,6 +59,7 @@ class StockRecovery(packs.PackSetup):
         self.assertEqual(self.check(), (1, 0))
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
+    @pytest.mark.uses('host/sim/')
     def test_never_replace_a_file_through_a_linked_parent(self):
         live = self.root / 'content/display'
         moved = self.root / 'content/user/display'
@@ -69,6 +71,7 @@ class StockRecovery(packs.PackSetup):
         self.assertTrue(live.is_symlink())
 
     @pytest.mark.gate
+    @pytest.mark.uses('host/sim/')
     def test_verified_backup_and_content_are_independent(self):
         self.assertEqual(self.check(), (1, 1))
         original = self.os.read_bytes()
@@ -111,6 +114,7 @@ class RecoveryImport(packs.PackSetup):
         self.edited.write_bytes(b'owner edit')
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
+    @pytest.mark.uses('host/sim/')
     def test_another_installed_version_can_supply_all_the_factory_assets(self):
         self.archive.unlink()
         (self.inbox / 'newer.tfw').write_bytes(firmware())
@@ -135,6 +139,7 @@ class RecoveryImport(packs.PackSetup):
         self.assertEqual(unchanged, (listing.stat().st_ino, pin.stat().st_ino))
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
+    @pytest.mark.uses('host/sim/')
     def test_wrong_explicit_archive_does_not_block_boot(self):
         wrong = firmware((1, 2, 6, 0))
         self.archive.write_bytes(wrong)
@@ -148,6 +153,7 @@ class RecoveryImport(packs.PackSetup):
         self.assertEqual((self.stock / 'os.ldr').read_bytes(), self.os)
 
     @pytest.mark.gate  # multiple image and factory checks in one simulator session
+    @pytest.mark.uses('host/sim/')
     def test_repair_preserves_owner_files_and_replaces_damaged_blob(self):
         blob = self.base / 'blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
         blob.parent.mkdir(exist_ok=True)

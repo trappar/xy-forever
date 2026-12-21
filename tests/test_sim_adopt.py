@@ -289,7 +289,8 @@ class Onboarding(AdoptBase):
         self.assertFalse(self.in_os())
         self.assertEqual(self.lines('menu: save failed: '), [])
 
-    @pytest.mark.sim
+    @pytest.mark.gate  # setup now runs a second, full stock verification job
+    @pytest.mark.uses('host/sim/')
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
         """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (the default),
         the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
@@ -305,7 +306,7 @@ class Onboarding(AdoptBase):
         code, _ = self.dev.once(P.ids.JOB_STATUS, struct.pack('<I', 0))
         self.assertEqual((code, self.lines('trust: asks')), (P.ids.S_WAITING, ['']))
 
-    @pytest.mark.gate  # the sweep cuts the setup everywhere; the simulator core keeps the setup itself
+    @pytest.mark.gate  # the sweep cuts the setup everywhere
     def test_a_power_cut_mid_setup_resumes_at_the_next_start(self):
         """A cut after the entry is in (its content set not yet) resumes there: the OS is not copied again."""
         self.start(play=False, slow_ms=2, seed=seeder({}))

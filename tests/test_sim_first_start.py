@@ -576,7 +576,8 @@ class FirstStart(A.AdoptBase):
         for pressed in presses:
             self.assertEqual(self.dev.call(P.KEY, struct.pack('<II', code, pressed))[0], 0)
 
-    @pytest.mark.sim
+    @pytest.mark.gate  # setup now runs a second, full stock verification job
+    @pytest.mark.uses('host/sim/')
     def test_os_1_2_1_is_one_pick_away_on_the_firmware_page(self):
         """Kept: how an owner who had Open-XY goes back to OS 1.2.1, and to Open-XY again."""
         found = self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
