@@ -28,7 +28,8 @@ runs:
       run: |
         mkdir -p "$XYF_PRIVATE"
         # The launcher needs only the standard library. The container has its own venv.
-        env -u UV_NO_SYNC uv run --isolated --no-project -m xyf_dev.build.container run xyf-build --xyf-product --out build/product &
+        env -u UV_NO_SYNC uv run --isolated --no-project --python "$(mise which python)" \
+          -m xyf_dev.build.container run xyf-build --xyf-product --out build/product &
         firmware=$!
         pnpm install --frozen-lockfile &
         js=$!

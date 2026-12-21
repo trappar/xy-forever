@@ -125,7 +125,8 @@ jobs:
         shell: bash
         run: |
           # The image has its own venv. Its launcher needs only the standard library.
-          uv run --isolated --no-project -m xyf_dev.build.container run true &
+          uv run --isolated --no-project --python "$(mise which python)" \
+            -m xyf_dev.build.container run true &
           image=$!
           pnpm install --frozen-lockfile &
           js=$!
