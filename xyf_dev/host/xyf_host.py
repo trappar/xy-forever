@@ -67,7 +67,7 @@ import time
 import zlib
 from pathlib import Path
 
-from xy_forever import depth, device_client, device_jobs, host_trust, host_write, menu_log, transport
+from xy_forever import depth, device_client, device_jobs, host_trust, host_write, menu_log, package_store, transport
 from xy_forever import usb_proto as P
 from xy_forever.device_client import (  # noqa: F401 (re-exported: scripts and tests use host.Device, host.connect, ...)
     COPY_RATE,
@@ -216,7 +216,7 @@ def _run(argv, ports):
         sim_address(args.sim)
         device_client.SIM = args.sim
     try:
-        return COMMANDS[args.command](args, Session(args.timeout, ports))
+        return COMMANDS[args.command](args, Session(args.timeout, ports, args.command in WAIT_BUSY))
     except Stop as stop:
         return stop.code
 
@@ -361,11 +361,20 @@ class Stop(Exception):
         self.code = code
 
 
+# The read-only and file commands send a request answered busy again until it is not (package_store.unless_busy,
+# bounded), as the npm client and xyf do: busy is decided before a command runs (docs/protocol/rules.md), as while
+# the OP-XY saves a startup pick at its quiet moment.
+WAIT_BUSY = frozenset(
+    ('status', 'read', 'ls', 'get', 'content', 'save-times', 'menu-log', 'screenshot', 'peek', 'tfw-check')
+    + ('put', 'put-file', 'rm', 'mkdir', 'rmdir', 'mv', 'cp')
+)
+
+
 class Session:
     """A command's way to the device: it connects once its own checks pass, and reconnects after a reboot."""
 
-    def __init__(self, timeout, ports):
-        self.timeout, self.ports = timeout, ports
+    def __init__(self, timeout, ports, wait_busy=False):
+        self.timeout, self.ports, self.wait_busy = timeout, ports, wait_busy
 
     def connect(self):
         """Connect and check HELLO's protocol: (device, hello), or Stop(2)."""
@@ -378,6 +387,11 @@ class Session:
                 % hello.proto
             )
             raise Stop(2)
+        if self.wait_busy:
+            call = dev.call
+            dev.call = lambda kind, payload=b'', timeout=5.0: package_store.unless_busy(
+                dev, lambda: call(kind, payload, timeout), every=0.1
+            )
         return dev, hello
 
 
@@ -715,6 +729,8 @@ def cmd_boot(args, session):
         'boot %s: %s%s'
         % (args.id, P.status_name(code), ' (the device leaves the menu and boots it once)' if code == 0 else '')
     )
+    if code == P.ids.S_NO_CONTENT:  # a boot once never switches content (docs/protocol/cmd-library.md)
+        print('  its content is not installed: uv run xyf-host startup %s, then uv run xyf-host continue' % args.id)
     return code
 
 

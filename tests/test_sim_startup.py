@@ -9,12 +9,13 @@ import io
 import struct
 import time
 import unittest
+from unittest import mock
 
 import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
-from xy_forever import bounds, device_jobs, menu_log, native_json
+from xy_forever import bounds, device_jobs, menu_log, native_json, transport
 from xy_forever.usb_proto import ids
 from xyf_dev import sim
 from xyf_dev.host import pack_change as packs
@@ -72,6 +73,37 @@ class Startup(I.PackSetup):
             self.assertEqual(self.pick('conformance-missing', prepare), ids.S_NOT_FOUND)
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
         self.assertEqual(self.untouched(), marked)
+
+    def test_xyf_host_get_waits_for_the_save_of_a_pick(self):
+        """xyf-host get right after a startup pick, while the OP-XY's own job saves it (the clock held, A's answers
+        50 ms late: a file command answers busy all along): the tool sends it again until the save ends, and copies
+        the file."""
+        self.sim.set('a_slow_ms', 50)
+        self.addCleanup(self.sim.set, 'a_slow_ms', 0)
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        job = lambda: (self.held(lambda: device_jobs.job_status(self.dev))[1] or {}).get('job')
+        before = job()
+        self.assertEqual(self.held(lambda: self.pick(SLOT)), ids.S_OK)
+        deadline = time.monotonic() + bounds.WAIT_S
+        while job() == before:
+            self.assertLess(time.monotonic(), deadline)
+            self.sim.advance(20)
+        remote, local = '/yaffs2/' + I.CONFIG, self.root.parent / 'config.json'
+        self.assertEqual(self.held(lambda: self.dev.read_file(remote))[0], ids.S_BUSY)  # the save runs
+        self.dev.t.close()  # the tool's connection takes the simulator's
+        read = transport.TcpPort.read
+
+        def stepped(port, timeout):  # as self.held, for the tool's own connection
+            data = read(port, 0)
+            if not data:
+                self.sim.advance(1)
+            return data
+
+        with mock.patch.object(transport.TcpPort, 'read', stepped), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(xyf_host.main(['--sim', self.sim.address, 'get', remote, str(local)]), 0)
+        self.assertEqual(local.read_bytes(), (self.root / I.CONFIG).read_bytes())
+        self.assertEqual(native_json.config_read(local.read_bytes())['desired']['base'], SLOT)
 
     def test_a_marked_firmware_is_not_booted_once(self):
         """A firmware marked for deletion is refused for a boot once too (menu.converge mode 2; library.boot's
