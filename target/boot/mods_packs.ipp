@@ -1,5 +1,5 @@
 // Part of mods_save.ipp (in mods_io.cpp's anonymous namespace): #290's saved pack inputs. pack_view holds the
-// record's pack lines as its text view has them (#413: packs=a,b, the same for every base, then deleted=a,b; a base's
+// record's pack lists as lines (#413: packs=a,b, the same for every base, then deleted=a,b; a base's
 // own packs:<base>= line of before is dropped); every config.json write (encode_config) carries them. A change (pack_save, or the boot plan's own: an import's .tfw name replaced by
 // its folder, the delete marks cleared once the packs are deleted) sets pack_dirty: the record's next read keeps
 // pack_view until a write with it is done. packs_pick writes a pack_save at a quiet moment (as pick_step a flip).
@@ -14,21 +14,22 @@ struct PackPick {
 };
 PackPick ppick XYF_DATA = {};
 char startup_next[32] XYF_DATA = {}; // #407: the base picked in the menu, written with the next pack write, read back
-// The record's text view (bytes of it) read: its pack lines into pack_view, unless a change is not written yet.
-void pack_capture(const char* text, uint32_t bytes) {
+// The record's pack lists (saved: 0 without a record) into pack_view, unless a change is not written yet: packs=a,b
+// when the record has the list, then deleted= and off= when they name any.
+void pack_capture(const json::ConfigRecord* saved) {
     if (pack_dirty) return;
     xg::Out o = {pack_view, pack_view + pack_view_bytes - 1, true};
-    for (uint32_t at = 0; text && at < bytes;) {
-        uint32_t end = at;
-        while (end < bytes && text[end] != '\n') ++end;
-        const bool packs = end - at > 5 && xg::same_n(text + at, "packs=", 6);
-        const bool marks = end - at > 8 && xg::same_n(text + at, "deleted=", 8);
-        const bool offs = end - at > 4 && xg::same_n(text + at, "off=", 4); // #424
-        for (uint32_t i = at; (packs || marks || offs) && i <= end && i < bytes && o.ok; ++i) {
-            if (o.at == o.end) o.ok = false;
-            else *o.at++ = text[i];
+    const json_t* const lists[3] = {saved ? saved->packs : nullptr, saved ? saved->deleted : nullptr,
+                                    saved ? saved->off : nullptr};
+    const char* const keys[3] = {"packs=", "deleted=", "off="};
+    for (uint32_t i = 0; i != 3; ++i) {
+        if (!lists[i]) continue;
+        xg::put(o, keys[i]);
+        for (const json_t* p = lists[i]->u.c.child; p; p = p->sibling) {
+            if (p != lists[i]->u.c.child) xg::put(o, ",");
+            xg::put(o, p->u.value);
         }
-        at = end + 1;
+        xg::put(o, "\n");
     }
     *o.at = 0;
     if (!o.ok) pack_view[0] = 0;

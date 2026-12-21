@@ -64,8 +64,9 @@ def make_entry(ldr, out_root, entry_id, name, version='', kind='unverified'):
 
 
 # The package manifests (docs/storage/packages.md, docs/STORAGE.md): the host twin of
-# target/records/manifest.hpp. parse_manifest and read_files_sha256 give the same answer as the
-# device readers (tests/test_manifest.py compares them); the writers emit only what they accept.
+# target/records/manifest.hpp. manifest_fields, parse_manifest and read_files_sha256 give the same answer as the
+# device readers (tests/test_native_package_record.py, tests/test_manifest.py compare them); the writers emit only
+# what they accept.
 MANIFEST_LIMITS = dict(text=4096, line=255, keys=32, key=31, value=127)
 MANIFEST_KEYS = (
     'type',
@@ -173,9 +174,63 @@ def _value(key, v):
     return v.decode(), None
 
 
+def _known(name, value, fail):
+    """One field (value: its bytes, trimmed): (its known key or None, the value stored); fail refuses it."""
+    limit = MANIFEST_LIMITS['value']
+    known = name if name in MANIFEST_KEYS else None
+    if known is None:
+        if len(value) > limit:
+            fail('value_too_long')
+        return None, None
+    if not value:
+        fail('empty_value', known)
+    if len(value) > limit:
+        fail('value_too_long', known)
+    stored, status = _value(known, value)
+    if status:
+        fail(status, known)
+    return known, stored
+
+
+def _admit(fields, lines, type_):
+    """The type's rules over the known fields read (lines: the line, or field, of each)."""
+    if type_ == 'companion':
+        raise ManifestError('refused_type', lines['type'], 'type', type_)
+    extra = set(fields) - _ALLOWED[type_] - {'type'}
+    if extra:
+        key = min(extra, key=lines.get)
+        raise ManifestError('key_not_for_type', lines[key], key, type_)
+    needs = set(_NEEDS[type_])
+    if type_ in (None, 'firmware') and ({'generation', 'needs_os'} & set(fields)):
+        needs |= {'generation', 'needs_os'}
+    missing = [k for k in MANIFEST_KEYS if k in needs - set(fields)]
+    if missing:
+        raise ManifestError('missing_key', 0, missing[0], type_)
+    return fields
+
+
+def manifest_fields(values):
+    """A package record's fields (native_json.package_fields: {key: text}, in record order) -> {key: value} of the known
+    keys present (bytes as int, hex as text), as the firmware's package_record reads them: edge spaces trimmed, the
+    errors' line the field's position."""
+    fields, lines, type_ = {}, {}, None
+    for number, (name, text) in enumerate(values.items(), 1):
+
+        def fail(status, key=None):
+            raise ManifestError(status, number, key, type_)
+
+        known, stored = _known(name, text.encode().strip(b' '), fail)
+        if known is None:
+            continue
+        if known == 'type':
+            type_ = stored
+        fields[known], lines[known] = stored, number
+    return _admit(fields, lines, type_)
+
+
 def parse_manifest(data):
-    """A manifest's text view (native_json.package_text) -> {key: value} of the known keys present (bytes as int, hex
-    as text)."""
+    """A manifest's strict text form (key=value lines) -> {key: value} of the known keys present (bytes as int, hex
+    as text): the twin of manifest::parse and the web client's parseManifest."""
     limits = MANIFEST_LIMITS
     if len(data) > limits['text']:
         raise ManifestError('too_large')
@@ -211,45 +266,25 @@ def parse_manifest(data):
         if b'\t' in value:
             fail('bad_byte')
         name = key.decode()
-        known = name if name in MANIFEST_KEYS else None
         if key in seen:
-            fail('duplicate_key', known)
+            fail('duplicate_key', name if name in MANIFEST_KEYS else None)
         if len(seen) == limits['keys']:
-            fail('too_many_keys', known)
+            fail('too_many_keys', name if name in MANIFEST_KEYS else None)
         seen.append(key)
+        known, stored = _known(name, value, fail)
         if known is None:
-            if len(value) > limits['value']:
-                fail('value_too_long')
             continue
-        if not value:
-            fail('empty_value', known)
-        if len(value) > limits['value']:
-            fail('value_too_long', known)
-        stored, status = _value(known, value)
-        if status:
-            fail(status, known)
         if known == 'type':
             type_ = stored
         fields[known], lines[known] = stored, number
     if not seen:
         raise ManifestError('empty', 0, None, type_)
-    if type_ == 'companion':
-        raise ManifestError('refused_type', lines['type'], 'type', type_)
-    extra = set(fields) - _ALLOWED[type_] - {'type'}
-    if extra:
-        key = min(extra, key=lines.get)
-        raise ManifestError('key_not_for_type', lines[key], key, type_)
-    needs = set(_NEEDS[type_])
-    if type_ in (None, 'firmware') and ({'generation', 'needs_os'} & set(fields)):
-        needs |= {'generation', 'needs_os'}
-    missing = [k for k in MANIFEST_KEYS if k in needs - set(fields)]
-    if missing:
-        raise ManifestError('missing_key', 0, missing[0], type_)
-    return fields
+    return _admit(fields, lines, type_)
 
 
-def manifest_text(fields, extra=()):
-    """The canonical manifest text view for the given keys (MANIFEST_KEYS order, LF); refused unless parse_manifest accepts it."""
+def manifest_values(fields, extra=()):
+    """The canonical manifest fields for the given keys (MANIFEST_KEYS order, then extra's other keys) as text;
+    refused unless manifest_fields accepts them."""
     fields, unknown = dict(fields), []
     for key, value in extra:
         if not re.fullmatch(r'[a-z0-9_]{1,31}', key) or not str(value) or any(c in str(value) for c in '\r\n'):
@@ -260,13 +295,16 @@ def manifest_text(fields, extra=()):
             fields[key] = value
         else:
             unknown.append((key, value))
-    lines = []
-    for key in MANIFEST_KEYS:
-        if key in fields and fields[key] is not None:
-            value = fields[key]
-            lines.append('%s=%s' % (key, '%d' % value if key == 'bytes' else value))
-    lines += ['%s=%s' % (key, value) for key, value in unknown]
-    text = ('\n'.join(lines) + '\n').encode() if lines else b''
+    values = {key: str(fields[key]) for key in MANIFEST_KEYS if fields.get(key) is not None}
+    values.update((key, str(value)) for key, value in unknown)
+    manifest_fields(values)
+    return values
+
+
+def manifest_text(fields, extra=()):
+    """The canonical manifest text form for the given keys (manifest_values as key=value lines, LF); refused unless
+    parse_manifest accepts it."""
+    text = ''.join('%s=%s\n' % item for item in manifest_values(fields, extra).items()).encode()
     parse_manifest(text)
     return text.decode()
 

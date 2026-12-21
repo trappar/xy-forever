@@ -50,8 +50,8 @@ class PackageRecords(unittest.TestCase):
                 elif want is None:
                     self.assertIsNone(config_records.read(dev))
                 else:
-                    config = config_records.read(dev)[2]
-                    self.assertEqual((config['mods'].split(','), config['safe']), (want, '1'))
+                    desired = config_records.read(dev)[2]['desired']
+                    self.assertEqual((desired['mods'], desired['safe']), (want, True))
                 name = next((name for name in config_records.NAMES if name in files), None)
                 self.assertEqual(reads, [name] if name else [])
                 if name and want is not REFUSED:

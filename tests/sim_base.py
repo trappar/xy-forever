@@ -262,15 +262,6 @@ class Menu(Base):
         rows = self.lines('menu: home row: ')
         return rows[-1] if rows else ''
 
-    def config(self):
-        """The saved configuration record's text view as a dict, None without one."""
-        for name in (CONFIG, CONFIG_OLD):
-            path = self.root / name
-            if path.exists():
-                data = native_json.config_text(path.read_bytes())
-                return dict(line.split('=', 1) for line in data.decode().splitlines() if '=' in line)
-        return None
-
     def snapshot(self):
         return {
             p.relative_to(self.root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

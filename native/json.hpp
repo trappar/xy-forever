@@ -59,14 +59,22 @@ bool same(const char* a, const char* b);
 bool unsigned_value(const json_t* property, uint32_t& result);
 bool bool_value(const json_t* property, bool& result);
 bool text_value(const json_t* property, uint32_t maximum = value_bytes);
-// The bounded text view consumed by existing native semantic readers. This is an
-// in-memory adapter, never a second saved record. Lists and nulls are rendered only
-// for the explicitly named schema fields; arbitrary JSON objects are not flattened.
-// Validate a package payload field and measure its legacy-view value without
-// rendering it. Direct semantic readers retain the same field/type/value bounds.
+// Validate a package record's field (its name, type and value bounds); bytes: its value's length as the record's
+// field budget counts it (package_record: every field's name=value line, LF, within manifest::max_text).
 Status package_field_size(const json_t* field, uint32_t& bytes);
-Status package_text(const Document& doc, char* out, uint32_t capacity, uint32_t& bytes);
-Status config_text(const Document& doc, char* out, uint32_t capacity, uint32_t& bytes);
+// config.json's fields the firmware reads, straight from the parsed record (pointers into it, valid while its
+// workspace is). packs: desired.packs, 0 when absent (none ever saved: the enabled packs stay on); deleted (#290: the
+// delete marks) and off (#424: the packs without our records turned off): 0 when absent or empty.
+struct ConfigRecord {
+    const char* base;
+    const json_t* packs;
+    const json_t* deleted;
+    const json_t* off;
+};
+// The record's fields budget: every field as a name=value line, LF, plus format=1, at most this many bytes.
+static const uint32_t config_budget = 2048;
+// Every field checked as the schema says (docs/storage/native-json/schemas.md), then the budget; out set only on ok.
+Status config_read(const Document& doc, ConfigRecord& out);
 struct ConfigBuild {
     char base[32], generation[32];
     uint32_t set, count;
@@ -81,9 +89,8 @@ struct Config {
     bool expanded, unverified, safe;
     const char* mods;                  // comma-separated folder names
     const ConfigBuild* built;          // null before the first build
-    // #290: the packs turned on, as the text view's lines (#413: packs=a,b, one for every base; other lines are
-    // skipped), the delete marks and (#424) the packs without our records turned off ("a,b"; a line end ends each).
-    // 0 or "": none.
+    // #290: the packs turned on, as lines (#413: packs=a,b, one for every base; other lines are skipped), the delete
+    // marks and (#424) the packs without our records turned off ("a,b"; a line end ends each). 0 or "": none.
     const char* packs;
     const char* deleted;
     const char* off;

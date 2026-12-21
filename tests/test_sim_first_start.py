@@ -493,9 +493,10 @@ class FirstStart(A.AdoptBase):
         raw = (self.dir / 'bootpart.bin').read_bytes()
         self.assertEqual(struct.unpack_from('<3I', raw), (3, len(image), zlib.crc32(image)))
         self.assertEqual(self.content(), found)
-        lines = [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
-        self.assertIn('Restoring Open-XY 0.0.6', lines)
-        self.assertEqual(lines[-1], 'Restarting into Open-XY 0.0.6')
+        lines = lambda: [line.split(' at ', 1)[0] for line in self.lines('menu: usb line: ')]
+        # The last line comes after the files are gone: wait for it, not for the folder alone.
+        self.wait(lambda: lines()[-1:] == ['Restarting into Open-XY 0.0.6'], 'the restart line')
+        self.assertIn('Restoring Open-XY 0.0.6', lines())
 
     @pytest.mark.gate
     def test_uninstall_page_names_the_os_its_check_finds(self):
@@ -540,7 +541,7 @@ class FirstStart(A.AdoptBase):
                 self.key(knob1)  # Firmware opens, the startup base selected
                 self.key(row_key)  # the other one
                 self.key(knob2)  # picked: saved as the base
-                self.wait(lambda: 'base=%s\n' % entry in self.config_text(), 'the pick saved')
+                self.wait(lambda: self.saved_base() == entry, 'the pick saved')
                 self.sim.settle()  # read back: the next boot changes the base
                 self.key(m1)  # home
                 self.key(m4, (1,))  # converges to it and boots (no release reaches B)
@@ -555,6 +556,6 @@ class FirstStart(A.AdoptBase):
                 self.sim.settle()
                 self.assertEqual(self.default(), entry)
 
-    def config_text(self):
+    def saved_base(self):
         path = self.root / 'xy-forever/config.json'
-        return native_json.config_text(path.read_bytes()).decode() if path.exists() else ''
+        return native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None

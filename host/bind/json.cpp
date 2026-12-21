@@ -1,4 +1,4 @@
-// native/json.hpp: a package or configuration document's bounded text view (tests/test_native_json.py).
+// native/json.hpp: config.json read straight into its fields (tests/test_native_json.py).
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -12,23 +12,35 @@
 namespace nb = nanobind;
 namespace j = xyf_core::json;
 
+namespace {
+nb::object names(const json_t* list) {
+    if (!list) return nb::none();
+    nb::list out;
+    for (const json_t* p = list->u.c.child; p; p = p->sibling)
+        out.append(nb::bytes(p->u.value, std::strlen(p->u.value)));
+    return out;
+}
+}  // namespace
+
 void bind_json(nb::module_ m) {
-    // view(source, config, capacity) -> (text view or None, the source buffer after the parse).
-    m.def(
-        "view",
-        [](nb::bytes source, bool config, unsigned capacity) {
-            std::vector<char> raw(source.size() + 1, 0);          // NUL-terminated, as a C caller's buffer
-            std::memcpy(raw.data(), source.c_str(), source.size());
-            std::vector<char> out(capacity ? capacity : 1);
-            std::unique_ptr<j::Workspace> workspace(new j::Workspace);
-            const j::Document d = j::parse(raw.data(), static_cast<uint32_t>(source.size()), *workspace,
-                                           config ? j::config_schema : j::package_schema);
-            uint32_t bytes = 0;
-            const j::Status status = config ? j::config_text(d, out.data(), capacity, bytes) :
-                                              j::package_text(d, out.data(), capacity, bytes);
-            std::optional<nb::bytes> text;
-            if (status == j::ok) text = nb::bytes(out.data(), bytes);
-            return std::make_tuple(text, nb::bytes(raw.data(), source.size()));
-        },
-        nb::arg("source"), nb::arg("config") = false, nb::arg("capacity") = 4096);
+    // config(source) -> (status, {base, packs, deleted, off} or None, the source buffer after the parse); a list
+    // is None when config_read leaves it out.
+    m.def("config", [](nb::bytes source) {
+        std::vector<char> raw(source.size() + 1, 0);          // NUL-terminated, as a C caller's buffer
+        std::memcpy(raw.data(), source.c_str(), source.size());
+        std::unique_ptr<j::Workspace> workspace(new j::Workspace);
+        const j::Document d = j::parse(raw.data(), static_cast<uint32_t>(source.size()), *workspace, j::config_schema);
+        j::ConfigRecord record = {};
+        const j::Status status = j::config_read(d, record);
+        std::optional<nb::dict> fields;
+        if (status == j::ok) {
+            nb::dict f;
+            f["base"] = nb::bytes(record.base, std::strlen(record.base));
+            f["packs"] = names(record.packs);
+            f["deleted"] = names(record.deleted);
+            f["off"] = names(record.off);
+            fields = f;
+        }
+        return std::make_tuple(static_cast<int>(status), fields, nb::bytes(raw.data(), source.size()));
+    });
 }

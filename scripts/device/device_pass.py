@@ -545,15 +545,6 @@ def parse_json(out):
         return None
 
 
-def parse_info(data):
-    fields = {}
-    for line in data.decode('utf-8', 'replace').splitlines():
-        if '=' in line and not line.lstrip().startswith('#'):
-            key, value = line.split('=', 1)
-            fields[key.strip()] = value.strip()
-    return fields
-
-
 def pass_file(name):
     lines = ['XY Forever device pass %s line %03d' % (name, i) for i in range(70)]
     return ('\n'.join(lines) + '\n').encode('ascii')[:2499] + b'\n'
@@ -755,7 +746,7 @@ class Pass:
     def read_metadata(self, folder, artifact, *extra, names=None):
         from scripts.device.device_pass_library import read_metadata
 
-        return read_metadata(self, folder, artifact, extra, names, parse_info, StepFail)
+        return read_metadata(self, folder, artifact, extra, names, StepFail)
 
     def step_read_info(self):
         folder = LIBRARY + '/' + self.state['default']

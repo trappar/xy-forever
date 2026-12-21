@@ -53,10 +53,10 @@ class PackTakeOver(I.PackSetup):
         self.shared_inode = (blobs / SHARED).stat().st_ino
 
     def off(self):
-        """config.json's off list (#424), as its text view has it."""
+        """config.json's off list (#424) as "a,b", None when it names none."""
         path = self.root / I.CONFIG
-        view = native_json.config_text(path.read_bytes()).decode() if path.exists() else ''
-        return dict(line.split('=', 1) for line in view.splitlines() if '=' in line).get('off')
+        desired = native_json.config_read(path.read_bytes())['desired'] if path.exists() else {}
+        return ','.join(desired.get('off', ())) or None
 
     def turn_off_on_the_content_page(self):
         """Home's Content row, the pack's row once read (on), its knob 2 pressed: off, saved in the off list."""

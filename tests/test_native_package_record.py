@@ -1,17 +1,39 @@
-"""Direct typed extraction agrees with the former JSON-to-text semantic pipeline."""
+"""The firmware's package record reader (package_record::parse) agrees with the host twin (package_records.parse)."""
 
 import json
 import random
+import struct
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
+import test_manifest as M
 import xyf_hosttest
 
+from xy_forever import native_json
+from xy_forever import package_records as R
+from xy_forever import xyf_entry as E
+
 ROOT = Path(__file__).resolve().parents[1]
+TEXT = (('name', 48), ('version', 32), ('content', 32), ('generation', 32), ('profile', 32), ('source', 128))
+TEXT += (('licence', 64),)
+
+
+def manifest(raw):
+    """xyf::manifest::Manifest from its bytes (the host layout) as test_manifest.fields reads it."""
+    head = struct.unpack_from('<6B3H3I', raw)
+    m = dict(zip(('status', 'type', 'kind', 'machine', 'key', 'reserved', 'line', 'keys', 'lines'), head))
+    m.update(bytes=head[9], crc32=head[10], machines=head[11], sha256=raw[24:56], needs_os=raw[56:88])
+    at = 88
+    for name, size in TEXT:
+        m[name] = raw[at : at + size].split(b'\0', 1)[0]
+        at += size
+    assert at == len(raw), 'Manifest layout changed'
+    return SimpleNamespace(**m)
 
 
 class NativePackageRecord(unittest.TestCase):
-    def test_direct_semantics_and_refusal_match_text_pipeline(self):
+    def test_device_reader_and_host_twin_agree(self):
         decode = xyf_hosttest.module('package_record').decode
         sources = [
             case['source'].encode()
@@ -78,7 +100,18 @@ class NativePackageRecord(unittest.TestCase):
         sources += [json.dumps(case, separators=(',', ':')).encode() for case in cases]
         for raw in sources:
             with self.subTest(raw=raw):
-                a, direct = decode(raw, True)
-                b, reference = decode(raw, False)
-                self.assertEqual(a, b)
-                self.assertEqual(direct, reference)
+                status, m = decode(raw)
+                try:
+                    want = ('ok', 0, None, R.parse(raw))
+                except E.ManifestError as error:
+                    want = (error.status, error.line, error.key, {})
+                except native_json.RecordError:
+                    want = None
+                if want is None:
+                    self.assertNotEqual(status, 0)
+                    continue
+                self.assertEqual(status, 0)
+                m = manifest(m)
+                ok = M.STATUS[m.status] == 'ok'
+                key = M.KEYS[m.key] if m.key < len(M.KEYS) else None
+                self.assertEqual((M.STATUS[m.status], m.line, key, M.fields(m) if ok else {}), want)

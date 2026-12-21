@@ -4,10 +4,9 @@ Part of the [XY Forever storage layout](../STORAGE.md).
 
 ## Records
 
-Every state file is JSON ([device records](native-json/device-records.md)). A package's `manifest.json` passes
-through its native adapter into a bounded key=value text view, and the strict reader (`manifest.hpp`: package
-admission, the inbox, the library scan and the boot check;
-[admission decision](package-transactions.md#reader-and-writer-decisions)) checks that view: the first problem
+Every state file is JSON ([device records](native-json/device-records.md)). A package's `manifest.json` is read
+straight into the strict reader's fields (`package_record.hpp`, `manifest.hpp`: package admission, the inbox, the
+library scan and the boot check; [admission decision](package-transactions.md#reader-and-writer-decisions)): the first problem
 refuses the whole record, with a status. Unknown fields are ignored (older builds read newer records) but count
 and are bounded.
 

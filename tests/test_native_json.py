@@ -24,26 +24,64 @@ class NativeJson(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.work = Path(cls.tmp.name)
         cls.lib = xyf_hosttest.module('json')
+        cls.packages = xyf_hosttest.module('package_record')
 
-    def native(self, source, config=False, capacity=4096):
-        text, raw = self.lib.view(source, config, capacity)
+    def config(self, source):
+        """The device's read of a configuration record: {base, packs, deleted, off} (names as text), None refused."""
+        status, fields, raw = self.lib.config(source)
         self.assertEqual(raw, source)
-        return text
+        self.assertEqual(status == 0, fields is not None)
+        return fields and {
+            k: v if v is None else (v.decode() if isinstance(v, bytes) else [n.decode() for n in v])
+            for k, v in fields.items()
+        }
+
+    def package(self, source):
+        """Whether the device's package record reader takes the record (its JSON and field rules)."""
+        return self.packages.decode(source)[0] == 0
+
+    @staticmethod
+    def twin(root):
+        """The same read from the host twin's (config_read's) root."""
+        desired = root['desired']
+        return dict(
+            base=desired['base'],
+            packs=desired.get('packs'),
+            deleted=desired.get('deleted') or None,
+            off=desired.get('off') or None,
+        )
 
     def test_shared_schema_fixtures(self):
+        """Each case read by the device and its twin: refused alike, else the fields its text (the web client's
+        view, clients/ts) names."""
         for case in json.loads(FIXTURES.read_text()):
             with self.subTest(case=case['name']):
                 source, config = case['source'].encode(), case['kind'] == 'config'
-                expected = case['text'].encode() if case['text'] is not None else None
+                lines = None if case['text'] is None else dict(line.split('=', 1) for line in case['text'].splitlines())
+                if not config:
+                    try:
+                        python = J.package_fields(source)
+                    except ValueError:
+                        python = None
+                    self.assertEqual(python, lines)
+                    self.assertEqual(self.package(source), lines is not None)
+                    continue
                 try:
-                    python = (J.config_text if config else J.package_text)(source)
+                    python = self.twin(J.config_read(source))
                 except ValueError:
                     python = None
-                self.assertEqual(python, expected)
-                self.assertEqual(self.native(source, config), expected)
+                want = lines and dict(
+                    base=lines['base'],
+                    packs=lines['packs'].split(',') if 'packs' in lines else None,
+                    deleted=lines['deleted'].split(',') if 'deleted' in lines else None,
+                    off=lines['off'].split(',') if 'off' in lines else None,
+                )
+                if want and want['packs'] == ['']:
+                    want['packs'] = []
+                self.assertEqual(python, want)
+                self.assertEqual(self.config(source), want)
                 if case.get('canonical'):
-                    fields = dict(line.split('=', 1) for line in case['text'].splitlines())
-                    self.assertEqual(J.config_document(fields), source + b'\n')
+                    self.assertEqual(J.config_document(lines), source + b'\n')
 
     def test_document_writers_use_native_types_and_round_trip(self):
         package = J.package_document(
@@ -63,7 +101,8 @@ class NativeJson(unittest.TestCase):
         self.assertEqual(root['services'], ['synth', 'delay'])
         self.assertEqual(root['module_base'], 0x8D2D0380)
         self.assertIsNone(root['engine'])
-        self.assertEqual(self.native(package), J.package_text(package))
+        self.assertTrue(self.package(package))
+        self.assertEqual(J.package_fields(package)['module_base'], '0x8d2d0380')
         config = J.config_document(
             dict(
                 base='stock',
@@ -75,35 +114,41 @@ class NativeJson(unittest.TestCase):
                 slot='mods-a',
                 stamp='a' * 64,
                 built='stock v1 00001234 2 expanded',
+                packs='x,y',
+                deleted='y',
             )
         )
         root = json.loads(config)
         self.assertTrue(root['desired']['unverified'])
         self.assertEqual(root['desired']['mods'], ['a', 'ext-b'])
         self.assertEqual(root['built']['set'], 0x1234)
-        self.assertEqual(self.native(config, True), J.config_text(config))
+        self.assertEqual(self.config(config), self.twin(J.config_read(config)))
+        self.assertEqual(self.config(config), dict(base='stock', packs=['x', 'y'], deleted=['y'], off=None))
 
     def test_explicit_capacity_and_numeric_limits(self):
-        # Preserve the old 4096-byte semantic capacity even when JSON quoting
-        # doubles its values. This measured 8202-byte document requires >8 KiB.
+        # The record's field budget (4096 bytes as name=value lines) holds even when JSON quoting doubles its
+        # values: this measured 8202-byte document is exactly at it, one byte more is refused.
         fields = dict(type='firmware', **{'x%02d' % i: '"' * 127 for i in range(31)})
         fields['x30'] = fields['x30'][:-10]
         escaped = J.package_document(fields)
         self.assertEqual(len(escaped), 8202)
-        self.assertEqual(len(J.package_text(escaped)), 4096)
-        self.assertEqual(self.native(escaped), J.package_text(escaped))
+        self.assertTrue(self.package(escaped))
+        over = escaped.replace(b'"x30":"', b'"x30":"\\"')
+        self.assertFalse(self.package(over))
+        with self.assertRaises(J.RecordError):
+            J.package_fields(over)
         data = J.package_document(dict(type='firmware', bytes=0xFFFFFFFF, machines=65535))
-        self.assertEqual(self.native(data), J.package_text(data))
-        self.assertIsNone(self.native(data, capacity=1))
+        self.assertTrue(self.package(data))
         for value in (-1, 0x100000000, True, 1.5, '1'):
             source = json.dumps(dict(schema=J.PACKAGE_SCHEMA, schema_version=1, type='firmware', bytes=value)).encode()
-            self.assertIsNone(self.native(source))
+            self.assertFalse(self.package(source))
             with self.assertRaises(J.RecordError):
-                J.package_text(source)
+                J.package_fields(source)
         for data in (b'x' * (J.DOCUMENT_BYTES + 1), b'{}\0{}'):
-            self.assertIsNone(self.native(data))
+            self.assertFalse(self.package(data))
+            self.assertIsNone(self.config(data))
             with self.assertRaises(J.RecordError):
-                J.package_text(data)
+                J.package_fields(data)
 
     def test_bounded_selection_properties_and_nesting(self):
         root = dict(
@@ -120,19 +165,43 @@ class NativeJson(unittest.TestCase):
             built=None,
         )
         source = json.dumps(root).encode()
-        self.assertEqual(self.native(source, True), J.config_text(source))
+        self.assertEqual(self.config(source), self.twin(J.config_read(source)))
         root['desired']['mods'].append('overflow')
         source = json.dumps(root).encode()
-        self.assertIsNone(self.native(source, True))
+        self.assertIsNone(self.config(source))
         with self.assertRaises(J.RecordError):
-            J.config_text(source)
+            J.config_read(source)
         for nested in ({'a': {'b': {'c': {}}}}, {'a': list(range(97))}):
             source = json.dumps(
                 dict(schema=J.PACKAGE_SCHEMA, schema_version=1, type='firmware', nested=nested)
             ).encode()
-            self.assertIsNone(self.native(source))
+            self.assertFalse(self.package(source))
             with self.assertRaises(J.RecordError):
-                J.package_text(source)
+                J.package_fields(source)
+
+    def test_configuration_field_budget(self):
+        """2048 bytes as name=value lines: 79 for these fields, the rest the mods (61 of 31 bytes, one of 17, commas)
+        and the packs; one byte more is refused by both readers."""
+        mods = ['%02d' % i + 'm' * 29 for i in range(61)] + ['z' * 17]
+        root = dict(
+            schema=J.CONFIG_SCHEMA,
+            schema_version=1,
+            desired=dict(base='stock', profile='p', generation='v1', memory='standard', unverified=False, mods=mods),
+            built=None,
+        )
+        exact = json.dumps(root).encode()
+        self.assertEqual(self.config(exact), self.twin(J.config_read(exact)))
+        root['desired']['mods'][-1] += 'z'
+        over = json.dumps(root).encode()
+        self.assertIsNone(self.config(over))
+        with self.assertRaises(J.RecordError):
+            J.config_read(over)
+        root['desired'].update(mods=mods[:-1], packs=['p' * 15])  # packs=<15>, LF: 22 bytes, 4 past
+        self.assertIsNone(self.config(json.dumps(root).encode()))
+        root['desired']['packs'] = ['p' * 11]
+        source = json.dumps(root).encode()
+        self.assertEqual(self.config(source)['packs'], ['p' * 11])
+        self.assertEqual(self.twin(J.config_read(source))['packs'], ['p' * 11])
 
     @pytest.mark.toolchain
     def test_blackfin_code_stack_and_workspace(self):

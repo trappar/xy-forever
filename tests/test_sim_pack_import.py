@@ -92,9 +92,9 @@ class PackSetup(unittest.TestCase):
         path = self.root / CONFIG
         if not path.exists():
             return None, None
-        view = native_json.config_text(path.read_bytes()).decode()
-        fields = dict(line.split('=', 1) for line in view.splitlines() if '=' in line)
-        return fields.get('packs'), fields.get('deleted')
+        desired = native_json.config_read(path.read_bytes())['desired']
+        on = ','.join(desired['packs']) if 'packs' in desired else None
+        return on, ','.join(desired.get('deleted', ())) or None
 
     def save(self, action, name, want):
         """A pack change saved, then config.json once written (its quiet moment)."""

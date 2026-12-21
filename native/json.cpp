@@ -344,100 +344,33 @@ Status scalar_size(const json_t* p, const char* key, uint32_t& size, Shape& shap
         if (++size > value_bytes) return value;
     return ok;
 }
-Status scalar(Out& out, const json_t* p, const char* key) {
-    uint32_t size = 0;
-    Shape shape;
-    const Status status = scalar_size(p, key, size, shape);
-    if (status != ok) return status;
-    if (shape == null_shape) out.text("-");
-    else if (shape == address_shape) {
-        uint32_t v = 0;
-        unsigned_value(p, v);
-        char digits[11] = {'0', 'x'};
-        for (uint32_t i = 0; i != 8; ++i) digits[i + 2] = "0123456789abcdef"[(v >> (28 - 4 * i)) & 15u];
-        digits[10] = 0;
-        out.text(digits);
-    } else if (shape == list_shape || shape == pair_shape) {
-        uint32_t count = 0;
-        for (const json_t* item = p->u.c.child; item; item = item->sibling) {
-            if (count++) out.text(",");
-            out.text(item->u.value);
-        }
-        if (!count) out.text("-");
-    } else out.text(p->u.value);
-    return ok;
-}
-Status field(Out& out, const json_t* p, const char* key) {
-    if (!p) return value;
-    out.text(key);
-    out.text("=");
-    const uint32_t start = out.bytes;
-    const Status status = scalar(out, p, key);
-    if (out.bytes - start > value_bytes) return value;
-    out.text("\n");
-    return status;
-}
 }
 Status package_field_size(const json_t* p, uint32_t& bytes) {
     if (!p || !key_ok(p->name)) return capacity;
     Shape shape;
     return scalar_size(p, p->name, bytes, shape);
 }
-Status package_text(const Document& doc, char* out, uint32_t capacity_, uint32_t& bytes) {
-    bytes = 0;
-    if (doc.status != ok) return doc.status;
-    Out o = {out, 0, capacity_, true};
-    uint32_t fields = 0;
-    for (const json_t* p = doc.root->u.c.child; p; p = p->sibling) {
-        if (same(p->name, "schema") || same(p->name, "schema_version")) continue;
-        if (++fields > field_count || !key_ok(p->name)) return capacity;
-        const Status status = field(o, p, p->name);
-        if (status != ok) return status;
-    }
-    if (!get(doc.root, "type")) return value;
-    bytes = o.bytes;
-    return o.fits ? ok : capacity;
+namespace {
+uint32_t length(const char* s) {
+    uint32_t n = 0;
+    while (s[n]) ++n;
+    return n;
 }
-// #290: a list of pack names (no duplicates) as "a,b".
-Status pack_list(Out& o, const json_t* list) {
-    if (!list || list->type != JSON_ARRAY) return type;
+// #290: a list of pack names (no duplicates); bytes: theirs and their commas'.
+Status pack_list(const json_t* list, uint32_t& bytes) {
+    bytes = 0;
+    if (list->type != JSON_ARRAY) return type;
     uint32_t count = 0;
     for (const json_t* p = list->u.c.child; p; p = p->sibling) {
         if (++count > list_count || p->type != JSON_TEXT) return value;
-        uint32_t n = 0;
-        while (p->u.value[n]) ++n;
+        const uint32_t n = length(p->u.value);
         if (!pack_name(p->u.value, n)) return value;
         for (const json_t* prior = list->u.c.child; prior != p; prior = prior->sibling)
             if (same(prior->u.value, p->u.value)) return duplicate;
-        if (count != 1) o.text(",");
-        o.text(p->u.value);
+        bytes += n + (count != 1);
     }
     return ok;
 }
-// #290: desired.packs (the packs turned on; #413: the same for every base), desired.deleted (delete marks) and (#424)
-// desired.off (the packs without our records turned off), each optional, as the text view's packs= line, then its
-// deleted= and off= lines (only when not empty).
-Status pack_text(Out& o, const json_t* desired) {
-    if (const json_t* packs = get(desired, "packs")) {
-        if (packs->type != JSON_ARRAY) return type;
-        o.text("packs=");
-        const Status status = pack_list(o, packs);
-        if (status != ok) return status;
-        o.text("\n");
-    }
-    const char* const marks[2] = {"deleted", "off"}; // #424: off, the packs without our records turned off
-    for (uint32_t i = 0; i != 2; ++i)
-        if (const json_t* list = get(desired, marks[i])) {
-            if (list->type != JSON_ARRAY) return type;
-            if (list->u.c.child) {
-                o.text(marks[i]);
-                o.text("=");
-                const Status status = pack_list(o, list);
-                if (status != ok) return status;
-                o.text("\n");
-            }
-        }
-    return ok;
 }
 // #290: "a,b" as a JSON array of pack names ("": []).
 Status pack_array(Out& o, const char* p, uint32_t n) {
@@ -456,31 +389,25 @@ Status pack_array(Out& o, const char* p, uint32_t n) {
     o.byte(']');
     return ok;
 }
-Status config_text(const Document& doc, char* out, uint32_t capacity_, uint32_t& bytes) {
-    bytes = 0;
+Status config_read(const Document& doc, ConfigRecord& out) {
     if (doc.status != ok) return doc.status;
     const json_t* desired = get(doc.root, "desired");
     if (!desired || desired->type != JSON_OBJ) return type;
-    Out o = {out, 0, capacity_, true};
-    o.text("format=1\n");
+    uint32_t bytes = 9 + 13;   // format=1 and unverified=0|1, each a line
     const char* const keys[] = {"base", "profile", "generation", "memory"};
     for (uint32_t i = 0; i != 4; ++i) {
         const json_t* p = get(desired, keys[i]);
         if (!text_value(p, 31)) return value;
         if (i < 3 && !identifier(p->u.value, i == 0, i != 0)) return value;
-        if (same(keys[i], "memory") && !word(p->u.value, "standard expanded")) return value;
-        o.text(keys[i]);
-        o.text("=");
-        o.text(p->u.value);
-        o.text("\n");
+        if (i == 3 && !word(p->u.value, "standard expanded")) return value;
+        bytes += length(keys[i]) + length(p->u.value) + 2;
     }
     bool unverified = false;
     if (!bool_value(get(desired, "unverified"), unverified)) return type;
-    o.text(unverified ? "unverified=1\n" : "unverified=0\n");
     const json_t* safe_field = get(desired, "safe");
     bool safe = false;
     if (safe_field && !bool_value(safe_field, safe)) return type;
-    if (safe) o.text("safe=1\n");
+    if (safe) bytes += 7;
     const json_t* built = get(doc.root, "built");
     if (!built || (built->type != JSON_NULL && built->type != JSON_OBJ)) return type;
     if (built->type == JSON_OBJ) {
@@ -498,33 +425,31 @@ Status config_text(const Document& doc, char* out, uint32_t capacity_, uint32_t&
         if (!identifier(get(built, "base")->u.value, true, false) ||
             !identifier(get(built, "generation")->u.value, false, false) || !digest(get(built, "sha256")->u.value))
             return value;
-        o.text("built=");
-        o.text(get(built, "base")->u.value);
-        o.text(" ");
-        o.text(get(built, "generation")->u.value);
-        o.text(" ");
-        uint32_t set = 0, count = 0;
-        unsigned_value(get(built, "set"), set);
+        uint32_t count = 0;
         unsigned_value(get(built, "count"), count);
         if (count > list_count) return value;
-        char digits[9];
-        for (uint32_t i = 0; i != 8; ++i) digits[i] = "0123456789abcdef"[(set >> (28 - 4 * i)) & 15u];
-        digits[8] = 0;
-        o.text(digits);
-        o.text(" ");
-        o.number(count);
-        if (same(get(built, "memory")->u.value, "expanded")) o.text(" expanded");
-        o.text("\nslot=");
-        o.text(get(built, "slot")->u.value);
-        o.text("\nstamp=");
-        o.text(get(built, "sha256")->u.value);
-        o.text("\n");
+        // built=<base> <generation> <set: 8 hex> <count>[ expanded], slot=, stamp=<sha256>
+        bytes += 6 + length(get(built, "base")->u.value) + 1 + length(get(built, "generation")->u.value) + 10 +
+                 (count > 9 ? 2 : 1) + (same(get(built, "memory")->u.value, "expanded") ? 9 : 0) + 6 + 6 + 7 + 64 + 1;
     }
-    const Status packs = pack_text(o, desired);
-    if (packs != ok) return packs;
-    o.text("mods=");
+    // #290: desired.packs (the packs turned on; #413: the same for every base), desired.deleted (delete marks) and
+    // (#424) desired.off (the packs without our records turned off), each optional; deleted and off count when not
+    // empty.
+    const char* const lists[] = {"packs", "deleted", "off"};
+    const json_t* found[3] = {0, 0, 0};
+    for (uint32_t i = 0; i != 3; ++i)
+        if (const json_t* list = get(desired, lists[i])) {
+            uint32_t n = 0;
+            const Status status = pack_list(list, n);
+            if (status != ok) return status;
+            if (!i || list->u.c.child) {
+                found[i] = list;
+                bytes += length(lists[i]) + n + 2;
+            }
+        }
     const json_t* mods = get(desired, "mods");
     if (!mods || mods->type != JSON_ARRAY) return type;
+    bytes += 6;   // mods=, its line
     uint32_t count = 0;
     for (const json_t* p = mods->u.c.child; p; p = p->sibling) {
         if (++count > list_count || p->type != JSON_TEXT || !text_value(p, mod_name_bytes(p->u.value)) ||
@@ -534,12 +459,14 @@ Status config_text(const Document& doc, char* out, uint32_t capacity_, uint32_t&
             if (!mod_char(*s)) return value;
         for (const json_t* prior = mods->u.c.child; prior != p; prior = prior->sibling)
             if (same(prior->u.value, p->u.value)) return duplicate;
-        if (count != 1) o.text(",");
-        o.text(p->u.value);
+        bytes += length(p->u.value) + (count != 1);
     }
-    o.text("\n");
-    bytes = o.bytes;
-    return o.fits ? ok : capacity;
+    if (bytes > config_budget) return capacity;
+    out.base = get(desired, "base")->u.value;
+    out.packs = found[0];
+    out.deleted = found[1];
+    out.off = found[2];
+    return ok;
 }
 Status config_document(const Config& c, char* out, uint32_t capacity_, uint32_t& bytes) {
     bytes = 0;
