@@ -166,6 +166,31 @@ function BootSequence() {
   );
 }
 
+const RECOVERY = [
+  ['TE Boot', 'File transfer', '✗', 'fails'],
+  ['XY Forever', 'MTP + website', '✓', 'works'],
+] as const;
+
+function Recovery() {
+  return (
+    <div
+      role="img"
+      className="recovery-diagram"
+      aria-label="TE Boot file transfer can fail; XY Forever file transfer over MTP and the website works"
+    >
+      {RECOVERY.map(([from, to, mark, state]) => (
+        <div key={from} className="row" data-state={state}>
+          <div className="box">{from}</div>
+          <i className="wire" />
+          <div className="box">
+            {to} <b>{mark}</b>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   {
     motif: 'firmware',
@@ -185,6 +210,11 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
     motif: 'safe',
     title: 'Try builds safely',
     line: 'Open-XY or your own builds. The bootloader stays untouched, and you can uninstall any time.',
+  },
+  {
+    motif: 'safe',
+    title: "Updates can't lock you out",
+    line: 'Content packs install without touching the bootloader, so your custom firmware keeps working.',
   },
 ];
 
@@ -238,6 +268,7 @@ function Developers() {
           <h2 className="eyebrow">For developers</h2>
           <p className="lead">Test a build from your terminal.</p>
           <CopyPip />
+          <p className="note">No dev menu, no button presses: each new build boots by itself.</p>
           <p className="note">Python 3.11 or later.</p>
           <nav aria-label="Developer docs" className="links">
             <Reference href={doc('clients/python/README.md')}>CLI</Reference>
@@ -296,8 +327,8 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              XY Forever keeps the official OS, <NoBreak>Open-XY</NoBreak> and your own builds on your <OpXy />. The
-              bootloader stays untouched.
+              XY Forever keeps the official OS, <NoBreak>Open-XY</NoBreak> and your own builds on your <OpXy />, and a
+              way back in if one goes wrong.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
@@ -314,6 +345,17 @@ export default function HomePage() {
             </p>
           </div>
           <BootSequence />
+        </section>
+        <section id="recovery" className="split">
+          <div>
+            <h2>A way back in.</h2>
+            <p>
+              TE Boot's file transfer can crash and leave no way to fix your files. XY Forever has its own: both
+              storages over MTP or from this site, and it never writes the bootloader. Install it while your <OpXy />{' '}
+              still works.
+            </p>
+          </div>
+          <Recovery />
         </section>
         <section id="owners">
           <h2 className="sr-only">Features</h2>

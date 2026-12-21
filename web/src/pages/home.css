@@ -578,3 +578,40 @@
     font-size: 14px;
   }
 }
+
+/* A way back in: a static comparison, drawn like the boot diagram. */
+.home .recovery-diagram {
+  display: grid;
+  gap: 28px;
+  justify-self: center;
+}
+.home .recovery-diagram .row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home .recovery-diagram .box {
+  border: 1px solid #4a4a4a;
+  background: #0b0b0b;
+  padding: 12px 18px;
+  white-space: nowrap;
+}
+.home .recovery-diagram .wire {
+  width: 30px;
+  height: 6px;
+  background: var(--dots) 0 0 / 6px 6px repeat-x;
+}
+.home .recovery-diagram .row[data-state='works'] .box:last-child {
+  border-color: var(--color-primary);
+}
+.home .recovery-diagram .row[data-state='works'] b {
+  color: var(--color-primary);
+}
+.home .recovery-diagram .row[data-state='fails'] .box:last-child {
+  color: #8c8c8c;
+}
+@media (max-width: 640px) {
+  .home .recovery-diagram {
+    font-size: 12px;
+  }
+}
