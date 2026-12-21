@@ -513,7 +513,10 @@ class FirstStart(A.AdoptBase):
         library = self.root / 'xy-forever/firmware' / STOCK / 'os.ldr'
         data = library.read_bytes()
         library.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
-        self.assertEqual(self.dev.call(ids.UNINSTALL_START, struct.pack('<I', 1))[0], 0)
+        (self.root / 'xy-forever/recovery/os.ldr').unlink()
+        os, _, target, token, name = U.UninstallBase.preview(self)
+        self.assertEqual((os, target, name), (0, 3, 'OP-XY 1.2.5'))
+        U.UninstallBase.start_job(self, token)
         self.wait(lambda: not (self.root / 'xy-forever').exists(), 'the upgrade entry restored')
         image = self.images['1.2.5-large']
         self.assertEqual((self.root / 'os.ldr').read_bytes(), image)
@@ -560,26 +563,38 @@ class FirstStart(A.AdoptBase):
         self.assertIn('Restoring Open-XY 0.0.6', lines())
 
     @pytest.mark.gate
+    def test_uninstall_does_not_substitute_an_upgrade_for_the_confirmed_previous_os(self):
+        self.first_start(self.seed('open-xy-large', upgrade='1.2.5-large', version=b'1.2.5+0@0123abcd\n'))
+        os, _, target, token, name = U.UninstallBase.preview(self)
+        self.assertEqual((os, target, name), (0, 2, 'Open-XY 0.0.6'))
+        (self.root / 'xy-forever/firmware' / PREVIOUS / 'os.ldr').write_bytes(b'damaged')
+        U.UninstallBase.start_job(self, token)
+        self.wait(lambda: self.job()[1]['phase'] == 9, 'destination changed')
+        self.assertIn('Restore changed', self.job()[1]['detail'])
+        self.assertEqual(U.UninstallBase.preview(self)[2], 3)
+        raw = self.dir / 'bootpart.bin'
+        self.assertFalse(raw.exists() and any(raw.read_bytes()[:512]))
+
+    @pytest.mark.gate
     def test_uninstall_page_names_the_os_its_check_finds(self):
-        """The Uninstall page checks the OS copies as the uninstall does (nothing written): OS 1.2.1 from
-        upgrade/; with upgrade/'s copy gone and the library's damaged, the previous entry."""
-        for damaged, found in ((False, 'OP-XY 1.2.1'), (True, 'previous')):
+        """With stock copies gone, the page names an installable previous OS.
+        If the previous file also fails verification, the page offers no target."""
+        for damaged in (False, True):
             with self.subTest(damaged=damaged):
                 if self.sim:
                     self.tearDown()
                     self.setUp()
-                self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
-                self.assertEqual(self.library(), [STOCK, PREVIOUS])
+                self.first_start(self.seed('open-xy-large', upgrade=None, extras=OPEN_XY, catalog=open_xy()))
+                self.assertEqual(self.library(), [PREVIOUS])
                 if damaged:
-                    (self.root / sim.STOCK_UPGRADE).unlink()
-                    image = self.root / 'xy-forever/firmware' / STOCK / 'os.ldr'
+                    image = self.root / 'xy-forever/firmware' / PREVIOUS / 'os.ldr'
                     data = image.read_bytes()
                     image.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
-                before = sorted(p for p in self.root.rglob('*'))
+                before = self.content()
                 U.UninstallBase.uninstall_page(self)
-                self.wait(lambda: len(self.lines('menu: uninstall restores: ')) > 1, 'the check')
-                self.assertEqual(self.lines('menu: uninstall restores: '), ['1', '3' if damaged else '2'], found)
-                self.assertEqual(sorted(p for p in self.root.rglob('*')), before)  # nothing written
+                state = 4 if damaged else 3
+                self.wait(lambda: self.lines(f'menu: uninstall restores: {state}'), 'the check')
+                self.assertEqual(self.content(), before)
 
     press = U.UninstallBase.press
     until_more = U.UninstallBase.until_more

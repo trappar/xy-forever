@@ -120,7 +120,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading()) return P::s_busy;
     if (mode == us::adopt_uninstall_tidy && us::content_unfinished()) return P::s_busy;
     if (!a_serving()) return P::s_link;
-    if (!xyf::store::valid_id(id) || mode > us::adopt_check) return P::s_bad_request;
+    if (!xyf::store::valid_id(id) || mode > us::adopt_upgrade) return P::s_bad_request;
     const U32 code = file_client::mount_ready(mounted);
     if (code != P::s_ok) return code;
     AdoptSlot& a = aslot();
@@ -138,8 +138,7 @@ U32 adopt_begin(const char* id, U32 mode) {
     a.copy = mode;
     a.total = 0;
     const bool content = mode == us::adopt_content || mode == us::adopt_found;
-    a.step = mode == us::adopt_check                                                           ? ad_open :
-             mode == us::adopt_copy || mode == us::adopt_previous || mode == us::adopt_upgrade ? ad_find :
+    a.step = mode == us::adopt_copy || mode == us::adopt_previous || mode == us::adopt_upgrade ? ad_find :
              content                                                                           ? cs_entry :
                                                                                                  ad_closing;
     if (content) join(a.detail, "content ", a.target);
@@ -192,18 +191,6 @@ bool record_sha(const char* path, uint8_t* out) {
         return hex_digest(hex, out);
     }
     return false;
-}
-// the uninstall check (adopt_check) ended at once (the uninstall starts, or the page closed): nothing was written.
-void check_stop() {
-    AdoptSlot& a = aslot();
-    if (job_state != job_busy || job_kind != 3 || a.copy != usb_menu::adopt_check) return;
-    if (a.in >= 0) a.io.close(a.in);
-    a.in = -1;
-    a.error = U32(xyf::content::e_cancelled);
-    a.code = P::s_cancelled;
-    a.step = ad_ended;
-    a.ended_ms = now();
-    job_state = job_ended;
 }
 // the upgrade entry's version from upgrade/'s os.version ("1.2.5+0@<commit>": "1.2.5"), none when it is missing or
 // not a dotted version; false after a failure (the job ended).

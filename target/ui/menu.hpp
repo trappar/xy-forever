@@ -144,8 +144,11 @@ struct State {
     bool pack_ready, pack_reload, disk_short, hold, hold_timed;
     // what the Uninstall page restores, as the uninstall's own check found it (the caller's, every pass:
     // usb_menu uninstall_check): 0 not known (the library's entries say), 1 checking, 2 OS 1.2.1, 3 the previous
-    // entry, 4 none, 5 the upgrade entry (upgrade/'s other OS).
+    // entry, 4 none, 5 the upgrade entry, 6 OS 1.2.1 with incomplete factory content, 7 failed check.
     uint32_t uninstall_os;
+    bool can_uninstall() const {
+        return uninstall_os == 2 || uninstall_os == 3 || uninstall_os == 5 || uninstall_os == 6;
+    }
     // StorageView (the caller's, after start() and every pass) and the line a refused row left (0: none).
     uint32_t storage;
     const char* note;

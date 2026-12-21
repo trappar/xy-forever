@@ -9,7 +9,7 @@ namespace usb_service {
 // The confirmed Settings action and USB command share this job. B owns the staged bytes and
 // pumps it without a host. Up to the verified stock boot write the boot partition is untouched
 // and the manager tree remains available. Only after read-back may that tree be removed.
-// it restores the best OS there is: stock OS 1.2.1 (upgrade/'s copy, else the library's), else the library's
+// it restores the best OS there is: stock OS 1.2.1 (any verified recovery source), else the library's
 // `previous` entry (the OS the device ran when XY Forever was installed) with that entry's content, else the `upgrade`
 // entry (upgrade/'s other OS; the content as it is). That image must
 // hash as its manifest records and pass the same structure check; the official content's tidy is for OS 1.2.1 only.
@@ -17,6 +17,8 @@ enum UninstallStep : U32 {
     un_idle,
     un_root,
     un_tmp,
+    un_check,
+    un_checking,
     un_source,
     un_read,
     un_restore,
@@ -46,7 +48,8 @@ struct UninstallJob {
     U32 id, started, ended, at, crc, code, skip;
     U32 from, differs; // the copy read (uninstall_sources); a stock copy was there and not stock 1.2.1
     U32 bytes;         // the image restored: its bytes and SHA-256, stock (OS 1.2.1) or the previous entry
-    bool stock;
+    bool stock, preview, complete;
+    U32 token;
     uint8_t sha[32];
     // the OS it restores as the Firmware page names it ("OP-XY 1.2.1", "Open-XY 0.0.8"), and the line on
     // screen that names it ("Restoring OP-XY 1.2.1 content"; named(): two in turn, so each new one is a new pointer
@@ -66,10 +69,10 @@ struct UninstallJob {
 extern UninstallJob uninstall_job;
 bool uninstall_active();
 bool uninstall_owned();
-U32 uninstall_begin();
-// boot.uninstall_start (confirmed) before the busy rule: the Uninstall page's own check ends (check_stop), so it never
-// makes the start answer busy; the uninstall checks again.
-void uninstall_check_yield(const uint8_t* payload, U32 length);
+U32 uninstall_begin(bool preview, U32 token);
+U32 uninstall_choice(U32 id);
+void restore_command(uint8_t seq, const uint8_t* payload, U32 length);
+bool uninstall_check_yield(const uint8_t* payload, U32 length);
 void uninstall_command(uint8_t seq, const uint8_t* payload, U32 length);
 void uninstall_view(JobView& v);
 void uninstall_status(uint8_t seq, U32 want);

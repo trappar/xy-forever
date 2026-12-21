@@ -173,7 +173,7 @@ Action settings_key(State& s, uint32_t k) {
         return Action::redraw;
     }
     if (s.screen == Screen::uninstall) {
-        if (k != key_track1 + 3 || s.shift_held) return Action::none;
+        if (k != key_track1 + 3 || s.shift_held || !s.can_uninstall()) return Action::none;
         s.settings_note = 0;
         return hold_begin(s);
     }

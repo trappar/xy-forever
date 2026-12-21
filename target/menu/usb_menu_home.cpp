@@ -319,10 +319,9 @@ const U32 rx_chunks_per_pass = 4;
 const U32 serial_burst_ms = 40, serial_quiet_ms = 3;
 bool serial_burst_on() { return pipe_depth() > 1 && serial_traffic(); } // the composite's (or the simulator's) serial
 static U32 home_receive_chunk();
-// The busy rule's refusal (busy_refuses) of a request that does not answer while busy. boot.uninstall_start ends the
-// Uninstall page's own check first: the uninstall checks again.
+// Legacy uninstall can continue a check already in progress.
 static bool busy_for(U32 type, U32 gate, const uint8_t* payload, U32 length) {
-    if (type == P::t_uninstall_start) uninstall_check_yield(payload, length);
+    if (type == P::t_uninstall_start && uninstall_check_yield(payload, length)) return false;
     return busy_refuses(gate, P::saved_later(type, payload, length));
 }
 static U32 home_receive() {
@@ -447,6 +446,7 @@ static const Command commands[] = {
 #endif
     {P::t_uninstall_start, uninstall_command},
     {P::t_recovery, recovery_command},
+    {P::t_restore_status, restore_command},
 #if defined(XYF_A_STAGE)
     {P::t_a_rehearsal, rehearsal_command},
 #endif

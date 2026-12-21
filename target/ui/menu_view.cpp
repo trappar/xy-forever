@@ -299,7 +299,8 @@ static bool same_id(const char* a, const char* b) {
 // the previous entry ("Open-XY 0.0.8").
 const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 1) return "...";
-    if (s.uninstall_os == 2) return "OP-XY 1.2.1";
+    if (s.uninstall_os == 7) return "check failed";
+    if (s.uninstall_os == 2 || s.uninstall_os == 6) return "OP-XY 1.2.1";
     if (s.uninstall_os == 4) return "no OS found";
     const catalog::Item *previous = 0, *upgrade = 0;
     bool stock = false;
@@ -320,21 +321,38 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char os[48];
     const char* restores = restores_text(os, sizeof(os), s);
-    const char* const facts[3][2] = {
-        {"restores", restores}, {"removes", "XY Forever"}, {"keeps", "projects, content packs"}};
-    ui::Cell names[3], values[3];
-    for (uint32_t i = 0; i != 3; ++i) {
+    const char* const facts[6][2] = {{s.uninstall_os == 3 ? "previous OS" :
+                                      s.uninstall_os == 5 ? "upgrade OS" :
+                                                            "restores",
+                                      restores},
+                                     {"stock", s.uninstall_os == 2 ? "verified" :
+                                               s.uninstall_os <= 1 ? "checking..." :
+                                                                     "incomplete"},
+                                     {"keeps", "projects, active packs"},
+                                     {"removes", "XY Forever, other OSes"},
+                                     {"", "parked workspaces"},
+                                     {"", "disabled packs, uploads"}};
+    ui::Cell names[6], values[6];
+    for (uint32_t i = 0; i != 6; ++i) {
         names[i].text = facts[i][0];
         values[i].text = facts[i][1];
         names[i].flags = values[i].flags = names[i].count = values[i].count = 0;
     }
     ui::Column columns[2];
     ui::Frame f; // field by field: no memset in the cold build
-    page_of(f, columns, names, values, 3, 3, "uninstall", "", s, chrome); // (no row selected)
-    f.line = s.settings_note;
-    f.foot = "hold m4 to uninstall";
-    f.labels[3] = "uninstall";
-    f.lit = 8;
+    page_of(f, columns, names, values, 6, 6, "uninstall", "", s, chrome); // (no row selected)
+    f.line = s.settings_note     ? s.settings_note :
+             s.uninstall_os == 2 ? "hold m4 to discard factory edits" :
+             s.uninstall_os == 6 ? "hold m4 without a full factory set" :
+                                   nullptr;
+    f.foot = s.uninstall_os == 4 ? "add OP-XY 1.2.1 .tfw" :
+             s.uninstall_os == 7 ? "check storage and retry" :
+             s.can_uninstall()   ? "hold m4 to uninstall" :
+                                   "checking files...";
+    if (s.can_uninstall()) {
+        f.labels[3] = "uninstall";
+        f.lit = 8;
+    }
     ui::draw_frame(fb, f);
     if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
 }
