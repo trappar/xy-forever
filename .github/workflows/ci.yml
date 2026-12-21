@@ -21,19 +21,21 @@ concurrency:
 jobs:
   changes:
     name: What changed
+    if: github.event_name != 'push' # main always runs just the Python suite
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read # the pull request's files
     outputs:
-      code: ${{ steps.what.outputs.code }}
-      web: ${{ steps.what.outputs.web }}
-      e2e-rig: ${{ steps.what.outputs.e2e-rig }}
-      site: ${{ steps.what.outputs.site }}
-      pypi: ${{ steps.what.outputs.pypi }}
+      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
+      web: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.web }}
+      e2e-rig: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.e2e-rig }}
+      site: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.site }}
+      pypi: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.pypi }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .github/filters.yml
@@ -44,31 +46,14 @@ jobs:
         with:
           filters: .github/filters.yml
           predicate-quantifier: some-with-excludes
-      - id: what
-        env:
-          EVENT: ${{ github.event_name }}
-          FILTERED: ${{ toJSON(steps.filter.outputs) }}
-        run: |
-          for name in code web e2e-rig site pypi; do
-            case "$EVENT" in
-              pull_request) value=$(jq -r --arg n "$name" '.[$n] // "false"' <<< "$FILTERED") ;;
-              push) [ "$name" = code ] && value=true || value=false ;;
-              *) value=true ;;
-            esac
-            echo "$name=$value" | tee -a "$GITHUB_OUTPUT"
-          done
 
   checks:
-    name: Lint, web app, client, Python suite
+    name: Lint, web app and client
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      CC: clang # the host C++ build (host/) with clang, as on a Mac, through ccache
-      CXX: clang++
-      CMAKE_C_COMPILER_LAUNCHER: ccache
-      CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      UV_NO_SYNC: '1' # uv run keeps the sync below (without hosttest when no Python suite runs)
+      UV_NO_SYNC: '1' # uv run keeps the sync below (no hosttest build)
       PR: ${{ github.event_name == 'pull_request' }}
       CODE: ${{ needs.changes.outputs.code }}
       WEB: ${{ needs.changes.outputs.web }}
@@ -77,14 +62,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/mise
-      - name: ccache (the host C++ build's objects)
-        if: env.CODE == 'true'
-        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
-        with:
-          key: hosttest-${{ runner.os }}-${{ runner.arch }}
-          evict-old-files: job # keep only what this build used
-          save: ${{ github.ref == 'refs/heads/main' }}
-      - run: uv sync --locked ${{ env.CODE != 'true' && '--no-group native' || '' }}
+      - run: uv sync --locked --no-group native
       - run: pnpm install --frozen-lockfile
       - name: Lint and format checks (ruff, vulture, oxlint, oxfmt, knip, clang-format)
         if: env.PR == 'true'
@@ -106,12 +84,46 @@ jobs:
       - name: Web build
         if: env.WEB == 'true'
         run: pnpm --filter xy-forever-web run build
-      - name: The build image, for the tests that run the Blackfin toolchain
-        if: env.CODE == 'true'
-        run: uv run -m xyf_dev.build.container run true # pulls it and syncs its venv once
+
+  python:
+    name: Python suite
+    needs: changes
+    # On a push, run even though the changes job was skipped.
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CC: clang # the host C++ build (host/) with clang, as on a Mac, through ccache
+      CXX: clang++
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/mise
+      - name: ccache (the host C++ build's objects)
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+        with:
+          install: binary # the action checks its SHA-256, without an apt install
+          key: hosttest-${{ runner.os }}-${{ runner.arch }}
+          evict-old-files: job # keep only what this build used
+          save: ${{ github.ref == 'refs/heads/main' }}
+      - &build-deps
+        name: Prepare the build image and install Python and JS dependencies in parallel
+        shell: bash
+        run: |
+          # The image has its own venv. Its launcher needs only the standard library.
+          env -u UV_NO_GROUP uv run --isolated --no-project -m xyf_dev.build.container run true &
+          image=$!
+          pnpm install --frozen-lockfile &
+          js=$!
+          uv sync --locked
+          wait "$image"
+          wait "$js"
       - name: The suite, every tier but the sweeps (CPU budgets enforced, wall time reported)
-        if: env.CODE == 'true'
         env:
+          UV_NO_SYNC: '1'
           XYF_PRIVATE: ${{ runner.temp }}/private # empty: every test that needs private files skips
           XYF_REQUIRE_CONTAINER: '1'
         run: mkdir -p "$XYF_PRIVATE" && mise run test-all
@@ -149,15 +161,15 @@ jobs:
       contents: read
       pull-requests: write # the preview comment
     env:
-      UV_NO_SYNC: '1'
+      UV_NO_GROUP: native # the site needs no host C++
+      UV_LOCKED: '1'
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/mise
-      - run: uv sync --locked --no-group native
-      - run: pnpm install --frozen-lockfile
+      - *build-deps
       - id: firmware
         uses: ./.github/actions/build-firmware
       - uses: ./.github/actions/pages-check
@@ -268,7 +280,7 @@ jobs:
 
   passed:
     name: CI passed
-    needs: [changes, checks, e2e, site, pypi, pypi-windows]
+    needs: [changes, checks, python, e2e, site, pypi, pypi-windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

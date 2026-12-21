@@ -6,15 +6,16 @@ CI runs on Linux, without stock files or any other private file (the tests that 
 tests run in the build image. `.github/workflows/ci.yml` runs on every pull request and on every push to `main`
 except docs-only pushes. A newer push cancels a pull request's run in progress.
 
-- **What changed** reads `.github/filters.yml` (one list of paths per job) and decides which jobs run.
-- **Lint, web app, client, Python suite** runs on every pull request.
-  - Lint runs always.
-  - The doc budgets and the leak scan run when only docs changed. Otherwise the suite covers them.
+- **What changed** reads `.github/filters.yml` (one list of paths per job) on pull requests. A manual run
+  selects all paths. Pushes to `main` skip this job and go straight to the Python suite.
+- **Lint, web app and client** runs alongside the Python suite, without building the host C++.
+  - Every pull request runs lint. Code changes also check the generated protocol files. On docs-only
+    changes this job runs the doc budgets and leak scan. Otherwise the Python suite covers them.
   - The web, client and npm package checks and the web build run when `web` changed.
-  - The Python suite (`mise run test-all`) runs when anything but docs changed.
-  - On `main` it runs the Python suite only. That checks the merged result, and fills the mise and ccache caches.
-    Only `main` saves those caches, so a pull request restores `main`'s and never evicts them.
-  - The host C++ build goes through ccache, so a run recompiles only what changed.
+- **Python suite** (`mise run test-all`) runs on changes outside docs. It prepares the build image while
+  installing dependencies and building the host C++ through ccache. The site job uses the same parallel
+  setup without the host C++.
+  Only `main` saves the mise and ccache caches, so a pull request restores them and never evicts them.
 - **Web app in Chrome** (`mise run web-e2e`) runs when `web` changed. The rig's own hang bound runs when the rig
   changed.
 - **Firmware and site** runs when `site` changed (the firmware's inputs or the site's). It does three things:
