@@ -527,6 +527,24 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         await client.pause(2);
       }
     };
+    // the rename copies the firmware's files on the device: a small firmware of its own keeps that quick
+    const small = 'user-small-firmware';
+    const smallFolder = '/yaffs2/xy-forever/firmware/' + small;
+    const image = new Uint8Array(16).fill(7);
+    const smallManifest = Buffer.from(
+      JSON.stringify({
+        ...JSON.parse(readFileSync(host(`/yaffs2/xy-forever/firmware/${id}/manifest.json`), 'utf8')),
+        name: 'Small Firmware',
+        bytes: image.length,
+      }),
+    );
+    const digest = async (data: Uint8Array) => Buffer.from(await sha256(data)).toString('hex');
+    seed(`${smallFolder}/manifest.json`, smallManifest);
+    seed(`${smallFolder}/os.ldr`, image);
+    seed(
+      `${smallFolder}/files.sha256`,
+      `${await digest(smallManifest)}  manifest.json\n${await digest(image)}  os.ldr\n`,
+    );
     await control(sim!.control, 'set a_slow_ms 20');
     try {
       const packs = await listPacks(client);
@@ -540,7 +558,7 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await writing();
       await savePackChange(client, firmware, 'delete', packs, { untilWritten: false });
       await writing();
-      await renameFirmware(client, id, 'My Busy Firmware');
+      await renameFirmware(client, small, 'My Busy Firmware');
       await savePackChange(client, firmware, 'keep', packs, { untilWritten: false });
       await writing();
       await setBootsNext(client, id);
@@ -554,11 +572,11 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
         false,
       ]);
       expect(saved.base).toBe(before);
-      expect((await libraryBases(client)).find((b) => b.id === id)?.name).toBe('My Busy Firmware');
-      await renameFirmware(client, id, 'My Firmware'); // back, for the tests after
+      expect((await libraryBases(client)).find((b) => b.id === small)?.name).toBe('My Busy Firmware');
       await savePackChange(client, tes!, 'on', packs);
     } finally {
       await control(sim!.control, 'set a_slow_ms 0');
+      rmSync(host(smallFolder), { recursive: true, force: true });
       rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
     }
   });
