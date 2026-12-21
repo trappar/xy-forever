@@ -1,4 +1,4 @@
-"""XY Forever pages: host-rendered device C++ (the offline modes' list and home)."""
+"""XY Forever pages: host-rendered device C++ (scale(), the Home page's menu images)."""
 
 import unittest
 
@@ -10,14 +10,6 @@ class UiPagesTest(unittest.TestCase):
     def setUpClass(cls):
         cls.lib = P.build()
         cls.fb = P.framebuffer(cls.lib)
-
-    def hidden_writes(self):
-        return sum(
-            1
-            for col in range(P.WIDTH)
-            for y in range(P.HEIGHT, P.STRIDE)
-            if self.fb[(P.WIDTH - 1 - col) * P.STRIDE + y]
-        )
 
     def test_scale_matches_integer_math(self):
         import random
@@ -42,13 +34,6 @@ class UiPagesTest(unittest.TestCase):
             expected = 0 if c == 0 else min(a * b // c, 0xFFFFFFFF)
             self.assertEqual(self.lib.ui_scale(a, b, c), expected, (a, b, c))
 
-    def test_list_scrolling_keeps_selection_visible(self):
-        for count in range(16):
-            for selected in range(count):
-                first = self.lib.ui_list_first(count, selected)
-                self.assertTrue(first <= selected < first + 7, (count, selected, first))
-                self.assertLessEqual(first + min(count, 7), count)
-
     def test_web_menu_image_is_current(self):
         from PIL import Image
 
@@ -58,16 +43,6 @@ class UiPagesTest(unittest.TestCase):
                 with Image.open(path) as image:
                     committed = image.convert('RGB').resize((P.WIDTH, P.HEIGHT), Image.Resampling.NEAREST).tobytes()
                 self.assertTrue(fresh == committed, f'the Home page shows an old {path.name}: mise run web-menu')
-
-    def test_pages_render_inside_visible_rows(self):
-        renders = [
-            lambda: self.lib.ui_render_library(self.fb, 6, 7),
-            lambda: self.lib.ui_render_library(self.fb, 0, 0),
-            lambda: self.lib.ui_render_home(self.fb, 1),
-        ]
-        for render in renders:
-            render()
-            self.assertEqual(self.hidden_writes(), 0)
 
 
 if __name__ == '__main__':

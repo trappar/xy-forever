@@ -58,7 +58,7 @@ xyf_module(stage2 target/xyf_stage2.cpp target/xyf_crc32.cpp native/hash.cpp)
 xyf_module(usb_service target/usb_proto.cpp target/xyf_crc32.cpp target/usb_service.cpp target/storage_server.cpp)
 set_source_files_properties(${ROOT}/target/usb_service.cpp PROPERTIES COMPILE_DEFINITIONS XYF_USB_SERVICE=1)
 xyf_module(trace_slot native/trace_slot.cpp native/ldr.cpp)
-xyf_module(ui target/ui_gfx.cpp target/ui_screens.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp native/json.cpp
+xyf_module(ui target/ui_gfx.cpp target/ui_pages.cpp target/ui_frame.cpp target/xyf_store.cpp native/json.cpp
            target/xyf_library.cpp target/xyf_state.cpp target/xyf_crc32.cpp target/xyf_catalog.cpp target/xyf_menu.cpp
            target/xyf_menu_view.cpp target/xyf_mods.cpp target/xyf_mods_view.cpp)
 # storage_server.cpp: these defines only add host functions (the write scope, the install allowlist), so one

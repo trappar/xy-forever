@@ -1528,7 +1528,6 @@ def build(out, stock, boot, mode):
     )
     names = ['cold_storage', 'cold_heap', 'retained_lookup', 'warm_snapshot', 'census', 'key_ui', 'knob_input']
     cpp('ui_gfx', SOURCE / 'target/ui_gfx.cpp')
-    cpp('ui_screens', SOURCE / 'target/ui_screens.cpp')
     for name in ('ui_pages', 'ui_frame', 'xyf_menu', 'xyf_menu_view', 'xyf_catalog', 'xyf_store'):
         cpp(name, SOURCE / ('target/' + name + '.cpp'))  # 188: the marks come in Chrome (no define)
     names += ['boot_services']
@@ -1655,7 +1654,6 @@ def build(out, stock, boot, mode):
             'key_ui',
             'knob_input',
             'ui_gfx',
-            'ui_screens',
             'ui_pages',
             'ui_frame',
             'xyf_menu',

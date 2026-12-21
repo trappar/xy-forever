@@ -90,14 +90,13 @@ def main():
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)
-    for folder in (out, out / 'mods', out / 'offline'):  # #418: no stale screens left beside new ones
+    for folder in (out, out / 'mods'):  # #418: no stale screens left beside new ones
         for old in folder.glob('*.png'):
             old.unlink()
     lib = build()
     fb = framebuffer(lib)
     product_previews(lib, fb, out)
     mods_previews(lib, fb, out / 'mods')
-    offline_previews(lib, fb, out / 'offline')
     print('\n'.join(str(p) for p in sorted(out.glob('**/*.png'))))
 
 
@@ -372,7 +371,7 @@ def product_previews(lib, fb, out=None):
         fb, b'USB service', b'Installing XY Forever', b'Writing os.ldr', b'', b'connected to a computer.'
     )
     keep('usb-service.png')
-    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 0)
+    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)
     keep('crash.png')
     lib.ui_render_saver(fb, 0, 0)
     keep('saver-1-start.png')
@@ -422,25 +421,6 @@ def mods_previews(lib, fb, out):
     lib.flow_key(KNOB1)
     lib.flow_turn(1, 3)
     save('settings-memory-pending.png')
-
-
-def offline_previews(lib, fb, out):
-    """The offline modes' screens (the 5x7 font: the stage-2 and dev builds that keep the first menu)."""
-    out.mkdir(parents=True, exist_ok=True)
-    lib.ui_render_menu(fb, 0, b'')
-    png(out / 'menu.png', pixels(fb))
-    lib.ui_render_menu(fb, 3, b'Not available in this build.')
-    png(out / 'menu-status.png', pixels(fb))
-    lib.ui_render_message(fb)
-    png(out / 'info.png', pixels(fb))
-    lib.ui_render_crash(fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003, 1)
-    png(out / 'crash.png', pixels(fb))
-    lib.ui_render_where(fb, 3)
-    png(out / 'where.png', pixels(fb))  # a wait past 500 ms (#114)
-    lib.ui_render_library(fb, 3, 7)
-    png(out / 'library.png', pixels(fb))
-    lib.ui_render_home(fb, 0)
-    png(out / 'home-empty.png', pixels(fb))
 
 
 if __name__ == '__main__':

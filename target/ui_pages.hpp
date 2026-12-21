@@ -1,11 +1,9 @@
 #ifndef XYF_UI_PAGES_HPP
 #define XYF_UI_PAGES_HPP
 #include <stdint.h>
-// XY Forever pages beyond the main menu (the offline stage-2 modes' 5x7 pages; #187: the product's are ui_frame's): the
-// list (scrolling) and the "no firmware" home screen; the Chrome and the USB and MTP marks every page draws.
-// Same rules as ui_screens: full repaint, no stock calls, no division helpers.
+// What every page shares (the pages themselves are ui_frame's, #187): the Chrome and the USB and MTP marks every page
+// draws, and scale(). No stock calls, no division helpers.
 namespace xyf { namespace ui {
-static const uint32_t list_visible = 7;          // the compact title bar leaves room for 7 rows (was 5)
 // What every page shows besides its own content. usb: a host is talking serial frames (the USB mark,
 // top right); mtp (188): an MTP command within 5 s or a transfer running (the MTP mark, left of the USB
 // mark's place); activity: what a host command, a job started over USB or MTP is doing ("USB: installing
@@ -26,36 +24,6 @@ struct Chrome {
 // available; lit only while active). marks_w: the width both take.
 static const int mark_w = 23, mark_h = 11, mark_gap = 3, marks_w = 2 * mark_w + mark_gap;
 void usb_mark(uint16_t* fb, int right, int y, bool usb, bool mtp, bool hollow = false, bool mtp_hollow = false);
-// Every page but the home menu has a one-line title bar instead of the logo header: the title (2x) and the
-// place of the USB mark on the right; it clears the screen. Content starts at compact_top.
-static const int compact_bar = 24, compact_top = 30, compact_mark_y = 7;
-void compact_header(uint16_t* fb, const char* title, const Chrome* chrome);
-// The home pages' logo header (the logo, the marks' place, 188: the activity right-aligned under the
-// marks at home_activity_y, the rule at home_bar) and footer: status as the line above the hint; the
-// version right-aligned on the hint line.
-static const int home_bar = 56, home_logo_x = 20, home_logo_y = 11,
-                 home_activity_y = home_logo_y + mark_h + 5; // the logo's left edge = the list text's
-void home_header(uint16_t* fb, const Chrome* chrome);
-void home_footer(uint16_t* fb, const char* status, const char* hint, const Chrome* chrome);
-// The bottom line (y): the activity in accent while there is one, else hint (grey; may be null).
-void footer_line(uint16_t* fb, int y, const char* hint, const Chrome* chrome);
-struct ListRow {
-    const char* title;
-    const char* detail;
-    bool marked;
-}; // marked = default
-struct List {
-    const char* heading;
-    const ListRow* rows;
-    uint32_t count, selected;
-    const char* hint;
-    const Chrome* chrome;
-};
-void draw_list(uint16_t* fb, const List& list);
-// No bootable firmware anywhere: explain, and the one row (About, selected).
-void draw_home_empty(uint16_t* fb, const Chrome* chrome);
-// First visible row for a scrolling list (keeps the selection on screen).
-uint32_t list_first(uint32_t count, uint32_t selected);
 // floor(a * b / c) without a hardware/library divide; c == 0 -> 0.
 uint32_t scale(uint32_t a, uint32_t b, uint32_t c);
 }}

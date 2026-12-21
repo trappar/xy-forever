@@ -1,7 +1,7 @@
 #include "xyf_menu_view.hpp"
 #include "ui_frame.hpp"
 #include "ui_pages.hpp"
-#include "ui_screens.hpp"
+#include "ui_pages.hpp"
 #include "xyf_settings.hpp"
 #include "xyf_store.hpp"
 // Device: initialized data, not BSS (the cold link has no zero-initialization).

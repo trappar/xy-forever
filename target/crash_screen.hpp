@@ -2,7 +2,7 @@
 #define XYF_CRASH_SCREEN_HPP
 #include <stdint.h>
 #include "ui_frame.hpp"
-#include "ui_screens.hpp"
+#include "ui_pages.hpp"
 #include "where.hpp"
 // B's crash screen (key_ui_crash.ipp): what B's exception vector recorded, as the lines the screen shows.
 // Freestanding and host-tested (tests/test_crash_screen.py); no stock calls.
@@ -69,16 +69,6 @@ inline void describe(const Record& r, uint32_t where, Text& t) {
     const uint32_t in = xyf::where::current(where), code = in ? in : xyf::where::last(where);
     const uint32_t n = put(t.where, 0, in ? "Waiting in " : code ? "Not waiting; last wait " : "No wait yet");
     if (code) xyf::where::label(t.where, n, line_bytes - n, code);
-}
-// The old 5x7 screen (the offline stage-2 modes): one line a field.
-inline ui::Message message(const Text& t, const ui::Chrome* chrome) {
-    const char* image = chrome && chrome->image ? chrome->image : "";   // whose build the addresses belong to
-    const ui::Message m = {"Crashed",
-                           {t.cause, t.name, t.at, t.from, t.seqstat, t.where, image, "Turn the OP-XY off and on."},
-                           8,
-                           "The addresses map to this image's build (module.asm).",
-                           chrome};
-    return m;
 }
 // The product's screen (#387): the cause and the fault address in the largest type, the rest below.
 inline void draw(uint16_t* fb, const Text& t, const ui::Chrome* chrome) {

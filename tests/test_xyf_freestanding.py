@@ -25,7 +25,6 @@ MODULES = (
     'xyf_stage2',
     'usb_proto',
     'ui_gfx',
-    'ui_screens',
     'ui_pages',
     'ui_frame',
     'file_engine',

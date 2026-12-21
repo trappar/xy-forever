@@ -28,7 +28,6 @@ GC_MODULES = (
         'ui_pages',
         'ui_frame',
         'ui_gfx',
-        'ui_screens',
         'xyf_menu',
         'xyf_menu_view',
         'xyf_manifest',

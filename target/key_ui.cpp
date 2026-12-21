@@ -7,7 +7,7 @@
 // The menu runs inside file boot's link session (every build mode has file boot).
 #include "xyf_menu_view.hpp"   // XY Forever menu state machine + pages
 #include "xyf_boot.hpp"        // Test030: link hooks, library catalog and boot choice
-#include "ui_screens.hpp"  // XY Forever screens (own font/logo; no stock console)
+#include "ui_pages.hpp"  // XY Forever screens (own font/logo; no stock console)
 #include "ui_frame.hpp"    // #187: the redesigned frame (the starting, question, message screens)
 #include "xyf_mods_io.hpp"     // the Mods page (product build: XYF_MODS_PAGE)
 #include "xyf_mods_switch.hpp" // #393: mods off
