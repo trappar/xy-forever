@@ -346,6 +346,7 @@ class SpecDataTest(unittest.TestCase):
                     'booting',
                     ['hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'],
                 ),  # 1.42: #470
+                ('not_ready', ['hello']),  # 1.47: #474
             ],
         )
         self.assertEqual(
@@ -361,6 +362,7 @@ class SpecDataTest(unittest.TestCase):
                     ids.S_BOOTING,
                     ('hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'),
                 ),
+                (ids.S_NOT_READY, ('hello',)),
             ),
         )
         # a common status comes alone even where on_error is "full"

@@ -3,6 +3,8 @@
 // but hello answers `waiting` and nothing is done: the call layer sends it again every RETRY_MS (no limit but the
 // caller's signal) and tells Client.onAsk listeners (true, then false once the call moves on). After Don't allow
 // every command answers `declined` until the cable is unplugged or the device restarts: an XyfError, not allowed.
+// #474: until the device has read its settings (a slow storage start or a repair) every command but hello answers
+// `not_ready`, with no question: sent again every RETRY_MS of device time, with no listener told.
 
 /** What an app shows while the device asks. */
 export const ASK_TEXT = 'Allow on your OP-XY';

@@ -298,7 +298,7 @@ export async function invoke(
     asking = false;
   try {
     for (;;) {
-      // #65 (trust.ts): sent again while the device asks
+      // #65 (trust.ts): sent again while the device asks, or (#474) has not read its settings yet
       const reply = await requestOnce(client.link, command, payload, options);
       try {
         decoded = codec.decodeReply(reply);
@@ -308,7 +308,12 @@ export async function invoke(
           cause: error,
         });
       }
-      if (decoded.ok || decoded.status !== v1.STATUS.waiting || command.name === 'hello') break;
+      if (decoded.ok || command.name === 'hello') break;
+      if (decoded.status === v1.STATUS.not_ready) {
+        await client.pause(RETRY_MS, options.signal); // the device's clock: its storage start runs on
+        continue;
+      }
+      if (decoded.status !== v1.STATUS.waiting) break;
       if (!asking) client.asking((asking = true));
       await sleep(RETRY_MS, options.signal);
     }

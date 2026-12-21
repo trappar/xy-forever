@@ -296,6 +296,22 @@ describe('calls', () => {
     });
   });
 
+  test('#474: not_ready is sent again until the device has read its settings, with no question', async () => {
+    let starting = 2;
+    const dev = new FakeDevice((f, d) =>
+      d.reply(f, starting-- > 0 ? v1.STATUS.not_ready : 0, cat(le32(1), le32(1), le32(8))),
+    );
+    const client = await connected(dev);
+    const asks: boolean[] = [];
+    client.onAsk((on) => asks.push(on));
+    vi.useFakeTimers();
+    const run = await within(1100, client.bootInstall(new Uint8Array(32)));
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toEqual({ written: 1, partition: 1, sectors: 8 });
+    vi.useRealTimers();
+    expect([asks, dev.types().filter((t) => t === v1.TYPE['boot.install']).length]).toEqual([[], 3]);
+  });
+
   test('staging uses the hello limits: chunk size and capacity', async () => {
     const hello = PRODUCT_HELLO.replace('payload=4160', 'payload=600').replace('stage=7340032', 'stage=5000');
     let received = 0;

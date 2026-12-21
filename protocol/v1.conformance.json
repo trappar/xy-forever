@@ -1,7 +1,7 @@
 {
   "$comment": "Conformance suite of the XY Forever serial protocol v1 (spec: protocol/v1.json, protocol/v1.json). The behaviour a v1 device must show, as data: each case is a named exchange that every client runs the same way (Python: scripts/conformance.py; TypeScript: clients/ts/test/conformance.ts) against the simulator or a device. scripts/protogen.py validates this file against the spec (xy_forever/conformance.py) and the coverage rules; `syntax` documents every keyword. Frame-level vectors stay in v1.json (`streams`) and are referenced by name, not copied.",
   "format": "xyf-conformance/1",
-  "protocol": "1.46",
+  "protocol": "1.47",
   "doc": [
     "`protocol/v1.conformance.json` holds the conformance suite: the behaviour a v1 device must show, as data that any client can run. Each case is a named exchange: preconditions (`given`: a fresh boot before `hello`, files in the test area, simulator faults), requests by command name and field values (or raw bytes for malformed input and frame-level tests), and what must come back (status, field values, limits such as the device's `read=`), including reads that show what did not change. Every case says what it does (`effects`: none means read-only; `staging`, `writes_test_area`, `restarts`, `writes_device`, `boots_os`), what it needs (`needs`: simulator control, fixtures) and whether it is safe on a real device (`real_device`, else `why_not`). The keywords are documented in the file's `syntax` object.",
     "A third-party client conforms when it runs every case with its own codec and transport: send the requests in order, one at a time, and check each expectation. Two runners exist: `uv run scripts/conformance.py --sim 127.0.0.1:7341,7342` (or without `--sim` for the OP-XY, where only cases marked safe run and a guard refuses any request that could change more than the test area `/yaffs2/xy-forever/log/conformance/`), and `node clients/ts/test/conformance.ts --sim 127.0.0.1:7341,7342` for the TypeScript module. Both read the same file; `--check` only interprets every case."
@@ -185,6 +185,7 @@
     {"status": "serial_off", "why": "the suite runs with USB mode MTP + Serial (MTP turns serial off: no suite)"},
     {"command": "diag.menu_log", "status": "state", "why": "every boot that answers this protocol has begun its menu log"},
     {"status": "booting", "why": "a boot must be under way on the device: the simulator tests send it (test_sim_user_firmware.py, test_sim_packs_at_boot.py)"},
+    {"status": "not_ready", "why": "only while a start reads its storage slowly (a full scan or a repair), with Ask before USB control as stored (the suite reads it Off): the simulator test sends it (test_sim_settings_usb.py)"},
     {"command": "settings.get", "status": "busy", "why": "busy only until the device has read settings.json, which the menu does before it starts USB: no request comes earlier"},
     {"command": "settings.set", "status": "busy", "why": "busy only until the device has read settings.json, which the menu does before it starts USB: no request comes earlier"},
     {"command": "config.boots_next", "status": "busy", "why": "busy only while the device converges (its progress screen), which then boots: no case can hold it there"},
