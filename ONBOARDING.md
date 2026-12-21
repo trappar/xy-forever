@@ -1,7 +1,7 @@
 # Onboarding
 
-From an empty workspace folder to working on the plan, for the developer's coding agent. Run every command
-yourself; ask the developer only for what needs their hands or their decision. Stop at the first step that fails, fix what is yours to fix, say plainly what is missing,
+From an empty workspace folder to working on the plan, for a contributor's coding agent. Run every command
+yourself; ask the contributor only for what needs their hands or their decision. Stop at the first step that fails, fix what is yours to fix, say plainly what is missing,
 and resume there.
 
 Two parts: **setup without a device** (below; enough for host code, the web app, docs and tests) and the
@@ -31,7 +31,7 @@ commands with `mise exec --`. `mise run setup` (`--dry-run`: print, change nothi
 acts only on what is missing and never deletes:
 
 - **Private folder:** `../private/` (layout: `xy_forever/paths.py`): builds, sessions and your status notes
-  (`xy-forever/status/README.md`, from `docs/STATUS.template.md`). Elsewhere: `uv run scripts/setup.py init
+  (`xy-forever/status/README.md`, from `docs/maintain/status-template.md`). Elsewhere: `uv run scripts/setup.py init
   --private DIR` first (recorded in `xyf.local.json`), or `XYF_PRIVATE`.
 - **Workspace guide** (`AGENTS.md`, `CLAUDE.md` beside the clone; never overwritten). The workspace is the
   clone's parent folder; another: `mise run setup --workspace DIR`.
@@ -48,7 +48,7 @@ mise run doctor                        # exit 0: setup is done; the stock pair r
 mise run test                          # the fast tier; tests that need the stock pair or fixtures skip, with the reason
 ```
 
-**Leak patterns:** ask the developer for their name, email addresses and host name, and add them as regexes to
+**Leak patterns:** ask the contributor for their name, email addresses and host name, and add them as regexes to
 `"leak_patterns"` in `xyf.local.json` (setup creates the empty list). The leak test refuses them in tracked
 files without them entering the repository. Case-sensitive: `(?i)` first matches any case (`"(?i)jane ?doe"`).
 
@@ -58,6 +58,6 @@ Reverse-engineering tools (Ghidra, a JDK, BlackFinPlus, a `.tfw` decryptor) are 
 ## Continue development
 
 Open your coding agent in the workspace folder (or `xy-forever/`) and say "Continue development". Ask it to
-read `AGENTS.md` first if the harness does not load it; `CLAUDE.md` imports it for Claude Code. It follows
-[ORCHESTRATION.md](docs/ORCHESTRATION.md): one branch and PR per item. Device items wait
-until the [first device install](docs/operating/first-install.md) is done.
+read `AGENTS.md` first if the harness does not load it; `CLAUDE.md` imports it for Claude Code. Work comes from
+the GitHub issues, one branch and PR per change. Device work waits until the
+[first device install](docs/operating/first-install.md) is done.

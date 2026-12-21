@@ -86,7 +86,7 @@ CATALOG_121 = next(
     STOCK_121 / 'op1_factory.json',
 )
 XYF = PRIVATE_ROOT / 'xy-forever'
-STATUS = XYF / 'status'  # your local status notes (index README.md: docs/STATUS.template.md)
+STATUS = XYF / 'status'  # your local status notes (index README.md: docs/maintain/status-template.md)
 BUILDS = XYF / 'builds'  # build outputs (xyf-build --out BUILDS/<name>)
 RECOVERY = XYF / 'recovery'  # dev-menu kits: known-good build, stock 1.2.1
 FIXTURES = XYF / 'fixtures'  # files some tests read (they skip when absent)

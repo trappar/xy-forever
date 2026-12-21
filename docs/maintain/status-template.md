@@ -1,10 +1,10 @@
 # XY Forever status
 
 Your own device and session state: the index of your status notes, `<private>/xy-forever/status/` (bootstrap
-copies `docs/STATUS.template.md` there; outside the repository, nobody else reads it). Only what is true now;
-anything longer is a leaf file in this folder, one line under "Leaves". Update it whenever a build is installed
-or tested, or the device state changes. Work runs from the GitHub issues under
-`docs/ORCHESTRATION.md`; device rules: `docs/SAFETY.md`.
+copies `docs/maintain/status-template.md` there; outside the repository, nobody else reads it). Only what is true
+now; anything longer is a leaf file in this folder, one line under "Leaves". Update it whenever a build is
+installed or tested, or the device state changes. The maintainer's workflow: `docs/maintain/workflow.md`; device
+rules: `docs/SAFETY.md`.
 
 Last updated:
 
@@ -15,8 +15,7 @@ Last updated:
 
 ## Approvals
 
-Host access for this device (docs/SAFETY.md, "Host access"): granted or not, and when. A specific yes for one
-item: one line here (date, issue, what exactly).
+A specific yes for one item: one line here (date, issue, what exactly).
 
 ## Installed build
 

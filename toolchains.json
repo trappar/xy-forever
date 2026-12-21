@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "provenance": "The firmware build image (docker/toolchain.Dockerfile, published by .github/workflows/toolchain-image.yml) and the hashes of the Blackfin tools in it, per platform: Open-XY's tools/gcc/build-linux.sh from its pinned source (linux-x86_64 equals open-xy's profiles/toolchains.json). Changed only on purpose, with a byte-identity proof",
+  "provenance": "The firmware build image (docker/toolchain.Dockerfile, published by .github/workflows/toolchain-image.yml) and the hashes of the Blackfin tools in it, per platform: Open-XY's tools/gcc/build-linux.sh from its pinned source (linux-x86_64 equals open-xy's profiles/toolchains.json)",
   "image": "ghcr.io/trappar/xy-forever-toolchain@sha256:980c4f20d364ef56c6a5aa24c744c198267245b533a1ac0b57fe26139c689949",
   "hosts": {
     "linux-x86_64": {

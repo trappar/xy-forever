@@ -6,8 +6,8 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 
 ## Device pass (`scripts/device_pass.py`)
 
-The regression that proves a build on the device; one agent at a time
-(ORCHESTRATION.md, "The device"). `--plan` prints every step and its wait and sends
+The regression that proves a build on the device; one at a time
+([device lease](device-lease.md)). `--plan` prints every step and its wait and sends
 nothing; `--sim` runs it against the simulator. There is no guard step anywhere (there is no watchdog).
 The session stage always runs: hold on. Default stages: read, protocol, boot (dry run, restart, keys), writes, mtp;
 `--install BUILD_DIR` adds the install. `--stages` picks stages.
@@ -25,7 +25,7 @@ The session stage always runs: hold on. Default stages: read, protocol, boot (dr
   it `--wait 120`.
 - **Stops at the first FAIL** (later steps SKIP), but the end steps always run: crash count cleared,
   hold off, then `scripts/keepalive.sh` on the session folder for a standalone pass. Inside a
-  [device lease](two-agents.md#device-lease), the lease owner handles keepalive. The pass ends with hold off.
+  [device lease](device-lease.md), the lease owner handles keepalive. The pass ends with hold off.
 - **Evidence:** `../private/xy-forever/sessions/<date>-device-pass-<n>/` (one file
   per step, `summary.json`); it prints a PASS/FAIL/SKIP table and the folder.
   Exit 0 only if nothing failed.

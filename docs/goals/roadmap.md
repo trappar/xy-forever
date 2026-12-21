@@ -4,10 +4,10 @@ Part of [XY Forever goals](../GOALS.md).
 
 ## Roadmap
 
-The roadmap is the repository's GitHub issues, in milestones (`gh issue list`); your device's
-state is in your status notes (`<private>/xy-forever/status/`); current safety lessons are in [SAFETY.md](../SAFETY.md).
+The roadmap is the repository's GitHub issues, in milestones (`gh issue list`); current safety lessons are in
+[SAFETY.md](../SAFETY.md).
 
-### Shape (decided with the developer; the orchestrator may not change it)
+### Shape (decided by the maintainer; changing it needs the maintainer)
 
 One **file engine** (list, read, write, delete, make folder over `/yaffs2`, minus the brick paths in
 SAFETY.md), running in our main loops with timeouts. Two doors onto it:

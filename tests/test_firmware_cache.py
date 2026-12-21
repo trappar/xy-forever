@@ -1,5 +1,5 @@
 """turbo.json: the firmware build's cache inputs are exactly the sources xyf_build.py hashes (own_sources), and the
-cache stays local (scripts/firmware_cache.py; the hit, miss and failure cases: scripts/firmware_cache_proof.py)."""
+cache stays local (scripts/firmware_cache.py)."""
 
 import json
 import tempfile

@@ -248,8 +248,8 @@ class Bootstrap(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.ws = Path(tmp.name).resolve() / 'ws'
         self.repo = self.ws / 'xy-forever'
-        (self.repo / 'docs').mkdir(parents=True)
-        (self.repo / 'docs/STATUS.template.md').write_text('# status\n')
+        (self.repo / 'docs/maintain').mkdir(parents=True)
+        (self.repo / 'docs/maintain/status-template.md').write_text('# status\n')
         self.config = self.repo / 'xyf.local.json'
         self.calls, self.stock, self.which, self.done = [], False, {'mise'}, set()
         self.image = 'not pulled yet (mise run setup pulls it)'
@@ -391,7 +391,7 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual((self.calls, self.tree()), ([], before))
         for what in (
             'create 12 folders',
-            'copy docs/STATUS.template.md to %s' % (self.ws / 'private/xy-forever/status/README.md'),
+            'copy docs/maintain/status-template.md to %s' % (self.ws / 'private/xy-forever/status/README.md'),
             '"leak_patterns"',
             'write %s' % (self.ws / 'AGENTS.md'),
             'write %s' % (self.ws / 'CLAUDE.md'),
