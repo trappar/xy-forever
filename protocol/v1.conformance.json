@@ -116,6 +116,7 @@
     {"command": "file.rename", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "file.copy", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "file.write_begin", "status": "refused", "why": "the conformance guard keeps writes in the test area, which the device allows; tests/test_sim_stream_write.py covers the marker and upgrade/"},
+    {"command": "menu.continue", "status": "busy", "why": "a boot plan or a save must be running (tests/test_sim_packs_at_boot.py covers the plan itself)"},
     {"command": "file.write_begin", "status": "busy", "why": "a job must be running (a content switch: config.boots_next with prepare)"},
     {"command": "file.write_begin", "status": "link", "why": "processor A must fail to answer (as file.read)"},
     {"command": "file.write_begin", "status": "storage", "why": "the temporary file's open must fail (a full storage); tests/test_sim_stream_write.py covers it with the simulator's fault hooks"},
@@ -877,7 +878,7 @@
      ]},
     {"name": "menu.continue/boot", "effects": ["boots_os"], "needs": ["sim_control"], "real_device": false,
      "why_not": "boots the OS, which only a power cycle leaves",
-     "doc": "No mode: the menu closes and USB goes away after the ok reply.",
+     "doc": "No mode: the saved plan runs (nothing to apply here), then the menu closes and USB goes away.",
      "steps": [
        {"send": "menu.continue", "fields": {}, "expect": {"status": "ok", "alone": true}},
        {"disconnect": {}},

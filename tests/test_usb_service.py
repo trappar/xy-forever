@@ -325,7 +325,7 @@ class ReadThenContinueTest(unittest.TestCase):
                 if target == inner:
                     raise KeyboardInterrupt
                 with self.assertRaises(KeyboardInterrupt):
-                    host.main(['--sim', inner, 'continue'])
+                    host.main(['--sim', inner, 'continue', '--dry-run'])
                 self.assertEqual(device_client.SIM, outer)
                 self.assertEqual(list(transport._SIM_CONTROL), [('127.0.0.1', 102)])
                 return 0, b''
@@ -339,7 +339,7 @@ class ReadThenContinueTest(unittest.TestCase):
             mock.patch.object(device_client, 'SIM', None),
             mock.patch.object(host, 'connect', connect),
         ):
-            self.assertEqual(host.main(['--sim', outer, 'continue']), 0)
+            self.assertEqual(host.main(['--sim', outer, 'continue', '--dry-run']), 0)
             self.assertIsNone(device_client.SIM)
             self.assertFalse(transport._SIM_CONTROL)
         for sock in sockets:
@@ -362,6 +362,8 @@ class ReadThenContinueTest(unittest.TestCase):
                     self.calls.append(kind)
                 if kind == P.CONTINUE and self.read_done:
                     return struct.pack('<I', P.STATE)
+                if kind == P.ids.MENU_CONVERGE:  # #471: the saved plan ran: booting
+                    return struct.pack('<IIII', 0, 1, 3, 0) + b'\0'
                 return super().handle(kind, payload)
 
         calls, devices = [], []
@@ -377,7 +379,7 @@ class ReadThenContinueTest(unittest.TestCase):
         host.connect, host.time.sleep = connect, lambda s: None
         try:
             self.assertEqual(host.main(['continue']), 0)
-            self.assertEqual(calls, [P.CONTINUE, P.REBOOT, 'close', P.CONTINUE])
+            self.assertEqual(calls, [P.CONTINUE, P.REBOOT, 'close', P.CONTINUE, P.ids.MENU_CONVERGE])
             calls.clear()
             devices.clear()
             self.assertEqual(host.main(['continue', '--dry-run']), 0)

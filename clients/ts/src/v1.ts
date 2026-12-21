@@ -884,7 +884,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     type: 0x31, name: "menu.continue", class: "product", since: "1.0",
     summary: "leave the menu and boot the default firmware",
     switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
-    errors: ["link"],
+    errors: ["busy", "link"],
     request: { size: [0, 4], ignored: false, fields: [
       { name: "mode", type: "u32", bytes: 4, optional: true, encoding: null, maxBytes: null, range: [0, 1] },
     ] },

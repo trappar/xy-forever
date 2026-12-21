@@ -759,7 +759,11 @@ export class Client {
     if (!(await this.current.waitClosed(options.goneMs ?? 5000))) await this.current.close();
   }
 
-  /** Leaves the menu for the default firmware (the link then drops), or a dry run of that boot. */
+  /**
+   * Boots the startup firmware as m4 on the menu does: the saved changes (content packs) are applied first, on the
+   * menu's progress screen (menu.converge mode 0 reports it), then the menu closes and the link drops. Or a dry run of
+   * that boot. busy while a save is still written: try again.
+   */
   async continueBoot(options: CallOptions & { dryRun?: boolean } = {}): Promise<void> {
     await this.call('menu.continue', { mode: options.dryRun ? 1 : 0 }, options);
   }
