@@ -41,6 +41,7 @@ from xyf_dev.build.otp_audit import (
     check_otp_data,
     check_otp_rules,
     functions_loading,
+    module_loads,
     referencing_symbols,
     rom_references,
 )
@@ -993,10 +994,11 @@ def verify(out, stock, boot):
     check_smmr_reads(out, ('module', 'reporter', 'reporter_storage'))  # anomaly 19000058 (#314)
     state_write = mode in WRITE_AUDIT_MODES
     managed_link = mode in FILE_WRITE_MODES and mode in USB_SET_DEFAULT_MODES  # #202: the content switch's links
+    loads = module_loads((out / 'module.asm').read_text())
     for address in WRITE_ENTRIES:
         if state_write and address == STATE_WRITE_ENTRY:
             continue
-        require('=0x%08x' % address not in listing, 'Module references a write entry')
+        require(address not in loads, 'Module references a write entry')
     if state_write:
         check_write_spans(boot)
         check_state_write((out / 'module.asm').read_text(), STATE_WRITE_ENTRY, managed_link)
