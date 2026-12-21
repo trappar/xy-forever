@@ -10,9 +10,7 @@ tests --xyf-mtp-usb and --xyf-crash-trigger.
 """
 
 import argparse
-import concurrent.futures
 import json
-import os
 import re
 import struct
 import zlib
@@ -35,7 +33,7 @@ from xyf_dev.build.build_modules import (
     target_file,
 )
 from xyf_dev.build.build_modules import own_sources as build_sources
-from xyf_dev.build.compile import SOURCE, compile_core, invoke, toolchain
+from xyf_dev.build.compile import SOURCE, Jobs, compile_core, toolchain
 from xyf_dev.build.managed_link_audit import HARDLINK_CREATOR, check_hardlink_scope, check_state_write
 from xyf_dev.build.otp_audit import (
     check_otp_data,
@@ -1296,17 +1294,29 @@ def verify(out, stock, boot):
     )
 
 
+class Plan:
+    """What a build mode builds: its layout, its features and the modules they add. mode is the build mode, kind the
+    mode whose feature sets it uses (product_kind: a device test build is the product plus its test)."""
+
+    def __init__(self, mode):
+        require(mode in MODES, 'Unknown build mode')
+        self.mode, self.kind = mode, product_kind(mode)
+        self.mtp_usb = mode in MTP_USB_MODES  # 188: the product has the composite
+        _, self.stack, self.stack_end = layout(self.kind)
+        f = features(self.kind)
+        self.mtp, self.usb = f['mtp'], f['usb']
+        self.menu_link, self.remote_read, self.file_boot = f['menu_link'], f['remote_read'], f['file_boot']
+        self.stage2_service = f['stage2_service']
+        self.links = (('file_boot',) if self.file_boot else ()) + (('menu_link',) if self.menu_link else ())
+        self.tfw_check = self.kind in TFW_CHECK_MODES
+        self.packs = PACK_MODULES if self.kind in FILE_WRITE_MODES else ()
+        self.menu_state = self.kind in FILE_WRITE_MODES  # the menu's saved state (target/boot/mods_io.hpp)
+        self.embedded = self.kind not in NO_EMBEDDED_MODES
+
+
 def build(out, stock, boot, mode):
     """Build a mode into out; stock and boot: the stock pair's bytes, or both None (no mode embeds the stock OS)."""
-    require(mode in MODES, 'Unknown build mode')
-    mode_name, mode = mode, product_kind(mode)  # the MTP USB test build is the product plus its probe
-    mtp_usb = mode_name in MTP_USB_MODES  # 188: the product has the composite
-    _, stack, stack_end = layout(mode)
-    f = features(mode)
-    mtp, usb = f['mtp'], f['usb']
-    menu_link, remote_read, file_boot = f['menu_link'], f['remote_read'], f['file_boot']
-    stage2_service = f['stage2_service']
-    dump_bytes = CENSUS_BYTES
+    plan = Plan(mode)
     check_boot_reservations(boot)
     check_os_facts()
     check_key_ui_spans(boot)
@@ -1315,118 +1325,76 @@ def build(out, stock, boot, mode):
     compiler, tools = toolchain()
     hashes = source_hashes()
     out.mkdir(parents=True)
+    jobs = start_jobs(out, compiler, tools, plan)
+    reporter, inner, fixture = build_reporter(jobs, stock, plan)
+    compile_module(jobs, plan)
+    compile_descriptor(jobs, inner if plan.embedded else b'', fixture)
+    assemble_entry(jobs, plan)
+    module_objects = module_object_names(plan)
+    jobs.link('module', MODULE, plan.stack, 'xy_forever_cold_entry', module_objects)
+    module, _ = verify_elf(out, 'module', MODULE, plan.stack)
+    if plan.stage2_service:
+        build_stage2(jobs)
+    embedded = inner if plan.embedded else None
+    candidate = package(module, embedded, MODULE)
+    verify_outer(candidate, module, embedded, MODULE)
+    (out / 'candidate.ldr').write_bytes(candidate)
+    check_hook_encoding(jobs)
+    jobs.shutdown()
+    require(source_hashes() == hashes, 'Sources changed during build')
+    (out / 'commands.json').write_text(json.dumps(jobs.commands, indent=2) + '\n')
+    manifest = build_manifest(out, plan, jobs, hashes, candidate, module, reporter, module_objects)
+    (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    result = verify(out, stock, boot)
+    (out / 'verification.json').write_text(json.dumps(result, indent=2) + '\n')
+    return manifest
+
+
+def start_jobs(out, compiler, tools, plan):
+    """The core objects compiled, and the runner for the rest with the mode's compiler flags."""
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'))
-    flags = [*flags, '-DXYF_STACK_END=%#xu' % stack_end]
-    if mode_name in FRAMES_IN:
+    flags = [*flags, '-DXYF_STACK_END=%#xu' % plan.stack_end]
+    if plan.mode in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
-    if mode_name in A_STAGE_IN:
+    if plan.mode in A_STAGE_IN:
         flags = [*flags, *A_STAGE_DEFINES]
-    if mode_name in REHEARSAL_IN:
+    if plan.mode in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
+    return Jobs(out, compiler, tools, commands, flags, GC_MODULES if plan.kind in GC_MODES else ())
 
-    def cpp(name, path, defines=()):
-        sections = (
-            ['-ffunction-sections', '-fdata-sections']
-            if name in ('cold_storage', 'boot_services', 'retained_lookup')
-            else []
-        )
-        # The module is at its size limit: let --gc-sections drop unused
-        # functions of the XY Forever modules.
-        if mode in GC_MODES and name in GC_MODULES:
-            sections = ['-ffunction-sections', '-fdata-sections']
-        submit(
-            [
-                compiler['cxx'],
-                *flags,
-                *sections,
-                *defines,
-                '-I',
-                SOURCE / 'target',
-                '-S',
-                path,
-                '-o',
-                out / (name + '.s'),
-            ],
-            [tools['as'], '-mcpu=bf707', '-o', out / (name + '.o'), out / (name + '.s')],
-        )
 
-    def assembly(name, path):
-        submit([tools['as'], '-mcpu=bf707', '-o', out / (name + '.o'), path])
+def census_defines():
+    return ['-DXYF_CENSUS_BASE=%#xu' % (REPORTER - CENSUS_BYTES), '-DXYF_CENSUS_BYTES=%#xu' % CENSUS_BYTES]
 
-    # The compiles run side by side (commands.json keeps their order); every link first waits for them all.
-    # A file compiled again (other defines) first waits for the earlier compile of it.
-    pool, pending, outputs = concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4), [], set()
 
-    def submit(*argvs):
-        made = {str(argv[argv.index('-o') + 1]) for argv in argvs}
-        if made & outputs:
-            compiled()
-        outputs.update(made)
-        for argv in argvs:
-            commands.append(list(map(str, argv)))
-        pending.append(pool.submit(lambda: [invoke(argv, []) for argv in argvs]))
-
-    def compiled():
-        while pending:
-            pending.pop(0).result()  # the first failure raises here
-        outputs.clear()
-
-    def link(stem, base, limit, entry, names):
-        compiled()
-        script = out / (stem + '.ld')
-        script.write_text(
-            'OUTPUT_FORMAT("elf32-bfin")\nENTRY(' + entry + ')\nSECTIONS {\n'
-            ' . = ' + hex(base) + ';\n'
-            ' .text : { KEEP(*(.text.entry)) *(.text*) }\n'
-            ' .rodata : ALIGN(4) { *(.rodata*) *(.data.rel.ro*) }\n'
-            ' .data : ALIGN(4) { *(.data*) *(.sdata*) }\n'
-            ' .bss (NOLOAD) : ALIGN(4) { *(.bss*) *(.sbss*) *(COMMON) }\n'
-            ' __end = .;\n /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }\n}\n'
-            'ASSERT(SIZEOF(.bss) == 0, "No implicit BSS")\n'
-            'ASSERT(__end <= ' + hex(limit) + ', "Module exceeds reservation")\n'
-        )
-        gc = ['--gc-sections'] if stem in ('module', 'stage2') else []
-        invoke(
-            [
-                tools['ld'],
-                '--no-undefined',
-                *gc,
-                '-T',
-                script,
-                '-Map',
-                out / (stem + '.map'),
-                '-o',
-                out / (stem + '.elf'),
-                *[out / (n + '.o') for n in names],
-            ],
-            commands,
-        )
-        invoke([tools['objcopy'], '-O', 'binary', out / (stem + '.elf'), out / (stem + '.bin')], commands)
-        (out / (stem + '.asm')).write_text(invoke([tools['objdump'], '-d', out / (stem + '.elf')], commands))
-
-    cpp('record', SOURCE / 'target/diag/storage_probe_record.cpp')
-    census_defines = ['-DXYF_CENSUS_BASE=%#xu' % (REPORTER - CENSUS_BYTES), '-DXYF_CENSUS_BYTES=%#xu' % CENSUS_BYTES]
-    report_defines = ['-DXYF_REPORT_PATH="' + REPORT_DIR + MODES[mode_name] + '"'] + census_defines
-    cpp('reporter', SOURCE / 'target/diag/storage_probe_reporter.cpp', report_defines)
-    assembly('reporter_entry', SOURCE / 'target/diag/storage_probe_reporter.s')
-    link('reporter', REPORTER, CARRY, 'xy_forever_report_entry', ('reporter_entry', 'reporter', 'record', 'memory'))
+def build_reporter(jobs, stock, plan):
+    """The reporter, and with the stock OS read, the inner image it is added to (payload.ldr) and, with file boot,
+    the library file image (boot.ldr): (reporter, inner or None, the report fixture)."""
+    out = jobs.out
+    jobs.cpp('record', SOURCE / 'target/diag/storage_probe_record.cpp')
+    report_defines = ['-DXYF_REPORT_PATH="' + REPORT_DIR + MODES[plan.mode] + '"'] + census_defines()
+    jobs.cpp('reporter', SOURCE / 'target/diag/storage_probe_reporter.cpp', report_defines)
+    jobs.assembly('reporter_entry', SOURCE / 'target/diag/storage_probe_reporter.s')
+    jobs.link(
+        'reporter', REPORTER, CARRY, 'xy_forever_report_entry', ('reporter_entry', 'reporter', 'record', 'memory')
+    )
     reporter, _ = verify_elf(out, 'reporter', REPORTER, CARRY)
     fixture = report_only_fixture()
-    inner = None if stock is None else inner_image(stock, reporter, fixture, dump_bytes)
+    inner = None if stock is None else inner_image(stock, reporter, fixture, CENSUS_BYTES)
     if inner is not None:
-        verify_inner(stock, inner, reporter, fixture, dump_bytes)
+        verify_inner(stock, inner, reporter, fixture, CENSUS_BYTES)
         (out / 'payload.ldr').write_bytes(inner)
-    if file_boot:
+    if plan.file_boot:
         # The library file image: same stock OS, report and census slots as the
         # embedded payload; its reporter writes a different report name, so the
         # report names show which image each processor ran.
-        cpp(
+        jobs.cpp(
             'reporter_storage',
             SOURCE / 'target/diag/storage_probe_reporter.cpp',
-            ['-DXYF_REPORT_PATH="' + REPORT_DIR + FILE_VARIANT_REPORTS[mode_name] + '"'] + census_defines,
+            ['-DXYF_REPORT_PATH="' + REPORT_DIR + FILE_VARIANT_REPORTS[plan.mode] + '"'] + census_defines(),
         )
-        link(
+        jobs.link(
             'reporter_storage',
             REPORTER,
             CARRY,
@@ -1435,80 +1403,87 @@ def build(out, stock, boot, mode):
         )
         variant, _ = verify_elf(out, 'reporter_storage', REPORTER, CARRY)
         if inner is not None:
-            file_image = inner_image(stock, variant, fixture, dump_bytes)
-            verify_inner(stock, file_image, variant, fixture, dump_bytes)
+            file_image = inner_image(stock, variant, fixture, CENSUS_BYTES)
+            verify_inner(stock, file_image, variant, fixture, CENSUS_BYTES)
             require(file_image != inner, 'File image must differ from embedded payload')
             (out / 'boot.ldr').write_bytes(file_image)
-    probe_defines = tuple(census_defines)
+    return reporter, inner, fixture
+
+
+# The cold module's own modules (target/), compiled last with the census defines (PROBE_MODULES) and the USB
+# service's hello and test defines (core_defines).
+PROBE_MODULES = (
+    'cold_storage',
+    'warm_snapshot',
+    'census',
+    'key_ui',
+    'menu_link',
+    'file_boot',
+    'storage_server',
+    'usb_menu',
+    'file_client',
+)
+
+
+def core_names(plan):
     names = ['cold_storage', 'cold_heap', 'retained_lookup', 'warm_snapshot', 'census', 'key_ui', 'knob_input']
+    names += ['boot_services']
+    if plan.remote_read:
+        names += ['storage_server', 'file_engine']
+    if plan.usb:
+        names += ['usb_menu', 'file_client']
+    return names + [*plan.links, 'peer_services']
+
+
+def core_defines(name, plan):
+    return (
+        (tuple(census_defines()) if name in PROBE_MODULES else ())
+        + (
+            hello_defines(plan.mode)
+            + (MTP_USB_DEFINES if plan.mtp_usb else ())
+            + (MTP_USB_TRIAL_DEFINES if plan.mode == MTP_USB_MODE else ())
+            if name == 'usb_menu'
+            else ()
+        )
+        + (CRASH_TRIGGER_DEFINES if plan.mode == CRASH_TRIGGER_MODE and name in ('usb_menu', 'key_ui') else ())
+    )
+
+
+def compile_module(jobs, plan):
+    """Every source of the cold module but its descriptor and entry, in the order commands.json records."""
+    cpp = jobs.cpp
     cpp('gfx', SOURCE / 'target/ui/gfx.cpp')
     for name in ('pages', 'frame', 'menu', 'menu_view', 'catalog', 'store'):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
-    names += ['boot_services']
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
-    if remote_read:
-        names += ['storage_server', 'file_engine']
-    if mtp:
+    if plan.mtp:
         # #513: FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
         # direct (the call audit resolves them)
         cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
-    if usb:
-        names += ['usb_menu', 'file_client']
+    if plan.usb:
         for name in USB_STORAGE_MODULES:
             cpp(name, target_file(SOURCE, name + '.cpp'))
-    if stage2_service:
+    if plan.stage2_service:
         cpp('stage2', SOURCE / 'target/boot/stage2.cpp')
-        assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
-    if file_boot:
+        jobs.assembly('stage2_enter', SOURCE / 'target/boot/stage2_enter.s')
+    if plan.file_boot:
         for name in ('library', 'state', 'cold_library', 'manifest', 'package_record'):
             cpp(name, target_file(SOURCE, name + '.cpp'))
         for name in JSON_MODULES:
             cpp(name, SOURCE / ('native/' + name + '.cpp'))
-    links = (('file_boot',) if file_boot else ()) + (('menu_link',) if menu_link else ())
-    names += [*links, 'peer_services']
     cpp('peer_boot', SOURCE / 'native/peer_boot.cpp')
-    tfw_check = mode in TFW_CHECK_MODES
-    if tfw_check:
+    if plan.tfw_check:
         compile_tfw(cpp, SOURCE)
-    packs = PACK_MODULES if mode in FILE_WRITE_MODES else ()
-    for name in packs:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
+    for name in plan.packs:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
-    menu_state = mode in FILE_WRITE_MODES  # the menu's saved state (target/boot/mods_io.hpp)
-    if menu_state:
+    if plan.menu_state:
         for name in MENU_STATE_MODULES:
             cpp(name, target_file(SOURCE, name + '.cpp'))
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
-    for name in names:
-        cpp(
-            name,
-            target_file(SOURCE, name + '.cpp'),
-            (
-                probe_defines
-                if name
-                in (
-                    'cold_storage',
-                    'warm_snapshot',
-                    'census',
-                    'key_ui',
-                    'menu_link',
-                    'file_boot',
-                    'storage_server',
-                    'usb_menu',
-                    'file_client',
-                )
-                else ()
-            )
-            + (
-                hello_defines(mode_name)
-                + (MTP_USB_DEFINES if mtp_usb else ())
-                + (MTP_USB_TRIAL_DEFINES if mode_name == MTP_USB_MODE else ())
-                if name == 'usb_menu'
-                else ()
-            )
-            + (CRASH_TRIGGER_DEFINES if mode_name == CRASH_TRIGGER_MODE and name in ('usb_menu', 'key_ui') else ()),
-        )
-    if mtp_usb:  # the driver, its stock binding (kicks on); 188: the product
+    for name in core_names(plan):
+        cpp(name, target_file(SOURCE, name + '.cpp'), core_defines(name, plan))
+    if plan.mtp_usb:  # the driver, its stock binding (kicks on); 188: the product
         for name in ('mtp_usb', 'mtp_usb_stock'):
             cpp(name, target_file(SOURCE, name + '.cpp'), MTP_USB_DEFINES + ('-fno-zero-initialized-in-bss',))  # no BSS
         # The MTP session (target/usb/mtp_session) over the responder (native/mtp_responder)
@@ -1522,9 +1497,14 @@ def build(out, stock, boot, mode):
             SOURCE / 'native/mtp_responder.cpp',
             ('-fno-optimize-sibling-calls', '-fno-zero-initialized-in-bss'),
         )
-    cpp('cold', SOURCE / 'target/boot/cold.cpp', probe_defines)
-    descriptor = out / 'descriptor.cpp'
-    values = descriptor_words(b'' if mode in NO_EMBEDDED_MODES else inner)
+    cpp('cold', SOURCE / 'target/boot/cold.cpp', tuple(census_defines()))
+
+
+def compile_descriptor(jobs, payload, fixture):
+    """The generated descriptor.cpp: the cold descriptor of the embedded payload (b'' for none) and the expected
+    report."""
+    descriptor = jobs.out / 'descriptor.cpp'
+    values = descriptor_words(payload)
     descriptor.write_text(
         '#include "boot/cold.hpp"\nextern "C" const xy_forever::cold::Descriptor '
         'xy_forever_cold_descriptor = {' + ','.join(hex(v) + 'u' for v in values) + '};\n'
@@ -1536,18 +1516,26 @@ def build(out, stock, boot, mode):
             + ','.join(str(byte) for byte in fixture)
             + '};\n'
         )
-    cpp('descriptor', descriptor)
+    jobs.cpp('descriptor', descriptor)
+
+
+def assemble_entry(jobs, plan):
+    """The cold entry, its stack top from the mode's layout."""
     entry_source = (SOURCE / 'target/boot/storage_probe_entry.s').read_text()
     require('    P0.H = 0x8ab1;\n    P0.L = 0;\n' in entry_source, 'Cold entry stack setup changed')
-    entry_path = out / 'storage_probe_entry.s'  # stack top from the mode's layout
+    entry_path = jobs.out / 'storage_probe_entry.s'  # stack top from the mode's layout
     entry_path.write_text(
         entry_source.replace(
             '    P0.H = 0x8ab1;\n    P0.L = 0;\n',
-            '    P0.H = %#x;\n    P0.L = %d;\n' % (stack_end >> 16, stack_end & 0xFFFF),
+            '    P0.H = %#x;\n    P0.L = %d;\n' % (plan.stack_end >> 16, plan.stack_end & 0xFFFF),
         )
     )
-    assembly('entry', entry_path)
-    module_objects = (
+    jobs.assembly('entry', entry_path)
+
+
+def module_object_names(plan):
+    """The objects linked into the cold module, each once (combined modes share objects)."""
+    names = (
         (
             'entry',
             'cold',
@@ -1573,54 +1561,55 @@ def build(out, stock, boot, mode):
             'store',
             'boot_services',
         )
-        + (('storage_server', 'file_engine') if remote_read else ())
-        + (('fat_volume',) if mtp else ())
-        + (('usb_menu', 'file_client', 'crc32') + USB_STORAGE_MODULES if usb else ())
-        + (('stage2', 'stage2_enter') if stage2_service else ())
-        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if file_boot else ())
+        + (('storage_server', 'file_engine') if plan.remote_read else ())
+        + (('fat_volume',) if plan.mtp else ())
+        + (('usb_menu', 'file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
+        + (('stage2', 'stage2_enter') if plan.stage2_service else ())
+        + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
         + ('crc32',)
-        + links
+        + plan.links
         + ('peer_services', 'peer_boot', 'hash', 'inflate')
-        + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if tfw_check else ())
-        + packs
-        + (MENU_STATE_MODULES if menu_state else ())
-        + (('mtp_usb', 'mtp_usb_stock', 'mtp_session', 'mtp_responder') if mtp_usb else ())
+        + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if plan.tfw_check else ())
+        + plan.packs
+        + (MENU_STATE_MODULES if plan.menu_state else ())
+        + (('mtp_usb', 'mtp_usb_stock', 'mtp_session', 'mtp_responder') if plan.mtp_usb else ())
     )
-    module_objects = tuple(dict.fromkeys(module_objects))  # combined modes list shared objects once
-    link('module', MODULE, stack, 'xy_forever_cold_entry', module_objects)
-    module, _ = verify_elf(out, 'module', MODULE, stack)
-    if stage2_service:
-        # The product's stage 2 (ABI 3): a freestanding image at the window start, packed
-        # as main.xys2 (device path /yaffs2/xy-forever/stage2/main.xys2) for this stage 1.
-        cpp(
-            'stage2_main',
-            SOURCE / 'target/boot/stage2_main.cpp',
-            ('-ffunction-sections', '-fdata-sections'),
+    return tuple(dict.fromkeys(names))
+
+
+def build_stage2(jobs):
+    """The product's stage 2 (ABI 3): a freestanding image at the window start, packed as main.xys2 (device path
+    /yaffs2/xy-forever/stage2/main.xys2) for this stage 1."""
+    out = jobs.out
+    jobs.cpp(
+        'stage2_main',
+        SOURCE / 'target/boot/stage2_main.cpp',
+        ('-ffunction-sections', '-fdata-sections'),
+    )
+    jobs.link('stage2', STAGE2_WINDOW[0], STAGE2_WINDOW[1], 'xyf_stage2_main', ('stage2_main',))
+    image = (out / 'stage2.bin').read_bytes()
+    (out / 'main.xys2').write_bytes(
+        S2.pack(
+            image,
+            STAGE2_WINDOW[0],
+            STAGE2_WINDOW[0],
+            version=STAGE2_SERVICE_VERSION,
+            build_id='product-' + release.VERSION,
+            min_stage1=STAGE2_SERVICE_MIN_STAGE1,
+            abi=S2.ABI_SERVICE,
         )
-        link('stage2', STAGE2_WINDOW[0], STAGE2_WINDOW[1], 'xyf_stage2_main', ('stage2_main',))
-        image = (out / 'stage2.bin').read_bytes()
-        (out / 'main.xys2').write_bytes(
-            S2.pack(
-                image,
-                STAGE2_WINDOW[0],
-                STAGE2_WINDOW[0],
-                version=STAGE2_SERVICE_VERSION,
-                build_id='product-' + release.VERSION,
-                min_stage1=STAGE2_SERVICE_MIN_STAGE1,
-                abi=S2.ABI_SERVICE,
-            )
-        )
-        check_stage2_image(out)
-    embedded = None if mode in NO_EMBEDDED_MODES else inner
-    candidate = package(module, embedded, MODULE)
-    verify_outer(candidate, module, embedded, MODULE)
-    (out / 'candidate.ldr').write_bytes(candidate)
-    # Independently ask the authenticated assembler/linker to encode the hook.
+    )
+    check_stage2_image(out)
+
+
+def check_hook_encoding(jobs):
+    """Independently ask the authenticated assembler/linker to encode the hook."""
+    out, tools = jobs.out, jobs.tools
     hook_source = out / 'hook.s'
     hook_source.write_text('.text\n.short 0\n.global probe_hook\nprobe_hook:\n JUMP.L probe_reporter;\n')
-    assembly('hook', hook_source)
-    compiled()
-    invoke(
+    jobs.assembly('hook', hook_source)
+    jobs.compiled()
+    jobs.invoke(
         [
             tools['ld'],
             '-Ttext',
@@ -1631,24 +1620,23 @@ def build(out, stock, boot, mode):
             '-o',
             out / 'hook.elf',
             out / 'hook.o',
-        ],
-        commands,
+        ]
     )
-    invoke([tools['objcopy'], '-O', 'binary', out / 'hook.elf', out / 'hook.bin'], commands)
+    jobs.invoke([tools['objcopy'], '-O', 'binary', out / 'hook.elf', out / 'hook.bin'])
     require(
         (out / 'hook.bin').read_bytes() == b'\0\0' + branch(HOOK, REPORTER) + b'\0\0',
         'Independent branch encoding differs',
     )
-    pool.shutdown()
-    require(source_hashes() == hashes, 'Sources changed during build')
-    (out / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+
+
+def build_manifest(out, plan, jobs, hashes, candidate, module, reporter, module_objects):
     artifacts = {p.name: sha256_hex(p.read_bytes()) for p in out.iterdir() if p.is_file()}
-    manifest = dict(
+    return dict(
         schema=MANIFEST_SCHEMA,
         version=release.VERSION,
         image=image_name(sha256_hex(candidate)),
         installable=False,
-        mode=mode_name,
+        mode=plan.mode,
         report_origin='cold snapshot patched into loader stream',
         hardware_tested=False,
         candidate_sha256=sha256_hex(candidate),
@@ -1658,24 +1646,20 @@ def build(out, stock, boot, mode):
         stock_sha256=stock_facts.load()['os'][stock_facts.BASE]['sha256'],  # the base (equal when the files are read)
         bootloader_reference_sha256=stock_facts.load()['bootloader'][stock_facts.BASE]['sha256'],
         source_sha256=hashes,
-        tool_sha256=compiler['checked'],
+        tool_sha256=jobs.compiler['checked'],
         artifact_sha256=artifacts,
-        toolchain_root=str(compiler['root']),
-        compiler_flags=flags,
+        toolchain_root=str(jobs.compiler['root']),
+        compiler_flags=jobs.flags,
         native_linked_objects=module_objects,
         reserved=[hex(REPORTER), hex(END)],
         carry=[hex(CARRY), hex(END)],
-        cold_stack=[hex(stack), hex(stack_end)],
+        cold_stack=[hex(plan.stack), hex(plan.stack_end)],
         limits=[
             'Not hardware-qualified by building: install over USB only after --verify and the test suite',
             'Mutates one admitted DATA slot after checking the original whole-image CRC',
             'No companion or SPI programming',
         ],
     )
-    (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-    result = verify(out, stock, boot)
-    (out / 'verification.json').write_text(json.dumps(result, indent=2) + '\n')
-    return manifest
 
 
 def main():
