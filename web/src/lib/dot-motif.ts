@@ -156,10 +156,17 @@ const lock: Layout = (w, h, step) => {
     cx = at(w / 2),
     r = Math.max(2, Math.round((h * 0.14) / step)) * step,
     half = r + step * 2,
-    top = at(h * 0.56),
-    bottom = at(h * 0.9),
-    arch = top - step,
     lift = r + step,
+    rows = Math.ceil((h - step / 2) / step),
+    // The body takes a row more when that leaves the same number of rows above the lifted shackle's crown as below
+    // the body's base, so the whole lock sits centred among the grid's rows.
+    bodyRows = Math.round((h * 0.34) / step),
+    tall = bodyRows + (2 * r) / step + 3,
+    body = (bodyRows + ((rows - tall) % 2)) * step,
+    crown = step / 2 + Math.floor((rows - tall) / 2) * step,
+    top = crown + 2 * r + step * 2,
+    bottom = top + body,
+    arch = top - step,
     hole = at(top + (bottom - top) * 0.38),
     th2 = (step * 0.7) ** 2,
     lap = 3600;
