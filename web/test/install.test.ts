@@ -323,7 +323,7 @@ class FakeClient {
   defaultEntry: string | null = null;
   /** xy-forever/found.json, or null: none. */
   found: Uint8Array | null = null;
-  info = { image: 'abcd1234' };
+  info = { image: 'abcd1234', hello: { answers: () => false } };
   connected = true;
   log: string[] = [];
   async call(name: string): Promise<Record<string, unknown>> {
@@ -388,13 +388,22 @@ describe("XY Forever's own setup, read over Web Serial", () => {
   const state = async (c: FakeClient): Promise<unknown> =>
     installState(c as unknown as Client, { ...(await pinOf(IMAGE)), image: 'abcd1234' }).catch((e: unknown) => e);
 
+  it('allows an empty library on a recovery-capable device and waits through setup', async () => {
+    const c = new FakeClient();
+    c.info.hello.answers = () => true;
+    expect(await state(c)).toMatchObject({ kind: 'installed' });
+    c.job = { phase: 9, done: 0, total: 0, error: 4, detail: PREVIOUS_DETAIL, plan: [2, 5, 'Adding firmware'] };
+    expect(await state(c)).toMatchObject({ kind: 'onboarding' });
+    c.job.plan = [0, 0, ''];
+    expect(await state(c)).toMatchObject({ kind: 'installed' });
+  });
   it('installed once the stock entry is in the library and is the default, whatever image runs', async () => {
     const c = new FakeClient();
     c.info_txt = INFO;
     c.defaultEntry = ENTRY;
     c.job = { phase: 8, error: 0, done: 0, total: 0, detail: 'config' };
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
-    c.info = { image: 'ffffffff' };
+    c.info = { ...c.info, image: 'ffffffff' };
     c.job = null;
     expect(await state(c)).toEqual({ kind: 'installed', firstStart: BOOTS_121 });
     expect(c.log.every((l) => l === 'job.status' || l.startsWith('entry') || l.startsWith('read'))).toBe(true); // reads only
@@ -508,7 +517,7 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
     c.info_txt = INFO; // the entry, not yet the default
     expect(await state(c)).toEqual({ kind: 'waiting', other: false });
-    c.info = { image: 'ffffffff' };
+    c.info = { ...c.info, image: 'ffffffff' };
     expect(await state(c)).toEqual({ kind: 'waiting', other: true });
     expect(otherImage('ffffffff', await pinOf(IMAGE)).title).toBe('Another XY Forever is running');
   });

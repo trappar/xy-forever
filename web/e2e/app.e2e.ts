@@ -513,7 +513,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       timeout: 20_000,
     })
     .toBe(LONG);
-  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(1); // any firmware can be marked
+  await expect(fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true })).toHaveCount(0); // kept for recovery
   // a mark shows at once (the OP-XY's clock stands still: nothing waits for its write), is saved at once and written
   // once the OP-XY is quiet: its clock moved on, as idle time passes on a device
   const config = join(simRoot, 'xy-forever/config.json');
@@ -559,9 +559,6 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
   await expect(fw).toContainText('Choose another startup firmware');
   await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
-  await fw.getByRole('button', { name: 'Delete OP-XY 1.2.1', exact: true }).click();
-  await expect(fw).toContainText('before uninstalling XY Forever');
-  await fw.getByRole('button', { name: 'Keep OP-XY 1.2.1', exact: true }).click();
   // the Device page names the startup firmware in full, on one line however long (scaled down to fit)
   await nav(page, 'Device').click();
   const boots = page.locator('[data-fact=boots]');

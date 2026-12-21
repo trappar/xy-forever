@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
+import { Recovery } from '@/manage/recovery.tsx';
 import { startupName } from '@/manage/startup.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
@@ -52,7 +53,7 @@ export default function DevicePage() {
   // the content state only when something is wrong with it (a switch that did not finish, an unknown record)
   const repair = data && !/^(Official content|Content installed)/.test(data.content) ? data.content : null;
   return (
-    <div className="absolute inset-0 flex flex-col justify-end overflow-hidden px-[clamp(20px,5vw,64px)] pt-14 pb-6">
+    <div className="absolute inset-0 flex flex-col overflow-y-auto px-[clamp(20px,5vw,64px)] pt-14 pb-6">
       <DotField quiet={facts} />
       <PageTitle>Device</PageTitle>
       {data && !work && !outdated && (
@@ -61,7 +62,7 @@ export default function DevicePage() {
         </div>
       )}
       {info && (
-        <div id="device-facts" ref={setFacts} className="relative flex max-w-[960px] flex-col gap-7">
+        <div id="device-facts" ref={setFacts} className="relative mt-auto flex max-w-[960px] flex-col gap-7">
           <div className="flex flex-col gap-4">
             {outdated ? (
               <p data-testid="outdated" className="m-0 max-w-[640px] text-xl">
@@ -83,6 +84,7 @@ export default function DevicePage() {
               {repair}
             </p>
           )}
+          {!outdated && !work && <Recovery />}
           <div className="min-h-[72px] border-t border-line pt-[22px]">
             {work ? <WorkLine work={work} /> : null}
             <div className={cn(work && 'hidden')}>

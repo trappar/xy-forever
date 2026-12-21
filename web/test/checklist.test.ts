@@ -36,7 +36,7 @@ class Device {
   image = PIN.image;
   connected = true;
   get info() {
-    return { image: this.image, version: '0.2.0' };
+    return { hello: { answers: () => false }, image: this.image, version: '0.2.0' };
   }
   async call(): Promise<Record<string, unknown>> {
     if (!this.plan) throw new XyfError('not_found', 'job.status: not found', { command: 'job.status', status: 3 });

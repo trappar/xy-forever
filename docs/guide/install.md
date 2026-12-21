@@ -36,7 +36,12 @@ The first start opens the XY Forever menu and sets itself up there, asking nothi
   stays the one that starts;
 - your sound packs are found and kept.
 
-When the setup ends the menu stays open, and the website shows "XY Forever is installed".
+When setup ends, the menu stays open and the website shows “XY Forever is installed”. If you have no firmware
+yet, use [Firmware](website.md#firmware) to add one and choose it for startup.
+
+On builds with [stock recovery](website.md#stock-recovery), setup also checks for OS 1.2.1 and its factory
+files. A complete original set needs no download. If anything is missing, you can add it now or later on
+**Device**. You can continue either way.
 
 From then on, a plain power-on starts your firmware as before. **Hold ▶ (PLAY) at power-on** to open the menu.
 

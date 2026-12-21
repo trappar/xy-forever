@@ -188,6 +188,7 @@ async function handedOff(page: Page): Promise<void> {
   expect(await page.getByTestId('installed').textContent()).toContain('XY Forever is installed');
   expect(await page.getByTestId('installed').textContent()).toContain('Hold PLAY while switching your OP-XY on');
   expect(await page.getByTestId('link').textContent()).toMatch(/^Connected/);
+  await expect(page.getByTestId('installed').getByTestId('recovery')).toBeVisible();
   await page.getByRole('button', { name: 'Open Device' }).click();
   await page.getByRole('heading', { level: 1, name: 'Device' }).waitFor({ state: 'attached' });
   expect(await page.getByTestId('installed').isVisible()).toBe(false);
@@ -231,7 +232,40 @@ function adopted(sim: SimInfo): void {
   expect(readFileSync(join(sim.root, 'xy-forever/state-a.json'), 'utf8')).toContain('"default":"opxy-121",');
 }
 
-// The longest test first: the others run beside it.
+async function stockWithCatalog(): Promise<SimInfo> {
+  // The stock manifest that belongs to this simulator fixture. It accepts only the original catalog.
+  const path = 'op1_factory.json';
+  const catalogHash = digestOf(Buffer.from('{"xyf_sim": "stand-in op1_factory.json"}\n'));
+  const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
+  const official = process.env['XYF_SIM_OFFICIAL_CONTENT'];
+  process.env['XYF_SIM_OFFICIAL_CONTENT'] =
+    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
+  try {
+    return await powerOn('stock');
+  } finally {
+    if (official === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
+    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = official;
+  }
+}
+
+test('a verified 1.2.1 OS and complete factory set need no additional file', async () => {
+  test.skip(why !== null, 'skipped: see the warning above');
+  const sim = await stockWithCatalog();
+  await setupDone(sim);
+  const page = await open(running!.relay.url, true);
+  await foundInstalled(page);
+  const panel = page.getByTestId('recovery');
+  await untilPage(
+    page,
+    'recovery ready',
+    async () => (await panel.textContent())?.includes('Stock recovery ready') ?? false,
+  );
+  await expect(panel.getByRole('button', { name: 'Add recovery file' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Back up OS 1.2.1' })).toBeVisible();
+  await expect(page.locator('[data-fact=boots]')).toHaveText('OP-XY 1.2.1');
+  await page.close();
+});
+
 const UPGRADE = 'upgrade/firmware/blackfin/bin/os.ldr';
 const CATALOG = 'content/op1_factory.json';
 const OWN_FILE = 'content/uninstall-probe.txt';
@@ -305,20 +339,7 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
   const candidate = readFileSync(build);
   const stock = readFileSync(found.fixtures['stock_os_ldr']!);
   image = digestOf(candidate).slice(0, 8);
-  // The stock manifest that belongs to this simulator fixture. It accepts only the original catalog.
-  const path = 'op1_factory.json';
-  const catalogHash = digestOf(Buffer.from('{"xyf_sim": "stand-in op1_factory.json"}\n'));
-  const listHash = digestOf(Buffer.from(`${catalogHash}  ${path}\n`));
-  const official = process.env['XYF_SIM_OFFICIAL_CONTENT'];
-  process.env['XYF_SIM_OFFICIAL_CONTENT'] =
-    `${listHash} ${catalogHash} 0,0,0 ${digestOf(Buffer.from(path)).slice(0, 8)}`;
-  let sim: SimInfo;
-  try {
-    sim = await powerOn('stock');
-  } finally {
-    if (official === undefined) delete process.env['XYF_SIM_OFFICIAL_CONTENT'];
-    else process.env['XYF_SIM_OFFICIAL_CONTENT'] = official;
-  }
+  const sim = await stockWithCatalog();
   await setupDone(sim); // the first start's setup
   await simulatedTrack5(sim, candidate);
   const file = (rel: string): string => join(sim.root, rel);
@@ -667,16 +688,44 @@ test('no look while the MTP copy runs; once it ends, XY Forever found mid-setup 
   await page.close();
 });
 
-test('the device refuses a missing stock os.ldr with no other OS kept: the page shows its words and the official 1.2.1 download', async () => {
+test('an empty library allows use without recovery, rejects wrong files and accepts an OS backup later', async () => {
   test.skip(why !== null, 'skipped: see the warning above');
-  const sim = await powerOn('missing'); // the menu stays, with USB
+  const sim = await powerOn('missing');
   await until('the menu', () => listening(sim));
-  const page = await open(running!.relay.url, true); // no click: the page looks on load
-  const refusal = page.locator('[data-problem=reinstall]');
-  await refusal.waitFor(); // the device's answer to the page's look: on its own time (nextLookHandsOver)
-  await stepIs(page, 3, 'bad');
-  expect(await refusal.textContent()).toContain('No OS found: put OP-XY 1.2.1 in upgrade/, then start again.');
-  expect(await refusal.getByRole('link', { name: /Download official OS 1\.2\.1/ }).isVisible()).toBe(true);
-  expect(new URL(page.url()).pathname).toBe('/install/');
+  const page = await open(running!.relay.url, true);
+  await untilPage(page, 'recovery options', () => page.getByTestId('recovery').isVisible());
+  if (await page.getByTestId('installed').isVisible()) await press(page, 'Open Device');
+  await foundInstalled(page);
+  const panel = page.getByTestId('recovery');
+  await untilPage(
+    page,
+    'stock recovery incomplete',
+    async () => (await panel.textContent())?.includes('incomplete') ?? false,
+  );
+  await expect(panel).toContainText('OS 1.2.1 and its factory files');
+  await expect(page.locator('[data-fact=boots]')).toHaveText('XY Forever menu');
+  await expect(panel.getByRole('link', { name: /Download 1.2.1/ })).toHaveAttribute(
+    'href',
+    'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw',
+  );
+  const picker = panel.locator('input[type=file]');
+  await picker.setInputFiles({ name: 'wrong.tfw', mimeType: 'application/octet-stream', buffer: IMAGE });
+  await expect(panel).toContainText('Nothing was sent');
+  expect(existsSync(join(sim.root, 'xy-forever/inbox/recovery-121.tfw'))).toBe(false);
+  const stock = readFileSync(found.fixtures['stock_os_ldr']!);
+  await picker.setInputFiles({ name: 'backup.ldr', mimeType: 'application/octet-stream', buffer: stock });
+  await untilPage(
+    page,
+    'backup verified',
+    async () => (await panel.textContent())?.includes('OS backup verified') ?? false,
+  );
+  await expect(panel).toContainText('Missing the factory files');
+  await expect(panel).toContainText('To boot an OS, add it on the Firmware page.');
+  expect(readFileSync(join(sim.root, 'xy-forever/recovery/os.ldr')).equals(stock)).toBe(true);
+  const download = page.waitForEvent('download');
+  await press(page, 'Back up OS 1.2.1');
+  const backup = await download;
+  expect(backup.suggestedFilename()).toBe('opxy-1.2.1.ldr');
+  expect(readFileSync(await backup.path()).equals(stock)).toBe(true);
   await page.close();
 });

@@ -9,7 +9,17 @@
 // OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's
 // content as found differs from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
 // Serial, then hands the owner to the app.
-import { JOB_ERRORS, LIBRARY_ROOT, STATUS, STOCK_ID, XYF_ROOT, isXyfError, jobStatus, parseRecord } from 'xy-forever';
+import {
+  JOB_ERRORS,
+  LIBRARY_ROOT,
+  STATUS,
+  STOCK_ID,
+  XYF_ROOT,
+  isXyfError,
+  jobStatus,
+  parseRecord,
+  recoverySupported,
+} from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA } from 'xy-forever/app';
 import { STOCK_121 } from '@/install/checks.ts';
@@ -180,8 +190,18 @@ export async function installState(client: Client, release: ReleasePin): Promise
     !expected(job.detail, job.error)
   )
     return { kind: 'refused', verdict: adoptVerdict(job.error, job.code, job.detail.slice('adopt '.length)) };
-  // no previous OS, and no OS 1.2.1 entry either: the setup stopped there
-  if (job?.detail === PREVIOUS_DETAIL && job.phase === 'failed' && (await stockMissing(client)))
+  // A recovery-capable menu can run without any startup OS. Let the owner reach Device and
+  // Firmware even if the previous setup left no usable stock entry.
+  if (recoverySupported(client) && !job?.planSteps && (!job || job.final)) {
+    return { kind: 'installed', firstStart: null };
+  }
+  // Older menus stopped if they could not find any OS.
+  if (
+    !recoverySupported(client) &&
+    job?.detail === PREVIOUS_DETAIL &&
+    job.phase === 'failed' &&
+    (await stockMissing(client))
+  )
     return { kind: 'refused', verdict: NO_OS };
   if (job && job.planSteps > 0) {
     const copying = (job.detail === ADOPT_DETAIL || job.detail === PREVIOUS_DETAIL) && !job.final;

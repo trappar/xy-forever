@@ -25,6 +25,20 @@ Shows the startup firmware and the version of XY Forever.
   the menu and checks it, with one progress bar for the whole thing.
 - **Uninstall:** see [troubleshooting](troubleshooting.md#uninstall).
 
+### Stock recovery
+
+On builds with stock recovery, **Device** shows whether your OP-XY has verified OS 1.2.1 and its factory
+files. Without these files, uninstall can’t fully restore your OP-XY to stock. You can still use XY Forever.
+
+- Choose **Add recovery file** for your original 1.2.1 `.tfw`. Restart your OP-XY to unpack it. Your startup
+  choice and previous firmware stay in place. Use **Check again** to verify the result.
+- **Back up OS 1.2.1** saves a verified OS-only `.ldr` on your computer. You can supply it with **Add
+  recovery file**. Keep your original `.tfw` too, because it includes the factory files.
+- Files go directly to your OP-XY over USB. You can supply a saved file even if the download disappears.
+  To add a firmware to boot, use **Firmware**.
+
+If you don’t see stock recovery, update XY Forever to a build that supports it (protocol 1.50 or later).
+
 ## Firmware
 
 **Use XY Forever’s firmware import for official updates.** Updating through teenage engineering’s updater can
@@ -46,7 +60,7 @@ your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in
   Official firmware keeps its version as its name.
 - **Delete** marks a firmware for deletion; the OP-XY deletes it at its next start. **Keep** takes the mark away.
   A firmware marked for deletion can't be picked. If you delete the startup firmware without picking another,
-  the OP-XY opens the menu. If you remove OP-XY 1.2.1, you may need its `.tfw` again to uninstall XY Forever.
+  the OP-XY opens the menu. On builds with stock recovery, the installed OP-XY 1.2.1 entry is kept for recovery.
 
 The library holds up to 16 firmware versions. If the website asks you to update XY Forever, do that first.
 Use **Firmware** for OS files and **Content** for sound packs. Both end in `.tfw`.

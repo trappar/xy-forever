@@ -20,8 +20,9 @@ and says why.
 - **A firmware you added is not in the list:** look in `xy-forever/inbox/` on the OP-XY. A `.tfw` that could not be
   added is renamed to end in `.tfw.failed`. Delete it and add the original file again. A file still named `.tfw` is
   tried again at the next start: free some space if the OP-XY is full.
-- **"No OS found"** on the first start: put teenage engineering's OS 1.2.1 update back in `upgrade/`, then start
-  again.
+- **No startup firmware** on the first start? Add firmware on the [Firmware page](website.md#firmware).
+  Use [stock recovery](website.md#stock-recovery) to provide missing originals for uninstall.
+  If an older build stops at “No OS found”, install a build with stock recovery.
 
 ## The website can't find the OP-XY
 

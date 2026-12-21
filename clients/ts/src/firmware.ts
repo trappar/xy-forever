@@ -537,16 +537,29 @@ export async function addFirmwareTfw(
   if ((await inboxFiles(client, call)).some((f) => f.name.toLowerCase() === file))
     throw new Error(`${file} is in use. Move it out of system/xy-forever/inbox in Files before adding ${entry.name}.`);
   const path = `${INBOX}/${file}`;
+  await sendFirmwareFile(client, path, data, transfer, sender);
+  return { ...entry, outcome: 'queued' as const };
+}
+
+/** Publish a verified upload in a package session, so catalog refresh only sees the complete file. */
+export async function sendFirmwareFile(
+  client: Client,
+  path: string,
+  data: Uint8Array,
+  transfer: TransferOptions,
+  sender?: FileSender,
+) {
+  const { onProgress: _progress, onCheck: _check, ...call } = transfer;
   // MTP writes directly, so keep the upload out of the inbox scan until read-back succeeds.
-  const aside = sender && asideFolder();
-  const moved = aside && (await sendAside(client, sender, `${aside}/${file}`, data, transfer));
+  const folder = asideFolder();
+  const aside = `${folder}/upload.tfw`;
+  const moved = sender && (await sendAside(client, sender, aside, data, transfer));
   // Closing a package session refreshes the device catalog. The new id is selectable as soon as this returns.
   await withFileSession(client, call, async (session) => {
     if (moved) {
-      await session.mkdir(INBOX);
-      await client.renamePath(`${aside}/${file}`, path, call);
+      await session.mkdir(path.slice(0, path.lastIndexOf('/')));
+      await client.renamePath(aside, path, call);
     } else await client.writeFile(path, data, transfer);
-    if (aside) await client.removeDir(aside, call).catch(() => {}); // after a failure the OP-XY removes it
+    if (sender) await client.removeDir(folder, call).catch(() => {}); // after a failure the OP-XY removes it
   });
-  return { ...entry, outcome: 'queued' as const };
 }

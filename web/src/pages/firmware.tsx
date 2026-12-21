@@ -1,7 +1,7 @@
 // Firmware: the OP-XY's firmware library. The startup pick is saved as the OP-XY's own Firmware page saves it
 // (setStartup: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
-// on its row) and renamed. Firmware .tfw files are queued unchanged. Any firmware can be marked for
+// on its row) and renamed. Firmware .tfw files are queued unchanged. Firmware other than the protected 1.2.1 entry can be marked for
 // deletion (the one that ran too: the next start switches first, then deletes it), saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
@@ -18,6 +18,7 @@ import {
   nameRefusal,
   packMarked,
   parseOpenXyZip,
+  recoverySupported,
   renameFirmware,
   setStartup,
   STOCK_ID,
@@ -291,7 +292,8 @@ export default function FirmwarePage() {
               const deleting = marked(row);
               const here = dropRow === row.id;
               const editing = renaming?.id === row.id;
-              const deletable = supportsInbox || (!next && row.id !== STOCK_ID);
+              const protectedStock = row.id === STOCK_ID && !row.pending && recoverySupported(device());
+              const deletable = !protectedStock && (supportsInbox || (!next && row.id !== STOCK_ID));
               return (
                 <tr
                   key={row.id}
