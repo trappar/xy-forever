@@ -10,6 +10,9 @@ namespace usb_service {
 // latched read_enabled) BEFORE op 9 goes out, never after: after a lone restart A's bootloader would
 // take the op 9 (it has no path policy). Not serving: link, nothing sent.
 U32 enter_writes() {
+    // A cannot remount read-write while the menu's background pack scan holds a directory.
+    // Release it as prepare_now does. The next scan starts again from the top.
+    pack_scan_end();
     if (mounted == file_client::mounted_stale) {
         if (!a_serving()) return P::s_link;
         file_client::release(mounted);

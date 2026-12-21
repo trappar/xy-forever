@@ -610,6 +610,25 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     }
   });
 
+  test('a serial upload can start during a background pack rescan', async () => {
+    // A pack change triggers a rescan. More folders than one pass reads keep its handle open.
+    for (let i = 0; i < 64; i++) seed(`/yaffs2/content/dlc/p${i}/manifest.json`, JSON.stringify({ name: `p${i}` }));
+    const path = '/yaffs2/xy-forever/inbox/during.tfw';
+    try {
+      const packs = await listPacks(client);
+      const p1 = packs.find((p) => p.id === 'p1')!;
+      await savePackChange(client, p1, 'off', packs, { untilWritten: false });
+      await client.pause(1200);
+      await savePackChange(client, p1, 'on', packs, { untilWritten: false });
+      const data = new Uint8Array(512);
+      await client.writeFile(path, data);
+      expect(readFileSync(host(path))).toEqual(Buffer.from(data));
+    } finally {
+      rmSync(host('/yaffs2/content/dlc'), { recursive: true, force: true });
+      rmSync(host(path), { force: true });
+    }
+  });
+
   test('a startup pick at once after two quick pack switches: the menu reading the packs again gives way to it', async () => {
     const id = 'user-my-firmware'; // added by the test before
     // each pack change saved has the menu read the packs again, through one open folder kept between its passes (at
