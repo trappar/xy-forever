@@ -21,7 +21,18 @@ import pytest
 from sim_base import profile_for, stock
 from test_ldr import header, image
 
-from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, transport, xyf
+from xy_forever import (
+    dev_entry,
+    device_client,
+    device_jobs,
+    host_trust,
+    menu_log,
+    midi_menu,
+    package_records,
+    transport,
+    xyf,
+)
+from xy_forever import device_settings as xyf_settings
 from xy_forever import usb_proto as P
 from xy_forever.common import sha256_hex
 from xy_forever.ldr import parse_ldr
@@ -825,6 +836,65 @@ class FakeDevice:
             return P.ids.S_NOT_FOUND, b''
         data = self.files[path]
         return (0, data) if len(data) <= limit else (P.STATUS_NAMES.index('too_large'), data[:limit])
+
+
+class SettingsTest(unittest.TestCase):
+    def test_a_value_is_a_word_or_a_label_never_its_number(self):
+        """The screen saver's words are numbers: "3" is no value of it (by position it would be 10 min), refused before
+        connecting, as any other value it does not take."""
+        for value in ('3', '4', '0', '15'):
+            with self.subTest(value=value):
+                lines = []
+                args = SimpleNamespace(change=['set', 'saver', value], yes=False)
+                self.assertEqual(xyf.settings(args, lines.append, connect=lambda *a, **k: self.fail('connected')), 2)
+                self.assertEqual(lines, ['xyf settings: refused: saver takes 1, 2, 5, 10, off'])
+        saver = xyf_settings.setting('saver')
+        self.assertEqual([xyf_settings.value_index(saver, v) for v in ('1', '10', 'off', '5 min')], [0, 3, 4, 2])
+
+
+class SessionTest(unittest.TestCase):
+    def test_serial_off_declined_or_unsupported_is_one_line(self):
+        """No traceback when a request is refused for the whole connection: the reason (with how to get serial back, or
+        to be asked again), exit 2."""
+        for error in (
+            host_trust.SerialOff(host_trust.SERIAL_OFF),
+            host_trust.NotAllowed(host_trust.NOT_ALLOWED),
+            device_client.Unsupported('the device (XY Forever 0.4.0) does not answer settings.get (0x5a); update'),
+        ):
+            with self.subTest(error=type(error).__name__), mock.patch.object(device_jobs, 'ready'):
+                lines = []
+
+                def work(dev, detail):
+                    raise error
+
+                def connect(*_, **__):
+                    return FakeDevice({}), 'port', 'hello'
+
+                args = SimpleNamespace(wait=1.0, verbose=False)
+                self.assertEqual(xyf.session('xyf settings', args, work, lines.append, connect), 2)
+                self.assertEqual(lines, ['xyf settings: %s' % error])
+
+
+class PreflightTest(unittest.TestCase):
+    def test_a_new_xyf_dev_is_refused_when_the_library_is_full(self):
+        """As xyf add: no new entry past LIBRARY_MAX (the menu's library scan would drop another one); xyf-dev already
+        there is replaced, so it still goes."""
+
+        class Dev(FakeDevice):
+            def read_file(self, path, *_):
+                return (0, self.files[path]) if path in self.files else (P.ids.S_NOT_FOUND, b'')
+
+        folder = dev_entry.package_store.LIBRARY + '/%s/manifest.json'
+        files = {folder % ('user-%02d' % n): b'{}' for n in range(dev_entry.LIBRARY_MAX - 1)}
+        self.assertIs(dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM), False)
+        files[folder % 'user-last'] = b'{}'
+        with self.assertRaisesRegex(
+            dev_entry.Refused, '^your OP-XY has %d firmwares, as many as it holds' % dev_entry.LIBRARY_MAX
+        ):
+            dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM)
+        del files[folder % 'user-last']
+        files[folder % dev_entry.ENTRY] = b'{}'
+        self.assertIs(dev_entry.preflight(Dev(files), kind=dev_entry.KIND_CUSTOM), False)
 
 
 def os_log(name, lines):

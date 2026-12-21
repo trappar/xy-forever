@@ -36,7 +36,7 @@ from . import device_jobs, native_json, package_records, package_store
 from .common import Refused, sha256_hex
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
-from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY, TRANSPORT
+from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY, S_NOT_FOUND, TRANSPORT
 from .xyf_entry import firmware_fields, read_files_sha256
 
 STOCK_SHA256 = TRANSPORT['stock_os_ldr_sha256'][0]  # OS 1.2.1 (protocol/v1.json)
@@ -340,6 +340,13 @@ def preflight(dev, needs_os=None, kind=KIND_OPEN_XY):
     state = current_state(slots)
     if state and state[2].get('default') == ENTRY:
         raise Refused('%s is the startup firmware on the OP-XY: pick another startup firmware first' % ENTRY)
+    code, entries = dev.list_dir(package_store.LIBRARY)
+    if code and code != S_NOT_FOUND:
+        raise Refused('the library could not be read (%s)' % device_jobs.plain(code))
+    folders = [raw for found, _, raw in entries if found == 1] if not code else []
+    if ENTRY.encode() not in folders and len(folders) >= LIBRARY_MAX:
+        # A new entry past this many: the menu's library scan (target/boot/library.cpp) would drop another one.
+        raise Refused('your OP-XY has %d firmwares, as many as it holds: delete one on its Firmware page' % LIBRARY_MAX)
     if kind != KIND_OPEN_XY:
         return False
     code, head = dev.read_file(CONTENT_STATE, 0, 256)

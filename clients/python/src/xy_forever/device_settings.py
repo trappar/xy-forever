@@ -30,13 +30,10 @@ def setting(name):
 
 
 def value_index(s, value):
-    """The number of a setting's value given by its word, its device label or its number, or Refused. A word or label
-    wins over a number: the screen saver's words are numbers (1, 2, 5, 10), so "1" is its first value, not its second."""
+    """The number of a setting's value given by its word or its device label, or Refused. Never by that number: the
+    screen saver's words are numbers (1, 2, 5, 10), so "3" would set 10 min."""
     for i, v in enumerate(s['values']):
         if value in (v['word'], v['label']):
-            return i
-    for i in range(len(s['values'])):
-        if value == str(i):
             return i
     raise Refused('%s takes %s' % (s['name'], ', '.join(v['word'] for v in s['values'])))
 
@@ -62,7 +59,7 @@ def read(dev, sleep=None, clock=time.monotonic, timeout=READ_S):
 
 
 def change(dev, name, value, sleep=None, clock=time.monotonic, timeout=READ_S):
-    """settings.set: name (a setting's name or label) to value (its word, label or number). Returns the value's
+    """settings.set: name (a setting's name or label) to value (its word or label). Returns the value's
     number; Refused with the device's reason (settings.json from a newer XY Forever) or a status name."""
     s = setting(name)
     index = value_index(s, value)
