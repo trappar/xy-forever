@@ -410,7 +410,9 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
         for (const frame of requests.feed(message)) {
           if (frame.type === wire.TYPE['boot.uninstall_start']) {
             starts++;
-            expect(wire.decodeBootUninstallStartRequest(frame.payload).confirm).toBe(1);
+            const command = wire.decodeBootUninstallStartRequest(frame.payload);
+            expect(command.confirm).toBe(1);
+            expect(command.token).toBeGreaterThan(0);
             if (interrupted) await control(sim.control, 'set fail_select 1');
           }
           if (starts && serialVisible) {
@@ -464,6 +466,14 @@ async function installedWithOtherContent(build: string, interrupted: boolean, pr
   };
 }
 
+async function previewUninstall(page: Page): Promise<void> {
+  await press(page, 'Uninstall XY Forever');
+  const dialog = page.getByRole('alertdialog');
+  await untilPage(page, 'restore target before uninstall', () => dialog.isVisible());
+  for (const phrase of ['parked workspaces', 'disabled sound packs', 'queued uploads', 'active sound packs'])
+    await expect(dialog).toContainText(phrase);
+}
+
 test('uninstalls to a verified stock partition, then installs again from the same browser', async () => {
   const { sim, page, relay, file, candidate, stock, starts, showSerial } = await installedWithOtherContent(
     verifiedBuild(found),
@@ -471,7 +481,9 @@ test('uninstalls to a verified stock partition, then installs again from the sam
   );
   try {
     await nav(page, 'Device').click();
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
+    await expect(page.getByRole('alertdialog')).toContainText('OP-XY 1.2.1 and its original factory files');
+    await expect(page.getByRole('alertdialog')).toContainText('Edits and extra files');
     await press(page, 'Uninstall');
     // The fake MTP endpoint has no stock-OS grant. Wait for the device job before confirming the screen.
     const failure = page.locator('[data-testid=notice][data-type=error]');
@@ -524,12 +536,12 @@ test("an uninstall cancelled, then stopped at the boot write, keeps XY Forever, 
   const { sim, page, file, candidate, starts } = await installedWithOtherContent(verifiedBuild(found), true);
   try {
     await nav(page, 'Device').click();
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
     await press(page, 'Cancel');
     expect(starts()).toBe(0);
     expect(existsSync(file(OWN_FILE))).toBe(true);
 
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
     await press(page, 'Uninstall');
     // The page's own words, the OS named in full (the device's line reaches USB cut to 31 characters)
     await expect(page.getByTestId('notice')).toHaveText('Uninstall failed: OP-XY 1.2.1: boot partition check failed.', {
@@ -549,7 +561,9 @@ test('an uninstall that would restore a custom firmware with a long name names i
   const { page, file } = await installedWithOtherContent(verifiedBuild(found), true, name);
   try {
     await nav(page, 'Device').click();
-    await press(page, 'Uninstall XY Forever');
+    await previewUninstall(page);
+    await expect(page.getByRole('alertdialog')).toContainText(`previous OS, ${name} 0.0.8`);
+    await expect(page.getByRole('alertdialog')).toContainText('won’t return it to stock');
     await press(page, 'Uninstall');
     await expect(page.getByTestId('notice')).toHaveText(
       `Uninstall failed: ${name} 0.0.8: boot partition check failed.`,
@@ -712,6 +726,11 @@ test('an empty library allows use without recovery, rejects wrong files and acce
     'href',
     'https://teenage.engineering/_software/op-xy/opxy_firmware_1_2_1.tfw',
   );
+  await press(page, 'Uninstall XY Forever');
+  await untilPage(page, 'no verified OS', () =>
+    page.getByTestId('notice').filter({ hasText: 'No verified OS to restore' }).isVisible(),
+  );
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   const picker = panel.locator('input[type=file]');
   await picker.setInputFiles({ name: 'wrong.tfw', mimeType: 'application/octet-stream', buffer: IMAGE });
   await expect(panel).toContainText('Nothing was sent');
@@ -726,6 +745,17 @@ test('an empty library allows use without recovery, rejects wrong files and acce
   await expect(panel).toContainText('Missing the factory files');
   await expect(panel).toContainText('To boot an OS, add it on the Firmware page.');
   expect(readFileSync(join(sim.root, 'xy-forever/recovery/os.ldr')).equals(stock)).toBe(true);
+  await previewUninstall(page);
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('without a verified factory set');
+  await page.setViewportSize({ width: 850, height: 475 });
+  // Even a short window can reach both actions if the warning has to scroll.
+  await dialog.evaluate((e) => {
+    e.scrollTop = e.scrollHeight;
+  });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('button', { name: 'Uninstall' })).toBeInViewport({ ratio: 1 });
+  await press(page, 'Cancel');
   const download = page.waitForEvent('download');
   await press(page, 'Back up OS 1.2.1');
   const backup = await download;

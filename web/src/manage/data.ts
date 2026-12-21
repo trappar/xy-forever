@@ -266,5 +266,5 @@ export function useDeviceCheck(connected: boolean): void {
 }
 
 /** After a change: what the pages and the sidebar show, read again. */
-export const reread = (...keys: ('packs' | 'firmware' | 'space' | 'device')[]): Promise<void[]> =>
+export const reread = (...keys: ('packs' | 'firmware' | 'space' | 'device' | 'recovery')[]): Promise<void[]> =>
   Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));

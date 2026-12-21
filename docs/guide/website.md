@@ -23,7 +23,10 @@ Shows the startup firmware and the version of XY Forever.
 
 - **Update:** when a newer XY Forever is out, the page offers it. The update writes the new version, restarts into
   the menu and checks it, with one progress bar for the whole thing.
-- **Uninstall:** see [troubleshooting](troubleshooting.md#uninstall).
+- **Uninstall** checks which OS your OP-XY can restore and shows its name before you confirm. With an
+  incomplete stock set you may see a different OS or a warning about missing factory files. If no OS is
+  available, you can [add a recovery file](#stock-recovery) and try again. Older builds without a preview
+  still offer uninstall. Read [what you keep and what you lose](troubleshooting.md#uninstall) first.
 
 ### Stock recovery
 

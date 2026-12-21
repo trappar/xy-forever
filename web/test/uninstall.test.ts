@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { XyfError, protocol } from 'xy-forever';
-import type { Client } from 'xy-forever';
-import { stockVisible, uninstallXyf } from '@/manage/uninstall.ts';
+import type { Client, RestoreChoice } from 'xy-forever';
+import { stockVisible, uninstallWarning, uninstallXyf } from '@/manage/uninstall.ts';
 
 const status = (phase: number, detail: string, code = 0) => ({
   phase,
@@ -29,8 +29,11 @@ function fixture(folders: string[] = [], manifests: Record<string, Record<string
     if (!manifest) throw notFound();
     return manifest;
   });
-  const client = { call, pause: vi.fn(), listDir, libraryEntry };
-  return { call, step, run: () => uninstallXyf(client as unknown as Client, step) };
+  const run = (choice: RestoreChoice | null = null) => {
+    const client = { call, pause: vi.fn(), listDir, libraryEntry, info: { hello: { answers: () => choice !== null } } };
+    return uninstallXyf(client as unknown as Client, step, choice);
+  };
+  return { call, step, run };
 }
 
 it('starts one device job, displays its progress and waits for stock boot confirmation', async () => {
@@ -120,4 +123,21 @@ it('matches the stock OS USB identity and serial of the unit that accepted the u
   usb.getDevices.mockResolvedValue([{ ...seen, productId: 0x0021 }]);
   expect(await stockVisible('unit-one', usb)).toBe(false);
   expect(await stockVisible('unit-one', undefined)).toBe(false);
+});
+
+it('uses the exact choice and its token, with no fallback or automatic retry on a stale confirmation', async () => {
+  const choice: RestoreChoice = { target: 'upgrade', label: 'Custom OS', os: false, content: true, token: 42 };
+  expect(uninstallWarning(choice)).toContain('upgrade folder, Custom OS');
+  expect(uninstallWarning(choice)).toContain('won’t return it to stock');
+  expect(uninstallWarning({ ...choice, os: true, content: false })).toContain('needs its factory files');
+  expect(uninstallWarning(null)).toContain('can’t preview');
+  const { call, run } = fixture([entry('opxy-121')]);
+  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(8, 'Complete'));
+  await expect(run(choice)).resolves.toMatchObject({ os: 'Custom OS' });
+  expect(call.mock.calls[0]).toEqual(['boot.uninstall_start', { confirm: 1, token: 42 }]);
+  call.mockRejectedValueOnce(new XyfError('refused', 'stale token'));
+  await expect(run(choice)).rejects.toThrow('Choose Uninstall again');
+  call.mockResolvedValueOnce(receipt).mockResolvedValueOnce(status(9, 'Restore changed', protocol.STATUS.refused));
+  await expect(run(choice)).rejects.toThrow('Choose Uninstall again');
+  expect(call.mock.calls.filter(([name]) => name === 'boot.uninstall_start')).toHaveLength(3);
 });
