@@ -98,8 +98,7 @@ def spare(session):
     if config is None:
         config = session.read(CONFIG + '.old', optional=True)
     if config is not None:
-        native_json.config_text(config)
-        desired = native_json.parse(config, native_json.CONFIG_SCHEMA)['desired']
+        desired = native_json.config_read(config)['desired']
         if desired['base'] != active or desired.get('deleted'):
             raise dev_entry.Refused('apply or undo pending firmware and pack changes before --persist')
     mark_data = session.read(MARK, optional=True)
@@ -203,8 +202,7 @@ def verify(dev, slot, image, content, kind, state):
     content state record before the save, which a user image's save leaves as it is."""
     with package_store.Session(dev, sweep=False) as session:
         config = session.read(CONFIG)
-        native_json.config_text(config)
-        base = native_json.parse(config, native_json.CONFIG_SCHEMA)['desired']['base']
+        base = native_json.config_read(config)['desired']['base']
         mark = native_json.parse(session.read(MARK), native_json.CONVERGED_SCHEMA)
         if (
             base != slot

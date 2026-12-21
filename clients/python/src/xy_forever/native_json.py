@@ -1,8 +1,7 @@
 """Versioned XY Forever JSON records; the host twin of native/json.hpp.
 
-The text views are internal adapters for the existing semantic readers. They are
-never written as competing native records. JSON identity is independent of the
-package's display version. The device's own small records (settings, state slots,
+Records are read straight into their fields (package_fields, config_read), as the
+firmware reads them. JSON identity is independent of the package's display version. The device's own small records (settings, state slots,
 jobs, ...) use the same identity and bounds: record() writes them as the firmware's
 json::Writer does, byte for byte.
 """
@@ -125,20 +124,22 @@ def _scalar(key, value):
     return _text(value)
 
 
-def package_text(data):
-    """JSON package -> bounded key/value view, including typed native extras."""
+def package_fields(data):
+    """JSON package -> {field: its value as text} in record order (numbers in decimal, addresses as 0x%08x, lists
+    and pairs comma-joined, null as -), every field checked and the record's field budget (each field a name=value
+    line, LF: at most 4096 bytes) kept, as the firmware's package_record reads it."""
     root = parse(data, PACKAGE_SCHEMA)
     fields = {k: v for k, v in root.items() if k not in ('schema', 'schema_version')}
     _need('type' in fields and len(fields) <= FIELD_COUNT, 'JSON package fields')
-    lines = []
+    out, budget = {}, 0
     for key, value in fields.items():
         _need(re.fullmatch(r'[a-z0-9_]{1,31}', key), 'JSON field name')
         scalar = _scalar(key, value)
         _need(len(scalar) <= VALUE_BYTES, 'JSON field value limit')
-        lines.append('%s=%s\n' % (key, scalar))
-    result = ''.join(lines).encode('ascii')
-    _need(len(result) <= 4096, 'JSON capacity')
-    return result
+        out[key] = scalar
+        budget += len(key) + len(scalar) + 2
+    _need(budget <= 4096, 'JSON capacity')
+    return out
 
 
 def package_document(fields):
@@ -159,15 +160,17 @@ def package_document(fields):
             value = float(value)
         out[key] = value
     data = (json.dumps(out, ensure_ascii=False, separators=(',', ':'), allow_nan=False) + '\n').encode()
-    package_text(data)
+    package_fields(data)
     return data
 
 
-def config_text(data):
+def config_read(data):
+    """config.json -> its root ({desired, built}), every field checked and the record's field budget (each field a
+    name=value line, LF, plus format=1: at most 2048 bytes) kept, as the firmware's json::config_read reads it."""
     root = parse(data, CONFIG_SCHEMA)
     desired, built = root.get('desired'), root.get('built')
     _need(isinstance(desired, dict), 'JSON desired object')
-    lines = ['format=1\n']
+    budget = len('format=1\n')
     for key in ('base', 'profile', 'generation', 'memory'):
         value = _text(desired.get(key), 31)
         if key != 'memory':
@@ -176,13 +179,12 @@ def config_text(data):
                 'JSON configuration identifier',
             )
         _need(key != 'memory' or value in ('standard', 'expanded'), 'JSON memory choice')
-        lines.append('%s=%s\n' % (key, value))
+        budget += len(key) + len(value) + 2
     _need(type(desired.get('unverified')) is bool, 'JSON unverified boolean')
-    lines.append('unverified=%d\n' % desired['unverified'])
+    budget += len('unverified=0\n')
     safe = desired.get('safe', False)
     _need(type(safe) is bool, 'JSON safe boolean')
-    if safe:
-        lines.append('safe=1\n')
+    budget += len('safe=1\n') if safe else 0
     _need('built' in root and (built is None or isinstance(built, dict)), 'JSON built object or null')
     if built is not None:
         for key in ('base', 'generation', 'memory', 'slot', 'sha256'):
@@ -196,17 +198,10 @@ def config_text(data):
         )
         count, selected = _uint(built.get('count')), _uint(built.get('set'))
         _need(count <= LIST_COUNT, 'JSON build selection count')
-        lines.append(
+        expanded = ' expanded' if built['memory'] == 'expanded' else ''
+        budget += len(
             'built=%s %s %08x %d%s\nslot=%s\nstamp=%s\n'
-            % (
-                built['base'],
-                built['generation'],
-                selected,
-                count,
-                ' expanded' if built['memory'] == 'expanded' else '',
-                built['slot'],
-                built['sha256'],
-            )
+            % (built['base'], built['generation'], selected, count, expanded, built['slot'], built['sha256'])
         )
     mods = desired.get('mods')
     _need(isinstance(mods, list) and len(mods) <= LIST_COUNT, 'JSON mods list')
@@ -218,11 +213,9 @@ def config_text(data):
             'JSON mod identifier',
         )
     _need(len(set(mods)) == len(mods), 'duplicate JSON selection')
-    lines.extend(_pack_lines(desired))
-    lines.append('mods=%s\n' % ','.join(mods))
-    result = ''.join(lines).encode('ascii')
-    _need(len(result) <= 2048, 'JSON capacity')
-    return result
+    budget += _pack_budget(desired) + len('mods=%s\n' % ','.join(mods))
+    _need(budget <= 2048, 'JSON capacity')
+    return root
 
 
 def _pack_names(names):
@@ -242,19 +235,19 @@ def _pack_names(names):
     return names
 
 
-def _pack_lines(desired):
+def _pack_budget(desired):
     """#290: desired.packs (the packs turned on; #413: one list for every base), desired.deleted (delete marks) and
-    (#424) desired.off (the packs without our records turned off) as the text view's packs=, deleted= and off= lines;
-    none when absent or empty."""
-    lines = []
+    (#424) desired.off (the packs without our records turned off), each checked; their share of the field budget
+    (packs when present, the others when they name any)."""
+    budget = 0
     packs = desired.get('packs')
     if packs is not None:
-        lines.append('packs=%s\n' % ','.join(_pack_names(packs)))
+        budget += len('packs=%s\n' % ','.join(_pack_names(packs)))
     for key in ('deleted', 'off'):  # #424: off, the packs without our records turned off
         names = _pack_names(desired.get(key, []))
         if names:
-            lines.append('%s=%s\n' % (key, ','.join(names)))
-    return lines
+            budget += len('%s=%s\n' % (key, ','.join(names)))
+    return budget
 
 
 def config_document(fields):
@@ -291,7 +284,7 @@ def config_document(fields):
         )
         + '\n'
     ).encode()
-    config_text(data)
+    config_read(data)
     return data
 
 

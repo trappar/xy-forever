@@ -540,7 +540,7 @@ class FirstStart(A.AdoptBase):
                 self.key(knob1)  # Firmware opens, the startup base selected
                 self.key(row_key)  # the other one
                 self.key(knob2)  # picked: saved as the base
-                self.wait(lambda: 'base=%s\n' % entry in self.config_text(), 'the pick saved')
+                self.wait(lambda: self.saved_base() == entry, 'the pick saved')
                 self.sim.settle()  # read back: the next boot changes the base
                 self.key(m1)  # home
                 self.key(m4, (1,))  # converges to it and boots (no release reaches B)
@@ -555,6 +555,6 @@ class FirstStart(A.AdoptBase):
                 self.sim.settle()
                 self.assertEqual(self.default(), entry)
 
-    def config_text(self):
+    def saved_base(self):
         path = self.root / 'xy-forever/config.json'
-        return native_json.config_text(path.read_bytes()).decode() if path.exists() else ''
+        return native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None

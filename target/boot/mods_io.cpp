@@ -17,7 +17,7 @@
 #include "boot/changes.hpp"
 #include "content/content.hpp"
 #include "records/save_log.hpp"
-#include "records/package_record.hpp"
+#include "../../native/json.hpp"
 // See mods_io.hpp. Every storage request is one bounded file-client call; a request past its bound marks B's mount
 // stale (op 9 before the next open closes what A held).
 namespace xy_forever { namespace mods_io {
@@ -77,7 +77,7 @@ bool present(const char* path) {              // one stat; io.why set when A did
     io.why = s_ok;
     return r.value == 0;
 }
-// The whole small file into io.buffer (all of it: Open-XY 0.0.8's base services.txt is 3.3 KB, past read_bytes).
+// The whole small file into io.buffer (all of it: Open-XY 0.0.8's base services.txt is 3.3 KB).
 bool read_text(const char* path, uint32_t& bytes) {
     bytes = 0;
     io.why = fc::read_file(path, 0, false, io.buffer, sizeof(io.buffer), bytes, usb_menu::page_mount());

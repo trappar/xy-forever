@@ -7,9 +7,9 @@
 // applies it, usb_menu's config job writes it).
 // Functions are static: an inline (weak) function is a register call on Blackfin (the builder's call audit).
 //
-// The in-memory view of the JSON record (key=value lines, LF; json::config_text renders it): base=<library entry id>,
-// the firmware the next boot starts, and the content pack lines (pack_plan.hpp). The record's other fields (its
-// mod selection, from before #402) are written empty and not read.
+// The JSON record (json::config_read reads it): its base, the library entry the next boot starts, and the content
+// packs (mods_packs.ipp keeps them as packs=, deleted= and off= lines). The record's other fields (its mod selection,
+// from before #402) are written empty and not read.
 // Save replaces config.json with config.json.part and config.json.old.
 namespace xyf { namespace config {
 static const char path[] = "/yaffs2/xy-forever/config.json";
@@ -17,7 +17,7 @@ static const char old_path[] = "/yaffs2/xy-forever/config.json.old";
 static const char part_path[] = "/yaffs2/xy-forever/config.json.part";
 static const char* const names[] = {"config.json", "config.json.old"};
 static const char* const paths[] = {path, old_path};
-static const uint32_t path_count = sizeof(names) / sizeof(names[0]), max_text = 2048;
+static const uint32_t path_count = sizeof(names) / sizeof(names[0]);
 enum State : uint32_t { unread = 0, none = 1, present = 2, failed = 3 };
 struct Record {
     uint32_t state;
@@ -48,16 +48,6 @@ static inline const char* value(const char* t, uint32_t length, const char* key,
     }
     n = 0;
     return 0;
-}
-static inline void field(const char* t, uint32_t length, const char* key, char* out, uint32_t capacity) {
-    uint32_t n = 0, k = 0;
-    const char* v = value(t, length, key, n);
-    for (; v && k != n && k + 1 < capacity; ++k) out[k] = v[k];
-    out[k] = 0;
-}
-static inline void parse(const char* t, uint32_t length, Record& r) {
-    clear(r, present);
-    field(t, length, "base", r.base, sizeof(r.base));
 }
 // Text writer (bounded; ok false when it did not fit).
 struct Out {

@@ -7,8 +7,8 @@ Adding, removing and keeping content by hash: [Package transactions](package-tra
 ## Package manifest
 
 Packages use `manifest.json` with schema `xy-forever.package` and an independent
-`schema_version`; there is no other manifest to read. The strict reader checks its bounded
-[text view](state.md#records). See [JSON encoding and typed fields](native-json/schemas.md).
+`schema_version`; there is no other manifest to read. The strict reader checks its fields
+([records](state.md#records)). See [JSON encoding and typed fields](native-json/schemas.md).
 
 | Key | Value (strict reader) |
 |---|---|

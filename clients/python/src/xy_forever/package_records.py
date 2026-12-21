@@ -1,7 +1,7 @@
 """Package metadata: manifest.json, the package's native JSON record.
 
-Strict package admission uses xyf_entry.parse_manifest on the bounded JSON adapter's text view. Keep the original
-bytes for files.sha256 and journal source checks before requesting this view.
+Strict package admission reads the record's fields (native_json.package_fields) through xyf_entry.manifest_fields, as
+the firmware does. Keep the original bytes for files.sha256 and journal source checks.
 """
 
 from pathlib import Path
@@ -29,35 +29,22 @@ def local_name(folder):
     return NATIVE
 
 
-def text_view(data, name=NATIVE):
+def values(data, name=NATIVE):
+    """All fields as text, including the link/patch extras."""
     try:
-        return native_json.package_text(data)
+        return native_json.package_fields(data)
     except native_json.RecordError as error:
         raise native_json.RecordError('%s: %s' % (name, error)) from error
 
 
-def view_values(view):
-    """A text view's fields (key=value lines)."""
-    return dict(
-        line.split('=', 1)
-        for line in view.decode('utf-8', 'replace').splitlines()
-        if '=' in line and not line.startswith('#')
-    )
-
-
-def values(data, name=NATIVE):
-    """All fields, including the link/patch extras."""
-    return view_values(text_view(data, name))
-
-
 def parse(data, name=NATIVE):
-    from .xyf_entry import parse_manifest
+    from .xyf_entry import manifest_fields
 
-    return parse_manifest(text_view(data, name))
+    return manifest_fields(values(data, name))
 
 
 def document(fields, extra=()):
     """Encode canonical typed metadata using the existing package field rules and ordering."""
-    from .xyf_entry import manifest_text
+    from .xyf_entry import manifest_values
 
-    return native_json.package_document(view_values(manifest_text(fields, extra).encode('ascii')))
+    return native_json.package_document(manifest_values(fields, extra))

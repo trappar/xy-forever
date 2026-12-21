@@ -37,8 +37,7 @@ class Startup(I.PackSetup):
         path = self.root / I.CONFIG
         deadline = time.monotonic() + bounds.WAIT_S
         while True:
-            view = native_json.config_text(path.read_bytes()).decode() if path.exists() else ''
-            base = dict(line.split('=', 1) for line in view.splitlines() if '=' in line).get('base')
+            base = native_json.config_read(path.read_bytes())['desired']['base'] if path.exists() else None
             if base == want:
                 return
             self.assertLess(time.monotonic(), deadline, (base, want))

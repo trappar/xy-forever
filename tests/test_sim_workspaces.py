@@ -114,9 +114,9 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
             self.assertLess(time.monotonic(), deadline)
             path = self.root / 'xy-forever/config.json'
             if path.exists():
-                view = native_json.config_text(path.read_bytes()).decode()
-                fields = dict(line.split('=', 1) for line in view.splitlines() if '=' in line)
-                if (fields.get('packs'), fields.get('deleted')) == want:
+                desired = native_json.config_read(path.read_bytes())['desired']
+                on = ','.join(desired['packs']) if 'packs' in desired else None
+                if (on, ','.join(desired.get('deleted', ())) or None) == want:
                     return
             self.sim.advance(100)
 

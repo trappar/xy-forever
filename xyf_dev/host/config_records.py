@@ -17,19 +17,18 @@ def limit(name):
 
 
 def fields(data, name):
-    """Decode the selected record (its size, then its JSON) into its text view's fields."""
+    """Read the selected record (its size, then its JSON): its root, {desired, built}."""
     cap = limit(name)
     if len(data) > cap:
         raise ValueError('%s exceeds %d bytes' % (name, cap))
     try:
-        text = native_json.config_text(data).decode('utf-8', 'replace')
+        return native_json.config_read(data)
     except ValueError as error:
         raise ValueError('%s: %s' % (name, error)) from error
-    return dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
 
 
 def read(dev):
-    """Return (name, exact bytes, fields), or None if no configuration is present."""
+    """Return (name, exact bytes, its root: {desired, built}), or None if no configuration is present."""
     code, entries = dev.list_dir(ROOT)
     if code == P.ids.S_NOT_FOUND:
         return None

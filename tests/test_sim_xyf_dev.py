@@ -151,7 +151,7 @@ class DevEntry(Switch, unittest.TestCase):
             self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
             self.assertIn('"entry":"%s"' % saved, self.record())
             config = (self.root / 'xy-forever/config.json').read_bytes()
-            self.assertIn(('base=%s\n' % saved).encode(), native_json.config_text(config))
+            self.assertEqual(native_json.config_read(config)['desired']['base'], saved)
 
         cold_start()
         self.menu_again()

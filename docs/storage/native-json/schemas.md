@@ -23,15 +23,15 @@ metadata remain strings. `bytes` and `machines` are integers. The extras of the
 | JSON type | Fields |
 |---|---|
 | unsigned 32-bit integer | `module_base`, `module_bytes`, `stock_bytes`, `edits`, `objects`, `extensions`, `code`, `data`, `state`, `runtime_code`, `runtime_data`, `runtime_state`, `catalog_engine_at`, `catalog_fx_at`, `catalog_seq_at`, `stock_records`, `reserved_bytes`, `heap_fill_base`, `heap_fill_bytes`, `expanded_module_base`, `order`, `link`, `presets` |
-| unsigned integer or `null` | `engine`, `effect`, `player`, `page` (the text view's `-`) |
-| array of strings | `services`, `features`, `claims`, `accessors` (the text view's `-`: `[]`) |
-| pair of unsigned integers or `null` | `catalog_number` (the text view's `start,end` or `-`) |
+| unsigned integer or `null` | `engine`, `effect`, `player`, `page` (as text: `-`) |
+| array of strings | `services`, `features`, `claims`, `accessors` (as text: `a,b`; `[]` is `-`) |
+| pair of unsigned integers or `null` | `catalog_number` (as text: `start,end` or `-`) |
 | number | `cpu_peak_percent` (display metadata) |
 
-Other extras remain bounded strings. Address fields are JSON integers; the
-internal text view renders addresses as hex because existing linker/patch readers
-use hex. No internal view is saved as a second competing record. Native semantic
-readers still own type-specific required fields, dependency and integrity checks.
+Other extras remain bounded strings. Address fields are JSON integers; read as text
+(`package_fields`), they are hex because existing linker/patch readers use hex.
+Native semantic readers still own type-specific required fields, dependency and
+integrity checks.
 
 ## Configuration (`config.json`)
 
@@ -49,7 +49,8 @@ deletes them and clears the marks): packs, and library entry ids marked on the F
 XY Forever added; never OP-XY 1.2.1 or the startup firmware: the one that ran is deleted after the switch). Names are package folder names without `/`;
 no duplicates. `desired.off` (#424, optional) names the packs in `content/dlc` without our records (put there
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
-The text view has them as `packs=a,b`, `deleted=a,b` and `off=a,b`. An object
+The menu keeps them as `packs=a,b`, `deleted=a,b` and `off=a,b` lines, the form config.get and
+config.set version 2 carry. An object
 of base id to names (before #413) is ignored: nothing saved, the packs stay as they are.
 The next boot from the menu plans the pack steps from them (`target/content/pack_plan.hpp`).
 
@@ -70,12 +71,11 @@ source identity. There is no extra strict JSON syntax validator.
 | object children / array items | 34 / 96 |
 | container nesting | 4 (root counts as the first) |
 | field name / text value | 31 / 127 printable ASCII bytes |
-| internal package / configuration view | 4096 / 2048 bytes |
+| package / configuration fields, each a `name=value` line | 4096 / 2048 bytes |
 | configuration identifier | 31 bytes, or `ext-` plus up to 32 bytes for a selected extension |
 
-The 8448-byte input bound allows JSON escaping overhead while preserving the
-text view's semantic capacities: a 4096-byte text fixture with quoted values becomes
-8202 JSON bytes. Field-specific capacities and type/range checks still apply.
+The 8448-byte input bound allows JSON escaping overhead within the fields' budget:
+4096 bytes of fields with quoted values become 8202 JSON bytes. Field-specific capacities and type/range checks still apply.
 All duplicate object keys are refused, including unknown keys. Scalar numbers
 used by native operations must be unsigned integers through `2^32-1`; booleans
 and numeric strings are not integers. These fields use unsigned decimal integer
@@ -90,7 +90,7 @@ text are refused. Shared fixtures live in `tests/native-json.json`.
 
 On the Blackfin, the caller-owned workspace is 11,012 bytes: 8,452 bytes for the
 input/NUL/alignment and 2,560 bytes for 128 properties. This does not include the
-caller's internal text output or surrounding job workspace. Stack and linked
+surrounding job workspace. Stack and linked
 firmware growth must also be measured when the adapters enter live readers.
 
 Live caller ownership and integrated resource measurements: [native readers](readers.md).
@@ -98,11 +98,11 @@ Live caller ownership and integrated resource measurements: [native readers](rea
 ## Host package record selection
 
 Python `package_records` and TypeScript `package-records` read `manifest.json` only. A malformed
-record, wrong schema or unsupported schema version refuses. Native JSON always passes through its
-bounded schema adapter.
+record, wrong schema or unsupported schema version refuses. Records are read straight into their
+fields, as the firmware reads them.
 
 Strict package admission requires the manifest's original bytes to be covered by `files.sha256`.
-Hash checks use the original document, before creating any internal text view. Package archives
+Hash checks use the original document, before reading its fields. Package archives
 retain their exact bytes, including metadata; index fetch does not normalize them. Shared host
 integration cases are in `tests/package-records.json`; adapter cases shared with C++ remain in
 `tests/native-json.json`. Stock content-pack readers keep their own schema and text/size rules; the

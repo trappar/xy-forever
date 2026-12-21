@@ -1,5 +1,5 @@
 // Saving a standalone image must not stamp unapplied choices as complete. Compare the same
-// configuration bytes and default as a cold start, before decoding the text view.
+// configuration bytes and default as a cold start, before reading the record.
 bool startup_applied(const uint8_t* raw, uint32_t length) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (!c || c->default_index >= c->count) return false;
@@ -29,24 +29,26 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
     if (code == P::s_not_found) {
         xg::clear(rec, xg::none);
         bytes = 0;
-        pack_capture(nullptr, 0);   // #290: no record, no saved pack inputs
+        pack_capture(nullptr);     // #290: no record, no saved pack inputs
     } else if (code != s_ok) {
         io.config_error = "Could not read the saved configuration.";
         xg::clear(rec, xg::failed);
         return code;
     } else {
         const json::Document doc =
-            json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.parse.json, json::config_schema);
-        const json::Status status = json::config_text(doc, reinterpret_cast<char*>(io.buffer), read_bytes, bytes);
+            json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.json, json::config_schema);
+        json::ConfigRecord saved;
+        const json::Status status = json::config_read(doc, saved);
         if (status != json::ok) {
             io.config_error = status == json::version ? "Saved configuration needs a newer XY Forever." :
                                                         "Invalid saved configuration in config.json or its backup.";
             xg::clear(rec, xg::failed);
             return status == json::version ? P::s_unsupported : P::s_refused;
         }
-        xg::parse(reinterpret_cast<const char*>(io.buffer), bytes, rec);
+        xg::clear(rec, xg::present);
+        copy(rec.base, saved.base, sizeof(rec.base));
         if (ppick.stage != 1 && ppick.written == ppick.flips) startup_next[0] = 0; // #407: the pick read back
-        pack_capture(reinterpret_cast<const char*>(io.buffer), bytes);   // #290: the saved pack inputs
+        pack_capture(&saved);   // #290: the saved pack inputs
     }
     return s_ok;
 }
@@ -58,10 +60,10 @@ uint32_t encode_config(const xg::Record& record) {
                                  "",          nullptr, pack_view, pack_deleted(), pack_off_list()};
     auto& work = *static_cast<MetadataWork*>(usb_menu::mods_metadata_work());
     char* const raw = reinterpret_cast<char*>(work.raw);
-    uint32_t n = 0, view_bytes = 0;
+    uint32_t n = 0;
+    json::ConfigRecord check;
     if (json::config_document(fields, raw, sizeof(work.raw), n) != json::ok) return 0;
-    const json::Document doc = json::parse(raw, n, work.parse.json, json::config_schema);
-    if (json::config_text(doc, work.text, read_bytes, view_bytes) != json::ok) return 0;
+    if (json::config_read(json::parse(raw, n, work.json, json::config_schema), check) != json::ok) return 0;
     // Convergence keeps the prepared record here while the content job owns the shared workspace.
     for (uint32_t i = 0; i != n; ++i) io.buffer[i] = work.raw[i];
     return n;
