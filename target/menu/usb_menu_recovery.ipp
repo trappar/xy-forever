@@ -1,0 +1,177 @@
+// Part of usb_menu_content.cpp. Recovery borrows the switch's single job slot and bounded IO
+// steps. It never selects or boots an image. The two independent results live for this boot.
+namespace sr = xyf::stock_recovery;
+U32 recovery_checked XYF_DATA = 0;
+U32 recovery_os XYF_DATA = 0;
+U32 recovery_content XYF_DATA = 0;
+
+static U32 recovery_start(bool menu) {
+    if (journal_present || recovery_pending || recovery_offer) return P::s_busy;
+    const U32 code = content_start("opxy-121", menu, false, false);
+    if (code) return code;
+    recovery_checked = recovery_os = recovery_content = 0;
+    auto& c = cslot();
+    c.verify_stock = true;
+    xc::note(c.job, "Checking stock OS");
+    c.job.total = xo::path_count;
+    c.job.list.capacity = 3 * xc::text_capacity; // OS read uses list + record + plan, all idle
+    return P::s_ok;
+}
+U32 recovery_begin() { return recovery_start(true); }
+void recovery_command(uint8_t seq, const uint8_t* payload, U32 length) {
+    if (length != 4 || P::get32(payload) > 1) return (void)status_only(P::t_recovery, seq, P::s_bad_request);
+    const bool start = P::get32(payload) != 0;
+    if (start) {
+        const U32 code = recovery_start(false);
+        if (code) return (void)status_only(P::t_recovery, seq, code);
+    }
+    uint8_t p[24];
+    const U32 values[] = {P::s_ok,     start ? cslot().id : 0u, recovery_checked,
+                          recovery_os, recovery_content,        xo::path_count};
+    for (U32 i = 0; i < 6; ++i) P::put32(p + i * 4, values[i]);
+    result.last_status = P::s_ok;
+    send(P::t_recovery, seq, p, sizeof(p));
+}
+
+// One chunk per step, including large samples. Never infer integrity from an inode or a name.
+static U32 recovery_hash(xc::Job& j, ContentIo& io) {
+    if (!j.sub) {
+        j.fd = io.open(j.path, false);
+        if (j.fd == -2) return xc::x_missing;
+        if (j.fd < 0) return xc::x_failed;
+        j.sha.reset();
+        j.sub = 1;
+        return xc::x_more;
+    }
+    const int n = io.read(j.fd, j.buffer, sizeof(j.buffer));
+    if (n > 0 && n <= int(sizeof(j.buffer)) && j.sha.update(j.buffer, U32(n))) return xc::x_more;
+    const int closed = io.close(j.fd);
+    j.sub = 0;
+    j.fd = -1;
+    return !n && !closed && j.sha.finish(j.digest) ? xc::x_done : xc::x_failed;
+}
+static void recovery_tick(xc::Job& j, ContentIo& io) {
+    enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_save, list_save };
+    if (j.leg == os_scan) {
+        const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
+                                     xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
+        if (j.source >= 6 + j.candidate_count) {
+            j.leg = list_scan;
+            j.source = 0;
+            return;
+        }
+        if (!j.sub) {
+            if (j.source < 6) xc::join(j.path, paths[j.source]);
+            else join(j.path, xc::firmware, j.candidates[j.source - 6], "/os.ldr");
+            xyf::managed_asset::File file;
+            if (io.stat_asset(j.path, file) || file.size != stock_bytes() || file.size > j.list.capacity) {
+                ++j.source;
+                return;
+            }
+        }
+        const U32 r = xc::load(j, io, j.path, j.list, j.list.capacity);
+        if (r == xc::x_more || r == xc::x_failed) return;
+        if (r != xc::x_done || !sha_equal(j.digest.bytes, stock_sha())) {
+            ++j.source;
+            return;
+        }
+        if (j.source) j.leg = os_save;
+        else {
+            recovery_os = 1;
+            j.leg = list_scan;
+        }
+        j.source = 0;
+        return;
+    }
+    if (j.leg == os_save) {
+        if (!j.sub && io.mkdir(sr::directory)) return xc::fail(j, xc::e_write, 0, sr::directory);
+        if (xc::store(j, io, sr::os, j.list.data, j.list.length, true) == xc::x_done) {
+            recovery_os = 1;
+            j.leg = list_scan;
+        }
+        return;
+    }
+    if (j.leg == list_scan) {
+        // A matching complete set from any installed release is equally usable.
+        const char* const paths[] = {sr::list, sr::pin, xc::managed_list, xc::saved_list};
+        if (j.candidate >= 4 + j.candidate_count) {
+            j.stage = xc::st_done;
+            return;
+        }
+        if (!j.sub) {
+            xc::note(j, "Checking factory list");
+            if (j.candidate < 4) xc::join(j.path, paths[j.candidate]);
+            else join(j.path, xc::firmware, j.candidates[j.candidate - 4], "/content.sha256");
+            xyf::managed_asset::File file;
+            if (io.stat_asset(j.path, file) || file.size > j.official.capacity) {
+                ++j.candidate;
+                return;
+            }
+        }
+        const U32 r = xc::load(j, io, j.path, j.official, j.official.capacity);
+        if (r == xc::x_more || r == xc::x_failed) return;
+        if (r != xc::x_done || !sha_equal(j.digest.bytes, official_digest(false)) || !xc::index_official(j) ||
+            !j.official_count || j.official_catalog == ~0u) {
+            ++j.candidate;
+            return;
+        }
+        j.total = j.official_count;
+        xc::note(j, "Checking factory files");
+        j.leg = asset_scan;
+        return;
+    }
+    if (j.leg == pin_save || j.leg == list_save) {
+        const bool pin = j.leg == pin_save;
+        if (!j.sub && (io.mkdir(sr::directory) || io.mkdir(xyf::blob::pack_records) || io.mkdir(sr::pin_dir)))
+            return xc::fail(j, xc::e_write, 0, sr::directory);
+        if (xc::store(j, io, pin ? sr::pin : sr::list, j.official.data, j.official.length, true) == xc::x_done) {
+            if (pin) j.leg = list_save;
+            else {
+                recovery_content = 1;
+                j.stage = xc::st_done;
+            }
+        }
+        return;
+    }
+    if (j.index == j.official_count) {
+        j.leg = pin_save;
+        return;
+    }
+    const xc::Ref& f = j.official_refs[j.index];
+    const auto* hex = j.official.data + f.hash;
+    if (j.leg == asset_scan) {
+        if (!j.sub) {
+            if (j.source == 0) ml::blob_path(j.path, reinterpret_cast<const char*>(hex));
+            else if (j.source == 1) xc::join(j.path, xc::root, j.official.data + f.path, f.bytes);
+            else xc::join(j.path, xc::saved_catalog);
+        }
+        const U32 r = recovery_hash(j, io);
+        if (r == xc::x_more) return;
+        if (r == xc::x_failed) return xc::fail(j, xc::e_read, 0, j.path);
+        if (r == xc::x_missing || !xc::hash_equal(hex, j.digest.bytes)) {
+            if (++j.source > (f.hash == j.official_catalog ? 2u : 1u)) j.stage = xc::st_done;
+            return;
+        }
+        if (!j.source) {
+            j.done = ++j.index;
+            return;
+        }
+        if (io.mkdir(xyf::blob::root) || !xyf::managed_asset::begin(j.asset, j.path, hex))
+            return xc::fail(j, xc::e_write, 0, j.path);
+        j.leg = asset_save;
+        return;
+    }
+    auto& a = j.asset;
+    const auto result = xyf::managed_asset::step(a, io);
+    if (result == xyf::managed_asset::more) return;
+    if (result != xyf::managed_asset::ready) {
+        xyf::managed_asset::abandon(a, io);
+        return xc::fail(j, xc::e_verify, 0, j.path);
+    }
+    // The live name still has the verified original bytes. Reuse the sealed blob for it.
+    if ((a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)
+        return xc::fail(j, xc::e_rename, 0, j.path);
+    j.source = 0;
+    j.done = ++j.index;
+    j.leg = asset_scan;
+}
