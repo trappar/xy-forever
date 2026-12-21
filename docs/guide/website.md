@@ -17,7 +17,7 @@ the system one only.
 
 ## Device
 
-Shows the firmware that boots next and the version of XY Forever.
+Shows the startup firmware and the version of XY Forever.
 
 - **Update:** when a newer XY Forever is out, the page offers it. The update writes the new version, restarts into
   the menu and checks it, with one progress bar for the whole thing.
@@ -25,8 +25,8 @@ Shows the firmware that boots next and the version of XY Forever.
 
 ## Firmware
 
-Your firmware library, one row each. Pick **Boots next** to choose the one that starts: your OP-XY switches to it
-the next time it starts.
+Your firmware library, one row each. Pick one under **Startup** to choose the one that starts: your OP-XY switches
+to it the next time it starts.
 
 - **Add a firmware:** drop or choose a file.
   - An **Open-XY `.zip`** from the open-xy.com builder is added with its content and named from the build
@@ -36,7 +36,7 @@ the next time it starts.
 - **Replace:** drop a newer file on a firmware you added; it keeps its name.
 - **Rename** a firmware you added.
 - **Delete** marks a firmware for deletion; the OP-XY deletes it at its next start. **Keep** takes the mark away.
-  OP-XY 1.2.1, the firmware that starts by default and the one that boots next can't be removed.
+  OP-XY 1.2.1 and the startup firmware can't be removed, and a firmware marked for deletion can't be picked.
 
 The library holds up to 16 firmware.
 

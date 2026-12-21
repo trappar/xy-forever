@@ -47,16 +47,16 @@ Nothing in `/yaffs2/content/` is removed or refused for not being official. The 
   (a missing official file is left out; a put-back catalog is listed with its official hash); its catalog is put back
   only when content is official or installed for the stock entry. The official list and catalog are saved to
   `content-official/` for the switch back (from the official state, or when the previous entry holds the content). It writes `xy-forever/found.json`
-  (`differs`: the list made is not the official one, its SHA-256 compared: a file changed or missing), which the base's
-  page ("content: differs from official", else "official") and the install page show. An exact count would need every
+  (`differs`: the list made is not the official one, its SHA-256 compared: a file changed or missing), which the install
+  page shows. An exact count would need every
   official file's SHA-256 in the firmware (8 KiB), which its module window has no room for.
 
 An entry with `"content"` in its manifest is a base whose content is its own: usable when `content-state.json` is
 installed for it, and the content switch installs its `files.sha256`. The first start's set
 records the catalog as found, so stock boots with it. A catalog changed later, by another tool, is not kept: the switch
 takes the saved official copy or puts it back (#507, [content state](content-state.md)).
-On the device's Firmware page knob 2 picks the selected base (on home, knob 2 turned on the firmware row steps
-through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
+On the device's Firmware page knob 1's push or knob 2 picks the selected base as the startup firmware (on home, knob 2
+turned on the firmware row steps through them); shown at once, it is saved as `config.json`'s base once the knob is quiet, and the next converge
 boots it with its content.
 
 ## Uninstall

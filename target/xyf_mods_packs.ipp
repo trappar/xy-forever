@@ -14,7 +14,6 @@ struct PackPick {
 };
 PackPick ppick XYF_DATA = {};
 char base_next[32] XYF_DATA = {}; // #407: the base picked in the menu, written with the next pack write, read back
-uint32_t found_differ XYF_DATA = ~0u; // #407: found.json's differs, 1 or 0 (~0u: not read, or none)
 // The record's text view (bytes of it) read: its pack lines into pack_view, unless a change is not written yet.
 void pack_capture(const char* text, uint32_t bytes) {
     if (pack_dirty) return;

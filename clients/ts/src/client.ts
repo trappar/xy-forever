@@ -774,7 +774,7 @@ export class Client {
   }
 
   /**
-   * Boots library entry id once (1.7); the firmware that boots next stays. The menu closes, USB goes
+   * Boots library entry id once (1.7); the startup firmware stays. The menu closes, USB goes
    * away (this waits up to goneMs for the link to drop) and the OS does not answer this client. Back
    * to XY Forever needs the user: power off, power on holding PLAY. confirm must
    * be true (as the host tool's --yes-boot); without it nothing is sent.

@@ -131,7 +131,9 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             freed = freed || k.kind != k_archive;
         }
     }
-    for (uint32_t row = 0; row != max_firmware; ++row) // #535: the firmwares marked for deletion (library rows)
+    // #535: the firmwares marked for deletion (library rows), the last row first: a delete reads the library again,
+    // which closes the gap it left, so a row before it still names the same firmware
+    for (uint32_t row = max_firmware; row-- != 0;)
         if (firmware >> row & 1) {
             add(p, op_delete, max_packs + row);
             freed = true;

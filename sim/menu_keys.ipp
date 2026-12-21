@@ -36,7 +36,7 @@ void sim_act(xyf::menu::Action action) {
         sim_leaving = true;                           // #455
         usb_service::boot_claim(true);                // #456: as key_ui's set_leaving
         xyf_sim::log("menu: continue");
-        usb_service::menu_log_leave("leave: boot the default (PLAY)"); // as key_ui
+        usb_service::menu_log_leave("leave: boot the startup firmware (PLAY)"); // as key_ui
         sim_leave = true;
         return;
     }

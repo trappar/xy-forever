@@ -43,7 +43,7 @@ class StateWriteHostTest(unittest.TestCase):
             self.assertIsNone(H.parse_slot(bytes(broken)), i)
 
     def test_refusals(self):
-        for argv in (['boots-next', 'Bad Id', '--prepare'], ['boots-next', '../x']):
+        for argv in (['startup', 'Bad Id', '--prepare'], ['startup', '../x']):
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(H.main(argv), 2)
 
@@ -65,7 +65,7 @@ class StateWriteHostTest(unittest.TestCase):
 
     def test_protocol_constants_match_device(self):
         header = (ROOT / 'target/usb_proto_ids.hpp').read_text()
-        self.assertEqual(int(re.search(r't_boots_next = (0x[0-9a-f]+)', header).group(1), 16), P.ids.BOOTS_NEXT)
+        self.assertEqual(int(re.search(r't_startup = (0x[0-9a-f]+)', header).group(1), 16), P.ids.STARTUP)
         sw = (ROOT / 'target/xyf_state_write.hpp').read_text()
         self.assertIn('static const uint32_t item_set_default = 0x40;', sw)
         self.assertIn('static const uint32_t item_id_nibble = 0x68;', sw)  # nibbles, low bits 0

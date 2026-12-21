@@ -555,7 +555,7 @@ class HostToolTest(unittest.TestCase):
 
         full = P.hello_text('0.1.0', 'f458e3cc', 'product', set())
         bits = P.answered(set())
-        missing = sum(1 << t for t in (*range(0x13, 0x1F), P.ids.BOOTS_NEXT))  # no file writes, no boots-next
+        missing = sum(1 << t for t in (*range(0x13, 0x1F), P.ids.STARTUP))  # no file writes, no startup
         lean = full.replace('cmds=%032x' % bits, 'cmds=%032x' % (bits & ~missing))
         self.assertNotEqual(lean, full)
         old = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
@@ -565,9 +565,9 @@ class HostToolTest(unittest.TestCase):
         code, out, sent = run(old, ['wait'])
         self.assertEqual(code, 0)
         self.assertIn('protocol 1: pre-v1 device', out)
-        code, out, sent = run(lean, ['boots-next', 'opxy-121', '--prepare'])
+        code, out, sent = run(lean, ['startup', 'opxy-121', '--prepare'])
         self.assertEqual(code, P.ids.S_UNSUPPORTED)
-        self.assertIn('does not answer config.boots_next (0x38); update XY Forever', out)
+        self.assertIn('does not answer config.startup (0x38); update XY Forever', out)
         self.assertEqual(sent, [P.HELLO])  # refused before sending
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / 'x.txt'

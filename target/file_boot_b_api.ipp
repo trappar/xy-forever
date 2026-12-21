@@ -114,7 +114,10 @@ uint32_t storage_view() {
 }
 const char* status() {
     if (const char* off = usb_service::usb_notice()) return off;    // 097: the menu came up without USB
-    if (!b_lost && b_notice[0]) return b_notice;      // Test 059: why the menu opened
+    if (!b_lost && b_notice[0]) { // Test 059: why the menu opened (the firmware by name once the catalog is read)
+        b_note_write();
+        return b_notice;
+    }
     if (b_lost) return "Internal link lost: turn the OP-XY off and on.";   // the menu (USB) stays
     // 193: the header says what storage is doing (xyf_menu_view storage_detail); this line only why, when it adds that.
     switch (storage_view()) {

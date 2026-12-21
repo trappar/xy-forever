@@ -86,7 +86,7 @@ def check_target(port):
 def default(session):
     state = current_state({path: session.read(path, optional=True) for path in SLOTS})
     if not state or not state[2].get('default'):
-        raise dev_entry.Refused('no valid default firmware. Finish setup first')
+        raise dev_entry.Refused('no valid startup firmware. Finish setup first')
     return state[2]['default']
 
 
@@ -212,7 +212,7 @@ def verify(dev, slot, image, content, kind, state):
             or mark.get('default') != slot
             or mark.get('inputs') != sha256_hex(config)
         ):
-            return False, 'the saved setup and default do not match the uploaded build'
+            return False, 'the saved setup and startup firmware do not match the uploaded build'
         # The catalog is hashed live below. The installed record lists every other asset, in order.
         assets = [(name, sha256_hex(content[name])) for name in sorted(content) if name != 'op1_factory.json']
         if kind == dev_entry.KIND_CUSTOM:

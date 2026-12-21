@@ -405,7 +405,7 @@ extern "C" void xy_forever_key_ui() {
                     const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
                     xy_forever::mods_io::converge_done();
                     xy_forever::usb_service::menu_log_leave("leave: the saved setup applied, booting",
-                                                            once != ~0u ? "once" : "the default");
+                                                            once != ~0u ? "once" : "the startup firmware");
                     if (once != ~0u) xy_forever::xyf_boot::choose_dev(boot_entry = once);
                     else xy_forever::xyf_boot::choose_default();
                     r.exit_reason = exit_play;
@@ -472,7 +472,7 @@ extern "C" void xy_forever_key_ui() {
                 if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
                 if (action == uint32_t(Action::continue_boot)) {
                     set_leaving(true); // #455, #456: nothing drawn but the starting screen
-                    xy_forever::usb_service::menu_log_leave("leave: boot the default (PLAY)");
+                    xy_forever::usb_service::menu_log_leave("leave: boot the startup firmware (PLAY)");
                     xy_forever::xyf_boot::choose_default();
                     r.exit_reason = exit_play;
                     break;

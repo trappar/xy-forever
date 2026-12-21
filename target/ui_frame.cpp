@@ -16,9 +16,11 @@ inline FaceData face_data(font::Face f) {
     return d;
 }
 const uint32_t ellipsis = 127;
-// A glyph's 8 bytes (scripts/font_tables.py): each 0x40 | six bits.
+// A glyph's 8 bytes (scripts/font_tables.py): each 0x40 | six bits. The check mark is stored after the ellipsis; a text
+// writes it as 0xff (check_mark), a byte UTF-8 never has, so no name shows it.
 inline const uint8_t* glyph(const FaceData& d, uint32_t c) {
-    if (c < 32 || c > 127) c = '?';
+    if (c == 0xffu) c = 128;
+    else if (c < 32 || c > 127) c = '?';
     return d.glyphs + (c - 32) * 8;
 }
 inline int advance(const uint8_t* g) { return g[4] & 63; }

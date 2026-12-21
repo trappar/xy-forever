@@ -15,7 +15,7 @@ Part of [XY Forever goals](../GOALS.md).
   - **Boot time close to stock.** A full OS file (2.4 MB) has been read in
     about 0.5–0.7 s. The stock bootloader already sends the OS from A to B
     over the internal link on every boot, so that part costs the same as now.
-  - **No embedded OS**: a default that can't boot opens the
+  - **No embedded OS**: a startup firmware that can't boot opens the
     menu.
 - **The two processors.** The OP-XY has two:
   - **A** owns storage.

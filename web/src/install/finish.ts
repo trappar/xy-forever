@@ -121,8 +121,8 @@ async function firstStart(client: Client): Promise<string> {
   const boots = !previous
     ? "Your OP-XY's OS 1.2.1 is the firmware it starts."
     : stock
-      ? `Your previous OS, ${previous}, is kept and starts by default; OS 1.2.1 is one pick away on the Firmware page.`
-      : `Your previous OS, ${previous}, is kept and starts by default (no OS 1.2.1 in upgrade/).`;
+      ? `Your previous OS, ${previous}, is kept as the startup firmware; OS 1.2.1 is one pick away on the Firmware page.`
+      : `Your previous OS, ${previous}, is kept as the startup firmware (no OS 1.2.1 in upgrade/).`;
   return found ? `${boots} ${found}` : boots;
 }
 

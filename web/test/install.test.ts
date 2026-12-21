@@ -456,13 +456,13 @@ describe("XY Forever's own setup, read over Web Serial", () => {
     expect(await state(c)).toEqual({
       kind: 'installed',
       firstStart:
-        "Your previous OS, Open-XY 0.0.6, is kept and starts by default; OS 1.2.1 is one pick away on the Firmware page. OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.",
+        "Your previous OS, Open-XY 0.0.6, is kept as the startup firmware; OS 1.2.1 is one pick away on the Firmware page. OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.",
     });
     c.info_txt = null; // no OS 1.2.1 in upgrade/
     c.found = null;
     expect(await state(c)).toEqual({
       kind: 'installed',
-      firstStart: 'Your previous OS, Open-XY 0.0.6, is kept and starts by default (no OS 1.2.1 in upgrade/).',
+      firstStart: 'Your previous OS, Open-XY 0.0.6, is kept as the startup firmware (no OS 1.2.1 in upgrade/).',
     });
     expect(foundWords(found(true))).toBe("OS 1.2.1's content differs from official: OS 1.2.1 keeps it as found.");
     expect(foundWords(found(false))).toBeNull();

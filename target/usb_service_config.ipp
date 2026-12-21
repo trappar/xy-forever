@@ -82,11 +82,11 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; reason[i] && i != 80; ++i) p[at++] = uint8_t(reason[i]);
     send(P::t_config_set, seq, p, at);
 }
-// CONFIG_BOOTS_NEXT (#457): version, prepare, library entry id NUL. The Firmware page's knob 2 over USB
-// (mods_io::boots_next): what boots next, saved at a quiet moment; the next boot does the rest. With prepare, that
+// CONFIG_STARTUP (#457): version, prepare, library entry id NUL. The Firmware page's knob 2 over USB
+// (mods_io::startup): the startup firmware, saved at a quiet moment; the next boot does the rest. With prepare, that
 // rest now, still at the menu (prepare_now: its content, then the default). Reply: u32 status, version (ok only).
 U32 prepare_now(const char* request_id, U32 n);
-void boots_next(uint8_t seq, const uint8_t* payload, U32 length) {
+void startup(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* frame = reinterpret_cast<const char*>(payload + 8);
     const U32 prepare = length >= 8 ? P::get32(payload + 4) : 0;
     U32 code = length < 10 || length > 40 || payload[length - 1] ? P::s_bad_request :
@@ -96,18 +96,18 @@ void boots_next(uint8_t seq, const uint8_t* payload, U32 length) {
     char id[xyf::store::max_id + 1] = {};
     if (code == P::s_ok) frame_id(id, frame, length - 9); // the frame's bytes are gone after a fetch (frame_id)
     if (code == P::s_ok && prepare) code = prepare_now(id, length - 9);
-    else if (code == P::s_ok) code = xy_forever::mods_io::boots_next(id);
+    else if (code == P::s_ok) code = xy_forever::mods_io::startup(id);
     if (code == P::s_ok || code == P::s_started)
-        menu_log_event(prepare ? "usb: boots next, prepared:" : "usb: boots next:", id);
+        menu_log_event(prepare ? "usb: startup, prepared:" : "usb: startup:", id);
     result.last_status = code;
     if (code != P::s_ok) {
-        status_only(P::t_boots_next, seq, code);
+        status_only(P::t_startup, seq, code);
         return;
     }
     uint8_t* const p = files;
     P::put32(p, code);
     P::put32(p + 4, 1);
-    send(P::t_boots_next, seq, p, 8);
+    send(P::t_startup, seq, p, 8);
 }
 // MENU_CONVERGE: version, mode (0 report, 1 boot saved, 2 try once, 3 save base and stay), id NUL
 // (modes 2 and 3), SHA-256 confirmation. Mode 3 keeps USB available for readback before menu.continue.

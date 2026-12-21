@@ -88,7 +88,7 @@ uv run xyf-host cp [-r] /yaffs2/xy-forever/a /yaffs2/content/b   # <= 7 MiB per 
 
 ### Booting a firmware once
 
-Developer path: `scripts/test_entry.py --boot` picks a test entry, prepares it (`boots-next --prepare`) and boots
-it. `boots-next ID` picks firmware; `--prepare` installs its content now. `xyf dev` boots a build once with
+Developer path: `scripts/test_entry.py --boot` picks a test entry, prepares it (`startup --prepare`) and boots
+it. `startup ID` picks the startup firmware; `--prepare` installs its content now. `xyf dev` boots a build once with
 its content, the default unchanged (`menu.converge` mode 2); the next plain power-on finds the default's content
 missing and converges back.

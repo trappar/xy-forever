@@ -566,7 +566,7 @@ extern "C" void xy_forever_key_ui() {
                     sim_once = mods_io::converge_entry(); // #204: as key_ui.cpp (a boot once)
                     mods_io::converge_done();
                     usb_service::menu_log_leave("leave: the saved setup applied, booting", // as key_ui.cpp
-                                                sim_once != ~0u ? "once" : "the default");
+                                                sim_once != ~0u ? "once" : "the startup firmware");
                     xyf_sim::log("menu: saved");
                     sim_leave = true;
                 }

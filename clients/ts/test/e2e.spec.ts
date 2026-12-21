@@ -12,7 +12,7 @@ import {
   decodeScreen,
   freeSpace,
   isXyfError,
-  setBootsNext,
+  setStartup,
   settingsGet,
   settingsSet,
 } from '../src/node.ts';
@@ -126,9 +126,9 @@ describe.skipIf(!sim)(`end to end against the simulator${sim ? '' : ` (skipped: 
       version: '1.2.1',
       kind: 'official',
     });
-    await setBootsNext(client, 'opxy-121-stock', { prepare: true });
+    await setStartup(client, 'opxy-121-stock', { prepare: true });
     expect(await client.readState()).toMatchObject({ default: 'opxy-121-stock' });
-    await setBootsNext(client, 'opxy-121', { prepare: true });
+    await setStartup(client, 'opxy-121', { prepare: true });
     expect(await client.readState()).toMatchObject({ default: 'opxy-121' });
     expect(await client.tfwCheck('/yaffs2/firmware.version')).toMatchObject({ pass: false, reason: 2 });
     await client.hold(true);

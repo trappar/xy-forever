@@ -29,21 +29,21 @@ Part of the [XY Forever serial protocol 1.47](../PROTOCOL.md).
 | 0x21 | [`boot.uninstall`](cmd-boot-write.md#0x21-bootuninstall) | put the stock 1.2.1 os.ldr back into the boot partition |
 | 0x22 | [`boot.uninstall_start`](cmd-boot-write.md#0x22-bootuninstall_start) | start the device's stock restoration and restart |
 | 0x30 | [`device.reboot`](cmd-boot.md#0x30-devicereboot) | restart both processors |
-| 0x31 | [`menu.continue`](cmd-boot.md#0x31-menucontinue) | leave the menu and boot the default firmware |
+| 0x31 | [`menu.continue`](cmd-boot.md#0x31-menucontinue) | leave the menu and boot the startup firmware |
 | 0x32 | [`service.hold`](cmd-boot.md#0x32-servicehold) | keep the device in the menu across restarts |
 | 0x35 | [`menu.converge`](cmd-boot.md#0x35-menuconverge) | boot the saved setup or a trial, save a new startup image, or report progress |
 | 0x36 | [`settings.get`](cmd-settings.md#0x36-settingsget) | read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver |
 | 0x37 | [`settings.set`](cmd-settings.md#0x37-settingsset) | change one device setting, applied at once and saved at a quiet moment |
-| 0x38 | [`config.boots_next`](cmd-boots-next.md#0x38-configboots_next) | pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now |
+| 0x38 | [`config.startup`](cmd-startup.md#0x38-configstartup) | pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now |
 | 0x41 | [`tfw.check`](cmd-library.md#0x41-tfwcheck) | check that a firmware package on the device is official and that the device's own keys open it |
-| 0x43 | [`library.boot`](cmd-library.md#0x43-libraryboot) | boot a library entry once; the firmware that boots next stays |
+| 0x43 | [`library.boot`](cmd-library.md#0x43-libraryboot) | boot a library entry once; the startup firmware stays |
 | 0x45 | [`job.status`](cmd-jobs.md#0x45-jobstatus) | progress of the running or last job |
 | 0x46 | [`job.cancel`](cmd-jobs.md#0x46-jobcancel) | stop the running job |
 | 0x47 | [`package.session`](cmd-jobs.md#0x47-packagesession) | exclude other storage jobs during a host package transaction |
 | 0x49 | [`package.list`](cmd-storage.md#0x49-packagelist) | list packages and their exact identity |
 | 0x4a | [`state.get`](cmd-storage.md#0x4a-stateget) | read boot slots, content record and durable job intent |
 | 0x4b | [`storage.space`](cmd-storage.md#0x4b-storagespace) | report free storage bytes |
-| 0x4d | [`config.get`](cmd-config.md#0x4d-configget) | read the saved inputs: the base that boots next (version 2: content packs too) |
+| 0x4d | [`config.get`](cmd-config.md#0x4d-configget) | read the saved inputs: the startup base (version 2: content packs too) |
 | 0x4e | [`config.set`](cmd-config.md#0x4e-configset) | save the content packs (version 2), applied at the next boot |
 | 0x65 | [`diag.menu_log`](cmd-diag.md#0x65-diagmenu_log) | read the XY Forever menu's log of this boot, live |
 

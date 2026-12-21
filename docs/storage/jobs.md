@@ -25,7 +25,7 @@ first ([boot convergence](../architecture/boot/convergence.md)): the menu replay
 screen, then boots; the content-state rule still rejects an unusable default.
 A missing or changed source, including a file that disappears during replay, leaves the journal and
 shows `Source missing. PLAY on the first row undoes: <previous>`. PLAY on the menu's first row then
-makes that previous entry the default (`content_undo`), as a prepared pick of it (`config.boots_next`) does; the undo direction is published before its first
+makes that previous entry the default (`content_undo`), as a prepared pick of it (`config.startup`) does; the undo direction is published before its first
 content change. A cut during replay or undo replays that direction again. A boot once's journal (#204) has
 `default` false: it never writes the default, and one left at a later start (#406) replays back to `previous` and ends. Unrelated defaults cannot
 replace unresolved intent. Neither `job.cancel` nor a new repair command is used for content jobs.
@@ -67,8 +67,8 @@ and the menu says "No OS 1.2.1 in upgrade/." or "upgrade/'s OS is not OS 1.2.1: 
 and a package publish) and reads them back, then renames the folder to `firmware/opxy-121`: a cut leaves only
 `tmp/`, and the next start adopts again. After A's rescan it makes the entry the default; the sequence checks
 again and goes on (the setup's next steps; the previous OS's adoption then makes itself the default). In
-the simulator `XYF_SIM_STOCK_OS` (`<sha256> <bytes>`) names a test's synthetic stock image instead. A stock entry there with no record and no default is only made the default ("OS 1.2.1 is the
-default."). A library A could not read (no catalog, or an `opxy-121` folder its catalog does not list, as after a
+the simulator `XYF_SIM_STOCK_OS` (`<sha256> <bytes>`) names a test's synthetic stock image instead. A stock entry there with no record and no default is only made the default ("OP-XY 1.2.1 is the
+startup firmware."). A library A could not read (no catalog, or an `opxy-121` folder its catalog does not list, as after a
 failed scan) adopts nothing: "Failed: the library could not be read.". `job.status`:
 phase 1 hashing, 5 copying, 6 reading back (`done`/`total` in bytes), 7 the texts, rename and default; `detail`
 `adopt opxy-121` while it runs or when it failed, `opxy-121` when done; `error` 4 the file is missing, 10 not the

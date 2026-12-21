@@ -25,7 +25,7 @@ so B replaces the record as record -> `content-state.json.old`, `.part` ->
 record, `.old` removed; only a `.old` (a cut between) reads as switching, never as official. Stock entries are usable only in the official
 state; an entry with its own content only when the record is installed for it; a firmware the owner added (kind `custom`,
 [package files](packages.md)) in any state: nothing is switched for it. A plain power-on never writes: an unusable default opens the menu with the reason
-("Default <id>: content not installed" or "content needs repair"), except that a default whose content is missing
+("Startup <name>: content not installed" or "content needs repair"), except that a default whose content is missing
 converges (#204: `menu.converge` mode 2 installed another entry's content for a boot once), and so does one whose
 catalog another tool changed (#507: the switch to it runs again; [convergence](../architecture/boot/convergence.md)).
 

@@ -72,7 +72,7 @@ export {
   sendPack,
 } from './packs.ts';
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';
-export { CONFIG_FLAGS, configGet, configSend, configSet, setBootsNext } from './config.ts';
+export { CONFIG_FLAGS, configGet, configSend, configSet, setStartup } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsGet, settingsSet } from './settings.ts';
 export { freeSpace } from './space.ts';

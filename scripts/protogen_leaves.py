@@ -12,7 +12,7 @@ CMD_LEAVES = (  # (first type, last type, file, title)
     (0x20, 0x2F, 'cmd-boot-write.md', 'firmware installation and removal'),
     (0x30, 0x35, 'cmd-boot.md', 'boot and device commands'),
     (0x36, 0x37, 'cmd-settings.md', 'device settings'),
-    (0x38, 0x3F, 'cmd-boots-next.md', 'what boots next'),
+    (0x38, 0x3F, 'cmd-startup.md', 'the startup firmware'),
     (0x40, 0x43, 'cmd-library.md', 'library commands'),
     (0x45, 0x48, 'cmd-jobs.md', 'job commands'),
     (0x49, 0x4C, 'cmd-storage.md', 'package and storage reports'),

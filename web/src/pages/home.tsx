@@ -172,7 +172,7 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
     title: 'Switch firmware',
     line: (
       <>
-        Your default starts on its own. Hold <PlayKey /> at power-on to pick another.
+        Your startup firmware starts on its own. Hold <PlayKey /> at power-on to pick another.
       </>
     ),
   },
@@ -201,7 +201,7 @@ const session = [
     'xyf dev: watching builds; each new build boots once (Ctrl-C stops)',
   ],
   [
-    'make it the default',
+    'make it the startup firmware',
     'xyf dev --persist ./build/os.ldr',
     'xyf dev: boot requested; hold PLAY at power-on to switch firmware',
   ],

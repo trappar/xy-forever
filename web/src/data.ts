@@ -1,8 +1,8 @@
 // What several pages and the sidebar read from the OP-XY (#457): the free space, the sound packs with their saved
-// inputs, and the firmware library with what boots next. Each is one TanStack Query, read again after a change. A
+// inputs, and the firmware library with the startup firmware. Each is one TanStack Query, read again after a change. A
 // change saved from here shows at once (showChange, savePack); one made on the OP-XY itself shows once checkDevice
 // sees it.
-import { shownEntry } from './boots-next.ts';
+import { shownEntry } from './startup.ts';
 import { useEffect } from 'react';
 import { MutationObserver, useQuery } from '@tanstack/react-query';
 import {
@@ -72,10 +72,8 @@ export interface FirmwareRow extends BaseEntry {
 
 export interface Library {
   readonly entries: readonly FirmwareRow[];
-  /** The saved inputs: base is the firmware that boots next, packs.deleted the delete marks. */
+  /** The saved inputs: base is the startup firmware, packs.deleted the delete marks. */
   readonly saved: SavedInputs;
-  /** The library's default (state files): the one that starts now, with mods off. */
-  readonly running: string | null;
 }
 
 export const useLibrary = (enabled = true) =>
@@ -86,7 +84,7 @@ export const useLibrary = (enabled = true) =>
     queryFn: async (): Promise<Library> => {
       const client = device();
       const entries = (await libraryBases(client)).map((e) => ({ ...shownEntry(e), own: replaceable(e) }));
-      return { entries, saved: await configGet(client), running: (await client.readState())?.default ?? null };
+      return { entries, saved: await configGet(client) };
     },
   });
 

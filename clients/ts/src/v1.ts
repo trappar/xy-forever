@@ -110,8 +110,8 @@ export const STATUSES: readonly StatusInfo[] = [
   { code: 14, name: "refused", class: "policy", since: "1.1", doc: "well formed, but forbidden by the device's safety policy (a path the file engine refuses, or, for a change, outside the write area: since 1.13 all of `/yaffs2/` except `/yaffs2/bootloader.dev` and `/yaffs2/upgrade` with all below it; since 1.16 also a folder made, or a file written, copied or moved, more than 6 folders below `/yaffs2`, the stock dev-menu MTP's limit: docs/SAFETY.md; all of `/fat32/` is writable too, with no depth rule, but a rename between `/yaffs2` and `/fat32` is refused)" },
   { code: 15, name: "busy", class: "job", since: "1.10", doc: "a job (a content switch, a record write) is running, or B is still closing A's write window after it ended (seconds); retry later" },
   { code: 16, name: "cancelled", class: "job", since: "1.1", doc: "the job was cancelled (not sent by any command yet)" },
-  { code: 17, name: "no_content", class: "order", since: "1.10", doc: "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one" },
-  { code: 18, name: "started", class: "job", since: "1.10", doc: "the request started a job (`config.boots_next` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result" },
+  { code: 17, name: "no_content", class: "order", since: "1.10", doc: "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; pick it as startup to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one" },
+  { code: 18, name: "started", class: "job", since: "1.10", doc: "the request started a job (`config.startup` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result" },
   { code: 19, name: "declined", class: "policy", since: "1.11", doc: "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)" },
   { code: 20, name: "waiting", class: "policy", since: "1.23", doc: "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry" },
   { code: 21, name: "serial_off", class: "policy", since: "1.25", doc: "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial" },
@@ -137,14 +137,14 @@ export const COMMON_ERRORS: readonly { readonly status: StatusName; readonly exc
 export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> = {
   "file.list.reply.more": { 0: "the folder ends in this page", 1: "ask again with skip + count" },
   "file.copy.reply.partial": { 0: "no partial target left", 1: "a partial target may remain" },
-  "device.reboot.request.target": { 0: "the XY Forever menu with USB", 1: "the default firmware (OS)", 2: "the XY Forever menu with USB" },
-  "menu.continue.request.mode": { 0: "boot the default firmware", 1: "dry run: the whole boot path without starting the OS, then back to the menu" },
+  "device.reboot.request.target": { 0: "the XY Forever menu with USB", 1: "the startup firmware (OS)", 2: "the XY Forever menu with USB" },
+  "menu.continue.request.mode": { 0: "boot the startup firmware", 1: "dry run: the whole boot path without starting the OS, then back to the menu" },
   "service.hold.request.on": { 0: "off", 1: "on" },
-  "menu.converge.request.mode": { 0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the default (as PLAY on the menu's first row)", 2: "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay", 3: "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)" },
+  "menu.converge.request.mode": { 0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row)", 2: "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay", 3: "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)" },
   "menu.converge.reply.state": { 0: "idle: no sequence runs (the last one, if any, booted or ended with a note)", 1: "running on the menu's progress screen", 2: "the last sequence ended without booting: `reason`", 3: "booting: the menu closes on its next pass and USB goes away" },
   "settings.get.reply.saving": { 0: "saved: the fields are what `settings.json` holds", 1: "a change waits for its quiet moment (1 s after the last) or is being written", 2: "the last write failed: the next change, or leaving the Settings pages, writes it again" },
   "settings.set.request.setting": { 0: "power_on", 1: "usb", 2: "confirm", 3: "saver", 4: "workspaces" },
-  "config.boots_next.request.prepare": { 0: "save the pick only: the next start does the rest", 1: "pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in" },
+  "config.startup.request.prepare": { 0: "save the pick only: the next start does the rest", 1: "pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in" },
   "tfw.check.reply.verdict": { 0: "pass", 1: "fail" },
   "tfw.check.reply.reason": { 0: "pass", 1: "a read failed", 2: "not a package, or its sizes differ from the file", 3: "an AES key index other than 0", 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: "the signature does not verify", 7: "the device's key does not decrypt the package", 8: "the decrypted ZIP directory is malformed" },
   "job.status.reply.phase": { 0: "idle", 1: "inputs", 2: "link", 3: "patch", 4: "content", 5: "write", 6: "verify", 7: "finish", 8: "done", 9: "failed", 10: "cancelled" },
@@ -152,7 +152,7 @@ export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> 
   "job.status.reply.debris": { 0: "nothing left behind", 1: "a failed job's files or folders may remain in its output folder" },
   "job.cancel.reply.debris": { 0: "nothing left behind", 1: "files or folders may remain in its output folder" },
   "storage.space.request.storage": { 0: "system storage (/yaffs2)", 1: "user storage (/fat32)" },
-  "config.get.reply.saving": { 0: "saved: the fields are what boots next", 1: "a change waits for its quiet moment or is being written", 2: "the last write failed: the next change writes it again" },
+  "config.get.reply.saving": { 0: "saved: the fields are what the next start uses", 1: "a change waits for its quiet moment or is being written", 2: "the last write failed: the next change writes it again" },
 };
 
 // ---- message types -----------------------------------------------------------------------------
@@ -186,7 +186,7 @@ export const TYPE = {
   "menu.converge": 0x35,
   "settings.get": 0x36,
   "settings.set": 0x37,
-  "config.boots_next": 0x38,
+  "config.startup": 0x38,
   "tfw.check": 0x41,
   "library.boot": 0x43,
   "job.status": 0x45,
@@ -203,7 +203,7 @@ export const TYPE = {
   "log": 0xd0,
   "progress": 0xd1,
 } as const;
-export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "tfw.check" | "library.boot" | "job.status" | "job.cancel" | "package.session" | "package.list" | "state.get" | "storage.space" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
+export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.startup" | "tfw.check" | "library.boot" | "job.status" | "job.cancel" | "package.session" | "package.list" | "state.get" | "storage.space" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
 export type EventName = "log" | "progress";
 
 // ---- values and field tables ---------------------------------------------------------------
@@ -885,7 +885,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "menu.continue": {
     type: 0x31, name: "menu.continue", class: "product", since: "1.0",
-    summary: "leave the menu and boot the default firmware",
+    summary: "leave the menu and boot the startup firmware",
     switch: null, switchOptional: null, timeoutMs: 5000, destructive: false,
     errors: ["busy", "link"],
     request: { size: [0, 4], ignored: false, fields: [
@@ -955,9 +955,9 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
       { name: "reason", type: "text", bytes: null, optional: false, encoding: "ascii", maxBytes: 80, range: null },
     ] },
   },
-  "config.boots_next": {
-    type: 0x38, name: "config.boots_next", class: "product", since: "1.45",
-    summary: "pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now",
+  "config.startup": {
+    type: 0x38, name: "config.startup", class: "product", since: "1.45",
+    summary: "pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now",
     switch: null, switchOptional: null, timeoutMs: 75000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "started"],
     request: { size: [10, 40], ignored: false, fields: [
@@ -985,7 +985,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "library.boot": {
     type: 0x43, name: "library.boot", class: "product", since: "1.7",
-    summary: "boot a library entry once; the firmware that boots next stays",
+    summary: "boot a library entry once; the startup firmware stays",
     switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "sha", "link", "not_found", "state", "no_content"],
     request: { size: [34, 64], ignored: false, fields: [
@@ -1098,7 +1098,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "config.get": {
     type: 0x4d, name: "config.get", class: "product", since: "1.24",
-    summary: "read the saved inputs: the base that boots next (version 2: content packs too)",
+    summary: "read the saved inputs: the startup base (version 2: content packs too)",
     switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage"],
     request: { size: [4, 4], ignored: false, fields: [
@@ -1117,7 +1117,7 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
   },
   "config.get_v2": {
     type: 0x4d, name: "config.get_v2", class: "product", since: "1.36",
-    summary: "read the saved inputs: the base that boots next (version 2: content packs too)",
+    summary: "read the saved inputs: the startup base (version 2: content packs too)",
     switch: null, switchOptional: null, timeoutMs: 30000, destructive: false,
     errors: ["bad_request", "unsupported", "busy", "link", "storage"],
     request: { size: [4, 4], ignored: false, fields: [
@@ -1594,7 +1594,7 @@ export function decodeDeviceRebootReply(payload: Uint8Array): DeviceRebootReply 
   return decodeReply(COMMANDS["device.reboot"], payload) as DeviceRebootReply;
 }
 
-// ---- 0x31 menu.continue: leave the menu and boot the default firmware -------
+// ---- 0x31 menu.continue: leave the menu and boot the startup firmware -------
 export type MenuContinueRequest = { mode?: undefined } | { mode: number };
 export type MenuContinueReplyFields = Record<string, never>;
 export type MenuContinueReply = Reply<MenuContinueReplyFields, never>;
@@ -1679,21 +1679,21 @@ export function decodeSettingsSetReply(payload: Uint8Array): SettingsSetReply {
   return decodeReply(COMMANDS["settings.set"], payload) as SettingsSetReply;
 }
 
-// ---- 0x38 config.boots_next: pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now ----
-export type ConfigBootsNextRequest = { version: number; prepare: number; id: string };
-export type ConfigBootsNextReplyFields = { version: number };
-export type ConfigBootsNextReply = Reply<ConfigBootsNextReplyFields, never>;
-export function encodeConfigBootsNextRequest(request: ConfigBootsNextRequest): Uint8Array {
-  return pack(COMMANDS["config.boots_next"].request, request);
+// ---- 0x38 config.startup: pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now ----
+export type ConfigStartupRequest = { version: number; prepare: number; id: string };
+export type ConfigStartupReplyFields = { version: number };
+export type ConfigStartupReply = Reply<ConfigStartupReplyFields, never>;
+export function encodeConfigStartupRequest(request: ConfigStartupRequest): Uint8Array {
+  return pack(COMMANDS["config.startup"].request, request);
 }
-export function decodeConfigBootsNextRequest(payload: Uint8Array): ConfigBootsNextRequest {
-  return decodeRequest(COMMANDS["config.boots_next"], payload) as ConfigBootsNextRequest;
+export function decodeConfigStartupRequest(payload: Uint8Array): ConfigStartupRequest {
+  return decodeRequest(COMMANDS["config.startup"], payload) as ConfigStartupRequest;
 }
-export function encodeConfigBootsNextReply(reply: ConfigBootsNextReply): Uint8Array {
-  return encodeReply(COMMANDS["config.boots_next"], reply);
+export function encodeConfigStartupReply(reply: ConfigStartupReply): Uint8Array {
+  return encodeReply(COMMANDS["config.startup"], reply);
 }
-export function decodeConfigBootsNextReply(payload: Uint8Array): ConfigBootsNextReply {
-  return decodeReply(COMMANDS["config.boots_next"], payload) as ConfigBootsNextReply;
+export function decodeConfigStartupReply(payload: Uint8Array): ConfigStartupReply {
+  return decodeReply(COMMANDS["config.startup"], payload) as ConfigStartupReply;
 }
 
 // ---- 0x41 tfw.check: check that a firmware package on the device is official and that the device's own keys open it ----
@@ -1713,7 +1713,7 @@ export function decodeTfwCheckReply(payload: Uint8Array): TfwCheckReply {
   return decodeReply(COMMANDS["tfw.check"], payload) as TfwCheckReply;
 }
 
-// ---- 0x43 library.boot: boot a library entry once; the firmware that boots next stays ----
+// ---- 0x43 library.boot: boot a library entry once; the startup firmware stays ----
 export type LibraryBootRequest = { id: string; sha256: Uint8Array };
 export type LibraryBootReplyFields = Record<string, never>;
 export type LibraryBootReply = Reply<LibraryBootReplyFields, never>;
@@ -1832,7 +1832,7 @@ export function decodeStorageSpaceReply(payload: Uint8Array): StorageSpaceReply 
   return decodeReply(COMMANDS["storage.space"], payload) as StorageSpaceReply;
 }
 
-// ---- 0x4d config.get: read the saved inputs: the base that boots next (version 2: content packs too) ----
+// ---- 0x4d config.get: read the saved inputs: the startup base (version 2: content packs too) ----
 export type ConfigGetRequest = { version: number };
 export type ConfigGetReplyFields = { version: number; record: number; count: number; flags: number; saving: number; base: string; generation: string; mods: string };
 export type ConfigGetReply = Reply<ConfigGetReplyFields, never>;
@@ -1849,7 +1849,7 @@ export function decodeConfigGetReply(payload: Uint8Array): ConfigGetReply {
   return decodeReply(COMMANDS["config.get"], payload) as ConfigGetReply;
 }
 
-// ---- 0x4d config.get_v2: read the saved inputs: the base that boots next (version 2: content packs too) ----
+// ---- 0x4d config.get_v2: read the saved inputs: the startup base (version 2: content packs too) ----
 export type ConfigGetV2Request = { version: number };
 export type ConfigGetV2ReplyFields = { version: number; record: number; count: number; flags: number; saving: number; base: string; generation: string; mods: string; packs: string };
 export type ConfigGetV2Reply = Reply<ConfigGetV2ReplyFields, never>;
@@ -1965,7 +1965,7 @@ export const codecs = {
   "menu.converge": { encodeRequest: encodeMenuConvergeRequest, decodeRequest: decodeMenuConvergeRequest, encodeReply: encodeMenuConvergeReply, decodeReply: decodeMenuConvergeReply },
   "settings.get": { encodeRequest: encodeSettingsGetRequest, decodeRequest: decodeSettingsGetRequest, encodeReply: encodeSettingsGetReply, decodeReply: decodeSettingsGetReply },
   "settings.set": { encodeRequest: encodeSettingsSetRequest, decodeRequest: decodeSettingsSetRequest, encodeReply: encodeSettingsSetReply, decodeReply: decodeSettingsSetReply },
-  "config.boots_next": { encodeRequest: encodeConfigBootsNextRequest, decodeRequest: decodeConfigBootsNextRequest, encodeReply: encodeConfigBootsNextReply, decodeReply: decodeConfigBootsNextReply },
+  "config.startup": { encodeRequest: encodeConfigStartupRequest, decodeRequest: decodeConfigStartupRequest, encodeReply: encodeConfigStartupReply, decodeReply: decodeConfigStartupReply },
   "tfw.check": { encodeRequest: encodeTfwCheckRequest, decodeRequest: decodeTfwCheckRequest, encodeReply: encodeTfwCheckReply, decodeReply: decodeTfwCheckReply },
   "library.boot": { encodeRequest: encodeLibraryBootRequest, decodeRequest: decodeLibraryBootRequest, encodeReply: encodeLibraryBootReply, decodeReply: decodeLibraryBootReply },
   "job.status": { encodeRequest: encodeJobStatusRequest, decodeRequest: decodeJobStatusRequest, encodeReply: encodeJobStatusReply, decodeReply: decodeJobStatusReply },

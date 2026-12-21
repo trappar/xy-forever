@@ -51,7 +51,7 @@ enum Type : uint8_t {
     t_menu_converge = 0x35,                     // menu.converge (product)
     t_settings_get = 0x36,                      // settings.get (product)
     t_settings_set = 0x37,                      // settings.set (product)
-    t_boots_next = 0x38,                        // config.boots_next (product)
+    t_startup = 0x38,                           // config.startup (product)
     t_tfw_check = 0x41,                         // tfw.check (product)
     t_stage2_info = 0x42,                       // stage2.info (dev, test only), only with XYF_STAGE2_LOADED
     t_library_boot = 0x43,                      // library.boot (product)
@@ -91,8 +91,8 @@ enum Status : uint32_t {
     s_refused = 14,                             // well formed, but forbidden by the device's safety policy (a path the file engine refuses, or, for a change, outside the write area: since 1.13 all of /yaffs2/ except /yaffs2/bootloader.dev and /yaffs2/upgrade with all below it; since 1.16 also a folder made, or a file written, copied or moved, more than 6 folders below /yaffs2, the stock dev-menu MTP's limit: docs/SAFETY.md; all of /fat32/ is writable too, with no depth rule, but a rename between /yaffs2 and /fat32 is refused)
     s_busy = 15,                                // a job (a content switch, a record write) is running, or B is still closing A's write window after it ended (seconds); retry later
     s_cancelled = 16,                           // the job was cancelled (not sent by any command yet)
-    s_no_content = 17,                          // the library entry's content is not installed in /yaffs2/content/ (any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one
-    s_started = 18,                             // the request started a job (config.boots_next with prepare: the content switch); follow it with job.status, whose end is the request's result
+    s_no_content = 17,                          // the library entry's content is not installed in /yaffs2/content/ (any entry while another one's content is installed): it is listed but does not boot as it is; pick it as startup to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one
+    s_started = 18,                             // the request started a job (config.startup with prepare: the content switch); follow it with job.status, whose end is the request's result
     s_declined = 19,                            // not allowed: the user answered Don't allow (Ask before USB control, hello trust); nothing was done (sent since 1.23)
     s_waiting = 20,                             // the device asks the user to allow this computer (no time limit); nothing done: show "Allow on your OP-XY", retry
     s_serial_off = 21,                          // serial is off: USB mode on the OP-XY is MTP (Settings, hello serial); nothing was done. Show "Serial is off on your OP-XY" and where to turn it on: Settings > USB > USB mode, MTP + serial

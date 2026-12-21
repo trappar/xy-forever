@@ -23,12 +23,16 @@ from xy_forever import sim
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# The worker's child starts and its pid is written at collection, before the bound's clock (set per test): a test that
+# did both itself could be stopped first on a loaded host, its pid file never written. Once: the worker xdist starts in
+# the crashed one's place collects the module again.
 PLANTED = """import os, subprocess, sys, time, unittest
+if not os.path.exists(os.environ['XYF_PLANTED_PID']):
+    child = subprocess.Popen(['sleep', '300'])
+    with open(os.environ['XYF_PLANTED_PID'], 'w') as f:
+        f.write(str(child.pid))
 class Hang(unittest.TestCase):
     def test_sleeps(self):
-        child = subprocess.Popen(['sleep', '300'])
-        with open(os.environ['XYF_PLANTED_PID'], 'w') as f:
-            f.write(str(child.pid))
         time.sleep(300)
 """
 SLACK = 8.0  # s: interpreter starts, SIGTERM's grace (procgroup.GRACE), a loaded host

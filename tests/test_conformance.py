@@ -80,7 +80,7 @@ class CaseFileTest(unittest.TestCase):
         )
         # A real-device case that sends what the guard refuses: a firmware pick, the OS, writes outside the area.
         for name, step in (
-            ('config.boots_next', {'version': 1, 'prepare': 1, 'id': 'opxy-121'}),
+            ('config.startup', {'version': 1, 'prepare': 1, 'id': 'opxy-121'}),
             ('device.reboot', {'target': 1}),
             ('service.hold', {'on': 1}),
             ('menu.continue', {'mode': 1}),
@@ -175,8 +175,8 @@ class DeviceGuardTest(unittest.TestCase):
         for name, payload in (
             ('boot.install', bytes(32)),
             ('boot.uninstall', bytes(32)),
-            ('config.boots_next', struct.pack('<II', 1, 1) + b'opxy-121\0'),
-            ('config.boots_next', struct.pack('<II', 1, 0) + b'opxy-121\0'),
+            ('config.startup', struct.pack('<II', 1, 1) + b'opxy-121\0'),
+            ('config.startup', struct.pack('<II', 1, 0) + b'opxy-121\0'),
             ('device.reboot', u32(1)),
             ('menu.continue', b''),
             ('menu.continue', u32(0)),
@@ -312,7 +312,7 @@ class RealDevicePathTest(unittest.TestCase):
             real_device=True,
             steps=[
                 {
-                    'send': 'config.boots_next',
+                    'send': 'config.startup',
                     'fields': {'version': 1, 'prepare': 1, 'id': 'opxy-121'},
                     'expect': {'status': 'ok'},
                 }

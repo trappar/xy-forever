@@ -252,8 +252,8 @@ class Device:
     def stage(self, data, progress=None):
         return host_write.Upload(data).stage(self, progress)
 
-    def boots_next(self, entry_id, prepare=False):
-        """config.boots_next (protocol 1.45): entry_id picked as the firmware that boots next, as the menu's knob 2 picks
+    def set_startup(self, entry_id, prepare=False):
+        """config.startup (protocol 1.45): entry_id picked as the startup firmware, as the menu's Firmware page picks
         it (saved at a quiet moment; the next start switches to it). prepare: pick it and get it ready now, its content
         installed at once, still at the menu, so the next start boots straight in (device tests, and replacing the
         firmware whose content is in place); `started` then means the content switch runs as a job (device_jobs.wait).
@@ -262,7 +262,7 @@ class Device:
 
         body = struct.pack('<II', 1, 1 if prepare else 0) + entry_id.encode('ascii') + b'\0'
         return package_store.unless_busy(
-            self, lambda: self.call(P.ids.BOOTS_NEXT, body, timeout=75.0 if prepare else 5.0), every=0.25
+            self, lambda: self.call(P.ids.STARTUP, body, timeout=75.0 if prepare else 5.0), every=0.25
         )[0]
 
     def library_boot(self, entry_id):

@@ -23,19 +23,19 @@ The CLI rotates three library entries, **Development A**, **B** and **C**. It st
 before asking the device to save it. A second package session or an intervening USB or MTP file change
 invalidates the upload's save request. Repeat the upload to verify the files again.
 XY Forever refuses to save while configuration or pack changes are pending. Packs apply to every base.
-Boot the saved setup first to finish applying your changes. XY Forever uses its content journal, saves the base, sets the default and
+Boot the saved setup first to finish applying your changes. XY Forever uses its content journal, saves the base, sets the startup firmware and
 records the configuration fingerprint. It remains in the menu while the CLI checks the saved selection, image and
 live content. Only then does the CLI request a boot. A successful request cannot establish
 that the running OS is stable. Try unfamiliar firmware once before saving it.
 
 ## Roll back or try something else
 
-- To switch back, hold PLAY at power-on, open **Firmware**, highlight the previous entry with knob 1, select it
-  with knob 2 and press m4. The menu reinstalls the corresponding content. The previous selection is printed
+- To switch back, hold PLAY at power-on, open **Firmware**, highlight the previous entry with knob 1, push it
+  to pick it as the startup firmware and press m4. The menu reinstalls the corresponding content. The previous selection is printed
   during upload. Keep important build folders on your computer because later saves reuse older slots.
 - To delete a saved build, open **Firmware**, highlight it with knob 1 and press m4: it shows **delete**, and the
-  next boot deletes it and frees its space. Press m4 again, or m4 on its **Changes** row, to keep it. The firmware
-  that runs now, the one that boots next, the default and OP-XY 1.2.1 stay; m4 says why. The freed slot is reused by
+  next boot deletes it and frees its space. Press m4 again, or m4 on its **Changes** row, to keep it. The startup
+  firmware and OP-XY 1.2.1 stay; m4 says why. The freed slot is reused by
   a later `xyf dev --persist`.
 - To try another build once, run `xyf dev ../builds/mine-002` without `--persist`. The next plain power-on
   restores your saved build and its content.

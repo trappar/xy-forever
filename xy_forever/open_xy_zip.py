@@ -361,8 +361,8 @@ def _active_switch_plan(dev, entry_id, entries):
 
 
 def _prepare(dev, entry_id, detail=lambda line: None):
-    """entry_id picked and prepared (config.boots_next with prepare), following its content switch job when started."""
-    code = device_jobs.patient(dev, lambda: (dev.boots_next(entry_id, prepare=True),))[0]
+    """entry_id picked and prepared (config.startup with prepare), following its content switch job when started."""
+    code = device_jobs.patient(dev, lambda: (dev.set_startup(entry_id, prepare=True),))[0]
     if code == P.ids.S_STARTED:
         final = device_jobs.wait(dev, 0, out=detail)
         if final is None or final['phase'] != device_jobs.DONE:

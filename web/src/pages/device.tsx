@@ -1,4 +1,4 @@
-// Device (#457): the firmware that boots next and the XY Forever build at a glance, with the Update offer (#301: the
+// Device (#457): the startup firmware and the XY Forever build at a glance, with the Update offer (#301: the
 // pinned release, or the site's canary while its switch is on, kept in this browser) and its progress; the content
 // state only when it needs repair; Uninstall (restores stock OS 1.2.1, or the previous OS without a verified stock
 // copy, then the app goes to Install). An OP-XY whose XY Forever is older than this site: its update alone (nothing
@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { DeviceInfo } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress, progressPercent } from '@/components/ui/progress.tsx';
-import { bootsNext } from '@/boots-next.ts';
+import { startupName } from '@/startup.ts';
 import { DotField } from '@/components/dot-field.tsx';
 import { PageTitle, Switch } from '@/components/kit.tsx';
 import { useCanary } from '@/components/channel-choice.tsx';
@@ -68,12 +68,12 @@ export default function DevicePage() {
                 This site needs a newer XY Forever than your OP-XY runs. Update it to manage your OP-XY here.
               </p>
             ) : (
-              <div data-testid="boots-next" className="flex flex-col gap-1">
-                <span className="text-muted-foreground">Boots next</span>
+              <div data-testid="startup" className="flex flex-col gap-1">
+                <span className="text-muted-foreground">Startup</span>
                 <OneLine
                   data-fact="boots"
                   className="text-[clamp(48px,7vw,88px)] leading-none tracking-[-0.035em]"
-                  text={bootsNext(lib)}
+                  text={startupName(lib)}
                 />
               </div>
             )}

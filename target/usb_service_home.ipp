@@ -417,7 +417,7 @@ static U32 home_receive_chunk() {
         else if (type == P::t_job_cancel) job_cancel(seq, payload, length);
         else if (type == P::t_config_get) config_get(seq, payload, length);
         else if (type == P::t_config_set) config_set(seq, payload, length);
-        else if (type == P::t_boots_next) boots_next(seq, payload, length);
+        else if (type == P::t_startup) startup(seq, payload, length);
         else if (type == P::t_settings_get) settings_get(seq, payload, length);
         else if (type == P::t_settings_set) settings_put(seq, payload, length);
         else if (type == P::t_menu_converge) menu_converge(seq, payload, length);
@@ -489,7 +489,7 @@ static U32 home_receive_chunk() {
             if (target > reboot_menu) status_only(type, seq, P::s_bad_request);
             else {
                 status_only(type, seq, P::s_ok);
-                if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the default firmware");
+                if (target == reboot_os) menu_log_leave("restart: device.reboot", "to the startup firmware");
                 else menu_log_restart("restart: device.reboot", "to the menu");
                 settle_writes(false);
                 const U32 t = now();

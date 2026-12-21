@@ -50,6 +50,10 @@ struct Save {
     uint32_t marked, stay, stopping;
     uint32_t doubt; // #507: A's power-on doubt (xyf_converge.hpp Doubt) for why_power_on, else 0
     uint32_t ws_done; // #508: workspace swap completed (or skipped) for this converge sequence
+    // The default (the firmware that ran) marked for deletion: late, its plan steps (its delete, a collect) held back
+    // until the switch has made another the default (the record, the workspace swap); held, no switch: it stays marked
+    uint32_t late, held;
+    char late_id[32];
     // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
@@ -394,11 +398,43 @@ uint32_t pack_scan_step() {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     static_assert(xyf::catalog::max_entries <= xpk::max_firmware, "a delete mark for every firmware fits");
     uint32_t firmware = 0; // #535: the firmwares marked for deletion (library rows): steps of the same plan, no packs
+    const bool moving = (sv.ops & xc::op_default) != 0; // the record makes sv.target the default
+    uint32_t late = ~0u; // the default's row: its delete runs after the switch
     for (uint32_t i = 0; c && i != c->count; ++i)
-        if (base_doomed(i)) firmware |= 1u << i;
+        if (base_doomed(i)) {
+            if (i == c->default_index && !moving) { // the delete step refuses the default: kept for a later plan
+                sv.held = 1;
+                continue;
+            }
+            if (i == c->default_index) late = i;
+            firmware |= 1u << i;
+        }
     uint32_t off_n = 0;
     const char* off = pack_value("off", off_n);
     xpk::plan(on, on_n, marks, marks_n, pk_actual, pk_plan, off, off_n, firmware);
+    if (late != ~0u) { // the default's delete, then a collect (its blobs), run after the switch: the plan's last steps
+        const uint32_t row = xpk::max_packs + late;
+        uint32_t n = 0, freed = 0;
+        for (uint32_t k = 0; k != pk_plan.count; ++k) {
+            const xpk::Step& step = pk_plan.steps[k];
+            const bool gone = step.op == xpk::op_delete && step.pack == row;
+            if (step.op == xpk::op_delete && !gone &&
+                (xpk::is_firmware(step) || pk_actual.packs[step.pack].kind != xpk::k_archive))
+                ++freed;
+            if (!gone) pk_plan.steps[n++] = step;
+        }
+        for (uint32_t k = 0; !freed && k != n; ++k) // a collect for that delete alone: after it instead
+            if (pk_plan.steps[k].op == xpk::op_collect) {
+                for (--n; k != n; ++k) pk_plan.steps[k] = pk_plan.steps[k + 1];
+                break;
+            }
+        pk_plan.count = n;
+        const xpk::Step gone = {xpk::op_delete, 0, uint8_t(row)}, collect = {xpk::op_collect, 0, 0};
+        pk_plan.steps[n] = gone;
+        pk_plan.steps[n + 1] = collect;
+        copy(sv.late_id, c->items[late].id, sizeof(sv.late_id)); // its row then (the library is read again between)
+        sv.late = 2;
+    }
     bool record = pack_dirty || marks_n != 0 || off_n != 0; // (#424: off= goes at the end)
     for (uint32_t k = 0; k != pk_plan.count; ++k)
         record = record || pk_plan.steps[k].op == xpk::op_import || pk_plan.steps[k].op == xpk::op_delete;
@@ -407,12 +443,13 @@ uint32_t pack_scan_step() {
         sv.ops |= xc::op_record;
         if (sv.next == sv_mark) sv.next = sv_switch; // the switch stage composes the record (no switch op: none)
     }
-    sv.plan_steps = pk_plan.count + ((sv.ops & xc::op_switch) ? 1u : 0u) + ((sv.ops & xc::op_record) ? 1u : 0u);
+    sv.plan_steps =
+        pk_plan.count + sv.late + ((sv.ops & xc::op_switch) ? 1u : 0u) + ((sv.ops & xc::op_record) ? 1u : 0u);
     { // #418: each step's expected time (xyf_step_times.hpp): its share of the dots
         namespace st = xyf::step_times;
         plan_ms = ((sv.ops & xc::op_switch) ? st::content_ms : 0u) + ((sv.ops & xc::op_record) ? st::record_ms : 0u);
         uint32_t freed = 0; // the deleted packs' files: freeing space after them
-        for (uint32_t k = 0; k != pk_plan.count; ++k) {
+        for (uint32_t k = 0; k != pk_plan.count + sv.late; ++k) {
             const xpk::Step& s = pk_plan.steps[k];
             xpk::Pack own;
             const xpk::Pack& pack = step_pack(s, own);
@@ -462,6 +499,7 @@ uint32_t pack_step() {
         uint32_t marks = 0;
         pack_value("deleted", marks);
         if (marks) pack_clear_marks(); // every marked pack (and firmware) is gone now
+        if (const char* kept = sv.held ? base_applied() : 0) pack_edit(pe_mark, kept); // but the default (no switch)
         pack_clear_off(); // #424: every pack turned off is ours and off now
         if (pk_plan.count) { // the sequence's screen again (#418: the plan's dots as they are: never back)
             run.title = pk_title;
@@ -657,21 +695,6 @@ uint32_t previous_adding() {
     return fail(upgrade ? "Failed: upgrade/'s OS could not be added (" : "Failed: the previous OS could not be added (",
                 d, ").");
 }
-// #407: found.json's differs into found_differ, 1 or 0 (its exact layout: native json Writer).
-void read_found() {
-    uint32_t bytes = 0;
-    found_differ = ~0u;
-    if (!read_text(xyf::content::found_note, bytes)) return;
-    static const char key[] = "\"differs\":";
-    const char* t = reinterpret_cast<const char*>(io.buffer);
-    for (uint32_t at = 0; at + sizeof(key) <= bytes; ++at) {
-        uint32_t k = 0;
-        while (key[k] && t[at + k] == key[k]) ++k;
-        if (key[k]) continue;
-        found_differ = t[at + k] == 't';
-        return;
-    }
-}
 // #407: what the first start found (usb_service adopt_found): OS 1.2.1's content set (its files as they are), the
 // previous entry's saved official copies, xy-forever/found.json.
 uint32_t found() {
@@ -707,7 +730,6 @@ uint32_t finding() {
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
         if (usb_service::page_claim() || !xyf_boot::catalog()) return moved(false);
-        read_found();
         sv.found = 2;
         sv.stage = sv_check;
         return 1;
@@ -1035,7 +1057,7 @@ uint32_t converge_follow() {
         if (v.state == 1 && v.id == sv.job) return moved(false);
         if (v.id == sv.job && v.state == 2 && v.phase == 8) {
             run.job_done = 1;
-            m::plan_complete(run); // #418: the plan done: every dot lit before the boot
+            if (!sv.late) m::plan_complete(run); // #418: the plan done: every dot lit before the boot
             sv.stage = sv_mark;
             rec.state = xg::unread; // as written: read again
             pack_dirty = 0; // #290: the record carried pack_view
@@ -1084,6 +1106,14 @@ uint32_t converge_follow() {
                 return 1;
             }
             sv.ws_done = 1;
+        }
+        if (sv.late && !run.cancel && index_of(sv.late_id) != ~0u) { // the firmware that ran, deleted now that another
+            pk_plan.steps[pk_plan.count].pack = uint8_t(xpk::max_packs + index_of(sv.late_id)); // is the default
+            pk_plan.count += sv.late;
+            sv.late = 0;
+            sv.next = sv_mark;
+            sv.stage = sv_pack_step;
+            return 1;
         }
         if (run.cancel) sv.stay = 1; // #291: STOP in a step that went on: the menu, no boot
         return mark();

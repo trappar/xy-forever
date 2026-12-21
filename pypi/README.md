@@ -2,8 +2,8 @@
 
 Boot your [Open-XY](https://github.com/etcetc000/open-xy) build, or any other full firmware image, on an OP-XY running
 [XY Forever](https://xy-forever.trappar.com), without cloning XY Forever. `xyf` checks the image for the
-library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` to keep a build across
-restarts; hold PLAY at power-on to switch back in Firmware.
+library, uploads it with its content and boots it once by default. Use `xyf add open-xy.zip` (from open-xy.com) or `xyf dev --persist BUILD` to make a build the startup
+firmware; hold PLAY at power-on to switch back in Firmware.
 
 ## Needs
 

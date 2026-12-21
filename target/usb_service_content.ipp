@@ -1,6 +1,6 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
 // ---- The content switch (xyf_content_job.hpp) as the job slot's second kind (job_kind 1) ----------
-// config.boots_next with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
+// config.startup with prepare or the menu's SHIFT+PLAY on an entry whose content is not installed starts it: the same
 // single-job rule (job_state; job_blocks answers busy), job.status reports it, job.cancel answers state (a
 // switch is repaired by running it again, not undone). Its state follows the mod job's slot, its work region
 // after that. One file request per step, steps in slices of job_slice_ms. At the end B closes A's write window
@@ -83,7 +83,7 @@ void content_text(ContentSlot& c, const char* a, const char* b = "", const char*
     c.line[n] = 0;
     ++c.line_seq;
 }
-// Library entry id as the menu names a firmware (xyf_menu_view firmware_text: its name, then its version; one added
+// Library entry id as the menu names a firmware (xyf_menu firmware_name: its name, then its version; one added
 // from a host by its name alone), never by its id; fallback when the library does not list it.
 const char* entry_label(char* out, U32 bytes, const char* id, const char* fallback) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
@@ -104,14 +104,14 @@ void content_say(ContentSlot& c, bool force) {
     const U32 t = now(), ph = content_phase(c);
     if (c.stage == cs_ended) {
         if (c.job.stage == xc::st_done) {
-            // The log keeps the id; the screen's line goes blank: the menu shows the new default and what boots next
+            // The log keeps the id; the screen's line goes blank: the menu shows the new startup firmware
             // itself, so a line saying so (by the entry's id) only stayed in the way.
             if (c.write_default) // #406: not a boot once's switch, nor Save's (its config job sets the default)
-                say("Default firmware set.", c.job.target, "Its content is installed.");
+                say("Startup firmware set.", c.job.target, "Its content is installed.");
             else say("Content installed.", c.job.target);
             content_text(c, " ");
         } else {
-            say("Content switch FAILED.", c.job.detail, "Set the default again to repair.");
+            say("Content switch FAILED.", c.job.detail, "Pick it as startup again to repair.");
             content_text(c, "Content switch failed: ", c.job.detail);
         }
         return;

@@ -202,14 +202,14 @@ class FirstStart(A.AdoptBase):
                 None,
                 True,
                 False,
-                'OP-XY 1.2.1 is in the library and is the default.',
+                'OP-XY 1.2.1 is in the library and is the startup firmware.',
             ),
             'Open-XY': (
                 self.seed('open-xy', extras=open_xy_extras, catalog=open_xy(), links=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 boots by default; OP-XY 1.2.1 is on Firmware.',
+                'Startup: Open-XY 0.0.6; OP-XY 1.2.1 is on Firmware.',
             ),
             'stock file changed and deleted; root os.ldr stock': (  # previous-os.ldr: stock 1.2.1, not kept
                 self.seed(
@@ -220,49 +220,49 @@ class FirstStart(A.AdoptBase):
                 None,
                 True,
                 True,
-                'OP-XY 1.2.1 is in the library and is the default.',
+                'OP-XY 1.2.1 is in the library and is the startup firmware.',
             ),
             'many files, long paths, links; root os.ldr unknown bytes': (
                 self.seed('unknown', extras={**many, LONG: b'long', DEEP: b'deep'}, links=True),
                 ('Previous OS', None, 'unverified'),
                 True,
                 False,
-                'Previous OS boots by default; OP-XY 1.2.1 is on Firmware.',
+                'Startup: Previous OS; OP-XY 1.2.1 is on Firmware.',
             ),
             'cut after moving the previous os.ldr in': (
                 self.seed('open-xy', extras=OPEN_XY, catalog=open_xy(), moved=True),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 boots by default; OP-XY 1.2.1 is on Firmware.',
+                'Startup: Open-XY 0.0.6; OP-XY 1.2.1 is on Firmware.',
             ),
             "nearly full: no room for a copy of the previous OS's files": (
                 self.seed('open-xy', extras={**OPEN_XY, **BIG}, catalog=open_xy()),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 True,
                 False,
-                'Open-XY 0.0.6 boots by default; OP-XY 1.2.1 is on Firmware.',
+                'Startup: Open-XY 0.0.6; OP-XY 1.2.1 is on Firmware.',
             ),
             'upgrade os.ldr changed': (
                 self.seed('open-xy', upgrade=self.image[:-1] + bytes([self.image[-1] ^ 1]), extras=OPEN_XY),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 False,
                 None,
-                'Open-XY 0.0.6 boots by default; no OP-XY 1.2.1 in upgrade/.',
+                'Startup: Open-XY 0.0.6; no OP-XY 1.2.1 in upgrade/.',
             ),
             'upgrade os.ldr missing': (
                 self.seed('open-xy', upgrade=None, extras=OPEN_XY),
                 ('Open-XY', '0.0.6', 'open-xy'),
                 False,
                 None,
-                'Open-XY 0.0.6 boots by default; no OP-XY 1.2.1 in upgrade/.',
+                'Startup: Open-XY 0.0.6; no OP-XY 1.2.1 in upgrade/.',
             ),
             'official 1.2.5': (
                 self.seed('1.2.5', upgrade='1.2.5', catalog=CATALOG.replace(b'"f1"', b'"f5"')),
                 ('Previous OS', None, 'unverified'),
                 False,
                 None,
-                'Previous OS boots by default; no OP-XY 1.2.1 in upgrade/.',
+                'Startup: Previous OS; no OP-XY 1.2.1 in upgrade/.',
             ),
             'no OS at all; root os.ldr an older XY Forever': (
                 self.seed('xyf', upgrade=None),
@@ -425,7 +425,7 @@ class FirstStart(A.AdoptBase):
         self.assertEqual(self.lines('menu: save failed: '), [])
         self.assertEqual(self.library(), [PREVIOUS])
         self.assertEqual(self.default(), PREVIOUS)
-        self.assertIn('OP-XY 1.2.5 boots by default; no OP-XY 1.2.1 in upgrade/.', self.lines('menu: line: '))
+        self.assertIn('Startup: OP-XY 1.2.5; no OP-XY 1.2.1 in upgrade/.', self.lines('menu: line: '))
         entry = self.root / 'xy-forever/firmware' / PREVIOUS
         fields = {
             'type': 'firmware',
@@ -536,7 +536,7 @@ class FirstStart(A.AdoptBase):
             with self.subTest(entry=entry):
                 for _ in range(5):
                     self.key(knob1_back)  # home: up to its first row, firmware
-                self.key(knob1)  # Firmware opens, the base that boots next selected
+                self.key(knob1)  # Firmware opens, the startup base selected
                 self.key(row_key)  # the other one
                 self.key(knob2)  # picked: saved as the base
                 self.wait(lambda: 'base=%s\n' % entry in self.config_text(), 'the pick saved')

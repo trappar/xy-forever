@@ -1,7 +1,7 @@
 # The Device page
 
 The web app's **Device**, **Firmware**, **Content** and **Settings** pages (`src/pages/device.tsx`, `firmware.tsx`,
-`content.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the firmware that boots next (its full name with its version, on one line, scaled down to fit) and
+`content.tsx`, `settings.tsx`), in full; the summary is in [the web app's README](../README.md#pages). Device shows the startup firmware (its full name with its version, on one line, scaled down to fit) and
 the XY Forever build over an animated dot figure (one still frame with reduced motion), the content state only when it
 needs repair, the Update offer and Uninstall.
 
@@ -25,8 +25,8 @@ back.
 
 ## Firmware
 
-The library's firmware, one per row. **Boots next** is exactly one, as `config.get` reports it: picking another saves
-it as the OP-XY's own Firmware page does with knob 2 (`config.boots_next`, `setBootsNext`; written to `config.json`
+The library's firmware, one per row. The **Startup** firmware is exactly one, as `config.get` reports it: picking another
+saves it as the OP-XY's own Firmware page does (`config.startup`, `setStartup`; written to `config.json`
 at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
@@ -38,10 +38,10 @@ and renamed (`renameFirmware`: its manifest and `files.sha256` rewritten in one 
 it exactly as it is ([package files](../../docs/storage/packages.md)).
 
 Delete marks a firmware for deletion, saved at once in the selection's `deleted` list as the OP-XY's own Firmware page
-does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1, the default and the one that boots next
-can't be marked.
+does; the next start deletes it, and Keep takes the mark away. OP-XY 1.2.1 and the startup one can't be marked, and
+a marked one can't be picked (its radio is disabled). The one that ran is deleted after the switch to the new startup one.
 
-Boots next, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
+A startup pick, a rename and Delete or Keep show at once and are saved in turn (`showChange` in `src/data.ts`). The OP-XY
 writes a change about a second after taking it, in a short job of its own, and answers busy until it ends: a change
 right after waits that out (`config.get` asked again; every file command follows `job.status` until the job ends), never
 fails on it.

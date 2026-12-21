@@ -124,7 +124,6 @@ uint32_t pump() {
     if (!sv.looked && sv.stage == sv_idle && xyf_boot::catalog() && !usb_service::page_claim() &&
         usb_service::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
         sv.looked = 1;
-        read_found(); // #407: the Firmware page's content fact
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const char* base = config_base();
         if (setup_due()) {
@@ -225,23 +224,16 @@ bool menu_state(xyf::menu::State& a) {
                      k == xch::k_base || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
                                                                    0u; // other changes: the Changes row
         }
-        // the base the last boot applied (the Firmware page's "running"), else the next one
-        const char* was = base_applied();
-        const uint32_t r = was ? index_of(was) : b;
-        const xyf::catalog::Item* running = c && r < c->count ? &c->items[r] : firmware;
         uint32_t doomed = 0, deletable = 0; // the Firmware page's delete marks, and the rows m4 can mark
         for (uint32_t i = 0; c && i != c->count && i != 32; ++i) {
             if (pack_marked(c->items[i].id)) doomed |= 1u << i;
             if (!base_kept(i)) deletable |= 1u << i;
         }
-        home_moved = firmware != a.firmware || marks != a.home_marks || running != a.running ||
-                     doomed != a.base_marks || deletable != a.base_deletable;
+        home_moved =
+            firmware != a.firmware || marks != a.home_marks || doomed != a.base_marks || deletable != a.base_deletable;
         a.base_marks = doomed;
         a.base_deletable = deletable;
         a.firmware = firmware;
-        a.differ = found_differ;
-        a.running = running;
-        a.base_off = 0; // the add-ons a picked base turns off: with base switching (#188)
         a.home_marks = marks;
     }
     return !same_text || rows_moved || home_moved;
@@ -253,7 +245,7 @@ void converge_begin(uint32_t why, uint32_t doubt) {
     sv.doubt = why == why_power_on ? doubt : 0u;
     sv.ops = sv.length = sv.adopted = sv.failed = sv.previous = sv.found = sv.no_stock = sv.upgrade = 0;
     sv.cset = sv.setup = sv.setup_at = sv.ask = 0;
-    sv.marked = sv.stay = sv.stopping = sv.ws_done = 0;
+    sv.marked = sv.stay = sv.stopping = sv.ws_done = sv.late = sv.held = 0;
     // #455: the plan worked out before its progress screen shows (pack_scan_step), but for the sequences that stay in
     // the menu and are long before any plan: the setup, the start's checks, a resume, saving startup firmware
     sv.shown = why == why_adopt || why == why_tidy || why == why_resume || why == why_persist ? 1u : 0u;
@@ -350,11 +342,12 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);
         xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
         if (p != ~0u) {
+            xg::put(o, "Startup: ");
             xg::put(o, c->items[p].name);
             if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
-            xg::put(o, " boots by default; ");
+            xg::put(o, "; ");
             xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 in upgrade/.");
-        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the default.");
+        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the startup firmware.");
         else {
             xg::put(o, "No OS found: put OP-XY 1.2.1 in upgrade/, then start again.");
             if (passes) *passes = false;
@@ -362,8 +355,8 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
         *o.at = 0;
         return sv.reason;
     }
-    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and is the default." :
-           sv.adopted == 1 ? "OP-XY 1.2.1 is the default." :
+    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and is the startup firmware." :
+           sv.adopted == 1 ? "OP-XY 1.2.1 is the startup firmware." :
            sv.cset == 2    ? "OP-XY 1.2.1's content list is in the library." :
                              "";
 }
@@ -417,7 +410,7 @@ uint32_t config_view(ConfigView& v) { return remote_view(v); }
 
 void base_pick(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
-    if (sv.stage != sv_idle || !c || index >= c->count) return;
+    if (sv.stage != sv_idle || !c || index >= c->count || pack_marked(c->items[index].id)) return; // m4 undoes it first
     copy(base_next, c->items[index].id, sizeof(base_next)); // shown at once (config_base); saved once quiet
     ++ppick.flips;
     ppick.since = cycles_div1024();
@@ -428,7 +421,7 @@ void base_pick_id(const char* id) {
     if (is_base(i)) base_pick(i);
 }
 
-uint32_t boots_next_check(const char* id) {
+uint32_t startup_check(const char* id) {
     const uint32_t i = index_of(id);
     if (i == ~0u) return xyf::usbp::s_not_found;
     if (!is_base(i) || pack_marked(id)) return xyf::usbp::s_state;
@@ -436,8 +429,8 @@ uint32_t boots_next_check(const char* id) {
     return s_ok;
 }
 
-uint32_t boots_next(const char* id) {
-    const uint32_t code = boots_next_check(id);
+uint32_t startup(const char* id) {
+    const uint32_t code = startup_check(id);
     if (code == s_ok) base_pick(index_of(id));
     return code;
 }
@@ -527,6 +520,7 @@ const char* undo_change(uint32_t row, bool& done) {
         const char* was = base_applied();
         const uint32_t i = was ? index_of(was) : ~0u;
         if (i == ~0u) return "Can't find the firmware it was.";
+        if (pack_marked(was)) return "It's marked for deletion: undo that first.";
         base_pick(i);
         break;
     }

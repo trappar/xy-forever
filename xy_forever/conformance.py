@@ -586,7 +586,7 @@ def derived(spec, case, test_area=None):
                 'boot.uninstall',
                 'boot.uninstall_start',
                 'settings.set',
-                'config.boots_next',
+                'config.startup',
             )
             and status == 'ok'
         ):

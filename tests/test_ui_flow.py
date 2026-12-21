@@ -7,7 +7,7 @@ import ui_preview as P
 from ui_preview import shot
 
 NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(10)  # xyf_menu Action
-MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
+MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE = range(10)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # xyf_menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
@@ -288,9 +288,9 @@ class UiFlowTest(unittest.TestCase):
 
     def test_firmware_delete_mark(self):
         """m4 on a Firmware row asks the caller to mark it for deletion, or to take the mark away (it says why a firmware
-        stays); a marked row shows "delete" with its dot and m4 "undo", and knob 2 does not pick it."""
+        stays); a marked row shows "delete" and m4 "undo", and neither knob picks it."""
         self.lib.flow_start(1)
-        self.lib.flow_bases(1, 1, 0)  # OP-XY 1.2.1 runs and boots next
+        self.lib.flow_startup(1)  # OP-XY 1.2.1 is the startup firmware
         self.assertEqual(self.open_row(FIRMWARE), REDRAW)
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 1))  # the caller refuses it
         self.lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall needs it.')
@@ -303,13 +303,14 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
         self.assertEqual(self.lib.flow_key(KNOB2), REDRAW)  # not picked
         self.assertEqual(self.lib.flow_base_note_now(), b'Deleted at the next boot: m4 undoes it.')
+        self.assertEqual(self.lib.flow_key(KNOB1), REDRAW)  # nor by knob 1's push
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 2))  # the undo
         self.lib.flow_base_marks(0, 1 << 2)
-        self.assertEqual(self.lib.flow_key(KNOB2), PICK_BASE)
+        self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_BASE, PICK_BASE))
 
     def test_firmware_and_changes_pages(self):
-        """#187: Firmware is base . running / boots next (the line: what the next base turns off), a base's own page its
-        facts; Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
+        """#187: Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
+        did nothing); Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
         why at m4's press. The keys as tests/native/xyf_menu_test.cpp has them; here, that each screen draws inside the
         visible rows. Previews into XYF_FIRMWARE_PREVIEW when set."""
         import os
@@ -323,16 +324,13 @@ class UiFlowTest(unittest.TestCase):
                 P.png(Path(out) / name, P.pixels(self.fb))
 
         self.lib.flow_start(1)
-        self.lib.flow_bases(1, 1, 0)  # one base: running, boots next
+        self.lib.flow_startup(1)  # OP-XY 1.2.1 is the startup firmware
         self.assertEqual((self.open_row(FIRMWARE), self.lib.flow_screen()), (REDRAW, FIRMWARE_PAGE))
         save('firmware.png')
-        self.lib.flow_bases(2, 1, 3)  # 1.2.5 picked (#188): it boots next, 3 add-ons turn off
+        self.lib.flow_startup(2)  # 1.2.5 picked (#188): it is the startup firmware
         self.assertEqual((self.lib.flow_key(M1), self.open_row(FIRMWARE)), (REDRAW, REDRAW))
-        self.assertEqual(self.lib.flow_base_state(), (1, 0))  # the one that boots next selected
+        self.assertEqual(self.lib.flow_base_selected(), 1)  # the startup one selected
         save('firmware-switch.png')
-        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, BASE))
-        self.assertEqual((self.lib.flow_turn(1, 2), self.lib.flow_base_state()), (REDRAW, (1, 2)))
-        save('firmware-base.png')
         drawn = bytes(self.fb)
         self.lib.flow_item_flags(2, 8)  # its content replaced by a mod set's: still boots (ready)
         self.drawn()
@@ -340,9 +338,10 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_item_flags(2, 0)  # no os.ldr: can't boot
         self.drawn()
         self.assertNotEqual(bytes(self.fb), drawn)
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (NONE, FIRMWARE_PAGE))  # not picked
         self.lib.flow_item_flags(2, 1)
-        self.assertEqual([self.lib.flow_key(M1) for _ in range(2)], [REDRAW, REDRAW])
-        self.assertEqual(self.lib.flow_screen(), MAIN)
+        self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_entry()), (PICK_BASE, 2))  # knob 1's push picks
+        self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
         rows = [
             (b'firmware', b'OP-XY 1.2.5', b''),
             (b'Douglas Carr', b'delete', b' is kept.'),
