@@ -2,14 +2,15 @@
 `xyf dev`'s check that a build is Open-XY's assembly of stock OS 1.2.1, the library entry it makes, its refusals
 before any device work and its hand-over to the connection; `--watch` on new and rebuilt builds; `xyf stock-os`
 copying the checked stock image; `xyf logs` copying only what is new and printing the tail of the OS's newest log
-(#350), and whether it is the last `xyf dev` boot's; the Windows serial port. No device; one test
-runs `xyf logs` against the simulator (skipped without the private stock images); the push and the boot once in the
-simulator: test_sim_xyf_dev.py."""
+(#350), and whether it is the last `xyf dev` boot's; the Windows serial port. No device; two tests run against the
+simulator (skipped without the private stock images): `xyf logs`, and `xyf menu` started during a boot (#472); the push
+and the boot once in the simulator: test_sim_xyf_dev.py."""
 
 import json
 import os
 import plistlib
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -1051,7 +1052,7 @@ class LogsTest(unittest.TestCase):
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
-class LogsInTheSimulatorTest(unittest.TestCase):
+class InTheSimulatorTest(unittest.TestCase):
     @pytest.mark.sim
     @pytest.mark.uses('sim/')
     def test_xyf_logs_on_the_current_device(self):
@@ -1088,6 +1089,46 @@ class LogsInTheSimulatorTest(unittest.TestCase):
             self.assertTrue(lines[1].startswith(menu + ' ('), lines)
             self.assertRegex(lines[5], "^%s, the XY Forever menu's log: all [0-9]+ lines$" % menu)
             self.assertRegex(lines[6], r'^  b1 [0-9.]+ start: XY Forever \| v')
+
+    @pytest.mark.sim
+    @pytest.mark.uses('sim/')
+    def test_xyf_menu_started_during_a_boot(self):
+        """Kept: #472: xyf menu started right after m4 (the boot's plan running, the menu answering only what follows a
+        boot) follows the boot until the OS runs, asks it to restart (the simulator's OS stands in for USB MIDI), and
+        ends at the menu."""
+        with tempfile.TemporaryDirectory(prefix='xyf-menu-') as tmp:
+            simulator = sim.Simulator(sim.seed(Path(tmp) / 'yaffs2'), Path(tmp) / 'bootpart.bin').start()
+            self.addCleanup(simulator.stop)
+            asked = []
+
+            def in_os():
+                status = simulator.status()
+                return status['a'] == status['b'] == 'os'
+
+            def request(log, last=True):
+                if not in_os():
+                    return False
+                asked.append(1)
+                return simulator.control('os greet')['ok'] and simulator.control('os reboot')['ok']
+
+            dev = device_client.Device(transport.TcpPort(simulator.address), on_log=None)
+            self.assertEqual(dev.hello()[0], 0)
+            simulator.settle()  # the menu at rest, as a host finds it
+            self.assertEqual(dev.call(P.KEY, struct.pack('<II', 9, 1))[0], 0)  # m4: the boot starts
+            dev.t.close()
+            lines, args = [], SimpleNamespace(wait=20.0, verbose=False)
+            with mock.patch.object(device_client, 'SIM', simulator.address):
+                self.assertEqual(xyf.menu(args, lines.append, request=request, os_port=in_os), 0, lines)
+            self.assertEqual(
+                lines,
+                [
+                    xyf.BOOTING % 'xyf menu',
+                    'xyf menu: ' + midi_menu.SENT,
+                    'xyf menu: waiting for the XY Forever menu',
+                    'xyf menu: the XY Forever menu answers',
+                ],
+            )
+            self.assertEqual((asked, simulator.status()['b_boots']), ([1], 2), lines)  # B restarted once: the menu
 
 
 if __name__ == '__main__':

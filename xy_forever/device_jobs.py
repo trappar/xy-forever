@@ -178,11 +178,18 @@ def patient(dev, request, timeout=BUSY_S, clock=time.monotonic):
         transport.pause(dev.t, 0.25)
 
 
+class Booting(Exception):
+    """The menu is starting a boot (m4: its plan, then the OS) and answers only what follows one (#472)."""
+
+
 def ready(dev, text, timeout=READY_S):
-    """Waits until the menu's start-up storage work is done (storage.space answers ok, not busy)."""
+    """Waits until the menu's start-up storage work is done (storage.space answers ok, not busy); Booting when the menu
+    is starting a boot."""
 
     def probe(remaining):
         code = dev.call(P.ids.STORAGE_SPACE, struct.pack('<I', 1), timeout=min(remaining, 15.0))[0]
+        if code == P.ids.S_BOOTING:
+            raise Booting()
         if code == P.ids.S_BUSY:
             transport.pause(dev.t, 0.25)
         return code

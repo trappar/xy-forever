@@ -120,13 +120,15 @@ GONE_S = 10.0  # the OS's port still there this long after the request: the OS d
 MENU_S = 60.0  # the port went, and neither the menu nor an OS this long after the request
 GREET_PATIENCE_S = 20.0  # the OS's port there this long with no answer to the greet: the reboot goes alone
 PORT_S = 15.0  # no OS port this long from the first look: the power line (an OS starting, or the OP-XY off)
+BOOTING = '%s: the OP-XY is booting its startup firmware: waiting for its OS'  # #472: the menu's m4 started it
 
 
 def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     """Connects (when the OP-XY is not at its menu: menu(detail, last) -> True once it asked the OS to restart into it,
-    else the power line, once), waits for the menu's storage (the wait's time in the details), then work(dev, detail) -> the
-    exit code. os_port() (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back,
-    or no restart, gives up with the power line. Every way out ends in one line."""
+    else the power line, once), waits for the menu's storage (the wait's time in the details), then work(dev, detail) ->
+    the exit code. A boot the menu runs (m4) is followed until USB goes, then the connect starts again (#472). os_port()
+    (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back, or no restart, gives up
+    with the power line. Every way out ends in one line."""
     from xy_forever import dev_persist, device_client, device_jobs, midi_menu
     from xy_forever.startup_ready import StartupNotReady
 
@@ -198,35 +200,64 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
 
     from xy_forever.device_client import PortBusy
 
-    start = time.monotonic()
-    try:
-        dev, port, text = connect(args.wait, log=detail, waiting=waiting)
-    except Incompatible as error:
-        out('%s: %s' % (name, error))
-        return 2
-    except GaveUp as error:
-        out('%s: %s; %s' % (name, error, device_jobs.POWER))
-        return 1
-    except PortBusy as error:  # another program holds the port: no power cycle helps
-        out('%s: %s' % (name, error.code))
-        return 1
-    except SystemExit as error:  # device_client.connect: no XY Forever menu within --wait
-        if waited:
-            out(
-                '%s: the XY Forever menu did not answer within %g s (--wait): power the OP-XY on holding PLAY, then '
-                'run it again' % (name, args.wait)
-            )
-        else:
+    def connected():
+        """(device, port, HELLO text) once the menu answers, else the exit code (its line said)."""
+        try:
+            dev, port, text = connect(args.wait, log=detail, waiting=waiting)
+        except Incompatible as error:
+            out('%s: %s' % (name, error))
+            return 2
+        except GaveUp as error:
+            out('%s: %s; %s' % (name, error, device_jobs.POWER))
+            return 1
+        except PortBusy as error:  # another program holds the port: no power cycle helps
             out('%s: %s' % (name, error.code))
-        return 1
-    except KeyboardInterrupt:
-        out('%s: stopped' % name)
-        return STOPPED
-    detail('connected %s: %s' % (port, text))
+            return 1
+        except SystemExit as error:  # device_client.connect: no XY Forever menu within --wait
+            if waited:
+                out(
+                    '%s: the XY Forever menu did not answer within %g s (--wait): power the OP-XY on holding PLAY, '
+                    'then run it again' % (name, args.wait)
+                )
+            else:
+                out('%s: %s' % (name, error.code))
+            return 1
+        except KeyboardInterrupt:
+            out('%s: stopped' % name)
+            return STOPPED
+        detail('connected %s: %s' % (port, text))
+        return dev, port, text
+
+    start = time.monotonic()
+    reached = connected()
+    if not isinstance(reached, tuple):
+        return reached
+    dev, port, text = reached
+    stayed = []  # a boot followed that left the menu running (it failed, or was stopped)
     try:
-        if getattr(args, 'persist', False):
-            dev_persist.check_target(port)
-        device_jobs.ready(dev, text)
+        while True:
+            if getattr(args, 'persist', False):
+                dev_persist.check_target(port)
+            try:
+                device_jobs.ready(dev, text)
+                break
+            except device_jobs.Booting:  # #472: a boot runs: followed, then the menu reached from its OS as usual
+                if stayed:  # the boot said it ended, and the menu still says it boots: its line was the last
+                    return 1
+                out(BOOTING % name)
+                booted, why = device_jobs.follow(dev, detail)
+                if not booted:
+                    out('%s: %s' % (name, why))
+                    stayed.append(1)
+                    continue
+            dev.t.close()
+            for kept in (waited, told, seen, sent, gone, looking):
+                kept.clear()
+            start = time.monotonic()
+            reached = connected()
+            if not isinstance(reached, tuple):
+                return reached
+            dev, port, text = reached
         if waited:
             detail('[wait] %.2f s' % (time.monotonic() - start))
         return work(dev, detail)

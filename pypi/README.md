@@ -68,6 +68,7 @@ What each line means:
 
 | Line | Meaning |
 |---|---|
+| `xyf menu: the OP-XY is booting its startup firmware: waiting for its OS` | A boot started in the menu is still running: `xyf` waits for the OS, then restarts it into the menu. |
 | `xyf menu: looking for the OP-XY's OS on USB MIDI` | The OS is still starting, or the OP-XY is off: the power line after 15 s. |
 | `xyf dev: power the OP-XY off, then on holding PLAY (let go at the logo)` | The OP-XY is off or running its OS. Ask the person to do this; `xyf` waits (up to `--wait`, 600 s). |
 | `xyf dev: restarting the OP-XY into the XY Forever menu over USB MIDI (...)` | `xyf dev` or `xyf menu` asked the OS to restart; `xyf` waits for the menu. If the OS starts again (not 1.2.1 or Open-XY), or nothing answers, it ends with the power line. |
