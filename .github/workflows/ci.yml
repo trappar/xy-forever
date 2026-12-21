@@ -22,7 +22,7 @@ jobs:
   changes:
     name: What changed
     if: github.event_name != 'push' # main always runs just the Python suite
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -101,11 +101,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - &prefetch
+        name: Start pulling the pinned toolchain while mise installs
+        run: |
+          # Best effort. The container launcher below still checks the image and pulls on a miss.
+          docker pull --quiet "$(jq -er .image pins/toolchains.json)" > "$RUNNER_TEMP/pull.log" 2>&1 &
       - uses: ./.github/actions/mise
+      - name: Unpack Ubuntu's ccache without a system install
+        run: |
+          # Keep the same ccache version as main so its object cache stays usable.
+          mkdir "$RUNNER_TEMP/ccache"
+          cd "$RUNNER_TEMP/ccache"
+          apt-get download ccache libhiredis1.1.0
+          for deb in *.deb; do dpkg-deb -x "$deb" .; done
+          echo "$PWD/usr/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$PWD/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
       - name: ccache (the host C++ build's objects)
         uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
-          install: binary # the action checks its SHA-256, without an apt install
+          install: 'no'
           key: hosttest-${{ runner.os }}-${{ runner.arch }}
           evict-old-files: job # keep only what this build used
           save: ${{ github.ref == 'refs/heads/main' }}
@@ -114,7 +128,7 @@ jobs:
         shell: bash
         run: |
           # The image has its own venv. Its launcher needs only the standard library.
-          env -u UV_NO_GROUP uv run --isolated --no-project -m xyf_dev.build.container run true &
+          env -u UV_NO_GROUP -u UV_LOCKED uv run --isolated --no-project -m xyf_dev.build.container run true &
           image=$!
           pnpm install --frozen-lockfile &
           js=$!
@@ -168,6 +182,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *prefetch
       - uses: ./.github/actions/mise
       - *build-deps
       - id: firmware
@@ -282,7 +297,7 @@ jobs:
     name: CI passed
     needs: [changes, checks, python, e2e, site, pypi, pypi-windows]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed (a skipped one was not needed)

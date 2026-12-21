@@ -13,10 +13,28 @@ const browser = await chromium.launch({
   args: ['--disable-blink-features=Serial,WebUSB'],
 });
 try {
-  const page = await browser.newPage({ acceptDownloads: true });
-  await page.addInitScript(() => {
+  const context = await browser.newContext({ acceptDownloads: true });
+  await context.addInitScript(() => {
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined });
   });
+  // Home stays at / without a device, and so does every Manage page (each sends a visitor without a connection Home).
+  // Check independent direct links and reloads in separate tabs.
+  await Promise.all(
+    ['', ...staticPaths()].map(async (path) => {
+      const page = await context.newPage();
+      assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
+      const at = path === 'install' ? 'install/' : '';
+      await page.waitForURL(site + at);
+      const shown = at === '' ? 'main h1:visible' : '#page-install h1:text-is("Install XY Forever"):visible';
+      await page.locator(shown).waitFor();
+      assert((await page.reload())?.ok(), `Reload must serve ${path || 'the home page'}`);
+      await page.waitForURL(site + at);
+      await page.locator(shown).waitFor();
+      await page.close();
+    }),
+  );
+
+  const page = await context.newPage();
   // ?sim= below makes the pages look for the simulator: WebSockets to /xyf-relay, which this build has no relay for.
   // wrangler pages dev refuses such an upgrade with a 404, then never answers the next request on that connection,
   // and Chrome reuses it: a navigation sent on it hangs (#475). The page gets the refusal here instead, never wrangler.
@@ -32,17 +50,6 @@ try {
     looked();
   });
 
-  // Home stays at / without a device, and so does every Manage page (each sends a visitor without a connection Home).
-  for (const path of ['', ...staticPaths()]) {
-    assert((await page.goto(site + path))?.ok(), `Direct navigation must serve ${path || 'the home page'}`);
-    const at = path === 'install' ? 'install/' : '';
-    await page.waitForURL(site + at);
-    const shown = at === '' ? 'main h1:visible' : '#page-install h1:text-is("Install XY Forever"):visible';
-    await page.locator(shown).waitFor();
-    assert((await page.reload())?.ok(), `Reload must serve ${path || 'the home page'}`);
-    await page.waitForURL(site + at);
-    await page.locator(shown).waitFor();
-  }
   for (const path of ['unknown-page/', 'release/missing.ldr']) {
     assert.equal((await page.request.get(site + path)).status(), 404, `Serve a real 404 for ${path}`);
   }
