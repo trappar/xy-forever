@@ -7,6 +7,7 @@ reports and the saved configuration. These pages give each file's format and the
 
 - [The folder](storage/layout.md): the `/yaffs2/xy-forever/` tree, what changes by hand may touch, the reporter's `log/`, entry ids
 - [State files](storage/state.md): the `key=value` text format, the A/B state slots, the saved configuration
+- [Stock recovery](storage/stock-recovery.md) covers verified OS and shared factory files.
 - [Content state](storage/content-state.md): `content-state.json`, the content switch and its repair
 - [Content jobs](storage/jobs.md): durable intent, automatic menu/service replay, missing-source undo and inspection
 - [The first start's setup](storage/onboarding.md): a fresh install's setup in the menu, its steps, `onboarding.json`, resume

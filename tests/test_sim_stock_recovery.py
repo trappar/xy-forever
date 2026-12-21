@@ -14,7 +14,7 @@ from test_sim_firmware_import import FACTORY, GOOD_OS, firmware
 from xy_forever.usb_proto import ids
 
 
-@pytest.mark.sim
+@pytest.mark.gate  # repeated image and factory verification, including recovery across boots
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class StockRecovery(packs.PackSetup):
     def setUp(self):
@@ -70,7 +70,7 @@ class StockRecovery(packs.PackSetup):
         self.assertEqual((self.recovery / 'os.ldr').read_bytes(), original)
 
 
-@pytest.mark.sim
+@pytest.mark.gate  # repeated image and factory verification, including recovery across boots
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class RecoveryImport(packs.PackSetup):
     check = StockRecovery.check
