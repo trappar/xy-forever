@@ -20,10 +20,10 @@
 // A's engine never renames onto an existing file, so the record is replaced in steps: record -> .old,
 // .part -> record, .old removed. Only a .old (a cut between) reads as switching, never as official.
 namespace xyf { namespace content {
-// #407: what the first start found: {"differs":true|false}, whether OS 1.2.1's content as found differs from official
+// what the first start found: {"differs":true|false}, whether OS 1.2.1's content as found differs from official
 // (a file changed or missing: its list is not the official one; schema xy-forever.found).
 XYF_SHARED_CONST char found_note[] = "/yaffs2/xy-forever/found.json";
-// #407: the previous OS's entry. Its own files stay only in content/ (the first start copies none of them); a switch
+// the previous OS's entry. Its own files stay only in content/ (the first start copies none of them); a switch
 // away moves each into firmware/previous/content/ first (content_job.hpp st_keep).
 XYF_SHARED_CONST char previous_entry[] = "previous";
 XYF_SHARED_CONST char found_schema[] = "xy-forever.found";
@@ -102,7 +102,7 @@ template<class Fs> static void read_state(Fs& fs, State& s) {
     parse(head, n, s);
 }
 using xyf_core::text::same;
-// THE rule (library content_installed): an assembled mod set's (or an entry's own, #407) content is installed when
+// THE rule (library content_installed): an assembled mod set's (or an entry's own) content is installed when
 // the state is
 // installed for it; every other entry runs on the official content. Switching: nothing is installed.
 static inline bool matches(const State& s, const char* id, bool mod_set) {
@@ -235,7 +235,7 @@ static inline bool hash_equal(const uint8_t* hex, const uint8_t* digest) {
     for (uint32_t i = 0; i != 32; ++i) d |= (unhex(hex[2 * i]) << 4 | unhex(hex[2 * i + 1])) ^ digest[i];
     return !d;
 }
-// #507: the catalog's line in a list: files.sha256 names it as list_catalog, content.sha256 as catalog. A reads the
+// the catalog's line in a list: files.sha256 names it as list_catalog, content.sha256 as catalog. A reads the
 // list in pieces (find_feed, any split): hex is the first well-formed LF-ended line with exactly that path's hash.
 XYF_SHARED_CONST char list_catalog[] = "content/op1_factory.json";
 struct LineFinder {

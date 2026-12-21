@@ -14,7 +14,7 @@ extern "C" bool xy_forever_patch_warm_snapshot(xyf_core::Byte* image, xyf_core::
     using namespace xy_forever;
     using namespace storage_probe;
     Report report;
-    // Test017 (diagnostic version 11): per-processor cold memory census into a
+    // (diagnostic version 11): per-processor cold memory census into a
     // zero DATA slot below the reporter; report summarizes the slot result.
     {   // keep this scope: without it the stack frame, and so the candidate, changes
         volatile Byte* clean = reinterpret_cast<volatile Byte*>(&report);

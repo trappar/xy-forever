@@ -29,7 +29,7 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
     if (code == P::s_not_found) {
         xg::clear(rec, xg::none);
         bytes = 0;
-        pack_capture(nullptr);     // #290: no record, no saved pack inputs
+        pack_capture(nullptr);     // no record, no saved pack inputs
     } else if (code != s_ok) {
         io.config_error = "Could not read the saved configuration.";
         xg::clear(rec, xg::failed);
@@ -47,13 +47,13 @@ uint32_t read_record(uint32_t& bytes, bool require_applied) {
         }
         xg::clear(rec, xg::present);
         copy(rec.base, saved.base, sizeof(rec.base));
-        if (ppick.stage != 1 && ppick.written == ppick.flips) startup_next[0] = 0; // #407: the pick read back
-        pack_capture(&saved);   // #290: the saved pack inputs
+        if (ppick.stage != 1 && ppick.written == ppick.flips) startup_next[0] = 0; // the pick read back
+        pack_capture(&saved);   // the saved pack inputs
     }
     return s_ok;
 }
 
-// The record's JSON (its mod fields, from before #402, written empty) with the pack inputs, into io.buffer: bytes, 0
+// The record's JSON (its mod fields, from when mods were built, written empty) with the pack inputs, into io.buffer: bytes, 0
 // when it does not fit.
 uint32_t encode_config(const xg::Record& record) {
     const json::Config fields = {record.base, "",      "",        false,          false,          false,

@@ -82,7 +82,7 @@ std::string get(const char* path) {
 }
 }
 
-TEST_CASE("fat: the #508 convergence allowlist") {
+TEST_CASE("fat: the workspace convergence allowlist") {
     for (const char* ok :
          {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy", "/fat32/PROJECTS/Workspace.XY",
           "/fat32/xy-forever/workspaces/opxy-121", "/fat32/xy-forever/workspaces/a/workspace.xy"})

@@ -46,7 +46,7 @@ struct Info {
 // "/fat32" is the volume's root: true when path is it or below it (rest: FatFs's path, from its first '/';
 // "" for the root itself).
 bool local_path(const char* path, const char*& rest);
-// #508: the only /fat32 paths A's own code (boot-time workspace convergence) may use, matched without ASCII case
+// the only /fat32 paths A's own code (boot-time workspace convergence) may use, matched without ASCII case
 // (FAT's names are not cased): /fat32/projects/workspace.xy and .oxy (the OS's open workspace) and anything below
 // /fat32/xy-forever/workspaces/ (the parked ones). MTP is not bound by it: the user storage is the whole volume.
 bool convergence_path(const char* path);

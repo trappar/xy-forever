@@ -50,7 +50,7 @@ U32 put_hash_storage[(sizeof(xyf_core::hash::Sha256) + 3) / 4] XYF_DATA = {0};
 volatile U32 put_running_crc XYF_DATA = 0;
 volatile uint32_t mounted XYF_DATA = 0;
 volatile U32 read_enabled XYF_DATA = 0;
-volatile U32 storage_used XYF_DATA = 0; // Test 048: a wrote (set default)
+volatile U32 storage_used XYF_DATA = 0; // a wrote (set default)
 
 volatile U32 held XYF_DATA = 0;
 volatile U32 dry_run XYF_DATA = 0; // this boot ends in a dry-run reset
@@ -78,7 +78,7 @@ void marker_clear() {
     cache_lines(reboot_marker, 16, false);
 }
 
-// Install log (usb_menu.hpp, Test 035). Runs inside the stock writer: no
+// Install log (usb_menu.hpp). Runs inside the stock writer: no
 // session step here (poll() requires muted sinks), bounded CDC waits only.
 volatile U32 log_open XYF_DATA = 0; // INSTALL running and the host keeps up
 static U32 saved_sinks[4] XYF_DATA = {0, 0, 0, 0};
@@ -129,7 +129,7 @@ static void log_line(const char* text) {
     for (; text && *text && n != 8 + log_text_max; ++text) payload[n++] = uint8_t(*text);
     event_send(P::t_log, n);
 }
-// boot.install's progress (1.37, #283): phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
+// boot.install's progress (1.37): phase 1 written, 2 read back; done of total sectors. Phase 1's total is set
 // before the writer runs: log_sink has no other way to know it.
 volatile U32 progress_total XYF_DATA = 0;
 // A host's INSTALL or UNINSTALL runs, and its progress so far: each report turns the USB mark (host_hollow).
@@ -150,7 +150,7 @@ void install_progress(U32 phase, U32 done, U32 total) {
 }
 // Stock sink signature (11a01d96 calls each non-zero sink as sink(level, text)).
 // text starts with 4 binary time bytes (88a34230), then "file[line]: message"
-// (Test 036: a zero time byte emptied the line). The writer's "write sectors: FIRST-LAST" is phase 1's progress.
+// (a zero time byte emptied the line). The writer's "write sectors: FIRST-LAST" is phase 1's progress.
 static void log_sink(int, const char* text) {
     const char* const line = text ? text + log_time_bytes : text;
     log_line(line);
@@ -189,7 +189,7 @@ void beacon(U32 step, U32 value) {
     log_line(text);
 }
 
-// #314: a reply that cannot be written within its bound starts an outage (Result reply_out_ms, the menu's activity
+// a reply that cannot be written within its bound starts an outage (Result reply_out_ms, the menu's activity
 // line); the next reply that gets out ends it.
 static void reply_outcome(bool out, U32 started) {
     Result& r = result;
@@ -286,12 +286,12 @@ void status(uint8_t seq) {
     n = append_block(p, n, &storage_server::result, sizeof(storage_server::Result));
     n = append_block(p, n, &knob_input::result, sizeof(knob_input::Result)); // the knob reader's counters
     n = append_block(p, n, &file_boot::result.timing, sizeof(xyf_boot::TimingInfo));
-    n = append_block(p, n, &xyf_boot::storage_start, sizeof(xyf_boot::StorageStart)); // 191
+    n = append_block(p, n, &xyf_boot::storage_start, sizeof(xyf_boot::StorageStart));
     if (word(dry_run_area) == dry_run_magic && word(dry_run_area + 4) <= dry_run_max_bytes) // last dry-run boot
         n = append_block(p, n, XYF_PTR(const void*, dry_run_area + 8), word(dry_run_area + 4));
-    // #288, last: a block that does not fit is left out (append_block), never an earlier one
-    n = append_block(p, n, &knob_input::input_log, sizeof(knob_input::InputLog)); // #288: keys and knob records
-    n = append_block(p, n, &key_ui::frames, sizeof(key_ui::Frames)); // #288: the menu's frame times
+    // last: a block that does not fit is left out (append_block), never an earlier one
+    n = append_block(p, n, &knob_input::input_log, sizeof(knob_input::InputLog)); // keys and knob records
+    n = append_block(p, n, &key_ui::frames, sizeof(key_ui::Frames)); // the menu's frame times
     send(P::t_status, seq, p, n);
 }
 
@@ -372,7 +372,7 @@ static void image_hash_some(U32 limit) {
 void image_step() { image_hash_some(image_slice); }
 static void image_finish() { image_hash_some(boot_source_max); }
 
-// The hello text with this boot's image, (#65) Ask before USB control and its question's state, (#191) whether
+// The hello text with this boot's image, Ask before USB control and its question's state, whether
 // USB mode leaves serial on and (1.33) the requests in flight: the compiled text says image=unknown, confirm=1,
 // trust=none, serial=on and pipe=4 (usb_proto_ids.hpp).
 static constexpr bool starts(const char* t, const char* k) { return !*k || (*t == *k && starts(t + 1, k + 1)); }

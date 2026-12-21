@@ -32,7 +32,7 @@ struct Info {
     uint32_t bytes, crc32, machines;
     bool has_bytes, has_crc32, has_machines;
     bool has_generation;       // a generation key (an assembled mod set: library content_installed)
-    bool has_content;          // a content key: the entry carries its own content (#407: what a first start found)
+    bool has_content;          // a content key: the entry carries its own content (what a first start found)
 };
 
 }}

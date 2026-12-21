@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "../../native/shared_const.hpp"
 #include "../../native/json.hpp"
-// Per-firmware workspace swapping (#508): cut-safe workspace-state.json record, parked/live path builders, and narrow
+// Per-firmware workspace swapping: cut-safe workspace-state.json record, parked/live path builders, and narrow
 // workspace path allowlist. Freestanding, header-only, pure.
 //
 // Live workspace files (owned by the booted OS, on /fat32):

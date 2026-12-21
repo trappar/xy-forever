@@ -8,7 +8,7 @@ uint32_t failed(const Reply& r, volatile uint32_t& mounted) {
 }
 }
 uint32_t make_folders(const char* path, volatile uint32_t& mounted) {
-    // Test 050: create the missing folders below the write area's root (mkdir -p; existing ones fail
+    // create the missing folders below the write area's root (mkdir -p; existing ones fail
     // EEXIST, which is fine: the open after it decides).
     const U32 root_bytes = storage_server::write_root(path);             // 8: /yaffs2/, 7: /fat32/
     char folder[file_engine::max_path];
@@ -26,7 +26,7 @@ uint32_t make_folders(const char* path, volatile uint32_t& mounted) {
 uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why) {
     fd = -1;
     uint32_t ignored = 0;
-    uint32_t& detail = why ? *why : ignored;                             // #195: A's errno, 0x8000 | an outcome
+    uint32_t& detail = why ? *why : ignored;                             // A's errno, 0x8000 | an outcome
     detail = 0;
     if (!storage_server::valid_write_path(path)) return xyf::usbp::s_refused;
     if (mounted == mounted_stale) return xyf::usbp::s_state;            // the caller sends op 9 first
@@ -45,7 +45,7 @@ uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint3
     // a opens its read-write window on the first change below and keeps it for the next
     // writes; b closes it (op 9) once no write came for a while (usb_menu). Past a request's
     // bound: op 9 before the next file command (a closes b's handles and the window).
-    // #144: the open first; the folders (mkdir -p) only when it fails ENOENT, then the open again: an upload's
+    // the open first; the folders (mkdir -p) only when it fails ENOENT, then the open again: an upload's
     // tmp/ is there after the first one, so a file takes one request here instead of one per folder too.
     Reply o = open(path, storage_server::write_open_flags);              // op 0x29, "wb"
     if (o.outcome) {
@@ -250,7 +250,7 @@ uint32_t change(uint32_t op, const char* path, uint32_t& error, volatile uint32_
 }
 
 namespace {
-// The depth rule for a folder moved deeper (#124, file_engine.hpp): the target and every folder below
+// The depth rule for a folder moved deeper (file_engine.hpp): the target and every folder below
 // the source must stay within max_folders after the move. Walks the source's folders only (readdir's
 // type: DT_DIR 4; a stat for an entry that says neither folder, file nor link), down to the first
 // one too deep, one folder handle at a time (a level resumes after the subfolder it went into).
@@ -258,7 +258,7 @@ namespace {
 // s_refused, else the request's status.
 uint32_t deeper_ok(const char* from, const char* to, volatile uint32_t& mounted) {
     const uint32_t s = file_engine::depth(from), t = file_engine::depth(to);
-    if (t <= s || file_engine::volume(from) == file_engine::volume_fat) return xyf::usbp::s_ok; // (#513: no depth rule)
+    if (t <= s || file_engine::volume(from) == file_engine::volume_fat) return xyf::usbp::s_ok; // (no depth rule)
     auto failed = [&mounted](const Reply& r) -> uint32_t {
         if (r.outcome == link) mounted = mounted_stale;
         return status(r.outcome);
@@ -331,10 +331,10 @@ uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint
     if (mounted == mounted_stale) return xyf::usbp::s_state; // the caller sends op 9 first
     const uint32_t ready = mount_ready(mounted); // op 8: a's read-only mount
     if (ready != xyf::usbp::s_ok) return ready;
-    // #124: a folder moved deeper. #144: not for rename_over, whose source A takes only as a file (an upload).
+    // a folder moved deeper. Not for rename_over, whose source A takes only as a file (an upload).
     const uint32_t deep = over ? U32(xyf::usbp::s_ok) : deeper_ok(from, to, mounted);
     if (deep != xyf::usbp::s_ok) return deep;
-    // #144: an upload's rename_over in one request (rename_upload) when its target leaves room for the source's tail.
+    // an upload's rename_over in one request (rename_upload) when its target leaves room for the source's tail.
     char joined[file_engine::max_path];
     const bool one = over && file_engine::join_upload(from, to, joined);
     const U32 tags[2] = {file_engine::rename_from, over ? file_engine::rename_over : file_engine::rename_to};

@@ -12,7 +12,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
     Result& r = result;
     Stock121PeerSession session(r.diagnostic);         // zeroes the diagnostic
     session.stage(product_role0_idle_ms, handshake_ms);
-    // Test 065: one link session per boot. The storage server answers b's file requests in
+    // one link session per boot. The storage server answers b's file requests in
     // this session (RPC mode) on the same storage session the library scan and boot use.
     cold_storage::Stock121ReadOnlySession storage(r.storage);
     storage_server::install(session, storage);
@@ -63,7 +63,7 @@ bool a_mount_scan(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySe
     r.timing.valid |= xyf_boot::timing_mount;
     const U32 scan_start = now();
     const bool mounted = r.storage_begin == U32(cold_storage::Result::ok);
-    // Test 065: the server shares this mount. 191: also when it failed (op 8 answers a failure
+    // the server shares this mount. Also when it failed (op 8 answers a failure
     // until a retry mounts; never a second begin_fresh of its own).
     storage_server::adopt();
     a_note_mount(storage, r.storage_begin, now() - mount_start);
@@ -93,7 +93,7 @@ void a_before_poll(Stock121PeerSession& session, cold_storage::Stock121ReadOnlyS
                    xyf::library::Library& lib, U32& catalog_bytes) {
     Result& r = result;
     if (session.follow_now(now())) a_follow(storage);   // F1: b's bootloader asks
-    // 192: B took the catalog whose word says "repair pending" and asks again at once: repair
+    // B took the catalog whose word says "repair pending" and asks again at once: repair
     // before that ask is answered, so B waits for it as for the first mount (its menu runs).
     if (a_repair == xyf_boot::repair_pending && a_failure_served && !mounted && !session.blob_pending()) {
         a_failure_served = 0;
@@ -180,7 +180,7 @@ bool a_file_access(Stock121PeerSession& session, cold_storage::Stock121ReadOnlyS
         storage_server::end_writes(storage);
         if (storage_server::library_changed()) catalog_bytes = a_rescan(storage, mounted, lib);
     }
-    // Test 065: file-access items switch to RPC mode (the storage server latches its own
+    // file-access items switch to RPC mode (the storage server latches its own
     // read / install / write modes from the same items); transfer items switch back.
     if (item == storage_server::file_write_item) a_prepared = 0xffffffffu;
     if (item == storage_server::command_item || item == storage_server::install_item ||
@@ -195,11 +195,11 @@ bool a_file_access(Stock121PeerSession& session, cold_storage::Stock121ReadOnlyS
     return false;
 }
 
-// The catalog item: B's ask after a failed mount retries it first (191); the catalog as a blob.
+// The catalog item: B's ask after a failed mount retries it first; the catalog as a blob.
 void a_catalog(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
                xyf::library::Library& lib, U32& catalog_bytes) {
     Result& r = result;
-    if (!mounted && a_failure_served) {         // 191: B saw A's mount fail and asks again
+    if (!mounted && a_failure_served) {         // B saw A's mount fail and asks again
         a_failure_served = 0;
         mounted = a_retry_mount(storage);
         catalog_bytes = a_rescan(storage, mounted, lib);
@@ -215,7 +215,7 @@ void a_check(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession
 void a_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage, bool& mounted,
             xyf::library::Library& lib, U32 index, U32& bytes, U32& crc);
 
-// Test 059: CHECK (default or entry) reads, matches and admits the image while
+// CHECK (default or entry) reads, matches and admits the image while
 // storage stays mounted, and answers with a status blob; the following BOOT of the
 // same index unmounts and serves the staged image. A failed check leaves the
 // session and the mount open, so b can show the menu and try another entry.
@@ -228,7 +228,7 @@ void a_check_or_boot(Stock121PeerSession& session, cold_storage::Stock121ReadOnl
         item == xyf_boot::item_boot_default ||
         (item >= xyf_boot::item_boot_entry && item < xyf_boot::item_boot_entry + xyf::library::max_entries);
     if (!check && !boot) return;
-    // Test 061: a blob (catalog / check status) still being restored must finish
+    // a blob (catalog / check status) still being restored must finish
     // before the next freeze (bounded; harmless when nothing is pending).
     {
         const U32 t = now();
@@ -247,8 +247,8 @@ void a_check(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession
     U32 reason = a_prepare(storage, mounted, lib, index, bytes, crc);
     if (reason == reason_no_library) reason = a_content_reason(lib, index);   // the menu says why
     a_prepared = reason == reason_ok ? index : 0xffffffffu;
-    // #21, #508: read settings.json once before the status is built (both use the scan scratch): power_on
-    // (also when only the default's content is missing: #204) and workspaces (a_converge).
+    // read settings.json once before the status is built (both use the scan scratch): power_on
+    // (also when only the default's content is missing) and workspaces (a_converge).
     xyf::settings::Record settings;
     xyf::settings::defaults(settings);
     if (item == xyf_boot::item_check_default) a_settings(storage, mounted, settings);

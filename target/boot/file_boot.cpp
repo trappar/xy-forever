@@ -13,12 +13,12 @@
 #include "platform/crc32.hpp"
 #include "boot/cold_library.hpp"
 #include "boot/converge.hpp" // the fingerprint a plain power-on compares (a_converge)
-#include "content/workspace.hpp" // #508: per-firmware workspace state
+#include "content/workspace.hpp" // per-firmware workspace state
 #include "records/job_journal.hpp"
 #include "records/state_write.hpp"
-#include "link/storage_server.hpp" // Test 065: a serves b's file requests in this session
+#include "link/storage_server.hpp" // a serves b's file requests in this session
 #include "ui/key_ui.hpp" // xy_forever_key_ui(): the menu on b
-// Test025 (see file_boot.hpp).
+// (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
 // Initialized data, not BSS: the cold link has no zero-initialization.
 Result result XYF_DATA = {magic};
@@ -73,7 +73,7 @@ U32 stack_used(U32 begin) {
 // report slot (dry run: expected -> expected, no change) and, in census
 // builds, the zero census slot. Both later patches in cold.cpp therefore
 // succeed for an admitted image.
-// Test 051: 1 when the last admitted image is plain (an official os.ldr: no
+// 1 when the last admitted image is plain (an official os.ldr: no
 // report slot, so no reporter); cold.cpp then boots it without the report patch.
 extern "C" {
 volatile uint32_t xy_forever_storage_image_plain XYF_DATA = 0;
@@ -89,7 +89,7 @@ U32 admit(Byte* image, U32 bytes) {
     const xyf_core::trace_slot::Result slot =
         xyf_core::trace_slot::replace(image, bytes, *policy, storage_probe::carry_base, xy_forever_trace_expected,
                                       xy_forever_trace_expected, sizeof(storage_probe::Report));
-    // Test 051: no report slot at all = a plain official image. Same cold policy
+    // no report slot at all = a plain official image. Same cold policy
     // and entry as every image; no reporter, so no report or census slot needed.
     if (slot.status == xyf_core::trace_slot::Status::missing_slot) {
         xy_forever_storage_image_plain = 1;
@@ -123,8 +123,8 @@ bool hand_off(U32 bytes, U32 crc) {
 
 // ---- XY Forever menu boot (see boot.hpp) --------------------------------
 using peer_services::Stock121PeerSession;
-const U32 keepalive_ms = 250, answer_ms = 500, keepalive_tag = 0x4b41u; // as the Test024 held link
-const U32 handshake_ms = 2000; // b: Test023 took 540 ms
+const U32 keepalive_ms = 250, answer_ms = 500, keepalive_tag = 0x4b41u; // as the held link
+const U32 handshake_ms = 2000; // b: took 540 ms
 static_assert(xyf_boot::scan_capacity >= xyf::library::scratch_needed, "scan scratch");
 static_assert(sizeof(xyf::library::Library) <= xyf_boot::scan_buffer - xyf_boot::library_buffer, "library");
 static_assert(sizeof(xyf::catalog::Catalog) <= xyf_boot::scan_buffer - xyf_boot::library_buffer, "catalog");
@@ -180,11 +180,11 @@ void a_answer_out(Stock121PeerSession& session) {
 }
 
 // a (role 0). Returns the commit decision; bytes/crc describe the served image.
-// Product build (Test 044): after the last image sector b admits the image
+// Product build: after the last image sector b admits the image
 // (SHA-256 + LDR check over ~3.5 MB) before it sends restore; that took longer
 // than a's 3 s idle rule, so a gave up and both booted the embedded copy.
 const U32 product_role0_idle_ms = 10000;
-// Test 065 (a): b's files open through the storage server close before the shared mount ends;
+// a: b's files open through the storage server close before the shared mount ends;
 // The read-write window too, on every path out (boot, session end, reboot, alone reset).
 inline void a_close_files(cold_storage::Stock121ReadOnlySession& storage) { storage_server::close_files(storage); }
 // a follows b when b's bootloader asks (F1): close storage (the read-write window first) and
@@ -196,7 +196,7 @@ void a_follow(cold_storage::Stock121ReadOnlySession& storage) {
     usb_menu::reset_self();
 }
 xyf::state_write::Collector a_collector XYF_DATA = {0, 0};
-// Test 059 (a): index of the staged, checked image (0xffffffff = none).
+// a: index of the staged, checked image (0xffffffff = none).
 volatile U32 a_prepared XYF_DATA = 0xffffffffu;
 
 U32 a_default_index(xyf::library::Library& lib) {
@@ -215,7 +215,7 @@ U32 a_content_reason(const xyf::library::Library& lib, U32& index) {
     return lib.content.kind == xyf::content::switching ? reason_content_repair : reason_content;
 }
 
-// #21, #508: read settings.json (else .old) once for B's check of the default: power_on and workspaces.
+// read settings.json (else .old) once for B's check of the default: power_on and workspaces.
 // Absent, unreadable, too long or a newer record: the defaults (power_play, workspaces on). Uses the scan scratch,
 // free here (the check's status is built there afterwards: xyf_boot status_buffer).
 void a_settings(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xyf::settings::Record& record) {
@@ -230,9 +230,9 @@ void a_settings(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xy
     if (record.newer) xs::defaults(record);
 }
 
-// #197: why a plain power-on converges before it boots (converge.hpp Doubt; 0: it boots at once): the journal
-// (job.json or job.json.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
-// entry booted once with its own content), its catalog changed by another tool (#507), or a stored fingerprint that is not the one
+// why a plain power-on converges before it boots (converge.hpp Doubt; 0: it boots at once): the journal
+// (job.json or job.json.old), a switch unfinished, no default in the library, the default's content not installed (an
+// entry booted once with its own content), its catalog changed by another tool, or a stored fingerprint that is not the one
 // the selected configuration record and the default make. Reads go into the scan scratch,
 // as a_power_on; never the image again. Not mounted: 0 (the check failed; the menu says why).
 // One call site each for the library's file templates: a weak function is a register call, which the build's call
@@ -273,8 +273,8 @@ bool a_config(cold_storage::Stock121ReadOnlySession& storage, Byte* text, uint32
     if (index == xg::path_count) return true;
     return a_read(storage, xg::paths[index], text, xyf_core::json::document_bytes, length);
 }
-// #289: the first start's setup is due (converge.hpp doubt_onboard): the setup's record (setup_path, else its
-// .old) says it is running, or (#407) there is no record and no firmware that boots alone (not a mod set) in the
+// the first start's setup is due (converge.hpp doubt_onboard): the setup's record (setup_path, else its
+// .old) says it is running, or there is no record and no firmware that boots alone (not a mod set) in the
 // library. text: the scan scratch.
 bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib, Byte* text) {
     namespace xc = xyf::converge;
@@ -286,7 +286,7 @@ bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::libr
             return false;
     return true;
 }
-// #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_menu_adopt.cpp), its
+// entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_menu_adopt.cpp), its
 // content is installed in the official state, and firmware/ID/ has no content.sha256 (the set's last file: without it,
 // firmware.version alone is a cut set, written again with it).
 bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,
@@ -299,7 +299,7 @@ bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const
     return xyf::library::detail::path(path, "/yaffs2/xy-forever/firmware/", e.id, "/content.sha256") &&
            !a_present(storage, path);
 }
-// #507: file's SHA-256 in pieces through the scan scratch: 1 hashed, 0 no such file, -1 unreadable or past 2.5 MiB.
+// file's SHA-256 in pieces through the scan scratch: 1 hashed, 0 no such file, -1 unreadable or past 2.5 MiB.
 int a_file_sha(cold_storage::Stock121ReadOnlySession& storage, const char* file, xyf_core::hash::Digest& d) {
     const int fd = storage.direct_open(file);
     if (fd < 0) return storage.direct_error() == -2 ? 0 : -1;
@@ -317,7 +317,7 @@ int a_file_sha(cold_storage::Stock121ReadOnlySession& storage, const char* file,
     }
     return storage.direct_close(fd) == 0 && ok ? 1 : -1;
 }
-// #507: the hex SHA-256 of rel's line in list (a shasum list, read in pieces): false when unreadable or not there.
+// the hex SHA-256 of rel's line in list (a shasum list, read in pieces): false when unreadable or not there.
 bool a_list_line(cold_storage::Stock121ReadOnlySession& storage, const char* list, const char* rel, Byte* hex) {
     const int fd = storage.direct_open(list);
     if (fd < 0) return false;
@@ -333,7 +333,7 @@ bool a_list_line(cold_storage::Stock121ReadOnlySession& storage, const char* lis
     for (U32 i = 0; i != 64; ++i) hex[i] = f.hex[i];
     return true;
 }
-// #507: another tool changed the catalog (converge.hpp doubt_catalog). e: the default, its content installed. Its
+// another tool changed the catalog (converge.hpp doubt_catalog). e: the default, its content installed. Its
 // own content (installed for it): the catalog line of its files.sha256, a missing catalog changed too. A stock entry in
 // the official state: its content.sha256's line, and only while content-official/ holds that catalog (the switch's
 // source to put it back: the first start saves it, an older install's menu start too; none means none to put back, and
@@ -368,12 +368,12 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
     if (lib.content.kind == xyf::content::switching) doubt |= xc::doubt_switching;
     const int32_t def = xyf::library::find(lib, lib.state.default_id);
     if (def < 0) doubt |= xc::doubt_default;
-    else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // #204: another entry's content, booted once
-    else if (a_content_set_missing(storage, lib, lib.entries[def])) doubt |= xc::doubt_content_set; // #289
-    else if (a_catalog_changed(storage, lib, lib.entries[def])) doubt |= xc::doubt_catalog; // #507
+    else if (lib.entries[def].content_missing) doubt |= xc::doubt_content; // another entry's content, booted once
+    else if (a_content_set_missing(storage, lib, lib.entries[def])) doubt |= xc::doubt_content_set;
+    else if (a_catalog_changed(storage, lib, lib.entries[def])) doubt |= xc::doubt_catalog;
     Byte* text = XYF_PTR(Byte*, xyf_boot::scan_buffer);
     uint32_t length = 0;
-    if (workspaces_on && def >= 0) { // #508: workspace-state.json (else .old) must be active for the default
+    if (workspaces_on && def >= 0) { // workspace-state.json (else .old) must be active for the default
         namespace xw = xyf::workspace;
         const bool live = a_present(storage, xw::state_path);
         uint32_t ws_len = 0;
@@ -385,7 +385,7 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
             xw::parse(reinterpret_cast<char*>(text), ws_len, ws);
         if (xw::needs_converge(true, live, ws, lib.state.default_id)) doubt |= xc::doubt_workspace;
     }
-    if (a_setup_due(storage, lib, text)) doubt |= xc::doubt_onboard; // #289: the first start's setup
+    if (a_setup_due(storage, lib, text)) doubt |= xc::doubt_onboard; // the first start's setup
     if (!a_config(storage, text, length)) return doubt | xc::doubt_mark;
     xyf_core::hash::Sha256 h;
     xyf_core::hash::Digest d;
@@ -441,11 +441,11 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
     return reason;
 }
 
-// 191: A's storage start for B (the catalog's reserved word, boot.hpp) and its mount attempts.
+// A's storage start for B (the catalog's reserved word, boot.hpp) and its mount attempts.
 volatile U32 a_storage_word XYF_DATA = 0;
 volatile U32 a_attempts XYF_DATA = 0;
 volatile U32 a_failure_served XYF_DATA = 0; // B has seen the failed mount
-// 192: A's storage repair this boot (xyf_boot::repair_*): pending after a read-only mount failed with
+// A's storage repair this boot (xyf_boot::repair_*): pending after a read-only mount failed with
 // write_attempt; done or failed after the one attempt (then no more mounts this boot).
 volatile U32 a_repair XYF_DATA = 0;
 U32 cap255(U32 v) { return v > 0xffu ? 0xffu : v; }
@@ -458,7 +458,7 @@ void a_note_mount(cold_storage::Stock121ReadOnlySession& storage, U32 outcome, U
     a_storage_word = code | cap255(a_attempts) << 8 | denied << 16 | a_repair << 22 |
                      cap255(took_ms >> 10) << 24; // 1.024 s units (no division)
 }
-// 192: the storage repair (repair_fresh: read-write mount, unmount, read-only mount), once per boot,
+// the storage repair (repair_fresh: read-write mount, unmount, read-only mount), once per boot,
 // only after a write_attempt failure. True when mounted read-only after it.
 bool a_repair_mount(cold_storage::Stock121ReadOnlySession& storage) {
     const U32 start = now();
@@ -469,8 +469,8 @@ bool a_repair_mount(cold_storage::Stock121ReadOnlySession& storage) {
     a_note_mount(storage, U32(m), now() - start);
     return m == cold_storage::Result::ok;
 }
-// 191: A's mount failed: mount read-only again (retry_fresh) before a catalog. True when mounted.
-// 192: none after the repair (done: mounted; failed: final this boot).
+// A's mount failed: mount read-only again (retry_fresh) before a catalog. True when mounted.
+// none after the repair (done: mounted; failed: final this boot).
 bool a_retry_mount(cold_storage::Stock121ReadOnlySession& storage) {
     if (a_repair >= xyf_boot::repair_done) return false;
     const U32 start = now();
@@ -541,7 +541,7 @@ extern "C" void xy_forever_file_boot() {
         if (hand_off(bytes, crc)) {
             xy_forever_storage_image_loaded = 1;
             r.outcome = outcome_file;
-            if (r.role == 1) // #345, #349 (a dry run writes its own after)
+            if (r.role == 1) // (a dry run writes its own after)
                 usb_menu::home_os_start(b_dev_once != 0, XYF_PTR(const Byte*, boot_buffer), bytes);
         } else r.outcome = outcome_copy;
     } else {

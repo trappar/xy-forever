@@ -11,7 +11,7 @@ namespace xyf_core { namespace tfw_check {
 // A file may also be a cut (cut_magic): a package's first `head` bytes and its bytes from `tail`
 // on, behind a 16-byte header {magic, package bytes, head, tail} (u32 little-endian). The check
 // then reads the package through the cut and fails with `read` for any byte outside it. It lets a
-// device test run on a package too big for the device's file write (#15).
+// device test run on a package too big for the device's file write.
 enum class Reason : U32 {
     pass,           // an official package (signature valid) whose directory the device key opens
     read,           // a read failed (storage, the link, a byte outside a cut)

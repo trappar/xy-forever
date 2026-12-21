@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): The job slot every job shares and its pump; the storage reads and writes jobs use; #27: the save-time log.
+// XY Forever USB service (usb_menu.hpp): The job slot every job shares and its pump; the storage reads and writes jobs use; the save-time log.
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_menu_log.hpp"
@@ -166,7 +166,7 @@ volatile U32 job_state XYF_DATA = job_none;
 volatile U32 job_counter XYF_DATA = 0;
 volatile U32 job_kind XYF_DATA = 0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
 volatile U32 job_usb XYF_DATA = 0; // the job was started over USB
-// #290: the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
+// the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
 // plan runs) and the step's label. Every job.status reply ends with it (job_status_send).
 U32 plan_step_now XYF_DATA = 0;
 U32 plan_steps_now XYF_DATA = 0;
@@ -217,9 +217,9 @@ bool journal_kept() {
     return false;
 }
 volatile U32 pack_import_active XYF_DATA = 0;
-// #290: a boot plan's pack step that writes or collects (usb_menu_pack_plan.cpp): no other job starts meanwhile.
+// a boot plan's pack step that writes or collects (usb_menu_pack_plan.cpp): no other job starts meanwhile.
 volatile U32 pack_holding XYF_DATA = 0;
-// #424: a take-over's file read or copied (usb_menu_pack_take.cpp) turns the USB: its requests answer busy.
+// a take-over's file read or copied (usb_menu_pack_take.cpp) turns the USB: its requests answer busy.
 volatile U32 pack_taking XYF_DATA = 0;
 bool job_running_not_gc() {
     return pack_import_active || job_state == job_busy || package_active || reporting || pack_holding;
@@ -373,7 +373,7 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room) {
     --w.depth;
     return tree_more;
 }
-// #291: the boot plan's resumable work in tmp/: an import's staging pkg-r-<16 hex> (usb_menu_pack_import.cpp), a
+// the boot plan's resumable work in tmp/: an import's staging pkg-r-<16 hex> (usb_menu_pack_import.cpp), a
 // folder; the import's progress records pkg-r-<16 hex>.p0 and .p1, files.
 static bool resumable(const char* name, bool folder) {
     U32 n = 0;
@@ -385,7 +385,7 @@ static bool resumable(const char* name, bool folder) {
     return folder || (name[22] == '.' && name[23] == 'p' && (name[24] == '0' || name[24] == '1'));
 }
 // The leftover sweep: tmp/'s entries one per call; a folder named job-* (an older version's build) or pkg-* (not keep)
-// is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. #291: the boot plan's
+// is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. The boot plan's
 // resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
 // plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
 static bool sweep_step(Sweep& w, uint8_t* page) {
@@ -408,7 +408,7 @@ static bool sweep_step(Sweep& w, uint8_t* page) {
     if (found && w.resumable == 3) w.resumable = xy_forever::usb_menu::plan_running() ? 1u : 0u; // (one read)
     const bool kept = found && w.resumable;
     if (kept) w.resumable = 2;
-    uint32_t size; // #4: an upload's tmp file left behind; #291: a progress record not kept
+    uint32_t size; // an upload's tmp file left behind; a progress record not kept
     if (page[0] == 0 && join(path, job_tmp, "/", name) &&
         (file_engine::upload_size(path, size) || (!kept && resumable(name, false))))
         return tree_change(0x25u, path) == P::s_ok; // unlink (uploading(): never the open one)
@@ -423,7 +423,7 @@ static void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.resumable = resumable ? 3u : 0u;
     join(w.keep, keep, "");
 }
-// #3 (from #24): leftover tmp/job-* and pkg-* folders and (#4) tmp/put-* files (a cut cable, a power cut, a cleanup
+// leftover tmp/job-* and pkg-* folders and tmp/put-* files (a cut cable, a power cut, a cleanup
 // that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
 // menu pass while nothing else uses the files (no job, upload, window close or MTP operation); the job
 // slot's sweep and page are free then. A job that starts ends it. Bounded: sweep_cap calls, the first failure ends it.
@@ -468,7 +468,7 @@ void boot_sweep_turn() {
     if (!boot_sweep && xyf_boot::storage_view() != xyf::menu::storage_ready) return;
     JobSlot& s = slot();
     if (boot_sweep == 3) {
-        // #291: nor while the sweep kept resumable work: an import cut between its member's rename into the blob and
+        // nor while the sweep kept resumable work: an import cut between its member's rename into the blob and
         // the link back holds that blob alone
         if (journal_present || s.leftovers.resumable == 2) {
             boot_sweep = 2;
@@ -488,7 +488,7 @@ void boot_sweep_turn() {
     }
     if (!boot_sweep) {
         boot_sweep = a_serving() ? 1u : 2u;
-        sweep_begin(s.leftovers, "", boot_sweep == 1); // #291: kept while the plan is unfinished (plan_running)
+        sweep_begin(s.leftovers, "", boot_sweep == 1); // kept while the plan is unfinished (plan_running)
         return;
     }
     if (!sweep_step(s.leftovers, s.page)) {
@@ -504,12 +504,12 @@ void save_lap(U32 part) { xl::lap(save_times, now(), part); }
 // after the content switch's slot
 
 void job_pump() {
-    // The slot's job only (#195: job_running() also covers the pack import).
+    // The slot's job only (job_running() also covers the pack import).
     if (package_active || blob_collecting || job_state != job_busy) return;
     if (job_kind == uninstall_kind) return; // uninstall_turn owns the outer job
     if (job_kind == 2) return config_pump(); // the config job
-    if (job_kind == 3) return adopt_pump(); // #178: the stock entry's adoption
-    if (job_kind == 4) return workspace_pump(); // #508: workspace swapper
+    if (job_kind == 3) return adopt_pump(); // the stock entry's adoption
+    if (job_kind == 4) return workspace_pump(); // workspace swapper
     if (job_kind) return content_pump();
 }
 }

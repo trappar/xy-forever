@@ -5,7 +5,7 @@
 #include "link/file_engine.hpp"
 #include "link/peer_services.hpp"
 // Processor a's storage server: b's stock SPI file requests on the file boot's link session (RPC
-// mode, Test 065), run by the stock slave executors on a's own storage session.
+// mode), run by the stock slave executors on a's own storage session.
 //
 // File engine (docs/architecture/link.md): one engine mode serves every file
 // request. Each request is decided by file_engine::decide_request, whose path policy
@@ -72,7 +72,7 @@ enum ErrorCode : uint32_t { error_badf = 9, error_access = 13, error_busy = 16, 
 // or not; if that fails too, a refuses storage until it restarts. Generic ops 1/3/5/7/10 are answered by the stock
 // slave ISR itself (3 and 5 are read-only: 88a0759a, 88a086c0).
 static const uint32_t install_item = 4, reboot_item = 5;
-// USB service started (Test 041): no action on a; it makes commands_seen
+// USB service started: no action on a; it makes commands_seen
 // nonzero so a restarts with b if the session is then lost (menu_link).
 static const uint32_t usb_mode_item = 7;
 // Retired: items 8 and 12 (a's own watchdog, removed) and 13 (diag.restart_a); the numbers
@@ -93,14 +93,14 @@ enum InstallAction : uint32_t {
 // Pure decision for install-mode requests (host-tested). argument = word +8.
 // Returns install_none for requests the read-only allowlist handles.
 InstallAction decide_install(uint32_t vtable, uint32_t op, uint32_t argument, uint32_t selected);
-// b's READ_FILE path format: "/yaffs2/<...>" or "/fat32/<...>" (#513), NUL within max_path, no empty, "." or ".."
+// b's READ_FILE path format: "/yaffs2/<...>" or "/fat32/<...>", NUL within max_path, no empty, "." or ".."
 // components (file.read's bad_request). b then applies the engine's path policy (refused).
 bool valid_path(const char* path);
-// XY Forever USB file write (Test 049, --xyf-product): file_write_item enters the engine's
+// XY Forever USB file write (--xyf-product): file_write_item enters the engine's
 // write entry (one read-write window). b writes only in the write area below (a's policy is the engine's).
 static const uint32_t file_write_item = 10;
 static const uint32_t write_open_flags = 0x8301u;   // 0803c928 for "wb": table[2]=1 | 0x200 | 0x100 | 0x8000
-// The USB write area (since 1.13): every valid_path() below /yaffs2/ and (#513) below /fat32/;
+// The USB write area (since 1.13): every valid_path() below /yaffs2/ and below /fat32/;
 // decide_engine refuses changing the marker and anything in /yaffs2/upgrade (file_engine.hpp),
 // and A also refuses a change that reaches either through a link. write_root: the root's length with its '/'
 // (8 /yaffs2/, 7 /fat32/), else 0.
@@ -109,7 +109,7 @@ uint32_t write_root(const char* path);
 // "/yaffs2/content/" with a non-empty rest, no name holding "bootloader" (ASCII case ignored), never user/.
 // The root's length (19 or 16), else 0.
 uint32_t own_area(const char* path);
-// Narrow allowlist for workspace swapping (#508): permits only /fat32/projects (mkdir),
+// Narrow allowlist for workspace swapping: permits only /fat32/projects (mkdir),
 // /fat32/projects/workspace.{xy,oxy}, /fat32/xy-forever (mkdir/rmdir), /fat32/xy-forever/workspaces (mkdir/rmdir),
 // and /fat32/xy-forever/workspaces/<id> (mkdir/rmdir + workspace.{xy,oxy}).
 bool workspace_mkdir_allowed(const char* path);
@@ -129,7 +129,7 @@ static const uint32_t window_idle_ms = 10000, window_settle_ms = 8000;
 // Both roles: CRC of every span in mtp_spans.hpp (the whole stock path of the engine on both
 // processors; bit i set, folded; 0 = ok).
 uint32_t engine_identity();
-// A, before a rename (#144): engine_identity() passed within spans_recheck_ms (a pass is kept that long, a mismatch
+// A, before a rename: engine_identity() passed within spans_recheck_ms (a pass is kept that long, a mismatch
 // never). The full CRC (140 KB, bit by bit) cost more than the rest of a small upload's requests together; the
 // engine entry checks the spans too (latch).
 static const uint32_t spans_recheck_ms = 1000;
@@ -154,7 +154,7 @@ void install(peer_services::Stock121PeerSession& session, cold_storage::Stock121
 // Role 0: after the session loop (b never sent op 9): close leftovers and the read-write window
 // then unmount.
 void finish(cold_storage::Stock121ReadOnlySession& storage);
-// Test 065 (a): the caller's storage session is already mounted (fresh, read-only) and lives as
+// a: the caller's storage session is already mounted (fresh, read-only) and lives as
 // long as the link session: op 8 registers the provider once, op 9 only closes b's files.
 void adopt();
 // Before the shared mount ends (a boot, the session's end, a reset): the read-write window (yaffs

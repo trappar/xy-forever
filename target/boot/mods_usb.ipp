@@ -1,6 +1,6 @@
-// Part of mods_io.cpp: config.get and config.set (#26, usb_menu_settings.cpp), the saved inputs over USB, included
+// Part of mods_io.cpp: config.get and config.set (usb_menu_settings.cpp), the saved inputs over USB, included
 // in place (in its anonymous namespace, after mods_save.ipp). Their mod selection, Mod memory and safe mode fields
-// stay in the wire format: since #402 the device reports none and takes none (a set with a selection, Mod memory or safe
+// stay in the wire format: with no mods the device reports none and takes none (a set with a selection, Mod memory or safe
 // mode is refused). config.set never converges.
 char remote_reason[80] XYF_DATA = {};
 uint32_t remote_set(uint32_t flags, const char* mods, const char*& reason) {
@@ -27,11 +27,11 @@ uint32_t remote_view(ConfigView& v) {
     v.base = base ? base : "";
     v.generation = "";
     v.mods = 0;
-    v.packs = pack_view; // #290: as read just now, or a change not written yet
+    v.packs = pack_view; // as read just now, or a change not written yet
     v.packs_saving = ppick.stage == 1 || ppick.written != ppick.flips ? 1u : 0u;
     return s_ok;
 }
-// #290: config.set version 2: the pack inputs (the selection must be empty, as version 1's).
+// config.set version 2: the pack inputs (the selection must be empty, as version 1's).
 uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, const char* packs, const char*& reason) {
     const uint32_t n = xyf_core::text::length(packs);
     if (!xpk::inputs_ok(packs, n)) return xyf::usbp::s_bad_request;
@@ -50,7 +50,7 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     pack_dirty = 1;
     ++ppick.flips;
     ppick.since = cycles_div1024();
-    ch_due = 1; // #470: home's changes (and pending) as of now
+    ch_due = 1; // home's changes (and pending) as of now
     usb_menu::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
     return s_ok;
 }

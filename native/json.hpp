@@ -18,8 +18,8 @@ XYF_SHARED_CONST char state_schema[] = "xy-forever.state";
 XYF_SHARED_CONST char job_schema[] = "xy-forever.job";
 XYF_SHARED_CONST char store_schema[] = "xy-forever.store";
 XYF_SHARED_CONST char pack_schema[] = "xy-forever.pack";
-XYF_SHARED_CONST char inbox_packs_schema[] = "xy-forever.inbox-packs"; // #425: what the inbox's .tfw files hold
-XYF_SHARED_CONST char workspace_state_schema[] = "xy-forever.workspace-state"; // #508: per-firmware workspace swapping
+XYF_SHARED_CONST char inbox_packs_schema[] = "xy-forever.inbox-packs"; // what the inbox's .tfw files hold
+XYF_SHARED_CONST char workspace_state_schema[] = "xy-forever.workspace-state"; // per-firmware workspace swapping
 // A small record's property pool (root and every value): parse_in_place with a caller array of this many.
 static const uint32_t small_count = 24;
 enum Status { ok = 0, size, syntax, depth, duplicate, schema, version, type, value, capacity, unicode };
@@ -64,8 +64,8 @@ bool text_value(const json_t* property, uint32_t maximum = value_bytes);
 // field budget counts it (package_record: every field's name=value line, LF, within manifest::max_text).
 Status package_field_size(const json_t* field, uint32_t& bytes);
 // config.json's fields the firmware reads, straight from the parsed record (pointers into it, valid while its
-// workspace is). packs: desired.packs, 0 when absent (none ever saved: the enabled packs stay on); deleted (#290: the
-// delete marks) and off (#424: the packs without our records turned off): 0 when absent or empty.
+// workspace is). packs: desired.packs, 0 when absent (none ever saved: the enabled packs stay on); deleted (the
+// delete marks) and off (the packs without our records turned off): 0 when absent or empty.
 struct ConfigRecord {
     const char* base;
     const json_t* packs;
@@ -90,8 +90,8 @@ struct Config {
     bool expanded, unverified, safe;
     const char* mods; // comma-separated folder names
     const ConfigBuild* built; // null before the first build
-    // #290: the packs turned on, as lines (#413: packs=a,b, one for every base; other lines are skipped), the delete
-    // marks and (#424) the packs without our records turned off ("a,b"; a line end ends each). 0 or "": none.
+    // the packs turned on, as lines (packs=a,b, one for every base; other lines are skipped), the delete
+    // marks and the packs without our records turned off ("a,b"; a line end ends each). 0 or "": none.
     const char* packs;
     const char* deleted;
     const char* off;

@@ -22,7 +22,7 @@ struct Peer {
     U32 stat_size, position;
     U32 stats, opens, reads, closes, public_reads, aes_reads;
     U32 ahead_bytes;   // a read left out (read_start) into stream: its answer, the bytes read
-    U32 ahead_checks; // #279: checkpoints with a read left out, so while the source's caller works on the half before
+    U32 ahead_checks; // checkpoints with a read left out, so while the source's caller works on the half before
     bool file, fail_close, ahead;
 } peer;
 Byte stream_bytes[xy_forever::file_client::stream_capacity];
@@ -122,7 +122,7 @@ uint64_t cycles() { return 0; }
 }}
 
 namespace xy_forever { namespace otp_keys {
-bool public_key(void*, Byte out[56]) { // never: the import checks no signature (#279)
+bool public_key(void*, Byte out[56]) { // never: the import checks no signature
     ++peer.public_reads;
     for (U32 i = 0; i != 56; ++i) out[i] = 0;
     return false;
@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
     assert(during_read.cancelled() && peer.reads == reads);
     assert(source.close() == P::s_ok && peer.opens == peer.closes);
 
-    // #279: read straight through, the next half is out (read ahead) while the reader decrypts the one before.
+    // read straight through, the next half is out (read ahead) while the reader decrypts the one before.
     begin(source);
     Work counting(nullptr, count_ahead);
     assert(source.open(&counting) == P::s_ok);

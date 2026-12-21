@@ -46,7 +46,7 @@ TEST_CASE("menu state machine") {
     menu::start(s, &cat, false);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_firmware));
     REQUIRE(!strcmp(menu::boot_label(s), "OP-XY 1.2.1"));
-    // #187: home is firmware, content, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
+    // home is firmware, content, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
     // - / +, the other knobs and m1-m3 do nothing here.
     REQUIRE((menu::main_items == 4 && menu::item_content == 1 && menu::item_changes == 2 && menu::item_settings == 3 &&
              !strcmp(menu::main_label(s, menu::item_content), "content")));
@@ -57,7 +57,7 @@ TEST_CASE("menu state machine") {
         REQUIRE(press(s, k) == Action::none);
     s.firmware = &cat.items[2]; // the startup base (the caller's)
     REQUIRE((turn(s, 2, 1) == Action::none && turn(s, 1, -1) == Action::none && s.main_selected == 0));
-    // #407: knob 2 turned on the firmware row steps through the bases that can boot, clamped (the caller saves the
+    // knob 2 turned on the firmware row steps through the bases that can boot, clamped (the caller saves the
     // pick, as the Firmware page's knob 2): back from OS 1.2.1 past the one without an image, then forward again.
     REQUIRE((turn(s, 2, -1) == Action::pick_startup && s.entry == 0));
     s.firmware = &cat.items[0];
@@ -88,9 +88,9 @@ TEST_CASE("menu state machine") {
     s.undo_offer = true;
     s.pending = true;
     REQUIRE((press(s, m4) == Action::undo && s.screen == Screen::main));
-    s.undo_offer = false;                         // #197: pending ("(to apply)", "(rebuild)", a flip): it converges
+    s.undo_offer = false;                         // pending ("(to apply)", "(rebuild)", a flip): it converges
     REQUIRE((press(s, m4) == Action::apply && s.screen == Screen::main));
-    // #197: the saved selection cannot be built: home's line says why, whichever row is selected; m4 still converges
+    // the saved selection cannot be built: home's line says why, whichever row is selected; m4 still converges
     // (it fails with that reason).
     s.continue_note = "The saved firmware is missing: pick another.";
     REQUIRE((menu::main_note(s) == s.continue_note && press(s, m4) == Action::apply));
@@ -98,7 +98,7 @@ TEST_CASE("menu state machine") {
     REQUIRE(menu::main_note(s) == s.continue_note);
     s.pending = false;
     s.continue_note = 0;
-    // #187: Settings is section . setting . value: knob 1 the section, knob 2 its setting, knob 3 the value (set at
+    // Settings is section . setting . value: knob 1 the section, knob 2 its setting, knob 3 the value (set at
     // once: set_setting with entry and setting_pick; a turn clamps, a click wraps). Knob 1's click goes into the
     // section's page (setting . value: knobs 1 and 2), knob 2's into the setting's page (its values: knob 1). m1 back
     // to where each came from; -, +, PLAY and STOP do nothing there.
@@ -132,7 +132,7 @@ TEST_CASE("menu state machine") {
     turn(s, 1, 2);
     REQUIRE((s.settings_section == settings::section_about && menu::about_shown(s) &&
              press(s, menu::key_knob1 + 1) == Action::none && turn(s, 3, 1) == Action::none));
-    // #318: About's last row, uninstall: knob 2's push opens its page (not About's facts there); m1 back. Only m4 held
+    // About's last row, uninstall: knob 2's push opens its page (not About's facts there); m1 back. Only m4 held
     // to the band's end uninstalls: let go early, nothing; the other keys do nothing.
     turn(s, 2, 9);
     REQUIRE((menu::settings_row(s) == settings::row_uninstall && turn(s, 3, 1) == Action::none &&
@@ -185,7 +185,7 @@ TEST_CASE("menu state machine") {
     menu::start(s, 0, true);
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (built-in OP-XY)"));
     REQUIRE((menu::key(s, m4, false) == Action::none && menu::key(s, 99, true) == Action::none));
-    // 193: while storage starts the first row says so and nothing that needs the library opens; Settings does.
+    // while storage starts the first row says so and nothing that needs the library opens; Settings does.
     menu::start(s, 0, true);
     REQUIRE(s.storage == menu::storage_unknown);
     s.storage = menu::storage_waiting;
@@ -217,7 +217,7 @@ TEST_CASE("menu state machine") {
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (no startup firmware set)"));
 }
 
-TEST_CASE("the Content page (#424): a pack installed without our records turns off and deletes as any pack") {
+TEST_CASE("the Content page: a pack installed without our records turns off and deletes as any pack") {
     menu::State s;
     menu::start(s, &cat, true);
     s.storage = menu::storage_ready;
@@ -236,7 +236,7 @@ TEST_CASE("the Content page (#424): a pack installed without our records turns o
     CHECK((press(s, menu::key_track1 + 3) == Action::redraw && s.pack_op == menu::pack_op_delete));
 }
 
-TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks one of ours for deletion") {
+TEST_CASE("the Content page: pack . on/off, a pack's own page, m4 marks one of ours for deletion") {
     menu::State s;
     menu::start(s, &cat, true);
     s.storage = menu::storage_ready;
@@ -280,7 +280,7 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks o
     REQUIRE((turn(s, 1, menu::pack_facts_count) == Action::redraw && s.pack_fact == menu::pack_facts_count));
     REQUIRE((press(s, menu::key_knob1 + 1) == Action::none && !s.pack_op));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::content));
-    // #413: m4 marks the pack for deletion at once (no hold); a marked one's m4 takes the mark away, its knob 2 says why
+    // m4 marks the pack for deletion at once (no hold); a marked one's m4 takes the mark away, its knob 2 says why
     // it does not turn.
     REQUIRE((press(s, m4) == Action::redraw && !s.hold && s.pack_op == menu::pack_op_delete && !menu::hold_due(s)));
     s.pack_op = menu::pack_op_none;
@@ -308,7 +308,7 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks o
              s.pack_count == 3)); // home's content count stays too
 }
 
-TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row, refusals before anything starts") {
+TEST_CASE("Changes: home's count, the list, holding m4 undoes a row, refusals before anything starts") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
@@ -340,7 +340,7 @@ TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row
         REQUIRE((press(s, k) == Action::none && s.screen == Screen::changes));
     REQUIRE((turn(s, 2, 1) == Action::none && turn(s, 1, -1) == Action::none));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.changes_selected == 1));
-    // #413: m4's press undoes the selected row at once (as on Content): no band, no hold; a row that can't be undone
+    // m4's press undoes the selected row at once (as on Content): no band, no hold; a row that can't be undone
     // here asks the caller the same way, who says why.
     REQUIRE((menu::key(s, m4, true) == Action::undo_change && s.entry == 1 && !s.hold && !menu::hold_due(s)));
     REQUIRE((menu::key(s, m4, false) == Action::none && !s.hold));
@@ -352,7 +352,7 @@ TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row
     REQUIRE((press(s, m4) == Action::none && !s.hold));
     s.screen = Screen::main;
     s.changes_shown = 3;
-    // B7: a refusal: m4 says it, no action (nothing starts).
+    // a refusal: m4 says it, no action (nothing starts).
     REQUIRE(press(s, m4) == Action::apply);
     s.refusal_disk = "Too little space for the packs: 12.0 MiB short.";
     REQUIRE(press(s, m4) == Action::redraw);
@@ -364,7 +364,7 @@ TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row
     REQUIRE(press(s, m4) == Action::continue_boot);
 }
 
-TEST_CASE("Firmware (#187): the bases; knob 1 moves, its push or knob 2 picks the startup one") {
+TEST_CASE("Firmware: the bases; knob 1 moves, its push or knob 2 picks the startup one") {
     cat.count = 3;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
@@ -386,7 +386,7 @@ TEST_CASE("Firmware (#187): the bases; knob 1 moves, its push or knob 2 picks th
     // Knob 1's push on home's firmware row: the list, the startup base selected.
     s.firmware = &cat.items[2];
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && s.base_selected == 1));
-    // #407: knob 1's push and knob 2 (push or turn) pick the selected base (the caller saves it as the startup base);
+    // knob 1's push and knob 2 (push or turn) pick the selected base (the caller saves it as the startup base);
     // knob 1 turns the list (clamped); m4 asks the caller to mark it for deletion (or to take the mark away); -, +,
     // PLAY, STOP, m2 and m3 do nothing. A marked base is not picked: the line says why.
     REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == 2 && s.screen == Screen::firmware));
@@ -416,7 +416,7 @@ TEST_CASE("Firmware (#187): the bases; knob 1 moves, its push or knob 2 picks th
     REQUIRE((press(s, menu::key_knob1) == Action::none && turn(s, 1, 1) == Action::none));
 }
 
-TEST_CASE("home and Settings rows (#393): no Mods row, no mods section, no safe boot") {
+TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
@@ -445,7 +445,7 @@ TEST_CASE("home and Settings rows (#393): no Mods row, no mods section, no safe 
     REQUIRE(menu::home_rows(s, rows) == 3);
 }
 
-TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; a failure stays until a key (#413)") {
+TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; a failure stays until a key") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");

@@ -2,7 +2,7 @@
 #define XYF_MODS_VIEW_HPP
 #include "ui/mods.hpp"
 #include "ui/pages.hpp"
-// draw_progress: the progress screen (#197: the converge sequence's, key_ui shows it in place of any page; #418: one
+// draw_progress: the progress screen (the converge sequence's, key_ui shows it in place of any page; one
 // layout, the "E · Dots" design): what runs as the
 // heading, "step n of N" beside it, a grid of 400 dots for the whole plan (plan_bar: lit up to the position, the dot
 // at it orange, blinking), the step's count under it at the right, the bottom line (orange) at the left, m1 "stop".
@@ -17,10 +17,10 @@ struct Frame {
     // (moved: the ms the position last moved)
 };
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame);
-// #418: the step's count as the progress screen shows it into out (bytes): "120 of 400" (files), "1.4 of 2.7 MiB" (bytes:
+// the step's count as the progress screen shows it into out (bytes): "120 of 400" (files), "1.4 of 2.7 MiB" (bytes:
 // tenths under 10 MiB), "0 of ..." until its total is known; "" in a moment between counts.
 const char* count_text(const Progress& progress, char* out, uint32_t bytes);
-// #418: the uninstall's progress screen in this layout (key_ui draws it): "uninstalling xy forever, step n of N", the
+// the uninstall's progress screen in this layout (key_ui draws it): "uninstalling xy forever, step n of N", the
 // running part's line, its count (done of total in unit: 2 bytes, in MiB; 1 files; 0 none, a moment between), no stop.
 // The bar is the step's: part of parts done before the running one, then its count's share of it (none: it holds);
 // never lower within a step. ms: the frame's time.

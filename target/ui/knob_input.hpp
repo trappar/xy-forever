@@ -41,7 +41,7 @@ struct Result {
 };
 static_assert(sizeof(Result) == 0x50, "knob_input Result layout");
 extern Result result;
-// #288: the menu's raw input, newest last, for the host (diag.status block INP1): every key event as on_key
+// the menu's raw input, newest last, for the host (diag.status block INP1): every key event as on_key
 // gets it (key id, press or release; knob clicks are keys 10..13, KEncClick1..4) and every record of an accepted
 // knob frame (its id, any of 1..13, and its signed count). Nothing on the device reads it. Event i of `count`
 // ever logged is in slot i % log_events; the oldest are overwritten.
@@ -65,7 +65,7 @@ void log_key(uint32_t key, bool pressed, bool injected, uint32_t ms);
 // The menu opened. identity_ok: the stock identity the key path checked (key_ui's CRC spans) matched.
 void start(bool identity_ok);
 // One menu-loop pass, after the stock poll. selection: the page on screen moves a selection with - / +
-// (not a job's screen); otherwise the counts are dropped. moves[k]: the rows knob k + 1 moves (#187: each knob counts
+// (not a job's screen); otherwise the counts are dropped. moves[k]: the rows knob k + 1 moves (each knob counts
 // on its own), -max_moves..max_moves (positive: down, as +). Returns their sum.
 int32_t pass(uint32_t now_ms, bool selection, int32_t* moves);
 }}

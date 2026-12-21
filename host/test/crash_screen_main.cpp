@@ -6,7 +6,7 @@ int main() {
                                           {1, 0x2021, 0x889eed60, 0x8ab02f00},
                                           {1, 0x03, 0x8ab00010, 0},
                                           {1, 0x3f, 0xffffffff, 0xffffffff}};
-    // B's where word (#114): in W1; none now, the last W12; never; in W3 after W12 (the last half stays).
+    // B's where word: in W1; none now, the last W12; never; in W3 after W12 (the last half stays).
     const uint32_t wheres[] = {0x00010001, 0x000c0000, 0, 0x000c0003};
     for (unsigned i = 0; i != 4; ++i) {
         const xyf::crash::Record& r = records[i];

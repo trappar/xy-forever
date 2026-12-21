@@ -21,7 +21,7 @@ int text_width(const char* s, int scale);
 // An anti-aliased shape: w x h px, a byte a pixel, 0x40 | alpha (0..15), rows top to bottom (0x40: no 32-bit word of
 // it looks like an address to the build's data audits). draw_mask puts it at (x, y) in color blended against black
 // (16 levels; alpha 0 leaves the pixel as it is).
-// The infinity mark's (#315: a smooth lemniscate, scripts/gen/mark_mask.py): logo_mark here, the saver's in saver.hpp.
+// The infinity mark's (a smooth lemniscate, scripts/gen/mark_mask.py): logo_mark here, the saver's in saver.hpp.
 struct Mask {
     int w, h;
     const uint8_t* alpha;

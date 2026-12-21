@@ -192,7 +192,7 @@ struct Stats {
     uint32_t line_codings, control_lines; // SET_LINE_CODING count; last SET_CONTROL_LINE_STATE wValue
     uint32_t handler_in, handler_out, handler_held,
         handler_urbs_in; // bytes to / from the handler, passes it said not now, IN urbs
-    uint32_t resumes; // #348: resumes after which the stack set the endpoints up again (not in op 1's words)
+    uint32_t resumes; // resumes after which the stack set the endpoints up again (not in op 1's words)
 };
 // Called from pump() (main loop) for the test sink: first = true when a sink starts (no data), then
 // once per received piece of its data, in order. The probe hashes them (SHA-256 reported afterwards).

@@ -7,8 +7,8 @@
 #include "records/store.hpp"
 namespace xyf { namespace menu {
 namespace {
-const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";   // 193
-const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // #418: one wording (firmware or a pack)
+const char* const hint_unavailable = "Turn the OP-XY off and on; if it stays, hold COM at power-on.";
+const char* const copy_tfw = "copy a .tfw to xy-forever/inbox/ over USB"; // one wording (firmware or a pack)
 // n as decimal, then tail ("3 on"), into out (no divide).
 const char* count_text(char* out, uint32_t n, const char* tail) {
     char rev[10];
@@ -67,7 +67,7 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
     f.chrome = chrome;
     f.list_keep = 0;
 }
-// #187: home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
+// home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
 // changes, the changes count; m4 boots.
 void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
     char packs_text[16], firmware[64];
@@ -125,12 +125,12 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     ui::draw_frame(fb, f);
     if (f.detail &&
         (s.storage == storage_starting || s.storage == storage_checking || s.storage == storage_repairing)) {
-        // #418: a storage wait blinks one dot (the Dots design's) 8 px left of the header's text (draw_frame's right)
+        // a storage wait blinks one dot (the Dots design's) 8 px left of the header's text (draw_frame's right)
         const int right = f.shift ? 480 - 52 : 474, w = ui::font::width(f.detail, ui::font::small);
         ui::dot(fb, right - w - 8 - ui::dot_px, 22, s.wait_phase & 1u ? ui::tone::dim_accent : ui::tone::accent);
     }
 }
-// #187: the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
+// the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
 // own (every value; the line under them says what the selected one does). About's facts are read-only values.
 void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell sections[settings::sections], names[settings::saver_modes], values[settings::saver_modes]; // (the stack)
@@ -212,14 +212,14 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.list_keep = 0;
     ui::draw_frame(fb, f);
 }
-// Holding m4 (hold): the band over the page drawn, its title and "keep holding" under it (#418: what it does is on the
+// Holding m4 (hold): the band over the page drawn, its title and "keep holding" under it (what it does is on the
 // page already), m4's label.
 void band(uint16_t* fb, const State& s, const char* title, const char* label) {
     ui::draw_hold(fb, title, "keep holding", label, s.hold_fill, hold_steps);
 }
-// #187: Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
+// Content (pack . on/off, the disk free after the next boot in the header) and a pack's own page (its facts as one
 // list, only on/off turnable). A pack not made for this firmware is grey and shows "-"; an orange dot where the next boot
-// changes it; one marked for deletion shows "delete" in accent (#413), m4 then undoes it.
+// changes it; one marked for deletion shows "delete" in accent, m4 then undoes it.
 int content_list_w XYF_DATA = 0; // the Content list's width kept (ui::Frame list_keep)
 void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_packs], values[max_packs]; // (on the stack: assigned one by one, no memset)
@@ -255,7 +255,7 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
             chrome);
     f.detail = page ? 0 : s.disk_text;
     f.detail_bad = s.disk_short;
-    // #416: the list keeps its widest width until read again: no jump as file names give way to the packs' names
+    // the list keeps its widest width until read again: no jump as file names give way to the packs' names
     if (!s.pack_ready) content_list_w = 0;
     f.list_keep = page ? 0 : &content_list_w;
     f.line = s.pack_result ? s.pack_result : s.pack_note ? s.pack_note : s.refusal_disk;
@@ -266,10 +266,10 @@ void draw_content(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     f.labels[3] = !s.shift_held && list && pack_deletable(s) ?
                       (s.pack_flags[s.pack_selected] & pf_marked ? "undo" : "delete") :
                       "";
-    f.lit = s.shift_held ? 15u : 8u; // #418: an action's label white, back grey (as every page)
+    f.lit = s.shift_held ? 15u : 8u; // an action's label white, back grey (as every page)
     ui::draw_frame(fb, f);
 }
-// #187: Changes (change . its new value, in accent; m4 undoes the selected one).
+// Changes (change . its new value, in accent; m4 undoes the selected one).
 void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     const uint32_t most = 40; // changes.hpp max_rows
     ui::Cell names[most], values[most]; // (on the stack: assigned one by one, no memset)
@@ -294,7 +294,7 @@ static bool same_id(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
 }
-// #417: the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
+// the OS the uninstall restores, as its own check found it (State::uninstall_os); not known: as the library's
 // entries say, OS 1.2.1 when the library has it (or no previous entry either: upgrade/'s copy may still be there), else
 // the previous entry ("Open-XY 0.0.8").
 const char* restores_text(char* out, uint32_t bytes, const State& s) {
@@ -315,7 +315,7 @@ const char* restores_text(char* out, uint32_t bytes, const State& s) {
     if (s.uninstall_os == 3) return previous ? firmware_name(out, bytes, *previous) : "previous OS";
     return previous && !stock ? firmware_name(out, bytes, *previous) : "OP-XY 1.2.1";
 }
-// #318: the Uninstall page (About's last row): what it does, as facts (#418: what it restores once); holding m4 the
+// the Uninstall page (About's last row): what it does, as facts (what it restores once); holding m4 the
 // band, "uninstall XY Forever?". The line: why it did not start.
 void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     char os[48];
@@ -338,7 +338,7 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::draw_frame(fb, f);
     if (s.hold) band(fb, s, "uninstall XY Forever?", "uninstall");
 }
-// #187: Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
+// Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
 // "delete" on a row marked for deletion, "can't boot" on one that can't (dimmed); the line: why m4 or a pick did nothing.
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_bases], values[max_bases];
@@ -379,10 +379,8 @@ void draw(uint16_t* fb, const State& s, const char* status, const ui::Chrome* ch
     case Screen::setting: draw_settings(fb, s, chrome); return;
     case Screen::uninstall: draw_uninstall(fb, s, chrome); return;
     case Screen::pack:
-    case Screen::content:
-        draw_content(fb, s, chrome); // #187
-        return;
-    case Screen::changes: draw_changes(fb, s, chrome); return; // #187
+    case Screen::content: draw_content(fb, s, chrome); return;
+    case Screen::changes: draw_changes(fb, s, chrome); return;
     case Screen::firmware: draw_firmware(fb, s, chrome); return;
     case Screen::info: return; // the offline modes' About
     }

@@ -53,8 +53,7 @@ int main(int argc, char** argv) {
         limits.expansion_ratio = static_cast<U32>(std::strtoul(argv[7], 0, 10));
     std::vector<z::Entry> entries(capacity ? capacity : 1);
     z::Archive archive;
-    const bool peek =
-        std::strcmp(argv[1], "peek") == 0; // #425: the directory alone, in steps; then the one member located
+    const bool peek = std::strcmp(argv[1], "peek") == 0; // the directory alone, in steps; then the one member located
     z::Status status = z::Status::ok;
     if (peek) {
         z::Listing listing;

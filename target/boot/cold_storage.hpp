@@ -45,7 +45,7 @@ struct Diagnostic {
 };
 // These are necessary retained-state checks. They do not assert that a card or
 // its interrupt can make forward progress. Stock primitives have unbounded waits.
-// Observed normal-boot cold state (Tests 008/009): the bootloader leaves the
+// Observed normal-boot cold state: the bootloader leaves the
 // controller initialized with its reference held, and registers no YAFFS
 // device (device must be 0).
 Result check_fresh(const Snapshot& state);
@@ -66,12 +66,12 @@ U32 fresh_shape_mismatch(U32 device);
 class Stock121ReadOnlySession {
 public:
     explicit Stock121ReadOnlySession(Diagnostic& diagnostic);
-    // Normal-boot path (Tests 008-011): construct/register /yaffs2, deny every
+    // Normal-boot path: construct/register /yaffs2, deny every
     // media-change callback before mount, mount read-only. Never calls
     // controller init (a no-op when open) or shutdown; end() leaves the
     // controller open as every working OS handoff did.
     Result begin_fresh(services::Phase phase);
-    // 191: after a begin_fresh whose read-only mount failed (cleanup ok), mount read-only again on
+    // after a begin_fresh whose read-only mount failed (cleanup ok), mount read-only again on
     // the same constructed device, gated as begin_fresh. busy when not in that state (nothing changes).
     Result retry_fresh();
     U32 construct_mismatch() const { return mismatch_; }
@@ -106,7 +106,7 @@ public:
     Result write_state_slot(const char* path, const services::Byte* data, U32 count, services::Byte* readback,
                             U32& step);
     static bool state_slot_path(const char* path);      // exact allowlist (host-tested)
-    // XY Forever MTP mode (a, product; Test 049 also the USB file write). open_write_window: fresh
+    // XY Forever MTP mode (a, product; also the USB file write). open_write_window: fresh
     // session, mounted read-only and ready(), no direct handles; CRC gates
     // (identity, direct, write spans), then unmount RO (gates on) -> restore
     // the stock media callbacks -> mount RW, and leave it mounted read-write
@@ -119,17 +119,17 @@ public:
     // Resume the shared session only after the write window is closed and gated.
     // A failed RW unmount is never eligible for a read-only remount.
     Result reopen_read_only();
-    // 192: after a begin_fresh/retry_fresh whose read-only mount failed with write_attempt (yaffs
+    // after a begin_fresh/retry_fresh whose read-only mount failed with write_attempt (yaffs
     // wants to repair after an unclean shutdown): the CRC gates, then with the stock media callbacks
     // (end() put them back) mount RW (yaffs repairs), unmount (checkpoint), the callbacks as before,
     // then mount_guarded() as begin_fresh. busy when not in that state (nothing changes). A failed RW
     // unmount leaves the stage failed and mounted_ set (never hand off). step: how far it got.
     Result repair_fresh(U32& step);
     Result end();
-    // Defined only with the content switch (#202): a sealed copy of one blob (cold_storage_direct_write.ipp).
+    // Defined only with the content switch: a sealed copy of one blob (cold_storage_direct_write.ipp).
     int managed_blob_open(const char* path, bool writing);
     Result managed_blob_copy(int input, int output, U32 bytes);
-    // #195: a new sealed file below the scratch folder that B writes itself, one piece at a time.
+    // a new sealed file below the scratch folder that B writes itself, one piece at a time.
     int managed_blob_create(const char* path);
     Result managed_blob_write(int output, const void* data, U32 bytes);
     bool ready() const;

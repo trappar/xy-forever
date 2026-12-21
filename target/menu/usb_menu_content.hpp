@@ -24,7 +24,7 @@ struct ContentSlot {
     ContentIo io;
     U32 id, started_ms, ended_ms, longest_ms, stage, menu, said_ms, said_phase, line_seq;
     U32 write_default; // 0 for the save sequence's switch
-    U32 once; // #204: no default either, and the journal ends at success (a boot once, the switch back to the default)
+    U32 once; // no default either, and the journal ends at success (a boot once, the switch back to the default)
     char line[96], progress[24];
     xj::Record intent;
     xj::Source source;

@@ -10,7 +10,7 @@ uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOO
 // only write; xyf::state_write + cold_storage write_state_slot). Records
 // result.a_state_write. Uses the file server's read-only mount (one per boot).
 void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& library, uint32_t hash);
-// Dry-run boot (Test 045, product build): CONTINUE with payload u32 1. b tells
+// Dry-run boot (product build): CONTINUE with payload u32 1. b tells
 // a (dry_run_item); both run the whole file/library boot (scan, transfer,
 // admit, commit, hand-off copy) and then, instead of starting the OS, b saves
 // its file_boot result at dry_run_area {magic, bytes, block} and both reset;
@@ -22,31 +22,31 @@ bool dry_run_requested();
 void a_dry_run(); // role 0: b sent dry_run_item
 // Saves block (b only), sets b's reboot marker, resets. Never returns.
 void dry_run_finish(const void* block, uint32_t bytes);
-// Test 058 (b): the menu has USB (menu_start_usb); menu_release() stops USB before any boot.
+// b: the menu has USB (menu_start_usb); menu_release() stops USB before any boot.
 bool menu_requested();
 void menu_release();
-// Test 062 (b): progress lines on the service screen (drawn only if a host said HELLO this boot).
+// b: progress lines on the service screen (drawn only if a host said HELLO this boot).
 void progress(const char* a, const char* b);
 void stack_watch(uint32_t painted_begin); // b's painted stack floor; STATUS reports stack_used live
-// Test 065 (b): one link session; the menu is home and answers every USB command.
+// b: one link session; the menu is home and answers every USB command.
 void rpc_reset(uint32_t item);
 bool home_active();
 bool home_begin();
-// #356: what home_begin found, for the menu log: the reboot marker's reason in words (0: no marker).
+// what home_begin found, for the menu log: the reboot marker's reason in words (0: no marker).
 const char* home_why();
 void home_start();
 // b, right before a file boot starts the OS (image: its LDR, bytes long, at the RAM-boot source). dev
 // (xyf_boot::choose_dev): the marker as "menu" (marker_reboot | marker_menu, 0 crash restarts), so the OS's own restart
-// (its reboot SysEx, `xyf menu`, #345) opens the menu again. Otherwise "OS started" (marker_os) when the image holds a
-// known greet site (#349), else cleared. A power-off clears SDRAM: a plain power-on is unchanged.
+// (its reboot SysEx, `xyf menu`) opens the menu again. Otherwise "OS started" (marker_os) when the image holds a
+// known greet site, else cleared. A power-off clears SDRAM: a plain power-on is unchanged.
 void home_os_start(bool dev, const uint8_t* image, uint32_t bytes);
-// #349: the greet flag's address when the image holds a known greet site with the flag 0 at load, else 0.
+// the greet flag's address when the image holds a known greet site with the flag 0 at load, else 0.
 uint32_t greet_flag(const uint8_t* image, uint32_t bytes);
 uint32_t home_pump();
-// #144: the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active; #416: 0 while a job works.
+// the menu loop's pause after a pass (us): 5 ms, shorter while MTP traffic is active; 0 while a job works.
 uint32_t menu_pause_us();
 #if defined(XYF_FRAME_LOG)
-// #415: the menu log's clock (ms since this boot's service began), for key_ui's frame log (measuring builds).
+// the menu log's clock (ms since this boot's service began), for key_ui's frame log (measuring builds).
 uint32_t clock_ms();
 #endif
 // A valid request (any, hello and diag.status too) came within host_activity_ms: the screen saver counts it as activity
@@ -59,9 +59,9 @@ bool home_usb();
 // host_seen_ms (the USB mark: steady under scripts/device/keepalive.sh, one status call about every 2.5 s, and out
 // within 5 s of the host's last frame). host_activity: while a job started over USB runs ("USB: building
 // Open-XY", "USB: changing content"), or within host_activity_ms of a request that changes something
-// ("USB: installing XY Forever", "USB: setting the startup firmware", ...; #413: never a file write), that line; else
+// ("USB: installing XY Forever", "USB: setting the startup firmware", ...; never a file write), that line; else
 // null. After a good install its line stays until the restart, another change or host_seen_ms without the host.
-// First of all (#314), while replies cannot be written (Result reply_out_ms): "USB: replies are not getting out. Reconnect the cable.", so a USB link that stopped answering while the menu runs is never silent.
+// First of all, while replies cannot be written (Result reply_out_ms): "USB: replies are not getting out. Reconnect the cable.", so a USB link that stopped answering while the menu runs is never silent.
 // version_label: "v" and the release version HELLO reports (XYF_VERSION), the home page's corner.
 // image_label: "image " and the image HELLO reports (8 hex digits; "..." until known; "unknown"); another
 // pointer once the hash settles (image_step, about 0.5 s after the menu starts), so a drawn Info page can tell.
@@ -72,13 +72,13 @@ bool host_seen();
 // mtp_seen_ms (5 s).
 bool mtp_seen();
 #endif
-// 188: the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite), bit 2 the USB
+// the marks the screen shows: bit 0 host_seen (USB), bit 1 mtp_seen (MTP; 0 without the composite), bit 2 the USB
 // mark hollow, bit 3 the MTP mark hollow while a transfer runs (the same pulse rule) (usb_pulse.hpp: it turns while
 // a host's write advances, and stays hollow when one is stuck).
 uint32_t host_marks();
-// #456: from the boot's key to the OS start, nothing new over USB. boot_claim: the menu left for a boot (on), or opened
+// from the boot's key to the OS start, nothing new over USB. boot_claim: the menu left for a boot (on), or opened
 // again (off: a choice that could not boot); boot_running: that, or a plan that ends in a boot runs (mods_io booting).
-// Meanwhile every serial request answers booting (#470; busy before) but those that read RAM only, from a computer
+// Meanwhile every serial request answers booting (busy before) but those that read RAM only, from a computer
 // already trusted (a host that started the boot follows it: status, job.status, menu.converge's report, the menu log,
 // the screen; a key for STOP), and every MTP operation but GetDeviceInfo answers Device_Busy, an open session ending
 // (the responder's refuse).
@@ -95,19 +95,19 @@ const char* image_label();
 // 1 running, 2 ended; a content switch, the config job, an adoption, a workspace swap; commit 0). page_serving: is A
 // XY Forever's file engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the menu's reads.
 // page_busy: a job owns the slot or its write window is closing: the menu sends no storage request then (no request;
-// A's handles are gone after the window). It only asks (#379: the menu polls it every frame); page_claim asks as work
+// A's handles are gone after the window). It only asks (the menu polls it every frame); page_claim asks as work
 // about to use storage does, and first stops the idle blob collector.
 struct JobView {
     uint32_t state, id, phase, done, total, error, status, debris, commit;
 };
 void job_view(JobView& view);
-// #291: the boot plan is unfinished (converge.hpp plan_running_text in the fingerprint's place; one read).
+// the boot plan is unfinished (converge.hpp plan_running_text in the fingerprint's place; one read).
 bool plan_running();
 uint32_t page_serving();
 volatile uint32_t& page_mount();
 bool page_busy();
 bool page_claim();
-// #418: page_busy only for work that ends by itself, which a boot can wait for: a record write (the config job: a
+// page_busy only for work that ends by itself, which a boot can wait for: a record write (the config job: a
 // setting or a pack saved at its quiet moment) or a write window closing. A build, a content switch, an adoption, an
 // import, a host's transfer: not.
 bool page_finishing();
@@ -122,7 +122,7 @@ inline const char* menu_busy() { return page_claim() ? "Busy: a build or content
 // after a success, the menu showing the result itself, else a failure, or an offer). content_offer: that line offers to undo a change whose
 // source is missing (the journal's previous entry); content_undo: the menu's PLAY on the first row then, the
 // switch back to it, the default written when it succeeds (the status line: started, or why not; 0: no offer).
-// #356: the menu's log (menu_log.hpp; usb_menu_menu_log.cpp), readable live (diag.menu_log) and durable in
+// the menu's log (menu_log.hpp; usb_menu_menu_log.cpp), readable live (diag.menu_log) and durable in
 // /yaffs2/xy-forever/log/menu.txt. menu_log_begin: this boot's lines start (role1_menu_boot, before its decision's
 // line). menu_log_event: a line (the boot decision, a job, a restart). menu_log_shown: a line the screen shows, at most
 // once per text and 30 s (the first part is the text; digits do not count). menu_log_leave: before a boot into a
@@ -144,29 +144,29 @@ const char* content_undo();
 // error as a switch's): the record written (replaced by renames), A's window closed, then the default set to
 // default_id unless it is that already ("" or 0: not changed).
 uint32_t content_switch(const char* id);
-// #204: content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
+// content_switch whose journal ends when it succeeds, with no default written: the switch before a boot once of
 // id, and the switch back to the default when no setup is saved (nothing writes a record to end it).
 uint32_t content_switch_once(const char* id);
 // A content journal is open (job.json: a switch to finish or undo) or not read yet: a boot once waits for the menu's own
 // replay (or its Continue) first.
 bool content_unfinished();
-// #178: library entry id from the stock updater's own os.ldr (usb_menu_adopt.cpp; mode adopt_default: it is there,
+// library entry id from the stock updater's own os.ldr (usb_menu_adopt.cpp; mode adopt_default: it is there,
 // only the default), then id as the default; a job (job_view; error as a switch's; status as content_switch's start).
-// #183, mode adopt_content: OS 1.2.1 entry id's content set (firmware.version, content.sha256) from the live
-// /yaffs2/content/ as found (#407: its official paths, whatever their bytes; an op1_factory.json Open-XY added to put
+// mode adopt_content: OS 1.2.1 entry id's content set (firmware.version, content.sha256) from the live
+// /yaffs2/content/ as found (its official paths, whatever their bytes; an op1_factory.json Open-XY added to put
 // back, else as found); the default unchanged; nothing removed. Errors (status s_refused): e_info (9) id is not an
 // OS 1.2.1 entry, e_content (15) the content is not in the official state (another firmware's content installed or a switch
 // unfinished). Done at once when the entry has its content.sha256.
-// #407, mode adopt_previous: library entry id ("previous") from /yaffs2/previous-os.ldr, the os.ldr the device ran
+// mode adopt_previous: library entry id ("previous") from /yaffs2/previous-os.ldr, the os.ldr the device ran
 // before XY Forever (the install page moved it there), with the files of /yaffs2/content/ that are not official
 // content and op1_factory.json as its own content (files.sha256's content/ lines), then id as the default. error 4: no
 // such file, 9: the stock 1.2.1 image or an XY Forever image (no entry), else as the adoption's.
-// #407, mode adopt_found: the first start's content: adopt_content's set for the OS 1.2.1 entry (when there is one), and
+// mode adopt_found: the first start's content: adopt_content's set for the OS 1.2.1 entry (when there is one), and
 // when the previous entry is there, its content as installed: content-official/ (the set, the official op1_factory.json
 // put back or as found), content-state.json installed for it; xy-forever/found.json (whether the set differs from official).
-// adopt_uninstall_tidy: Open-XY's leftovers removed before an uninstall (#334): always recheck, refuse incomplete or
+// adopt_uninstall_tidy: Open-XY's leftovers removed before an uninstall: always recheck, refuse incomplete or
 // managed content; writes no note.
-// #417, mode adopt_upgrade: library entry id ("upgrade") from upgrade/'s os.ldr when it is not stock 1.2.1 (copied, upgrade/
+// mode adopt_upgrade: library entry id ("upgrade") from upgrade/'s os.ldr when it is not stock 1.2.1 (copied, upgrade/
 // left as it is): "OP-XY <version>" from upgrade/'s os.version, else "Official firmware"; no content set (as any base but
 // OS 1.2.1); never the default. error 4: no such file, 9: stock 1.2.1 or an XY Forever image (no entry), else as the
 // adoption's.
@@ -178,17 +178,17 @@ enum AdoptMode : uint32_t {
     adopt_uninstall_tidy = 4,
     adopt_found = 5,
     adopt_upgrade = 6,
-    adopt_check = 7 // #417: the uninstall's OS, checked as the uninstall checks it; nothing written (uninstall_check)
+    adopt_check = 7 // the uninstall's OS, checked as the uninstall checks it; nothing written (uninstall_check)
 };
 uint32_t adopt_start(const char* id, uint32_t mode);
-// #291: STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);
+// STOP while adopt_content reads the content (nothing written yet): it ends now, error 19 (status s_cancelled);
 // s_state past the reading (its writes go on to their end); s_not_found: no content set runs.
 uint32_t adopt_stop();
-// #183: can base id have its content set? s_ok: it has one, or the live content looks official (the official state,
+// can base id have its content set? s_ok: it has one, or the live content looks official (the official state,
 // the 1.2.1 catalog) so adopt_content can make it; s_refused with why (a sentence); else the status (busy, link,
 // storage). Reads only.
 uint32_t content_set_check(const char* id, const char*& why);
-// #507: XY Forever's official copy (content-official/op1_factory.json) is missing and the content state is official,
+// XY Forever's official copy (content-official/op1_factory.json) is missing and the content state is official,
 // so adopt_content saves it from the stock set (when the live catalog is its list's). Reads only; false when unsure.
 bool official_copy_due();
 // The save-time log (save_log.hpp). save_log_begin: the Save key (the times start; the switch and the record add
@@ -198,19 +198,19 @@ void save_log_begin();
 void save_log_lap(uint32_t part);
 void save_log_drop();
 uint32_t config_store(const char* text, uint32_t length, const char* default_id);
-// #197: the fingerprint (converge.hpp mark_path) replaced as config.json is, by the config job (no default change).
+// the fingerprint (converge.hpp mark_path) replaced as config.json is, by the config job (no default change).
 uint32_t mark_store(const char* text, uint32_t length);
-// #289: the first start's setup record (converge.hpp setup_path): "state=running", or with done "state=done",
+// the first start's setup record (converge.hpp setup_path): "state=running", or with done "state=done",
 // replaced as config.json is (the config job, no default change; status as config_store).
 uint32_t setup_store(bool done);
-// #508: per-firmware workspace swapping (usb_menu_workspace.cpp). workspace_swap starts the swap job for target;
+// per-firmware workspace swapping (usb_menu_workspace.cpp). workspace_swap starts the swap job for target;
 // workspace_needs_swap checks if workspaces is enabled and workspace-state.json does not match id.
 uint32_t workspace_swap(const char* target);
 bool workspace_needs_swap(const char* id);
-// #290: the boot plan (xyf_mods_io's converge sequence). plan_progress: its step (1-based) of steps and the step's
+// the boot plan (xyf_mods_io's converge sequence). plan_progress: its step (1-based) of steps and the step's
 // label, which every job.status reply carries (0, 0, "": no plan runs). The pack steps (pack_plan.hpp;
 // usb_menu_pack_plan.cpp): pack_scan reads the packs on the device into a (s_ok, or the failed request's status;
-// #416: s_busy until it is read, a step a call: call again with the same a; pack_scan_now: all of it at once);
+// s_busy until it is read, a step a call: call again with the same a; pack_scan_now: all of it at once);
 // pack_job_start starts one step (op of pack p; link: an import then links it): s_ok, s_busy (ask again) or why not;
 // pack_job_view follows it (state 1 running, 2 ended; error 0 or a switch's e_content with status its cause; done,
 // total: the import's files; folder: the pack's folder, an import's once it is published).
@@ -219,22 +219,22 @@ struct PackJobView {
     uint32_t state, id, error, status, done, total, members; // members: an import's, extracted this run
     const char* folder;
 };
-// #418: pack p's name as the Content page shows it into out (room bytes): an imported pack's manifest name, a .tfw's
+// pack p's name as the Content page shows it into out (room bytes): an imported pack's manifest name, a .tfw's
 // from its kept peek (inbox-packs.json). False: not known (out "").
 bool pack_title(const xyf::packs::Pack& p, char* out, uint32_t room);
-// #418: a .tfw pack's size in bytes (its import's expected time), 0 when not known (or not a .tfw).
+// a .tfw pack's size in bytes (its import's expected time), 0 when not known (or not a .tfw).
 uint32_t pack_bytes(const xyf::packs::Pack& p);
-// #418: an imported pack's files (its record's "files": deleting it or turning it on or off), 0 when not known.
+// an imported pack's files (its record's "files": deleting it or turning it on or off), 0 when not known.
 uint32_t pack_files(const xyf::packs::Pack& p);
 uint32_t pack_scan(xyf::packs::Actual& a);
 uint32_t pack_scan_now(xyf::packs::Actual& a);
 uint32_t pack_job_start(uint32_t op, const xyf::packs::Pack& p, uint32_t link);
 void pack_job_view(PackJobView& v);
-// #291: STOP in a pack step: an import pauses (what is extracted stays, the next import of it resumes), a delete's
+// STOP in a pack step: an import pauses (what is extracted stays, the next import of it resumes), a delete's
 // tree removal or a collection ends now (the step's status s_cancelled): s_ok. s_state: a one-request step, which ends
 // at its next pass; s_not_found: no step runs.
 uint32_t pack_job_stop();
-// #293: the Content page's reading (usb_menu_pack_list.cpp), off the page too: the packs on the device (0 until read;
+// the Content page's reading (usb_menu_pack_list.cpp), off the page too: the packs on the device (0 until read;
 // names: each one's name as the page shows it, by its index) and why the next boot's imports do not fit (0: they fit,
 // or the sizes are not known yet).
 const xyf::packs::Actual* content_packs(const char* const*& names);
@@ -253,28 +253,28 @@ void inbox_put_name(const char* name); // (its name in the inbox)
 bool settings_load();
 xyf::settings::Record& settings();
 uint32_t settings_store();
-// #187: settings_set, a value's knob on the Settings pages: B's copy takes value at once (#191), or the line why not
-// (0: done; still reading, a newer record: never changed). #516: settings.set calls it too
+// settings_set, a value's knob on the Settings pages: B's copy takes value at once, or the line why not
+// (0: done; still reading, a newer record: never changed). Settings.set calls it too
 // (usb_menu_settings.cpp).
 // settings_view, each menu pass: settings_load, the settings' values into the menu state; a change's write of the
 // whole record (settings_store) at a quiet moment, settings.hpp quiet_ms after the last change (quick changes:
 // one write), or the pass after the pages are left; the line about its end in line (0: none). True: draw again. A
 // failed write is tried again on the next change, or on leaving. A power cut before the write loses only that change.
-// serial_off, mtp_off (#191): USB mode as set (the composite always carries both): "mtp" turns serial off (every
+// serial_off, mtp_off: USB mode as set (the composite always carries both): "mtp" turns serial off (every
 // request but hello answers serial_off; hello serial=off), "serial" turns MTP off.
 const char* settings_set(uint32_t row, uint32_t value);
-// #318: the Uninstall page's confirmed hold (menu_uninstall: the line, the same job as boot.uninstall_start); while that
+// the Uninstall page's confirmed hold (menu_uninstall: the line, the same job as boot.uninstall_start); while that
 // job runs or its end shows, uninstall_key takes every key (m1, PLAY or STOP dismisses the end) and uninstall_message is the
 // line on screen (0: none).
 const char* menu_uninstall();
-// #417: what the Uninstall page says it restores, checked as the uninstall checks it (an adopt_check job, nothing
+// what the Uninstall page says it restores, checked as the uninstall checks it (an adopt_check job, nothing
 // written), each menu pass with shown: the page is open (the check starts once a visit, when no other job runs; it
 // ends when the page closes). xyf::menu::State::uninstall_os's values: 0 not known, 1 checking, 2 stock OS 1.2.1,
 // 3 the previous entry, 4 none, 5 the upgrade entry.
 uint32_t uninstall_check(bool shown);
 bool uninstall_key(uint32_t key, bool pressed);
 const char* uninstall_message();
-// #418: the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps
+// the uninstall's progress screen while it runs (its end: uninstall_message alone): its step of uninstall_steps
 // (checking the official OS, restoring official content, restoring the root OS file, writing the boot partition,
 // removing XY Forever's files; 0: none runs), the step's part (part of parts done before the current one) and its
 // count, done of total (0: not known yet) in unit: 2 bytes (the OS file the part reads or writes, the content checked),
@@ -282,26 +282,26 @@ const char* uninstall_message();
 static const uint32_t uninstall_steps = 5;
 uint32_t uninstall_progress(uint32_t& part, uint32_t& parts, uint32_t& done, uint32_t& total, uint32_t& unit);
 bool settings_view(xyf::menu::State& state, const char*& line);
-// #455: a change not saved yet, its write still waiting for its quiet moment: a boot asks for it now (settings_now: the
+// a change not saved yet, its write still waiting for its quiet moment: a boot asks for it now (settings_now: the
 // next menu pass starts it, as when the page is left) and waits for it (page_finishing), so it is part of that boot.
 bool settings_waiting();
 void settings_now();
-// #289: the setup ended (mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
-// opens at every start and the setup runs again. #407: no question: power-on stays as settings.json says (absent:
+// the setup ended (mods_io setup_ended): its record "done" (setup_store) once no job runs. Until then the menu
+// opens at every start and the setup runs again. No question: power-on stays as settings.json says (absent:
 // PLAY held for the menu).
 void setup_end();
 bool serial_off();
 bool mtp_off();
-// A key event (key_ui on_key; injected: the host's KEY command). While the #65 question is open it takes every key
+// A key event (key_ui on_key; injected: the host's KEY command). While the trust question is open it takes every key
 // (true: not for the menu); only a real PLAY / STOP answers it (settings.hpp gate_key).
 bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
-// #65 (usb_menu_entry.cpp): the device asks "Allow this computer to control your OP-XY?" (key_ui draws it in
+// (usb_menu_entry.cpp): the device asks "Allow this computer to control your OP-XY?" (key_ui draws it in
 // place of the page). confirm_on: Ask before USB control as settings.json holds it (settings_load first; 1 until it
 // is read): HELLO confirm=. trust_word: HELLO trust= (none, asking, allowed, refused).
 bool trust_prompt();
 uint32_t confirm_on();
 const char* trust_word();
-// Test 060: the menu starts USB itself.
+// the menu starts USB itself.
 void menu_start_usb();
 // 097: why menu_start_usb left USB off (stock code check failed), or 0.
 const char* usb_notice();

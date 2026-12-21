@@ -29,7 +29,7 @@ static inline U32 pipe_depth() {
 #endif
 }
 U32 stream_piece();
-// Test 032: the stock bootloader's USB-serial transport (L1 11a03b6e) leaves its
+// the stock bootloader's USB-serial transport (L1 11a03b6e) leaves its
 // receive callback 11a03e04 registered at [0x880734c0]; the CDC receive
 // completion (88a130f2) calls it for every packet and it drains the ring into
 // the stock transport buffer, so cdc_read never saw a byte. 88a12c7c is the

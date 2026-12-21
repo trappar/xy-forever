@@ -28,7 +28,7 @@ uint32_t decimal(char* out, uint32_t v) {
 
 Effect progress_key(Progress& r, uint32_t k, bool pressed) {
     if (!pressed || (as_play(k & ~key_turn) != key_stop && k != key_track1) || r.cancel)
-        return effect_none; // only STOP or m1 (#187), once: the running step stops (#291), what is done stays done
+        return effect_none; // only STOP or m1, once: the running step stops, what is done stays done
     r.cancel = 1;
     if (r.save_stage) stop_later(r); // installing content, saving: to the end
     return effect_redraw;
@@ -62,7 +62,7 @@ void plan_complete(Progress& p) {
 
 uint32_t progress(Progress& p, uint32_t ms) {
     p.ms = ms;
-    if (p.bar_of != p.plan_now) { // #418: a new plan step, its own bar from 0
+    if (p.bar_of != p.plan_now) { // a new plan step, its own bar from 0
         p.bar_of = p.plan_now;
         p.bar = 0;
         p.pass_from = 0;
@@ -73,7 +73,7 @@ uint32_t progress(Progress& p, uint32_t ms) {
     const uint32_t phase = p.job_phase < 31 ? p.job_phase : 31;
     if (!(p.passes >> phase & 1)) value = ui::scale(bar_full, done, total); // one pass: exactly the count shown
     else {
-        // #418: a job of several passes over one file: each its share of the step's bar, from the first one the step
+        // a job of several passes over one file: each its share of the step's bar, from the first one the step
         // saw (the setup checks the OS in one step and copies it in the next), so the bar never goes back
         if (!p.pass_from) p.pass_from = phase;
         const uint32_t ahead = p.passes & ~((1u << p.pass_from) - 1u), before = ahead & ((1u << phase) - 1u);

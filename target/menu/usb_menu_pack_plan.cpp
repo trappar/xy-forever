@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #290: the boot plan's pack steps.
+// XY Forever USB service (usb_menu.hpp): the boot plan's pack steps.
 #include "menu/usb_menu_pack_plan.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_job_slot.hpp"
@@ -9,11 +9,11 @@
 #include "menu/usb_menu_pack_members.hpp"
 #include "menu/usb_menu_pack_take.hpp"
 namespace usb_service {
-// #290: the boot plan's pack steps (pack_plan.hpp), run by xyf_mods_io's converge sequence. pack_scan reads what
+// the boot plan's pack steps (pack_plan.hpp), run by xyf_mods_io's converge sequence. pack_scan reads what
 // is on the device (bounded requests, at most max_packs packs); pack_job_start starts one step as a job of the menu
 // loop (its own job id: job.status answers it while it is the latest job). The steps:
 // - import: the .tfw imported (usb_menu_pack_import.cpp: its records name it, source=), then linked when asked,
-//   then the .tfw deleted from the inbox. A cut before the delete leaves the .tfw, which the menu removes (#425).
+//   then the .tfw deleted from the inbox. A cut before the delete leaves the .tfw, which the menu removes.
 // - link, unlink: the folder moved between xy-forever/packs/ and content/dlc/ (pack_import_toggle).
 // - delete: an archive's .tfw unlinked; a pack's folder, then its records, renamed into tmp/pkg-v1-delete-<n>
 //   (each rename is atomic: a cut leaves the pack whole, or gone with its scratch for the startup sweep), then those
@@ -22,7 +22,7 @@ namespace usb_service {
 //   count), then its folder renamed into tmp/pkg-v1-delete-<n> and removed as a pack's. Never OP-XY 1.2.1 or the default.
 // - collect: the blob collector (blob_gc.hpp) run to its end in the foreground, in slices of job_slice_ms: the
 //   deleted packs' space freed.
-// - take (#424): a pack in content/dlc without our records made ours in place (usb_menu_pack_take.cpp), before its
+// - take: a pack in content/dlc without our records made ours in place (usb_menu_pack_take.cpp), before its
 //   unlink. A delete of such a pack deletes it as it is (its folder from content/dlc, no records).
 
 PackJob pack_job XYF_DATA = {};
@@ -36,7 +36,7 @@ void pack_job_end(U32 error, U32 code) {
     pack_holding = 0;
 }
 // The record of pack id (xyf-pack.json, schema xy-forever.pack): its "runs_on" is "official", and its "source" into
-// source; (#292) its "bytes" into bytes, (#418) its "files" into files (0 unknown).
+// source; its "bytes" into bytes, its "files" into files (0 unknown).
 bool pack_record_read(const char* id, char* source, uint8_t& runs, U32* bytes, U32* files) {
     namespace json = xyf_core::json;
     char path[file_engine::max_path];
@@ -150,7 +150,7 @@ U32 pack_scan(xpk::Actual& a) {
 // The step: op (xpk::Op) of pack p; link: an import then links it. s_ok started; s_busy: ask again; else refused.
 U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
     if (pack_job_running() || closing) return P::s_busy;
-    // A still XY Forever, as at every job's start (after a catalog fetch file_client's claim asks A back: #281)
+    // A still XY Forever, as at every job's start (after a catalog fetch file_client's claim asks A back)
     if (!a_serving()) return P::s_link;
     PackJob& j = pack_job;
     j.op = op;
@@ -195,7 +195,7 @@ U32 pack_job_start(U32 op, const xpk::Pack& p, U32 link) {
             !join(j.to[0], job_tmp, "/pkg-v1-delete-", suffix))
             return P::s_bad_request;
         j.from[1][0] = j.to[1][0] = 0;
-        // #508: also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
+        // also remove this firmware's parked workspace folder on /fat32 if it is not the active workspace.
         // Kept with empty j.to[1] so pj_move erases it directly on /fat32 (no cross-volume rename to /yaffs2 tmp/).
         if (!workspace_is_active(p.id)) {
             if (!join(j.from[1], xyf::workspace::parked_root, "/", p.id)) j.from[1][0] = 0;
@@ -244,7 +244,7 @@ void pack_job_pump() {
     case pj_import:
         if (pack_import_active) return;
         if (pack_import_phase != pack_done && import_job().installed) { // its folder is in content/dlc already:
-            xj::copy(j.folder, import_job().layout.folder); // #470: its name saved on becomes the folder's (pe_rename)
+            xj::copy(j.folder, import_job().layout.folder); // its name saved on becomes the folder's (pe_rename)
             j.stage = pj_tfw; // installed, its .tfw used up, nothing else
             pack_holding = 1;
             return;
@@ -299,7 +299,7 @@ void pack_job_pump() {
                 j.to[j.moved][0] = 0;
                 continue;
             }
-            if (!j.to[j.moved][0]) { // #508: parked workspace on /fat32
+            if (!j.to[j.moved][0]) { // parked workspace on /fat32
                 if (!workspace_remove_parked(io, j.name)) return pack_job_end(pack_error, P::s_link);
                 continue;
             }
@@ -336,7 +336,7 @@ void pack_job_pump() {
         settle_begin();
         return pack_job_end(code ? pack_error : 0u, code);
     }
-    case pj_collect: { // as boot_sweep_turn's collection, its bounded steps in a slice per pass (#375)
+    case pj_collect: { // as boot_sweep_turn's collection, its bounded steps in a slice per pass
         if (closing) return;
         GarbageIo io;
         io.link = 0;
@@ -354,7 +354,7 @@ void pack_job_pump() {
     }
 }
 // job.status of the pack step (want: its id, or 0): phase 4 (content) while it runs, then done (8) or failed (9);
-// done and total: the import's files; steps: the members an import extracted this run (#413); detail: the pack.
+// done and total: the import's files; steps: the members an import extracted this run; detail: the pack.
 void pack_job_status(uint8_t seq, U32 want) {
     PackJob& j = pack_job;
     uint8_t* p = files;
@@ -369,7 +369,7 @@ void pack_job_status(uint8_t seq, U32 want) {
     const bool importing = j.stage == pj_import;
     const U32 values[11] = {j.id,
                             ended ? (j.error ? pack_phase_failed : pack_phase_done) : 4u,
-                            importing ? pack_import_count() : 0u, // #413: its files, extracted and linked
+                            importing ? pack_import_count() : 0u, // its files, extracted and linked
                             importing ? pack_import_total : 0u,
                             j.error,
                             j.code,

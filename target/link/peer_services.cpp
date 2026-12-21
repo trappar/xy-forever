@@ -10,7 +10,7 @@ bool ram(U32 address, U32 count) {
     return !(address & 3u) && address >= 0x80000000u && count <= 0x10000000u && address <= 0x90000000u - count;
 }
 // The retained GPIO callback vector (88a30650/54) lives in L1 data scratch at
-// 0x11b00000 (Test022: both roles), not SDRAM. Data reads there are safe (the
+// 0x11b00000 (both roles), not SDRAM. Data reads there are safe (the
 // census reads it); L1 instruction memory 0x11a00000.. is never accepted.
 bool gpio_vector(U32 address, U32 count) {
     if (ram(address, count)) return true;
@@ -33,7 +33,7 @@ const U32 master_handlers[4] = {0x889f4f5e, 0x889f4fa2, 0x889f585c, 0x11a00200};
 Result shape(const Snapshot& s) {
     // Role strap PA2 is readable only while its input buffer is enabled; the
     // stock sampler 88a1d510 enables it briefly and disables it again, so at
-    // cold time it reads 0 on both roles (Test022). gpio_role is recorded only;
+    // cold time it reads 0 on both roles. gpio_role is recorded only;
     // the role is confirmed by the role-specific vtable/SPI/DMA identities.
     if (s.role > 1) return Result::role;
     if (!ram(s.driver, s.role ? 0xbcu : 0x1ccu) || s.vtable != expected_vtable(s.role) ||
@@ -265,7 +265,7 @@ namespace {
 XYF_STOCK_WRAPPER
 volatile U32& word(U32 address) { return *XYF_PTR(volatile U32*, address); }
 volatile Byte& byte(U32 address) { return *XYF_PTR(volatile Byte*, address); }
-// A system MMR read (SEC, ports, SPI, DMA): with the anomaly 19000058 workaround (smmr.hpp, #314). The poll
+// A system MMR read (SEC, ports, SPI, DMA): with the anomaly 19000058 workaround (smmr.hpp). The poll
 // reads a dozen of them at every pass of a wait for the peer, while the link's interrupts arrive. One copy, out
 // of line: never inside a loop's body.
 __attribute__((noinline)) U32 smmr(U32 address) { return xyf::smmr::read32(address); }
@@ -277,7 +277,7 @@ bool identity() {
     // loads there stalled Tests 002/005/006. Mutable data inside stock code
     // ranges is excluded: 0x88a31134..40 (0x88a3113c differs at every cold
     // entry), 0x88a3187c..0x88a318fc (byte store 88a312c6) and the counter
-    // 0x88a33f0c (differs at every cold entry, Tests 017-020).
+    // 0x88a33f0c (differs at every cold entry).
     const U32 spans[][3] = {
         {0x889f4d00u, 0x4600u, 0x291f969du}, {0x11906eecu, 0xbc8u, 0x05c25906u}, {0x88a30200u, 0x448u, 0xa4d14bc8u},
         {0x88a306e8u, 0x9cu, 0x1c0ab177u},   {0x88a30798u, 0x99cu, 0x9d6a2bc5u}, {0x88a31140u, 0x73cu, 0x1b6aab65u},
@@ -699,7 +699,7 @@ Result Stock121PeerSession::poll(U32 now) {
                 diagnostic_.stage = Stage::draining;
             }
         }
-        // Test 065: RPC mode in a staged session: storage requests to the serve hook while no
+        // RPC mode in a staged session: storage requests to the serve hook while no
         // image or blob is frozen (never while a transfer is pending or running).
         if (!agreed_ && staged_ && rpc_ && serve_ && !blob_ && !pending_ &&
             server_.phase() == xyf_core::peer::Phase::waiting) {

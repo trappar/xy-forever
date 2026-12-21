@@ -1,7 +1,7 @@
 #ifndef XYF_MENU_LOG_HPP
 #define XYF_MENU_LOG_HPP
 #include <stdint.h>
-// #356: the menu's log, /yaffs2/xy-forever/log/menu.txt. B keeps a Log in RAM (usb_menu_menu_log.cpp: a slot of
+// the menu's log, /yaffs2/xy-forever/log/menu.txt. B keeps a Log in RAM (usb_menu_menu_log.cpp: a slot of
 // its job region): the lines of this boot, and the file's earlier lines once it read them (load: the boot number is
 // the last line's plus one). The file is the last whole lines of both, at most file_max bytes, written whole as
 // menu.txt.part, then renamed over menu.txt (a cut leaves the old file, or only the .part, which load takes), only at

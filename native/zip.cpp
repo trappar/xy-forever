@@ -266,7 +266,7 @@ Status open(const Reader& reader, const Limits& limits, Entry* entries, U32 capa
     archive.count = 0;
     Listing listing;
     // The directory first, then (list_end) the local headers: a reader with a read-ahead cache (the pack import's)
-    // reads each part in order instead of jumping between them for every entry (#279).
+    // reads each part in order instead of jumping between them for every entry.
     Status status = list(reader, limits, entries, capacity, listing, true, work);
     while (status == Status::ok && listing.index != listing.count) status = list_next(listing, work);
     if (status == Status::ok) status = list_end(listing, archive, work);

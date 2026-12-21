@@ -5,7 +5,7 @@
 #include "menu/usb_menu_stream.hpp"
 namespace usb_service {
 // Before every change (write, delete, rmdir, mkdir, rename, MTP's first change): a request left past
-// its bound (stale) is closed first (op 9, which must reach a in RPC mode), then A's write entry. #3: A
+// its bound (stale) is closed first (op 9, which must reach a in RPC mode), then A's write entry. A
 // is asked whether it still runs XY Forever (a_serving: a fresh command item, also when an earlier one
 // latched read_enabled) BEFORE op 9 goes out, never after: after a lone restart A's bootloader would
 // take the op 9 (it has no path policy). Not serving: link, nothing sent.
@@ -133,7 +133,7 @@ void file_copy(uint8_t seq, const uint8_t* payload, U32 length) {
     send(P::t_copy_file, seq, p, 16);
 }
 
-// FILE_WRITE (Test 049): payload = path NUL + 32-byte confirm token (SHA-256
+// FILE_WRITE: payload = path NUL + 32-byte confirm token (SHA-256
 // of the staged PUT data). Writes the staged bytes to path in the write area
 // (all of /yaffs2 but the marker and /yaffs2/upgrade, since 1.13) through a's write allowlist, reads the file back and
 // compares its CRC-32. a's read-write window stays open for the next
@@ -149,7 +149,7 @@ void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!storage_server::valid_write_path(path)) code = P::s_refused;
     else if (!result.put_ok || !put_expected) code = P::s_state;
     else if (!sha_equal(payload + path_bytes + 1, put_sha)) code = P::s_sha;
-    // Test 066: the mount is shared. A request left past its bound (stale) is closed first
+    // the mount is shared. A request left past its bound (stale) is closed first
     // (op 9: A closes b's files and its window), after A proved it runs XY Forever (enter_writes).
     else if ((code = enter_writes()) != P::s_ok) {
     } else {
@@ -175,7 +175,7 @@ void file_write(uint8_t seq, const uint8_t* payload, U32 length) {
 // read per piece (file.read: A's check, open, seek, read, probe and close each time). The requests are file.read's
 // (file_client: the same path policy, mount, open, seek, read and close; no new stock call). The file is closed right
 // after the reply whose reads reached its end (rs_done then answers the requests a tool sent past it, 0 bytes, with
-// no request to A); else (after finish_read's 1-byte probe: Test 041) on any other request (home_receive, before it
+// no request to A); else (after finish_read's 1-byte probe) on any other request (home_receive, before it
 // runs: read_stream_forget), after read_stream_idle_ms without one (read_stream_turn), or on a request that does not
 // continue it. While it is open, the menu loop's own file work waits as for an MTP operation (XYF_OR_MTP_BUSY). A's
 // handle is used only while no op 8 or op 9 went out since the open (file_client::mount_epoch: op 9 closes B's files
@@ -313,7 +313,7 @@ static U32 ls_epoch XYF_DATA = 0; // file_client::mount_epoch() at the open
 static U32 ls_ms XYF_DATA = 0; // the last page
 static char ls_path[file_engine::max_path] XYF_DATA = {0};
 
-bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (#327: file.hash's job)
+bool transfer_held() { return read_stream_held() || ls_dir != 0 || hash_active; } // (file.hash's job)
 static bool list_valid() { return mounted == 1 && file_client::mount_epoch() == ls_epoch; }
 void list_end() {
     const U32 dir = ls_dir;

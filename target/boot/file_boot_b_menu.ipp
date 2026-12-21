@@ -1,10 +1,10 @@
 // Part of file_boot.cpp: B's menu boot (the checks and catalog requests, stage 2's load, role1_menu_boot),
 // included in place (in file_boot's anonymous namespace).
-// Test 059 (b): menu-on-failure state and helpers.
+// b: menu-on-failure state and helpers.
 volatile U32 b_failed XYF_DATA = 0;   // a check failed: the menu waits (no idle timeout)
-volatile U32 b_power_on XYF_DATA = 0;   // #21: Menu at power-on "always" opened it
-volatile U32 b_onboard XYF_DATA = 0;    // #289: A found the first start's setup due
-volatile U32 b_doubt XYF_DATA = 0;      // #197: A's doubt at power-on: converge first
+volatile U32 b_power_on XYF_DATA = 0;   // Menu at power-on "always" opened it
+volatile U32 b_onboard XYF_DATA = 0;    // A found the first start's setup due
+volatile U32 b_doubt XYF_DATA = 0;      // A's doubt at power-on: converge first
 volatile U32 b_doubt_taken XYF_DATA = 0;
 char b_notice[96] XYF_DATA = {0};
 U32 b_note_reason XYF_DATA = 0, b_note_startup XYF_DATA = 0; // b_note's, for b_note_write
@@ -76,8 +76,7 @@ U32 b_check(Stock121PeerSession& session, U32 item) {
         b_lost = 1;
         return reason_storage;
     }
-    if (session.image_size() < sizeof(xyf_boot::CheckStatus) ||
-        b_status().magic != xyf_boot::check_magic)   // Test 062: >=
+    if (session.image_size() < sizeof(xyf_boot::CheckStatus) || b_status().magic != xyf_boot::check_magic)   // >=
         return reason_read;
     if (b_status().timing.magic == xyf_boot::timing_magic && b_status().timing.version == 1)
         result.timing = b_status().timing;
@@ -114,7 +113,7 @@ bool b_fetch_catalog(Stock121PeerSession& session) {
     }
     return b_take_catalog(session);
 }
-// 191: the catalog request without blocking the menu while A mounts (tick): asked, A answers after
+// the catalog request without blocking the menu while A mounts (tick): asked, A answers after
 // its first mount; then the blob in one loop (a retry's mount inside it), start_ms in all. The storage word tells B whether A's mount worked.
 void b_fetch_begin(Stock121PeerSession& session) {
     xyf_boot::StorageStart& st = xyf_boot::storage_start;
@@ -164,9 +163,9 @@ bool b_fetch_step(Stock121PeerSession& session) {
         st.a_word = word;
         const bool failed = !b_catalog_ok || xyf_boot::storage_failed(word);
         st.phase = failed ? 3 : 2;
-        // 192: a failed repair is final this boot (A mounts no more): B stops asking.
+        // a failed repair is final this boot (A mounts no more): B stops asking.
         b_failed_at = failed && xyf_boot::storage_repair(word) != xyf_boot::repair_failed ? (t ? t : 1u) : 0u;
-        // 192: A repairs now: ask again at once, so nothing else reaches A meanwhile (as at its first mount).
+        // A repairs now: ask again at once, so nothing else reaches A meanwhile (as at its first mount).
         if (failed && xyf_boot::storage_repair(word) == xyf_boot::repair_pending) b_fetch_begin(session);
         return true;
     }
@@ -182,25 +181,25 @@ bool b_fetch_step(Stock121PeerSession& session) {
 // b (role 1). Returns the commit decision; bytes is the received image size.
 bool role1_menu_boot(U32& bytes) {
     Result& r = result;
-    const U32 frame = 0x8807ce7eu;                     // stock key status reply (Test017)
+    const U32 frame = 0x8807ce7eu;                     // stock key status reply
     r.menu.play = byte(frame + 2) == 0x42 && byte(frame + 3) == 0x0a && (byte(frame + 4 + 51 / 8) >> (51 % 8) & 1u);
-    const char* why = r.menu.play ? "PLAY held at power-on" : 0;   // #356: the boot decision's reason, logged
-    if (usb_menu::menu_requested()) {    // Test 058: the host asked for the menu
+    const char* why = r.menu.play ? "PLAY held at power-on" : 0;   // the boot decision's reason, logged
+    if (usb_menu::menu_requested()) {    // the host asked for the menu
         r.menu.play = 1;
         why = "the host asked for it";
     }
-    if (usb_menu::home_begin()) {    // Test 065: our REBOOT / dry-run return: home; #349: the OS's greet
+    if (usb_menu::home_begin()) {    // our REBOOT / dry-run return: home; the OS's greet
         r.menu.play = 1;
         why = usb_menu::home_why();
     }
-    usb_menu::menu_log_begin();                    // #356: this boot's lines start here
+    usb_menu::menu_log_begin();                    // this boot's lines start here
     if (why) usb_menu::menu_log_event("boot: the menu:", why);
     else if (const char* marker = usb_menu::home_why()) usb_menu::menu_log_event("boot:", marker);
     Stock121PeerSession session(r.diagnostic);
     session.stage(role0_idle_ms, handshake_ms);
     SessionResult status = session.begin(services::Phase::cold_after_teardown, XYF_PTR(Byte*, scratch), scratch_bytes,
                                          XYF_PTR(Byte*, staging), staging_bytes, now(),
-                                         xyf_boot::role1_menu_cap_ms); // Test 059: a failed default opens the menu
+                                         xyf_boot::role1_menu_cap_ms); // a failed default opens the menu
     r.begin_result = U32(status);
     b_lost = running(status) ? 0 : 1;
     {
@@ -211,21 +210,21 @@ bool role1_menu_boot(U32& bytes) {
         } // bounded by handshake_ms
     }
     if (!b_lost) r.link_ms = now();
-    // Test 059: check the default first; if it can't boot, open the menu (like a
+    // check the default first; if it can't boot, open the menu (like a
     // BIOS) with the reason; every menu choice is checked before it boots, and a
     // failed choice returns to the menu with a message. Only a checked image boots.
     U32 boot_item = 0;
     if (!b_lost && !r.menu.play) {
         usb_menu::progress("Checking the startup firmware...", "");
         const U32 reason = b_check(session, xyf_boot::item_check_default);
-        // #21: Menu at power-on (A read settings.json with the check): always opens the menu; PLAY held (the
+        // Menu at power-on (A read settings.json with the check): always opens the menu; PLAY held (the
         // default, and anything else) boots the checked default.
-        // #197: A doubts the saved inputs are applied (a fingerprint not matching or missing, the journal, a switch
+        // A doubts the saved inputs are applied (a fingerprint not matching or missing, the journal, a switch
         // unfinished, no default): the menu converges on the progress screen first, then boots the default.
         const U32 doubt = !b_lost && b_status().magic == xyf_boot::check_magic ? b_status().converge : 0u;
-        // #204: also when only the default's content is missing (an entry booted once): the menu, whose first row
+        // also when only the default's content is missing (an entry booted once): the menu, whose first row
         // converges it back; a plain power-on (no Start at menu) converges first.
-        // #289: the first start's setup (a fresh install, or a setup a power cut stopped): the menu, which runs it
+        // the first start's setup (a fresh install, or a setup a power cut stopped): the menu, which runs it
         // whatever power-on says, and never the OS before it has asked.
         if (doubt & xyf::converge::doubt_onboard) {
             b_onboard = 1;
@@ -256,13 +255,13 @@ bool role1_menu_boot(U32& bytes) {
                                              "boot: the menu: the startup firmware cannot boot:",
                                  b_failed ? b_notice : "");
     }
-    if (!b_lost && !boot_item) { // Test 065: home (USB on, marker)
+    if (!b_lost && !boot_item) { // home (USB on, marker)
         b_session = &session; // home_start: USB on, the marker written
         usb_menu::home_start();
         b_session = 0;
     }
     while (!b_lost && !boot_item) {
-        if (!b_catalog_ok && !b_fetching) b_fetch_begin(session); // 191: the menu opens at once (tick)
+        if (!b_catalog_ok && !b_fetching) b_fetch_begin(session); // the menu opens at once (tick)
         if (b_lost) break;
         b_session = &session;
         b_last_send = now();
@@ -271,8 +270,8 @@ bool role1_menu_boot(U32& bytes) {
         b_session = 0;
         r.menu.menu_ms = now();
         if (b_lost || !b_choice) break; // link lost, or the menu ended without a choice
-        while (b_fetching && !b_lost) b_fetch_step(session); // 191: a choice before A answered: its answer first
-        // (192: and the repair's, when that answer asked again)
+        while (b_fetching && !b_lost) b_fetch_step(session); // a choice before A answered: its answer first
+        // (and the repair's, when that answer asked again)
         if (b_lost) break;
         r.menu.choice = b_choice;
         r.menu.choice_entry = b_entry;
@@ -286,7 +285,7 @@ bool role1_menu_boot(U32& bytes) {
             usb_menu::menu_log_event("boot: the choice cannot boot:", b_notice); // back to the menu
         }
     }
-    usb_menu::menu_release(); // Test 058: USB off before any boot
+    usb_menu::menu_release(); // USB off before any boot
     if (!b_lost && boot_item) {
         if (b_send(session, boot_item) &&
             session.transfer(XYF_PTR(Byte*, staging), staging_bytes, false) == SessionResult::waiting) {
@@ -297,7 +296,7 @@ bool role1_menu_boot(U32& bytes) {
             const key_ui::Where where(xyf::where::boot_image);
             while ((status == SessionResult::waiting || status == SessionResult::choose_image ||
                     status == SessionResult::admit_image) &&
-                   now() - r.menu.boot_ms < xyf_boot::boot_transfer_ms) { // Test 061: own bound
+                   now() - r.menu.boot_ms < xyf_boot::boot_transfer_ms) { // own bound
                 if (!d.b_metadata_ms && session.image_size()) d.b_metadata_ms = now() - r.menu.boot_ms;
                 if (status == SessionResult::admit_image) {
                     r.received_bytes = session.image_size();

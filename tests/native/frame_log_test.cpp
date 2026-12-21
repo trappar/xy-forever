@@ -1,4 +1,4 @@
-// target/diag/frame_log.hpp (#415): the menu loop's frame and input intervals, hitches, key latency and the ring.
+// target/diag/frame_log.hpp: the menu loop's frame and input intervals, hitches, key latency and the ring.
 #include "doctest.h"
 #include "diag/frame_log.hpp"
 using namespace xyf::frame_log;
@@ -20,7 +20,7 @@ TEST_CASE("frame log: intervals from the second sample, hitches over 50 ms into 
     CHECK((l.input.count == 1 && l.input.max_ms == 0 && l.entries == 0));
     input(l, 1022);
     input(l, 1072);   // 50 ms: not over
-    input(l, 1153, 0x123);   // 81 ms: a hitch, its pass's longest part (#416)
+    input(l, 1153, 0x123);   // 81 ms: a hitch, its pass's longest part
     CHECK((l.input.count == 4 && l.input.last_ms == 81 && l.input.max_ms == 81));
     CHECK((l.input.histogram[1] == 1 && l.input.histogram[3] == 2));
     CHECK((l.hitches == 1 && l.entries == 1));

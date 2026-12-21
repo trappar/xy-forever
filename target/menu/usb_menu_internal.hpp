@@ -7,7 +7,7 @@
 #include "platform/hw.hpp"
 #include "platform/smmr.hpp"
 #if defined(XYF_SIM)
-#include <stdlib.h>                     // getenv: the simulator's official content digests (#183)
+#include <stdlib.h>                     // getenv: the simulator's official content digests
 #endif
 #include "records/state_write.hpp"
 #include "content/workspace.hpp"
@@ -21,7 +21,7 @@
 #include "boot/file_boot.hpp"
 #include "ui/key_ui.hpp"
 #include "boot/boot.hpp"
-#include "ui/menu.hpp"                     // xyf::menu::storage_ready (the start sweep, #3)
+#include "ui/menu.hpp"                     // xyf::menu::storage_ready (the start sweep)
 #include "platform/crc32.hpp"
 #include "spans/span_check.hpp"
 #include "ui/knob_input.hpp"      // the knob reader's counters (diag.status block KNB1)
@@ -45,18 +45,18 @@
 #include "boot/stage2.hpp"
 #include "content/blob.hpp"
 #include "content/blob_gc.hpp"
-#include "records/save_log.hpp"           // #27: the save-time log
-#include "records/menu_log.hpp"           // #356: the menu's log
+#include "records/save_log.hpp"           // the save-time log
+#include "records/menu_log.hpp"           // the menu's log
 #include "records/job_journal.hpp"
 #include "content/content_job.hpp"
-#include "content/official_content.hpp"   // #331: the official paths, op1_factory.json put back
-#include "boot/converge.hpp"         // #197: its fingerprint (mark_store, the config job)
-#include "boot/mods_io.hpp"           // #26: config.get, config.set
-#include "records/settings.hpp"         // #21: settings.json (through the config job), the confirm gate
+#include "content/official_content.hpp"   // the official paths, op1_factory.json put back
+#include "boot/converge.hpp"         // its fingerprint (mark_store, the config job)
+#include "boot/mods_io.hpp"           // config.get, config.set
+#include "records/settings.hpp"         // settings.json (through the config job), the confirm gate
 #include "content/sound_pack_archive.hpp"
 #include "content/tfw_import_source.hpp"
-#include "records/config.hpp"             // #290: the pack records' key=value lines
-#include "content/pack_plan.hpp"          // #290: the boot plan's pack steps
+#include "records/config.hpp"             // the pack records' key=value lines
+#include "content/pack_plan.hpp"          // the boot plan's pack steps
 #if defined(XYF_SIM)
 #include <new>
 #else
@@ -71,7 +71,7 @@ extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 #if defined(XYF_SIM)
 namespace xyf_sim {
 void log(const char* format, ...); // the session screen in the log (sim/runtime.hpp)
-uint32_t usb_bus_resets();         // #65: control "unplug", --ask (sim/stock.cpp)
+uint32_t usb_bus_resets();         // control "unplug", --ask (sim/stock.cpp)
 uint32_t ask();
 }
 #endif

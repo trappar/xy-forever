@@ -12,7 +12,7 @@
 #include "menu/usb_menu.hpp"
 #include "link/managed_blob_link.hpp"
 #include "platform/crc32.hpp"
-#define XYF_FAT_MKFS 1                                 // #513: the sim's /fat32 image (stock_fat.ipp)
+#define XYF_FAT_MKFS 1                                 // the sim's /fat32 image (stock_fat.ipp)
 #include "../../native/fat_volume.hpp"
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -98,7 +98,7 @@ void cdc_accept() {
     setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
 }
-// #65: control "unplug" as our composite driver sees it (mtp_usb.cpp on_event 4): the connection ends, the count moves.
+// control "unplug" as our composite driver sees it (mtp_usb.cpp on_event 4): the connection ends, the count moves.
 uint32_t cdc_resets_seen = 0;
 int cdc_available() {
     if (shared->usb_bus_resets.load() != cdc_resets_seen) {
@@ -131,7 +131,7 @@ int cdc_read(uint8_t* out, uint32_t n) {
 }
 int cdc_write(const uint8_t* data, uint32_t n) {
     if (client < 0) return int(n);                     // nobody attached: the bytes are lost
-    if (shared->stall_replies) return -1;              // #314: as a serial IN urb that never completes
+    if (shared->stall_replies) return -1;              // as a serial IN urb that never completes
     uint32_t allowed = n;
     const int32_t pull = shared->cable_pull;
     if (pull > 0 && uint32_t(pull) < allowed) allowed = uint32_t(pull);
@@ -176,7 +176,7 @@ void irq_unregister(uint32_t id) {
 
 #include "stock_files.ipp"
 #include "stock_find.ipp"                              // A's final-link guard: the yaffs lookup
-#include "stock_fat.ipp"                               // #513: /fat32's provider and eMMC
+#include "stock_fat.ipp"                               // /fat32's provider and eMMC
 
 // yaffs device construction (889f963e): the fresh device shape cold_storage checks, allocated at
 // the stock heap's break and linked into the retained device list (sentinel 0x11907f8c).
@@ -209,13 +209,13 @@ int mount(uint32_t device, int read_only_mount) {
         log("fault: yaffs mount failed");
         return fail(5);
     }
-    std::atomic<int32_t>& slow = read_only_mount ? shared->mount_ms : shared->rw_mount_ms;   // 193: and read-write
+    std::atomic<int32_t>& slow = read_only_mount ? shared->mount_ms : shared->rw_mount_ms;   // and read-write
     if (const int32_t ms = slow.load()) {                // ends early once the fault is cleared
         log("fault: the %s mount takes %d ms", read_only_mount ? "read-only" : "read-write", ms);
         for (const uint64_t end = device_cycles() + uint64_t(ms) * 400000u; device_cycles() < end && slow.load();)
             idle_pause(end);
     }
-    if (read_only_mount && shared->needs_repair.load()) {   // 192: the scan wants to repair (erase)
+    if (read_only_mount && shared->needs_repair.load()) {   // the scan wants to repair (erase)
         const uint32_t gate = r32(device + 0x88);
         if (gate >= 0xc0000000u) function<int()>(gate)();      // a deny gate: called as the media would
         else media_change("repair erase on a read-only mount");
@@ -264,8 +264,8 @@ int unmount(uint32_t device) {
 // ---- the posix layer on A (the stock provider registry, then yaffs) --------------------------
 bool provider() { return r32(0x8803f6bcu) != r32(0x8803f6c0u); }
 void register_provider(uintptr_t object, uint32_t name) {
-    const uint32_t table = 0x88b189c0u;                // as Test 033 saw it
-    if (provider()) {                                  // #513: another provider (/fat32) after yaffs: appended
+    const uint32_t table = 0x88b189c0u;                // as saw it
+    if (provider()) {                                  // another provider (/fat32) after yaffs: appended
         const uint32_t end = r32(0x8803f6c0u);
         w32(end, device(object));
         w32(end + 4, name);
@@ -331,7 +331,7 @@ bool trim(uint32_t block) {
 void stock_log(const char* text) {
     if (r32(0x11b00074u) < 3) return;
     char line[160];
-    line[0] = line[1] = line[2] = line[3] = 1; // 4 binary time bytes (never zero: Test 036)
+    line[0] = line[1] = line[2] = line[3] = 1; // 4 binary time bytes (never zero)
     snprintf(line + 4, sizeof(line) - 4, "mmc_tools.cpp: %s", text);
     for (uint32_t i = 0; i != 4; ++i)
         if (const uint32_t sink = r32(0x8803d06cu + 4 * i)) {
@@ -373,8 +373,8 @@ void a_boot_request(uint32_t request) {
     finish(request, -1);
 }
 
-uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_menu_entry.cpp usb_connection)
-uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_menu_entry.cpp confirm_on)
+uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // (usb_menu_entry.cpp usb_connection)
+uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // --ask (usb_menu_entry.cpp confirm_on)
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();
@@ -481,7 +481,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889f285au: // posix close
         if (role) crash("B called the stock posix close (B uses its own timed file client)");
         return uint64_t(int64_t(fat_handle(int(u(0))) ? fat_close(int(u(0))) : close_file(int(u(0)))));
-    // #513: the bootloader's eMMC sector calls, A's /fat32 only (storage_server::a_side::fat_sectors)
+    // the bootloader's eMMC sector calls, A's /fat32 only (storage_server::a_side::fat_sectors)
     case 0x88a08558u:
     case 0x88a08574u:
     case 0x88a08566u:
@@ -517,7 +517,7 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     case 0x889fbfe6u: {
         const uint32_t f = u(1); // yaffs flags: 1 write, 2 read-write, 0x40 create, 0x200 trunc
         const uint32_t mode = (f & 0x40u) ? u(2) : 0644;                   // a new file gets the caller's mode
-        if ((f & 0x41u) == 0x41u && shared->fail_write_open.load() > 0) { // test hook (#195): a sealed file B writes
+        if ((f & 0x41u) == 0x41u && shared->fail_write_open.load() > 0) { // test hook: a sealed file B writes
             --shared->fail_write_open;
             log("fault: A's create for writing failed (EBADF)");
             return uint64_t(int64_t(fail(9)));

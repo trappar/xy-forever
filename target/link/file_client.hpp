@@ -34,7 +34,7 @@ static const uint32_t request_ms = 5000, change_ms = 45000;
 static const uint32_t chunk = 1024;                                  // bytes per read or write request
 static const uint32_t record_bytes = 0x34, space_bytes = 0x0c, entry_bytes = 0x10c;
 static const uint32_t mounted_stale = 2, emfile = 24;                 // read_file; A's errno EMFILE
-// b session scratch (DMA-able): the path (240 bytes with the NUL) and one request or reply body. #144: the body
+// b session scratch (DMA-able): the path (240 bytes with the NUL) and one request or reply body. The body
 // buffer holds piece_max, the stock client's own piece (its fflush 889f6f54 writes at most 0x1000 per 0x2b; A's
 // read executor streams 0x1000 per body), in the free 4 KiB below log_frame (usb_menu.hpp: rx_chunk ends at
 // 0x8b80c800); read and write take up to piece_max, every other caller still moves chunk.
@@ -100,21 +100,21 @@ Reply unmount();
 Reply unmount_start();
 Reply serving_start(uint32_t& expected_ack); // command_item, asynchronously: no filesystem operation
 Reply unmount_poll();
-// #144: the client leaves at most one request out for its owner (unmount_start, mkdir_start: busy while one is
+// the client leaves at most one request out for its owner (unmount_start, mkdir_start: busy while one is
 // left). Every other request collects it first (its claim waits, bounded, for the slot) and keeps its answer
 // for the owner, so neither the slot's reuse nor the next answer can take it. left_poll: the left request's
 // answer, kept or as unmount_poll (wait: awaited up to its bound); left_out: one is left.
 Reply left_poll(bool wait);
 bool left_out();
-// #144: write (op 0x2b) left out: B's loop goes on (USB, the next piece) while A writes; left_poll collects A's
+// write (op 0x2b) left out: B's loop goes on (USB, the next piece) while A writes; left_poll collects A's
 // answer (the next write_start waits for it through its claim). busy while one is left.
 Reply write_start(int fd, const uint8_t* data, uint32_t count);     // count <= piece_max
-// #144: read (op 0x2a) left out into the client's read-ahead buffer at stream_buffer + at, so B's loop goes on
+// read (op 0x2a) left out into the client's read-ahead buffer at stream_buffer + at, so B's loop goes on
 // (USB sends the bytes read before) while A reads; left_poll collects A's answer (value: the bytes read, then at
 // stream(at, value); short only at the end of the file). busy while one is left. The buffer is the client's, as
 // data_buffer is (an answer that arrives after its owner gave up lands only there): the top stream_capacity bytes
 // of the MTP session's slot (usb_menu_job_slot.cpp mtp_slot_bytes; the Session stays below it), reserved only in
-// MTP builds. Its users: the MTP session, and the pack import's source (#279, tfw_import_source), which runs
+// MTP builds. Its users: the MTP session, and the pack import's source (tfw_import_source), which runs
 // only while no MTP operation does.
 static const uint32_t stream_buffer = 0x8b7fc000u, stream_capacity = 0x4000u;
 // bytes per read_start: A streams them back in 0x1000-byte bodies, its stock read executor (889f6cd6) re-posting
@@ -124,15 +124,15 @@ static const uint32_t stream_max = stream_capacity / 2;
 static_assert(stream_max % 0x1000 == 0, "whole bodies");
 Reply read_start(int fd, uint32_t at, uint32_t count);             // at + count <= stream_capacity, at % 32 == 0
 const uint8_t* stream(uint32_t at, uint32_t count);                 // after an answer: those lines invalidated
-// 193: op 0x26 (mkdir; EEXIST is fine) without waiting in it: A's first change opens its read-write window,
+// op 0x26 (mkdir; EEXIST is fine) without waiting in it: A's first change opens its read-write window,
 // which after an unclean shutdown may take seconds; unmount_poll (the same slot, bound change_ms) ends it.
 Reply mkdir_start(const char* path);
-// #425: op 0x25 (unlink) the same way: A frees a large file's chunks (148 ms for 226 MB) while B's loop goes on.
+// op 0x25 (unlink) the same way: A frees a large file's chunks (148 ms for 226 MB) while B's loop goes on.
 Reply unlink_start(const char* path);
 Reply open(const char* path, uint32_t flags);
 Reply read(int fd, uint8_t* out, uint32_t count);                   // count <= piece_max
 Reply write(int fd, const uint8_t* data, uint32_t count);           // count <= piece_max
-// #195 diagnostic: B's own log of its last log_entries requests to A, kept without A: every request this client
+// diagnostic: B's own log of its last log_entries requests to A, kept without A: every request this client
 // sends (or could not send) and the USB service's command items. An entry is 4 words: op | outcome << 8 | flags << 12
 // | (argument & 0xffff) << 16 (outcome log_pending until its caller saw one), B's clock when it left (ms), A's value,
 // A's errno & 0xffff | the ms to its outcome << 16 (0xffff: longer). log_copy: the entries, oldest first; their count.
@@ -167,7 +167,7 @@ Reply rmdir(const char* path);                                      // op 0x27
 // command_ack (A's bootloader, after a lone restart, answers the select 0 and has no path policy).
 // s_ok, else s_link. It also latches A's read entry, as the menu's command item did.
 uint32_t serving();
-// #281: whether A takes B's file requests now. A command item that puts it there answered (serving, the menu's
+// whether A takes B's file requests now. A command item that puts it there answered (serving, the menu's
 // command, install, write and run items: rpc_entered), and no item since took it out (a catalog, a check or a boot
 // item: rpc_left, as B sends it). Every request but the command item itself asks A back first when it is out
 // (claim: serving, bounded), so a catalog fetch between two passes of a job (a window close's, the menu's own) can
@@ -195,7 +195,7 @@ void finish_read(const Open& left, volatile uint32_t& mounted);     // probe, cl
 static const uint32_t max_page = 64;
 uint32_t list(const char* path, uint32_t skip, uint8_t* out, uint32_t capacity, uint32_t& count, uint32_t& more,
               uint32_t& bytes, volatile uint32_t& mounted);
-// #410: LIST's entries from a folder the caller holds open (opendir; it closes it): up to max_page entries (each with a
+// LIST's entries from a folder the caller holds open (opendir; it closes it): up to max_page entries (each with a
 // stat, as LIST's) while they fit capacity, read on from where the last call ended, so a large folder is read once
 // (LIST's skip reads past every earlier entry again). more = 0 once the folder ended. A failed request is its status
 // (link: mounted_stale; the folder is then A's to close); folder_error is s_storage.
@@ -210,7 +210,7 @@ uint32_t answered();
 // B's op-8 state ready for raw requests (the mod job's file calls): a stale mount closed first (op 9),
 // then op 8 when not mounted. s_ok, else the status (link, storage).
 uint32_t mount_ready(volatile uint32_t& mounted);
-// FILE_WRITE (Test 049/050): op 8 (A opens the read-write window), mkdir for every folder below
+// FILE_WRITE: op 8 (A opens the read-write window), mkdir for every folder below
 // /yaffs2/xy-forever/, open "wb", chunk writes, close, read back to EOF with CRC-32, close, op 9.
 // mounted must be 0. s_crc when the read-back differs from crc.
 uint32_t write_file(const char* path, const uint8_t* data, uint32_t size, uint32_t crc, uint32_t& written,
@@ -222,35 +222,35 @@ uint32_t change(uint32_t op, const char* path, uint32_t& error, volatile uint32_
 // RENAME: the pair through valid_rename first (refused: nothing sent), op 8 when needed, then two
 // path requests on the path builder 889f8d22 (no new stock call): op 0x21 with argument rename_from and
 // the source (A keeps it), then op 0x21 rename_to and the target (A renames in its write window; bound
-// change_ms). Before them, a folder moved deeper is walked for the depth rule (#124, file_engine.hpp;
+// change_ms). Before them, a folder moved deeper is walked for the depth rule (file_engine.hpp;
 // refused: nothing renamed). mounted as change; error: A's error number (rename_status).
-// over (#4): rename_over instead of rename_to: from is an upload (file_engine::upload_size), and an
+// over: rename_over instead of rename_to: from is an upload (file_engine::upload_size), and an
 // existing file at to is replaced in one step (A checks the upload's size; a folder there: EISDIR).
 uint32_t rename(const char* from, const char* to, uint32_t& error, volatile uint32_t& mounted, bool over = false);
-// Streamed writes (#4, file.write_*), FILE_WRITE's steps: open_write = op 8 when needed, mkdir -p below
+// Streamed writes (file.write_*), FILE_WRITE's steps: open_write = op 8 when needed, mkdir -p below
 // /yaffs2/, open "wb" (fd); write_more = piece_max writes (written counts on); close_write; read_crc = open
 // read-only, read to EOF (at most size + 3 KiB) with CRC-32, close. mounted as write_file.
 Reply stage_blob_link(const char* temporary, const uint8_t* hash, bool seal);
 Reply copy_blob_piece();
-// #195: a new sealed file below the scratch folder that B writes itself (put_blob, then copy_blob_piece closes it);
+// a new sealed file below the scratch folder that B writes itself (put_blob, then copy_blob_piece closes it);
 // put_blob_start's answer (left out: left_poll): value a status, error the bytes A wrote.
 Reply create_blob(const char* path);
 Reply put_blob_start(const uint8_t* data, uint32_t count);
-uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0);   // why: #195 detail
+uint32_t open_write(const char* path, int& fd, volatile uint32_t& mounted, uint32_t* why = 0);   // why: detail
 uint32_t make_folders(const char* path, volatile uint32_t& mounted);  // open_write's mkdir -p alone (mounted)
 uint32_t write_more(int fd, const uint8_t* bytes, uint32_t size, uint32_t& written, volatile uint32_t& mounted);
 uint32_t close_write(int fd, volatile uint32_t& mounted);
-// buffer: piece_max bytes for piece_max reads (0: 1 KiB reads into the stack); sha (#419): the same bytes hashed into it
+// buffer: piece_max bytes for piece_max reads (0: 1 KiB reads into the stack); sha: the same bytes hashed into it
 // too (one read-back giving both).
 uint32_t read_crc(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                   uint8_t* buffer = 0, xyf_core::hash::Sha256* sha = 0);
-// #327: read_crc in stream_max reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
+// read_crc in stream_max reads left out into the read-ahead buffer's two halves (read_start), so A reads the next
 // half while B takes the CRC-32 and SHA-256 of this one. Every byte to EOF, as read_crc's (at most size / stream_max + 2
 // reads). The caller owns the buffer (no MTP operation in flight) and no request is left out.
 uint32_t read_crc_ahead(const char* path, uint32_t size, uint32_t& total, uint32_t& crc, volatile uint32_t& mounted,
                         xyf_core::hash::Sha256& sha);
 // read_crc_ahead's reads on a file the caller opened and closes (file.hash: crc 0, SHA-256 only). probe: the reads
-// stopped past size, not at EOF (finish_read's 1-byte probe due before the close, Test 041). mounted not stale on entry
+// stopped past size, not at EOF (finish_read's 1-byte probe due before the close). mounted not stale on entry
 // (after mount_ready); a request that failed or went unanswered leaves it stale (A may still answer): no close then.
 uint32_t read_ahead(int fd, uint32_t size, uint32_t& total, uint32_t* crc, xyf_core::hash::Sha256& sha, bool& probe,
                     volatile uint32_t& mounted);

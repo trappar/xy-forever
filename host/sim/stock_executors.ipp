@@ -23,7 +23,7 @@ void executor(uint32_t address, uint32_t request) {
         if (op == 0x34 || op == 0x36) return finish(request, handle_of(int(a0)) < 0 ? fail(9) : 0); // fsync, truncate
     }
     if (address == 0x889f6feau && cls == cls_path) {
-        if (op == 0x29 && (a0 & 3u) && shared->fail_write_open.load() > 0) { // test hook (#195)
+        if (op == 0x29 && (a0 & 3u) && shared->fail_write_open.load() > 0) { // test hook
             --shared->fail_write_open;
             log("fault: B's open for writing failed (EBADF)");
             return finish(request, fail(9));
@@ -40,7 +40,7 @@ void executor(uint32_t address, uint32_t request) {
         }
         if (op == 0x28 || op == 0x35) return finish(request, provider() ? 0 : fail(19)); // sync, set times
     }
-    if (address == 0x889f72e4u && cls == cls_query && fat_path(path) && (op == 0x22 || op == 0x23)) { // #513
+    if (address == 0x889f72e4u && cls == cls_query && fat_path(path) && (op == 0x22 || op == 0x23)) {
         const uint32_t bytes = op == 0x23 ? 0x0cu : 0x34u;
         memset(host(a_out_buffer), 0, bytes);
         const int result = op == 0x22 ? fat_stat(path, static_cast<uint8_t*>(host(a_out_buffer))) :
@@ -88,7 +88,7 @@ void executor(uint32_t address, uint32_t request) {
         }
         w32(request + 0x20, a_out_buffer);
         w32(request + 0x24, bytes);
-        // Space queries retain YAFFS errno even on success (#12); model that bug faithfully.
+        // Space queries retain YAFFS errno even on success; model that bug faithfully.
         if (op == 0x23 || op == 0x31) {
             w32(request + 0x10, uint32_t(result));
             w32(request + 0x14, uint32_t(last_error));
@@ -98,7 +98,7 @@ void executor(uint32_t address, uint32_t request) {
         return finish(request, result);
     }
     if (address == 0x889f6cd6u && cls == cls_read && op == 0x2a) {
-        // #144: one 0x1000-byte body per run (the builder's chunk). While bytes are left it sends the body and
+        // one 0x1000-byte body per run (the builder's chunk). While bytes are left it sends the body and
         // re-posts itself (889f66fc), served again by A's next poll; the last body comes with the answer, whose
         // result is every byte read (the stock fread's count). Bytes so far at +0x28.
         const uint32_t count = r32(request + 0xc), done = r32(request + 0x28);

@@ -1,4 +1,4 @@
-// target/content/workspace.hpp (#508): workspace-state.json parser/writer, bounds, narrow allowlist, and a_converge
+// target/content/workspace.hpp: workspace-state.json parser/writer, bounds, narrow allowlist, and a_converge
 // doubt.
 #include "doctest.h"
 #include "content/workspace.hpp"

@@ -2,8 +2,8 @@
 #define XYF_PACK_PLAN_HPP
 #include <stdint.h>
 #include "../../native/text.hpp"
-// Content packs at boot (#290). Turning a pack on or off, or deleting it, only saves an input (config.json, desired
-// packs and the delete marks: config.hpp's text view, `packs=` and `deleted=`; #413: one choice for every base);
+// Content packs at boot. Turning a pack on or off, or deleting it, only saves an input (config.json, desired
+// packs and the delete marks: config.hpp's text view, `packs=` and `deleted=`; one choice for every base);
 // the boot plan does the work, one step at a time, as the mods' converge does (converge.hpp). plan() compares the
 // inputs with
 // the packs on the device and returns only the steps still needed, always in this order: deletes, then freeing space
@@ -14,17 +14,17 @@
 // imported), retained (xy-forever/packs/<id>/ with its records in xy-forever/pack-records/<id>/), enabled
 // (content/dlc/<id>/ with its records). An imported pack's record names the `.tfw` it came from (source=), so an input
 // that names the `.tfw` still finds the pack after its import. An official firmware `.tfw` in the inbox (header byte
-// 0x44 = 1; content packs have 6) is never a pack: it is left for the firmware list (#188). Packs in content/dlc/
-// without our records (k_foreign: teenage engineering's updater put them there) count as installed and on. #424: one
+// 0x44 = 1; content packs have 6) is never a pack: it is left for the firmware list. Packs in content/dlc/
+// without our records (k_foreign: teenage engineering's updater put them there) count as installed and on. One
 // turned off (its name in the off list: `off=`, saved apart because the packs= lists saved before never named these
 // packs) is taken over first (op_take: its files sealed into the blob store and linked back in place, then our records,
-// usb_menu_pack_take.cpp), then turned off as ours; one deleted is deleted as it is (no take-over). #425: one pack
+// usb_menu_pack_take.cpp), then turned off as ours; one deleted is deleted as it is (no take-over). One pack
 // is one
 // pack, by its folder (the manifest's, which the Content page reads from a .tfw: its peek): a .tfw whose pack is on
 // the device already (duplicate()) is no pack of its own; the menu removes it quietly (usb_menu_pack_list.cpp),
 // never a plan step. A .tfw turned on whose folder is there already (retained, enabled or not ours) is installed:
 // the import step only removes the .tfw (usb_menu_pack_plan.cpp), never a second copy.
-// Compatibility (keeps #188 possible): every record says the bases the pack runs on (runs_on=official: teenage
+// Compatibility (keeps base switching possible): every record says the bases the pack runs on (runs_on=official: teenage
 // engineering's sound packs). A sound pack is only data the OS reads from content/dlc/, so it runs on any base (the
 // previous OS, Open-XY: all 1.2.1); content/dlc/ is the same on every base (a base switch never moves it). Unknown means
 // unavailable: such a pack is never linked. runs() is the one rule (the Content page and the plan).
@@ -32,11 +32,11 @@
 // the boot plan adds it (never the scan), and plan() only deletes it, then frees space, as a pack.
 // Pure and header-only: static functions (an inline, weak function is a register call on Blackfin).
 namespace xyf { namespace packs {
-// #535: a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
+// a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
 static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64, max_steps = 2 * max_packs + 1 + max_firmware,
                       label_bytes = 32,
-                      heading_chars = 26; // #418: about what the progress heading shows whole (300 px of body text)
+                      heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
     uint8_t kind, runs_official;        // runs_official: its record says runs_on=official
@@ -82,7 +82,7 @@ static inline bool imported(const Actual& a, const char* tfw, const char* delete
             return true;
     return false;
 }
-// #425: archive i is a pack on the device already: imported from it (a record's source=), or its folder (folders[j]:
+// archive i is a pack on the device already: imported from it (a record's source=), or its folder (folders[j]:
 // archive j's, from its peek; "" not read yet) is a retained, enabled or unrecorded pack, or an earlier archive's.
 // gone[j]: pack j is marked for deletion (0: none is): it does not count (a new copy of a pack being deleted stays).
 // duplicate_of: the pack it is (its index), or a.count: none.
@@ -118,13 +118,13 @@ static inline void add(Plan& p, uint8_t op, uint32_t pack, uint8_t link = 0) {
     p.steps[p.count].link = link;
     ++p.count;
 }
-// on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n (#424): the packs without our
+// on, on_n: the packs turned on; deleted, deleted_n: the delete marks; off, off_n: the packs without our
 // records turned off (by their folder).
 static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint32_t deleted_n, const Actual& a,
                         Plan& p, const char* off = 0, uint32_t off_n = 0, uint32_t firmware = 0) {
     p.count = 0;
     bool freed = false;
-    for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (#425: a .tfw already imported: the menu's)
+    for (uint32_t i = 0; i != a.count; ++i) { // deletes: a marked pack (a .tfw already imported: the menu's)
         const Pack& k = a.packs[i];
         if (k.kind == k_firmware) continue;
         if (named(deleted, deleted_n, k)) {
@@ -132,7 +132,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
             freed = freed || k.kind != k_archive;
         }
     }
-    // #535: the firmwares marked for deletion (library rows), the last row first: a delete reads the library again,
+    // the firmwares marked for deletion (library rows), the last row first: a delete reads the library again,
     // which closes the gap it left, so a row before it still names the same firmware
     for (uint32_t row = max_firmware; row-- != 0;)
         if (firmware >> row & 1) {
@@ -144,7 +144,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
         for (uint32_t i = 0; i != a.count; ++i) {
             const Pack& k = a.packs[i];
             if (k.kind == k_firmware || k.kind == k_library || named(deleted, deleted_n, k)) continue;
-            if (k.kind == k_foreign) { // #424: on until turned off; then taken over, and turned off as ours
+            if (k.kind == k_foreign) { // on until turned off; then taken over, and turned off as ours
                 if (pass == 0 && listed(off, off_n, k.id)) add(p, op_take, i), add(p, op_unlink, i);
                 continue;
             }
@@ -155,7 +155,7 @@ static inline void plan(const char* on, uint32_t on_n, const char* deleted, uint
                 add(p, op_import, i, 1);
         }
 }
-// The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. #418: name, the
+// The step's label as the progress screen shows it ("Importing snaps"), at most label_bytes - 1 bytes. Name, the
 // pack's name as the Content page shows it (its manifest's, a .tfw's from its peek); 0: a folder's own name, a .tfw's
 // not known ("a content pack": a .tfw's file name is not the pack's); "": "a content pack". A label over heading_chars
 // would be cut beside "step n of N" (the screen's heading): "a content pack" then too.
@@ -190,7 +190,7 @@ static inline bool name_ok(const char* s, uint32_t n) {
     return true;
 }
 // The saved pack inputs as config.set version 2 sends them (n bytes, the record's text view lines): at most one
-// `packs=` line (#413: the packs turned on, the same for every base), then at most one `deleted=` line and (#424) at
+// `packs=` line (the packs turned on, the same for every base), then at most one `deleted=` line and at
 // most one `off=` line, in either order; each line ends in LF and lists names (name_ok) comma-separated, none twice; a
 // list may be empty.
 static inline bool inputs_ok(const char* t, uint32_t n) {
@@ -236,7 +236,7 @@ static inline uint8_t tfw_kind(const uint8_t* head, uint32_t n) {
                        head[0x40] == 0xbe && head[0x41] == 0xef && head[0x42] == 0xca && head[0x43] == 0xfe;
     return outer && head[0x44] == 1 ? k_firmware : k_archive;
 }
-// #425: a content pack .tfw's identity from its first n bytes: the SHA-256 its header declares for its ciphertext (the
+// a content pack .tfw's identity from its first n bytes: the SHA-256 its header declares for its ciphertext (the
 // import's record keeps it as sha256=), as tfw::parse places it (babecafe + beefcafe: header at 0x80; beefcafe: 0x40).
 // False: no such header in those bytes.
 static const uint32_t identity_head = 0x80 + 0x9c + 32;
@@ -249,7 +249,7 @@ static inline bool tfw_identity(const uint8_t* head, uint32_t n, uint8_t* digest
     for (uint32_t i = 0; i != 32; ++i) digest[i] = head[base + 0x9c + i];
     return true;
 }
-// #292, the Content page's figures (usb_menu_pack_list.cpp). A pack manifest's text (teenage engineering's
+// the Content page's figures (usb_menu_pack_list.cpp). A pack manifest's text (teenage engineering's
 // manifest.json: "name", "version", "author"): key's string value, printable ASCII (any other byte as '?'; escapes
 // as the character escaped), cut to room - 1 bytes. False: no such key with a string value (out "").
 static inline bool manifest_text(const char* json, uint32_t n, const char* key, char* out, uint32_t room) {
@@ -301,7 +301,7 @@ static inline uint32_t disk_after(uint32_t free_kib, const Cost* costs, uint32_t
     }
     return gain > cost ? gain - cost : 0u;
 }
-// #293 (B7): how much the packs the next boot unpacks do not fit by, in KiB (0: they fit; the boot is refused
+// how much the packs the next boot unpacks do not fit by, in KiB (0: they fit; the boot is refused
 // otherwise). Each import unpacks next to its .tfw (deleted only once it is done), after the deletes freed theirs.
 static inline uint32_t disk_short(uint32_t free_kib, const Cost* costs, uint32_t count) {
     uint32_t have = free_kib, need = 0;

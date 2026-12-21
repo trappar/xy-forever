@@ -20,7 +20,7 @@ namespace usb_service {
 
 namespace mr = xyf_core::mtp;
 static_assert(
-    sizeof(ms::Session) <= mtp_slot_bytes - file_client::stream_capacity &&      // #144: the read-ahead
+    sizeof(ms::Session) <= mtp_slot_bytes - file_client::stream_capacity &&      // the read-ahead
         mtp_slot + mtp_slot_bytes == file_client::stream_buffer + file_client::stream_capacity,
     "the session fits its slot below the file client's read-ahead buffer (the slot's top)"); // diag.mtp (dev, test only): the test transport
 const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000, mtp_hold_ms = 5000;
@@ -42,7 +42,7 @@ bool mtp_busy() { // an operation in flight, or the leave's closes
     if (!mtp_on) return false;
     const U32 stage = mslot().stage;
     return stage == ms::st_leaving || stage == ms::st_closing ||
-           (stage == ms::st_running && (mslot().responder.busy() || mslot().files.write_fd >= 0 || // #144: a write
+           (stage == ms::st_running && (mslot().responder.busy() || mslot().files.write_fd >= 0 || // a write
                                         mslot().files.ahead_asked)); // or read out
 }
 // The files are not free: the operation waits (unanswered) up to mtp_hold_ms, then answers Device_Busy.
@@ -63,7 +63,7 @@ static xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the 
     if (!writes_due || package_closed) m.files.window = 0;
     // Speed (2026-11-15): A's check at most once per mtp_serving_ms (a request each; the open window
     // already skipped it).
-    // #3: a stale request means op 9 goes out next (mount_ready): A is asked first, whatever the cache says.
+    // a stale request means op 9 goes out next (mount_ready): A is asked first, whatever the cache says.
     const bool serving =
         mounted != file_client::mounted_stale && (writes_due || (m.served_ms && now() - m.served_ms < mtp_serving_ms));
     if (!serving && a_serving()) m.served_ms = now() | 1u;
@@ -113,7 +113,7 @@ static void mtp_say(bool force) {
     (void)force;                                                         // the device: the menu stays (the MTP mark)
 #endif
 }
-// #288: the unit's own serial number, as the stock USB stack sends it in every mode (iSerialNumber) and the stock
+// the unit's own serial number, as the stock USB stack sends it in every mode (iSerialNumber) and the stock
 // dev-menu MTP repeats in DeviceInfo: the stock metadata's "serial" (8 characters), from its RAM copy, which the
 // stack's controller start (88a08d90 through 88a34edc) takes with each byte outside 0x20..0x7e made '0'. A plain
 // memory read; empty (the simulator; a unit without one): DeviceInfo says "0".
@@ -160,19 +160,19 @@ static U32 session_leave() {
 void mtp_pump() {
     if (!mtp_on) return;
     ms::Session& m = mslot();
-    if (mtp_busy()) hash_suspend(); // #327: a file.hash lets go of its file first
+    if (mtp_busy()) hash_suspend(); // a file.hash lets go of its file first
     const U32 start = now();
     if (m.stage == ms::st_running) {
         if (job_running()) m.responder.invalidate(); // speed: the job changes files (cache)
-        const uint16_t off = xy_forever::usb_menu::mtp_off() ? mr::r_access_denied : 0; // #191: USB mode Serial
-        m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off); // #456: a boot runs
+        const uint16_t off = xy_forever::usb_menu::mtp_off() ? mr::r_access_denied : 0; // USB mode Serial
+        m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off); // a boot runs
         for (;;) { // one file request per step
             if (!m.responder.step()) break;
             ++m.steps;
             m.progress_ms = now();
             if (now() - start >= mtp_slice_ms) break;
         }
-        if (!m.responder.busy()) ms::collect(m.files); // #144: a write (read) left out, MTP idle
+        if (!m.responder.busy()) ms::collect(m.files); // a write (read) left out, MTP idle
         if (m.responder.busy()) {
             if (writes_due) writes_ms = now(); // A's window stays while operations run
             if (now() - m.progress_ms > mtp_stall_ms) {

@@ -108,13 +108,13 @@ public:
     // Handshake-only probes may hold both roles here. Image reception starts
     // only after this explicit call on role1; role0 may freeze earlier.
     Result start_receiving();
-    // Test022 handshake-only probe: call before begin(). Role1 performs the
+    // handshake-only probe: call before begin(). Role1 performs the
     // fresh 1/10 handshake, then sends stock generic release 7; role0 serves
     // the stock 1/10/7 exchange and accepts that release only after the link
     // initialized, without a frozen image. No storage requests are allowed.
     // Both roles then drain and close; the caller boots its embedded image.
     void handshake_only();
-    // Test024 held session (call before begin, both roles). As handshake_only,
+    // held session (call before begin, both roles). As handshake_only,
     // but role1 never releases by itself: its caller sends command() echoes
     // (stock generic op 10; role0's stock slave ISR 889f7af4 replies ~value
     // without any storage access) and finally release(). Role0 counts every
@@ -123,7 +123,7 @@ public:
     // once idle_ms pass without activity; begin()'s timeout stays a hard cap.
     // Role1 fails if the link is not initialized within handshake_ms of begin.
     void hold(U32 idle_ms, U32 handshake_ms);
-    // Test027 remote read (role0 held session; call before begin). A pending
+    // remote read (role0 held session; call before begin). A pending
     // stock storage request (slave pool slot at primary+4) is handed to
     // serve(context, request, session) instead of failing the session; the
     // handler answers it exactly once, either through the request's stock
@@ -136,7 +136,7 @@ public:
     // stock executors' own reply shape: +0x10, +0x14, then 889f6508).
     void reply(U32 request, U32 result, U32 error);
     U32 served() const; // role0 requests handed to serve()
-    // File boot (XY Forever, Test025): image transfer with an explicit outcome.
+    // File boot (XY Forever): image transfer with an explicit outcome.
     // Role0 without an image calls decline() before begin(): it answers role1's
     // first partition select (stock 0x18, no data body) with result 1, then
     // accepts role1's release 7 as agreement on the embedded image. Role0 with
@@ -174,8 +174,8 @@ public:
     void touch(U32 now_ms);
     Result transfer(Byte* destination, U32 capacity, bool blob);
     bool blob_done() const;
-    bool blob_pending() const { return blob_; } // Test 061: role0, a frozen blob not yet restored
-    // Test 065 (one link session): role0 staged session with a serve hook. While RPC mode
+    bool blob_pending() const { return blob_; } // role0, a frozen blob not yet restored
+    // (one link session): role0 staged session with a serve hook. While RPC mode
     // is on and nothing is frozen, b's stock storage requests go to the serve hook (storage
     // server); otherwise the image protocol. The owner switches modes from b's command items.
     void set_rpc(bool on) { rpc_ = on; }
@@ -199,7 +199,7 @@ public:
     // Seen as the stock link open's op-10 header (handshake_value) after b's first command, or as a
     // boot request while image mode has nothing frozen (in RPC mode the serve hook decides and calls
     // follow(), as it knows install mode). From then on poll() answers nothing: it takes b's first
-    // boot request and holds it unanswered (a's bootloader answers it once a restarts, Test 108).
+    // boot request and holds it unanswered (a's bootloader answers it once a restarts).
     // follow_now(): the owner closes storage and restarts a now (a held request, or follow_ms after
     // the handshake without one).
     void follow(U32 request);
@@ -243,11 +243,11 @@ public:
     bool safe_to_handoff() const;
     static bool capture(Snapshot& snapshot);
     // poll() re-checks the stock code identity (bitwise CRC over ~29 KB, a few
-    // ms) at most every identity_interval_ms instead of on every poll (Test 037:
+    // ms) at most every identity_interval_ms instead of on every poll (
     // the per-poll CRC set the link round trip, ~4 ms per request, and the USB
     // upload rate). begin(), end() and capture() still check it every time.
     static const U32 identity_interval_ms = 250;
-    // Role1 at cold entry (Tests 017-020): the stock master's deferred list
+    // Role1 at cold entry: the stock master's deferred list
     // still names one stale node (head == tail, no next). The master setup
     // resets that list; capture() reports it here instead of as open work.
     static U32 stale_deferred(); // first stale node seen (0 if none)

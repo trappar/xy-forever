@@ -24,7 +24,7 @@ TEST_CASE("record, page and gate") {
     CHECK(r.workspaces == 1);
     r = parsed(",\"power_on\":\"always\",\"usb\":\"serial\"");
     CHECK((r.confirm == 1 && r.power_on == power_always && r.usb == usb_serial));
-    r = parsed(",\"power_on\":\"wait\",\"usb\":\"serial2\"");     // only exact values count (no "wait": #21)
+    r = parsed(",\"power_on\":\"wait\",\"usb\":\"serial2\"");     // only exact values count (no "wait")
     CHECK((r.power_on == power_play && r.usb == usb_mtp_serial));
     CHECK((parsed(",\"usb\":\"mtp_only\"").usb == usb_mtp_only &&
            parsed(",\"usb\":\"mtp_serial\"").usb == usb_mtp_serial));
@@ -67,7 +67,7 @@ TEST_CASE("record, page and gate") {
             CHECK((n && n <= max_text && back.power_on == p && back.usb == u && !back.newer));
         }
     CHECK(format(out, 10, w) == 0);                                  // does not fit
-    // #187: the option lists, in value order (an option's index is the value it sets), each with its line.
+    // the option lists, in value order (an option's index is the value it sets), each with its line.
     CHECK((std::strcmp(option_text(row_power_on, power_play), "play held") == 0 &&
            std::strcmp(power_on_text(power_always), "always") == 0));
     CHECK((option_counts[row_usb] == 3 && std::strcmp(option_text(row_usb, usb_mtp_serial), "MTP + serial") == 0 &&
@@ -78,7 +78,7 @@ TEST_CASE("record, page and gate") {
            !*effect(rows, 0)));
     for (uint32_t r = 0; r != rows; ++r)
         for (uint32_t v = 0; v != option_counts[r]; ++v) CHECK((*option_text(r, v) && *effect(r, v)));
-    // #516: settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
+    // settings.set's setting and value: power_on, usb, confirm, saver, each only with a value it has.
     CHECK((usb_settings == 5 && usb_row(0, power_always) == row_power_on && usb_row(1, usb_serial) == row_usb &&
            usb_row(2, 0) == row_confirm && usb_row(3, saver_off) == row_saver && usb_row(4, 0) == row_workspaces));
     CHECK((usb_row(0, 2) == rows && usb_row(1, usb_modes) == rows && usb_row(2, 2) == rows &&

@@ -5,7 +5,7 @@
 
 namespace xyf_core { namespace zip {
 namespace {
-// #279: the root tables' bits (Huffman::table): the longest code is 15 bits, so a second table needs at most
+// the root tables' bits (Huffman::table): the longest code is 15 bits, so a second table needs at most
 // 15 - root bits, which fit an entry's three (the code-length code's longest is 7).
 const U32 literal_root = 10, distance_root = 8, code_root = 7;
 struct Bits {
@@ -17,7 +17,7 @@ struct Bits {
     Bits(const Reader& r, InflateWorkspace& w, U32 offset, U32 length, Work* service)
         : reader(r), workspace(w), work(service), start(offset), size(length), consumed(0), buffered(0), cursor(0),
           value(0), count(0), status(Status::ok) {}
-    // #279: the input buffer's unread bytes moved to its start, then filled behind them from the reader, to a 16-byte
+    // the input buffer's unread bytes moved to its start, then filled behind them from the reader, to a 16-byte
     // boundary of the input where it can (an AES reader then decrypts no block twice); false with status set.
     bool refill() {
         if (!checkpoint(work)) {
@@ -59,7 +59,7 @@ struct Bits {
         count -= n;
         return true;
     }
-    // #279: at least n (<= 16) bits buffered when the input has them; false only for a read failure or a cancel.
+    // at least n (<= 16) bits buffered when the input has them; false only for a read failure or a cancel.
     // Bytes buffered ahead of what was taken are not consumed: used() leaves them out.
     bool fill(U32 n) {
         while (count < n && consumed != size)
@@ -80,7 +80,7 @@ U32 reversed(U32 code, U32 length) {
     return result;
 }
 
-// #279: the look-up tables (Huffman::table). root: the root table's bits; codes up to that long take one look-up,
+// the look-up tables (Huffman::table). root: the root table's bits; codes up to that long take one look-up,
 // longer ones a second (a table per root entry they share, as large as the longest of them needs).
 void tables(Huffman& tree, U32 root) {
     const U32 root_size = 1u << root, mark = 0x4000u;     // mark | bits: the second table's size, while counting
@@ -177,7 +177,7 @@ U32 look_up(const Huffman& tree, U32 value, U32 count) {
 bool symbol(Bits& bits, const Huffman& tree, U32& result) {
     if (!bits.fill(15)) return false;
     const U32 entry = look_up(tree, bits.value, bits.count);
-    if (entry) {                                           // #279: a code in one or two look-ups
+    if (entry) {                                           // a code in one or two look-ups
         bits.value >>= entry & 15u;
         bits.count -= entry & 15u;
         result = entry >> 4;
@@ -210,7 +210,7 @@ struct Output {
             status = Status::cancelled;
             return false;
         }
-        crc = crc32_update(crc, workspace.window, count);  // #279: per chunk, not per byte
+        crc = crc32_update(crc, workspace.window, count);  // per chunk, not per byte
         if (count && sink.write && !write_to_sink(sink, workspace.window, count)) {
             status = Status::sink;
             return false;
@@ -334,7 +334,7 @@ bool match(Bits& bits, Output& output, const InflateWorkspace& workspace, U32 le
     return true;
 }
 
-// #279: whole symbols with no call per bit or per byte, while the input buffer holds a symbol's worst case
+// whole symbols with no call per bit or per byte, while the input buffer holds a symbol's worst case
 // (fast_input bytes) and the window has room before its flush. Run's state, in and out of run().
 const U32 fast_input = 12;
 struct Run {

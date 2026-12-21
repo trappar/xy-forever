@@ -198,7 +198,7 @@ U32 read_sector0(U32 sector, uint8_t* out) { return boot_read(sector, out, 1); }
 U32 read_sectors(U32 sector, uint8_t* out, U32 count) { return boot_read(sector, out, count); }
 void cache_lines(uintptr_t, U32, bool) {}
 void tick() {}
-U32 last_progress[3];   // install_progress: its last phase, done and total (1.37, #283)
+U32 last_progress[3];   // install_progress: its last phase, done and total (1.37)
 void install_progress(U32 phase, U32 done, U32 total) {
     last_progress[0] = phase;
     last_progress[1] = done;

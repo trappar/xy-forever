@@ -10,7 +10,7 @@ namespace xyf { namespace catalog {
 static const uint32_t magic = 0x32435958u; // "XYC2"
 static const uint32_t max_entries = library::max_entries;
 static const uint8_t flag_usable = 1, flag_content_missing = 8, flag_invalid_record = 16;
-static const uint8_t flag_mod_set = 32; // #407: an assembled mod set (a generation): never a base
+static const uint8_t flag_mod_set = 32; // an assembled mod set (a generation): never a base
 struct Item {
     char id[32], name[48], version[32];
     uint8_t kind, flags;                             // flags: 1 usable, 8 content not installed, 16 bad metadata,
@@ -25,10 +25,10 @@ struct Catalog {
 static const uint32_t header_bytes = 16;             // magic, count, default_index, reserved
 static const uint32_t max_bytes = header_bytes + max_entries * sizeof(Item) + 4;
 // Returns bytes written (0 if capacity is too small).
-// storage: the header's reserved word (191: A's storage start, boot.hpp; 0 before).
+// storage: the header's reserved word (A's storage start, boot.hpp; 0 before).
 uint32_t encode(const library::Library& library, uint8_t* out, uint32_t capacity, uint32_t storage = 0);
 bool decode(const uint8_t* data, uint32_t length, Catalog& out);
-// The header's reserved word of a catalog decode() accepted (191: A's storage start).
+// The header's reserved word of a catalog decode() accepted (A's storage start).
 inline uint32_t reserved(const uint8_t* data) {
     return data[12] | uint32_t(data[13]) << 8 | uint32_t(data[14]) << 16 | uint32_t(data[15]) << 24;
 }

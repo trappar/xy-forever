@@ -41,18 +41,18 @@ void read_file(uint8_t seq, const uint8_t* payload, U32 length) {
     file_client::finish_read(left, mounted);
 }
 
-// Test 054: the service screen (b's display); no-op before the first HELLO of this boot: a boot without the host
+// the service screen (b's display); no-op before the first HELLO of this boot: a boot without the host
 // tool never draws (normal use is unchanged even if drawing were ever to fail).
 static volatile U32 screen_on XYF_DATA = 0;
-volatile U32 home XYF_DATA = 0;             // Test 065: our reboot -> the menu is home
+volatile U32 home XYF_DATA = 0;             // our reboot -> the menu is home
 volatile U32 home_greeted XYF_DATA = 0;
-volatile U32 menu_usb XYF_DATA = 0;     // Test 058: USB kept up for the menu
+volatile U32 menu_usb XYF_DATA = 0;     // USB kept up for the menu
 void say(const char* a, const char* b, const char* c, const char* d) {
-    menu_log_add(true, a, b, c, d);                      // #356: what the service says, logged too
+    menu_log_add(true, a, b, c, d);                      // what the service says, logged too
     if (screen_on) key_ui::service_screen(a, b, c, d);
 }
 
-// SCREEN (Test 053): reply u32 status, u32 framebuffer address, then up to
+// SCREEN: reply u32 status, u32 framebuffer address, then up to
 // read_range_max bytes of the framebuffer at offset. Reads memory only.
 void screen(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 fb = word(screen_pointer);
@@ -93,7 +93,7 @@ static bool mmr_allowed(U32 address, U32 bytes) {
            (within(address, bytes, 0x20004000u, 0x20004008u) || within(address, bytes, 0x20004010u, 0x20004018u) ||
             within(address, bytes, 0x20004400u, 0x20004408u) || within(address, bytes, 0x20004800u, 0x20004a80u) ||
             within(address, bytes, 0x1fc02104u, 0x1fc02110u) ||
-            // #378: the CPLB tables, data (L1DM_DCTL, DCPLB_ADDR0..15, DCPLB_DATA0..15) and instruction (L1IM_ICTL,
+            // the CPLB tables, data (L1DM_DCTL, DCPLB_ADDR0..15, DCPLB_DATA0..15) and instruction (L1IM_ICTL,
             // ICPLB_ADDR0..15, ICPLB_DATA0..15): the SPI2 window's entries as cold start left them
             within(address, bytes, 0x1fc00004u, 0x1fc00008u) || within(address, bytes, 0x1fc00100u, 0x1fc00140u) ||
             within(address, bytes, 0x1fc00200u, 0x1fc00240u) || within(address, bytes, 0x1fc01004u, 0x1fc01008u) ||
@@ -137,7 +137,7 @@ void put_begin(uint8_t seq, const uint8_t* payload, U32 length) {
     if (!size || size > image_capacity) {
         status_only(P::t_put_begin, seq, P::s_too_large);
         return;
-    } // Test 049: any size
+    } // any size
     put_expected = size;
     result.put_size = size;
     result.put_crc = P::get32(payload + 4);
@@ -201,7 +201,7 @@ void put_end(uint8_t seq) {
     status_only(P::t_put_end, seq, code);
 }
 
-// Structural checks before anything is written (refuse on any doubt). previous (#417, the uninstall job only): the
+// Structural checks before anything is written (refuse on any doubt). previous (the uninstall job only): the
 // SHA-256 of the library's previous entry, accepted instead of stock 1.2.1; never an XY Forever image.
 U32 validate_image(U32 size, bool uninstall, const uint8_t* previous) {
     const bool descriptor = has_descriptor(staged, size);
@@ -265,7 +265,7 @@ volatile U32 writes_due XYF_DATA = 0;
 volatile U32 writes_ms XYF_DATA = 0;
 // 1 while an op 9 started by settle_begin is out (file commands answer busy: job_blocks).
 volatile U32 closing XYF_DATA = 0;
-// #21: the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
+// the next close ends a settings.json save: no catalog fetch (the library is unchanged and the menu keeps its
 // row). Taken by that close's settle_end.
 U32 settle_quiet XYF_DATA = 0;
 // Every close from the confirmed job (including its content switch and tidy) must acknowledge
@@ -332,7 +332,7 @@ static const xyf::catalog::Item* catalog_item(const char* id, U32 n) {
     return 0;
 }
 
-// #455: a request's library id (n bytes, n <= max_id), out of the receive frame before settle_writes: its catalog
+// a request's library id (n bytes, n <= max_id), out of the receive frame before settle_writes: its catalog
 // fetch runs the link session, whose scratch is the frame's memory (usb_menu.hpp rx_frame), so the frame's id is
 // gone after it (a boot by name right after a file write answered not_found).
 void frame_id(char* out, const char* id, U32 n) {
@@ -340,7 +340,7 @@ void frame_id(char* out, const char* id, U32 n) {
     out[n] = 0;
 }
 
-// Test 048: the first storage write run on hardware. config.startup with prepare: b passes CRC-32(id) to a as
+// the first storage write run on hardware. config.startup with prepare: b passes CRC-32(id) to a as
 // eight tagged nibble commands (low three bits 0) and a commit; a looks up the unique usable entry and writes the
 // next A/B state slot. The write result is in a's report (a_state_write); the host verifies by READ_FILE of the slot.
 
@@ -381,7 +381,7 @@ U32 prepare_now(const char* request_id, U32 n) {
     const U32 hash = xyf::state_write::id_hash(id);
     // A writes the default only with no file or folder of B's open (a_set_default): the menu's background pack scan,
     // which keeps its folder open between passes and starts after every pack change saved (content_stale), is ended
-    // first; it starts again on its own. Left open, A wrote nothing and this answered storage (#470).
+    // first; it starts again on its own. Left open, A wrote nothing and this answered storage.
     if (code == P::s_ok) pack_scan_end();
     if (code == P::s_ok) settle_writes();
     if (code == P::s_ok) code = xy_forever::mods_io::startup_check(id); // the catalog as A has it now
@@ -393,7 +393,7 @@ U32 prepare_now(const char* request_id, U32 n) {
         if (code == P::s_ok) code = P::s_started;
     }
     if (code == P::s_ok) code = default_commit(hash);
-    if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::startup_pick_id(id); // #457: the startup
+    if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::startup_pick_id(id); // the startup
     // firmware
     return code;
 }
@@ -402,7 +402,7 @@ U32 prepare_now(const char* request_id, U32 n) {
 // bytes). A boot once of that entry (key_ui.cpp: xyf_boot::choose of its catalog index, as home_pump
 // leaves the menu): no boot over a lost link (link); the entry must be in B's catalog (not_found;
 // written entries are fetched first: settle_writes) and usable, i.e. have an os.ldr, as xyf_menu's
-// usable() (state), and its content installed (no_content). The default and the state slots stay. #455: with the
+// usable() (state), and its content installed (no_content). The default and the state slots stay. With the
 // menu's converge sequence (the product) it runs as menu.converge mode 2 (busy while a save is written): the saved pack
 // changes first, then the boot; else returns the catalog index + 1 to boot after the ok reply, else 0.
 U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -417,7 +417,7 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     else if (!h.update(payload, n) || !h.finish(d) || !sha_equal(d.bytes, payload + n + 1)) code = P::s_sha;
     else if (!menu_link::usb_link_up()) code = P::s_link;
     if (code == P::s_ok) {
-        frame_id(id, sent, n); // #455: before the settle
+        frame_id(id, sent, n); // before the settle
         settle_writes(); // A's window closed, the catalog fetched again
         const xyf::catalog::Item* item = catalog_item(id, n);
         code = !menu_link::usb_link_up()                          ? P::s_link :
@@ -426,7 +426,7 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
                (item->flags & xyf::catalog::flag_content_missing) ? P::s_no_content :
                                                                     P::s_state;
         if (item) chosen = U32(item - xyf_boot::catalog()->items) + 1;
-        if (code == P::s_ok) { // #455: the saved pack changes first, as on every boot: menu.converge mode 2's sequence
+        if (code == P::s_ok) { // the saved pack changes first, as on every boot: menu.converge mode 2's sequence
             code = xy_forever::mods_io::converge_request(2, id, false); // its content is installed: no switch
             chosen = 0; // the sequence boots it (key_ui), not home_pump
         }

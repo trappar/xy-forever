@@ -22,7 +22,7 @@ int on_recv_urb(Urb* urb);
 int on_recv_setup(Urb* ep0);
 const Ops kOps = {on_event, on_urb_sent, on_recv_urb, on_recv_setup};
 // VID/PID: the stock pair 2367:0021 that the stock MTP and CDC drivers both declare (teenage
-// engineering's pair, reused and kept for good: #58; xyf_build.py
+// engineering's pair, reused and kept for good; xyf_build.py
 // MTP_USB_IDS). Builds 186 to 189-001 used pid.codes' test pair 1209:0001. The device class 0xEF (below)
 // tells the composite from the stock OS's MTP and the stock serial fallback on the same pair.
 // Class EF/02/01 (miscellaneous, IAD): Windows and Linux bind the CDC pair through the IAD.
@@ -68,7 +68,7 @@ volatile uint32_t config_gen = 0;                   // event 6 bumps config_gen;
 volatile bool want_config = false, want_resume = false, cancel_flag = false, reset_flag = false;
 volatile uintptr_t g_dev = 0;
 // suspended: a 0xa came after a configuration (no bus reset since). A resume (0xc) then finds the stack without
-// endpoints (#348): the 0xa took them down as a deconfigure does (88a08ab4 clears each endpoint's address, 88a0c398
+// endpoints: the 0xa took them down as a deconfigure does (88a08ab4 clears each endpoint's address, 88a0c398
 // its slot), the host sends no SET_CONFIGURATION after a resume, and the stack would ignore one for the
 // configuration it still holds (88a09c30). Every urb alloc then fails (88a092ee finds no endpoint): USB stays
 // enumerated and nothing answers. So pump() asks the stack for the configuration again (want_resume,
@@ -155,7 +155,7 @@ int on_event(uintptr_t dev, uint32_t code) {
     // 2026-12-14): they complete to us later as strangers (ours()). Either way the queued ones are never ours to
     // free; only urbs taken from the ring are.
     // SET_INTERFACE (7) flushes as 6 does: the same reconfigure.
-    // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: pump() has the stack raise one (#348).
+    // A resume (0xc) after a suspend's 0xa brings no SET_CONFIGURATION: pump() has the stack raise one.
     if (code == 6 || code == 7) {
         g_dev = dev;
         ++config_gen;
@@ -230,7 +230,7 @@ int on_recv_urb(Urb* urb) {
     ring_head = h + 1;
     return 0;                                                  // ours until pump() recycles it
 }
-// How a class request ends, as the stock CDC class ends its own (88a1313a; #314). The stack counts a data stage's
+// How a class request ends, as the stock CDC class ends its own (88a1313a). The stack counts a data stage's
 // bytes in done and then sends wanted - done bytes: a request without a reply ends with both 0 and zlp 1, or the
 // stack takes the difference for a reply and puts 64 bytes of the buffer into EP0 in place of the status. A reply
 // is its bytes from done 0, at most wLength.

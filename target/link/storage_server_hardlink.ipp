@@ -1,4 +1,4 @@
-// Included by storage_server.cpp after the normal mount/marker helpers: #202's managed content links.
+// Included by storage_server.cpp after the normal mount/marker helpers: the managed content links.
 namespace HP = xyf::usbp;
 constexpr U32 yaffs_device_at = 0x08, yaffs_mode_at = 0x34;
 constexpr U32 yaffs_file = 1, yaffs_hardlink = 4;
@@ -99,7 +99,7 @@ U32 copy_managed_seal(cold_storage::Stock121ReadOnlySession& storage, U32& detai
     return HP::s_ok;
 }
 
-// #195: create's file (a sealed file B writes itself): open without a source.
+// create's file (a sealed file B writes itself): open without a source.
 bool managed_writing() { return managed_blob_out >= 0 && managed_blob_in < 0; }
 
 U32 create_managed(cold_storage::Stock121ReadOnlySession& storage) {

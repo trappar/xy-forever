@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "ui/gfx.hpp"
 #include "ui/menu.hpp"
-// #315: the menu's screen saver (processor b: key_ui; the simulator drives the same). Header only, pure: times are
+// the menu's screen saver (processor b: key_ui; the simulator drives the same). Header only, pure: times are
 // the caller's millisecond clock (wrap-safe differences), no stock calls, no division.
 // After timeout_ms (settings.json saver=, settings.hpp saver_ms; 0: off) with no key, knob or USB activity, the
 // screen gives way to the infinity mark on black, moving diagonally step px every frame_ms (about 30 frames a second)
@@ -12,7 +12,7 @@
 // state. It runs only while nothing happens: a question or an error on screen (holds) and any work (USB work:
 // key_ui's host_activity, a job, MTP traffic, and any serial request at all, HELLO and status included; a build or a
 // content change on the device) count as activity: they end it and it starts again only after the idle time with
-// none. So its frames (#288: each blocks the menu loop ~15 ms in the stock transfer) never take time from a host's
+// none. So its frames (each blocks the menu loop ~15 ms in the stock transfer) never take time from a host's
 // requests; the hosts send none while nothing happens (no idle polling), so an open web app does not keep it off. Under the saver the menu's other redraws
 // wait for the wake (key_ui: one full redraw then). A frame after the first redraws only the mark's old and new boxes
 // (draw: the columns it touched, for the cache flush).
@@ -105,7 +105,7 @@ inline bool pass(State& s, uint32_t now, uint32_t timeout_ms, bool busy) {
     move(s);
     return true;
 }
-// The screens that stay (an error or a question): the #65 question (asked), m4 held on Changes or Uninstall (the hold band), storage
+// The screens that stay (an error or a question): the trust question (asked), m4 held on Changes or Uninstall (the hold band), storage
 // unavailable (the main menu says how out).
 inline bool holds(const menu::State& m, bool asked) {
     if (m.hold) return true;

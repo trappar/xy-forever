@@ -6,7 +6,7 @@ namespace xyf { namespace blob {
 // One complete reachability snapshot, using 4 MiB of the completed job's reusable
 // workspace (not its status/slot or MTP's reserved slot). Each kept list is streamed
 // once. Invalid/newer/oversized lists stop before any deletion. Sort the raw hashes
-// in bounded heap steps, then (#375) read the blob folder once through one open folder
+// in bounded heap steps, then read the blob folder once through one open folder
 // (one readdir per step: a listing by index costs a readdir per entry before it, every
 // time, minutes over a few thousand blobs), keeping each unreferenced blob's hash after
 // the references; then the folder closed, those blobs unlinked. A full workspace stops

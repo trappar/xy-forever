@@ -7,7 +7,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     Result& r = result;
     const bool writable = engine == entry_write;
     const bool window = writable && mounted && window_open && window_result == U32(cold_storage::Result::ok);
-    protect_reset();                                                  // #144: the marker and the inbox: asked anew
+    protect_reset();                                                  // the marker and the inbox: asked anew
     const U32 path_pointer = vtable == path_class || vtable == file_engine::query_class ? word(request + 0x18) : 0;
     if (path_pointer == path_buffer) {
         for (U32 i = 0; i != max_path; ++i)
@@ -17,7 +17,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
     const U32 handle = word(request + 8);
     const char* source = rename_armed ? rename_source : 0;           // the request just before only
     rename_armed = 0;
-    // #144: rename_upload carries its source in its path (file_engine::split_upload: path_copy keeps the target).
+    // rename_upload carries its source in its path (file_engine::split_upload: path_copy keeps the target).
     if (vtable == path_class && op == 0x21u && handle == file_engine::rename_upload)
         source = word(request + 0x18) == XYF_ADDR(U32, path_copy) && // A's copy of the stock buffer's path
                          file_engine::split_upload(path_copy, rename_source) ?
@@ -88,7 +88,7 @@ void serve_engine(U32 request, U32 vtable, U32 op, cold_storage::Stock121ReadOnl
         // As build 154: failure while the window is still open, and when this close's
         // read-only reopen failed (a's storage is then unmounted).
         const bool ok = !window_open && (!had || window_result == U32(cold_storage::Result::ok));
-        if (!window_open && engine == entry_write) engine = entry_read; // Test 066: one write per item
+        if (!window_open && engine == entry_write) engine = entry_read; // one write per item
         // Stock success is 1 (889f7710); 3 when this op 9 closed a window.
         session.reply(request, ok ? (had ? 3 : 1) : 0, ok ? 0 : error_access);
         ++r.executed;

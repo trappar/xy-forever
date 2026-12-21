@@ -4,7 +4,7 @@
 #include "menu/usb_menu_internal.hpp"
 #include "menu/usb_menu_transport.hpp"
 namespace usb_service {
-// ---- #356: the menu's log (menu_log.hpp): its RAM slot and its lines ------------------------------------------
+// ---- the menu's log (menu_log.hpp): its RAM slot and its lines ------------------------------------------
 // The slot: in B's job region (nothing else claims it), between the job's work and the MTP session's slot
 // (usb_menu_job_slot.cpp job_work_end), in every mode. RAM only here; usb_menu_menu_log.cpp reads and writes
 // the file. A line costs no storage request: B's loop never waits on A for one.

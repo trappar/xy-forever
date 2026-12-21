@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #178, #183: the adoption's content set, its pump, view and status.
+// XY Forever USB service (usb_menu.hpp): the adoption's content set, its pump, view and status.
 #include "menu/usb_menu_adopt_content.hpp"
 #include "menu/usb_menu_adopt.hpp"
 #include "menu/usb_menu_transport.hpp"
@@ -8,7 +8,7 @@
 #include "menu/usb_menu_adopt_step.hpp"
 #include "menu/usb_menu_pack_list.hpp"
 namespace usb_service {
-// #407: one byte more of a text that may hold mark (mark[0..s) matched so far): how much of it is matched now. Exact for
+// one byte more of a text that may hold mark (mark[0..s) matched so far): how much of it is matched now. Exact for
 // marks whose only repeated starts are their first byte, or their first two after that byte (as both marks below).
 static U32 mark_step(const char* mark, U32 s, char c) {
     if (!mark[s]) return s;
@@ -16,7 +16,7 @@ static U32 mark_step(const char* mark, U32 s, char c) {
     if (s && mark[s - 1] == mark[0] && mark[1] == c) return 2;
     return mark[0] == c ? 1u : 0u;
 }
-// #407: the previous os.ldr's pieces, for its marks: an XY Forever image holds "/yaffs2/xy-forever/"; an Open-XY build
+// the previous os.ldr's pieces, for its marks: an XY Forever image holds "/yaffs2/xy-forever/"; an Open-XY build
 // its boot label, "OPEN <version>-1.2.1" and a NUL (Open-XY tooling/startup_label.py). The first label's version kept.
 void adopt_scan(AdoptSlot& a, const uint8_t* p, U32 n) {
     for (U32 i = 0; i != n; ++i) {
@@ -37,7 +37,7 @@ void adopt_scan(AdoptSlot& a, const uint8_t* p, U32 n) {
         }
     }
 }
-// #183 helpers. Bytewise order of two NUL-ended paths (as LC_ALL=C sort).
+// helpers. Bytewise order of two NUL-ended paths (as LC_ALL=C sort).
 static int path_order(const char* a, const char* b) {
     for (;; ++a, ++b) {
         const uint8_t x = uint8_t(*a), y = uint8_t(*b);
@@ -56,7 +56,7 @@ static U32 pool_put(ContentSetWork& w, const char* folder, const char* name, U32
     w.pool_n = U32(out - w.pool);
     return at;
 }
-// A path into refs (count of them), kept sorted (a binary search, then one move). Full (cap): #407 the bytewise first
+// A path into refs (count of them), kept sorted (a binary search, then one move). Full (cap): the bytewise first
 // ones stay (false: this one is not among them).
 bool sorted_insert(ContentSetWork& w, U32* refs, U32& count, U32 cap, U32 at) {
     if (count == cap && path_order(w.pool + refs[count - 1], w.pool + at) < 0) return false;
@@ -76,7 +76,7 @@ bool sorted_insert(ContentSetWork& w, U32* refs, U32& count, U32 cap, U32 at) {
 bool content_path(char* out, const char* rel) {
     return rel[0] ? join(out, xa::content, "/", rel) : join(out, xa::content, "");
 }
-// #407: may rel (not official content) be an entry's own content? A path files.sha256 holds as content/<rel>, at most two
+// may rel (not official content) be an entry's own content? A path files.sha256 holds as content/<rel>, at most two
 // folders deep (6 below /yaffs2 in firmware/ID/content/), that the content switch may install (xyf::content::allowed). Anything else stays where it is, outside every entry's content.
 static bool keepable(const char* rel) {
     U32 n = 0, folders = 0;
@@ -85,9 +85,9 @@ static bool keepable(const char* rel) {
     char path[file_engine::max_path];
     return content_path(path, rel) && xyf::content::allowed(xyf::content::Use::install, path, false);
 }
-// One page of folder folder_ref[folder_at]: its files and folders taken, the next page or folder next. #407: but for an
+// One page of folder folder_ref[folder_at]: its files and folders taken, the next page or folder next. But for an
 // uninstall's check, what does not fit (a long path, past a bound) is left out, as a link is: it stays where it is.
-// #410: the folder stays open from its first page to its last (file_client::list_more), so each entry is read once.
+// the folder stays open from its first page to its last (file_client::list_more), so each entry is read once.
 static void list_fail(AdoptSlot& a, ContentSetWork& w, U32 error, U32 code) { // the open folder closed first
     if (w.dir) file_client::closedir(w.dir);
     w.dir = 0;
@@ -143,17 +143,17 @@ void content_list_page(AdoptSlot& a, ContentSetWork& w) {
             w.folder_ref[w.folders++] = ref;
             continue;
         }
-        if (!official_path(w.pool + ref)) { // #331: another tool's file, left out of the set
-            if (kind == 0 && tidy) { // #334: removed before an uninstall (a link or a device stays)
+        if (!official_path(w.pool + ref)) { // another tool's file, left out of the set
+            if (kind == 0 && tidy) { // removed before an uninstall (a link or a device stays)
                 if (w.extras == xa::max_files) return list_fail(a, w, xc::e_size, P::s_refused);
                 w.extra_in[w.extras] = w.folder_at;
                 w.extra_ref[w.extras++] = ref;
             } else if (!(kind == 0 && a.copy == usb_menu::adopt_previous && keepable(w.pool + ref) &&
                          sorted_insert(w, w.extra_ref, w.extras, kept_max(), ref)))
-                w.pool_n = ref; // #407: kept by the previous entry, else left where it is
+                w.pool_n = ref; // kept by the previous entry, else left where it is
             continue;
         }
-        if (kind > 1) { // #407: a link or a device at an official path: left out (missing from the set)
+        if (kind > 1) { // a link or a device at an official path: left out (missing from the set)
             w.pool_n = ref;
             continue;
         }
@@ -196,7 +196,7 @@ bool content_line(char* text, U32& n, const char* prefix, const char* rel, const
     n = U32(out - text);
     return true;
 }
-// #407: text onto the record (content-state.json, its exact layout: content.hpp); false when it does not fit.
+// text onto the record (content-state.json, its exact layout: content.hpp); false when it does not fit.
 bool record_put(ContentSetWork& w, const char* s) {
     for (; *s; ++s) {
         if (w.record_n == xa::text_bytes) return false;
@@ -268,7 +268,7 @@ bool adopt_window(AdoptSlot& a) {
     writes_ms = now();
     return true;
 }
-// #407: the previous entry's kept file a.kept_at: content/<rel> (src) or tmp/adopt-ID/content/<rel>.
+// the previous entry's kept file a.kept_at: content/<rel> (src) or tmp/adopt-ID/content/<rel>.
 bool kept_path(AdoptSlot& a, bool copy) {
     const char* rel = cwork().pool + cwork().extra_ref[a.kept_at];
     return copy ? join(a.path, a.folder, "/content/", rel) : content_path(a.path, rel);
@@ -287,11 +287,11 @@ U32 adopt_read(AdoptSlot& a, U32 error) {
     }
     return U32(r.value);
 }
-// #419: upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption or the uninstall's check).
+// upgrade/'s os.ldr hashed as stock 1.2.1 in this boot (by the OS 1.2.1 entry's adoption or the uninstall's check).
 // Nothing writes in upgrade/ while XY Forever runs (SAFETY.md: the engine refuses it on both processors, MTP too), so the
 // upgrade entry's adoption takes that answer instead of hashing the same bytes again.
 U32 upgrade_stock XYF_DATA = 0;
-// #417: the entry's next copy to check (ad_open), after one missing or not what the entry takes. None left: it fails as
+// the entry's next copy to check (ad_open), after one missing or not what the entry takes. None left: it fails as
 // before: the OS 1.2.1 entry as upgrade/'s copy did (missing: "No OS 1.2.1 in upgrade/.", else not OS 1.2.1), the
 // previous entry missing, or not another OS.
 void adopt_next(AdoptSlot& a, bool differs) {
@@ -311,13 +311,13 @@ void adopt_next(AdoptSlot& a, bool differs) {
         return adopt_fail(a, a.differs ? xc::e_info : xc::e_open, a.differs ? P::s_refused : P::s_not_found);
     adopt_fail(a, a.differs ? xc::e_sha256 : xc::e_open, a.differs ? P::s_sha : P::s_not_found);
 }
-// The entry's os.ldr in place (copied and read back, or #407 the previous OS moved in): its kept files next.
+// The entry's os.ldr in place (copied and read back, or the previous OS moved in): its kept files next.
 void adopt_image_in(AdoptSlot& a, bool previous) {
     ContentSetWork& w = cwork();
     a.kept_at = 0;
     w.text_n = w.record_n = 0;
     if (!previous) w.extras = 0; // the stock entry keeps no content
-    if (previous) { // #407: files.sha256's content/ lines and the record, as the files are kept
+    if (previous) { // files.sha256's content/ lines and the record, as the files are kept
         record_put(w, xyf::content::head_text);
         record_put(w, "installed\",\"entry\":\"");
         record_put(w, xa::previous_id);

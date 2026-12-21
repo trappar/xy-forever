@@ -1,4 +1,4 @@
-"""XY Forever's native code built for the host (#233, #229): `uv sync` builds it, incrementally (host/CMakeLists.txt).
+"""XY Forever's native code built for the host: `uv sync` builds it, incrementally (host/CMakeLists.txt).
 
 module(name): the nanobind submodule bind/NAME.cpp makes (host/CMakeLists.txt lists each one's sources).
 DOCTEST: the doctest binary with every C++ unit test (tests/test_doctest.py runs it).

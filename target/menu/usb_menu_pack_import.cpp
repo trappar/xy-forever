@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #279: a sound pack's import: the job, its listing, admission, progress and window.
+// XY Forever USB service (usb_menu.hpp): a sound pack's import: the job, its listing, admission, progress and window.
 #include "menu/usb_menu_pack_import.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -13,9 +13,9 @@
 namespace usb_service {
 // B owns the file session until the pack is published or scratch cleanup ends.
 
-// The record: version=1, sha256= the header's ciphertext digest, then (#290) source= the .tfw it was imported from
+// The record: version=1, sha256= the header's ciphertext digest, then source= the .tfw it was imported from
 // and runs_on= the bases it runs on (official: every official firmware, as teenage engineering's sound packs), then
-// (#292) bytes= its unpacked size (every member's), which the Content page's disk figure counts.
+// bytes= its unpacked size (every member's), which the Content page's disk figure counts.
 volatile U32 pack_import_phase XYF_DATA = pack_idle;
 U32 pack_import_done XYF_DATA = 0;
 U32 pack_import_total XYF_DATA = 0;
@@ -35,7 +35,7 @@ static_assert(sizeof(PackImportJob) < job_work_end - pack_import_work, "pack imp
 
 bool pack_import_checkpoint(void* context) {
     auto& j = *static_cast<PackImportJob*>(context);
-    key_ui::job_frame(); // #416: a large member keeps the progress screen moving (a plan's import)
+    key_ui::job_frame(); // a large member keeps the progress screen moving (a plan's import)
     tick();
     const U32 t = now();
     if (t - j.last_usb >= 20) {
@@ -180,13 +180,13 @@ void pack_import_end(PackImportJob& j, U32 code) {
     }
     pack_import_error = code;
     if (code) pack_import_site |= (closed ? U32(pack_source_close) : 0u) | (j.io.lost() ? U32(pack_link_lost) : 0u);
-    if (code && code != P::s_cancelled && !j.peek) { // #195: where it stopped (pack_change.failure_site reads it)
+    if (code && code != P::s_cancelled && !j.peek) { // where it stopped (pack_change.failure_site reads it)
         char at[12], detail[12];
         at[decimal_text(at, pack_import_site)] = 0;
         detail[decimal_text(detail, pack_import_detail)] = 0;
         menu_log_event("pack: stopped at", at, detail);
     }
-    const bool kept = code == P::s_cancelled && j.pause; // #291: a pause keeps what is done for the resume
+    const bool kept = code == P::s_cancelled && j.pause; // a pause keeps what is done for the resume
     if (j.created && code && !kept && !closed && !j.io.lost() && tree_begin(j.tree, j.staging)) {
         pack_import_site |= pack_cleanup;
         j.step = ps_cleanup;
@@ -207,7 +207,7 @@ static U32 pack_import_status(zip::Status status) {
                                               P::s_image;
 }
 
-// #425: a peek's directory entries for a slice, each checked as it is listed, then (listed) its manifest member.
+// a peek's directory entries for a slice, each checked as it is listed, then (listed) its manifest member.
 XYF_ADMIT_LOOP U32 pack_import_list(PackImportJob& j, bool& listed) {
     const U32 start = now();
     auto status = zip::Status::ok;
@@ -227,7 +227,7 @@ U32 pack_import_admit(PackImportJob& j) {
     if (code) return code;
     const auto reader = j.source.reader();
     const zip::Reader zip_reader = {reader.context, reader.size, reader.read};
-    // #425: a peek (#292: the facts only) reads the directory in slices over menu loop passes (ps_list), then the
+    // a peek (the facts only) reads the directory in slices over menu loop passes (ps_list), then the
     // manifest member alone: zip::open reads every member's local header too, 7 s for a 226 MB pack in one pass
     if (j.peek) {
         sp::admit_begin(j.admission);
@@ -238,7 +238,7 @@ U32 pack_import_admit(PackImportJob& j) {
     if (status != zip::Status::ok) return pack_import_status(status);
     const int kept = pack_kind(j.io, "/yaffs2/xy-forever", "packs");
     if ((kept != 1 && kept != -2) || !join(j.target, kept_packs, "/", j.layout.folder)) return P::s_refused;
-    if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) { // #425: imported already (retained)
+    if (kept == 1 && pack_kind(j.io, kept_packs, j.layout.folder) != -2) { // imported already (retained)
         j.installed = true;
         return P::s_state;
     }
@@ -262,7 +262,7 @@ U32 pack_import_admit(PackImportJob& j) {
     return j.source.close(true);
 }
 
-// #291: an import a pause (the boot plan's STOP) or a power cut left resumes where its progress record says. Its
+// an import a pause (the boot plan's STOP) or a power cut left resumes where its progress record says. Its
 // staging folder is named by the pack's identity, tmp/pkg-r-<the first 16 hex digits of the header's ciphertext
 // SHA-256>, so the next import of the same .tfw finds it; the startup sweep keeps it (sweep_step resumable) only while
 // the boot plan is unfinished (plan_running), else it goes as every other leftover does.
@@ -391,7 +391,7 @@ U32 pack_import_window(PackImportJob& j) {
     writes_due = storage_used = 1;
     writes_ms = now();
     if ((tmp == -2 && j.io.mkdir(job_tmp) < 0) || j.io.mkdir(kept_packs) < 0) return P::s_storage;
-    if (was == 1) { // #291: resumed: what its record says is done stays done
+    if (was == 1) { // resumed: what its record says is done stays done
         j.resumed = true;
         if ((code = pack_progress_read(j))) return code;
     } else {

@@ -10,7 +10,7 @@
 // in the boot buffer. cold.cpp re-admits it before use.
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
 extern "C" volatile uint32_t xy_forever_storage_image_bytes;
-extern "C" volatile uint32_t xy_forever_storage_image_plain;   // file_boot admit (Test 051)
+extern "C" volatile uint32_t xy_forever_storage_image_plain;   // file_boot admit
 // No library image to boot (file_boot.cpp): B shows why; both then halt.
 extern "C" void xy_forever_no_image();
 // The cold LDR policy, published for file boot's admission check.
@@ -18,7 +18,7 @@ extern "C" {
 const xyf_core::Policy* volatile xy_forever_cold_policy XYF_DATA = 0;
 }
 
-// #378: the stock CPLB tables (docs/hardware/boot.md) describe the SPI2 memory-mapped window
+// the stock CPLB tables (docs/hardware/boot.md) describe the SPI2 memory-mapped window
 // (0x40000000..0x48000000) as ordinary memory, for data and for instructions, and nothing answers an access there
 // while XY Forever runs. The core also starts the accesses of a mispredicted path: a load through a value that
 // lies in the window (the link's command items are 0x434dxxxx; so is much text), or a return or jump to one, is
@@ -135,15 +135,15 @@ void xy_forever_cold_run() {
     const xyf_core::Policy policy = {allowed, sizeof(allowed) / sizeof(allowed[0]), protected_ranges,
                                      sizeof(protected_ranges) / sizeof(protected_ranges[0])};
     xy_forever_cold_policy = &policy;
-    xy_forever_guard_spi2_window();   // #378, before any link traffic
-    // Test025 (XY Forever): both processors, every boot; a reads the firmware
+    xy_forever_guard_spi2_window();   // before any link traffic
+    // (XY Forever): both processors, every boot; a reads the firmware
     // file and serves it to b; each boots it only after a commit. Always
     // returns.
     xy_forever_file_boot();
 
     // The outer stream initially occupied 0x8a000000. It is now fully consumed.
     U32 boot_bytes = descriptor.payload_bytes;
-    // Test016: re-admit file boot's storage image by structure (same policy
+    // re-admit file boot's storage image by structure (same policy
     // and entry; hand_off has CRC-checked this exact copy).
     bool from_storage = false;
     if (xy_forever_storage_image_loaded == 1u) {
@@ -161,7 +161,7 @@ void xy_forever_cold_run() {
         stop();
     }
     bool patch = true;
-    // Test 051: a plain official image (re-admitted above by the same policy
+    // a plain official image (re-admitted above by the same policy
     // and entry) has no reporter: boot it unpatched.
     if (from_storage && xy_forever_storage_image_plain == 1u) patch = false;
     if (patch && !xy_forever_patch_warm_snapshot(reinterpret_cast<Byte*>(0x8a000000u), boot_bytes, policy)) {

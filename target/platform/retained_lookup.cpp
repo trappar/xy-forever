@@ -122,7 +122,7 @@ Result stock121_yaffs_device(U32& device, Diagnostic& diagnostic) {
     // or unmapped gap is accepted for list/name reads. Runtime allocations are
     // bounded separately by the checked current break, never by arena capacity.
     // L1 instruction SRAM (0x11a00000) is excluded: core data loads there are
-    // not used. Tests 002/005/006, which loaded from it, all stalled.
+    // not used. Which loaded from it, all stalled.
     Range ranges[6] = {{0x0803c000u, 0x0803e4e0u}, {0x11800000u, 0x11804000u}, {0x11900000u, 0x11908000u},
                        {0x11b00000u, 0x11b01f00u}, {0x8803d000u, 0x88a63bf8u}, {heap.base, heap.brk}};
     const Memory memory = {0, native_read, ranges, heap.brk > heap.base ? 6u : 5u, {heap.base, heap.brk}};

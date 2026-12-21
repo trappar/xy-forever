@@ -39,7 +39,7 @@ enum class Status {
 struct Extraction {
     U32 produced, crc32, consumed;
 };
-// table (#279): every code in one or two look-ups. The next root input bits (deflate's bit order) index the root
+// table: every code in one or two look-ups. The next root input bits (deflate's bit order) index the root
 // table. An entry is symbol << 4 | length, or for a longer code table_link | start << 3 | bits: a second table at
 // start, indexed by the bits input bits after those. 0: no code there (an unused code, or no room left for its
 // second table), decoded bit by bit from the canonical tables, as is a code the input ends inside.

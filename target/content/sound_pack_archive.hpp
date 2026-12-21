@@ -77,7 +77,7 @@ inline bool collect_manifest(void* context, const Byte* data, U32 count) {
     return true;
 }
 
-// #425: the admission in steps, as zip::list's (a peek checks each entry as it is listed): admit_entry per entry i in
+// the admission in steps, as zip::list's (a peek checks each entry as it is listed): admit_entry per entry i in
 // order, then admit_end. located: the archive's entry table when it was listed without its local headers (the manifest
 // member is located in it first); 0 after zip::open. On success, members below prefix + folder start at relative_at.
 // Archive parents and the zero-byte marker have no staging destination.

@@ -86,7 +86,7 @@ int errno_result(uint32_t error) {
                                    M::f_storage;
 }
 // The write rule and the engine's policy for this change (the depth rule binds writes, mkdir and
-// renames, never removals: #124), then A's window. to: a rename's target.
+// renames, never removals), then A's window. to: a rename's target.
 bool may_change(Files& f, const char* path, file_engine::Operation op, const char* to = 0) {
     if (!M::writable(path) || (to && !M::writable(to))) return false;
     if (to ? !storage_server::valid_rename(path, to) : !storage_server::valid_change_path(path, op)) return false;
@@ -171,7 +171,7 @@ int open(void* c, const char* path, bool write) {
     if (write) ++f.writing;
     return r.value;
 }
-// #144 read-ahead: C::stream_buffer in two halves. The responder's reads take the bytes of one half while the
+// read-ahead: C::stream_buffer in two halves. The responder's reads take the bytes of one half while the
 // request for the next ones (C::read_start, left out) fills the other: A reads while USB sends.
 const uint32_t half_bytes = C::stream_capacity / 2;
 static_assert(C::stream_max <= half_bytes && half_bytes % 32 == 0, "one request fills at most a half");
@@ -268,8 +268,8 @@ int collect(Files& f) {
     return 0;
 }
 namespace {
-// #144: the piece goes out (op 0x2b) and the call returns: B receives the next one while A writes. A's answer is
-// collected at the next write or the close (collect), whose failure fails the upload (#4: then removed).
+// the piece goes out (op 0x2b) and the call returns: B receives the next one while A writes. A's answer is
+// collected at the next write or the close (collect), whose failure fails the upload (then removed).
 int write(void* c, int fd, const xyf_core::Byte* data, xyf_core::U32 n) {
     Files& f = of(c);
     const int was = collect(f);
@@ -285,7 +285,7 @@ int write(void* c, int fd, const xyf_core::Byte* data, xyf_core::U32 n) {
 }
 int seek(void* c, int fd, xyf_core::U32 offset) {
     Files& f = of(c);
-    if (fd == f.ahead_fd) drop_ahead(f);                            // #144: A's position moves past the read-ahead
+    if (fd == f.ahead_fd) drop_ahead(f);                            // A's position moves past the read-ahead
     if (f.link) return M::f_link;
     const C::Reply r = C::seek(fd, int(offset));                   // op 0x2c, SEEK_SET
     if (r.outcome) return fail(f, r);
@@ -338,8 +338,8 @@ int move(void* c, const char* from, const char* to, bool over) {
     return error ? errno_result(error) : from_status(f, code);
 }
 int rename(void* c, const char* from, const char* to) { return move(c, from, to, false); }
-// #4 SendObject: the upload is tmp/put-<size>-<handle> (file_engine::upload_name; its folders made as FILE_WRITE's),
-// renamed onto path with rename_over (A checks its size against the name), or unlinked. #513: on /fat32 (another
+// SendObject: the upload is tmp/put-<size>-<handle> (file_engine::upload_name; its folders made as FILE_WRITE's),
+// renamed onto path with rename_over (A checks its size against the name), or unlinked. On /fat32 (another
 // volume: no rename from tmp/) the upload is path itself, written in place; a failed one is removed (!keep), so a
 // file it was replacing is gone too.
 static_assert(sizeof(Files::upload) == file_engine::upload_bytes, "an upload's name");
@@ -368,7 +368,7 @@ int upload(void* c, const char* path, xyf_core::U32 size, xyf_core::U32 tag) {
 }
 int commit(void* c, const char* path, bool keep) {
     Files& f = of(c);
-    if (!f.upload[0]) return keep ? 0 : change(c, 0x25u, path);   // #513: written in place (/fat32)
+    if (!f.upload[0]) return keep ? 0 : change(c, 0x25u, path);   // written in place (/fat32)
     if (!keep) return change(c, 0x25u, f.upload);
     const int code = move(c, f.upload, path, true);
     static const char inbox[] = "/yaffs2/xy-forever/inbox/";

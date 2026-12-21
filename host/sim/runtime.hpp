@@ -24,21 +24,21 @@ void attach_sdram(int fd);
 struct Shared {
     std::atomic<int32_t> a_silent, a_slow_ms, drop_request, drop_body, cable_pull, cut_after, fail_write;
     std::atomic<int32_t> fail_mount;              // the Nth yaffs mount from now fails (EIO)
-    std::atomic<int32_t> stall_replies;           // #314: no reply leaves B while set (an IN urb never completes)
+    std::atomic<int32_t> stall_replies;           // no reply leaves B while set (an IN urb never completes)
     std::atomic<int32_t> hold_clock;              // device time moves only by advance, jump and board events
     std::atomic<int32_t> a_silenced; // B's class requests a_silent kept from A, or A's answer to (tests: B waits)
     std::atomic<uint32_t> clock_reads[2]; // device clock reads by A and B (tests: B waits on a request)
     // Test hooks: the Nth stock select on A switches the partition and then answers failure;
     // every yaffs unmount fails while fail_unmount is set; the Nth posix open on A (the marker's
     // restore) fails; the next path body reaches the stock path buffer whole (240 bytes, no NUL
-    // added) instead of cut at 239 bytes; the next fail_write_open opens for writing that B sends to A answer EBADF (#195).
+    // added) instead of cut at 239 bytes; the next fail_write_open opens for writing that B sends to A answer EBADF.
     std::atomic<int32_t> fail_select, fail_unmount, fail_open, full_path, fail_write_open;
     std::atomic<int64_t> space; // bytes yaffs may still write (< 0: unlimited)
     std::atomic<int32_t> statfs_override, statfs_block_bytes, statfs_free_blocks, statfs_fail;
     std::atomic<int32_t> storage_ops, play, cuts;
     std::atomic<int32_t> b_listening; // the USB CDC endpoint is open (TCP port listening)
-    std::atomic<uint32_t> usb_bus_resets; // control "unplug": the cable out and in (#65; B closes its client)
-    std::atomic<int32_t> ask; // --ask: #65's setting as settings.json says (else it reads Off)
+    std::atomic<uint32_t> usb_bus_resets; // control "unplug": the cable out and in (B closes its client)
+    std::atomic<int32_t> ask; // --ask: "Ask before USB control" as settings.json says (else it reads Off)
     // The chip's partition register as A's last stock select left it (0 user area: yaffs; 1, 2 boot
     // partitions), and the yaffs media changes made while a boot partition was selected (on the
     // device they would land on that boot partition).
@@ -81,7 +81,7 @@ struct Shared {
     // host/sim/boot.cpp: per processor, 1 while its stock bootloader
     // stand-in runs (after a reset, until it boots XY Forever). The
     // board's reset delays (ms from a reset until the processor's bootloader is on the link) and
-    // whether the requests A took and never answered reach A's bootloader (Test 108; switchable).
+    // whether the requests A took and never answered reach A's bootloader (switchable).
     std::atomic<int32_t> in_bootloader[2];
     std::atomic<int32_t> a_boot_ms, b_boot_ms, a_redeliver;
     // set a_stall_now MS: A's main thread (its loop) stalls MS ms of device time at its next
@@ -109,7 +109,7 @@ struct Shared {
     // Opens of anything under /yaffs2/xy-forever/stage2/ on A (a plain boot makes none), and
     // stage-2 calls through the trampoline stand-in (host/sim/stage2.cpp).
     std::atomic<int32_t> stage2_opens, stage2_calls;
-    // #419: bytes A read from the files XYF_SIM_WATCH_READS names ("PATH,PATH,...", at most 4, exact paths), each its
+    // bytes A read from the files XYF_SIM_WATCH_READS names ("PATH,PATH,...", at most 4, exact paths), each its
     // own count: a test sees how often a flow reads the same bytes.
     std::atomic<uint32_t> watched_reads[4];
     // set unmount_ms MS: every read-write yaffs unmount on A (the window close; the device's
@@ -129,11 +129,11 @@ struct Shared {
     // set rename_fault N, rename_fault_kind K: the Nth yaffs rename on A from now fails with EIO
     // (K 1, nothing renamed), is followed by a power cut (K 2) or leaves A silent from then on (K 3: a_silent).
     std::atomic<int32_t> rename_fault, rename_fault_kind;
-    // set read_fault N, read_fault_kind K (#327): the Nth read of a file in xy-forever/tmp/ (an upload, a package's
+    // set read_fault N, read_fault_kind K: the Nth read of a file in xy-forever/tmp/ (an upload, a package's
     // staged file) on A from now fails with EIO (K 1) or comes back with its first byte flipped (K 2): file.write_end's
     // read-back, file.hash.
     std::atomic<int32_t> read_fault, read_fault_kind;
-    // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails (#178)
+    // set fail_list 1: closing A's listing of xy-forever/firmware fails (EIO) while set: every library scan fails
     std::atomic<int32_t> fail_list;
     std::atomic<uint32_t> package_gc; // B: idle collector state, for deterministic foreground/preemption tests
     // Test hooks (control "knob ID DELTA [COUNT]", "knob_raw HEX [COUNT]", "knob_jump N"): PSoC frames for
@@ -241,7 +241,7 @@ void host_start(); // processor start: this thread is main
 void host_poll(); // at host calls on the main thread (A's control stall)
 void stock_bootloader(); // after a reset: the stock bootloader's side of the boot
 void power_on_image(); // B at power-on: the image its bootloader read (boot.cpp)
-// #349 (host/sim/devices.cpp): the stock OS's greet flag in B's SDRAM (usb_menu.hpp greet_sites); os_loaded: B, as the OS
+// (host/sim/devices.cpp): the stock OS's greet flag in B's SDRAM (usb_menu.hpp greet_sites); os_loaded: B, as the OS
 // starts: its image's data sets the flag to 0, as every OS load does on the device.
 uint32_t greet_flag_address();
 void os_loaded();

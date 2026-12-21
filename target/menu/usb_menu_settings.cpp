@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): CONFIG_GET, CONFIG_SET (#26); settings.json, the Settings page (#21); SETTINGS_GET, SETTINGS_SET (#516).
+// XY Forever USB service (usb_menu.hpp): CONFIG_GET, CONFIG_SET; settings.json, the Settings page; SETTINGS_GET, SETTINGS_SET.
 #include "menu/usb_menu_settings.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
@@ -6,10 +6,10 @@
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_pack_list_save.hpp"
 namespace usb_service {
-// #26: the saved inputs over USB (mods_io config_view, config_set); a build without the menu's state: unsupported.
-// Since #402 there are no mods: CONFIG_GET reports none, and CONFIG_SET takes an empty selection only. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
+// the saved inputs over USB (mods_io config_view, config_set); a build without the menu's state: unsupported.
+// There are no mods: CONFIG_GET reports none, and CONFIG_SET takes an empty selection only. CONFIG_GET: u32 version. Reply: u32 status, version, record, count, flags, saving, base NUL,
 // generation NUL, the mods= line. CONFIG_SET: u32 version, u32 flags, mods NUL, SHA-256 of every byte before it.
-// Reply: u32 status, u32 version, the reason (refused). Version 2 (#290, protocol 1.36): CONFIG_GET's mods line ends
+// Reply: u32 status, u32 version, the reason (refused). Version 2 (protocol 1.36): CONFIG_GET's mods line ends
 // in NUL and the pack inputs follow (the record's packs= and deleted= lines); CONFIG_SET has base NUL before
 // mods and packs NUL after it (config_set_packs).
 void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
@@ -89,7 +89,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; reason[i] && i != 80; ++i) p[at++] = uint8_t(reason[i]);
     send(P::t_config_set, seq, p, at);
 }
-// CONFIG_STARTUP (#457): version, prepare, library entry id NUL. The Firmware page's knob 2 over USB
+// CONFIG_STARTUP: version, prepare, library entry id NUL. The Firmware page's knob 2 over USB
 // (mods_io::startup): the startup firmware, saved at a quiet moment; the next boot does the rest. With prepare, that
 // rest now, still at the menu (prepare_now: its content, then the default). Reply: u32 status, version (ok only).
 
@@ -148,7 +148,7 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
         else if (page_busy()) code = P::s_busy;
         else {
             char named[xyf::store::max_id + 1] = {};
-            frame_id(named, id, end - 8); // #455: before the settle (usb_menu_files.cpp frame_id)
+            frame_id(named, id, end - 8); // before the settle (usb_menu_files.cpp frame_id)
             if (P::get32(payload + 4) >= 2) settle_writes(); // A's window closed, the catalog fetched again
             code = xy_forever::mods_io::converge_request(P::get32(payload + 4), named, true);
             if (code == P::s_ok && P::get32(payload + 4) == 3) package_closed = 0;
@@ -173,7 +173,7 @@ namespace xy_forever { namespace usb_menu {
 // settings.json (settings.hpp; usb_menu.hpp).
 xs::Record settings_record XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
 U32 settings_loaded XYF_DATA = 0;
-// #21: what settings.json holds (as read or last saved): the page marks a row whose value differs from it.
+// what settings.json holds (as read or last saved): the page marks a row whose value differs from it.
 U32 stored_power_on XYF_DATA = xs::power_play;
 U32 stored_usb XYF_DATA = xs::usb_mtp_serial;
 U32 stored_confirm XYF_DATA = 1;
@@ -181,7 +181,7 @@ U32 stored_saver XYF_DATA = xs::saver_1;
 U32 stored_workspaces XYF_DATA = 1;
 bool settings_load() {
     if (settings_loaded) return true;
-    if (!menu_link::usb_idle()) return false; // 191: not while A's catalog is on its way
+    if (!menu_link::usb_idle()) return false; // not while A's catalog is on its way
     if (!a_serving() || job_running() || closing) return false; // later: once A serves, the slot is free
     char text[xs::max_text + 1];
     uint32_t bytes = 0;
@@ -209,7 +209,7 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
     xs::gate_key(confirm_gate, key, pressed, injected);
     return true;
 }
-// #191: a pick saves on its own (settings.hpp; as a pack's flip, mods_save.ipp): the whole
+// a pick saves on its own (settings.hpp; as a pack's flip, mods_save.ipp): the whole
 // record, quiet_ms after the last pick (quick picks: one write), or the pass after the page is left. due: 1 a pick
 // waits for its write, 2 its write failed (the next pick or leaving tries again); since: the last pick; job: the write's
 // config job (0: none); written: the record it writes (stored_* once it is done); left: 1 the page was just left.
@@ -218,10 +218,10 @@ U32 settings_since XYF_DATA = 0;
 U32 settings_job XYF_DATA = 0;
 U32 settings_left XYF_DATA = 0;
 xs::Record settings_written XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
-// #289: the setup's end (#407: no question): 1 its record "done" due, 2 that write runs.
+// the setup's end (no question): 1 its record "done" due, 2 that write runs.
 U32 setup_stage XYF_DATA = 0;
 U32 setup_job XYF_DATA = 0;
-// #407: the first start's setup runs this boot: its computer is trusted without the #65 question (usb_menu_entry.cpp)
+// the first start's setup runs this boot: its computer is trusted without the trust question (usb_menu_entry.cpp)
 U32 trust_first XYF_DATA = 0;
 uint32_t setup_store(bool done) {
     namespace cv = xyf::converge;
@@ -271,7 +271,7 @@ U32 settings_marks() {
            (r.saver != stored_saver ? 1u << xs::row_saver : 0u) |
            (r.workspaces != stored_workspaces ? 1u << xs::row_workspaces : 0u);
 }
-// #191: USB mode as B's copy holds it: a pick applies at once (usb_menu.hpp serial_off, mtp_off).
+// USB mode as B's copy holds it: a pick applies at once (usb_menu.hpp serial_off, mtp_off).
 bool serial_off() { return settings_record.usb == xs::usb_mtp_only; }
 bool mtp_off() { return settings_record.usb == xs::usb_serial; }
 const char* settings_set(uint32_t row, uint32_t value) {
@@ -282,7 +282,7 @@ const char* settings_set(uint32_t row, uint32_t value) {
     if (row == xs::row_power_on) r.power_on = value;
     else if (row == xs::row_usb) r.usb = value;
     else if (row == xs::row_confirm) r.confirm = value;
-    else if (row == xs::row_saver) r.saver = value; // #315: key_ui's next pass uses it
+    else if (row == xs::row_saver) r.saver = value; // key_ui's next pass uses it
     else if (row == xs::row_workspaces) r.workspaces = value;
     else return 0;
     settings_due = 1;
@@ -326,7 +326,7 @@ const char* settings_step(bool now_due) {
     settings_due = 0;
     return 0;
 }
-// #516 settings.get's saving: 0 saved, 1 a change waits for its quiet moment or is being written, 2 its write failed.
+// settings.get's saving: 0 saved, 1 a change waits for its quiet moment or is being written, 2 its write failed.
 uint32_t settings_saving() {
     if (settings_job || (settings_due == 1 && settings_marks())) return 1;
     return settings_due == 2 ? 2u : 0u;
@@ -338,7 +338,7 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     settings_load(); // once A serves (one bounded read)
     const xs::Record& r = settings_record;
     bool changed = false;
-    if (content_step(s)) changed = true; // #292
+    if (content_step(s)) changed = true;
     if (r.newer && !s.settings_note) {
         s.settings_note = xs::note_newer;
         changed = true;
@@ -348,9 +348,9 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     const bool on_page = xyf::menu::in_settings(s.screen);
     const bool now_due = settings_left == 1;
     settings_left = on_page ? 0u : settings_left ? 2u : 1u;
-    if (!settings_job) setup_finish(); // #289
+    if (!settings_job) setup_finish();
     if (const char* note = settings_step(now_due)) {
-        if (note == xs::note_saved) { // #413: never shown (a pick applies at once: nothing to confirm)
+        if (note == xs::note_saved) { // never shown (a pick applies at once: nothing to confirm)
             menu_log_event("settings: saved");
         } else {
             line = note;
@@ -369,7 +369,7 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
 }
 }}
 namespace usb_service {
-// #516: the device settings over USB, the Settings pages' own (usb_menu_settings.cpp settings, settings_set): a
+// the device settings over USB, the Settings pages' own (usb_menu_settings.cpp settings, settings_set): a
 // change takes the path a value's knob takes, applied at once and saved quiet_ms after the last change; the pages
 // show it on their next pass (settings_view). A build without them: unsupported.
 // SETTINGS_GET: u32 version. Reply: u32 status, version, power_on, usb, confirm, saver, workspaces, newer, saving.

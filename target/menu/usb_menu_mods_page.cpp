@@ -17,7 +17,7 @@
 namespace xy_forever { namespace usb_menu {
 uint32_t page_serving() { return a_serving() ? uint32_t(P::s_ok) : uint32_t(P::s_link); }
 volatile uint32_t& page_mount() { return mounted; }
-// #379: page_busy only asks; the idle blob collector is not "busy" (it yields to whoever needs storage). page_claim
+// page_busy only asks; the idle blob collector is not "busy" (it yields to whoever needs storage). page_claim
 // is the ask of work about to use storage: it stops the collector first, then asks.
 bool page_busy() { return rehearsal_active() || recovery_pending || job_running_not_gc() || closing XYF_OR_MTP_BUSY; }
 bool page_claim() {
@@ -61,8 +61,8 @@ void job_view(JobView& v) {                                             // as jo
         v.commit = 0;
         return;
     }
-    if (job_kind == 3) return adopt_view(v);                             // #178: the stock entry's adoption
-    if (job_kind == 4) return workspace_view(v);                         // #508: workspace swapper
+    if (job_kind == 3) return adopt_view(v);                             // the stock entry's adoption
+    if (job_kind == 4) return workspace_view(v);                         // workspace swapper
     if (job_kind) {                                                      // a content switch (its own id)
         const ContentSlot& c = cslot();
         v.state = job_state;
@@ -83,7 +83,7 @@ bool content_offer() { return recovery_offer == 1; }
 const char* content_undo() {                                             // the menu's PLAY on the first row
     if (recovery_offer != 1) return 0;
     if (!menu_usb) return "Content switch: needs USB on in the menu.";
-    // the previous entry back, as the default (a boot once's journal: no default, #406)
+    // the previous entry back, as the default (a boot once's journal: no default)
     const U32 code = content_begin(recovery_record.previous, true, recovery_record.write_default != 0);
     return code == P::s_ok   ? "Installing content..." :
            code == P::s_busy ? "Busy: a job is running." :
@@ -98,7 +98,7 @@ uint32_t content_switch_once(const char* id) {
     return code;
 }
 uint32_t adopt_start(const char* id, uint32_t mode) { return adopt_begin(id, mode); }
-// #291: STOP while the base's content set is read (adopt_content, nothing written yet): it ends now (error 19, as a
+// STOP while the base's content set is read (adopt_content, nothing written yet): it ends now (error 19, as a
 // cancelled build's; the next start reads it again: one pass hashes the whole content, so it has nothing to resume).
 // Past the reading (its writes, a few requests) it goes on to its end: s_state.
 uint32_t adopt_stop() {
@@ -143,7 +143,7 @@ uint32_t content_set_check(const char* id, const char*& why) {
         if (st.kind != xyf::content::official)
             why = "Another firmware's content is installed, and the base has no content set.";
     } else if (code != P::s_not_found) return code;
-    return why ? P::s_refused : P::s_ok; // #407: the content as it is (the build reads it all)
+    return why ? P::s_refused : P::s_ok; // the content as it is (the build reads it all)
 }
 bool official_copy_due() {
     if (job_running() || closing XYF_OR_MTP_BUSY || uploading() || !a_serving()) return false;
@@ -226,7 +226,7 @@ void pack_job_view(PackJobView& v) {
     v.id = j.id;
     v.error = j.error;
     v.status = j.code;
-    // #413: an import's files (then, linked and its .tfw removed, all of them); #418: a pack turned on or off its files
+    // an import's files (then, linked and its .tfw removed, all of them); a pack turned on or off its files
     // (one rename), a deleted one's as removed, a .tfw deleted one file, freeing space the blobs found and removed
     if (j.op == xyf::packs::op_import) {
         v.total = pack_import_total;
@@ -251,7 +251,7 @@ uint32_t pack_job_stop() {
         }
         return P::s_ok;
     }
-    if (j.stage == pj_take) { // #424: between two requests; the next plan takes it over again (the pack as found)
+    if (j.stage == pj_take) { // between two requests; the next plan takes it over again (the pack as found)
         settle_begin();
         pack_job_end(pack_error, P::s_cancelled);
         return P::s_ok;

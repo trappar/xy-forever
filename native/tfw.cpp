@@ -228,7 +228,7 @@ bool Archive::raw_read(U32 offset, Byte* destination, U32 count) {
         if (!checkpoint(work_) || amount > header_.ciphertext_size - block ||
             !input::read(source_, header_.ciphertext_offset + block, cipher, amount))
             return false;
-        // #279: the chain is the block before (no copy per block); a whole block goes without a count per byte.
+        // the chain is the block before (no copy per block); a whole block goes without a count per byte.
         const Byte* chain = previous;
         for (U32 at = 0; at < amount; at += 16) {
             if (!aes_.decrypt(cipher + at, clear)) return false;

@@ -1,4 +1,4 @@
-// XY Forever USB service (usb_menu.hpp): #424: a pack taken over.
+// XY Forever USB service (usb_menu.hpp): a pack taken over.
 #include "menu/usb_menu_pack_take.hpp"
 #include "menu/usb_menu_pack_plan.hpp"
 #include "menu/usb_menu_transport.hpp"
@@ -9,7 +9,7 @@
 #include "menu/usb_menu_pack_members.hpp"
 #include "menu/usb_menu_home.hpp"
 namespace usb_service {
-// #424: a pack in content/dlc/ without our records (teenage engineering's updater put it there) taken over in place,
+// a pack in content/dlc/ without our records (teenage engineering's updater put it there) taken over in place,
 // as the boot plan's step before turning it off (pack_plan.hpp op_take). Afterwards it is as an imported pack is:
 // each file a link to its sealed blob (blobs/<sha256>, mode 0444), our records in pack-records/<id>/.
 // - walk: the pack's files listed (at most xyf::manifest::max_files, paths of at most max_path bytes, as a record's

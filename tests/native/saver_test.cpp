@@ -1,4 +1,4 @@
-// target/ui/saver.hpp (#315): the screen saver's start, wake, hold, setting and frames, on a driven clock.
+// target/ui/saver.hpp: the screen saver's start, wake, hold, setting and frames, on a driven clock.
 #include "doctest.h"
 #include <cstdio>
 #include <cstring>
@@ -62,13 +62,13 @@ TEST_CASE("saver: a screen that stays or any work holds it off and ends it; off 
     CHECK(!s.on);
     menu::State m;
     menu::start(m, nullptr, true);
-    CHECK((!saver::holds(m, false) && saver::holds(m, true))); // the #65 question
+    CHECK((!saver::holds(m, false) && saver::holds(m, true))); // the trust question
     m.storage = menu::storage_unavailable;
     CHECK(saver::holds(m, false));
     m.storage = menu::storage_ready;
     m.screen = menu::Screen::content;
     m.hold = true;
-    CHECK(saver::holds(m, false)); // m4 held on Content (#187)
+    CHECK(saver::holds(m, false)); // m4 held on Content
 }
 
 TEST_CASE("saver: the mark bounces inside the screen, changing colour at each bounce") {

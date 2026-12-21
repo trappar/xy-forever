@@ -1,11 +1,11 @@
-// XY Forever USB service (usb_menu.hpp): TFW_CHECK, INSTALL; #8: the RAM-only A admission rehearsal (lab build).
+// XY Forever USB service (usb_menu.hpp): TFW_CHECK, INSTALL; the RAM-only A admission rehearsal (lab build).
 #include "menu/usb_menu_install.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_stream.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 namespace usb_service {
-// #8's RAM-only rehearsal (XYF_A_STAGE: the lab build, never the product): one request left out per menu pass. No
+// The RAM-only A admission rehearsal (XYF_A_STAGE: the lab build, never the product): one request left out per menu pass. No
 // writer or filesystem mutation.
 #if defined(XYF_A_STAGE)
 namespace ais = xy_forever::a_install_stage;
@@ -36,7 +36,7 @@ void rehearsal_pump() {
                 rehearsal_end(P::s_link);
                 return;
             }
-            file_client::rpc_entered(); // #281: claim asks A no more (it never waits here)
+            file_client::rpc_entered(); // claim asks A no more (it never waits here)
         } else if (s.step == rs_preflight) {
             if (r.value || r.error != ais::version) {
                 rehearsal_end(r.value ? U32(r.value) : U32(P::s_unsupported));
@@ -231,7 +231,7 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
 // staged image. UNINSTALL differs only in the image acceptance (the exact
 // stock 1.2.1 os.ldr instead of an XY Forever build) and the reply type.
-// previous (#417): validate_image's, from the uninstall job when it restores the library's previous entry.
+// previous: validate_image's, from the uninstall job when it restores the library's previous entry.
 U32 write_staged(const uint8_t* payload, U32 length, bool uninstall, const uint8_t* previous) {
     U32 code = P::s_ok;
     result.install_written = result.install_ms = 0;

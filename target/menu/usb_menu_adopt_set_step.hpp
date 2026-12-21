@@ -4,7 +4,7 @@
 #include "menu/usb_menu_internal.hpp"
 #include "menu/usb_menu_adopt.hpp"
 namespace usb_service {
-// One step of the adoption's content set (#183: cs_entry to cs_folders); any other step: nothing.
+// One step of the adoption's content set (cs_entry to cs_folders); any other step: nothing.
 void content_set_step(AdoptSlot& a);
 }
 #endif
