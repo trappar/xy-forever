@@ -311,7 +311,7 @@ extern "C" void xy_forever_key_ui() {
     if (!byte(psoc_open)) {
         r.exit_reason = exit_link;
         starting_why = "no key link.";
-        show(2, "No key link. Booting normal OP-XY...");
+        show(2, "No key link.");
     } else run_menu(r);
     crash_off(); // the vector the stock code left, before any hand-off
     set_key_callback(0);

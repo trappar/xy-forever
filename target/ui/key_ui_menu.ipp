@@ -320,6 +320,8 @@ void run_menu(Result& r) {
     while (menu_pass(r, m)) {}
     menu_screen = 0;
     starting_name();
-    if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";
-    show(2, r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
+    // It ends to boot (exit_play: the screen names what starts) or on a lost link to A without USB (exit_link: the
+    // fault screen follows).
+    if (r.exit_reason != exit_play) starting_why = "internal link lost.";
+    show(2, r.exit_reason == exit_play ? " " : "Internal link lost.");
 }
