@@ -51,12 +51,7 @@ static bool pack_import_read(void* context, U32 offset, xyf_core::Byte* out, U32
     return j.plain.read(j.plain.context, offset, out, count);
 }
 
-bool pack_import_name(const char* name) {
-    if (!xyf::manifest::pack_name(name)) return false;
-    const U32 n = xt::length(name);
-    return n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 't' && (name[n - 2] | 32) == 'f' &&
-           (name[n - 1] | 32) == 'w';
-}
+bool pack_import_name(const char* name) { return xyf::firmware_inbox::archive_name(name); }
 
 // Literal directory entries, with the already checked parent. stat follows links.
 int pack_kind(ContentIo& io, const char* parent, const char* wanted) {
@@ -413,7 +408,9 @@ U32 pack_import_window(PackImportJob& j) {
         return P::s_storage;
     if (was == 1) { // resumed: what its record says is done stays done
         j.resumed = true;
-        if ((code = pack_progress_read(j))) return code;
+        // The owner could have changed a referenced blob or the source since STOP. Re-read the
+        // member stream on firmware resumes; verified blobs already published still need no writes.
+        if (!j.firmware.id[0] && (code = pack_progress_read(j))) return code;
     } else {
         if (tmp == 1 && (code = pack_progress_remove(j))) return code; // an earlier attempt's, its folder gone
         const auto mkdir = file_client::mkdir(j.staging);

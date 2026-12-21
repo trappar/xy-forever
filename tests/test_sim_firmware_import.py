@@ -95,6 +95,31 @@ class FirmwareInbox(packs.PackSetup):
             self.assertFalse(self.entry.exists())
             self.assertFalse((self.root / 'content' / name).exists())
 
+    def test_conflicting_outer_version_does_not_claim_another_release(self):
+        data = firmware()
+        struct.pack_into('<H', data, 0x114, 5)
+        self.file.write_bytes(data)
+        self.assertIn('Importing OP-XY 1.2.6', self.stopped())
+        self.assertTrue(self.file.exists())
+        self.assertFalse(self.entry.exists())
+
+    def test_writable_legacy_blob_replaced_with_sealed_copy(self):
+        path = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(packs.SAMPLE)
+        self.boot()
+        self.assertEqual(path.stat().st_mode & 0o777, 0o444)
+        self.assertEqual(path.read_bytes(), packs.SAMPLE)
+
+    def test_same_os_different_content_keeps_both_the_installed_entry_and_upload(self):
+        self.boot()
+        original = (self.entry / 'content.sha256').read_bytes()
+        self.file.write_bytes(firmware(extra=[(packs.PREFIX + 'samples/new.wav', b'new')]))
+        self.restart_menu()
+        self.assertIn('Importing OP-XY 1.2.6', self.stopped())
+        self.assertTrue(self.file.exists())
+        self.assertEqual((self.entry / 'content.sha256').read_bytes(), original)
+
     def test_corrupt_ldr(self):
         self.file.write_bytes(firmware(image=b'bad image' * 100))
         self.assertIn('Importing OP-XY 1.2.6', self.stopped())
@@ -153,9 +178,14 @@ class FirmwareInbox(packs.PackSetup):
         self.until(lambda: self.report().get('state') == 2, 'stopped')
         self.assertFalse(self.entry.exists())
         self.assertTrue(self.file.exists())
-        self.assertTrue(list((self.root / resume.TMP).glob('pkg-r-*.p0')))
+        progress = next((self.root / resume.TMP).glob('pkg-r-*.p0'))
+        (progress.with_suffix('') / 'asset.part').write_bytes(b'cut')
+        blob = self.root / 'xy-forever/blobs' / hashlib.sha256(packs.SAMPLE).hexdigest()
+        blob.unlink()
         self.restart_menu()
         self.until(lambda: self.entry.exists() and not self.file.exists(), 'resumed')
+        self.assertEqual(blob.read_bytes(), packs.SAMPLE)
+        self.assertFalse((self.entry / 'asset.part').exists())
         self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 67)
 
     def test_cut_and_resume(self):

@@ -455,7 +455,10 @@ uint32_t pack_scan_step() {
     // discard the upload too so the same plan cannot reinstall the entry it just removed.
     for (uint32_t i = 0; i != pk_actual.firmware_count; ++i) {
         const uint32_t row = index_of(pk_actual.firmware[i].source);
-        if (row == ~0u) return fail("Firmware library full. Remove a firmware first.");
+        if (row == ~0u) {
+            if (firmware) continue; // let the requested deletion run, then admit the overflow at next boot
+            return fail("Firmware library full. Remove a firmware first.");
+        }
         xpk::add(pk_plan, base_doomed(row) ? xpk::op_delete : xpk::op_import, xpk::inbox_first + i);
     }
     if (late != ~0u) { // the default's delete, then a collect (its blobs), run after the switch: the plan's last steps

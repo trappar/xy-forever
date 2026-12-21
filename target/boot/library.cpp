@@ -107,11 +107,22 @@ Choice boot_choice(const Library& library, uint32_t& index) {
 }}
 
 namespace xyf { namespace firmware_inbox {
+// Same size limit as a pending pack's id. Only literal, printable inbox file names.
+bool archive_name(const char* name) {
+    uint32_t n = 0;
+    if (!name) return false;
+    for (; name[n]; ++n) {
+        const uint8_t c = uint8_t(name[n]);
+        if (n == 63 || c < 32 || c > 126 || c == '/' || c == '\\' || c == ':') return false;
+    }
+    return n > 4 && xyf_core::text::same_ignoring_case(name + n - 4, ".tfw") &&
+           !xyf_core::text::contains_ignoring_case(name, n, "bootloader");
+}
 bool preview(const uint8_t* h, uint32_t size, Preview& p) {
     if (size < 0x45 || h[0] != 0xba || h[1] != 0xbe || h[2] != 0xca || h[3] != 0xfe || h[64] != 0xbe || h[65] != 0xef ||
         h[66] != 0xca || h[67] != 0xfe || h[68] != 1)
         return false;
-    uint32_t fields[4];
+    uint32_t* fields = p.fields;
     for (uint32_t i = 0; i < 4; ++i) fields[i] = uint32_t(h[8 + 2 * i]) | uint32_t(h[9 + 2 * i]) << 8;
     char* version = p.version;
     for (uint32_t i = 0; i < 4; ++i) {

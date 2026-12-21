@@ -141,11 +141,7 @@ template<class Fs> void scan_firmware_inbox(Fs& fs, Library& out) {
         if (!e) break;
         if (e[dirent_type] != dirent_regular) continue;
         const char* name = reinterpret_cast<const char*>(e + dirent_name);
-        uint32_t n = 0;
-        while (n < 64 && name[n]) ++n;
-        if (n == 64 || n <= 4 || name[n - 4] != '.' || (name[n - 3] | 32) != 't' || (name[n - 2] | 32) != 'f' ||
-            (name[n - 1] | 32) != 'w')
-            continue;
+        if (!firmware_inbox::archive_name(name)) continue;
         char file[path_capacity];
         if (!path(file, root, "/inbox/", name)) continue;
         const int fd = fs.direct_open(file);

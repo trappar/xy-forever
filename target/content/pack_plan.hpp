@@ -35,7 +35,7 @@ namespace xyf { namespace packs {
 // a firmware marked for deletion is no pack: plan() takes a mask of library rows (at most max_firmware) and its
 // steps name a row as pack = max_packs + row (is_firmware).
 static const uint32_t max_packs = 24, max_firmware = 16, name_bytes = 64,
-                      max_steps = 2 * max_packs + 1 + 2 * max_firmware, label_bytes = 32,
+                      max_steps = 2 * max_packs + 2 + 2 * max_firmware, label_bytes = 32,
                       heading_chars = 26; // about what the progress heading shows whole (300 px of body text)
 enum Kind : uint8_t { k_none = 0, k_archive, k_retained, k_enabled, k_firmware, k_foreign, k_library };
 struct Pack {
