@@ -39,7 +39,7 @@ from .ldr import parse_ldr, validate_memory
 from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY
 from .xyf_entry import firmware_fields, read_files_sha256
 
-STOCK_SHA256 = '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f'  # stock OS 1.2.1 (stock_facts.json)
+STOCK_SHA256 = '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f'  # OS 1.2.1 (pins/stock_facts.json)
 STOCK_BYTES = 2373336
 PROFILE = 'opxy-1.2.1'  # Open-XY's profile of it: profiles/opxy-1.2.1.json in an Open-XY checkout
 ENTRY = 'xyf-dev'

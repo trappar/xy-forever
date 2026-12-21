@@ -77,7 +77,7 @@ The tests that run the Blackfin toolchain (marker `toolchain`) do it in the buil
 and `check` and CI fail them instead (`XYF_REQUIRE_CONTAINER`).
 
 The product build needs no stock files: the only stock values its image holds (the cold descriptor's helper
-CRC-32s) and the pair's sizes and SHA-256s come from `stock_facts.json`, by component and version
+CRC-32s) and the pair's sizes and SHA-256s come from `pins/stock_facts.json`, by component and version
 (`xyf_dev/build/stock_facts.py`). With the stock pair present, as in `check`, it first recomputes every fact from
 the files and fails on a difference, and checks the span tables in `target/` (their only home) against the
 bootloader; without it those checks are skipped. No build mode embeds the stock OS.
@@ -88,7 +88,7 @@ uploaded.
 
 `mise run build`, `mise run verify` and the check's build steps go through Turborepo's local cache
 (`scripts/dev/firmware_cache.py`, `turbo.json`), on the host; only a miss starts the build container. The build's key
-is every file `xyf-build` hashes as its sources (`toolchains.json` among them: the image and its pins), plus the
+is every file `xyf-build` hashes as its sources (`pins/toolchains.json` among them: the image and its pins), plus the
 SHA-256 of the stock pair and of `uv.lock`, computed on every run; verify's key is the build's. With all of them unchanged, `build/product` and the `--verify` log are restored; anything else
 rebuilds. A failed build or verify is never cached. The cache is the main checkout's `.turbo/cache`, shared by its worktrees ([dev tools](dev-tools.md#a-fresh-worktree); gitignored, 1 GB, never uploaded). `--force` builds past it; deleting `.turbo/` clears it.
 

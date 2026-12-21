@@ -7,7 +7,7 @@ import { MAX_IMAGE, firmwareRefusal } from './firmware.ts';
 import { LIBRARY_ROOT } from './paths.ts';
 import { crc32 } from './v1.ts';
 
-/** Stock OS 1.2.1 os.ldr SHA-256 (stock_facts.json; dev_entry.STOCK_SHA256). */
+/** Stock OS 1.2.1 os.ldr SHA-256 (pins/stock_facts.json; dev_entry.STOCK_SHA256). */
 export const STOCK_SHA256 = '60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f';
 const BUILD_FORMAT = 'opxy-kit-build/1';
 const LAYOUT_FORMAT = 'opxy-layout/1';

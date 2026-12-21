@@ -1,5 +1,5 @@
 """The firmware build container (#321): every firmware build, and every test that needs the Blackfin toolchain, runs
-in the image toolchains.json pins ("image": docker/toolchain.Dockerfile, published by toolchain-image.yml) on every
+in the image pins/toolchains.json pins ("image": docker/toolchain.Dockerfile, published by toolchain-image.yml) on every
 OS, so the bytes come from the image, never from the host that ran it.
 
     container.run(['xyf-build', '--xyf-mtp-usb', '--out', 'build/mtp-usb'])
@@ -36,8 +36,8 @@ class ContainerError(Exception):
 
 
 def image():
-    """The pinned image: name@sha256:digest (this checkout's toolchains.json, whatever tree a run builds)."""
-    return json.loads((ROOT / 'toolchains.json').read_text())['image']
+    """The pinned image: name@sha256:digest (this checkout's pins/toolchains.json, whatever tree a run builds)."""
+    return json.loads((ROOT / 'pins/toolchains.json').read_text())['image']
 
 
 def command(argv, root=ROOT, out=None, environ=os.environ):

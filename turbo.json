@@ -42,8 +42,8 @@
         "xyf_dev/build/xyf_build.py",
         "xyf_dev/build/xyf_stage2.py",
         "xyf_dev/paths.py",
-        "toolchains.json",
-        "stock_facts.json",
+        "pins/toolchains.json",
+        "pins/stock_facts.json",
         "third_party/**",
         "scripts/dev/firmware_cache.py"
       ],

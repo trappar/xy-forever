@@ -44,7 +44,7 @@ class FirmwareCache(unittest.TestCase):
     def test_only_build_modules_change_the_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
-            for name in ('target', 'native', 'third_party', 'toolchains.json', 'stock_facts.json'):
+            for name in ('target', 'native', 'third_party', 'pins'):
                 (tree / name).symlink_to(ROOT / name)
             for name in ('clients/python/src/xy_forever', 'xyf_dev'):
                 shutil.copytree(ROOT / name, tree / name, ignore=shutil.ignore_patterns('__pycache__'))

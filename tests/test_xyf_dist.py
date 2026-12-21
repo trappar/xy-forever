@@ -43,7 +43,7 @@ class ContentsTest(unittest.TestCase):
         from xy_forever import dev_entry
         from xyf_dev.build import xyf_build
 
-        facts = json.loads((ROOT / 'stock_facts.json').read_text())
+        facts = json.loads((ROOT / 'pins/stock_facts.json').read_text())
         found = [v for v in _walk(facts) if v.get('sha256') == dev_entry.STOCK_SHA256]
         self.assertEqual([v['bytes'] for v in found], [dev_entry.STOCK_BYTES])
         cold = (

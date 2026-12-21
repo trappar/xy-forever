@@ -60,7 +60,7 @@ cache: a cached `mise run build` never starts the container.
   `tools/gcc/build-linux.sh`) plus the Python and uv of `mise.toml` (change them together). `toolchain-image.yml`
   publishes it to `ghcr.io/trappar/xy-forever-toolchain` for linux/amd64 and linux/arm64, each checked against its
   tool hashes (a pull request that changes it publishes one named after its head commit; a registry layer cache,
-  `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
+  `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `pins/toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
   xyf_dev.build.container pull`, or any command in it: `uv run -m xyf_dev.build.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
 - **A toolchain change:** publish the new image (a pull request that changes the Dockerfile publishes it, named

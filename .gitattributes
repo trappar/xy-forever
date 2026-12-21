@@ -1,4 +1,4 @@
-# Every text file is LF in every checkout, Windows included (#321): toolchains.json is checked by its SHA-256, and
+# Every text file is LF in every checkout, Windows included (#321): pins/toolchains.json is checked by its SHA-256, and
 # scripts and sources reach the build container (Linux) as they are.
 * text=auto eol=lf
 # Binary, should any be added (git's own guess covers the rest).

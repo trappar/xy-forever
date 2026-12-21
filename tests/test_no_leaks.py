@@ -51,7 +51,7 @@ KEY_FILE = re.compile(r'\bkeys/([A-Za-z0-9._-]+\.[A-Za-z0-9]+)')
 KEY_FILES = {'opxy-update-keys.json', 'opxy-tfw-public-key.json'}  # read by tfw_extract, xyf_package, sim
 HEX = re.compile(r'(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{64}|[0-9A-Fa-f]{32})(?![0-9A-Fa-f])')
 DIGEST_LABEL = re.compile(r'sha-?(1|256|512)|crc|digest|hash|vector|checksum|md5', re.I)
-PIN_FILES = ('stock.json', 'toolchains.json')
+PIN_FILES = ('pins/stock.json', 'pins/toolchains.json')
 
 
 def tracked_texts(root=ROOT):
@@ -124,7 +124,7 @@ class NoLeaksTest(unittest.TestCase):
         self.assertEqual(hits, [], '\n'.join(hits))
 
     def test_rules(self):
-        base = {'stock.json': '{"os": "%s"}\n' % ('ab' * 32), 'protocol/v1.json': '{"golden": []}\n'}
+        base = {'pins/stock.json': '{"os": "%s"}\n' % ('ab' * 32), 'protocol/v1.json': '{"golden": []}\n'}
         clean = [
             'commit trailer Co-Authored-By: Claude <noreply@anthropic.com>',
             'mail dev@example.com or ops@lists.example.org',

@@ -1,4 +1,4 @@
-# Build the product os.ldr in the pinned build container (toolchains.json's "image"), without stock files, and
+# Build the product os.ldr in the pinned build container (pins/toolchains.json's "image"), without stock files, and
 # write os.ldr, manifest.json and os.ldr.sha256 into the artifact directory. ci.yml and pages.yml share it, so both
 # produce the same bytes for a commit.
 # Runs after the mise action and `uv sync --locked --no-group native`. The image is public: no login.

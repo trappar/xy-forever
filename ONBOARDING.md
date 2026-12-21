@@ -35,7 +35,7 @@ acts only on what is missing and never deletes:
   --private DIR` first (recorded in `xyf.local.json`), or `XYF_PRIVATE`.
 - **Workspace guide** (`AGENTS.md`, `CLAUDE.md` beside the clone; never overwritten). The workspace is the
   clone's parent folder; another: `mise run setup --workspace DIR`.
-- **Build image:** pulls the image `toolchains.json` pins (Open-XY's Blackfin toolchain, built from its source)
+- **Build image:** pulls the image `pins/toolchains.json` pins (Open-XY's Blackfin toolchain, built from its source)
   once; Docker itself is yours to install and start.
 - **Dependencies:** `uv sync`, `pnpm install`, the git hook. Setup starts on mise's Python and continues under
   `uv run` once `uv sync` is done.

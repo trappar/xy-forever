@@ -8,7 +8,7 @@ The page installs only the image whose SHA-256 web/src/install/release.json pins
 release/os.ldr. This script takes a verified product build (builds/<image>/, `uv run xyf-build --verify` passed),
 writes the pin (commit it in a release pull request) and copies candidate.ldr to web/public/release/os.ldr, which
 Vite serves and builds into dist/ (gitignored: a build output, never committed). Builds are deterministic, so the
-pinned image can be rebuilt from its commit, with or without the stock files (stock_facts.json).
+pinned image can be rebuilt from its commit, with or without the stock files (pins/stock_facts.json).
 """
 
 import argparse

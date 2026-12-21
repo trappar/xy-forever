@@ -26,7 +26,7 @@ needs the Python dependencies). Without them (a dry run on a fresh clone), the s
 The stock pair comes from your own OP-XY on stock 1.2.1, in the stock dev menu's MTP: --from-device reads
 /upgrade/firmware/blackfin/bin/os.ldr and bootloader.ldr, and /content/op1_factory.json (fixtures takes it from
 public open-xy only when no stock copy is present); by hand, copy the same files (or the whole /upgrade/ folder).
-Pins: stock.json. Network: fixtures clones public open-xy; bootstrap pulls the build image (toolchains.json).
+Pins: pins/stock.json. Network: fixtures clones public open-xy; bootstrap pulls the build image (pins/toolchains.json).
 """
 
 import argparse
@@ -45,7 +45,7 @@ sys.path[:0] = [str(REPO), str(REPO / 'clients/python/src')]
 from xy_forever import mtp_read  # noqa: E402
 from xyf_dev import dev_tools, paths  # noqa: E402
 
-PINS = json.loads((REPO / 'stock.json').read_text())
+PINS = json.loads((REPO / 'pins/stock.json').read_text())
 PAIR = ('os.ldr', 'bootloader.ldr')
 CATALOG = 'op1_factory.json'  # the device's /content/op1_factory.json
 DEVICE_FILES = {
@@ -669,7 +669,7 @@ class Bootstrap:
             self.do('add an empty "leak_patterns" list to %s' % self.config.name, ensure_leak_patterns, self.config)
 
     def image(self):
-        """The firmware build image (toolchains.json): pulled once; Docker itself is the developer's to install."""
+        """The firmware build image (pins/toolchains.json): pulled once; Docker itself is the developer's to install."""
         problem = image_problem()
         print('build image: %s' % (problem or 'ok'))
         if problem and problem.startswith('not pulled'):

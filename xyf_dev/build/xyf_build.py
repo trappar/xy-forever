@@ -745,7 +745,7 @@ def check_os_facts():
     require(
         int(size.group(1)) == facts['bytes']
         and bytes(int(b, 16) for b in digest.group(1).split(',')).hex() == facts['sha256'],
-        'usb_menu.hpp stock os.ldr identity differs from stock_facts.json',
+        'usb_menu.hpp stock os.ldr identity differs from pins/stock_facts.json',
     )
 
 

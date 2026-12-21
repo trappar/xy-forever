@@ -1,5 +1,5 @@
 """The Blackfin toolchain in the build image (xyf_dev/build/container.py): its location there and its authentication
-against toolchains.json; no SDK imports or downloads."""
+against pins/toolchains.json; no SDK imports or downloads."""
 
 import hashlib
 import json
@@ -48,7 +48,7 @@ def location(environ=os.environ):
 
 
 def authenticate(directory=None):
-    raw = (ROOT / 'toolchains.json').read_bytes()
+    raw = (ROOT / 'pins/toolchains.json').read_bytes()
     if sha256_hex(raw) != PIN_SHA256:
         raise ValueError('Reviewed toolchain pins changed')
     records = json.loads(raw)

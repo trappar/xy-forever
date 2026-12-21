@@ -22,7 +22,7 @@ your own device, read only.
    **Track 2** ("2. mtp file transfer (mac)"; Track 3 is the Windows and Linux mode).
 2. Run `uv run scripts/dev/setup.py import-stock --from-device`. It reads the pair from
    `/upgrade/firmware/blackfin/bin/` and `/content/op1_factory.json` (teenage engineering's catalog) into
-   `private/incoming/`, then checks the pins (`stock.json`).
+   `private/incoming/`, then checks the pins (`pins/stock.json`).
 3. Ask: press **Track 2** ("2. exit"), then switch the OP-XY off.
 
 If step 2 fails, its one line says why. Fallback: copy those files with the MTP client into
