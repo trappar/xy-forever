@@ -8,9 +8,9 @@ Part of the [XY Forever serial protocol 1.48](../PROTOCOL.md).
 List one folder, a page at a time. One page of a folder's entries in the file system's order, without `.` and `..`; at most 1016 bytes of entries (a reply never
 passes `max_read`) and 64 entries per page. The device keeps the folder open after a page with `more` 1, and reads on when the next request is for the same path
 at `skip` plus `count`; any other request, or 1 s without one, closes it, and a page then opens it again and passes over `skip` entries. A folder that changes
-between pages may show an entry twice or not at all; a page with `more` 1 may hold no entries. A path the device's file policy refuses (outside `/yaffs2`, an
-empty, `.` or `..` part, a control byte) is `refused`; a request whose length does not match its path is `bad_request`; a folder that does not exist (or a file)
-is `not_found`. Reads only: the write window stays as it is.
+between pages may show an entry twice or not at all; a page with `more` 1 may hold no entries. A path the device's file policy refuses (outside `/yaffs2` and
+`/fat32`, an empty, `.` or `..` part, a control byte) is `refused`; a request whose length does not match its path is `bad_request`; a folder that does not
+exist (or a file) is `not_found`. Reads only: the write window stays as it is.
 
 | Request field (12 to 244 bytes) | Type | Meaning |
 |---|---|---|

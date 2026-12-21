@@ -68,14 +68,23 @@ class Target:
         return host.open_port(self.port)
 
     def port_gone(self, link, timeout):
-        """True once the connection drops (TCP closed, or the tty vanished)."""
+        """True once the connection drops (TCP closed, or the tty vanished) within timeout s: on the simulator, of
+        its device time, which moves on between reads (no host time waited)."""
+        if self.sim:
+            for _ in range(max(1, round(timeout / 0.01))):
+                try:
+                    link.read_frames(0.005)
+                except OSError:
+                    return True
+                self.pause(0.01)
+            return False
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             try:
                 link.read_frames(0.05)
             except OSError:
                 return True
-            if not self.sim and self.port and not os.path.exists(self.port):
+            if self.port and not os.path.exists(self.port):
                 return True
         return False
 
