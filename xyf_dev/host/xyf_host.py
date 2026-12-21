@@ -547,8 +547,8 @@ def cmd_put_file(args, session):
 def cmd_files(args, session):
     """ls, get, rm, rmdir: the device path checked first."""
     device_path(args.path if args.command != 'get' else args.remote)
-    dev, hello = session.connect()
-    return files_command(dev, hello, args)
+    dev, _ = session.connect()
+    return files_command(dev, args)
 
 
 def cmd_mkdir(args, session):
@@ -556,8 +556,8 @@ def cmd_mkdir(args, session):
     deep = refused_deep(args)
     if deep:
         return deep
-    dev, hello = session.connect()
-    return files_command(dev, hello, args)
+    dev, _ = session.connect()
+    return files_command(dev, args)
 
 
 def cmd_put(args, session):
@@ -570,8 +570,8 @@ def cmd_put(args, session):
     if not args.local.is_file():
         print('refused: %s is not a file' % args.local)
         return 2
-    dev, hello = session.connect()
-    return files_command(dev, hello, args)
+    dev, _ = session.connect()
+    return files_command(dev, args)
 
 
 def cmd_mv(args, session):
@@ -584,8 +584,8 @@ def cmd_mv(args, session):
     if args.source.split('/')[1] != args.target.split('/')[1]:
         print('refused: mv moves within /yaffs2 or within /fat32, never between them (file.rename)')
         return 2
-    dev, hello = session.connect()
-    return files_command(dev, hello, args)
+    dev, _ = session.connect()
+    return files_command(dev, args)
 
 
 def cmd_cp(args, session):
@@ -834,7 +834,7 @@ COMMANDS = {
 }
 
 
-def files_command(dev, hello, args):
+def files_command(dev, args):
     """ls, get, put, rm, mkdir, mv."""
     if args.command == 'mv':
         code, error = dev.rename(args.source.rstrip('/'), args.target.rstrip('/'))
