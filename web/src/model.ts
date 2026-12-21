@@ -3,8 +3,7 @@
 import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf, inWriteArea } from 'xy-forever';
 import type { HeldPackage } from 'xy-forever/experimental';
 
-export const CONTENT_STATE = '/yaffs2/xy-forever/content-state.json';
-export const CONTENT_STATE_OLD = '/yaffs2/xy-forever/content-state.json.old';
+export { CONTENT_STATE, CONTENT_STATE_OLD } from 'xy-forever';
 
 /** The write rule in plain words (since protocol 1.13): all of /yaffs2 except the protected names; #513: and /fat32. */
 export const WRITE_RULE = `under ${WRITE_ROOTS.join(' and ')}, never ${PROTECTED_NAMES.join(' or ')} (or inside it)`;

@@ -150,8 +150,6 @@ export const VALUES: Readonly<Record<string, Readonly<Record<number, string>>>> 
   "job.status.reply.error": { 0: "none", 1: "argument", 2: "path", 3: "region", 4: "open", 5: "read", 6: "truncated", 7: "size", 8: "list", 9: "unlisted", 10: "sha256", 11: "info", 12: "base", 13: "linker", 14: "patch", 15: "content", 16: "write", 17: "rename", 18: "verify", 19: "cancelled", 20: "image", 21: "link", 22: "catalog" },
   "job.status.reply.debris": { 0: "nothing left behind", 1: "a failed job's files or folders may remain in its output folder" },
   "job.cancel.reply.debris": { 0: "nothing left behind", 1: "files or folders may remain in its output folder" },
-  "tfw.check_role.reply.verdict": { 0: "pass", 1: "fail" },
-  "tfw.check_role.reply.reason": { 0: "pass", 1: "a read failed", 2: "not a package, or its sizes differ from the file", 3: "an AES key index other than 0", 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: "the signature does not verify", 7: "the device's key does not decrypt the package", 8: "the decrypted ZIP directory is malformed" },
   "storage.space.request.storage": { 0: "system storage (/yaffs2)", 1: "user storage (/fat32)" },
   "config.get.reply.saving": { 0: "saved: the fields are what boots next", 1: "a set (or a Mods-page flip) waits for its quiet moment or is being written", 2: "the last write failed: the next set or flip writes it again" },
 };

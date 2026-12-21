@@ -18,6 +18,7 @@ import {
   parseOpenXyZip,
   renameFirmware,
   setBootsNext,
+  STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
@@ -40,8 +41,6 @@ import { device, queryClient, useAction } from '../device.ts';
 import { uploadSender } from '../fast-upload.ts';
 
 const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
-/** The firmware the OP-XY keeps whatever happens: uninstall and mods need it. */
-const STOCK = 'opxy-121';
 
 /** A file chosen or dropped: to add (replace: null) or to put in place of an added firmware's image. */
 interface Chosen {
@@ -88,7 +87,7 @@ async function inspectFile(
 
 /** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
 function kept(row: FirmwareRow, lib: Library): string | null {
-  if (row.id === STOCK) return 'OP-XY 1.2.1 stays: uninstall and mods need it.';
+  if (row.id === STOCK_ID) return 'OP-XY 1.2.1 stays: uninstall and mods need it.';
   if (row.id === lib.saved.base) return "Boots next: it can't be deleted.";
   if (row.id === lib.running) return "The default: it can't be deleted.";
   return null;

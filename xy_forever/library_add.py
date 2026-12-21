@@ -21,9 +21,9 @@ from .xyf_entry import ListError, firmware_document, read_files_sha256
 
 ID_RE = re.compile(r'^[a-z0-9_-]{1,31}$')
 INFO_TEXT_RE = re.compile(r'^[ -<>-~]{1,47}$')  # printable ASCII except '='
-LIBRARY = '/yaffs2/xy-forever/firmware/'
+LIBRARY = package_store.LIBRARY + '/'
 WORKSPACES = '/fat32/xy-forever/workspaces/'
-WORKSPACE_STATE = '/yaffs2/xy-forever/workspace-state.json'
+WORKSPACE_STATE = package_store.ROOT + '/workspace-state.json'
 HOW = (
     "Give --content DIR: the official package's extracted content folder (firmware/blackfin/content, its "
     'firmware.version two folders up, or --version-file FILE), or a folder holding content.sha256 + '

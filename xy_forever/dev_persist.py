@@ -39,7 +39,7 @@ def mac_units(data):
     count = 0
     while pending:
         node = pending.pop()
-        if node.get('idVendor') == 0x2367 and node.get('idProduct') in (0x0021, 0x8021):
+        if node.get('idVendor') == P.ids.TRANSPORT['usb_vendor_id'][0] and node.get('idProduct') in (0x0021, 0x8021):
             count += 1
         pending.extend(node.get('IORegistryEntryChildren', []))
     return count

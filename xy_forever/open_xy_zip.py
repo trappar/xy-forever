@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import depth, dev_entry, moddev, modsend, native_json, package_records, package_store
 from . import usb_proto as P
-from .xyf_entry import read_files_sha256
+from .xyf_entry import firmware_fields, read_files_sha256
 
 BUILD_FORMAT = 'opxy-kit-build/1'
 LAYOUT_FORMAT = 'opxy-layout/1'
@@ -272,14 +272,8 @@ def user_id(name, taken):
 
 def entry_files(bundle, name, source=''):
     """The library entry files for an Open-XY bundle (matches clients/ts/src/firmware.ts openXyFirmwareFiles)."""
-    digest = dev_entry.sha256(bundle.os_ldr)
     fields = dict(
-        type='firmware',
-        name=name,
-        kind=dev_entry.KIND_OPEN_XY,
-        bytes=len(bundle.os_ldr),
-        crc32='%08x' % (zlib.crc32(bundle.os_ldr) & 0xFFFFFFFF),
-        sha256=digest,
+        firmware_fields(name, None, dev_entry.KIND_OPEN_XY, bundle.os_ldr),
         content=OPEN_XY_CONTENT,
         source=source or None,
         machines=len(bundle.machines) if bundle.machines else None,

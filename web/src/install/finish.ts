@@ -9,7 +9,7 @@
 // OS 1.2.1 entry, not a stop. Nothing in the OS content is removed; xy-forever/found.json says whether OS 1.2.1's
 // content as found differs from official. The page sends and reads no stock bytes: it only reads where that setup stands, over Web
 // Serial, then hands the owner to the app.
-import { JOB_ERRORS, LIBRARY_ROOT, STATUS, isXyfError, jobStatus, parseRecord } from 'xy-forever';
+import { JOB_ERRORS, LIBRARY_ROOT, STATUS, STOCK_ID, isXyfError, jobStatus, parseRecord } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA } from 'xy-forever/app';
 import { STOCK_121 } from './checks.ts';
@@ -17,7 +17,7 @@ import type { Verdict } from './checks.ts';
 import { InstallStop } from './installer.ts';
 import type { ReleasePin } from './release.ts';
 
-export const ENTRY = 'opxy-121';
+export const ENTRY = STOCK_ID;
 /** job.status detail of the adoption while it runs or after it failed ('opxy-121' once done). */
 export const ADOPT_DETAIL = `adopt ${ENTRY}`;
 /** #407: the previous OS's library entry, and its adoption's job.status detail. */
