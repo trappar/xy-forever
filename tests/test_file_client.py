@@ -11,9 +11,9 @@ import xyf_hosttest
 from source_text import unit_text
 
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_build as B
-from xy_forever.build_modules import target_file
-from xy_forever.paths import STOCK_121
+from xyf_dev.build import xyf_build as B
+from xyf_dev.build.build_modules import target_file
+from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,7 +55,7 @@ class AllowlistTest(unittest.TestCase):
                 self.assertNotIn('0x%su' % call, text, (name, call))
 
     def test_scopes(self):
-        src = (ROOT / 'xy_forever/xyf_build.py').read_text()
+        src = (ROOT / 'xyf_dev/build/xyf_build.py').read_text()
         for line in (
             "check_scoped_calls(raw, FILE_CLIENT_CALLS, '11file_client', ('11file_client',), 'File client')",
             "check_scoped_calls(raw, A_RENAME_CALLS, '14storage_server6a_side', ('14storage_server',), 'Rename')",
@@ -75,7 +75,7 @@ class AllowlistTest(unittest.TestCase):
         self.assertNotIn('guard_pause', client)
 
     def test_scope_audit_ignores_only_an_overwritten_half_annotation(self):
-        from xy_forever.otp_audit import referencing_symbols
+        from xyf_dev.build.otp_audit import referencing_symbols
 
         listing = """8ab09e38 <lookup>:
 8ab09f00 <stale>:
@@ -112,7 +112,7 @@ class AllowlistTest(unittest.TestCase):
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():
             self.skipTest('private bootloader absent')
-        from xy_forever.build_formats import Firmware
+        from xyf_dev.build.build_formats import Firmware
 
         firmware = Firmware(boot.read_bytes())
         for address, length, crc in client:

@@ -13,11 +13,13 @@ from pathlib import Path
 from test_ldr import image
 from test_sim_pack_import import OTP
 
-from xy_forever import bounds, census, native_json, sim
+from xy_forever import bounds, native_json
 from xy_forever import device_jobs as jobs
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_host as host
+from xyf_dev import sim
+from xyf_dev.host import census
+from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TMP = 'xy-forever/tmp'

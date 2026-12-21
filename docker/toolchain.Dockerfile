@@ -1,7 +1,7 @@
 # The firmware build environment (#321): Open-XY's Blackfin toolchain built from its pinned source by its own
 # tools/gcc/build-linux.sh, plus the Python that runs xyf-build. Published for linux/amd64 and linux/arm64 by
 # .github/workflows/toolchain-image.yml; toolchains.json pins the image's digest and each platform's tool hashes, and
-# xy_forever/container.py runs every firmware build in it. A local build, to try a change:
+# xyf_dev/build/container.py runs every firmware build in it. A local build, to try a change:
 #
 #   docker buildx build -f docker/toolchain.Dockerfile -t xyf-toolchain --load docker
 #
@@ -40,7 +40,7 @@ FROM ${DEBIAN}
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=toolchain /opt/opxy-toolchain/out/blackfin /opt/opxy-toolchain/out/blackfin
 # mise.toml's Python, installed by uv (python-build-standalone); nothing is downloaded at run time but the wheels.
-# /opt/venv is the checkout's own venv (xy_forever/container.py mounts it) and /opt/uv-cache a named volume: open
+# /opt/venv is the checkout's own venv (xyf_dev/build/container.py mounts it) and /opt/uv-cache a named volume: open
 # to any user, as the build runs as the host's user on Linux.
 ENV UV_PYTHON_INSTALL_DIR=/opt/python
 RUN uv python install 3.15.2 && mkdir -m 1777 /opt/venv /opt/uv-cache

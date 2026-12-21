@@ -20,8 +20,8 @@ import pytest
 from test_ldr import image
 from test_tfw import KEY, container
 
-from xy_forever import tfw_extract
 from xy_forever.xyf_entry import firmware_document
+from xyf_dev import tfw_extract
 
 KEYS = bytes([0]) + KEY
 # Synthetic signing key and nonce (derived from fixed labels; nothing to do with the vendor key).

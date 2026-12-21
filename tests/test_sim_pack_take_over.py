@@ -17,8 +17,9 @@ import test_sim_pack_import as I
 from test_sim_packs_at_boot import row
 from test_sim_stop_resume import FINISHED, MARK
 
-from xy_forever import bounds, device_jobs, native_json, xyf_host
+from xy_forever import bounds, device_jobs, native_json
 from xy_forever.usb_proto import ids
+from xyf_dev.host import xyf_host
 
 CLICK2 = xyf_host.KEYS['click2']
 STOP = xyf_host.KEYS['stop']

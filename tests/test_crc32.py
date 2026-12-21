@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import xyf_hosttest
 
-from xy_forever.paths import STOCK_121
+from xyf_dev.paths import STOCK_121
 
 ROOT = Path(__file__).resolve().parents[1]
 

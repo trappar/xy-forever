@@ -30,9 +30,9 @@ from pathlib import Path
 
 import firmware_cache
 
-from xy_forever import container
-from xy_forever.paths import SESSIONS
-from xy_forever.xyf_build import MODES
+from xyf_dev.build import container
+from xyf_dev.build.xyf_build import MODES
+from xyf_dev.paths import SESSIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,7 +56,7 @@ def build(source, out):
     mode = out.name
     if out.exists():
         shutil.rmtree(out)
-    argv = ['python', '-m', 'xy_forever.xyf_build', '--' + mode, '--out', container.OUT + '/' + mode]
+    argv = ['python', '-m', 'xyf_dev.build.xyf_build', '--' + mode, '--out', container.OUT + '/' + mode]
     run = container.run(argv, root=source, out=out.parent, capture_output=True, text=True)
     digest = output_digest(out)
     return digest, 'ok' if run.returncode == 0 else (run.stderr.strip().splitlines() or ['failed'])[-1]

@@ -6,7 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
-from xy_forever.build_modules import target_file
+from xyf_dev.build.build_modules import target_file
 
 ROOT = Path(__file__).resolve().parents[1]
 

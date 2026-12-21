@@ -4,8 +4,8 @@ the host's build checks and the payload-free outer stream. No device access."""
 import unittest
 from pathlib import Path
 
-from xy_forever import xyf_build as builder
-from xy_forever.paths import DECRYPTED
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.paths import DECRYPTED
 
 
 class ProductLayoutTest(unittest.TestCase):
@@ -83,7 +83,7 @@ class HostInstallTest(unittest.TestCase):
         import json
         import tempfile
 
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         self.assertEqual(
             host.USB_MODES,
@@ -149,7 +149,7 @@ class PlainImageTest(unittest.TestCase):
 
 class MenuOverUsbHostTest(unittest.TestCase):
     def test_host_commands(self):
-        from xy_forever import xyf_host as host
+        from xyf_dev.host import xyf_host as host
 
         self.assertEqual(host.KEYS['play'], 51)
         self.assertEqual(host.KEYS['minus'], 53)
@@ -164,7 +164,7 @@ class NoEmbeddedOsTest(unittest.TestCase):
     """Project rule: the product carries no embedded OS."""
 
     def test_outer_stream_has_no_payload(self):
-        from xy_forever import outer
+        from xyf_dev.build import outer
 
         module = bytes(range(256)) * 4
         candidate = outer.package(module, None, 0x8AB00000)

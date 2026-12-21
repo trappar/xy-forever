@@ -8,7 +8,7 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xy_forever.census import (
+from xyf_dev.host.census import (
     MENU_LINK_BYTES,
     MENU_LINK_FIELDS,
     MENU_LINK_MAGIC,

@@ -7,7 +7,7 @@ Part of [XY Forever architecture](../ARCHITECTURE.md).
 The device's own C++ on the Mac, speaking the protocol on 127.0.0.1 (raw byte stream, no
 framing of its own). Code reaches the device only after it passes here.
 
-- **Hosted** (`target/` compiled as it is, with `XYF_SIM`; the list: `xy_forever/sim_sources.py`). Hardware goes
+- **Hosted** (`target/` compiled as it is, with `XYF_SIM`; the list: `xyf_dev/sim_sources.py`). Hardware goes
   through `target/platform/hw.hpp`, one Blackfin and one simulator side: `XYF_PTR`/`XYF_ADDR` (a device address and a
   pointer: emulated memory), `XYF_FN` (stock calls: `sim/stock.cpp`), the asm (cycle counter, cache, stack pointer),
   `XYF_DATA`. A hosted source's device part is `#if defined(__bfin__) || defined(XYF_SIM)`:
@@ -23,7 +23,7 @@ framing of its own). Code reaches the device only after it passes here.
   start stops both processes: `os`; no image: `halted`) and `key_ui` (the menu loop without screen or keys:
   `home_pump`, tick, link check; SCREEN shows a test pattern, KEY does nothing). #455: its log names each screen key_ui
   would draw ("frame: progress at N ms", by `screen.hpp` as `draw_screen` picks it), where key_ui presents.
-- **Device time** (`sim/clock.cpp`, every run: tests, `uv run -m xy_forever.sim`, the web app, `conformance.py
+- **Device time** (`sim/clock.cpp`, every run: tests, `uv run -m xyf_dev.sim`, the web app, `conformance.py
   --sim`): a clock only the simulator moves, never host time. The board steps it (1 ms after activity, doubling
   up to 10 ms, 100 ms with B at rest, never past a known event: a reset delay, a delayed link message, a fault's delay, a held key's
   repeat) only while both processors are idle (no link message in flight, each main thread in a wait or polling the clock with nothing
@@ -34,7 +34,7 @@ framing of its own). Code reaches the device only after it passes here.
   (keepalives, a deferred save, an idle window's close, a frame's idle reset) wait for an `advance`, which is how
   a host's pause reaches the device (host tools pause with `transport.sim_pause`, tests with `Simulator.advance`,
   `until`, `settle`: until nothing is done). A relayed message and a busy processor's clock reads add their
-  own time, so no device time-out depends on host load (sim/clock.cpp has the rule). `uv run -m xy_forever.sim`
+  own time, so no device time-out depends on host load (sim/clock.cpp has the rule). `uv run -m xyf_dev.sim`
   (`mise run sim`, a web page's `?sim=PORT`, a script) passes the binary `--idle-wall`: where the clock would stand
   still it follows the wall instead, so a person sees the device's own timers fire (a deferred save is written). Tests
   never run that way: their launcher passes `--idle-still`, and device time moves only by `advance`, `until`, `settle`.
@@ -42,7 +42,7 @@ framing of its own). Code reaches the device only after it passes here.
   first: on only if A reset <= `boot_a_window_ms` (400; device 0.15-1.4 s) before B or later, else waits (`b_waits_a`).
 - **Not hosted:** the menu's screen and keys, os.ldr itself, CDC ring and USB timing, NAND timing, real encryption,
   stage 2; yaffs is a (case-insensitive) host folder.
-- **Run:** `mise run sim` (`uv run -m xy_forever.sim`; `SESSIONS/simulator/` in the private folder: seeded `yaffs2/`, `bootpart.bin`,
+- **Run:** `mise run sim` (`uv run -m xyf_dev.sim`; `SESSIONS/simulator/` in the private folder: seeded `yaffs2/`, `bootpart.bin`,
   the stock image; `uv sync` builds it; `--port`, `--control`, `--plain`, `--version V`, `--pre-v1`, `--ask`), then `uv run xyf-host --sim 127.0.0.1:7341,7342` (endpoint, control port; or `XYF_SIM`),
   `scripts/device_pass.py` / `scripts/conformance.py --sim …` (evidence removed when nothing failed, unless `--keep`).
 - **Ports:** never a picked number in tests (`--port 0`): the launcher binds the control port to port 0 and hands

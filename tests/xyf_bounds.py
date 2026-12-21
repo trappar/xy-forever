@@ -1,11 +1,11 @@
-"""Hard bounds on every test (#230, xy_forever/bounds.py), as a pytest plugin over pytest-timeout.
+"""Hard bounds on every test (#230, clients/python/src/xy_forever/bounds.py), as a pytest plugin over pytest-timeout.
 
 Each test, with the fixtures before it, is bounded by pytest-timeout's timeout (bounds.TEST_S), a simulator core
 test by bounds.SIM_TEST_S. Past it, a thread prints HUNG: <test id> and every
 thread's traceback, then ends the process: under xdist each worker leads its own process group, and the
 whole group is killed (a child the test started with it); xdist names the test whose worker crashed. A
 worker whose controller is gone ends with its group too (procgroup.end_group_with_parent). Children
-started through xy_forever/procgroup lead groups of their own and end with their caller.
+started through xyf_dev/procgroup.py lead groups of their own and end with their caller.
 
 Loaded by tests/conftest.py, and with `-p xyf_bounds` by a test that runs pytest on a planted hang.
 """
@@ -18,7 +18,8 @@ import threading
 
 import pytest
 
-from xy_forever import bounds, procgroup
+from xy_forever import bounds
+from xyf_dev import procgroup
 
 
 def pytest_configure(config):

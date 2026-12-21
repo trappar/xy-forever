@@ -96,7 +96,7 @@ export interface DirEntry {
 export type EntryKind = 'file' | 'folder' | 'other';
 const KINDS: readonly EntryKind[] = ['file', 'folder', 'other'];
 
-/** file.copy: the host waits the command's timeout plus 1 s per this many bytes (xy_forever/xyf_host.py COPY_RATE). */
+/** file.copy: the host waits the command's timeout plus 1 s per this many bytes (xyf_dev/host/xyf_host.py COPY_RATE). */
 const COPY_RATE = 10_000;
 
 type ChangeCommand = 'file.write_staged' | 'file.delete' | 'file.rmdir' | 'file.mkdir' | 'file.rename' | 'file.copy';

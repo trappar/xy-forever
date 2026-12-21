@@ -20,9 +20,10 @@ from test_sound_pack_archive import package
 from test_tfw import KEY, container
 from test_tfw_os import PUBLIC_KEY, signed
 
-from xy_forever import bounds, device_jobs, menu_log, native_json, sim
-from xy_forever import pack_change as packs
+from xy_forever import bounds, device_jobs, menu_log, native_json
 from xy_forever.usb_proto import ids
+from xyf_dev import sim
+from xyf_dev.host import pack_change as packs
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock os.ldr absent')
 PREFIX = 'firmware/blackfin/content/'

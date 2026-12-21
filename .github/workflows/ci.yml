@@ -108,7 +108,7 @@ jobs:
         run: pnpm --filter xy-forever-web run build
       - name: The build image, for the tests that run the Blackfin toolchain
         if: env.CODE == 'true'
-        run: uv run -m xy_forever.container run true # pulls it and syncs its venv once
+        run: uv run -m xyf_dev.build.container run true # pulls it and syncs its venv once
       - name: The suite, every tier but the sweeps (CPU budgets enforced, wall time reported)
         if: env.CODE == 'true'
         env:

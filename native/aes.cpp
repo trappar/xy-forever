@@ -9,7 +9,7 @@ typedef uint32_t u32;
 #define XYF_RIJNDAEL_FREESTANDING 1
 #define KASSERT(exp, msg)
 // The round constants computed, not a table: rcon[2] (0x04000000) is a boot-ROM address to the builder's audit of
-// stored words (xy_forever/otp_audit.py).
+// stored words (xyf_dev/build/otp_audit.py).
 #define XYF_RIJNDAEL_RCON 1
 struct RoundConstants {
     u32 operator[](int i) const {

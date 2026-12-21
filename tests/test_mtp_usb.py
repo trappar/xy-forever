@@ -38,7 +38,7 @@ class MtpUsbTest(unittest.TestCase):
     def test_stock_binding_matches_allowlist(self):
         import re
 
-        from xy_forever import xyf_build as B
+        from xyf_dev.build import xyf_build as B
 
         text = (ROOT / 'target/usb/mtp_usb_stock.cpp').read_text()
         called = set(re.findall(r'stock<0x([0-9a-f]{8})u', text))
@@ -64,7 +64,7 @@ class MtpUsbTest(unittest.TestCase):
 
 class MtpUsbBuildGateTest(unittest.TestCase):
     def setUp(self):
-        from xy_forever import xyf_build as B
+        from xyf_dev.build import xyf_build as B
 
         self.B = B
 
@@ -88,7 +88,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertEqual(self.B.usb_switches(self.B.MTP_USB_MODE), self.B.usb_switches('xyf-product'))  # device_pass
 
     def test_test_build_admits_kicks_with_its_spans(self):
-        from xy_forever.paths import STOCK_121
+        from xyf_dev.paths import STOCK_121
 
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():
@@ -203,7 +203,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
                 self.assertIn('defined(XYF_MTP_USB)', path.read_text(), path.name)
 
     def test_mtp_spans_match_bootloader(self):
-        from xy_forever.paths import STOCK_121
+        from xyf_dev.paths import STOCK_121
 
         boot = STOCK_121 / 'bootloader.ldr'
         if not boot.exists():

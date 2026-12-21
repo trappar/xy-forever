@@ -1,6 +1,6 @@
 """Package manifests (docs/storage/packages.md, docs/STORAGE.md): the strict
 info.txt reader, the files.sha256 reader and the recogniser, as host-built
-device C++ (target/records/manifest.hpp), compared with the host twin in xy_forever/xyf_entry.py."""
+device C++ (target/records/manifest.hpp), compared with the host twin in clients/python/src/xy_forever/xyf_entry.py."""
 
 import hashlib
 import random
@@ -11,8 +11,8 @@ import types
 import unittest
 from pathlib import Path
 
-from xy_forever import paths
 from xy_forever import xyf_entry as E
+from xyf_dev import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -426,7 +426,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_device_reads_a_content_manifest(self):
         """content.sha256 from the host writer in the device reader's order, any pieces."""
-        from xy_forever import content_manifest as CM
+        from xyf_dev import content_manifest as CM
 
         names = ['B.wav', 'a/b', 'a-b', 'a b/c', 'a.b', 'a!', 'Z/#1.aif', '_x', '~y', 'd/' + 'e' * 158]
         with tempfile.TemporaryDirectory() as tmp:

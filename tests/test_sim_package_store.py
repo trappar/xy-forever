@@ -11,9 +11,10 @@ import pytest
 from test_ldr import image
 
 from xy_forever import package_store as S
-from xy_forever import sim, xyf_entry
 from xy_forever import usb_proto as P
-from xy_forever import xyf_host as host
+from xy_forever import xyf_entry
+from xyf_dev import sim
+from xyf_dev.host import xyf_host as host
 
 
 def package(label, content):

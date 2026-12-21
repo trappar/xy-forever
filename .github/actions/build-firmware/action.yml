@@ -22,7 +22,7 @@ runs:
       shell: bash
       env:
         XYF_PRIVATE: ${{ runner.temp }}/private   # empty: no stock files
-      run: mkdir -p "$XYF_PRIVATE" && uv run -m xy_forever.container run xyf-build --xyf-product --out build/product
+      run: mkdir -p "$XYF_PRIVATE" && uv run -m xyf_dev.build.container run xyf-build --xyf-product --out build/product
     - id: image
       name: os.ldr and its SHA-256
       shell: bash

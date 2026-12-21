@@ -1,4 +1,4 @@
-# A simulator variant `uv sync` does not build (xy_forever/sim.py build(): a --version or --crash-trigger run), into
+# A simulator variant `uv sync` does not build (xyf_dev/sim.py build(): a --version or --crash-trigger run), into
 # its own build folder: cmake -S hosttest/sim -B FOLDER -G Ninja -DXYF_SIM_OPTIONS=JSON, then cmake --build FOLDER.
 cmake_minimum_required(VERSION 3.20...3.31)
 project(xyf_sim LANGUAGES C CXX)

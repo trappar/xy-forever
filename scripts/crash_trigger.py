@@ -38,7 +38,7 @@ Steps (every command through xyf_host.py's own main(); diag.crash as a raw frame
             recorded), hold off, keepalive.sh (as device_pass).
 Evidence: ../private/xy-forever/sessions/<date>-crash-trigger-<n>/ (--after: the day's last trigger folder without
 an after result, else a new one); summary.json, after.json, one log per step. A simulator run (uv run -m
-xy_forever.sim --crash-trigger: diag.crash halts B there, no fault, no screen) uses sim-crash-trigger, removed when
+xyf_dev.sim --crash-trigger: diag.crash halts B there, no fault, no screen) uses sim-crash-trigger, removed when
 nothing failed unless --keep. Exit codes: 0 passed, 1 a step failed, 2 bad arguments, 3 NEED.
 """
 
@@ -55,9 +55,9 @@ import device_pass as dp
 
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_build
-from xy_forever import xyf_host as host
 from xy_forever.common import POWER_ON_WITH_PLAY
+from xyf_dev.build import xyf_build
+from xyf_dev.host import xyf_host as host
 
 T_CRASH = 0x63  # diag.crash (dev, test build only; usb_menu_crash_trigger.ipp)
 KINDS = {

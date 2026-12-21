@@ -9,7 +9,7 @@ from pathlib import Path
 import xyf_hosttest
 
 from xy_forever import usb_proto as P
-from xy_forever import xyf_host as H
+from xyf_dev.host import xyf_host as H
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,7 +48,7 @@ class StateWriteHostTest(unittest.TestCase):
                 self.assertEqual(H.main(argv), 2)
 
     def test_census_decodes_state_write_record(self):
-        from xy_forever import census, census_usb
+        from xyf_dev.host import census, census_usb
 
         word = 1 | 0 << 8 | 10 << 16 | 2 << 24  # ok, storage ok, step 10, seq 2
         self.assertEqual(census.state_write_summary(word), dict(status='ok', storage='ok', step=10, seq=2))

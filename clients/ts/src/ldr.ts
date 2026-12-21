@@ -1,4 +1,4 @@
-// Strict BF70x OS stream parsing, a port of xy_forever/ldr.py (parse_ldr, validate_memory): the same answers on the
+// Strict BF70x OS stream parsing, a port of clients/python/src/xy_forever/ldr.py (parse_ldr, validate_memory): the same answers on the
 // same bytes (test/firmware-parity.spec.ts). No input code runs.
 
 const MAX_LDR = 16 * 1024 * 1024;

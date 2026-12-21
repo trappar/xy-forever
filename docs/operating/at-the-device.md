@@ -41,7 +41,7 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
   next boot overwrites them. Inside, B's USB service block names the release version and image
   (as HELLO `version=` and `image=`) that wrote them; builds before #107 wrote `prod-NNN-{a,b}.bin`.
 - **Fetch:** `uv run xyf-host read PATH --all --out FILE`, or dev MTP (below).
-- **Decode:** `uv run -m xy_forever.census FILE.bin`.
+- **Decode:** `uv run -m xyf_dev.host.census FILE.bin`.
 - **Evidence capture:** `scripts/capture_session.py --out DIR --state --report prod`
   prints a plan; add `--capture` to run it (HELLO, STATUS and the chosen reads only;
   HELLO marks a host as present, so not for host-free menu tests).

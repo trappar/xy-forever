@@ -29,8 +29,8 @@ from xy_forever import bounds, dev_entry, native_json, package_store
 from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_host as host
 from xy_forever.common import sha256_hex
+from xyf_dev.host import xyf_host as host
 
 RECORD = 'xy-forever/content-state.json'
 SAVED = 'xy-forever/content-official'

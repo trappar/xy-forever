@@ -5,8 +5,8 @@ any other way, and the build's listing audit catches a read that does. Source an
 import re
 import unittest
 
-from xy_forever.paths import REPO
-from xy_forever.smmr_audit import smmr_read_faults
+from xyf_dev.build.smmr_audit import smmr_read_faults
+from xyf_dev.paths import REPO
 
 HELPER = REPO / 'target/platform/smmr.hpp'
 ADDRESS = r'0x2[0-9a-f]{7}u?\b'  # a system MMR address literal

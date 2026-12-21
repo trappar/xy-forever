@@ -50,7 +50,7 @@ Request: empty (the device ignores any payload).
 
 | Reply field, after the status (0 to 4092 bytes) | Type | Meaning |
 |---|---|---|
-| `blocks` | rest, 0..4092 B | a sequence of blocks `{u32 magic, u32 bytes, bytes...}`; the block layouts belong to the build (decoder: `xy_forever/census.py`) and change without notice |
+| `blocks` | rest, 0..4092 B | a sequence of blocks `{u32 magic, u32 bytes, bytes...}`; the block layouts belong to the build (decoder: `xyf_dev/host/census.py`) and change without notice |
 
 On an error: the status only. Errors: none of its own. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Answered while a job holds the
 device (others answer `busy` then). Since 1.0.

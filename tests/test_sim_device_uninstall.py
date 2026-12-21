@@ -16,8 +16,10 @@ from test_sim_content_set import ENV, official_env
 from test_sim_stock_writer import represented
 from test_xyf_stage2_service import stage2_file
 
-from xy_forever import native_json, sim, xyf_build
+from xy_forever import native_json
 from xy_forever import usb_proto_ids as ids
+from xyf_dev import sim
+from xyf_dev.build import xyf_build
 
 M1, M4, KNOB1, KNOB2, KNOB3 = 6, 9, 10, 11, 12  # menu Key: m1, m4, knobs 1 to 3's push
 UNINSTALL_PAGE = 10  # menu Screen::uninstall

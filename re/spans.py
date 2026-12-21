@@ -14,8 +14,8 @@ import zlib
 
 import bootloader as img
 
-from xy_forever import census
-from xy_forever.paths import REPORTS
+from xyf_dev.host import census
+from xyf_dev.paths import REPORTS
 
 
 def pieces_of(a, e):

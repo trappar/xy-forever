@@ -20,7 +20,7 @@ small fraction of that.
   gives the `u8`/`u32` types and an empty `KASSERT` instead.
 - `rijndael-alg-fst.c`: its `rcon` table is skipped when `XYF_RIJNDAEL_RCON` is defined; `native/aes.cpp` computes
   the same round constants. The table's `0x04000000` is a boot-ROM address to the firmware builder's audit of
-  stored data words (`xy_forever/otp_audit.py`).
+  stored data words (`xyf_dev/build/otp_audit.py`).
 
 ## SHA-256
 

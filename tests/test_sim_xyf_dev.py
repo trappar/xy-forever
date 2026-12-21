@@ -1,4 +1,4 @@
-"""`xyf dev` against the device's own code (xy_forever/dev_entry.py, #284). A build as Open-XY assembles it (the
+"""`xyf dev` against the device's own code (clients/python/src/xy_forever/dev_entry.py, #284). A build as Open-XY assembles it (the
 synthetic stock image, test_xyf's assembly) is pushed as library entry xyf-dev with its content, then booted once
 (menu.converge mode 2): the content switch installs exactly the build's content/ files over the official content; the
 default, the state files and the saved inputs stay; a second push of the same build sends no os.ldr again. An Open-XY
@@ -24,9 +24,10 @@ from test_sim_content_set import official_env
 from test_sim_content_switch import Switch, content
 from test_xyf import assemble
 
-from xy_forever import dev_entry, dev_persist, device_jobs, native_json, package_records, package_store, sim
-from xy_forever import xyf_host as host
+from xy_forever import dev_entry, dev_persist, device_jobs, native_json, package_records, package_store
 from xy_forever.common import sha256_hex
+from xyf_dev import sim
+from xyf_dev.host import xyf_host as host
 
 BUILD = {'op1_factory.json': b'{"catalog": "with mine"}\n', 'display/mine.svg': b'<svg id="mine"/>'}
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'

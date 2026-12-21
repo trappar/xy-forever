@@ -16,7 +16,7 @@ power on -> real 1.2.1 bootloader (SPI flash, never modified)
 The real bootloader still handles COM at power-on (dev menu), so it stays the
 last-resort recovery.
 
-The product's outer `os.ldr` (built by `xyf_build.py`, packed by `xy_forever/outer.py`) has two load records: a ROM trampoline at `0x11a00000` and the
+The product's outer `os.ldr` (built by `xyf_build.py`, packed by `xyf_dev/build/outer.py`) has two load records: a ROM trampoline at `0x11a00000` and the
 cold module at `0x8ab00000` (code window to `0x8ab80000`, 16 KiB stack to `0x8ab84000`; see "Memory map" below). A cold descriptor carries the CRCs of the stock
 helpers the module calls (payload size 0; from `stock_facts.json`). No build mode embeds the stock OS payload.
 

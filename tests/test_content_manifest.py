@@ -1,4 +1,4 @@
-"""Content-set manifests (xy_forever/content_manifest.py): synthetic folders made here;
+"""Content-set manifests (xyf_dev/content_manifest.py): synthetic folders made here;
 the official sets in the private area are checked only when present (nothing from them is kept)."""
 
 import contextlib
@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import content_manifest as CM
-from xy_forever import paths
 from xy_forever.xyf_entry import read_files_sha256
+from xyf_dev import content_manifest as CM
+from xyf_dev import paths
 
 ROOT = Path(__file__).resolve().parents[1]
 

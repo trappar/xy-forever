@@ -15,9 +15,10 @@ from pathlib import Path
 import pytest
 import test_mtp_responder as R
 
-from xy_forever import bounds, mtp_read, paths, sim, usb_proto
+from xy_forever import bounds, mtp_read, usb_proto
 from xy_forever import usb_proto_ids as P
-from xy_forever import xyf_host as host
+from xyf_dev import paths, sim
+from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 TUNNEL = 0x61

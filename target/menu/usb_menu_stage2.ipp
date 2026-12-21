@@ -11,7 +11,7 @@
 // called only after init answered init_ok, and never again after an answer it does not define.
 namespace S2 = xyf::stage2;
 extern "C" uint32_t xyf_stage2_enter(uint32_t entry, const S2::Call* call) __asm__("xyf_stage2_enter");
-const U32 stage1_version = XYF_VERSION_CODE; // xy_forever/release.py code()
+const U32 stage1_version = XYF_VERSION_CODE; // xyf_dev/build/release.py code()
 volatile U32 s2_tried XYF_DATA = 0;
 volatile U32 s2_entry XYF_DATA = 0; // 0: not loaded (or stopped)
 S2::Header s2_header XYF_DATA = {};

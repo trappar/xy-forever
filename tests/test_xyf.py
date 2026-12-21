@@ -1,4 +1,4 @@
-"""`xyf`, the developer package's command (xy_forever/xyf.py, dev_entry.py; #284): the protocol check at connect;
+"""`xyf`, the developer package's command (clients/python/src/xy_forever/xyf.py, dev_entry.py; #284): the protocol check at connect;
 `xyf dev`'s check that a build is Open-XY's assembly of stock OS 1.2.1, the library entry it makes, its refusals
 before any device work and its hand-over to the connection; `--watch` on new and rebuilt builds; `xyf stock-os`
 copying the checked stock image; `xyf logs` copying only what is new and printing the tail of the OS's newest log
@@ -21,10 +21,11 @@ import pytest
 from sim_base import profile_for, stock
 from test_ldr import header, image
 
-from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, sim, transport, xyf
+from xy_forever import dev_entry, device_client, device_jobs, menu_log, midi_menu, package_records, transport, xyf
 from xy_forever import usb_proto as P
 from xy_forever.common import sha256_hex
 from xy_forever.ldr import parse_ldr
+from xyf_dev import sim
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 HELLO = 'XYF1;service=usb;role=b;proto=%s;version=0.1.0;image=00000000;mode=product'
@@ -627,15 +628,12 @@ class RestartOutcomeTest(unittest.TestCase):
                 xyf.main(['--version'])
         self.assertTrue(stdout.line_buffering and stderr.line_buffering)
 
-    def test_version_from_a_checkout_names_the_pypi_floor(self):
-        import importlib.metadata
-        import tomllib
+    def test_version_from_a_checkout_names_the_floor(self):
+        import xyf_dist
 
-        floor = tomllib.loads((Path(__file__).resolve().parents[1] / 'pypi/pyproject.toml').read_text())['project'][
-            'version'
-        ]
-        with mock.patch.object(importlib.metadata, 'version', side_effect=importlib.metadata.PackageNotFoundError):
-            self.assertEqual(xyf.version(), floor + ' (checkout)')
+        self.assertEqual(xyf.version(), xyf_dist.floor() + ' (checkout)')  # this checkout's editable install
+        with mock.patch('importlib.metadata.distribution', side_effect=ImportError):
+            self.assertEqual(xyf.version(), '?')
 
 
 class WatchTest(Synthetic, unittest.TestCase):

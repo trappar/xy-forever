@@ -1,4 +1,4 @@
-"""xy_forever/no_device.py: no test opens a real OP-XY. Every opener refuses before it looks for a device: each
+"""clients/python/src/xy_forever/no_device.py: no test opens a real OP-XY. Every opener refuses before it looks for a device: each
 test here replaces what the opener would touch next (the port list, the open, libusb) with a call that fails
 the test, so none of them can reach a device even when the guard is broken."""
 
@@ -14,8 +14,8 @@ import setup
 import usb_alive
 
 from xy_forever import mtp_read, no_device, transport
-from xy_forever import xyf_host as host
 from xy_forever.no_device import DeviceRefused
+from xyf_dev.host import xyf_host as host
 
 REFUSED = r'^tests may not open a real device: '
 DEVICE = '/dev/cu.usbmodemTEST1'
@@ -82,7 +82,7 @@ class SerialTest(unittest.TestCase):
 
     def test_a_script_run_by_a_test_refuses(self):
         code = (
-            'import sys\nfrom serial.tools import list_ports\nfrom xy_forever import xyf_host\n'
+            'import sys\nfrom serial.tools import list_ports\nfrom xyf_dev.host import xyf_host\n'
             'list_ports.comports = lambda: sys.exit("reached the port list")\nxyf_host.find_port()'
         )
         run = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)

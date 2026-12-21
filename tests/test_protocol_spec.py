@@ -21,10 +21,11 @@ import pytest
 import xyf_hosttest
 from source_text import unit_text
 
-from xy_forever import release, xyf_host
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_build as builder
+from xyf_dev.build import release
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.host import xyf_host
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -369,7 +370,7 @@ class SpecDataTest(unittest.TestCase):
         self.assertEqual(P.decode_reply(P.FILE_WRITE, struct.pack('<I', ids.S_STATE)), (ids.S_STATE, None))
 
     def test_transport_facts_agree(self):
-        from xy_forever import sim
+        from xyf_dev import sim
 
         t = spec()['transport']
         self.assertEqual(t['simulator_port']['value'], sim.DEFAULT_PORT)
@@ -424,7 +425,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertIn('#include "usb/usb_proto_ids.hpp"', hpp)
         self.assertNotRegex(hpp, r'\b[ts]_\w+ = ')
         self.assertNotRegex(hpp, r'max_payload =|max_data =')
-        py = text('xy_forever/usb_proto.py')
+        py = text('clients/python/src/xy_forever/usb_proto.py')
         self.assertNotRegex(py, r'(?m)^(HELLO|STATUS_NAMES|MAX_PAYLOAD|REPLY|LOG)\b.*=')
         self.assertEqual(P.STATUS_NAMES, tuple(s['name'] for s in spec()['statuses']))
         self.assertEqual((P.OK, P.STATE, P.MAX_PAYLOAD, P.LOG | P.REPLY), (0, 3, 4160, 0xD0))

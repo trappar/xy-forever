@@ -9,8 +9,8 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xy_forever import xyf_build as builder
-from xy_forever.census import (
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.host.census import (
     BOOT_DETAIL_BYTES,
     BOOT_DETAIL_FIELDS,
     BOOT_DETAIL_MAGIC,
@@ -111,7 +111,7 @@ class XyfBootTest(unittest.TestCase):
             self.assertIn('d.' + field + ' =', SOURCE)
 
     def test_timing_status_distinguishes_current_and_previous_boot(self):
-        from xy_forever import xyf_host
+        from xyf_dev.host import xyf_host
 
         words = [BOOT_TIMING_MAGIC, 1] + [0] * 14
         encoded = struct.pack('<16I', *words)

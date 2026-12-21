@@ -5,10 +5,10 @@ import unittest
 
 import pytest
 
-from xy_forever.build_formats import Firmware
 from xy_forever.ldr import inspect_ldr, parse_ldr, replay
-from xy_forever.outer import ALLOWED, PROTECTED
-from xy_forever.paths import DECRYPTED, STOCK_121
+from xyf_dev.build.build_formats import Firmware
+from xyf_dev.build.outer import ALLOWED, PROTECTED
+from xyf_dev.paths import DECRYPTED, STOCK_121
 
 # The official OS images (private): the stock 1.2.1 pair's os.ldr and, when decrypted, 1.2.5's.
 OFFICIAL = (

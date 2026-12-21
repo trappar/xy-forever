@@ -52,7 +52,7 @@ export const TRANSPORT = {
   lineSettings: { value: "ignored", verified: true, doc: "baud rate, parity, stop bits and flow control do not matter (an API that needs a baud rate may pass any); open the port raw (no echo, no line editing)" },
   controlLines: { value: "unknown", verified: false, doc: "whether the device needs DTR or RTS set: `uv run xyf-host` leaves them as macOS sets them on open" },
   usbSerialNumber: { value: "per unit", verified: true, doc: "the OP-XY's own serial (the stock metadata's `serial`, 8 characters), which the stock USB stack sends in every mode, XY Forever's included (2026-11-23), and MTP's DeviceInfo repeats; never assume a value. Vendor id, product id and serial match in every mode, the product strings do not. Chrome keeps a Web Serial or WebUSB permission only for a device with a serial; on macOS (2026-11-23) one grant per API covers the OP-XY in every mode and across power cycles: Web Serial's one remembered port is also the stock recovery menu's `OP-XY Boot` port, which does not speak this protocol; on Windows 11 in Chrome (2026-12-20) Windows bound a serial port to the menu's composite (CDC interfaces 0-1 plus MTP interface 2), Web Serial worked and the port chooser listed one OP-XY entry; not checked: whether a reload reconnects by itself, or whether the grant carries over to the recovery menu's port ([USB identity](../hardware/usb-identity.md))" },
-  simulatorPort: { value: 7341, verified: true, doc: "default TCP port of the device simulator (`uv run -m xy_forever.sim`, 127.0.0.1 only; its control port is a separate setting, 7342 by default), one client at a time" },
+  simulatorPort: { value: 7341, verified: true, doc: "default TCP port of the device simulator (`uv run -m xyf_dev.sim`, 127.0.0.1 only; its control port is a separate setting, 7342 by default), one client at a time" },
 } as const;
 /** The USB ids XY Forever's service may have, in the shape Web Serial's requestPort filters take: the
  * composite of product builds 188 to 189-001 (pid.codes' test pair), then the stock pair: the composite
@@ -461,7 +461,7 @@ export function encodeFrame(type: number, seq: number, payload: Uint8Array = new
 
 /**
  * Incremental decoder with resynchronisation, the algorithm of the device and of
- * xy_forever/usb_proto.py: a wrong magic, a length above
+ * clients/python/src/xy_forever/usb_proto.py: a wrong magic, a length above
  * max_payload or a CRC mismatch drops one byte and rescans. Feed it whatever a read returns;
  * call reset() after a reply timeout so a late reply is not mistaken for the next one.
  */

@@ -7,8 +7,8 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from xy_forever import census, host_probe
 from xy_forever import usb_proto as P
+from xyf_dev.host import census, host_probe
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -211,7 +211,7 @@ class PrepareBusyTest(unittest.TestCase):
     """#288: a prepared pick right after a pack change met busy (the change's write window settling); it is asked again."""
 
     def test_busy_is_asked_again(self):
-        from xy_forever import xyf_host
+        from xyf_dev.host import xyf_host
 
         class Port:
             waited = 0.0

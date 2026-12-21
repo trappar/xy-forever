@@ -6,8 +6,8 @@ import unittest
 import zlib
 from pathlib import Path
 
-from xy_forever.paths import STOCK_121
 from xy_forever.xyf_entry import info_text, make_entry
+from xyf_dev.paths import STOCK_121
 
 
 class EntryTest(unittest.TestCase):

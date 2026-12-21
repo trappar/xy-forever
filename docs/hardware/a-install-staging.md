@@ -55,8 +55,9 @@ For individual repetitions after readiness, the equivalent CLIs are
 uv run python - "$BUILD" "$STOCK" <<'PY'
 import hashlib, json, struct, sys, time
 from pathlib import Path
-import xyf_host as host
-from xy_forever import a_rehearsal as rehearsal, usb_proto_ids as ids
+from xyf_dev.host import xyf_host as host
+from xy_forever import usb_proto_ids as ids
+from xyf_dev.host import a_rehearsal as rehearsal
 from xy_forever.startup_ready import wait_startup_ready
 
 product, _ = host.load_build(sys.argv[1])

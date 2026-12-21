@@ -71,7 +71,7 @@ struct Shared {
     std::atomic<int32_t> inflight[2], outflight[2];
     int wake[5][2];
     // Processor B's OTP as its boot-ROM stand-in answers it (sim/stock.cpp: ROM 04000048/04000054):
-    // fields by selector, given on the simulator's stdin at start (--otp-stdin; xy_forever/sim.py takes
+    // fields by selector, given on the simulator's stdin at start (--otp-stdin; xyf_dev/sim.py takes
     // them from the private area), never from a file or the command line. Test hook (set otp_fail N):
     // 1 the ROM answers nothing, 2 the public key is off the curve, 3 it is another valid key (the
     // P-224 generator), 4 the AES key is wrong, 5 hangs until reset, 6 faults B. Both init/read
@@ -167,7 +167,7 @@ extern Shared* shared;
 extern int role; // 0 = processor A, 1 = processor B
 extern int link_fd;
 extern const char*
-    stock_path; // the stock memory image (xy_forever/sim.py)                              // this processor's end of the link (to the board)
+    stock_path; // the stock memory image (xyf_dev/sim.py)                              // this processor's end of the link (to the board)
 void otp_start(); // B's retained ROM/init-flag state at cold entry
 void log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void crash(const char* format, ...) __attribute__((format(printf, 1, 2)));

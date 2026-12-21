@@ -1,0 +1,49 @@
+# The Open-XY developer's package, `xy-forever` on PyPI (#284): the `xyf` command and only what it runs. Its inputs are
+# this folder: src/xy_forever/ is the package, whatever it holds. scripts/xyf_dist.py builds it
+# (`uv build` here) and .github/workflows/pypi.yml publishes the result (docs/operating/pypi.md). A uv workspace
+# member of the repository's own project, ../../pyproject.toml, whose tooling (xyf_dev) it never imports.
+[project]
+name = "xy-forever"
+dynamic = ["version"]   # version.py
+description = "Boot your Open-XY build once on an OP-XY running XY Forever: xyf stock-os, xyf dev, xyf logs, xyf settings"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"   # Open-XY's sdk.py's
+dependencies = [
+    "pyserial>=3.5",   # the OP-XY's serial port: finding it, and on Windows opening it (transport.py)
+    # Install the Windows MIDI backend where PyPI has wheels. Other Windows builds can supply it separately.
+    # uv's Windows x64 Python 3.11 can report an empty platform_machine.
+    "python-rtmidi>=1.5.8; sys_platform == 'win32' and (platform_machine == 'AMD64' or platform_machine == '') and implementation_name == 'cpython' and python_version < '3.13'",
+]
+keywords = ["op-xy", "open-xy", "xy-forever", "teenage engineering"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+
+[project.urls]
+Homepage = "https://xy-forever.trappar.com"
+Source = "https://github.com/trappar/xy-forever"
+Issues = "https://github.com/trappar/xy-forever/issues"
+
+[project.scripts]
+xyf = "xy_forever.xyf:main"
+xy-forever = "xy_forever.xyf:main"   # the same: `uvx xy-forever dev ...` and `pipx run xy-forever dev ...` run the package's name
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "code"
+path = "version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "version.py", "README.md", "LICENSE"]   # LICENSE: the repository's, copied (xyf_dist.py check)

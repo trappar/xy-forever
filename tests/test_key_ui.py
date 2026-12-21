@@ -7,7 +7,8 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xy_forever.census import (
+from xyf_dev.build.xyf_build import KEY_UI_CALLS, call_targets, key_ui_spans
+from xyf_dev.host.census import (
     KEY_UI_DISPLAY_FIELDS,
     KEY_UI_FIELDS,
     KEY_UI_MAGIC,
@@ -16,7 +17,6 @@ from xy_forever.census import (
     held_keys,
     key_ui,
 )
-from xy_forever.xyf_build import KEY_UI_CALLS, call_targets, key_ui_spans
 
 ROOT = Path(__file__).resolve().parents[1]
 

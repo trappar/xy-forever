@@ -23,9 +23,10 @@ from sim_base import CATALOG, UNAVAILABLE, profile_for, stock
 from test_sim_content_set import open_xy
 from test_xyf import assemble
 
-from xy_forever import device_jobs, native_json, sim
+from xy_forever import device_jobs, native_json
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
+from xyf_dev import sim
 
 STOCK = 'opxy-121'
 PREVIOUS = 'previous'

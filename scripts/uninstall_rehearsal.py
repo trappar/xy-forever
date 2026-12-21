@@ -16,9 +16,9 @@ start (the first start writes the defaults, whose Ask before USB control would a
 keeps the screen at each new stage line (screen.read, PNG), for work on the uninstall's screens. Exit 1 when a loop
 failed.
 
-  uv run -m xy_forever.device_session --name 417-rehearsal --wait 1800 --timeout 1800 -- \\
+  uv run -m xyf_dev.device_session --name 417-rehearsal --wait 1800 --timeout 1800 -- \\
       uv run scripts/uninstall_rehearsal.py --loops 2 --json build/rehearsal.json
-  uv run -m xy_forever.sim --uninstall-rehearsal --fresh stock --state build/sim-rehearsal &   # once it listens:
+  uv run -m xyf_dev.sim --uninstall-rehearsal --fresh stock --state build/sim-rehearsal &   # once it listens:
   uv run scripts/uninstall_rehearsal.py --sim 127.0.0.1:7341,7342
 """
 
@@ -30,10 +30,11 @@ import sys
 import time
 from pathlib import Path
 
-from xy_forever import device_client, device_jobs, host_write, xyf_build
+from xy_forever import device_client, device_jobs, host_write
 from xy_forever import package_store as store
 from xy_forever import usb_proto as P
-from xy_forever.host_screen import SCREEN_BYTES, screen_png
+from xyf_dev.build import xyf_build
+from xyf_dev.host.host_screen import SCREEN_BYTES, screen_png
 
 MODE = xyf_build.REHEARSAL_MODE[len('xyf-') :]
 XYF = '/yaffs2/xy-forever'

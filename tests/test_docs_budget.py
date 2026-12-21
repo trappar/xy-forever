@@ -53,7 +53,7 @@ LINKED = [
     'CONTRIBUTING.md',
     'web/README.md',
     'clients/ts/README.md',
-    'pypi/README.md',
+    'clients/python/README.md',
 ]
 
 LINK = re.compile(r'\]\(([^)\s]+)(?:\s+"[^"]*")?\)')

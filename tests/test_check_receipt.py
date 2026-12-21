@@ -15,7 +15,7 @@ from unittest import mock
 
 import pytest
 
-from xy_forever import dev_tools
+from xyf_dev import dev_tools
 
 SPEC = importlib.util.spec_from_file_location('check_script', Path(__file__).resolve().parents[1] / 'scripts/check.py')
 C = importlib.util.module_from_spec(SPEC)

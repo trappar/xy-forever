@@ -116,7 +116,7 @@ through the fake `navigator.serial` of `test/fake-serial.ts`; the app in Chrome 
 `web/e2e/install-sim.e2e.ts`. The web app against the OP-XY itself: `web/scripts/device-browser-test.ts`
 ([web testing](../../web/docs/testing.md)).
 
-The run starts its own simulators (`python -m xy_forever.sim --port 0` from the project venv; state under the private
+The run starts its own simulators (`python -m xyf_dev.sim --port 0` from the project venv; state under the private
 sessions folder; `XYF_TS_SIM_STATE`, `XYF_KEEP_SIM=1`). Without the private stock files or clang++ (CI) it skips the
 simulator tests with the reason. Their transport pauses on the simulator's clock (`simOpener`, `Transport.pause`).
 Budgets, on CPU time (`test/cpu.ts`, `test/run-budget.ts`): each test's and the run's; over one fails the run and

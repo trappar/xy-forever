@@ -1,6 +1,6 @@
 # Native JSON record schemas
 
-The native adapters (`native/json.hpp`, `xy_forever/native_json.py`,
+The native adapters (`native/json.hpp`, `clients/python/src/xy_forever/native_json.py`,
 `clients/ts/src/native-json.ts`) define these independently versioned schemas.
 Every package, configuration and [device record](device-records.md) is JSON;
 no older text format is read.

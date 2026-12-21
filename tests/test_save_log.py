@@ -5,7 +5,7 @@ import re
 import unittest
 from pathlib import Path
 
-from xy_forever import xyf_host
+from xyf_dev.host import xyf_host
 
 ROOT = Path(__file__).resolve().parents[1]
 

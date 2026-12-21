@@ -23,10 +23,11 @@ from pathlib import Path
 import pytest
 from sim_base import CATALOG, UNAVAILABLE, mark_text
 
-from xy_forever import bounds, native_json, sim
+from xy_forever import bounds, native_json
 from xy_forever import device_jobs as MS
 from xy_forever import usb_proto as P
-from xy_forever import xyf_host as host
+from xyf_dev import sim
+from xyf_dev.host import xyf_host as host
 
 ENV = 'XYF_SIM_OFFICIAL_CONTENT'
 

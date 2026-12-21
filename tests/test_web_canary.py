@@ -10,7 +10,7 @@ from unittest import mock
 
 import web_canary
 
-from xy_forever import release
+from xyf_dev.build import release
 
 A, B, C = ('a' * 40, 'b' * 40, 'c' * 40)
 DATE = '2026-11-23T10:00:00Z'

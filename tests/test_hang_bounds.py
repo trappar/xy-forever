@@ -1,4 +1,4 @@
-"""A planted hang is killed and named within its bound (#230, xy_forever/bounds.py).
+"""A planted hang is killed and named within its bound (#230, clients/python/src/xy_forever/bounds.py).
 
 pytest (tests/xyf_bounds.py): a test that sleeps past its bound is reported as HUNG: <test id> with every
 thread's traceback, its xdist worker's whole process group ends (the child the test started with it), and
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from xy_forever import sim
+from xyf_dev import sim
 
 ROOT = Path(__file__).resolve().parents[1]
 

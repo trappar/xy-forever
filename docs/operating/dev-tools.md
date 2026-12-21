@@ -7,9 +7,10 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
 - **Pinned:** mise installs Python, uv, Node, pnpm, gh and lefthook (`mise.toml`; checksums in `mise.lock`).
   `mise tasks` lists the commands; `mise run TASK --help` shows a task's arguments. In a shell without
   `mise activate`, prefix commands with `mise exec --`.
-- **Python** runs via `uv run` (`uv.lock`; `xy_forever` is installed in `.venv`, no `sys.path` edits): the
-  tools as `uv run xyf-host`, `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as
-  `uv run scripts/NAME.py`, modules as `uv run -m xy_forever.NAME`.
+- **Python** runs via `uv run` (`uv.lock`; a uv workspace: the repository's `xyf_dev` and the published `xy_forever`,
+  `clients/python/`, are installed in `.venv`, no `sys.path` edits): the tools as `uv run xyf-host`,
+  `uv run xyf-build`, `uv run xyf-package`, `uv run xyf` (each with `--help`), scripts as `uv run scripts/NAME.py`,
+  modules as `uv run -m xyf_dev.NAME` (`xyf_dev.build.NAME`, `xyf_dev.host.NAME` for those folders).
 - **JS:** pnpm, one workspace (`web/`, `clients/ts`; `pnpm-lock.yaml`). The packages use TypeScript 7; lint is
   oxlint and format oxfmt (`.oxlintrc.json`, `.oxfmtrc.json`; Prettier-compatible output).
 - **TypeScript work** (`web/`, `clients/ts`): after each change `mise run web-test-changed` (the Vitest tests
@@ -21,11 +22,11 @@ Part of [Operating the device](../OPERATING.md). Setting a workspace up: [ONBOAR
 
 ## Folders outside the checkout
 
-- **Private folder:** `../private/` (layout: `xy_forever/paths.py`): firmware, keys, decompiled listings,
+- **Private folder:** `../private/` (layout: `xyf_dev/paths.py`): firmware, keys, decompiled listings,
   build outputs, device reports, sessions, your status notes. Firmware may also go to the checkout's
   gitignored `build/`. Elsewhere: `uv run scripts/setup.py init --private DIR` (recorded in `xyf.local.json`),
   or `XYF_PRIVATE` for one shell.
-- A worktree finds it, and `xyf.local.json`, through the main checkout (`main_checkout` in `xy_forever/paths.py`).
+- A worktree finds it, and `xyf.local.json`, through the main checkout (`main_checkout` in `xyf_dev/paths.py`).
 
 ## A fresh worktree
 
@@ -49,7 +50,7 @@ starts from what the others hold:
 ## Docker
 
 Every firmware build, and every test that runs the Blackfin toolchain, runs in one pinned Linux image
-(`xy_forever/container.py`), so a tree gives the same `os.ldr` on every OS and in CI. The host keeps the firmware
+(`xyf_dev/build/container.py`), so a tree gives the same `os.ldr` on every OS and in CI. The host keeps the firmware
 cache: a cached `mise run build` never starts the container.
 
 - **What each OS needs:** macOS: Docker Desktop. Linux: Docker Engine, your user in the `docker` group (the
@@ -60,7 +61,7 @@ cache: a cached `mise run build` never starts the container.
   publishes it to `ghcr.io/trappar/xy-forever-toolchain` for linux/amd64 and linux/arm64, each checked against its
   tool hashes (a pull request that changes it publishes one named after its head commit; a registry layer cache,
   `:buildcache-amd64`/`-arm64`, keeps a small Dockerfile change quick); `toolchains.json` pins its digest ("image"). `mise run setup` pulls it; by hand: `uv run -m
-  xy_forever.container pull`, or any command in it: `uv run -m xy_forever.container run xyf-build --xyf-mtp-usb
+  xyf_dev.build.container pull`, or any command in it: `uv run -m xyf_dev.build.container run xyf-build --xyf-mtp-usb
   --out build/mtp-usb`.
 - **A toolchain change:** publish the new image (a pull request that changes the Dockerfile publishes it, named
   after its head commit), then pin its digest and tool hashes. The usual checks and device tests verify it.
@@ -77,6 +78,6 @@ website).
 
 ```sh
 uv run xyf-host status                      # the device over USB (--sim 127.0.0.1:7341,7342: the simulator)
-uv run -m xy_forever.census REPORT.bin      # decode a device report
+uv run -m xyf_dev.host.census REPORT.bin      # decode a device report
 uv run scripts/setup.py import-stock --from-device   # the stock pair off the OP-XY (first device install)
 ```

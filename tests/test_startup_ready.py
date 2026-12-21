@@ -56,7 +56,7 @@ class StartupReadyTest(unittest.TestCase):
             wait_startup_ready(hello(), broken)
 
     def test_simulator_advances_only_on_busy_with_the_remaining_time(self):
-        from xy_forever import sim
+        from xyf_dev import sim
 
         board, dev = mock.Mock(), mock.Mock()
         dev.hello_info.text = hello()

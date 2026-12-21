@@ -12,7 +12,8 @@ from unittest import mock
 
 from conftest import verified_build
 
-from xy_forever import paths, xyf_build
+from xyf_dev import paths
+from xyf_dev.build import xyf_build
 
 SOURCE = {'target/a.cpp': '11', 'xyf_build.py': '22'}
 

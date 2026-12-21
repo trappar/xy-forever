@@ -235,7 +235,7 @@ foreach(variant "" _sanitized)
     USES target/boot/cold_policy.inc SOURCES ${EXTRACT_SOURCES})
 endforeach()
 
-# The simulator variants the tests start (xy_forever/sim.py VARIANTS); another one builds on demand (hosttest/sim/).
+# The simulator variants the tests start (xyf_dev/sim.py VARIANTS); another one builds on demand (hosttest/sim/).
 foreach(variant ${XYF_SIM_VARIANTS})
   xyf_simulator(sim-${variant} ${variant})
   install(TARGETS sim-${variant} RUNTIME DESTINATION xyf_hosttest/bin)

@@ -10,7 +10,7 @@ import xyf_hosttest
 from conftest import blackfin
 
 from xy_forever import native_json as J
-from xy_forever import toolchain
+from xyf_dev.build import toolchain
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests/native-json.json'

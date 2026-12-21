@@ -19,7 +19,7 @@ from sim_base import CATALOG, INSERTS, OFFICIAL, UNAVAILABLE, Menu, official_tex
 from test_sim_adopt import ENV, expected_entry, official_env
 
 from xy_forever import device_jobs as MS
-from xy_forever import paths, sim
+from xyf_dev import paths, sim
 
 HEADER = paths.REPO / 'target/menu/usb_menu.hpp'
 

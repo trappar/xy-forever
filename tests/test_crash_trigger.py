@@ -5,9 +5,9 @@ import unittest
 
 import crash_trigger as ct
 
-from xy_forever import sim
-from xy_forever import xyf_build as B
-from xy_forever import xyf_host as host
+from xyf_dev import sim
+from xyf_dev.build import xyf_build as B
+from xyf_dev.host import xyf_host as host
 
 UNAVAILABLE = sim.available() or (None if sim.STOCK_OS.is_file() else 'private stock 1.2.1 os.ldr absent')
 

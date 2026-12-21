@@ -9,7 +9,7 @@ import bisect
 import re
 from collections import deque
 
-from xy_forever.paths import LISTING_121
+from xyf_dev.paths import LISTING_121
 
 lines = (LISTING_121 / 'linear121.ann.asm').read_text().splitlines()
 addrs = [int(l.split('\t', 1)[0], 16) for l in lines]

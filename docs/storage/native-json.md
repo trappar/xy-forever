@@ -1,7 +1,7 @@
 # Native JSON records
 
 The independently versioned native package/configuration formats and their
-bounded adapters live in `native/json.hpp`, `xy_forever/native_json.py` and
+bounded adapters live in `native/json.hpp`, `clients/python/src/xy_forever/native_json.py` and
 `clients/ts/src/native-json.ts`.
 
 - [Schemas, parser bounds and host selection](native-json/schemas.md)

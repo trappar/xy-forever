@@ -1,81 +1,47 @@
-"""The developer package's contents and versions (scripts/xyf_dist.py, pypi/pyproject.toml; #284). Its modules are
-the ones listed, every xy_forever import they make at load time stays inside the list, the repository lints exactly
-those as Python 3.11, and the staged folder holds the inputs and nothing else. The build, the install on Python 3.11
-and the run against a stand-in OP-XY are CI's (the Python package job in .github/workflows/ci.yml), not the suite's."""
+"""The developer package (scripts/xyf_dist.py, clients/python/; #284): it imports only itself, the standard library
+and its third-party packages, never the repository's tooling (xyf_dev) or scripts; and its versions. The build, the
+install on Python 3.11 and the run against a stand-in OP-XY are CI's (the Python package job in
+.github/workflows/ci.yml), not the suite's."""
 
-import ast
 import json
-import tempfile
-import tomllib
+import sys
 import unittest
 from pathlib import Path
 
 import pytest
+import python_imports as I
 import xyf_dist as D
 
 ROOT = Path(__file__).resolve().parents[1]
-# Imports of a module outside the package, each inside a function no xyf command reaches.
-LAZY = {
-    ('paths', 'xyf_build'): 'paths.verified_build',
+# The third-party packages the package imports (clients/python/pyproject.toml's dependencies), by import name.
+THIRD_PARTY = {
+    'serial': 'pyserial',
+    'rtmidi': 'python-rtmidi, on Windows (midi_menu.py)',
+    'usb': 'pyusb, when installed (mtp_read.py: MTP)',
 }
-
-
-def imports(name):
-    """[(imported module, at load time)] of xy_forever/NAME.py: its xy_forever imports, relative or absolute."""
-    tree = ast.parse((ROOT / 'xy_forever' / (name + '.py')).read_text())
-    top = {id(node) for node in tree.body}
-    found = []
-    for node in ast.walk(tree):
-        names = []
-        if isinstance(node, ast.ImportFrom):
-            package = node.module or ''
-            if node.level == 1 or package.startswith('xy_forever'):
-                base = package.removeprefix('xy_forever').lstrip('.')
-                names = [base] if base else [a.name for a in node.names]
-        elif isinstance(node, ast.Import):
-            names = [a.name.split('.')[1] for a in node.names if a.name.startswith('xy_forever.')]
-        found += [(n.split('.')[0], id(node) in top) for n in names]
-    return found
 
 
 @pytest.mark.uses('scripts/xyf_dist.py')
 class ContentsTest(unittest.TestCase):
-    def test_the_modules_and_their_imports(self):
-        modules, outside = set(D.modules()), set()
-        for name in sorted(modules):
-            for target, at_load in imports(name):
-                if target in modules:
-                    continue
-                outside.add((name, target))
-                self.assertFalse(at_load, '%s imports %s at load time: list it in pypi/pyproject.toml' % (name, target))
-                self.assertIn(
-                    (name, target),
-                    LAZY,
-                    '%s imports %s: list it, or say why no xyf command reaches it' % (name, target),
+    def test_it_imports_only_itself_the_standard_library_and_its_dependencies(self):
+        """Every import, a function's too: an installed xyf has nothing else."""
+        for path in sorted(I.PACKAGES['xy_forever'].glob('*.py')):
+            for name in I.imports(path):
+                top = name.split('.')[0]
+                self.assertTrue(
+                    top == 'xy_forever' or top in sys.stdlib_module_names or top in THIRD_PARTY,
+                    '%s imports %s: the published package imports only itself, the standard library and its '
+                    'dependencies (THIRD_PARTY)' % (path.relative_to(ROOT), name),
                 )
-        self.assertEqual(outside, set(LAZY))  # none stale
-
-    def test_the_repository_lints_them_as_python_3_11(self):
-        ruff = tomllib.loads((ROOT / 'pyproject.toml').read_text())['tool']['ruff']['per-file-target-version']
-        self.assertEqual(ruff, {'xy_forever/%s.py' % m: 'py311' for m in D.modules()})
-
-    def test_the_staged_folder(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out = D.stage(Path(tmp) / 'pkg', '0.2.0.dev7')
-            files = sorted(p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file())
-            self.assertEqual(
-                files,
-                sorted(['pyproject.toml', 'README.md', 'LICENSE'] + ['xy_forever/%s.py' % m for m in D.modules()]),
-            )
-            self.assertIn('\nversion = "0.2.0.dev7"', (out / 'pyproject.toml').read_text())
-        for path in D.inputs():
-            self.assertTrue((ROOT / path).exists(), path)
+                if top == 'xy_forever':
+                    self.assertIsNotNone(I.module_file(name), '%s imports %s: no such module' % (path.name, name))
 
     def test_the_facts_it_carries(self):
         """dev_entry's stock OS 1.2.1 pin and the cold policy are the repository's."""
         import re
 
-        from xy_forever import dev_entry, xyf_build
+        from xy_forever import dev_entry
+        from xyf_dev.build import xyf_build
 
         facts = json.loads((ROOT / 'stock_facts.json').read_text())
         found = [v for v in _walk(facts) if v.get('sha256') == dev_entry.STOCK_SHA256]

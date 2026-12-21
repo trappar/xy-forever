@@ -1,0 +1,1 @@
+# The sdist carries the nearest .gitignore (hatchling): this one, not the repository's. The repository's rules apply here.

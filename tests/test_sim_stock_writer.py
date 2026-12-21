@@ -10,7 +10,7 @@ import test_simulator as support
 from conftest import verified_build
 from test_simulator import P, ids, sim
 
-from xy_forever import xyf_host
+from xyf_dev.host import xyf_host
 
 KEY = bytes((0xA5 + i * 29) & 255 for i in range(256))  # the representation's period: 256 bytes
 

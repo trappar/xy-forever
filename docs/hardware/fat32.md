@@ -35,7 +35,7 @@ serves it as MTP's second storage, `user`, next to `system` (`/yaffs2`) (#513), 
   from FSINFO's free count once read).
 - A's own code (#508): the same API, every path through `fat::convergence_path`: `projects/workspace.xy`,
   `.oxy` and anything below `xy-forever/workspaces/`.
-- The read-only build (`FAT_READ_ONLY` in `xy_forever/xyf_build.py`) links the two reads only.
+- The read-only build (`FAT_READ_ONLY` in `xyf_dev/build/xyf_build.py`) links the two reads only.
 
 ## Rules (binding, with docs/SAFETY.md)
 

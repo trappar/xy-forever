@@ -1,5 +1,5 @@
 // Open-XY builder ZIP parsing (src/open-xy-zip.ts) and library entry generation (src/firmware.ts openXyFirmwareFiles),
-// plus byte-for-byte parity with Python (xy_forever/open_xy_zip.py).
+// plus byte-for-byte parity with Python (clients/python/src/xy_forever/open_xy_zip.py).
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { deflateRawSync } from 'node:zlib';

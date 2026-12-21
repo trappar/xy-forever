@@ -1,4 +1,4 @@
-// One mechanism for an added firmware (src/firmware.ts, src/ldr.ts) and xyf dev (xy_forever/dev_entry.py): the same
+// One mechanism for an added firmware (src/firmware.ts, src/ldr.ts) and xyf dev (clients/python/src/xy_forever/dev_entry.py): the same
 // limits, the same answer of the image check on small synthetic LDRs, and the same entry files byte for byte. Python
 // runs over the shared cases, as package-manifest.spec.ts does.
 import { spawnSync } from 'node:child_process';

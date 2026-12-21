@@ -1,16 +1,17 @@
 [project]
 name = "xy-forever-workspace"
 version = "0.0.0"
-description = "XY Forever workspace: host tools, tests and build (the published package is pypi/)"
+description = "XY Forever workspace: host tools, tests and build (the published package is clients/python/)"
 classifiers = ["Private :: Do Not Upload"]   # this checkout's tooling, never published
 license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
+    "xy-forever",   # the published package (clients/python/, a workspace member): the xyf command and the device client
     "cryptography>=50.0.2",
     "pillow>=13.0.0",
     "pyelftools>=0.33",
     "pyserial>=3.5",
-    "pyusb>=1.3.1",   # MTP (xy_forever/mtp_read.py), with Homebrew's libusb
+    "pyusb>=1.3.1",   # MTP (clients/python/src/xy_forever/mtp_read.py), with Homebrew's libusb
 ]
 
 [dependency-groups]
@@ -31,11 +32,16 @@ dev = [
 native = ["xyf-hosttest", "scikit-build-core>=1.0", "nanobind>=3.0", "cmake>=3.20", "ninja>=1.11"]
 
 [project.scripts]
-# `uv run xyf-host status`. scripts/ stays scripts: `uv run scripts/NAME.py`, which import the installed package.
-xyf-host = "xy_forever.xyf_host:main"
-xyf-build = "xy_forever.xyf_build:main"
-xyf-package = "xy_forever.xyf_package:main"
-xyf = "xy_forever.xyf:main"  # the PyPI package's command, from this checkout (`uv run xyf menu`)
+# `uv run xyf-host status`. scripts/ stays scripts: `uv run scripts/NAME.py`, which import the installed packages.
+# `uv run xyf menu` is the published package's command (clients/python/pyproject.toml), from this checkout.
+xyf-host = "xyf_dev.host.xyf_host:main"
+xyf-build = "xyf_dev.build.xyf_build:main"
+xyf-package = "xyf_dev.xyf_package:main"
+
+[project.entry-points."xy_forever.private_root"]
+# The private folder for the published package's device lock (clients/python/src/xy_forever/device_lock.py): this
+# repository's (xyf_dev/paths.py). An xyf installed from PyPI has no such provider: no lock without XYF_PRIVATE.
+repository = "xyf_dev.paths:private_root"
 
 [build-system]
 # hatchling: pure Python. A compiled extension in the package itself (nanobind) would take scikit-build-core.
@@ -43,24 +49,28 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["xy_forever"]
+packages = ["xyf_dev"]   # the repository's tooling, never published; the published package is the workspace member
 
 [tool.uv]
 package = true
 default-groups = ["dev", "native"]
 # hosttest builds in the project environment (its build requirements are in the native group): an isolated build
 # would start each time in a new environment, and scikit-build-core then recompiles everything.
-no-build-isolation-package = ["xyf-hosttest"]    # `uv sync` installs xy_forever (editable) into .venv: no sys.path edits anywhere
+no-build-isolation-package = ["xyf-hosttest"]    # `uv sync` installs xyf_dev and xy_forever (editable) into .venv: no sys.path edits anywhere
+
+[tool.uv.workspace]
+members = ["clients/python"]
 
 [tool.uv.sources]
+xy-forever = { workspace = true }
 xyf-hosttest = { path = "hosttest" }
 
 [tool.vulture]
 # `uv run vulture`: dead code. Its false positives: tests/vulture_whitelist.py. The names below are found by pytest
 # and the device pass, not by calls; "[A-Z][a-z]*" is a test class (pytest finds unittest classes by type, not by name).
 # usb_proto_ids.py is generated from protocol/v1.json: it lists the whole protocol, used or not.
-paths = ["xy_forever", "scripts", "tests", "re", "hosttest"]
-exclude = ["xy_forever/usb_proto_ids.py"]
+paths = ["clients/python/src", "xyf_dev", "scripts", "tests", "re", "hosttest"]
+exclude = ["clients/python/src/xy_forever/usb_proto_ids.py"]
 ignore_names = ["step_*", "test_*", "setUp*", "tearDown*", "pytest_*", "Test*", "[A-Z][a-z]*", "log_message"]
 min_confidence = 60
 
@@ -81,42 +91,16 @@ addopts = ["-q", "-rfE", "--strict-markers"]
 # Lint and format (`mise run lint`, `mise run format`; the pre-commit hook runs both on staged files).
 line-length = 120
 target-version = "py314"
+src = [".", "clients/python/src"]   # first-party: xyf_dev and the published xy_forever
 extend-exclude = [
   "third_party",
-  "xy_forever/usb_proto_ids.py",   # generated (scripts/protogen.py; `mise run protogen` compares it byte for byte)
+  # generated (scripts/protogen.py; `mise run protogen` compares it byte for byte)
+  "clients/python/src/xy_forever/usb_proto_ids.py",
 ]
 
 [tool.ruff.per-file-target-version]
-# The modules of the developer package (pypi/pyproject.toml [tool.xyf] modules; tests/test_xyf_dist.py keeps the lists
-# equal): they run on Python 3.11, Open-XY's minimum, so they are linted and formatted as 3.11.
-"xy_forever/__init__.py" = "py311"
-"xy_forever/bounds.py" = "py311"
-"xy_forever/common.py" = "py311"
-"xy_forever/depth.py" = "py311"
-"xy_forever/dev_entry.py" = "py311"
-"xy_forever/dev_persist.py" = "py311"
-"xy_forever/device_client.py" = "py311"
-"xy_forever/device_jobs.py" = "py311"
-"xy_forever/device_lock.py" = "py311"
-"xy_forever/device_settings.py" = "py311"
-"xy_forever/host_trust.py" = "py311"
-"xy_forever/host_write.py" = "py311"
-"xy_forever/ldr.py" = "py311"
-"xy_forever/menu_log.py" = "py311"
-"xy_forever/midi_menu.py" = "py311"
-"xy_forever/mtp_read.py" = "py311"
-"xy_forever/native_json.py" = "py311"
-"xy_forever/no_device.py" = "py311"
-"xy_forever/open_xy_zip.py" = "py311"
-"xy_forever/package_records.py" = "py311"
-"xy_forever/package_store.py" = "py311"
-"xy_forever/paths.py" = "py311"
-"xy_forever/startup_ready.py" = "py311"
-"xy_forever/transport.py" = "py311"
-"xy_forever/usb_proto.py" = "py311"
-"xy_forever/usb_proto_ids.py" = "py311"
-"xy_forever/xyf.py" = "py311"
-"xy_forever/xyf_entry.py" = "py311"
+# The published package runs on Python 3.11, Open-XY's minimum, so it is linted and formatted as 3.11.
+"clients/python/**" = "py311"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "C4", "PIE", "RUF"]

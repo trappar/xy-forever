@@ -7,8 +7,8 @@ from pathlib import Path
 
 from source_text import unit_text
 
-from xy_forever import xyf_build as builder
-from xy_forever.census import (
+from xyf_dev.build import xyf_build as builder
+from xyf_dev.host.census import (
     FILE_BOOT_BYTES,
     FILE_BOOT_FIELDS,
     FILE_BOOT_MAGIC,

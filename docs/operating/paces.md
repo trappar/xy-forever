@@ -34,7 +34,7 @@ duration, the frames sent, the worst frame interval and input gap (exact from th
 worst bucket), the hitches and key to frame. `--json` keeps the rows; the table prints as Markdown.
 
 ```sh
-uv run -m xy_forever.device_session --name 415-paces --wait 1800 --timeout 1800 -- \
+uv run -m xyf_dev.device_session --name 415-paces --wait 1800 --timeout 1800 -- \
   uv run scripts/paces.py --pack PATH/opxy_content_snaps_1_0_0.tfw --base opxy-121 --json build/paces.json
 uv run scripts/paces.py --sim 127.0.0.1:7341,7342 --ops page-firmware,setting   # the simulator
 ```

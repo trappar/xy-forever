@@ -8,8 +8,9 @@ from pathlib import Path
 
 from sim_base import CATALOG, MARK, OFFICIAL, Menu, mark_text, official_text, stock
 
-from xy_forever import native_json, sim
-from xy_forever import xyf_host as host
+from xy_forever import native_json
+from xyf_dev import sim
+from xyf_dev.host import xyf_host as host
 
 MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # menu Screen (#187)
 KNOB_TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n back, the next key forward

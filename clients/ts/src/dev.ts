@@ -11,7 +11,7 @@ export { invoke } from './client.ts';
 export { WebSocketTransport, webSocketOpener } from './websocket.ts';
 export type { WebSocketOptions } from './websocket.ts';
 
-/** diag.status: the device's counters as tagged binary blocks (decoder: xy_forever/census.py). */
+/** diag.status: the device's counters as tagged binary blocks (decoder: xyf_dev/host/census.py). */
 export async function diagStatus(client: Client, options: CallOptions = {}): Promise<Uint8Array> {
   const fields = await invoke(
     client,

@@ -9,7 +9,7 @@ GetStorageInfo and (with --list) GetObjectHandles for the root, printing each
 phase as it arrives so a missing answer names the request. Nothing is written
 to the device's storage. Quit OpenMTP / Image Capture first: only one program
 can claim the interface. Needs Homebrew libusb (through pyusb).
-The session and transport are xy_forever/mtp_read.py's (shared with setup.py
+The session and transport are clients/python/src/xy_forever/mtp_read.py's (shared with setup.py
 import-stock --from-device), which refuses every operation that is not a read.
 """
 

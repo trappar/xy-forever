@@ -1,5 +1,5 @@
-"""No test leaves a process running (#133): xy_forever/procgroup.py, the simulator wrapper
-(`uv run -m xy_forever.sim`) and the TypeScript suites' simulator helper (clients/ts/test/simulators.ts).
+"""No test leaves a process running (#133): xyf_dev/procgroup.py, the simulator wrapper
+(`uv run -m xyf_dev.sim`) and the TypeScript suites' simulator helper (clients/ts/test/simulators.ts).
 
 procgroup.run() ends the command's whole process group on a timeout and on a normal end. The
 simulator tests start a simulator the way the TypeScript suites do (startAll from Node, a state
@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
-from xy_forever import procgroup
+from xyf_dev import procgroup
 
 ROOT = Path(__file__).resolve().parents[1]
 

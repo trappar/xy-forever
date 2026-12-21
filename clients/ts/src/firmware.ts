@@ -4,7 +4,7 @@
 // to or from it: docs/storage/packages.md). Added under a new name, or replacing an entry added before (here or by
 // `xyf dev --persist`, keeping its name, id and source), and renamed.
 // One package transaction, as every library write (package-store.ts): staged in tmp/, checked, renamed into place.
-// The rules are xyf's (xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
+// The rules are xyf's (clients/python/src/xy_forever/dev_entry.py, open_xy_zip.py): the same image check, size cap, library limit and
 // entry files, byte for byte (test/firmware-parity.spec.ts).
 import { sendAside } from './aside.ts';
 import type { FileSender } from './aside.ts';
@@ -152,7 +152,7 @@ export async function firmwareFiles(data: Uint8Array, name: string, source = '')
 /**
  * The entry's files for an Open-XY builder ZIP: os.ldr, content/..., manifest.json (kind open-xy, content open-xy;
  * source kept on a replace; machines from layout.json when present) and files.sha256 listing every file. Byte for byte
- * what xy_forever/open_xy_zip.py writes for the same bundle and name.
+ * what clients/python/src/xy_forever/open_xy_zip.py writes for the same bundle and name.
  */
 export async function openXyFirmwareFiles(
   bundle: Pick<OpenXyBundle, 'osLdr' | 'content' | 'machines'>,

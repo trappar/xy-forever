@@ -95,11 +95,13 @@ from pathlib import Path
 from PIL import Image
 
 from scripts.device_pass_keepalive import Keepalive
-from xy_forever import census, config_records, paths, xyf_build
 from xy_forever import usb_proto as P
 from xy_forever import usb_proto_ids as ids
-from xy_forever import xyf_host as host
 from xy_forever.common import POWER_ON_WITH_PLAY
+from xyf_dev import paths
+from xyf_dev.build import xyf_build
+from xyf_dev.host import census, config_records
+from xyf_dev.host import xyf_host as host
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -298,7 +300,7 @@ SIM_SKIPS = {
     'keys': 'simulator: the menu screen and keys are not hosted',
     'keepalive': 'simulator: no keepalive.sh (the simulator keeps running without a host)',
 }
-SIM_NEED = 'NEED: start the simulator (uv run -m xy_forever.sim), then rerun with --sim 127.0.0.1:7341,7342'
+SIM_NEED = 'NEED: start the simulator (uv run -m xyf_dev.sim), then rerun with --sim 127.0.0.1:7341,7342'
 CONFIRM_ON = 'Switch off Settings > Ask before USB control on the device first'
 
 

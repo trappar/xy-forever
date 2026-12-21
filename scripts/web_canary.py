@@ -28,7 +28,7 @@ from pathlib import Path
 
 import web_release
 
-from xy_forever import release
+from xyf_dev.build import release
 
 ROOT = Path(__file__).resolve().parents[1]
 CANARY = ROOT / 'web/public/canary'
