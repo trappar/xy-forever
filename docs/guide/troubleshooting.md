@@ -26,7 +26,7 @@ and says why.
 - Close other apps that hold the OP-XY's USB connection (Field Kit, OpenMTP, Android File Transfer).
 - If the OP-XY asked "Allow this computer?", press m4 (allow).
 - If **Settings → USB → USB mode** is **MTP**, set it back to **MTP + serial**.
-- If only the Device page shows, with **Update**, the OP-XY runs XY Forever 0.3.0 or older: update it first. The
+- If only the Device page shows, with **Update**, the OP-XY runs XY Forever 0.4.0 or older: update it first. The
   menu's uninstall still works.
 
 ## Uninstall
@@ -34,7 +34,7 @@ and says why.
 Either:
 
 - **On the OP-XY:** Settings → about → uninstall, then hold m4 until the band fills.
-- **On the website:** Device → **Uninstall** (on XY Forever 0.3.0 or older, update first, or use the menu).
+- **On the website:** Device → **Uninstall** (on XY Forever 0.4.0 or older, update first, or use the menu).
 
 The OP-XY goes back to the official OS 1.2.1 with its official content, removes XY Forever and its firmware library,
 and restarts. Your projects and sound packs stay. Firmware in the library (Open-XY builds included) is removed with
