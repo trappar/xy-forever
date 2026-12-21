@@ -283,6 +283,10 @@ uint32_t check() {
         sv.job = v.id;
         sv.stage = sv_factory;
         sv.shown = 1;
+        // The pack scan does not know the rest of the plan yet. Reserve its first quarter for
+        // this one-time preparation, then weight the remaining steps normally.
+        run.plan_weight = 1;
+        run.plan_total = 4;
         run.title = "Saving factory content";
         run.job_done = run.job_total = 0;
         run.counted = 1;
@@ -511,6 +515,11 @@ uint32_t pack_scan_step() {
             pk_ms[k] = ms;
             plan_ms += ms;
         }
+    }
+    if (sv.migrated) {
+        run.plan_weight = (plan_ms + 2) / 3;
+        plan_ms += run.plan_weight;
+        run.plan_total = plan_ms;
     }
     if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // the plan known: shown only with work worth showing
     sv.step_now = 0;

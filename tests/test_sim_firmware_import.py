@@ -7,11 +7,13 @@ import unittest
 
 import pytest
 import test_sim_pack_import as packs
-from test_sim_startup import Startup
+import test_sim_startup as startup
+import test_sim_stop_resume as resume
 from test_sound_pack_archive import package
 from test_tfw import container
 from test_tfw_os import BOOTLOADER, GOOD_OS, GOOD_VERSION, OS, VERSION
 
+from xy_forever import device_jobs
 from xy_forever.usb_proto import ids
 
 FACTORY = {'op1_factory.json': b'{}', 'samples/hat.wav': packs.SAMPLE, 'samples/hat2.wav': packs.SAMPLE}
@@ -30,8 +32,8 @@ def firmware(version=(1, 2, 6, 0), image=GOOD_OS, extra=()):
 @pytest.mark.sim
 @unittest.skipIf(packs.UNAVAILABLE, packs.UNAVAILABLE)
 class FirmwareInbox(packs.PackSetup):
-    pick = Startup.pick
-    written = Startup.written
+    pick = startup.Startup.pick
+    written = startup.Startup.written
 
     def seeded(self):
         self.file = self.inbox / 'renamed.tfw'
@@ -62,9 +64,105 @@ class FirmwareInbox(packs.PackSetup):
         self.written('opxy-126')
         self.assertFalse(self.entry.exists())
         self.assertTrue(self.file.exists())
+        self.boot()
+        for name, data in FACTORY.items():
+            self.assertEqual((self.root / 'content' / name).read_bytes(), data)
+
+    def test_separate_pack_and_multiple_firmware_steps(self):
+        (self.inbox / 'second.tfw').write_bytes(firmware((1, 1, 33, 1)))
+        (self.inbox / 'copy.tfw').write_bytes(self.file.read_bytes())
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect()
+        self.sim.settle()
+        self.save('enable', 'test.tfw', ('test.tfw', None))
+        self.boot()
+        self.assertTrue((self.library / 'opxy-1-1-33-1/os.ldr').is_file())
+        self.assertEqual(
+            (self.entry / 'content.sha256').read_bytes(), (self.library / 'opxy-1-1-33-1/content.sha256').read_bytes()
+        )
+        self.assertTrue(self.live.is_dir())
+        self.assertFalse(list(self.inbox.iterdir()))
+        key = hashlib.sha256(packs.SAMPLE).hexdigest()
+        self.assertTrue((self.live / 'samples/hand.wav').samefile(self.root / 'xy-forever/blobs' / key))
+        self.assertEqual(self.saved(), ('fixture', None))
+
+    def test_refuses_content_under_pack_and_user_roots(self):
+        for name in ('dlc/test/manifest.json', 'user/forbidden'):
+            self.file.write_bytes(firmware(extra=[(packs.PREFIX + name, b'no')]))
+            self.assertIn('Importing OP-XY 1.2.6', self.stopped())
+            self.assertTrue(self.file.exists())
+            self.assertFalse(self.entry.exists())
+            self.assertFalse((self.root / 'content' / name).exists())
 
     def test_corrupt_ldr(self):
         self.file.write_bytes(firmware(image=b'bad image' * 100))
         self.assertIn('Importing OP-XY 1.2.6', self.stopped())
         self.assertTrue(self.file.exists())
         self.assertFalse(self.entry.exists())
+
+    converge = resume.ImportStopResume.converge
+    report = resume.ImportStopResume.report
+    until = resume.ImportStopResume.until
+    key = resume.ImportStopResume.key
+
+    def restart_menu(self):
+        self.sim.control('power play')
+        self.sim.wait_listening(30)
+        self.dev = self.connect(startup_ready=True)
+        self.sim.settle()
+
+    def test_delete_pending_without_import(self):
+        self.save('delete', 'opxy-126', (self.saved()[0], 'opxy-126'))
+        self.boot()
+        self.assertFalse(self.file.exists())
+        self.assertFalse(self.entry.exists())
+
+    def test_delete_and_reimport_without_startup(self):
+        self.save('delete', 'opxy-121', (self.saved()[0], 'opxy-121'))
+        self.converge()
+        self.until(lambda: self.report().get('state') == 0, 'no startup')
+        self.assertFalse((self.library / 'opxy-121').exists())
+        self.assertTrue(self.entry.is_dir())
+        self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
+        self.file.write_bytes(firmware((1, 2, 1, 0)))
+        self.restart_menu()
+        self.converge()
+        self.until(lambda: self.report().get('state') == 0, 'no startup after reinstall')
+        self.assertEqual((self.library / 'opxy-121/os.ldr').read_bytes(), GOOD_OS)
+        self.assertFalse(self.file.exists())
+        self.assertEqual(json.loads((self.root / packs.CONFIG).read_bytes())['desired']['base'], '')
+
+    def start_slow_import(self):
+        rows = [(packs.PREFIX + f'samples/{i}.wav', packs.SAMPLE + bytes([i])) for i in range(64)]
+        self.file.write_bytes(firmware(extra=rows))
+        self.converge()
+        self.sim.set('a_slow_ms', 20)
+
+        def importing():
+            code, status = device_jobs.job_status(self.dev)
+            return code == ids.S_OK and status['detail'] == 'renamed.tfw' and status['steps'] >= 3
+
+        self.until(importing, 'firmware import with working USB status')
+        self.assertFalse(self.entry.exists())
+
+    def test_stop_and_resume(self):
+        self.start_slow_import()
+        self.key(resume.STOP)
+        self.sim.set('a_slow_ms', 0)
+        self.until(lambda: self.report().get('state') == 2, 'stopped')
+        self.assertFalse(self.entry.exists())
+        self.assertTrue(self.file.exists())
+        self.assertTrue(list((self.root / resume.TMP).glob('pkg-r-*.p0')))
+        self.restart_menu()
+        self.until(lambda: self.entry.exists() and not self.file.exists(), 'resumed')
+        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 67)
+
+    def test_cut_and_resume(self):
+        self.start_slow_import()
+        cuts = self.sim.status()['cuts']
+        self.sim.set('cut_after', 3)
+        self.sim.set('a_slow_ms', 0)
+        self.until(lambda: self.sim.status()['cuts'] > cuts, 'cut')
+        self.until(lambda: self.entry.exists() and not self.file.exists(), 'finished import')
+        self.assertEqual(len((self.entry / 'content.sha256').read_text().splitlines()), 67)
