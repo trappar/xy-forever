@@ -37,8 +37,6 @@ uintptr_t sdram_base = 0;
 int role = -1;
 int link_fd = -1;
 
-bool hold_mod_verify() { return shared->hold_mod_verify.load() != 0; }
-
 // ---- memory -----------------------------------------------------------------------------
 namespace {
 struct Region {
@@ -540,7 +538,7 @@ int usage() {
     fprintf(
         stderr,
         "usage: xyf_sim --root DIR --bootpart FILE --stock MEMORY [--port 7341] [--control 7342 | --control-fd FD]\n"
-        "               [--capacity BYTES] [--plain] [--otp-stdin] [--otp-initialized] [--ask] [--mods on|off] [--idle-wall]\n"
+        "               [--capacity BYTES] [--plain] [--otp-stdin] [--otp-initialized] [--ask] [--idle-wall]\n"
         "               [--deadline-s S] [--set FAULT=VALUE ...]\n");
     return 2;
 }
@@ -609,7 +607,6 @@ int main(int argc, char** argv) {
         else if (a == "--bootpart") snprintf(shared->bootpart, sizeof(shared->bootpart), "%s", v);
         else if (a == "--stock") stock_path = v;
         else if (a == "--port") shared->port = atoi(v);
-        else if (a == "--mods") shared->mods = std::string(v) == "on" ? 2 : 1; // #393 (anything else: off)
         else if (a == "--control") control_port = atoi(v);
         else if (a == "--control-fd") control_listener = atoi(v); // listening already (xy_forever/sim.py)
         else if (a == "--capacity") shared->capacity = uint32_t(strtoul(v, 0, 0));

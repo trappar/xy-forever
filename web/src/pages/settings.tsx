@@ -2,14 +2,13 @@
 // words on what each value does (the spec's: xy-forever SETTINGS); none where the name says it all (the screen saver's
 // minutes, in one row), and a line under a name only where it needs one (the spec's note: Workspaces). On comes before
 // Off here (the device lists Off first: a display choice). A pick applies at once and the OP-XY saves it a moment
-// later, as its own knob does; one it refuses goes back, with the reason in the notice. Mod memory only while mods are
-// on, as on the OP-XY.
+// later, as its own knob does; one it refuses goes back, with the reason in the notice.
 import type { ReactNode } from 'react';
 import { SETTINGS } from 'xy-forever';
 import type { SettingName } from 'xy-forever';
 import { PageTitle, Reading } from '@/components/kit.tsx';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group.tsx';
-import { MEMORY, pickMemory, pickSetting, useSettings } from '../settings.ts';
+import { pickSetting, useSettings } from '../settings.ts';
 
 const cap = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 /** The sections in the OP-XY's order, each with its settings. */
@@ -28,7 +27,7 @@ export default function SettingsPage() {
         <Reading query={settingsQuery} what="the settings" />
       </>
     );
-  const { device, saved } = data;
+  const { device } = data;
   return (
     <div className="flex max-w-[880px] flex-col gap-10" data-testid="settings">
       <PageTitle>Settings</PageTitle>
@@ -53,17 +52,6 @@ export default function SettingsPage() {
           ))}
         </Section>
       ))}
-      {saved && (
-        <Section name="mods">
-          <Setting
-            name="memory"
-            label={MEMORY.label}
-            values={MEMORY.values}
-            value={saved.expanded ? 1 : 0}
-            onPick={(v) => void pickMemory(v === 1)}
-          />
-        </Section>
-      )}
     </div>
   );
 }
@@ -94,7 +82,7 @@ function Setting({
   disabled = false,
   onPick,
 }: {
-  name: SettingName | 'memory';
+  name: SettingName;
   label: string;
   /** A line under the name, for a term the name alone does not explain (the spec's note: Workspaces). */
   note?: string;

@@ -40,9 +40,3 @@ export async function foldersBelow(
   }
   return Math.min(deepest, most);
 }
-
-/** Whether a device of this protocol version reads mod packages from mods/<generation>/ (1.16 and later). */
-export function readsFlatMods(proto: string): boolean {
-  const [major, minor] = proto.split('.').map(Number);
-  return major === 1 ? (minor ?? 0) >= 16 : (major ?? 0) > 1;
-}

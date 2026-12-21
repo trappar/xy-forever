@@ -42,7 +42,7 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
     xs::gate_key(confirm_gate, key, pressed, injected);
     return true;
 }
-// #191: a pick saves on its own (xyf_settings.hpp; as the Mods page's flips, xyf_mods_save.ipp pick_step): the whole
+// #191: a pick saves on its own (xyf_settings.hpp; as a pack's flip, xyf_mods_save.ipp): the whole
 // record, quiet_ms after the last pick (quick picks: one write), or the pass after the page is left. due: 1 a pick
 // waits for its write, 2 its write failed (the next pick or leaving tries again); since: the last pick; job: the write's
 // config job (0: none); written: the record it writes (stored_* once it is done); left: 1 the page was just left.
@@ -149,7 +149,7 @@ const char* settings_step(bool now_due) {
     }               // picked back to what is saved
     if (!now_due && (settings_due == 2 || now() - settings_since < xs::quiet_ms)) return 0;
     const U32 code = settings_store();
-    if (code == P::s_busy) return 0; // a job (or the Mods page's write): next pass
+    if (code == P::s_busy) return 0; // a job (or the menu's own write): next pass
     if (code != P::s_ok) {
         settings_due = 2;
         return code == P::s_link ? xs::note_link : xs::note_failed;

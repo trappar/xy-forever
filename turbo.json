@@ -27,24 +27,6 @@
       ],
       "outputs": ["build/product/**"]
     },
-    "//#firmware-mods": {
-      "inputs": [
-        "target/*.cpp",
-        "target/*.hpp",
-        "target/*.ipp",
-        "target/*.s",
-        "native/*.cpp",
-        "native/*.hpp",
-        "native/*.ipp",
-        "native/*.inc",
-        "xy_forever/*.py",
-        "toolchains.json",
-        "stock_facts.json",
-        "third_party/**",
-        "scripts/firmware_cache.py"
-      ],
-      "outputs": ["build/mods-check/**"]
-    },
     "//#firmware-verify": {
       "dependsOn": ["//#firmware-build"],
       "inputs": ["scripts/firmware_cache.py"],

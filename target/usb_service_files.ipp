@@ -394,7 +394,8 @@ U32 default_commit(U32 hash) {
 }
 // config.boots_next with prepare: request_id (n bytes, checked by the caller) picked and made ready now, its content
 // put in place and it made the default. Its status: ok, started (the content switch runs as a job, then the default
-// is written), or why not.
+// is written), or why not: the save-only pick's refusals first (mods_io boots_next_check: not found, not a firmware
+// that boots alone, marked for deletion, a sequence running).
 U32 prepare_now(const char* request_id, U32 n) {
     U32 code = P::s_ok;
     char id[xyf::store::max_id + 1] = {};
@@ -405,6 +406,9 @@ U32 prepare_now(const char* request_id, U32 n) {
     // first; it starts again on its own. Left open, A wrote nothing and this answered storage (#470).
     if (code == P::s_ok) pack_scan_end();
     if (code == P::s_ok) settle_writes();
+#if defined(XYF_MODS_PAGE)
+    if (code == P::s_ok) code = xy_forever::mods_io::boots_next_check(id); // the catalog as A has it now
+#endif
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.
     const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, n) : 0;
@@ -429,7 +433,7 @@ U32 prepare_now(const char* request_id, U32 n) {
 // leaves the menu): no boot over a lost link (link); the entry must be in B's catalog (not_found;
 // written entries are fetched first: settle_writes) and usable, i.e. have an os.ldr, as xyf_menu's
 // usable() (state), and its content installed (no_content). The default and the state slots stay. #455: with the
-// Mods page's sequence (the product) it runs as menu.converge mode 2 (busy while a save is written): the saved pack
+// menu's converge sequence (the product) it runs as menu.converge mode 2 (busy while a save is written): the saved pack
 // changes first, then the boot; else returns the catalog index + 1 to boot after the ok reply, else 0.
 U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 n = 0;

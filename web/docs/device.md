@@ -76,5 +76,5 @@ answers, asked again); a pick is shown at once and sent with `settings.set` in t
 at once and saved by it a moment later, as its knob does. One it refuses (a `settings.json` from a newer XY Forever:
 the controls are then off, with one line) goes back, the reason in the notice. **USB mode → MTP** asks first
 (`confirmAction`); once sent the app disconnects (held: no reconnect) with the serial-off notice. **Serial** keeps
-working: fast uploads fall back to serial. Mod memory (`config.set`) only while mods are on. A change made on the OP-XY
+working: fast uploads fall back to serial. A change made on the OP-XY
 shows by `checkDevice`'s settings read (every check once the page has read them).

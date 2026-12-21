@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from xy_forever import census, device_client, host_probe, host_write, menu_log, moddev, modsend, pack_change
+from xy_forever import census, device_client, device_jobs, host_probe, host_write, menu_log, pack_change
 from xy_forever import package_store as store
 from xy_forever import usb_proto as P
 from xy_forever.xyf_host import KEYS
@@ -155,7 +155,7 @@ class Paces:
 
     def converge_state(self):
         """menu.converge's report; busy (#413: a plan's pack import holds the menu's answers) counts as running."""
-        code, f = moddev.converge(self.dev, 0)
+        code, f = device_jobs.converge(self.dev, 0)
         if code == P.ids.S_BUSY:
             return dict(state=1, reason='')
         if code or f is None:
@@ -172,7 +172,7 @@ class Paces:
         state = self.converge_state()
         if state['state'] == 1:
             raise Failed('a plan is running: not started')
-        code, job = modsend.job_status(self.dev)
+        code, job = device_jobs.job_status(self.dev)
         if not code and job and job.get('state') == 1:
             raise Failed('a job is running (%s): not started' % job.get('detail'))
         return f

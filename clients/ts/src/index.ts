@@ -1,7 +1,6 @@
 // Public entry (browser and Node): connecting (Web Serial), the call layer, typed errors, files, firmware, packs,
-// settings, free space, the device's jobs, and the generated protocol module. Node's TCP transport: the `./node` entry. Mod
-// packages, builds and the mod index: the `./experimental` entry. Developer commands and the raw link: the `./dev`
-// entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
+// settings, free space, the device's jobs, and the generated protocol module. Node's TCP transport: the `./node` entry.
+// Developer commands and the raw link: the `./dev` entry (unstable). Test-only commands exist in none (src/v1.ts leaves them out). Only what another
 // app needs is here; strings and values only XY Forever's own web app uses: `./app` (workspace only, unpublished).
 export { Client, OLDEST_PROTOCOL, RESEND_MS, UPDATE_COMMANDS, sha256 } from './client.ts';
 export { fileReason } from './file-reason.ts';
@@ -29,13 +28,12 @@ export {
   JobError,
   LIBRARY_ROOT,
   TMP_ROOT,
-  cancelJob,
   jobFolder,
   jobStatus,
   firmwareName,
   libraryBases,
-} from './mods.ts';
-export type { BaseEntry, JobPhase, JobStatus } from './mods.ts';
+} from './library.ts';
+export type { BaseEntry, JobPhase, JobStatus } from './library.ts';
 export { contentStateHead, nativeRecord, parseRecord } from './native-json.ts';
 export { packInputs, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';

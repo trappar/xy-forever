@@ -17,7 +17,7 @@ import test_sim_device_uninstall as U
 import test_sim_pack_import as I
 import test_simulator as S
 
-from xy_forever import bounds, host_write, library_add, moddev, native_json, sim, xyf_host
+from xy_forever import bounds, device_jobs, host_write, library_add, native_json, sim, xyf_host
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 from xy_forever.xyf_entry import firmware_document
@@ -120,7 +120,7 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
 
     def boot(self):
         deadline = time.monotonic() + bounds.WAIT_S
-        while (code := self.held(lambda: moddev.converge(self.dev, 1)[0])) == ids.S_BUSY:
+        while (code := self.held(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
@@ -155,7 +155,9 @@ class WorkspacesSim(FatHelpers, unittest.TestCase):
 
     def boot_once(self, entry, by_name=False):
         deadline = time.monotonic() + bounds.WAIT_S
-        send = (lambda: self.dev.library_boot(entry)) if by_name else (lambda: moddev.converge(self.dev, 2, entry)[0])
+        send = (
+            (lambda: self.dev.library_boot(entry)) if by_name else (lambda: device_jobs.converge(self.dev, 2, entry)[0])
+        )
         while (code := self.held(send)) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)

@@ -18,7 +18,7 @@ from unittest import mock
 
 import pytest
 
-from xy_forever import dev_tools, modlink, outer, paths, usb_proto
+from xy_forever import dev_tools, outer, paths, usb_proto
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -184,10 +184,6 @@ class Pins(unittest.TestCase):
         self.assertEqual(S.identify('os.ldr', usb_proto.STOCK_OS_LDR_SHA256), '1.2.1')
         self.assertEqual(S.identify('bootloader.ldr', usb_proto.STOCK_OS_LDR_SHA256), None)
         self.assertEqual(set(S.PINS['stock']), {'1.2.1', '1.2.5'})
-
-    def test_open_xy_pin_is_the_mod_sdk(self):
-        self.assertEqual(S.PINS['open_xy']['sdk_commit'], modlink.SDK_COMMIT)
-        self.assertEqual(paths.PUBLISHED_MODS.parent.name, 'opxy-1.2.1')
 
 
 class PythonVersion(unittest.TestCase):
@@ -365,7 +361,7 @@ class Bootstrap(unittest.TestCase):
         b, out = self.bootstrap(dry_run=True)
         self.assertEqual((self.calls, self.tree()), ([], before))
         for what in (
-            'create 12 folders',
+            'create 11 folders',
             'copy docs/maintain/status-template.md to %s' % (self.ws / 'private/xy-forever/status/README.md'),
             '"leak_patterns"',
             'write %s' % (self.ws / 'AGENTS.md'),

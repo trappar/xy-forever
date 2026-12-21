@@ -20,7 +20,7 @@ from test_sound_pack_archive import package
 from test_tfw import KEY, container
 from test_tfw_os import PUBLIC_KEY, signed
 
-from xy_forever import bounds, menu_log, moddev, modsend, native_json, sim
+from xy_forever import bounds, device_jobs, menu_log, native_json, sim
 from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 
@@ -154,7 +154,7 @@ class PackSetup(unittest.TestCase):
         # the same way however slowly the host comes back.
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
-        while (code := self.held(lambda: moddev.converge(self.dev, 1)[0])) == ids.S_BUSY:
+        while (code := self.held(lambda: device_jobs.converge(self.dev, 1)[0])) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
@@ -167,7 +167,7 @@ class PackSetup(unittest.TestCase):
                 tail = open(self.sim.log, errors='replace').read().splitlines()[-120:]
                 self.fail('%s\n%s\n%s' % (steps, menu_log.live(self.dev)[3][-30:], '\n'.join(tail)))
             try:
-                code, f = self.held(lambda: modsend.job_status(self.dev))
+                code, f = self.held(lambda: device_jobs.job_status(self.dev))
             except TimeoutError, OSError, ConnectionError:
                 code, f = None, None
             if code == ids.S_OK and f['plan_steps']:
@@ -201,17 +201,17 @@ class PackSetup(unittest.TestCase):
         """menu.converge mode 1, until the plan ends without booting: its reason (the menu stays). importing: called
         once job.status shows the import step (a fault armed for the import, not the plan's saves before it)."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        while (code := moddev.converge(self.dev, 1)[0]) == ids.S_BUSY:
+        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
-        while importing and not modsend.job_status(self.dev)[1]['plan_label'].startswith('Importing '):
+        while importing and not device_jobs.job_status(self.dev)[1]['plan_label'].startswith('Importing '):
             self.assertLess(time.monotonic(), hang_deadline)
             self.sim.advance(5)
         if importing:
             importing()
         while True:
-            code, f = moddev.converge(self.dev, 0)
+            code, f = device_jobs.converge(self.dev, 0)
             if code == ids.S_OK and f['state'] not in (1,):
                 self.assertEqual(f['state'], 2, f)
                 return f['reason']

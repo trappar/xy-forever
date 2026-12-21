@@ -9,7 +9,7 @@ rebuilds only what an edit touched (`uv run` syncs first; `hosttest/pyproject.to
 - **Programs** (`xyf_program` in `hosttest/CMakeLists.txt`, found by `xyf_hosttest.program(NAME)`): what one shared
   build cannot serve. A library each test loads from its own copy (fresh static state), a define's variants
   (`XYF_MTP_USB_KICK`, `__bfin__`), sanitized programs (`FORK_EACH`: one sanitizer start for many
-  runs, `tests/fork_each.py`), the host tools (mod_link, mod_assemble, tfw_extract; `XYF_SANITIZE=1` picks their
+  runs, `tests/fork_each.py`), the host tools (tfw_extract; `XYF_SANITIZE=1` picks their
   sanitized builds) and the simulator's test variants (`xy_forever/sim.py` `VARIANTS`).
 - **Generated sources** (`hosttest/generate.py`): the simulator's rewritten device sources, its defines per variant,
   cold.cpp's ranges for the host tools; each written only when its content changes.

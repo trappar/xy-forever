@@ -17,9 +17,9 @@ const FS_ERRORS: Record<number, string> = {
 
 /** A `busy` answer by its cause (busy.ts asks job.status; `unknown`: not asked). */
 const BUSY: Record<string, string> = {
-  job: 'the OP-XY is running a job (building mod firmware or changing content); try again when it ends, or cancel it',
+  job: 'the OP-XY is running a job (changing content); try again when it ends',
   session:
-    "a package change holds the OP-XY's storage (a package session, or a change on its Mods page); file.copy and " +
+    "a package session holds the OP-XY's storage; file.copy and " +
     'other commands outside the session wait for it: try again when it ends (an abandoned one ends after 10 s)',
   closing: 'the OP-XY is still closing its last write (it can take up to half a minute); try again',
   unknown:

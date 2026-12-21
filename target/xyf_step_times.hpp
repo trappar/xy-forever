@@ -9,7 +9,7 @@
 // - a pack turned on or off: the same whatever its size (its folder linked or unlinked as one), the whole step 0.47-0.54 s
 //   for snaps;
 // - installing a base's content 1.7-2.1 s with its record (it links the files the library holds: the same for any
-//   size), saving settings about 0.3 s; a mods build 9-12 s (xyf_mods.cpp's stage table);
+//   size), saving settings about 0.3 s;
 // - the first start: checking the OS 1.1 s, adding it 3 s, reading content 36 s, the packs 0.1 s, saving 0.8 s;
 // - a firmware deleted from the library: Development A (an Open-XY build, its 6 files) 0.48 s;
 // - the uninstall: checking 3.1-3.5 s, removing XY Forever's files 0.5 s (its rehearsal); the content (a switch, as

@@ -1,5 +1,5 @@
 // The app's frame (#457). Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
-// Firmware, Content with its packs on, Files; Mods while mods are on; Settings, #516) and the OP-XY's status (free
+// Firmware, Content with its packs on, Files; Settings, #516) and the OP-XY's status (free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
 // (its update), nothing read. Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
@@ -18,7 +18,6 @@ import { cn } from '@/lib/utils.ts';
 import { AskDialog } from './ask.tsx';
 import { useConnection } from './connection.ts';
 import { useDeviceCheck, useFreeSpace, usePacksOn } from './data.ts';
-import { modsOn } from './flags.ts';
 import { disconnect, useAction } from './device.ts';
 import { openManage } from './detect.ts';
 import { navigatePath } from './routing.ts';
@@ -30,12 +29,10 @@ const PAGES = [
   ['/manage/firmware/', 'Firmware', 'manage/firmware'],
   ['/manage/content/', 'Content', 'manage/content'],
   ['/manage/files/', 'Files', 'manage/files'],
-  ['/manage/mods/', 'Mods', 'manage/mods'],
   ['/manage/settings/', 'Settings', 'manage/settings'],
 ] as const;
-/** The pages now (#393: no Mods with mods off; an outdated OP-XY: Device alone). */
-const pages = (outdated: boolean) =>
-  PAGES.filter(([to]) => (outdated ? to === '/manage/' : modsOn() || to !== '/manage/mods/'));
+/** The pages now (an outdated OP-XY: Device alone). */
+const pages = (outdated: boolean) => PAGES.filter(([to]) => !outdated || to === '/manage/');
 
 export function AppShell() {
   const connected = useConnection((s) => s.client !== null);

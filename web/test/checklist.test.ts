@@ -137,7 +137,7 @@ describe('the live checklist', () => {
     expect(handed).toEqual([]); // not before the setup ended
     device.plan = null; // #407: it ends on its own, asking nothing
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(handed).toEqual([[true, BOOTS_121]]); // Mods, while the OP-XY stays in its menu
+    expect(handed).toEqual([[true, BOOTS_121]]); // Device, while the OP-XY stays in its menu
   });
 
   it('a write stuck on "looking for /os.ldr", redone from the dev menu without file transfer: XY Forever answering still ticks and hands off', async () => {

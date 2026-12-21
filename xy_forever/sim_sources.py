@@ -31,7 +31,7 @@ TARGET_SOURCES = (
     'stage2_main',
     'xyf_menu',
     'xyf_mods',
-    'xyf_mods_io',  # the menu's state and the Mods page
+    'xyf_mods_io',  # the menu's saved inputs and the boot plan
     'ui_pages',
     'ui_gfx',  # the bar's scale() (nothing is drawn)
     'knob_input',  # the knob reader
@@ -51,12 +51,7 @@ NATIVE_SOURCES = (
     'p224',
     'aes',
     'zip',
-    'mod_job',
-    'mod_link',
-    'mod_elf',
-    'mod_numbers',
-    'mod_patch',
-    'mod_content',  # the job on B
+    'pack_manifest',  # content packs' vendor manifests
     'mtp_responder',
     'fat_volume',  # #513: FatFs, /fat32's provider on A
 )  # the MTP responder; not memory.cpp: the host's libc serves memcpy and the rest (its byte loops took every copy, the

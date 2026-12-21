@@ -23,9 +23,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
   workers); the specs share it, so a cold dependency cache is optimized once.
 - **Projects.** `app` (`e2e/app.e2e.ts`: Home with and without a device, the Device, Content and Files pages, a firmware refused, added,
   replaced, renamed and marked on the Firmware page, an update that restarts into the menu, a switch to Canary with
-  Stable offered back at once, a connection error; `e2e/open-xy.e2e.ts`: Open-XY's catalog, the kit and the
-  vendored builder served by the test: a failed download, a builder that cannot be loaded, and
-  with the published 0.0.7 kit from the private fixtures a newer kit's late entry, a transfer and the pinned kit) against the
+  Stable offered back at once, a connection error) against the
   simulator, Web Serial off in Chrome. `install` (`e2e/install.e2e.ts`: the Install checklist's ticks, its
   stall help and every refusal and guidance branch against fake te-boot MIDI and a fake dev-menu MTP device,
   `test/fake-devices.ts`, on the platform under test; `e2e/serial-reads.e2e.ts`: 3,000 file reads over the client's Web Serial transport; `e2e/install-sim.e2e.ts`: the install against the simulator, a stock OP-XY just
@@ -54,7 +52,7 @@ drives the app in the system Chrome, headless, never a downloaded browser:
 ## The app against the OP-XY
 
 `web/scripts/device-browser-test.ts` drives the app in Chrome with no human step: Connect, the Device page, list
-`/yaffs2/xy-forever`, upload a scratch file, download and compare it, delete it, list mod packages, disconnect.
+`/yaffs2/xy-forever`, upload a scratch file, download and compare it, delete it, disconnect.
 PASS or FAIL per step, `result.json` and a screenshot per step in `--out`.
 
 ```sh

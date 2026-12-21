@@ -9,8 +9,8 @@ The rules in [SAFETY.md](../SAFETY.md) are binding for everything here.
 The menu's timing (`frames`, `--watch`; a measuring build) and timing every operation: [paces.md](paces.md).
 `uv run xyf-host --help` lists the commands, with examples; `uv run xyf-host COMMAND --help` gives a command's
 flags. For `library-add --content DIR`: the release's official content; the entry gets `content.sha256` +
-`firmware.version` and verified content blobs, which mod builds need of their base (list-only imports need
-matching live content or existing verified blobs).
+`firmware.version` and verified content blobs (list-only imports need matching live content or existing verified
+blobs).
 
 Commands with `--yes-*` are dry runs without that flag. The file commands below act at once.
 
@@ -84,21 +84,11 @@ uv run xyf-host mkdir /yaffs2/xy-forever/new         # the parent must exist
 uv run xyf-host rm /yaffs2/xy-forever/x.bin          # rmdir PATH (or rm --dir): an empty folder only
 uv run xyf-host mv /yaffs2/xy-forever/a /yaffs2/content/b   # file or folder; no overwrite (state)
 uv run xyf-host cp [-r] /yaffs2/xy-forever/a /yaffs2/content/b   # <= 7 MiB per file; no overwrite (state)
-uv run xyf-host mods apply --base opxy-121 --generation opxy-1.2.1/GEN fm2op [--ext ID...] --wait   # B assembles into tmp/job-N/
-uv run xyf-host mods cancel                          # stop it (removes what it wrote)
 ```
 
-### The mods the OP-XY runs (#26)
+### Booting a firmware once
 
-`mods status` prints the saved inputs (`config.get`). `mods set MOD... [--ext ID...] [--memory standard|expanded]
-[--unverified]` saves a selection the way the Mods page does (`config.set`): the device reads its packages again,
-checks that the selection can be built and keeps it, or refuses with the reason. `mods set` with no mods saves none.
-Nothing is built then: the next boot of XY Forever converges to what is saved (#197). The web app's Mods page does the
-same. Safe mode (Boot without mods) is a recovery action on the device only: a set sends it back as saved.
-
-Developer path: `mods apply` and `scripts/test_entry.py --boot` (`boots-next --prepare`, then `boot`) boot a firmware of your
-choosing once, behind the saved inputs, which they never change. The next plain power-on finds the default differs
-from its fingerprint and converges back to the saved setup. `boots-next ID` picks firmware; `--prepare` installs its
-content now. `mods dev` (#204,
-[try.md](../mods-dev/try.md); `xyf dev` for mod writers) builds one mod alone and boots it once with its content, the default unchanged
-(`menu.converge` mode 2); the next plain power-on finds the default's content missing and converges back.
+Developer path: `scripts/test_entry.py --boot` picks a test entry, prepares it (`boots-next --prepare`) and boots
+it. `boots-next ID` picks firmware; `--prepare` installs its content now. `xyf dev` boots a build once with
+its content, the default unchanged (`menu.converge` mode 2); the next plain power-on finds the default's content
+missing and converges back.

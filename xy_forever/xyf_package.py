@@ -4,8 +4,6 @@
     uv run xyf-package extract-os PACKAGE.tfw --out DIR     OS-only library entry from an official .tfw
     uv run xyf-package content-manifest CONTENT --out DIR   content.sha256 of an extracted content set
     uv run xyf-package content-compare A B [--paths]        two lists or folders; exit 0 when identical
-    uv run xyf-package index build GENERATION_DIR --out DIR  local mod package index + archives
-    uv run xyf-package index verify DIR                      every archive matches index.json
 
 extract-os runs the device's own extractor and signature check (native/tfw_os, tfw_signature,
 p224, compiled for the Mac) and writes DIR/os.ldr and DIR/manifest.json (docs/STORAGE.md). It never
@@ -68,43 +66,8 @@ def extract_os(argv):
     return 0
 
 
-def index_command(argv):
-    from xy_forever import modindex
-
-    parser = argparse.ArgumentParser(
-        prog='uv run xyf-package index',
-        description=modindex.__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    sub = parser.add_subparsers(dest='index_command', required=True)
-    b = sub.add_parser('build', help='index.json + one archive per package of a generation folder (local only)')
-    b.add_argument('generation', type=Path, help='generation folder as modkit split writes it')
-    b.add_argument('--out', required=True, type=Path, help='index folder (an existing index gains the generation)')
-    v = sub.add_parser('verify', help='check every archive of a local index against index.json')
-    v.add_argument('folder', type=Path)
-    args = parser.parse_args(argv)
-    try:
-        if args.index_command == 'build':
-            record = modindex.build(args.generation, args.out)
-            print(
-                '%s: %d packages, %d archive bytes (not published; licence and source are placeholders)'
-                % (
-                    args.out / 'index.json',
-                    len(record['packages']),
-                    sum(p['archive']['size'] for p in record['packages']),
-                )
-            )
-        else:
-            print('%d packages verified' % modindex.verify(args.folder))
-    except (modindex.Refused, OSError) as error:
-        parser.exit(1, 'index %s: refused: %s\n' % (args.index_command, error))
-    return 0
-
-
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    if argv[:1] == ['index']:
-        return index_command(argv[1:])
     if argv[:1] == ['extract-os']:
         return extract_os(argv[1:])
     if argv[:1] in (['content-manifest'], ['content-compare']):

@@ -8,7 +8,6 @@ import { useEffect } from 'react';
 import type { Client, SerialConnectOptions } from 'xy-forever';
 import { useConnection } from './connection.ts';
 import { adopt, canConnect, deviceBusy, openDevice } from './device.ts';
-import { modsOn } from './flags.ts';
 import { navigatePath, router } from './routing.ts';
 
 /** After a port appears, the looks: it may answer only after a moment. */
@@ -59,9 +58,9 @@ export function enterManage(): void {
   else navigatePath('/manage');
 }
 
-/** The installed dialog's Open Device: Manage's Mods page while mods are on (#393), else Device. */
+/** The installed dialog's Open Device: Manage's Device page. */
 export function openManage(): void {
-  navigatePath(modsOn() ? '/manage/mods' : '/manage');
+  navigatePath('/manage');
 }
 
 /** Home and the connect dialog listen only while mounted. */

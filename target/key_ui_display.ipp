@@ -123,7 +123,6 @@ xyf::screen::Kind screen_kind() {
 #if defined(XYF_MODS_PAGE)
     f.converging = xy_forever::mods_io::converging();
     f.progress = xy_forever::mods_io::progress_shown();
-    f.page = page_shown();
 #endif
     return xyf::screen::kind(f);
 }
@@ -183,10 +182,6 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
                               chrome.image,   false, false}; // #456: no USB mark in a boot
         xyf::mods::draw_progress(fb, xy_forever::mods_io::progress_now(), &quiet, mods_frame); // #416: as of now
         return;
-    } else if (kind == xs::mods) {
-        log_shown(xyf::mods::bottom_line(xy_forever::mods_io::page()));
-        xyf::mods::draw(fb, xy_forever::mods_io::page(), &chrome, mods_frame);
-        return;
 #endif
     } else {
         const char* status = ui_status;
@@ -203,7 +198,7 @@ void draw_screen(uint16_t* fb, xyf::screen::Kind kind) {
         xyf::menu::draw(fb, app, status, &chrome);
     }
 #if defined(XYF_MODS_PAGE)
-    mods_frame.drawn = 0;                            // anything else drawn: the page's next frame is full
+    mods_frame.drawn = 0;                            // anything else drawn: the progress screen's next frame is full
 #endif
 }
 

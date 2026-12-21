@@ -38,6 +38,5 @@ The session stage always runs: hold on. Default stages: read, protocol, boot (dr
 Before a future approved full device pass, confirm `content-state.json` says `official`.
 A nonofficial content state needs scoped checks rather than a full write pass.
 
-The old `scripts/mod_boot.py` helper is superseded by native entries and the content switch.
 Use `scripts/test_entry.py` to prepare a host-built test entry, subject to SAFETY.md; a library
 entry must carry its own content so the device's content switch can install it.

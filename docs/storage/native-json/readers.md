@@ -8,13 +8,7 @@ the entry unavailable, including as the default; scanning writes nothing.
 Open/read/close errors leave the record unavailable. Content switches refuse
 invalid metadata before any content write.
 
-The Mods page reads base, mod and firmware stamp metadata from `manifest.json`
-the same way. Its separate directory scan checks for a dangling name when
-stat returns not found. An invalid selected native record is unavailable and the
-page reports when records need a newer build. Package discovery reads metadata
-for display. The mod assembly job independently checks the selected record
-against its original `files.sha256` line before decoding it. The manifest never
-enters the content file list. Strict host admission still checks every file.
+The manifest never enters the content file list. Strict host admission still checks every file.
 
 The internal A-to-B catalog is XYC2 (same record sizes), with flag 16 for invalid
 native metadata and a menu detail `invalid manifest.json`; unknown catalog versions refuse. Package-session
@@ -27,7 +21,7 @@ manifest reader's shared semantic assignment and final validation. It validates
 all JSON payload fields, including ignored extras, before assigning semantics;
 the 4096-byte internal-view bound still applies without rendering that view.
 Reports accept every supported package type. Library, content and journal source
-readers require firmware metadata, even when a mod folder also contains `os.ldr`.
+readers require firmware metadata, even when another package's folder also contains `os.ldr`.
 
 The package workspace is 11,468 bytes on Blackfin, 4096 below the earlier text
 adapter. The cold scan needs 19,919 bytes including raw input/alignment, within
@@ -60,25 +54,8 @@ tree (`4643d7a`), the Blackfin module sizes are as follows.
 The two offline Stage 2 modes fit their 56 KiB code windows and keep their
 16 KiB stacks.
 
-The Mods reader borrows 24,012 bytes of the idle report slot while it has the
-page's storage exclusion. Mod assembly needs the same amount temporarily at the
-workspace's free end. It retains only each validated job input's text view, up
-to 4096 bytes, for the existing linker and patch inputs. The directory scans
-hold one handle and read at most one entry per step.
-
-Blackfin frames are 332 bytes for the assembly step, 84 for the Mods native
-read, 24 for the stamp reader and 284 for the directory-name scan. The
-compatibility view adds an 8-byte frame before the existing JSON parser. An
-equivalent synthetic build peaked at 2,972,880 bytes with native input and
-2,972,848 bytes with key=value input (before #223) in the stepped host harness. The native
-writer still reserves 1024 bytes for the manifest and 65,536 for the file list.
-The manifest needs at most 490 bytes with worst-case JSON escaping and field
-lengths. The entry writer's Blackfin frame remains 168 bytes.
-
-The configuration reader and encoder use the Mods page scratch. The mod builder
-also borrows 21,508 bytes of the idle report slot while finding the saved slot,
-before allocating the job workspace. No JSON workspace lives on the stack.
-The Mods page holds the prepared record through the content switch, growing its
+The configuration reader and encoder use the menu's configuration scratch. No JSON
+workspace lives on the stack. The menu holds the prepared record through the content switch, growing its
 I/O state from 2876 to 9300 bytes. The configuration job retains up to 8448 bytes
 in its own region and uses the existing transaction. The encoder checks the
 serialized record against the reader's 2048-byte view limit before publication.

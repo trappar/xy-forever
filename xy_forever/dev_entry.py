@@ -22,7 +22,7 @@ files), or any other image. Here:
          content retained as blobs. Without: a plain firmware entry: an Open-XY build is booted with the official
          content, a user image on whatever content/ holds. Replaced on every push; top-level files that did not change
          are moved over on the device, not sent
-  boot   menu.converge mode 2 (moddev.py): for an Open-XY build, the base's content set first when it has none (#183's
+  boot   menu.converge mode 2 (device_jobs.py): for an Open-XY build, the base's content set first when it has none (#183's
          job: an OP-XY that never saved mods; [content], once) and the content switch; then the boot once; nothing
          saved changes, and the next plain power-on converges back to the saved setup (#204)
 
@@ -33,7 +33,7 @@ import json
 import stat
 from pathlib import Path
 
-from . import moddev, native_json, package_records, package_store
+from . import device_jobs, native_json, package_records, package_store
 from .device_client import SLOTS, current_state
 from .ldr import parse_ldr, validate_memory
 from .usb_proto_ids import MAX_FIRMWARE, MAX_LIBRARY
@@ -311,7 +311,7 @@ def stock_entries(dev, needs_os=None):
     """The library entries whose os.ldr is needs_os (by their manifest's sha256; no assembled set), or Refused."""
     code, entries = dev.list_dir(package_store.LIBRARY)
     if code:
-        raise Refused('the library could not be read (%s)' % moddev.plain(code))
+        raise Refused('the library could not be read (%s)' % device_jobs.plain(code))
     found = []
     for kind, _, raw in entries:
         name = raw.decode('utf-8', 'replace')
@@ -390,8 +390,8 @@ def push(dev, files, detail=lambda line: None):
 
 def start(dev):
     """menu.converge mode 2 of the entry: None, or the phase's refusal note."""
-    code, _ = moddev.patient(dev, lambda: moddev.converge(dev, moddev.ONCE, ENTRY))
-    return 'refused: %s' % moddev.plain(code) if code else None
+    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, device_jobs.ONCE, ENTRY))
+    return 'refused: %s' % device_jobs.plain(code) if code else None
 
 
 def content(dev, detail=lambda line: None, poll=0.25):
@@ -402,23 +402,23 @@ def content(dev, detail=lambda line: None, poll=0.25):
     seen, done = None, (True, 'recorded the 1.2.1 content (once)')
     while True:
         try:
-            code, f = moddev.converge(dev, moddev.REPORT)
+            code, f = device_jobs.converge(dev, device_jobs.REPORT)
         except (OSError, TimeoutError):  # USB went away: past the content set, the menu closed to start the boot
             return done
         if code:
-            return False, moddev.plain(code)
-        if f['state'] == moddev.ENDED:
+            return False, device_jobs.plain(code)
+        if f['state'] == device_jobs.ENDED:
             return False, 'the OP-XY stayed in its menu: %s' % (f['reason'] or 'no reason given')
-        if f['state'] == moddev.BOOTING or (seen and f['job'] != seen):
+        if f['state'] == device_jobs.BOOTING or (seen and f['job'] != seen):
             return done
         if f['job']:
-            code, j = moddev.MS.job_status(dev, f['job'])
+            code, j = device_jobs.job_status(dev, f['job'])
             if not code and j['detail'].startswith('content '):
-                if j['phase'] == moddev.MS.DONE:
+                if j['phase'] == device_jobs.DONE:
                     return done
                 seen = f['job']
-                detail('job %d (content set): %s' % (f['job'], moddev.MS.describe(j)))
-        moddev.transport.pause(dev.t, poll)
+                detail('job %d (content set): %s' % (f['job'], device_jobs.describe(j)))
+        device_jobs.transport.pause(dev.t, poll)
 
 
 def boot(dev, detail=lambda line: None, started=False):
@@ -426,7 +426,7 @@ def boot(dev, detail=lambda line: None, started=False):
     refused = None if started else start(dev)
     if refused:
         return False, refused
-    booted, why = moddev.follow(dev, detail)
+    booted, why = device_jobs.follow(dev, detail)
     if not booted:
         return False, why
     return True, '%s started once; the next plain start goes back to the saved setup' % ENTRY
@@ -435,7 +435,7 @@ def boot(dev, detail=lambda line: None, started=False):
 def run(dev, files, out=print, detail=lambda line: None, content_first=False):
     """push, content (content_first: the base's content set, once) and boot on a connected, ready OP-XY. The
     exit code: 0 booted, 1 not."""
-    phases = moddev.Phases(out, 'xyf dev', detail)
+    phases = device_jobs.Phases(out, 'xyf dev', detail)
 
     def pushed():
         try:

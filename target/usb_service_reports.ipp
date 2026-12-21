@@ -76,7 +76,7 @@ void report_finish_item() {
 void package_list(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 code = length != 16                                        ? P::s_bad_request :
                P::get32(payload) > 1                               ? P::s_unsupported :
-               P::get32(payload) != 1 || P::get32(payload + 4) > 2 ? P::s_bad_request :
+               P::get32(payload) != 1 || P::get32(payload + 4) > 1 ? P::s_bad_request :
                                                                      P::s_ok;
     if (!code && ((job_running() && !package_active) || reporting || closing || recovery_pending XYF_OR_MTP_BUSY))
         code = P::s_busy;
@@ -99,8 +99,7 @@ void report_step() {
     if (!reporting) return;
     PackageReport& r = report_slot();
     if (r.stage == 0) {
-        static const char* const roots[3] = {"/yaffs2/xy-forever/inbox", "/yaffs2/xy-forever/firmware",
-                                             "/yaffs2/xy-forever/mods"};
+        static const char* const roots[2] = {"/yaffs2/xy-forever/inbox", "/yaffs2/xy-forever/firmware"};
         uint32_t kind = 0;
         const int found = r.io.list_one(roots[r.area], r.outer, r.name, kind);
         if (found < 0) {
@@ -119,52 +118,12 @@ void report_step() {
             report_end(P::s_too_large);
             return;
         }
-        if (r.area == 2) {
-            if (kind != 1) {
-                ++r.outer;
-                return;
-            }
-            xj::copy(r.id, r.name);
-            r.stage = 1;
-            return;
-        }
         xj::copy(r.id, r.name);
         r.folder = kind == 1;
         r.single = !r.folder;
         ++r.outer;
         r.stage = r.folder ? 2 : 4;
         xj::copy(r.path, r.parent);
-        return;
-    }
-    if (r.stage == 1) {
-        uint32_t kind = 0;
-        const int found = r.io.list_one(r.parent, r.inner, r.name, kind);
-        if (found < 0) {
-            report_end(r.io.lost() ? P::s_link : P::s_storage);
-            return;
-        }
-        if (!found) {
-            ++r.outer;
-            r.inner = 0;
-            r.stage = 0;
-            return;
-        }
-        ++r.inner;
-        if (kind != 1 || !xyf::manifest::valid_name(r.name)) return;
-        if (!join(r.path, r.parent, "/", r.name)) {
-            report_end(P::s_too_large);
-            return;
-        }
-        xj::copy(r.parent, r.path);
-        U32 n = text_bytes(r.id);
-        if (n + 1 + text_bytes(r.name) >= sizeof(r.id)) {
-            report_end(P::s_too_large);
-            return;
-        }
-        r.id[n++] = '/';
-        xj::copy(r.id + n, r.name);
-        r.folder = 1;
-        r.stage = 2;
         return;
     }
     if (r.stage == 2) {

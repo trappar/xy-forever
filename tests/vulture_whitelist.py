@@ -14,14 +14,14 @@ _.primary_state, _.released, _.driver_phase, _.rx_pending
 # Read by pyusb: a device's timeout for control transfers that pass none (usb.util.get_string; usb_alive.py).
 _.default_timeout
 
+# Private-folder paths scripts/setup.py makes by name (LAYOUT: getattr(paths, name)).
+RECOVERY
+
 # Positions in enumerations that mirror a C++ enum through range(): the unused ones keep the numbering.
-VIEW_READING  # sim_mods_page.py
 H_RANGE  # test_p224.py
 WAITING_PHASE  # test_peer_boot.py
 CHOOSE, BOUNDS, TIMEOUT, DRAIN, CLOSE  # test_peer_services.py
-TRACK1  # test_sim_safemode.py
 EBUSY, EMFILE  # test_simulator.py
 HOME_EMPTY  # test_ui_flow.py
-REQUEST_BUILD, REQUEST_UNVERIFIED  # test_ui_mods.py
 BUILD_ID  # test_xyf_stage2.py
 CHECK_MAGIC, CHECK_SIZE, CHECK_STAGE1  # test_xyf_stage2_service.py

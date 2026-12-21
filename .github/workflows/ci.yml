@@ -160,8 +160,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - id: firmware
         uses: ./.github/actions/build-firmware
-        with:
-          mods-check: 'true'
       - uses: ./.github/actions/pages-check
         with:
           token: ${{ github.token }}

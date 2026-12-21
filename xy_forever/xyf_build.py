@@ -4,8 +4,7 @@
     uv run xyf-build --xyf-product --out DIR    build a mode into DIR (a fresh folder)
     uv run xyf-build --verify --out DIR         re-check a build (its mode from the manifest)
 
-Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-mods-check (#414: the product with mods
-on, compiled and linked only); --xyf-frames (#415: the measuring build, the product plus the frame log);
+Modes: --xyf-product (the product, boot model v3, its stage 2 ABI 3); --xyf-frames (#415: the measuring build, the product plus the frame log);
 --xyf-uninstall-rehearsal (#417: the product whose uninstall skips the stock boot write); the device
 tests --xyf-mtp-usb and --xyf-crash-trigger.
 """
@@ -24,8 +23,8 @@ from xy_forever.build_formats import Firmware, elf32, header, parse_stream, requ
 from xy_forever.build_modules import (
     GC_MODULES,
     JSON_MODULES,
-    MOD_JOB_MODULES,
-    MODS_PAGE_MODULES,
+    MENU_STATE_MODULES,
+    PACK_MODULES,
     TFW_CHECK_MODULES,
     TFW_TARGET_MODULES,
     USB_STORAGE_MODULES,
@@ -90,8 +89,6 @@ MODES = {
     'xyf-frames': 'frame-#.bin',
     # #417: the uninstall rehearsal: the product whose uninstall skips the stock boot write (REHEARSAL_MODE).
     'xyf-uninstall-rehearsal': 'unreh-#.bin',
-    # #414: the product with mods on, compiled and linked only (MODS_MODE): never packaged.
-    'xyf-mods-check': 'mcheck-#.bin',
 }
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
 # Reports go to this device folder (the reporter does not create it).
@@ -103,15 +100,12 @@ FILE_VARIANT_REPORTS = {
     'xyf-crash-trigger': 'fcrash-#.bin',
     'xyf-frames': 'fframe-#.bin',
     'xyf-uninstall-rehearsal': 'funreh-#.bin',
-    'xyf-mods-check': 'fmcheck-#.bin',
 }
 
 
 def product_kind(mode):
     """The mode whose feature sets a build mode uses: each device test build is the product plus its test."""
-    return (
-        'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, MODS_MODE, FRAMES_MODE, REHEARSAL_MODE) else mode
-    )
+    return 'xyf-product' if mode in ('xyf-mtp-usb', CRASH_TRIGGER_MODE, FRAMES_MODE, REHEARSAL_MODE) else mode
 
 
 def hello_defines(mode):
@@ -302,7 +296,6 @@ MTP_USB_MODES = (
     'xyf-product',
     MTP_USB_MODE,
     'xyf-crash-trigger',
-    'xyf-mods-check',
     'xyf-frames',
     'xyf-uninstall-rehearsal',
 )  # 188: the composite (product_kind)
@@ -315,40 +308,23 @@ CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     ('-DXYF_CRASH_TRIGGER=1',),
 )  # the MTP session on the composite's MTP interface
 MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
-# #414: the product leaves mods out (target/xyf_mods_switch.hpp XYF_MODS, 0 for launch): no Mods page, no build in the
-# boot plan, mods.apply unsupported, and so the on-device mod builder (native/mod_*: MOD_JOB_MODULES) is not linked.
-# Without mods only mod_content is compiled (content packs: sound_pack_archive.hpp's pack_manifest). MODS_MODE is the
-# product with XYF_MODS 1, compiled and its module linked (no reservation: with mods the module is over the 512 KiB
-# window), never packaged or installed: check.py and CI run it so the mod code keeps building (firmware_cache.py
-# mods). Mods back in the product: the switch's default 1 (the module must fit the window then).
-MODS_MODE, MODS_DEFINES = 'xyf-mods-check', ('-DXYF_MODS=1',)
 # #415: the frame log (target/xyf_frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
-# FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/paces.py). The mods check
-# compiles it too (FRAMES_IN), so check and CI catch a broken frame log at no cost of their own; its size report
-# counts the log's bytes (about 0.7 KB). The verifier refuses the log in every other mode.
+# FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/paces.py). The verifier
+# refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
-FRAMES_IN = (FRAMES_MODE, MODS_MODE)
+FRAMES_IN = (FRAMES_MODE,)
 # #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/usb_service_a_stage.ipp and A's
 # storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
-# log (and the mods check, so CI compiles it) and in the simulator. The verifier refuses it in every other mode.
+# log and in the simulator. The verifier refuses it in every other mode.
 A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
 A_STAGE_IN = FRAMES_IN
 # #417: the uninstall rehearsal (target/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
-# XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/uninstall_rehearsal.py); the mods check
-# compiles it too (REHEARSAL_IN). The verifier refuses it in every other mode: the product's uninstall always writes.
+# XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/uninstall_rehearsal.py). The verifier
+# refuses it in every other mode: the product's uninstall always writes.
 REHEARSAL_MODE, REHEARSAL_DEFINES = 'xyf-uninstall-rehearsal', ('-DXYF_UNINSTALL_REHEARSAL=1',)
-REHEARSAL_IN = (REHEARSAL_MODE, MODS_MODE)
-MOD_CONTENT_ONLY = ('mod_content',)
-MODS_SWITCH = re.compile(r'^#define XYF_MODS ([01])$', re.M)
-
-
-def mods_in(mode_name):
-    """Whether a build mode has mods on: MODS_MODE, or every product mode once the switch's default is 1."""
-    found = MODS_SWITCH.findall(target_source('xyf_mods_switch.hpp'))
-    require(len(found) == 1, 'target/xyf_mods_switch.hpp: one #define XYF_MODS 0 or 1')
-    return mode_name == MODS_MODE or (found[0] == '1' and product_kind(mode_name) == 'xyf-product')
+REHEARSAL_IN = (REHEARSAL_MODE,)
 
 
 def mtp_usb_pid():
@@ -440,8 +416,7 @@ OTP_READ, OTP_INIT, OTP_INIT_FLAG = 0x04000048, 0x04000054, 0x11B01650  # the fl
 # .tfw check (native/tfw_check and the decoder parts it uses) and the key provider.
 TFW_CHECK_MODES = ('xyf-product',)
 
-# The mod assembly job (native/mod_job and the linker, patch and content steps) runs on B.
-# The menu's Mods page (target/xyf_mods*: model, view, B's reading and the job's start), product only.
+# The menu's saved configuration and boot plan (target/xyf_mods*: the progress screen, B's reading), product only.
 # The file engine on a (storage_server.cpp; the historical MTP group): the executors
 # for the query class (stat/statfs/space), readdir via the sector class and posix write via the
 # write class (file_engine decide_request admits only ops 0x22/0x23/0x31, 0x2f and 0x2b there)
@@ -759,7 +734,7 @@ def heap_record(stock):
 # Memory map facts the layout is checked against (docs/architecture/boot.md, "Memory map").
 RETAINED_ARENA = (0x88A65BF8, 0x8AA65BF4)  # stock allocator arena (table at 0x88a2a4d0, checked below)
 BOOT_SOURCE = (0x8A000000, 0x8A810000)  # stock 8 MiB stream read (88a34a12) + margin; our boot copy
-JOB_REGION = (0x8B000000, 0x8B800000)  # B's mod job region (cold_layout.hpp); offline modes' embedded OS
+JOB_REGION = (0x8B000000, 0x8B800000)  # B's job region (cold_layout.hpp); offline modes' embedded OS
 FRAMEBUFFER = (0x8C000000, 0x8C03C000)  # B's display framebuffer
 # No stock code, data or allocation lies here: above the arena, below the job region; the 1.2.1
 # bootloader holds no address in it (no immediate, no data word; only 0x8a000000 in 0x8a..0x8c).
@@ -795,7 +770,7 @@ def check_memory_map():
         'Stage-2 window leaves the free gap',
     )
     require((MODULE, WIDE_STACK_END) in PROBE_PROTECTED, 'Wide module + stack not protected from the OS')
-    # B's mod job region, as the firmware's layout header states it, claimed by nothing else.
+    # B's job region, as the firmware's layout header states it, claimed by nothing else.
     header = target_source('cold_layout.hpp')
     declared = tuple(
         int(re.search(r'#define XYF_JOB_REGION_%s (0x[0-9a-f]{8})u' % k, header).group(1), 16) for k in ('BEGIN', 'END')
@@ -806,7 +781,7 @@ def check_memory_map():
         and apart(JOB_REGION, STAGE2_WINDOW)
         and apart(JOB_REGION, (MODULE, WIDE_STACK_END))
         and apart(JOB_REGION, BOOT_SOURCE),
-        'The mod job region overlaps another reservation',
+        'The job region overlaps another reservation',
     )
 
 
@@ -1092,11 +1067,6 @@ def verify(out, stock, boot):
     # 20 s fallback restart) only in the test mode.
     require(has('mtp_usb') == (mode_name in MTP_USB_MODES), 'MTP USB driver linked outside ' + ', '.join(MTP_USB_MODES))
     require(has('fallback_restart') == (mode_name == MTP_USB_MODE), 'MTP USB trial linked outside ' + MTP_USB_MODE)
-    mods = mods_in(mode_name)  # #414: the mod builder exactly with mods on
-    require(
-        has('7mod_job5start') == mods and has('8mod_link') == mods and has('9mod_patch') == mods,
-        'Mod builder linked' + (' outside ' + MODS_MODE if not mods else ': missing'),
-    )
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     require(
         has('rehearsal_command') == (mode_name in A_STAGE_IN),
@@ -1346,21 +1316,6 @@ def verify(out, stock, boot):
     )
 
 
-def mods_check(out, stack, commands):
-    """MODS_MODE's result (mods-check.json): its module linked, its size against the product's window."""
-    module = (out / 'module.bin').read_bytes()
-    result = dict(
-        mode=MODS_MODE,
-        passed=True,
-        module_bytes=len(module),
-        window_bytes=stack - MODULE,
-        fits=MODULE + len(module) <= stack,
-    )
-    (out / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
-    (out / 'mods-check.json').write_text(json.dumps(result, indent=2) + '\n')
-    return result
-
-
 def build(out, stock, boot, mode):
     """Build a mode into out; stock and boot: the stock pair's bytes, or both None (no mode embeds the stock OS)."""
     require(mode in MODES, 'Unknown build mode')
@@ -1383,9 +1338,6 @@ def build(out, stock, boot, mode):
     commands = []
     flags = compile_core(out, compiler, tools, commands, ('ldr', 'memory', 'trace_slot', 'trace_slot_zero'))
     flags = [*flags, '-DXYF_STACK_END=%#xu' % stack_end]
-    mods = mods_in(mode_name)  # #414: the mod builder only with mods on
-    if mode_name == MODS_MODE:
-        flags = [*flags, *MODS_DEFINES]
     if mode_name in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
     if mode_name in A_STAGE_IN:
@@ -1568,12 +1520,12 @@ def build(out, stock, boot, mode):
     tfw_check = mode in TFW_CHECK_MODES
     if tfw_check:
         compile_tfw(cpp, SOURCE)
-    mod_job = (MOD_JOB_MODULES if mods else MOD_CONTENT_ONLY) if mode in FILE_WRITE_MODES else ()
-    for name in mod_job:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
+    packs = PACK_MODULES if mode in FILE_WRITE_MODES else ()
+    for name in packs:  # -O2 as their host-proven freestanding compile: -Os calls libgcc
         cpp(name, SOURCE / ('native/' + name + '.cpp'), ('-O2',))
-    mods_page = '-DXYF_ONE_SESSION=1' in flags and mode in FILE_WRITE_MODES  # target/xyf_mods_io.hpp XYF_MODS_PAGE
-    if mods_page:
-        for name in MODS_PAGE_MODULES:
+    menu_state = '-DXYF_ONE_SESSION=1' in flags and mode in FILE_WRITE_MODES  # target/xyf_mods_io.hpp XYF_MODS_PAGE
+    if menu_state:
+        for name in MENU_STATE_MODULES:
             cpp(name, SOURCE / ('target/' + name + '.cpp'))
     cpp('hash', SOURCE / 'native/hash.cpp')
     cpp('inflate', SOURCE / 'native/inflate.cpp')  # zip::crc32_update for peer_boot
@@ -1687,14 +1639,11 @@ def build(out, stock, boot, mode):
         + links
         + ('peer_services', 'peer_boot', 'hash', 'inflate')
         + (TFW_TARGET_MODULES + TFW_CHECK_MODULES if tfw_check else ())
-        + mod_job
-        + (MODS_PAGE_MODULES if mods_page else ())
+        + packs
+        + (MENU_STATE_MODULES if menu_state else ())
         + (('mtp_usb', 'mtp_usb_stock', 'mtp_session', 'mtp_responder') if mtp_usb else ())
     )
     module_objects = tuple(dict.fromkeys(module_objects))  # combined modes list shared objects once
-    if mode_name == MODS_MODE:  # #414: compiled and linked only
-        link('module', MODULE, JOB_REGION[0], 'xy_forever_cold_entry', module_objects)
-        return mods_check(out, stack, commands)
     link('module', MODULE, stack, 'xy_forever_cold_entry', module_objects)
     module, _ = verify_elf(out, 'module', MODULE, stack)
     if stage2_service:
@@ -1804,13 +1753,6 @@ def main():
         action='store_const',
         const='xyf-product',
         help='The XY Forever product: USB service, menu, file/library boot (wide layout)',
-    )
-    modes.add_argument(
-        '--xyf-mods-check',
-        dest='mode',
-        action='store_const',
-        const=MODS_MODE,
-        help='Check (#414): the product with mods on (XYF_MODS 1), compiled and linked; never packaged or installed',
     )
     modes.add_argument(
         '--xyf-frames',

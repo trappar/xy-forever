@@ -2,7 +2,7 @@
   "$comment": "XY Forever serial protocol v1: the single source. scripts/protogen.py validates it and generates target/usb_proto_ids.hpp, xy_forever/usb_proto_ids.py, clients/ts/src/v1.ts and docs/PROTOCOL.md. Describes the protocol as the device speaks it today; planned additions are only in 'reserved'. `since` on a command, status, event or hello key is the version that introduced its current form. `streams` are byte streams with the frames a correct parser finds in them (direction to_device: requests, which the simulator test also sends to the device code).",
   "protocol": {
     "name": "XY Forever serial protocol",
-    "version": "1.45",
+    "version": "1.46",
     "intro": [
       "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
@@ -85,9 +85,9 @@
     {"code": 12, "name": "link", "class": "device", "since": "1.0", "doc": "processor A did not answer a request processor B passed on to it within its bound, or did not answer as XY Forever (B asks before it sends a change; 1.17: also before closing a write window left by an unanswered request); once the link is lost every command that needs A answers `link` at once and B stays at its menu until a power cycle"},
     {"code": 13, "name": "identity", "class": "device", "since": "1.0", "doc": "stock code in the device's memory differs from the checked bootloader image; the command did not run"},
     {"code": 14, "name": "refused", "class": "policy", "since": "1.1", "doc": "well formed, but forbidden by the device's safety policy (a path the file engine refuses, or, for a change, outside the write area: since 1.13 all of `/yaffs2/` except `/yaffs2/bootloader.dev` and `/yaffs2/upgrade` with all below it; since 1.16 also a folder made, or a file written, copied or moved, more than 6 folders below `/yaffs2`, the stock dev-menu MTP's limit: docs/SAFETY.md; all of `/fat32/` is writable too, with no depth rule, but a rename between `/yaffs2` and `/fat32` is refused)"},
-    {"code": 15, "name": "busy", "class": "job", "since": "1.10", "doc": "a job (`mods.apply`) is running, or B is still closing A's write window after it ended (seconds); retry later, or `job.cancel` a running job"},
+    {"code": 15, "name": "busy", "class": "job", "since": "1.10", "doc": "a job (a content switch, a record write) is running, or B is still closing A's write window after it ended (seconds); retry later"},
     {"code": 16, "name": "cancelled", "class": "job", "since": "1.1", "doc": "the job was cancelled (not sent by any command yet)"},
-    {"code": 17, "name": "no_content", "class": "order", "since": "1.10", "doc": "the library entry's content is not installed in `/yaffs2/content/` (a mod set built on the device, or any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one"},
+    {"code": 17, "name": "no_content", "class": "order", "since": "1.10", "doc": "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one"},
     {"code": 18, "name": "started", "class": "job", "since": "1.10", "doc": "the request started a job (`config.boots_next` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result"},
     {"code": 19, "name": "declined", "class": "policy", "since": "1.11", "doc": "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)"},
     {"code": 20, "name": "waiting", "class": "policy", "since": "1.23", "doc": "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry"},
@@ -530,27 +530,6 @@
       "doc": "Answered by stage 2's own code (`/yaffs2/xy-forever/stage2/main.xys2`, docs/STORAGE.md), which processor B loads at the first `hello` of a boot when the file is there and passes its checks. Without a loaded stage 2 the type is not in `cmds` and gets `unsupported`; `hello` key `stage2` is then 0."
     },
     {
-      "type": "0x44", "name": "mods.apply", "symbol": "mods_apply", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
-      "summary": "start assembling mod firmware on the device (a job)",
-      "timeout_ms": 30000, "destructive": true,
-      "request": {"size": [47, 1460], "fields": [
-        {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "library entry id whose `os.ldr` is the stock image; its `content.sha256` is the firmware's content list"},
-        {"name": "profile", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "the package set's profile (1-31 of `a-z 0-9 . _ -`, a letter or digit first); until 1.15 the folder `mods/<profile>/`"},
-        {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "`mods/<generation>/`, the package set (as `profile`; 1.16: a flat store, `store.json` (schema `xy-forever.store` version 1) and each package's files under content names, docs/storage/mods.md; until 1.15 `mods/<profile>/<generation>/`, files 8 folders deep: #124)"},
-        {"name": "machines", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 1024, "doc": "1 to 64 machine ids (library id form), comma-separated, in layout order"},
-        {"name": "extensions", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 256, "doc": "0 to 8 extension ids, comma-separated (empty: none)"},
-        {"name": "name", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 48, "doc": "the entry's `manifest.json` name: 1-47 printable bytes, no space at either end"},
-        {"name": "flags", "type": "u32", "range": [0, 3], "values": {"0": "a known base only, standard memory", "1": "the user confirmed a base that is not a known one", "2": "the 4 MiB mod memory layout (since 1.12; the base's `expanded_module_base`)", "3": "both"}, "doc": "bit 0: base trust; bit 1 (1.12): the 4 MiB layout, refused (`bad_request`) by a 1.11 device"},
-        {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
-      ]},
-      "reply": {"size": [8, 8], "extensible": true, "on_error": "full", "fields": [
-        {"name": "job", "type": "u32", "doc": "the job's id (0 when refused); its output folder is `/yaffs2/xy-forever/tmp/job-<id>/`"},
-        {"name": "missing", "type": "u32", "range": [0, 5], "values": {"0": "none", "1": "the base's `os.ldr`", "2": "the base's `content.sha256`", "3": "`/yaffs2/content/op1_factory.json`", "4": "the generation's base package metadata (`manifest.json`)", "5": "the generation's `store.json` (1.16; absent: an older layout, push the set again)"}, "doc": "with `not_found`: the input the device lacks; with `unsupported` (1.16), 5: the generation's `store.json` names a newer store version"}
-      ]},
-      "errors": ["bad_request", "sha", "link", "not_found", "state", "storage", "unsupported"],
-      "doc": "Checks the request and that every input exists (`not_found`, `missing` says which), makes the output folder and answers at once; processor B then runs the job in small steps from its menu loop, which stays live (`job.status`, `job.cancel`). Reads only the generation's packages, the base entry, the stock catalog and the output; writes only the output folder: an entry's files as `<name>.part`, read back, renamed, `os.ldr` last. A failed or cancelled job leaves no `os.ldr`; it removes its files and folders (`debris` 1 in `job.status` when it could not). Before the job's first step B removes leftover `tmp/job-*` folders (bounded); since 1.17 also when its USB service starts. A finished entry becomes library entry `mods-a` or `mods-b` (phase `finish`, detail `commit`): never the default or the boot-once entry; the absent one, else the one not written last; the old entry is renamed into `tmp/` first, then the new one into `firmware/`, then the old one removed. It is listed with its content not installed (`no_content`). A staged upload in progress is `busy`; no free job id, or both mods ids are the default and the boot-once entry, `state`. A build without mod building (`XYF_MODS` 0, the launch build: #414) answers a request it checked `unsupported` (missing 0) and does nothing else."
-    },
-    {
       "type": "0x45", "name": "job.status", "symbol": "job_status", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
       "summary": "progress of the running or last job",
       "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
@@ -562,7 +541,7 @@
         {"name": "phase", "type": "u32", "range": [0, 10], "values": {"0": "idle", "1": "inputs", "2": "link", "3": "patch", "4": "content", "5": "write", "6": "verify", "7": "finish", "8": "done", "9": "failed", "10": "cancelled"}, "doc": "8, 9 and 10 are final"},
         {"name": "done", "type": "u32", "doc": "units of the phase done (inputs: bytes; link, patch: steps; content: packages; write, verify, finish: outputs)"},
         {"name": "total", "type": "u32", "doc": "of total (0: not known ahead)"},
-        {"name": "error", "type": "u32", "range": [0, 22], "values": {"0": "none", "1": "argument", "2": "path", "3": "region", "4": "open", "5": "read", "6": "truncated", "7": "size", "8": "list", "9": "unlisted", "10": "sha256", "11": "info", "12": "base", "13": "linker", "14": "patch", "15": "content", "16": "write", "17": "rename", "18": "verify", "19": "cancelled", "20": "image", "21": "link", "22": "catalog"}, "doc": "why it failed (`native/mod_job.hpp`; 12 with code 18: a base that is not a known one, not confirmed; 17: also the library commit; 21: processor A did not answer; 22: an op1_factory.json not put back to the official one, #331)"},
+        {"name": "error", "type": "u32", "range": [0, 22], "values": {"0": "none", "1": "argument", "2": "path", "3": "region", "4": "open", "5": "read", "6": "truncated", "7": "size", "8": "list", "9": "unlisted", "10": "sha256", "11": "info", "12": "base", "13": "linker", "14": "patch", "15": "content", "16": "write", "17": "rename", "18": "verify", "19": "cancelled", "20": "image", "21": "link", "22": "catalog"}, "doc": "why it failed (`target/xyf_content_job.hpp`; 21: processor A did not answer; 22: an op1_factory.json not put back to the official one, #331; until 1.45 also a `mods.apply` build's)"},
         {"name": "code", "type": "u32", "doc": "the refusing step's own status number"},
         {"name": "elapsed_ms", "type": "u32", "doc": "since the start (to the end once final)"},
         {"name": "steps", "type": "u32", "doc": "steps run (a boot plan's pack import, since 1.39: the members it extracted this run)"},
@@ -588,7 +567,7 @@
         {"name": "debris", "type": "u32", "range": [0, 1], "values": {"0": "nothing left behind", "1": "files or folders may remain in its output folder"}, "doc": "after the clean-up"}
       ]},
       "errors": ["bad_request", "not_found", "state"],
-      "doc": "Removes what the job wrote and answers once that is done; a job that already ended, or is in its library commit (phase `finish`, detail `commit`), or a content switch (`config.boots_next` with `prepare`), is `state`."
+      "doc": "No job the device runs now is cancelled: each is repaired by running it again. A running job is `state`; none, `not_found`. Until 1.45 it cancelled a `mods.apply` build."
     },
     {
       "type": "0x47",
@@ -675,10 +654,10 @@
           {
             "name": "area",
             "type": "u32",
-            "doc": "0 inbox, 1 firmware library, 2 mods",
+            "doc": "0 inbox, 1 firmware library (until 1.45 also 2, the mod store)",
             "range": [
               0,
-              2
+              1
             ]
           },
           {
@@ -689,7 +668,7 @@
           {
             "name": "inner",
             "type": "u32",
-            "doc": "mod-package cursor within generation; otherwise 0"
+            "doc": "0 (until 1.45 the mod-package cursor of area 2)"
           }
         ]
       },
@@ -742,7 +721,7 @@
         "not_found",
         "too_large"
       ],
-      "doc": "One item per page, in filesystem order. Start both cursors at zero and use the returned cursors until more is zero. Area 2 walks mods/<generation>/<package>. Item keys: id (relative to area), type, version, sha256 (manifest image hash, or single-file hash), identity (SHA-256 of exact files.sha256 bytes; absent list: the single file itself), needs_os, generation, profile, valid (strict manifest admitted; 0 for legacy or unknown). Inbox files are recognised by bytes, never extension. Unknown or incomplete folders remain visible with valid=0 and an empty identity when no list or single image exists. The caller waits up to 600 seconds (large official inbox files are streamed, never buffered whole). Hashing is streamed in menu-loop slices while other storage commands return busy. Directory contents may change between pages; use package.session for a stable cooperative snapshot. This read never changes admission or legacy boot semantics."
+      "doc": "One item per page, in filesystem order. Start both cursors at zero and use the returned cursors until more is zero. Item keys: id (relative to area), type, version, sha256 (manifest image hash, or single-file hash), identity (SHA-256 of exact files.sha256 bytes; absent list: the single file itself), needs_os, generation, profile, valid (strict manifest admitted; 0 for legacy or unknown). Inbox files are recognised by bytes, never extension. Unknown or incomplete folders remain visible with valid=0 and an empty identity when no list or single image exists. The caller waits up to 600 seconds (large official inbox files are streamed, never buffered whole). Hashing is streamed in menu-loop slices while other storage commands return busy. Directory contents may change between pages; use package.session for a stable cooperative snapshot. This read never changes admission or legacy boot semantics."
     },
     {
       "type": "0x4a",
@@ -1018,7 +997,7 @@
       "since": "1.24",
       "switch": "XYF_USB_FILE_WRITE",
       "switch_optional": false,
-      "summary": "read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too)",
+      "summary": "read the saved inputs: the base that boots next (version 2: content packs too)",
       "timeout_ms": 30000,
       "destructive": false,
       "request": {
@@ -1031,13 +1010,13 @@
         "size": [22, 2132],
         "fields": [
           {"name": "version", "type": "u32", "doc": "reply format: 1"},
-          {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: `config.json` (or `config.json.old`) is saved; 0: none (no mods, the default stock entry boots)"},
-          {"name": "count", "type": "u32", "doc": "mods selected"},
-          {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode (the base boots with its official content, the selection kept); bit 2: an unknown base is allowed"},
-          {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a set (or a Mods-page flip) waits for its quiet moment or is being written", "2": "the last write failed: the next set or flip writes it again"}, "doc": "the write of the latest set"},
-          {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the stock library entry the setup is built on (empty: none in the library)"},
-          {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the mod package set the selection is from (empty: none saved)"},
-          {"name": "mods", "type": "text", "encoding": "ascii", "max_bytes": 2048, "doc": "the selection as saved: machine folders, then `ext-<id>`, comma-separated (empty: none)"}
+          {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: `config.json` (or `config.json.old`) is saved; 0: none (the default boots)"},
+          {"name": "count", "type": "u32", "doc": "0 (until 1.45 the mods selected)"},
+          {"name": "flags", "type": "u32", "range": [0, 7], "doc": "0 (until 1.45 bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode; bit 2: an unknown base is allowed)"},
+          {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest set"},
+          {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the library entry the next boot starts (empty: none saved)"},
+          {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "empty (until 1.45 the mod package set the selection is from)"},
+          {"name": "mods", "type": "text", "encoding": "ascii", "max_bytes": 2048, "doc": "empty (until 1.45 the mod selection as saved)"}
         ],
         "on_error": "status",
         "extensible": false
@@ -1051,19 +1030,19 @@
           ]},
           "reply": {"size": [23, 3155], "extensible": false, "on_error": "status", "fields": [
             {"name": "version", "type": "u32", "doc": "reply format: 2"},
-            {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: a record is saved; 0: none (no mods, the default stock entry boots)"},
-            {"name": "count", "type": "u32", "doc": "mods selected"},
+            {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: a record is saved; 0: none (the default boots)"},
+            {"name": "count", "type": "u32", "doc": "as version 1"},
             {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
-            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a set, a Mods-page flip or a pack change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest change"},
-            {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the stock library entry the setup is built on (empty: none in the library)"},
-            {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the mod package set the selection is from (empty: none saved)"},
-            {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection as saved: machine folders, then `ext-<id>`, comma-separated (empty: none)"},
+            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest change"},
+            {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "as version 1"},
+            {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "as version 1"},
+            {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "as version 1"},
             {"name": "packs", "type": "text", "encoding": "ascii", "max_bytes": 1023, "doc": "the content packs as saved (#290): a line `packs=<names>` (the packs turned on, the same for every base since 1.39, which replaced a `packs:<base>=` line per base: a pack's folder, or an inbox `.tfw` not imported yet; comma-separated, maybe none) when a choice is saved, then `deleted=<names>`, the packs marked for deletion (the next boot deletes them), and `off=<names>` (#424), packs in `content/dlc` without our records turned off (the next boot takes them over first), each line ending in LF (no `packs=` line: nothing saved, the packs in `content/dlc` stay on)"}
           ]}
         }
       ],
       "errors": ["bad_request", "unsupported", "busy", "link", "storage"],
-      "doc": "Reads the saved record (`config.json`, else `config.json.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (builds, installs content, sets the default) before it boots: docs/storage/state.md."
+      "doc": "Reads the saved record (`config.json`, else `config.json.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (installs content, sets the default) before it boots: docs/storage/state.md."
     },
     {
       "type": "0x4e",
@@ -1073,15 +1052,15 @@
       "since": "1.24",
       "switch": "XYF_USB_FILE_WRITE",
       "switch_optional": false,
-      "summary": "save the mod selection, safe mode and Mod memory (version 2: content packs too), applied at the next boot",
+      "summary": "save the content packs (version 2), applied at the next boot",
       "timeout_ms": 30000,
       "destructive": true,
       "request": {
         "size": [41, 2088],
         "fields": [
           {"name": "version", "type": "u32", "doc": "API version: 1, or 2 (since 1.36: the layout under version 2); newer is unsupported"},
-          {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bit 0: the 4 MiB Mod memory layout; bit 1: safe mode on (needs a built selection: the base boots with its official content), off when clear; bit 2: allow an unknown base"},
-          {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "the selection: package folder names of the newest complete package set (machines; extensions as `ext-<id>`), comma-separated (empty: no mods)"},
+          {"name": "flags", "type": "u32", "range": [0, 7], "doc": "bits 0 and 1 set: `refused` (until 1.45 the 4 MiB Mod memory layout and safe mode); bit 2 is ignored"},
+          {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "empty; a selection is `refused` (until 1.45 the mod selection)"},
           {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: the SHA-256 of every request byte before it"}
         ]
       },
@@ -1089,7 +1068,7 @@
         "size": [4, 84],
         "fields": [
           {"name": "version", "type": "u32", "doc": "reply format: 1"},
-          {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why the selection cannot be built, as the Mods page says it; else empty"}
+          {"name": "reason", "type": "text", "encoding": "ascii", "max_bytes": 80, "doc": "with `refused`: why; else empty"}
         ],
         "on_error": "full",
         "extensible": false
@@ -1113,7 +1092,7 @@
         }
       ],
       "errors": ["bad_request", "unsupported", "sha", "link", "refused"],
-      "doc": "As if the Mods page's toggles were flipped on the device. The first request reads the package list fresh and answers `busy` until that is done: send the same request again. It then checks that the selection can be built (every name a package of the set, within Mod memory, a stock base in the library, which has its content set or can get it at the build: an official OS 1.2.1 entry, the content official, or an op1_factory.json the build can put back, #331) and answers `refused` with the reason, changing nothing; or `ok`, and the record is written at the next quiet moment as a flip on the page is (`config.get` `saving`). It never builds and never changes the default: the next boot converges to it (docs/storage/state.md). `busy` also while the device converges, a job runs, or a flip on the page is not written yet."
+      "doc": "Version 1 changes nothing: an empty selection with neither Mod memory nor safe mode is `ok`, anything else `refused` (since 1.46 the device has no mods, #402; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there; the record is written at the next quiet moment (`config.get` `saving`). It never changes the default: the next boot converges to it (docs/storage/state.md). `busy` while the device converges or a job runs."
     },
     {
       "type": "0x38", "name": "config.boots_next", "symbol": "boots_next", "class": "product",
@@ -1129,7 +1108,7 @@
         {"name": "version", "type": "u32", "doc": "reply format: 1"}
       ]},
       "errors": ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "no_content", "started"],
-      "doc": "As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (an assembled mod set, a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). A build without the switch answers `no_content`. Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the base checks above are not made (an assembled mod set is prepared too)"
+      "doc": "As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). A build without the switch answers `no_content`. Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the same checks are made first (since 1.46)"
     },
     {
       "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
@@ -1195,7 +1174,7 @@
         "extensible": false
       },
       "errors": ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state"],
-      "doc": "Modes 1 to 3 answer at once with the state after the start (1); the menu then runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a build, a content switch, the record, the fingerprint) and mode 0 says how it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its content first (always: an entry rebuilt into the same slot keeps its id; before it, when the stock base has no content set, as on an OP-XY that never saved mods, the content-set job makes it, #284), and changes nothing saved: the next plain power-on finds the default's content missing and converges back to the saved inputs (xyf dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, default and fingerprint. It leaves USB open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, default and content before menu.continue. A disconnect is inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, no image or an invalid base; `link`, processor A does not serve."
+      "doc": "Modes 1 to 3 answer at once with the state after the start (1); the menu then runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a content switch, the record, the fingerprint) and mode 0 says how it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job makes it, #284), and changes nothing saved: the next plain power-on finds the default's content missing and converges back to the saved inputs (xyf dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, default and fingerprint. It leaves USB open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, default and content before menu.continue. A disconnect is inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, no image or an invalid base; `link`, processor A does not serve."
     }
   ],
   "events": [
@@ -1248,7 +1227,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006efa01f700077fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656661303166373030303737666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3030b6deb5"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.46;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006eea01f700077fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34363b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656561303166373030303737666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3005c52709"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1347,6 +1326,7 @@
     "types": [
       {"first": "0x07", "last": "0x07", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.engine_test` (097's storage self-test through A's run entry), removed before the first release"}, {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
+      {"first": "0x44", "last": "0x44", "kind": "retired", "item": "#402", "doc": "retired, never reused: `mods.apply` until 1.45 (assembling mod firmware on the device; XY Forever no longer builds mods)"},
       {"first": "0x48", "last": "0x48", "kind": "retired", "item": "#15", "doc": "retired, never reused: `tfw.check_role` (a firmware check with the selected processor's own OTP keys for the #15 device probe), removed before the first release"}, {"first": "0x4f", "last": "0x4f", "kind": "retired", "item": "#413", "doc": "retired, never reused: `packs.manage` until 1.38 (a pack's import over serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in `/yaffs2/xy-forever/inbox` (MTP, or a file write), saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports, links and deletes them (`job.status` follows each step)"},
       {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},
       {"first": "0xd0", "last": "0xdf", "kind": "event", "item": "004", "doc": "events, seq 0 (0xD0 log, 0xD1 progress)"}

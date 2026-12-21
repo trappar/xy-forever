@@ -1,32 +1,18 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-// ---- The mod assembly job on B (native/mod_job's flow, run on B) ----------------
-// mods.apply starts it, B's menu loop runs it in slices of steps (job_pump), job.status reads it and
-// job.cancel stops it. Its state and work region live in XYF_JOB_REGION (cold_layout.hpp: 8 MiB on B, the
-// builder's memory map keeps everything else out). Every file call is one bounded file-client request
-// (reads and writes 1 KiB: mod_job accepts short reads and writes), and every path is limited here: reads
-// only under the generation folder, the base entry folder, the output folder and the one stock catalog
-// file; writes, mkdir, remove and rename only under the output folder /yaffs2/xy-forever/tmp/job-<id>/
-// (and through the engine's own policy, which A applies again). One job at a time; while it runs, every
-// command that needs A, the staging or a boot answers busy (job_blocks). A request that runs out its bound
-// (or a lost link) fails the job with error link at once: later calls send nothing. A failed or cancelled
-// job removes its files (mod_job) and folders (wipe_step); debris = 1 when that could not be done. B
-// closes A's write window when the job ends (settle_writes).
-// Before the job's first step B sweeps leftover tmp/job-* folders (js_sweep); after the last, it commits the entry into the library:
-// the target id (job_target, chosen before anything is written) is never the default,
-// the boot-once entry or the saved Open-XY slot; the old entry is renamed into tmp/job-<id>-old, the new one onto the target, then
-// the old tree is removed. One request (or one list page and one change) per loop pass; A rescans the
-// library when B closes the window (settle_begin, as after a put).
-namespace mj = xyf_core::mod_job;
-const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_ids = 32, job_say_ms = 1000;
+// ---- B's job slot: the state every job shares (the region, the busy gate, tmp/'s sweep, the idle collector) -----
+// A content switch, the config job, an adoption, a workspace swap and the uninstall run in XYF_JOB_REGION
+// (cold_layout.hpp: 8 MiB on B), each with its own slot after this one (usb_service_content.ipp and the rest). One job
+// at a time; while it runs, every command that needs A, the staging or a boot answers busy (job_blocks).
+// Every file call is one bounded file-client request. The boot sweep removes tmp/'s leftovers (sweep_step) and then
+// collects unreferenced blobs (the idle collector, boot_sweep_turn).
+const U32 job_slot_bytes = 0x10000u, job_slice_ms = 20, job_say_ms = 1000;
 // #356: the menu log's slot (usb_service_menu_log.ipp) above the work, then the MTP session's slot at the top.
 const U32 job_work_end = menu_log_area;
 #if defined(XYF_MTP_SESSION)
 const U32 mtp_slot_bytes = 0x10000u, mtp_slot = XYF_JOB_REGION_END - mtp_slot_bytes;
 static_assert(menu_log_area + menu_log_bytes == mtp_slot, "the menu log's slot, then the MTP session's");
 #endif
-const U32 max_job_machines = 64, max_job_extensions = 8, job_link_error = 21;
-const char job_firmware[] = "/yaffs2/xy-forever/firmware/", job_mods[] = "/yaffs2/xy-forever/mods/";
-const char job_tmp[] = "/yaffs2/xy-forever/tmp", job_catalog[] = "/yaffs2/content/op1_factory.json";
+const char job_tmp[] = "/yaffs2/xy-forever/tmp";
 const U32 uninstall_kind = 5;
 #if defined(XYF_CONTENT_SWITCH)
 void uninstall_view(JobView& view);
@@ -43,37 +29,16 @@ struct Sweep {
     U32 resumable; // #291: the boot plan's resumable work (sweep_step): 1 keep it; 2 it kept some; 3 ask when met
     char keep[file_engine::max_path];
 };
-enum JobStage : U32 { js_sweep = 0, js_assemble, js_away, js_in, js_clean, js_wipe, js_cache, js_order }; // js_wipe
 struct JobSlot {
-    mj::Job job;
-    mj::Input input;
-    mj::Files calls;
-    const char* machines[max_job_machines];
-    const char* extensions[max_job_extensions];
-    char text[1536]; // the request's ids and name
-    char base[file_engine::max_path], stock[file_engine::max_path], official[file_engine::max_path];
-    char generation[file_engine::max_path], out[file_engine::max_path], sweep[file_engine::max_path];
-    char line[48];
-    U32 id, started_ms, ended_ms, longest_ms, link, debris, said_ms, said_phase;
     uint8_t page[read_range_max]; // the tree steps' listing
-    file_client::NameScan metadata_scan;
-    // The commit and the sweep.
-    char target[8], entry[file_engine::max_path], old[file_engine::max_path];
-    U32 stage, had_old, commit_error, commit_code, extra_steps, clean_calls, build_order;
-    U32 paused; // #291: job_stop paused it: the output stays for the resume (no wipe)
     xyf::blob::Collect garbage;
-    xyf::managed_asset::Asset cache;
-    uint8_t cache_hash[64];
-    U32 cache_index, cache_active;
-    Tree tree; // the old entry's tree in tmp/
     Sweep leftovers;
-    char state_text[xyf::store::max_text + 1];
 };
 static_assert(sizeof(JobSlot) <= job_slot_bytes, "the job's state fits before its work region");
 volatile U32 job_state __attribute__((section(".data"))) = job_none;
 volatile U32 job_counter __attribute__((section(".data"))) = 0;
 volatile U32 job_kind __attribute__((section(".data"))) =
-    0; // 0 mods.apply, 1 content switch, 2 config, 3 adoption, 4 MTP session
+    0; // 0 none, 1 content switch, 2 config, 3 adoption, 4 workspace swap, uninstall_kind
 volatile U32 job_usb __attribute__((section(".data"))) = 0; // the job was started over USB
 // #290: the boot plan's progress (xyf_mods_io's converge sequence sets it through plan_progress): step of steps (0: no
 // plan runs) and the step's label. Every job.status reply ends with it (job_status_send).
@@ -117,8 +82,8 @@ bool external_change_blocked() {
 bool serial_change_blocked(U32 type) {
     if (type == P::t_file_write || type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir ||
         type == P::t_rename_file || type == P::t_copy_file || type == P::t_write_begin || type == P::t_write_data ||
-        type == P::t_write_end || type == t_prepare || type == P::t_config_set || type == P::t_mods_apply ||
-        type == P::t_install || type == P::t_uninstall || type == P::t_uninstall_start)
+        type == P::t_write_end || type == t_prepare || type == P::t_config_set || type == P::t_install ||
+        type == P::t_uninstall || type == P::t_uninstall_start)
         return external_change_blocked();
     return false;
 }
@@ -175,8 +140,7 @@ bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
         package_file = 1;
         return false;
     }
-    if (recovery_pending && !boot_probe_active() && !rehearsal_active() && !job_running() &&
-        !closing XYF_AND_NOT_MTP_ONLY) {
+    if (recovery_pending && !rehearsal_active() && !job_running() && !closing XYF_AND_NOT_MTP_ONLY) {
         if (type == P::t_read_file || type == P::t_hash_file || type == P::t_read_stream || type == P::t_list_dir)
             return false;
         // Only the readonly scan: preserve every write-window, held-request and original boot-path check.
@@ -184,16 +148,14 @@ bool job_blocks(U32 type) { // also while settle_begin's op 9 is out
             (type == P::t_reboot || type == P::t_continue || type == P::t_library_boot))
             return false;
     }
-    if (!boot_probe_active() && !rehearsal_active() && !job_running() && !recovery_pending &&
-        !closing XYF_AND_NOT_MTP_ONLY)
-        return false;
+    if (!rehearsal_active() && !job_running() && !recovery_pending && !closing XYF_AND_NOT_MTP_ONLY) return false;
     return type == P::t_package_list || type == P::t_state_get || type == P::t_storage_space ||
            type == P::t_read_file || type == P::t_hash_file || type == P::t_read_stream || type == P::t_put_begin ||
            type == P::t_put_data || type == P::t_put_end || type == P::t_file_write || type == P::t_list_dir ||
            type == P::t_delete_file || type == P::t_remove_dir || type == P::t_make_dir || type == P::t_rename_file ||
            type == P::t_copy_file || type == P::t_install || type == P::t_write_begin || type == P::t_write_data ||
            type == P::t_write_end || type == P::t_uninstall || type == P::t_reboot || type == P::t_continue ||
-           type == P::t_library_boot || type == P::t_mods_apply || type == t_prepare || type == P::t_tfw_check;
+           type == P::t_library_boot || type == t_prepare || type == P::t_tfw_check;
 }
 // String helpers (no library calls).
 U32 text_bytes(const char* s) {
@@ -232,136 +194,9 @@ bool inside(const char* path, const char* folder) { // folder/... (folder withou
         if (path[i] != folder[i]) return false;
     return path[i] == '/' && path[i + 1];
 }
-bool job_read_ok(const JobSlot& s, const char* path) {
-    if (!storage_server::valid_path(path)) return false;
-    if (inside(path, s.generation) || inside(path, s.base) || inside(path, s.out)) return true;
-    const char* catalog = s.input.catalog; // or the saved official copy
-    U32 i = 0;
-    while (catalog[i] && path[i] == catalog[i]) ++i;
-    return !catalog[i] && !path[i];
-}
-bool job_write_ok(const JobSlot& s, const char* path) {
-    return storage_server::valid_path(path) && inside(path, s.out) && storage_server::valid_write_path(path);
-}
-// One printable token: 1-31 of a-z 0-9 _ - (and '.' when dot), a letter or digit first.
-bool job_token(const char* t, bool dot) {
-    U32 n = 0;
-    for (; t[n]; ++n) {
-        const char c = t[n];
-        const bool alnum = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
-        if (n >= 31 || !(alnum || c == '_' || c == '-' || (dot && c == '.')) || (!n && !alnum)) return false;
-    }
-    return n != 0;
-}
-// A comma-separated id list (text, NUL-terminated) split in place: ids into out, false when one is not a
-// library id or there are more than max (an empty text: none).
-bool job_ids_split(char* text, const char** out, U32 max, U32& count) {
-    count = 0;
-    if (!*text) return true;
-    for (char* at = text;;) {
-        if (count == max) return false;
-        out[count++] = at;
-        while (*at && *at != ',') ++at;
-        const bool more = *at == ',';
-        *at = 0;
-        if (!xyf::store::valid_id(out[count - 1])) return false;
-        if (!more) return true;
-        ++at;
-    }
-}
-// ---- the file calls (mod_job::Files), one request each
-JobSlot& of(void* c) { return *static_cast<JobSlot*>(c); }
-int job_fail(JobSlot& s, const file_client::Reply& r) {
-    if (r.outcome == file_client::link) mounted = file_client::mounted_stale;
-    if (r.outcome != file_client::refused) s.link = 1; // nothing more is sent
-    return -1;
-}
-int job_size(void* c, const char* path, xyf_core::U32* bytes) {
-    JobSlot& s = of(c);
-    if (s.link || !job_read_ok(s, path)) return -1;
-    uint8_t record[file_client::record_bytes];
-    const file_client::Reply r = file_client::stat(path, record); // op 0x22
-    if (r.outcome) return job_fail(s, r);
-    if (r.value != 0) return r.error == file_client::enoent ? mj::missing_file : -1;
-    if ((P::get32(record + 8) & 0xf000u) != 0x8000u) return -1;
-    *bytes = P::get32(record + 0x1c);
-    return 0;
-}
-int job_probe_metadata(void* c, const char* path) {
-    JobSlot& s = of(c);
-    if (!s.metadata_scan.folder) {
-        xyf_core::U32 size;
-        const int result = job_size(c, path, &size);
-        if (result != mj::missing_file) return result;
-    }
-    const U32 code = file_client::scan_name(path, s.metadata_scan, mounted);
-    if (code == file_client::scan_again) return mj::probe_again;
-    if (code == P::s_not_found) return mj::missing_file;
-    if (code == P::s_link) s.link = 1;
-    return -1; // the native name exists but stat could not read a regular file
-}
-int job_open(void* c, const char* path, bool write) {
-    JobSlot& s = of(c);
-    if (s.link || !(write ? job_write_ok(s, path) : job_read_ok(s, path))) return -1;
-    const file_client::Reply r = file_client::open(path, write ? storage_server::write_open_flags : 0u); // op 0x29
-    if (r.outcome) return job_fail(s, r);
-    return r.value < 0 ? -1 : r.value;
-}
-int job_read(void* c, int handle, xyf_core::Byte* data, xyf_core::U32 bytes) {
-    JobSlot& s = of(c);
-    if (s.link || handle < 0) return -1;
-    const U32 n = bytes < file_client::chunk ? bytes : file_client::chunk;
-    if (!n) return 0;
-    const file_client::Reply r = file_client::read(handle, data, n); // op 0x2a
-    if (r.outcome) return job_fail(s, r);
-    return r.value < 0 ? -1 : U32(r.value) > n ? int(n) : r.value;
-}
-int job_write(void* c, int handle, const xyf_core::Byte* data, xyf_core::U32 bytes) {
-    JobSlot& s = of(c);
-    if (s.link || handle < 0) return -1;
-    const U32 n = bytes < file_client::chunk ? bytes : file_client::chunk;
-    if (!n) return 0;
-    const file_client::Reply r = file_client::write(handle, data, n); // op 0x2b
-    if (r.outcome) return job_fail(s, r);
-    return r.value < 0 || U32(r.value) > n ? -1 : r.value;
-}
-int job_close(void* c, int handle) {
-    JobSlot& s = of(c);
-    if (s.link || handle < 0) return -1;
-    const file_client::Reply r = file_client::close(handle); // op 0x2d
-    if (r.outcome) return job_fail(s, r);
-    return r.value ? -1 : 0;
-}
-int job_rename(void* c, const char* from, const char* to) {
-    JobSlot& s = of(c);
-    if (s.link || !job_write_ok(s, from) || !job_write_ok(s, to)) return -1;
-    uint32_t error = 0;
-    const uint32_t code = file_client::rename(from, to, error, mounted); // op 0x21 twice
-    if (code == P::s_link || code == P::s_state) s.link = 1;
-    return code == P::s_ok ? 0 : -1;
-}
-int job_remove(void* c, const char* path) {
-    JobSlot& s = of(c);
-    if (s.link || !job_write_ok(s, path)) return -1;
-    const file_client::Reply r = file_client::unlink(path); // op 0x25
-    if (r.outcome) return job_fail(s, r);
-    return r.value < 0 ? -1 : 0;
-}
-int job_mkdir(void* c, const char* path) {
-    JobSlot& s = of(c);
-    if (s.link || !job_write_ok(s, path)) return -1;
-    const file_client::Reply r = file_client::mkdir(path); // op 0x26
-    if (r.outcome) return job_fail(s, r);
-    if (r.value >= 0) return 0;
-    if (r.error != file_client::eexist) return -1;
-    uint8_t record[file_client::record_bytes]; // there already: a folder?
-    const file_client::Reply q = file_client::stat(path, record);
-    if (q.outcome) return job_fail(s, q);
-    return q.value == 0 && (P::get32(record + 8) & 0xf000u) == 0x4000u ? 0 : -1;
-}
 // ---- Bounded tree removal under tmp/, the leftover sweep, the target id and the commit
 const U32 one_entry = 6 + file_client::max_name; // a file.list page of one entry
-const U32 sweep_cap = 600, clean_cap = 600, wipe_cap = 1024; // calls per sweep, old tree, output
+const U32 sweep_cap = 600; // calls per sweep
 enum TreeStep : U32 { tree_more = 0, tree_done, tree_failed };
 bool same_text(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
@@ -454,21 +289,18 @@ U32 walk_step(Walk& w, uint8_t* page, U32 room) {
     --w.depth;
     return tree_more;
 }
-// #291: the boot plan's resumable work in tmp/: a menu build's output job-r-<16 hex> (usb_service_mods_apply.ipp) and an
-// import's staging pkg-r-<16 hex> (usb_service_pack_import.ipp), folders; the import's progress records pkg-r-<16
-// hex>.p0 and .p1, files.
+// #291: the boot plan's resumable work in tmp/: an import's staging pkg-r-<16 hex> (usb_service_pack_import.ipp), a
+// folder; the import's progress records pkg-r-<16 hex>.p0 and .p1, files.
 bool resumable(const char* name, bool folder) {
     U32 n = 0;
     while (name[n]) ++n;
     if (n != (folder ? 22u : 25u) || name[3] != '-' || name[4] != 'r' || name[5] != '-') return false;
-    if (!(name[0] == 'j' && name[1] == 'o' && name[2] == 'b' && folder) &&
-        !(name[0] == 'p' && name[1] == 'k' && name[2] == 'g'))
-        return false;
+    if (!(name[0] == 'p' && name[1] == 'k' && name[2] == 'g')) return false;
     for (U32 i = 6; i != 22; ++i)
         if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
     return folder || (name[22] == '.' && name[23] == 'p' && (name[24] == '0' || name[24] == '1'));
 }
-// The leftover sweep: tmp/'s entries one per call; a folder named job-* or pkg-* (not keep, the running job's output)
+// The leftover sweep: tmp/'s entries one per call; a folder named job-* (an older version's build) or pkg-* (not keep)
 // is removed by tree_step, an upload's file put-* (file_engine::upload_size) unlinked. #291: the boot plan's
 // resumable work (resumable()) too, unless w.resumable asks to keep it (the startup sweep while the plan is unfinished:
 // plan_running, read when the first one is met). False: the sweep ended (nothing left, a failure, or sweep_cap calls).
@@ -507,12 +339,10 @@ void sweep_begin(Sweep& w, const char* keep, bool resumable = false) {
     w.resumable = resumable ? 3u : 0u;
     join(w.keep, keep, "");
 }
-// #3 (from #24): leftover tmp/job-* folders and (#4) tmp/put-* files (a cut cable, a power cut, a cleanup that failed) are removed
-// when the USB service starts, so a job's own sweep (js_sweep) finds none and its time does not depend on
-// earlier boots. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
+// #3 (from #24): leftover tmp/job-* and pkg-* folders and (#4) tmp/put-* files (a cut cable, a power cut, a cleanup
+// that failed) are removed when the USB service starts. Once the library is ready (A serves), A is asked once (a_serving), then one sweep_step per
 // menu pass while nothing else uses the files (no job, upload, window close or MTP operation); the job
-// slot's sweep and page are free then. A job that starts ends it (its own sweep covers the same folders).
-// Bounded as the job's sweep: sweep_cap calls, the first failure ends it.
+// slot's sweep and page are free then. A job that starts ends it. Bounded: sweep_cap calls, the first failure ends it.
 volatile U32 gc_defer_ms __attribute__((section(".data"))) = 0;
 volatile U32 boot_sweep __attribute__((section(".data"))) = 0; // 0 waiting, 1 running, 2 ended
 // Background collection yields only between completed IO calls. Foreground
@@ -585,91 +415,4 @@ void boot_sweep_turn() {
         boot_sweep = 3;
         gc_defer_ms = now();
     }
-}
-// Slot order is published with the entry's directory rename. Zero means a legacy entry without a record.
-const char job_order_name[] = "/build-order.bin";
-const U32 job_order_version = 1, job_order_bytes = 8;
-const char* const job_ids_mods[2] = {"mods-a", "mods-b"};
-U32 job_choice(JobSlot& s, xyf::state::Choice& choice) { // the state slots, as A's scan
-    namespace st = xyf::state;
-    for (U32 i = 0; i != sizeof(choice); ++i) reinterpret_cast<char*>(&choice)[i] = 0;
-    for (U32 k = 0; k != 2; ++k) {
-        uint32_t bytes = 0;
-        const U32 code =
-            file_client::read_file(k ? xyf::state_write::slot_b_path : xyf::state_write::slot_a_path, 0, false,
-                                   reinterpret_cast<uint8_t*>(s.state_text), xyf::store::max_text, bytes, mounted);
-        if (code == P::s_ok) st::consider(choice, k ? st::source_b : st::source_a, s.state_text, bytes);
-        else if (code != P::s_not_found && code != P::s_too_large) return code;
-    }
-    return P::s_ok;
-}
-#if defined(XYF_CONTENT_SWITCH)
-U32 saved_mod_slot(char (&saved)[8]) {
-    namespace xg = xyf::config;
-    namespace json = xyf_core::json;
-    struct Work {
-        uint8_t raw[json::document_bytes];
-        json::Workspace parser;
-        char view[xg::max_text];
-    };
-    static_assert(sizeof(Work) <= mods_metadata_bytes, "saved slot lookup fits in the idle report slot");
-    auto& work = *reinterpret_cast<Work*>(job_work_end - mods_metadata_bytes);
-    config_io::Scan scan = {};
-    uint32_t bytes = 0;
-    U32 code = P::s_busy;
-    for (U32 i = 0; i != 8 && code == P::s_busy; ++i) code = config_io::read(scan, work.raw, bytes, mounted);
-    if (code != P::s_ok) return code == P::s_not_found ? U32(P::s_ok) : code;
-    const auto doc = json::parse(reinterpret_cast<const char*>(work.raw), bytes, work.parser, json::config_schema);
-    const auto result = json::config_text(doc, work.view, sizeof(work.view), bytes);
-    if (result != json::ok) return result == json::version ? U32(P::s_unsupported) : U32(P::s_refused);
-    xg::field(work.view, bytes, "slot", saved, sizeof(saved));
-    return P::s_ok;
-}
-#endif
-U32 job_target(JobSlot& s) {
-    xyf::state::Choice choice;
-    if (const U32 code = job_choice(s, choice)) return code;
-    char saved[8] = {0}; // the saved Open-XY slot: never built over, safe mode too
-#if defined(XYF_CONTENT_SWITCH)
-    if (const U32 code = saved_mod_slot(saved)) return code;
-#endif
-    bool open[2], present[2];
-    U32 order[2] = {};
-    for (U32 i = 0; i != 2; ++i) {
-        open[i] = !same_text(job_ids_mods[i], choice.state.default_id) &&
-                  !same_text(job_ids_mods[i], choice.state.once) && !same_text(job_ids_mods[i], saved);
-        char path[file_engine::max_path];
-        join(path, job_firmware, job_ids_mods[i]);
-        uint8_t record[file_client::record_bytes];
-        const file_client::Reply r = file_client::stat(path, record);
-        if (r.outcome) {
-            if (r.outcome == file_client::link) mounted = file_client::mounted_stale;
-            return file_client::status(r.outcome);
-        }
-        present[i] = r.value == 0;
-        if (!present[i]) {
-            if (r.error != file_client::enoent) return file_client::change_status(r.error);
-            continue;
-        }
-        join(path, job_firmware, job_ids_mods[i], job_order_name);
-        uint8_t data[job_order_bytes];
-        uint32_t bytes = 0;
-        const U32 code = file_client::read_file(path, 0, false, data, sizeof(data), bytes, mounted);
-        if (code == P::s_not_found) continue;
-        if (code != P::s_ok) return code;
-        if (bytes != sizeof(data) || P::get32(data) != job_order_version) return P::s_unsupported;
-        order[i] = P::get32(data + 4);
-    }
-    // Compare serial numbers across wrap. A missing record sorts before any recorded build.
-    const bool b_newer = order[1] && (!order[0] || (order[1] - order[0] < 0x80000000u && order[1] != order[0]));
-    const U32 newest = b_newer ? order[1] : order[0];
-    s.build_order = newest == 0xffffffffu ? 1u : newest + 1;
-    int pick = -1;
-    if (open[0] && open[1]) {
-        pick = !present[0] ? 0 : !present[1] ? 1 : !b_newer && order[0] != order[1] ? 1 : 0;
-    } else if (open[0] || open[1]) pick = open[0] ? 0 : 1;
-    if (pick < 0) return P::s_state;
-    join(s.target, job_ids_mods[pick], "");
-    join(s.entry, job_firmware, s.target);
-    return P::s_ok;
 }

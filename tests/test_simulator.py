@@ -1154,16 +1154,16 @@ class SimulatorTest(unittest.TestCase):
         # Settings (the last home row: #187, knob 1 down, its push), the screen section (knob 1), knob 3 up to off
         # (the last value: a turn stops there), set at once.
         self.assertTrue(self.sim.control('knob 1 1 10').get('ok'))
-        self.sim.until(lambda: 'menu: screen 0 row 4' in log(), 'Settings selected', 2000)
+        self.sim.until(lambda: 'menu: screen 0 row 3' in log(), 'Settings selected', 2000)
         key(10, 1, 'menu: screen 3 ')
         key(10, 0, 'menu: real key 10 released')
         for knob, line in (
-            (1, 'menu: screen 3 row 4 setting 2'),
-            (1, 'setting 4'),
-            (3, 'set row 4 to 1'),
-            (3, 'set row 4 to 2'),
-            (3, 'set row 4 to 3'),
-            (3, 'set row 4 to 4'),
+            (1, 'menu: screen 3 row 3 setting 1'),
+            (1, 'setting 3'),
+            (3, 'set row 3 to 1'),
+            (3, 'set row 3 to 2'),
+            (3, 'set row 3 to 3'),
+            (3, 'set row 3 to 4'),
         ):
             self.assertTrue(self.sim.control('knob %d 2' % knob).get('ok'))  # one detent: one row or value
             self.sim.until(lambda: line in log(), line, 2000)

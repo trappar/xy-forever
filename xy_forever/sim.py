@@ -86,13 +86,6 @@ REWRITES = (  # (pattern, replacement, files it must match in: exact count per f
         'value = 0;',
         {'xyf_smmr.hpp': 2},
     ),
-    # Before each assembly step, so the test can stop at verify even when a slice spans several phases.
-    (
-        re.compile(r'(?m)^            p = mj::step\(s\.job\);$'),
-        '            if (job_usb && s.job.phase == mj::Phase::verify && ::xyf_sim::hold_mod_verify()) return;\n'
-        '            p = mj::step(s.job);',
-        {'usb_service_save_log.ipp': 1},
-    ),
     # 192: 7 -> 10, the three in repair_fresh (as the write window; changing these counts needs the
     # developer's explicit yes, docs/SAFETY.md).
     (re.compile(r'__asm__ volatile\("ssync;" ::: "memory"\);'), ';', {'cold_storage.cpp': 10}),
@@ -284,7 +277,7 @@ def write_sources(out, write):
         if hosted and '__asm__ volatile' in text and (path.suffix in ('.hpp', '.ipp') or path.stem in TARGET_SOURCES):
             raise RuntimeError('simulator: %s has asm no rewrite covers' % path.name)
         write(out / 'target' / path.name, text)
-    for path in [*ROOT.glob('native/*.?pp'), *ROOT.glob('native/*.inc')]:  # mod_patch: mod_known_bases.inc
+    for path in [*ROOT.glob('native/*.?pp'), *ROOT.glob('native/*.inc')]:
         write(out / 'native' / path.name, path.read_bytes())
     for path in (ROOT / 'third_party').rglob('*'):
         if path.is_file():
@@ -406,7 +399,6 @@ class Simulator:
         otp_a=None,
         a_otp_initialized=False,
         ask=False,
-        mods=None,
         deadline_s=bounds.SIM_DEADLINE_S,
         faults=None,
         control_port=0,
@@ -415,8 +407,7 @@ class Simulator:
         Device time moves only under the simulator's control (sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
         guard already set, as after the stock bootloader's encrypted-image read. ask: #65's question as on the device
         (Ask before USB control as settings.json says); False (tests that are not about it): the setting reads Off,
-        so no serial request waits for an answer nobody gives. mods: #393's switch on (True) or off (False); None:
-        the build's (target/xyf_mods_switch.hpp: off; the tests of the mod code turn it on). deadline_s: the board stops on its own that
+        so no serial request waits for an answer nobody gives. deadline_s: the board stops on its own that
         long after it started (#230; None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""
         self.root, self.bootpart = Path(root), Path(bootpart)
         # B records retain their original framing; bit7 marks independent A selectors.
@@ -435,7 +426,7 @@ class Simulator:
         self.port = port
         self.control_port = control_port
         self.binary = Path(binary) if binary else build()
-        self.play, self.log, self.capacity, self.ask, self.mods = play, log, capacity, ask, mods
+        self.play, self.log, self.capacity, self.ask = play, log, capacity, ask
         self.deadline_s = deadline_s
         self.process = None
         self.faults = dict(faults or {})
@@ -466,7 +457,6 @@ class Simulator:
             + (['--otp-initialized'] if self.otp_initialized else [])
             + (['--a-otp-initialized'] if self.a_otp_initialized else [])
             + (['--ask'] if self.ask else [])
-            + ([] if self.mods is None else ['--mods', 'on' if self.mods else 'off'])
             + (['--deadline-s', '%g' % self.deadline_s] if self.deadline_s else [])
             + [w for name, value in self.faults.items() for w in ('--set', '%s=%d' % (name, value))]
         )

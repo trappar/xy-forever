@@ -93,9 +93,6 @@ uint32_t writer_sectors(const char* line) {
 #include "file_client.hpp"
 #include "../native/hash.hpp"
 #include "../native/ldr.hpp"
-#include "../native/mod_job.hpp"
-#include "xyf_mods_store.hpp"        // mods.apply: the store's version (#124)
-#include "xyf_mods_switch.hpp"       // #414: mod building only with mods on (XYF_MODS)
 #include "cold_layout.hpp"
 #include "stack_mark.hpp"         // live stack high-water mark in STATUS
 #include "xyf_store.hpp"
@@ -108,9 +105,8 @@ uint32_t writer_sectors(const char* line) {
 #include "xyf_job_journal.hpp"
 #include "xyf_content_job.hpp"
 #include "xyf_official_content.hpp"   // #331: the official paths, op1_factory.json put back
-#include "xyf_config_io.hpp"           // the saved configuration (the config job)
 #include "xyf_converge.hpp"         // #197: its fingerprint (mark_store, the config job)
-#include "xyf_mods_io.hpp"           // #26: config.get, config.set (the Mods page's)
+#include "xyf_mods_io.hpp"           // #26: config.get, config.set
 #include "xyf_settings.hpp"         // #21: settings.json (through the config job), the confirm gate
 #endif
 #if defined(XYF_TFW_CHECK)
@@ -133,8 +129,6 @@ extern "C" {
 extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 }   // cold.cpp
 namespace {
-// Only the mod-build parts still ask (#402 deletes them with their callers).
-inline bool boot_probe_active() { return false; }
 bool rehearsal_active();
 #include "usb_service_transport.ipp"        // stock wrappers, transport, PUT state, install log, HELLO, STATUS
 #include "usb_service_stage2.ipp"           // the stage 2 loader
@@ -147,20 +141,19 @@ bool rehearsal_active();
 #include "usb_service_read_stream.ipp" // FILE_READ_STREAM
 #include "usb_service_list.ipp" // FILE_LIST
 #include "usb_service_storage_io.ipp"
-#include "usb_service_mod_job.ipp" // the mod assembly job on B
+#include "usb_service_job_slot.ipp" // the job slot every job shares
 #include "usb_service_save_log.ipp" // the save-time log
 #include "usb_service_content.ipp" // the content switch and config jobs
 #include "usb_service_workspace.ipp" // #508: per-firmware workspace swapping
 #include "usb_service_adopt.ipp" // #178: the stock entry's adoption
 #include "usb_service_recovery.ipp" // durable content intent, menu/service startup only
 #include "usb_service_mtp_session.ipp" // the MTP session (with XYF_SIM it leaves this namespace for one declaration)
-#include "usb_service_mods_apply.ipp" // MODS_APPLY
 #include "usb_service_pack_import.ipp"
 #include "usb_service_pack_plan.ipp" // #290: the boot plan's pack steps
 #include "usb_service_config.ipp" // CONFIG_GET, CONFIG_SET (#26)
 }
-namespace xy_forever { namespace usb_service { // the Mods page's hooks (usb_service.hpp)
-#include "usb_service_mods_page.ipp" // the Mods page's hooks
+namespace xy_forever { namespace usb_service { // the menu's hooks (usb_service.hpp)
+#include "usb_service_mods_page.ipp" // the menu's hooks
 #include "usb_service_settings.ipp" // settings.json, the Settings page's rows (#21)
 }}
 namespace {

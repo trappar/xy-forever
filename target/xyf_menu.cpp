@@ -1,10 +1,8 @@
 #include "xyf_menu.hpp"
 #include "xyf_settings.hpp"
-#include "xyf_mods_switch.hpp"
 namespace xyf { namespace menu {
 namespace {
 bool usable(const State& s, uint32_t i) { return s.catalog && i < s.catalog->count && (s.catalog->items[i].flags & 1); }
-const char* const no_setup = "No mods are saved: the OP-XY already boots without them.";
 bool storage_down(const State& s) { return s.storage != storage_unknown && s.storage != storage_ready; }
 Screen home(const State& s) { return s.no_firmware ? Screen::home_empty : Screen::main; }
 }
@@ -19,7 +17,6 @@ void start(State& s, const catalog::Catalog* catalog, bool has_builtin) {
     for (uint32_t i = 0; !any && catalog && i != catalog->count; ++i) any = usable(s, i);
     s.screen = any ? Screen::main : Screen::home_empty;
     s.no_firmware = !any;
-    s.mods_off = !xyf::mods_on(); // #393
 }
 
 void rescan(State& s, const catalog::Catalog* catalog) {
@@ -103,7 +100,7 @@ const char* boot_label(const State& s) {
 }
 
 const char* main_label(const State&, uint32_t item) {
-    static const char* const names[main_items] = {"firmware", "content", "mods", "changes", "settings"};
+    static const char* const names[main_items] = {"firmware", "content", "changes", "settings"};
     return item < main_items ? names[item] : "";
 }
 
@@ -112,7 +109,6 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
     rows[n++] = item_firmware;
     if (!s.no_firmware) {
         rows[n++] = item_content;
-        if (!s.mods_off) rows[n++] = item_mods;
         if (s.changes_count) rows[n++] = item_changes; // only while the next boot changes something
     }
     rows[n++] = item_settings;
@@ -120,17 +116,10 @@ uint32_t home_rows(const State& s, uint32_t* rows) {
 }
 
 uint32_t home_index(const State& s, const uint32_t* rows, uint32_t n) {
-    uint32_t at = 0; // #187: a row gone (changes, its last change undone): the one before it (mods), not settings
+    uint32_t at = 0; // #187: a row gone (changes, its last change undone): the one before it (content), not settings
     for (uint32_t i = 0; i != n; ++i)
         if (rows[i] <= s.main_selected) at = i;
     return at;
-}
-
-uint32_t settings_sections(const State& s, uint32_t* sections) {
-    uint32_t n = 0;
-    for (uint32_t i = 0; i != settings::sections; ++i)
-        if (i != settings::section_mods || !s.mods_off) sections[n++] = i;
-    return n;
 }
 
 uint32_t bases(const State& s, uint32_t* rows) { // #407: every firmware that boots alone (not a mod set)
@@ -146,13 +135,7 @@ const char* main_note(const State& s) { // a refused key's line; the saved selec
     return s.continue_note ? s.continue_note : s.refusal_disk;
 }
 
-uint32_t setting_value(const State& s, uint32_t row) {
-    if (row == settings::row_memory)
-        return s.memory == settings::memory_standard || s.memory == settings::memory_expanded ?
-                   s.memory - settings::memory_standard :
-                   ~0u;
-    return row < settings::rows ? s.setting_value[row] : ~0u;
-}
+uint32_t setting_value(const State& s, uint32_t row) { return row < settings::rows ? s.setting_value[row] : ~0u; }
 
 namespace {
 // m4 pressed where holding it undoes or uninstalls: the band from the next pass (hold_step).
@@ -189,15 +172,11 @@ Action settings_key(State& s, uint32_t k) {
     const uint32_t row = settings::section_row(section, at);
     if (column == 0 || column == 1) {
         if (turn) {
-            uint32_t list[settings::sections], from = at; // column 0: the section's place among those shown (#393)
-            const uint32_t shown = settings_sections(s, list);
-            if (!column)
-                for (from = 0; from + 1 < shown && list[from] != section;) ++from;
-            const uint32_t last = column ? n - 1 : shown - 1;
+            const uint32_t from = column ? uint32_t(at) : section, last = column ? n - 1 : settings::sections - 1;
             const uint32_t to = forward ? (from < last ? from + 1 : last) : (from ? from - 1 : 0);
             if (to == from) return Action::none;
             if (column) at = uint8_t(to);
-            else s.settings_section = list[to];
+            else s.settings_section = to;
             s.settings_note = 0;
             return Action::redraw;
         }
@@ -293,7 +272,7 @@ Action pack_toggle(State& s) {
     }
     return Action::redraw;
 }
-// #187: the Content page (pack . on/off) and a pack's own page (fact . value), as the Mods page: knob 1 turns the list
+// #187: the Content page (pack . on/off) and a pack's own page (fact . value): knob 1 turns the list
 // (clamped), its push opens the pack's page (from the list); knob 2 sets the on/off (clockwise on), its push steps it
 // (on a pack's page only while on/off is the selected fact). m1 back; SHIFT + m3 every pack on, or off when all are on;
 // m4 on the list marks the selected pack for deletion (#413: as every change, the next boot does it), or takes the mark
@@ -345,20 +324,8 @@ namespace {
 Action boot(State& s) {
     if (s.undo_offer) return Action::undo; // the status line's offer comes first
     if (!s.pending) return Action::continue_boot;
-    // #293 (B7): refused up front, nothing starts (the saved mods only build out of safe mode)
-    s.note = s.refusal_disk ? s.refusal_disk : s.safe_restore ? 0 : s.refusal_build;
+    s.note = s.refusal_disk; // #293 (B7): refused up front, nothing starts
     return s.note ? Action::redraw : Action::apply;
-}
-// The safe-mode row's PLAY before #187, SHIFT + m4 since: Boot without mods, or Restore, at once.
-Action safe_boot(State& s) {
-    if (s.mods_off) return Action::none; // #393: no safe boot (SHIFT + m4 shows no label)
-    if (!s.safe_label) {
-        s.note = no_setup;
-        return Action::redraw;
-    }
-    s.note = s.refusal_disk ? s.refusal_disk : s.safe_restore ? s.refusal_build : 0; // #293 (B7)
-    if (s.note) return Action::redraw;
-    return s.safe_restore ? Action::restore : Action::safe_mode;
 }
 const char* storage_refusal(const State& s) {
     return s.storage == storage_unavailable ? "Storage unavailable: the firmware library can't be read." :
@@ -379,7 +346,7 @@ Action base_step(State& s, bool down) {
         }
     return Action::none;
 }
-// Home (#187): knob 1 turns the rows, its click goes into the selected one; m4 boots, SHIFT + m4 boots safe. Values
+// Home (#187): knob 1 turns the rows, its click goes into the selected one; m4 boots (SHIFT + m4 nothing). Values
 // are read-only here but the firmware row's (#407: knob 2 turns it, base_step); PLAY, STOP, - / + and the other knobs
 // do nothing.
 Action home_key(State& s, uint32_t k) {
@@ -405,7 +372,7 @@ Action home_key(State& s, uint32_t k) {
             return Action::redraw;
         }
         s.note = 0;
-        return s.shift_held ? safe_boot(s) : boot(s);
+        return s.shift_held ? Action::none : boot(s);
     }
     if (k != key_knob1) return Action::none;
     const uint32_t row = rows[at];
@@ -424,7 +391,6 @@ Action home_key(State& s, uint32_t k) {
         s.pack_op = pack_op_none;
         s.pack_result = 0;
         return Action::redraw;
-    case item_mods: return Action::open_mods;
     case item_changes: // #293
         s.screen = Screen::changes;
         s.changes_selected = 0;

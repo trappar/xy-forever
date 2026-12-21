@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
-from . import dev_entry, device_client, moddev, native_json, no_device, package_records, package_store
+from . import dev_entry, device_client, device_jobs, native_json, no_device, package_records, package_store
 from . import usb_proto as P
 from .device_client import SLOTS, current_state
 from .xyf_entry import read_files_sha256
@@ -172,28 +172,28 @@ def menu_always(dev):
 
 
 def save(dev, slot, token, detail):
-    code, _ = moddev.patient(dev, lambda: moddev.converge(dev, SAVE, slot, token=token))
+    code, _ = device_jobs.patient(dev, lambda: device_jobs.converge(dev, SAVE, slot, token=token))
     if code:
-        return False, 'refused: ' + moddev.plain(code)
+        return False, 'refused: ' + device_jobs.plain(code)
     last = None
     deadline = time.monotonic() + 600
     for _ in range(2400):  # bound both elapsed time and polls (including simulated device time)
         if time.monotonic() >= deadline:
             break
-        code, report = moddev.converge(dev, moddev.REPORT)
+        code, report = device_jobs.converge(dev, device_jobs.REPORT)
         if not code:
-            if report['state'] == moddev.ENDED:
+            if report['state'] == device_jobs.ENDED:
                 return False, report['reason'] or 'the startup change failed'
             if report['state'] == 0:
                 return True, 'startup change finished'
-            if report['state'] == moddev.BOOTING:
+            if report['state'] == device_jobs.BOOTING:
                 return False, 'unexpected boot before verification'
             if report['job'] != last:
                 last = report['job']
                 detail('saving startup firmware (job %d)' % last)
         elif code != P.ids.S_BUSY:
-            return False, moddev.plain(code)
-        moddev.transport.pause(dev.t, 0.25)
+            return False, device_jobs.plain(code)
+        device_jobs.transport.pause(dev.t, 0.25)
     return False, 'save unconfirmed. Inspect Firmware before retrying'
 
 
@@ -253,12 +253,12 @@ def verify(dev, slot, image, content, kind, state):
 def boot(dev, always):
     code, _ = dev.call(P.CONTINUE)
     if code:
-        return False, moddev.plain(code)
+        return False, device_jobs.plain(code)
     return True, 'boot requested' if always else 'boot requested; hold PLAY at power-on to switch firmware'
 
 
 def run(dev, image, content, kind, out=print, detail=lambda line: None):
-    phases = moddev.Phases(out, 'xyf dev', detail)
+    phases = device_jobs.Phases(out, 'xyf dev', detail)
     try:
         slot, token, state = phases.run('push', lambda: stage(dev, image, content, kind))
         saved = phases.run('save', lambda: save(dev, slot, token, detail))

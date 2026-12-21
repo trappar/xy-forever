@@ -40,16 +40,6 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host hold on|off                  stay in the service across reboots
   uv run xyf-host uninstall STOCK_OS_LDR       DRY RUN: only the exact stock 1.2.1 os.ldr
   uv run xyf-host uninstall STOCK_OS_LDR --yes-uninstall
-  uv run xyf-host mods push DIR [--only ID ...] [--verify]   send a package set
-  uv run xyf-host mods list                    package sets and packages on the device, with sizes
-  uv run xyf-host mods remove GENERATION --yes   DRY RUN without --yes
-  uv run xyf-host mods set MACHINE ... [--ext ID ...]   the mods it runs (mods status: what is saved)
-  uv run xyf-host mods apply --base ID --generation GEN MACHINE ... --wait   developers: build into mods-a|b
-  uv run xyf-host mods dev PKG_DIR [--only ID] [--base ID]
-                                               mod developers: wait for the OP-XY's menu, push the mod,
-                                               build it alone on the device and boot it once (each
-                                               phase timed); nothing saved changes, and the next
-                                               plain start goes back to the saved setup
   uv run xyf-host --sim 127.0.0.1:7341,7342 status   the device simulator instead of the USB port: its USB
                                                endpoint and control port, as it prints them
                                                (or XYF_SIM=127.0.0.1:7341,7342; same commands, same checks)
@@ -80,6 +70,7 @@ from pathlib import Path
 from xy_forever import (
     depth,
     device_client,
+    device_jobs,
     host_inventory,
     host_probe,
     host_read,
@@ -87,7 +78,6 @@ from xy_forever import (
     host_write,
     library_add,
     menu_log,
-    moddev,
     pack_change,
     transport,
 )
@@ -378,13 +368,6 @@ def _run(argv, ports):
     uninst = sub.add_parser('uninstall')
     uninst.add_argument('stock_os_ldr')
     uninst.add_argument('--yes-uninstall', action='store_true')
-    from xy_forever import modsend  # mods push|list|remove (xy_forever/modsend.py)
-
-    modsend.add_arguments(
-        sub.add_parser(
-            'mods', help='mod packages: push, list, remove; the saved mods: status, set; developer: apply, dev'
-        )
-    )
     args = parser.parse_args(argv)
     if args.sim:
         sim_address(args.sim)
@@ -393,10 +376,6 @@ def _run(argv, ports):
         result = pack_change.plan(args)
         if result is not None:
             return result
-    if args.command == 'mods':
-        if args.mods_command == 'dev':
-            return moddev.command(args, connect)
-        return modsend.command(args, connect)
 
     if args.command == 'install':
         data, notes = load_build(args.build)
@@ -615,12 +594,10 @@ def _run(argv, ports):
             return code
         print('boots next, prepared: %s' % P.status_name(code))
         if code == P.ids.S_STARTED:  # the content switch runs first, then the default
-            from xy_forever import modsend
-
-            f = modsend.wait(dev, 0)
-            if f is None or f['phase'] != modsend.DONE:
+            f = device_jobs.wait(dev, 0)
+            if f is None or f['phase'] != device_jobs.DONE:
                 return 1
-            modsend.served(dev)
+            device_jobs.served(dev)
             code = 0
         if code:
             return code
@@ -640,7 +617,7 @@ def _run(argv, ports):
     if args.command == 'boot':
         code = dev.library_boot(args.id)
         if code == 0:  # #455: the saved pack changes run first, in the menu: done once USB goes away
-            booted, why = moddev.follow(dev, detail=lambda _: None)
+            booted, why = device_jobs.follow(dev, detail=lambda _: None)
             if not booted:
                 print('boot %s: %s' % (args.id, why))
                 return 1

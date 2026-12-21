@@ -1,5 +1,5 @@
 // The app's routes (TanStack Router), Home (/), Install (/install/: #283) and Manage (/manage/ the OP-XY itself,
-// /manage/firmware/, /manage/content/, /manage/files/, /manage/mods/: #457; /manage/settings/: #516), always with a
+// /manage/firmware/, /manage/content/, /manage/files/: #457; /manage/settings/: #516), always with a
 // trailing slash so that each is a directory index on static hosting. ?sim=PORT is kept across navigation; Files has
 // its folder in ?dir=. Search values stay plain strings (no JSON: ?sim=7391, never ?sim=%227391%22). Components load
 // lazily: vite.config.ts reads the paths it emits from this router in Node (staticPaths).
@@ -14,7 +14,6 @@ import {
   stringifySearchWith,
 } from '@tanstack/react-router';
 import { useConnection } from './connection.ts';
-import { modsOn } from './flags.ts';
 
 /** ?sim=PORT: the device simulator on 127.0.0.1:PORT through the dev server's relay (development and tests). */
 export interface AppSearch {
@@ -53,16 +52,6 @@ const device = createRoute({
   path: '/',
   staticData: { title: 'Device' },
   component: lazyRouteComponent(() => import('./pages/device.tsx')),
-});
-/** #393: with mods off (flags.ts) the page's links lead to the Device page. */
-const mods = createRoute({
-  getParentRoute: () => manage,
-  path: 'mods',
-  staticData: { title: 'Mods' },
-  beforeLoad: () => {
-    if (!modsOn()) throw redirect({ to: '/manage/', replace: true });
-  },
-  component: lazyRouteComponent(() => import('./pages/mods.tsx')),
 });
 /** Files: ?dir= the folder shown, by its storage's name ("system/content/dlc", "user/projects"; none: both storages),
  * so that a link, a reload and back and forward land on it. */
@@ -107,7 +96,7 @@ const installIndex = createRoute({
 const routeTree = root.addChildren([
   home,
   install.addChildren([installIndex]),
-  manage.addChildren([device, firmware, content, files, mods, settings]),
+  manage.addChildren([device, firmware, content, files, settings]),
 ]);
 
 export const router = createRouter({
@@ -151,10 +140,10 @@ export function simPort(): string | null {
   return typeof sim === 'string' ? sim : null;
 }
 
-/** Goes to an app path ('/', '/install', '/manage/mods'); the query is kept. */
+/** Goes to an app path ('/', '/install', '/manage/files'); the query is kept. */
 export function navigatePath(path: string, options: { replace?: boolean } = {}): void {
   void router.navigate({
-    to: (path.endsWith('/') ? path : path + '/') as '/' | '/install/' | '/manage/' | '/manage/mods/' | '/manage/files/',
+    to: (path.endsWith('/') ? path : path + '/') as '/' | '/install/' | '/manage/' | '/manage/files/',
     replace: options.replace ?? false,
   });
 }

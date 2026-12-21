@@ -1,6 +1,7 @@
 """Boots next picked over USB (config.boots_next, #457), as the menu's Firmware page picks it with knob 2: config.get
 reports it at once, config.json's base has it once written, and nothing else changes now (the default, the content,
-no job): the next boot does the rest. A firmware marked for deletion is refused, as knob 2 refuses it. Needs clang++
+no job): the next boot does the rest. A firmware marked for deletion is refused, as knob 2 refuses it, with prepare
+too (#402). Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import contextlib
@@ -13,7 +14,8 @@ import pytest
 import test_sim_firmware_delete as F
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, modconfig, native_json, xyf_host
+from xy_forever import bounds, menu_log, native_json, xyf_host
+from xy_forever import pack_change as packs
 from xy_forever.usb_proto import ids
 
 SLOT = F.SLOT
@@ -25,8 +27,8 @@ STOCK = 'opxy-121'
 class BootsNext(I.PackSetup):
     seeded = F.FirmwareDelete.seeded
 
-    def pick(self, entry):
-        return self.dev.call(ids.BOOTS_NEXT, struct.pack('<II', 1, 0) + entry.encode() + b'\0')[0]
+    def pick(self, entry, prepare=0):
+        return self.dev.call(ids.BOOTS_NEXT, struct.pack('<II', 1, prepare) + entry.encode() + b'\0')[0]
 
     def written(self, want):
         """config.json's base, once the device wrote it (its quiet moment)."""
@@ -52,7 +54,7 @@ class BootsNext(I.PackSetup):
             self.assertEqual(xyf_host.main(['--sim', self.sim.address, 'boots-next', SLOT]), 0)
         self.assertIn('boots next: ok (%s starts the next time the OP-XY starts)' % SLOT, out.getvalue())
         self.dev = self.connect()  # the tool's own connection took the simulator's
-        self.assertEqual(modconfig.get(self.dev)[1]['base'], SLOT)  # at once
+        self.assertEqual(packs.saved(self.dev)[1]['base'], SLOT)  # at once
         self.written(SLOT)
         self.assertEqual(self.untouched(), before)
         self.assertEqual(
@@ -62,6 +64,9 @@ class BootsNext(I.PackSetup):
         self.written(STOCK)
         # marked for deletion: refused, as knob 2 refuses it; an id no entry has: not found
         self.assertEqual(self.change('delete', SLOT), ids.S_OK)
-        self.assertEqual(self.pick(SLOT), ids.S_STATE)
-        self.assertEqual(self.pick('conformance-missing'), ids.S_NOT_FOUND)
-        self.assertEqual(modconfig.get(self.dev)[1]['base'], STOCK)
+        marked = self.untouched()
+        for prepare in (0, 1):  # #402: prepared too, before anything is written
+            self.assertEqual(self.pick(SLOT, prepare), ids.S_STATE)
+            self.assertEqual(self.pick('conformance-missing', prepare), ids.S_NOT_FOUND)
+        self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
+        self.assertEqual(self.untouched(), marked)

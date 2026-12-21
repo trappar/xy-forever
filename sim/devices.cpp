@@ -2,9 +2,9 @@
 // memory and the retained state the stock bootloader leaves at XY Forever's cold entry;
 // cold.cpp's policy and report fixture; and B's menu (key_ui.cpp), whose screen and keys are
 // not hosted: home_pump runs in the same loop and order as key_ui's menu loop. The menu's
-// state machine (xyf_menu) and the Mods page (xyf_mods_io) are: injected keys drive them as key_ui's
-// on_key does, the page's pump runs in the loop as in key_ui's, and each change of the page is logged
-// ("mods page: ..."); the other menu actions are logged, not performed.
+// state machine (xyf_menu) and the boot plan (xyf_mods_io) are: injected keys drive them as key_ui's
+// on_key does, the plan's pump runs in the loop as in key_ui's, and its progress screen is logged
+// ("progress: ..."); the other menu actions are logged, not performed.
 #include "runtime.hpp"
 #include <stdio.h>
 #include <string.h>
@@ -20,7 +20,6 @@
 #include "cold_layout.hpp"
 #include "xyf_menu.hpp"
 #include "xyf_mods_io.hpp"
-#include "xyf_mods_switch.hpp"
 #include "xyf_converge.hpp" // #507: doubt_catalog, named in the power-on line
 #include "key_repeat.hpp"
 #include "knob_input.hpp"
@@ -187,7 +186,7 @@ extern "C" const xyf_core::Byte xy_forever_trace_expected[sizeof(xy_forever::sto
 // USB still answers).
 namespace {
 xyf::menu::State sim_app;
-bool sim_menu = false, sim_mods = false, sim_leave = false;   // sim_leave: Continue / Discard boots
+bool sim_menu = false, sim_leave = false; // sim_leave: Continue / Discard boots
 uint32_t sim_once = ~0u;                                            // #204: sim_leave boots this catalog entry once
 xyf::key_repeat::Held sim_held = {xyf::key_repeat::none, 0};        // as key_ui
 int sim_pending = -1;                                               // logged on a change
@@ -215,48 +214,24 @@ void sim_line_key() { // as key_ui: a key takes a failure's or a note's line awa
 }
 #include "settings_page.ipp"
 #if defined(XYF_MODS_PAGE)
-void log_page() {                       // the page's state, for tests (tests/sim_mods_page.py)
-    using namespace xyf::mods;
-    const Page& p = xy_forever::mods_io::page();
-    static char on[2048];
-    uint32_t n = 0;
-    for (uint32_t r = 0; r != p.shown; ++r) {
-        const Package& m = p.packages[p.rows[r]];
-        if (!(m.flags & flag_on)) continue;
-        n += snprintf(on + n, sizeof(on) - n, "%s%s%s", n ? "," : "", m.kind == kind_extension ? "ext-" : "",
-                      text_at(p, m.id));
-        if (n >= sizeof(on)) n = sizeof(on) - 1;
-    }
-    on[n] = 0;
-    const char* selected = p.selected >= p.count ? "none" : text_at(p, p.packages[p.selected].id);   // no other rows
-    xyf_sim::log("mods page: shown=%d view=%u count=%u shown_rows=%u filter=%u listed=%u selected=%s on=%s used=%u "
-                 "limit=%u line=%u longest=%u ms=%u changed=%u expanded=%u shared=%u text=%s",
-                 sim_mods ? 1 : 0, uint32_t(p.view), p.count, p.shown, p.filter, p.listed, selected, on, used(p),
-                 memory_limit(p), uint32_t(p.line), xy_forever::mods_io::longest_ms(), device_ms(),
-                 changed(p) ? 1u : 0u, p.expanded ? 1u : 0u, shared(p), p.text);   // the memory choice, shared
-}
 // The progress screen (#197: the converge sequence, key_ui draws it in place of any page): a full redraw, with the
-// home row and screen under it (they never change) and the toggles that are on (never changed either).
+// home row and screen under it (they never change).
 // #418: the dots the progress screen lights (xyf_mods_view: 400 for the whole plan's bar)
 uint32_t plan_dots(const xyf::mods::Progress& r) {
     return xyf::ui::scale(400, xyf::mods::plan_bar(r), xyf::mods::bar_full);
 }
 void log_progress() {
     const xyf::mods::Progress& r = xy_forever::mods_io::progress();
-    const xyf::mods::Page& p = xy_forever::mods_io::page();
-    uint32_t on = 0;
-    for (uint32_t i = 0; i != p.shown; ++i) on += p.packages[p.rows[i]].flags & xyf::mods::flag_on ? 1u : 0u;
-    xyf_sim::log("progress: job=%u bar=%u phase=%u done=%u total=%u commit=%u save=%u stage=%u cancel=%u screen=%u "
-                 "row=%u mods=%d on=%u ms=%u plan_now=%u plan_steps=%u dots=%u title=%s note=%s",
-                 r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.job_commit, r.save, r.save_stage, r.cancel,
-                 uint32_t(sim_app.screen), sim_app.main_selected, sim_mods ? 1 : 0, on, device_ms(), r.plan_now,
-                 r.plan_steps, plan_dots(r), r.title ? r.title : "", r.note);
+    xyf_sim::log("progress: job=%u bar=%u phase=%u done=%u total=%u save=%u stage=%u cancel=%u screen=%u row=%u "
+                 "ms=%u plan_now=%u plan_steps=%u dots=%u title=%s note=%s",
+                 r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.save, r.save_stage, r.cancel,
+                 uint32_t(sim_app.screen), sim_app.main_selected, device_ms(), r.plan_now, r.plan_steps, plan_dots(r),
+                 r.title ? r.title : "", r.note);
 }
 void log_bar() {                        // a progress-only redraw (the bar and its numbers moved)
     const xyf::mods::Progress& r = xy_forever::mods_io::progress();
-    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u commit=%u ms=%u plan_now=%u plan_steps=%u dots=%u",
-                 r.job, r.bar, r.job_phase, r.job_done, r.job_total, r.job_commit, device_ms(), r.plan_now,
-                 r.plan_steps, plan_dots(r));
+    xyf_sim::log("mods bar: job=%u bar=%u phase=%u done=%u total=%u ms=%u plan_now=%u plan_steps=%u dots=%u", r.job,
+                 r.bar, r.job_phase, r.job_done, r.job_total, device_ms(), r.plan_now, r.plan_steps, plan_dots(r));
 }
 #endif
 // The USB mark and the activity line key_ui draws (draw_screen), logged on each change ("menu: usb mark on", "hollow",
@@ -341,7 +316,6 @@ void sim_frame(bool starting = false) {
 #if defined(XYF_MODS_PAGE)
     f.converging = xy_forever::mods_io::converging();
     f.progress = xy_forever::mods_io::progress_shown();
-    f.page = sim_mods;
 #endif
     const xyf::screen::Kind k = xyf::screen::kind(f);
     if (k == xyf::screen::held || k == sim_drawn) return;
@@ -458,7 +432,6 @@ extern "C" void xy_forever_key_ui() {
     }
 #endif
     sim_menu = true;
-    sim_mods = false;
     sim_leave = false;
     sim_pending = -1;
     sim_held.key = xyf::key_repeat::none;
@@ -502,11 +475,10 @@ extern "C" void xy_forever_key_ui() {
                     dispatch(xyf::menu::turn_key(n + 1, moves[n] > 0), 1);
             const uint32_t after[] = {k.frames, k.dropped, k.resyncs, k.idle, k.pass_read, k.max_read};
             if (rows || memcmp(before, after, sizeof(before)))
-                xyf_sim::log("knob: rows=%d read=%u screen=%u main=%u mods=%d frames=%u "
+                xyf_sim::log("knob: rows=%d read=%u screen=%u main=%u frames=%u "
                              "dropped=%u resyncs=%u skipped=%u idle=%u moves=%u max_read=%u max_moves=%u ms=%u",
-                             rows, k.pass_read, uint32_t(sim_app.screen), sim_app.main_selected, sim_mods ? 1 : 0,
-                             k.frames, k.dropped, k.resyncs, k.skipped, k.idle, k.moves, k.max_read, k.max_moves,
-                             device_ms());
+                             rows, k.pass_read, uint32_t(sim_app.screen), sim_app.main_selected, k.frames, k.dropped,
+                             k.resyncs, k.skipped, k.idle, k.moves, k.max_read, k.max_moves, device_ms());
         }
         if (const uint32_t leave = usb_service::home_pump()) { // as key_ui.cpp
             sim_leaving = true;
@@ -553,16 +525,9 @@ extern "C" void xy_forever_key_ui() {
             }
         }
 #if defined(XYF_MODS_PAGE)
-        const bool settings_shown =
-            !sim_mods && (sim_app.screen == xyf::menu::Screen::settings || // as key_ui.cpp
-                          sim_app.screen == xyf::menu::Screen::section || sim_app.screen == xyf::menu::Screen::setting);
-        const bool home_shown =
-            !sim_mods && (sim_app.screen == xyf::menu::Screen::main || sim_app.screen == xyf::menu::Screen::changes);
-        if ((settings_shown || home_shown) && xyf::mods_on()) mods_io::prepare(); // #393
-        if (const uint32_t redraw = mods_io::pump(sim_mods || settings_shown || home_shown)) { // as key_ui.cpp
+        if (const uint32_t redraw = mods_io::pump()) { // as key_ui.cpp
             if (mods_io::converging() && redraw == 1) log_progress();
             else if (mods_io::converging()) log_bar();
-            else if (sim_mods && redraw == 1) log_page();
         }
         sim_boot_waits = xyf::menu::waiting_boot(sim_app, sim_boot_waits); // #411: as key_ui
         if (sim_boot_waits && !usb_service::page_busy()) { // #418: as key_ui: the save written, the boot goes on
@@ -570,23 +535,15 @@ extern "C" void xy_forever_key_ui() {
             sim_boot_waits = 0;
             sim_act(action);
         }
-        static bool sim_saving = false; // #197: the page's own write of config.json
-        if (mods_io::saving() != sim_saving) {
-            sim_saving = !sim_saving;
-            xyf_sim::log(sim_saving ? "mods: saving the selection" : "mods: selection written");
-        }
         static const char* sim_note = 0; // and the first row's note (a list read)
         if (mods_io::menu_state(sim_app) || storage_moved || int(sim_app.pending) != sim_pending ||
             sim_app.continue_note != sim_note) { // the first row and pending
             sim_pending = int(sim_app.pending);
             sim_note = sim_app.continue_note;
-            xyf_sim::log("menu: home row: %s pending=%u memory=%s; note=%s; safe=%s", // memory, the safe row
-                         xyf::menu::boot_label(sim_app), sim_app.pending ? 1u : 0u,
-                         xyf::settings::memory_text(sim_app.memory, sim_app.memory_pending),
-                         sim_app.continue_note ? sim_app.continue_note : "",
-                         sim_app.safe_label ? sim_app.safe_label : "-");
+            xyf_sim::log("menu: home row: %s pending=%u; note=%s;", xyf::menu::boot_label(sim_app),
+                         sim_app.pending ? 1u : 0u, sim_app.continue_note ? sim_app.continue_note : "");
         }
-        { // #293: home's row and the list, on a change ("menu: changes Changes: 2: alpha=on; Mod memory=4 MiB")
+        { // #293: home's row and the list, on a change ("menu: changes Changes: 2: Content=on; Screen saver=off")
             static char sim_changes[512] = "-";
             char now[512];
             int at = sim_app.changes_count ? snprintf(now, sizeof(now), "Changes: %u:", sim_app.changes_count) :
@@ -599,17 +556,17 @@ extern "C" void xy_forever_key_ui() {
                 xyf_sim::log("menu: changes %s", now);
             }
         }
-        { // #393: home's rows and Settings' sections, on a change ("menu: rows firmware content mods settings | ...")
+        { // #393: home's rows and Settings' sections, on a change ("menu: rows firmware content settings | ...")
             static char sim_rows[160] = "-";
             char now[160];
-            uint32_t rows[xyf::menu::main_items], sections[xyf::settings::sections];
-            const uint32_t n = xyf::menu::home_rows(sim_app, rows), m = xyf::menu::settings_sections(sim_app, sections);
+            uint32_t rows[xyf::menu::main_items];
+            const uint32_t n = xyf::menu::home_rows(sim_app, rows), m = xyf::settings::sections;
             int at = snprintf(now, sizeof(now), "rows");
             for (uint32_t i = 0; i != n && at > 0 && at < int(sizeof(now)); ++i)
                 at += snprintf(now + at, sizeof(now) - size_t(at), " %s", xyf::menu::main_label(sim_app, rows[i]));
             for (uint32_t i = 0; i != m && at > 0 && at < int(sizeof(now)); ++i)
                 at += snprintf(now + at, sizeof(now) - size_t(at), "%s%s", i ? " " : " | ",
-                               xyf::settings::section_names[sections[i]]);
+                               xyf::settings::section_names[i]);
             if (strcmp(now, sim_rows) != 0) {
                 snprintf(sim_rows, sizeof(sim_rows), "%s", now);
                 xyf_sim::log("menu: %s", now);

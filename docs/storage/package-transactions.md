@@ -4,7 +4,7 @@ Part of [Package files](packages.md). Packages are admitted strictly; reading a 
 
 ## Publication and removal
 
-`library-add`, `mods push` and the browser's package push build the complete package under
+`library-add` and the browser's package push build the complete package under
 `tmp/pkg-v1-<token>/`, check its manifest and sorted file list, verify every file, then publish by one
 directory rename. Each upload's `file.write_end` checks the bytes received (CRC-32) and its on-device read-back
 (CRC-32, and from 1.40 SHA-256: #419); a staged file that read-back did not hash (an older build) is checked by SHA-256
@@ -30,10 +30,10 @@ ABI is refused. This is cooperative exclusion for one CDC client, not a security
 file operations. The marker, updater inbox, boot-partition latch and depth rules still apply on A.
 
 When no job runs, the existing bounded startup sweep removes disposable `tmp/job-*`, `tmp/pkg-*`
-folders and abandoned `tmp/put-*` uploads. A boot plan that is not finished keeps its `tmp/job-r-*` and
+folders and abandoned `tmp/put-*` uploads. A boot plan that is not finished keeps its
 `tmp/pkg-r-*` for the resume ([STOP and resume](../architecture/boot/stop-resume.md)). It also runs after an abandoned/released package session.
 The collector below follows after eight seconds without host traffic. It re-enters A's file service
-after a window close/catalog refresh, and yields at completed IO boundaries to foreground work. Library and mod transactions sweep versioned scratch before
+after a window close/catalog refresh, and yields at completed IO boundaries to foreground work. Library transactions sweep versioned scratch before
 starting. Sound pack changes leave other scratch to the idle sweep.
 
 ## Content retention and collection
@@ -44,8 +44,8 @@ separate disk index or new serialized container. Firmware references come from e
 The store may also retain a live file; collection depends on kept references, not current installation.
 
 Host `library-add --content` hashes existing live factory files and uses a matching file directly.
-The saved official catalog can satisfy its own reference while mods are installed. A matching live
-file replaces a redundant legacy cache copy when no mod entry or recorded pack needs its blob name.
+The saved official catalog can satisfy its own reference while another entry's content is installed. A matching live
+file replaces a redundant legacy cache copy when no entry or recorded pack needs its blob name.
 Other hashes use the existing cache entry or a verified upload from the supplied files.
 
 Native assembly and first adoption bind each kept asset to its sealed blob. A missing blob is copied
@@ -84,14 +84,11 @@ packages use the strict manifest/list rules, with the existing native readers as
 The restrictions in [Package files](packages.md) are retained individually:
 
 - Required fields establish file integrity and exact OS/base/generation dependencies; accepting an
-  incomplete new package would defer an admission error until assembly or boot.
-- Fixed type/kind/machine words select supported handlers, catalog wire enums, official-base lookup
-  and assembly roles. Display-only name/version/source/licence remain free text within their bounds.
+  incomplete new package would defer an admission error until boot.
+- Fixed type/kind/machine words select supported handlers, catalog wire enums, and official-base lookup. Display-only name/version/source/licence remain free text within their bounds.
 - Generation/profile alphabets keep path-derived identifiers and exact dependency matches canonical.
 - Unsupported types, especially companion images, have no package handler here and are refused;
   admitting a type does not grant permission to program companions or the bootloader.
 
-New packages write `manifest.json`. The Python `package_records.document`
-writer and the bounded assembled-entry writer in `native/mod_job_text.ipp`
-use the same field order and encoding. File lists are sorted bytewise, hash the
+New packages write `manifest.json` (the Python `package_records.document` writer). File lists are sorted bytewise, hash the
 exact emitted bytes and use the same 160-byte relative-path limit.

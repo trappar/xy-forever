@@ -65,14 +65,8 @@ struct Texts {
     bool stop;
 };
 void texts(const Progress& p, Texts& x) {
-    if (p.save || p.steps || p.reading || p.mb) // what runs: the plan's step, else the sequence
-        ui::lower_first(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
-    else { // a build alone (the Mods page's)
-        char* at = x.title;
-        put(at, x.title + sizeof(x.title) - 1, "building ");
-        put(at, x.title + sizeof(x.title) - 1, p.job_name);
-        *at = 0;
-    }
+    // what runs: the plan's step, else the sequence
+    ui::lower_first(x.title, sizeof(x.title), p.title ? p.title : p.head ? p.head : "applying changes");
     step_text(x.step, sizeof(x.step), p.plan_now, p.plan_steps);
     count_text(p, x.count, sizeof(x.count));
     // #291: STOP (or m1) stops the running step and the next start goes on from there; in a step that goes on to the
@@ -90,7 +84,7 @@ void draw_dot(uint16_t* fb, uint32_t i, Color c) {
 Color dot_tone(uint32_t i, uint32_t at, uint32_t blink) {
     return i < at ? ui::tone::fg : i > at ? ui::tone::dark : blink ? ui::tone::dim_accent : ui::tone::accent;
 }
-void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
+void progress_screen(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& f) {
     Texts x;
     texts(p, x);
     const uint32_t usb = (chrome && chrome->usb ? 1u : 0u) | (chrome && chrome->mtp ? 2u : 0u) |
@@ -165,9 +159,9 @@ void building(uint16_t* fb, const Progress& p, const ui::Chrome* chrome, Frame& 
 const char* count_text(const Progress& p, char* out, uint32_t bytes) {
     char* at = out;
     const char* end = out + bytes - 1;
-    if (measure(p) == measure_count && !p.job_total) { // its total not known yet: the count waits for it
+    if (!p.job_total) { // its total not known yet: the count waits for it
         if (p.counted || p.mb || p.reading) put(at, end, "0 of \x7f");
-    } else if (measure(p) == measure_count) {
+    } else {
         const bool mib = p.reading || p.mb, tenths = p.job_total < (10u << 20);
         const uint32_t done = p.job_done < p.job_total ? p.job_done : p.job_total;
         if (mib) put_mib(at, end, done, tenths, false);
@@ -182,7 +176,7 @@ const char* count_text(const Progress& p, char* out, uint32_t bytes) {
 }
 
 void draw_progress(uint16_t* fb, const Progress& progress, const ui::Chrome* chrome, Frame& frame) {
-    building(fb, progress, chrome, frame);
+    progress_screen(fb, progress, chrome, frame);
 }
 
 void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t steps, uint32_t part, uint32_t parts,
@@ -210,129 +204,5 @@ void uninstall_progress(Progress& p, const char* line, uint32_t step, uint32_t s
     p.mb = unit == 2 ? 1u : 0u;
     p.fixed = 1;
     p.ms = ms;
-}
-
-const char* bottom_line(const Page& p) {
-    if (p.line != line_none && p.text[0]) return p.text;
-    return p.view == View::list && !(p.detail && p.selected < p.count) ? save_refusal(p) : 0;
-}
-
-// #187: in the redesigned frame (ui_frame). Mods: kind . mod . on/off, the RAM budget right-aligned in the header (or
-// "safe mode"); a kind's page: mod . on/off; a mod's page: its facts as one list (on/off, RAM, runs on, version, by),
-// only on/off turnable. Orange dots: a mod the next boot turns on or off (flag_changes), its kind, its page's on/off.
-// The bottom line: a result or the reading line, else why the toggles cannot be built.
-void draw(uint16_t* fb, const Page& p, const ui::Chrome* chrome, Frame& frame) {
-    frame.drawn = 0;
-    ui::Cell lists[max_packages], values[max_packages]; // (on the stack: assigned one by one, no memset)
-    ui::Cell kinds[filter_on + 1];
-    ui::Column columns[3];
-    ui::Frame f;
-    char budget[40], ram[16];
-    const bool detail = p.detail && p.selected < p.count;
-    uint32_t c = 0;
-    f.title = "mods";
-    f.detail = 0;
-    f.detail_bad = false;
-    f.meter_used = f.meter_total = 0;
-    f.empty = p.view == View::reading ? "reading" :
-              !p.shown                ? "no mod packages on this OP-XY" :
-              p.filter == filter_on   ? "no mods are on" :
-                                        "no mods of this kind";
-    if (detail) {
-        const Package& m = p.packages[p.selected];
-        const bool here = available(p, m), on = (m.flags & flag_on) != 0;
-        char* at = ram;
-        put_number(at, ram + sizeof(ram) - 1, (m.bytes + 1023u) >> 10);
-        put(at, ram + sizeof(ram) - 1, " KiB");
-        *at = 0;
-        static const char* const names[facts] = {"on/off", "ram", "runs on", "version", "by"};
-        const char* const runs = runs_on(p, m);
-        const char* const text[facts] = {on   ? "on" :
-                                         here ? "off" :
-                                                "-",
-                                         ram, runs[0] ? runs : "unknown", m.version ? text_at(p, m.version) : "-",
-                                         m.author ? text_at(p, m.author) : "-"};
-        for (uint32_t i = 0; i != facts; ++i) {
-            lists[i].text = names[i];
-            lists[i].flags = !i && (m.flags & flag_changes) ? ui::cell_dot : 0u;
-            lists[i].count = values[i].count = 0;
-            values[i].text = text[i];
-            values[i].flags = 0;
-        }
-        values[0].flags = on || here ? ui::cell_turnable : ui::cell_dim;
-        values[2].flags = here ? 0u : ui::cell_accent;
-        columns[0].cells = lists;
-        columns[0].count = facts;
-        columns[0].selected = p.fact;
-        columns[0].list = true;
-        c = 1;
-        f.title = text_at(p, m.name);
-    } else {
-        if (!p.kind_page) { // the kinds, each with a dot when the next boot changes one of its mods
-            for (uint32_t k = 0; k != filter_on + 1; ++k) {
-                kinds[k].text = filter_name(k);
-                kinds[k].flags = kinds[k].count = 0;
-                for (uint32_t r = 0; r != p.shown; ++r) {
-                    const Package& m = p.packages[p.sorted[r]];
-                    if ((m.flags & flag_changes) && (k == filter_all || k == filter_on || m.kind + 1u == k))
-                        kinds[k].flags = ui::cell_dot;
-                }
-            }
-            columns[0].cells = kinds;
-            columns[0].count = filter_on + 1;
-            columns[0].selected = p.filter;
-            columns[0].list = true;
-            c = 1;
-        } else f.title = filter_name(p.filter);
-        for (uint32_t r = 0; r != p.listed; ++r) {
-            const Package& m = p.packages[p.list[r]];
-            const bool here = available(p, m), on = (m.flags & flag_on) != 0;
-            lists[r].text = text_at(p, m.name);
-            lists[r].flags = (m.flags & flag_changes ? ui::cell_dot : 0u) | (here ? 0u : ui::cell_dim);
-            lists[r].count = values[r].count = 0;
-            values[r].text = on ? "on" : here ? "off" : "-";
-            values[r].flags = on || here ? ui::cell_turnable : ui::cell_dim;
-        }
-        columns[c].cells = lists;
-        columns[c].count = p.listed;
-        columns[c].selected = position(p);
-        columns[c].list = true;
-        ++c;
-        // The RAM budget (the estimate for the toggles against the mods region of the pending Mod memory layout)
-        const uint32_t used_bytes = used(p), limit = memory_limit(p);
-        if (p.safe) {
-            f.detail = "safe mode";
-            f.detail_bad = true;
-        } else if (limit && p.view == View::list) {
-            char* at = budget;
-            const char* end = budget + sizeof(budget) - 1;
-            put_grouped(at, end, (used_bytes + 1023u) >> 10);
-            put(at, end, " / ");
-            put_grouped(at, end, limit >> 10);
-            put(at, end, " KiB");
-            *at = 0;
-            f.detail = budget;
-            f.detail_bad = used_bytes > limit;
-            f.meter_used = used_bytes;
-            f.meter_total = limit;
-        }
-    }
-    columns[c].cells = values;
-    columns[c].count = columns[c - 1].count;
-    columns[c].selected = columns[c - 1].selected;
-    columns[c].list = false;
-    f.shift = p.shift;
-    f.columns = columns;
-    f.column_count = c + 1;
-    f.line = bottom_line(p);
-    f.foot = 0;
-    const bool all = !detail && p.listed;
-    f.labels[0] = p.shift ? "" : "back";
-    f.labels[1] = f.labels[3] = "";
-    f.labels[2] = p.shift && all ? (all_on(p) ? "all off" : "all on") : "";
-    f.lit = p.shift ? 15u : 0u;
-    f.chrome = chrome;
-    f.list_keep = 0;
-    ui::draw_frame(fb, f);
 }
 }}

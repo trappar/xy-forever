@@ -1,7 +1,5 @@
-// The pure parts of the app (no DOM, no device): the saved configuration, mod grouping, path rules,
-// and the plain-words summaries. Unit tested in test/model.test.ts.
+// The pure parts of the app (no DOM, no device): path rules and the plain-words summaries. Unit tested in test/model.test.ts.
 import { MAX_FOLDERS, PROTECTED_NAMES, WRITE_ROOTS, contentStateHead, foldersOf, inWriteArea } from 'xy-forever';
-import type { HeldPackage } from 'xy-forever/experimental';
 
 export { CONTENT_STATE, CONTENT_STATE_OLD } from 'xy-forever';
 
@@ -10,151 +8,16 @@ export const WRITE_RULE = `under ${WRITE_ROOTS.join(' and ')}, never ${PROTECTED
 
 const head = (text: string): Record<string, string> | null => contentStateHead(new TextEncoder().encode(text));
 
-/** key=value lines (LF or CRLF; # comments; the last of a duplicate key wins). */
-export function parseKeyValues(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const raw of text.split('\n')) {
-    const line = raw.replace(/\r$/, '').trim();
-    const eq = line.indexOf('=');
-    if (line.startsWith('#') || eq <= 0) continue;
-    out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
-  }
-  return out;
-}
-
-/** The saved Mods selection and build bookkeeping. */
-export interface SavedConfig {
-  readonly base: string | null;
-  readonly profile: string | null;
-  readonly generation: string | null;
-  readonly unverified: boolean;
-  readonly safe: boolean;
-  /** The library slot the mods were built into, null: not built yet. */
-  readonly slot: string | null;
-  /** The mod ids that are on. */
-  readonly mods: readonly string[];
-  readonly raw: Readonly<Record<string, string>>;
-}
-
-export function parseConfig(text: string): SavedConfig {
-  const raw = parseKeyValues(text);
-  const opt = (k: string): string | null => (raw[k] ?? '') || null;
-  return {
-    base: opt('base'),
-    profile: opt('profile'),
-    generation: opt('generation'),
-    unverified: raw['unverified'] === '1',
-    safe: raw['safe'] === '1',
-    slot: opt('slot'),
-    mods: (raw['mods'] ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-    raw,
-  };
-}
-
-/** The saved configuration in plain words. */
-export function configText(config: SavedConfig | null): string {
-  if (!config) return 'No mods saved: the OP-XY boots its official firmware setup.';
-  const on = config.mods.length
-    ? `${config.mods.length} mod${config.mods.length === 1 ? '' : 's'} on (${config.mods.join(', ')})`
-    : 'all mods off';
-  const built = config.slot ? `built into library entry ${config.slot}` : 'not built yet';
-  return `${on}, ${built}.`;
-}
-
 /** content-state.json in plain words: no file or official, installed, switching (a cut switch). */
 export function contentText(text: string | null, oldExists: boolean): string {
   if (text === null) return oldExists ? 'Needs repair: a content switch did not finish.' : 'Official content.';
   const s = head(text);
   if (s === null) return 'Unknown content state (not a content-state record).';
-  if (s['state'] === 'installed') return `Mod content installed for ${s['entry'] ?? 'an unknown entry'}.`;
+  if (s['state'] === 'installed') return `Content installed for ${s['entry'] ?? 'an unknown entry'}.`;
   if (s['state'] === 'switching')
     return `Needs repair: the switch to ${s['target'] ?? 'another entry'} did not finish.`;
   if (s['state'] === 'official' || !s['state']) return 'Official content.';
   return `Unknown content state "${s['state']}".`;
-}
-
-/** #204: the library entry whose mod content is installed while another entry is the default (xyf dev booted it once;
- * the next plain start goes back to the saved mods), or null. */
-export function bootedOnce(content: string | null, defaultId: string | null): string | null {
-  const s = (content !== null && head(content)) || {};
-  return s['state'] === 'installed' && s['entry'] && s['entry'] !== defaultId ? s['entry'] : null;
-}
-
-/** Package kinds in the device menu's order (GUIDE: synths, drums, samplers, effects, players, extensions). */
-const KINDS = ['synth', 'drum', 'sample', 'effect', 'player', 'extension'] as const;
-type Kind = (typeof KINDS)[number] | 'other';
-const KIND_LABEL: Readonly<Record<Kind, string>> = {
-  synth: 'Synths',
-  drum: 'Drums',
-  sample: 'Samplers',
-  effect: 'Effects',
-  player: 'Players',
-  extension: 'Extensions',
-  other: 'Other',
-};
-
-interface ModRow {
-  /** The folder name on the device (what removePackage takes). */
-  readonly folder: string;
-  /** The mod ID in the saved selection and in mods.apply's machines/extensions. */
-  readonly id: string;
-  readonly name: string;
-  readonly kind: Kind;
-  readonly extension: boolean;
-  readonly order: number;
-  readonly version: string;
-  readonly bytes: number;
-  readonly complete: boolean;
-  /** On in the saved configuration; null when it could not be read. */
-  readonly on: boolean | null;
-}
-
-export interface ModGroup {
-  readonly kind: Kind;
-  readonly label: string;
-  readonly rows: readonly ModRow[];
-}
-
-/** One held package as a mod row; null for the base package (not a mod). */
-function modRow(p: HeldPackage, config: SavedConfig | null | undefined): ModRow | null {
-  const type = p.info['type'];
-  if (p.name === 'base' || type === 'base') return null;
-  const machine = (p.info['machine'] ?? '').toLowerCase();
-  const kind: Kind = (KINDS as readonly string[]).includes(machine)
-    ? (machine as Kind)
-    : p.name.startsWith('ext-')
-      ? 'extension'
-      : 'other';
-  const extension = kind === 'extension';
-  const id = p.info['id'] || (extension ? p.name.replace(/^ext-/, '') : p.name);
-  return {
-    folder: p.name,
-    id,
-    name: p.info['name'] || p.name,
-    kind,
-    extension,
-    order: Number(p.info['order'] ?? 0) || 0,
-    version: p.info['version'] ?? '',
-    bytes: p.bytes,
-    complete: p.complete,
-    on: config === undefined ? null : (config?.mods.includes(id) ?? false),
-  };
-}
-
-/** Groups packages by kind (menu order), each group by name; empty groups left out. */
-export function groupMods(packages: readonly HeldPackage[], config: SavedConfig | null | undefined): ModGroup[] {
-  const rows = packages.map((p) => modRow(p, config)).filter((r): r is ModRow => r !== null);
-  const order: readonly Kind[] = [...KINDS, 'other'];
-  return order
-    .map((kind) => ({
-      kind,
-      label: KIND_LABEL[kind],
-      rows: rows.filter((r) => r.kind === kind).sort((a, b) => a.name.localeCompare(b.name)),
-    }))
-    .filter((g) => g.rows.length > 0);
 }
 
 // ---- Paths ------------------------------------------------------------------------------------------

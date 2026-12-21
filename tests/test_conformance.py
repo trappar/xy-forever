@@ -347,12 +347,12 @@ class SimulatorRunTest(unittest.TestCase):
     @pytest.mark.sim
     def test_one_case_per_command_against_the_simulator(self):
         """Kept: Conformance smoke test: each command's first case against the device code (`mise run conformance`
-        runs every case; the boot partition writes and mods.apply, thousands of link messages each, stay there:
+        runs every case; the boot partition writes, thousands of link messages each, stay there:
         test_sim_stock_writer keeps the boot writer)."""
         first = {}
         for case in data()['cases']:
             first.setdefault(case['name'].split('/')[0], case['name'])
-        names = sorted(n for n in first.values() if not re.match(r'(boot\.(install|uninstall)|mods\.apply)/', n))
+        names = sorted(n for n in first.values() if not re.match(r'boot\.(install|uninstall)/', n))
         with tempfile.TemporaryDirectory(prefix='xyf-conf-') as tmp, self.simulator(tmp) as running:
             code, out, summary = run_script(
                 ['--sim', running.address, '--keep', '--only', '^(%s)$' % '|'.join(re.escape(n) for n in names)]

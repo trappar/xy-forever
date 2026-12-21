@@ -14,8 +14,9 @@ import unittest
 import pytest
 import test_sim_pack_import as I
 
-from xy_forever import bounds, menu_log, modconfig, native_json, xyf_host
+from xy_forever import bounds, menu_log, native_json, xyf_host
 from xy_forever import pack_change as packs
+from xy_forever import usb_proto as P
 from xy_forever.usb_proto import ids
 
 CONFIG = 'xy-forever/config.json'
@@ -167,7 +168,9 @@ class PacksAtBoot(I.PackSetup):
         said = [line.split('usb line: ')[1].split(' at ')[0] for line in log if 'menu: usb line: ' in line]
         self.assertIn('USB: saving changes', said)  # what config.set does: not the mods (XY Forever has none)
         self.assertFalse([line for line in said if 'mods' in line or 'Open-XY' in line], said)
-        self.assertEqual(modconfig.get(self.dev)[1]['version'], 1)  # version 1 still answers
+        code, body = self.dev.call(ids.CONFIG_GET, struct.pack('<I', 1))  # version 1 still answers
+        _, f = P.decode_reply(ids.CONFIG_GET, struct.pack('<I', code) + body)
+        self.assertEqual((code, f['version']), (0, 1))
         code, f = packs.saved(self.dev)
         self.assertEqual((code, f['on'], f['deleted']), (ids.S_OK, on, ['old.tfw']))
 

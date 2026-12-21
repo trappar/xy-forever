@@ -148,7 +148,7 @@ async function checkEntry(client: Client): Promise<void> {
   }
 }
 
-/** Whether the default names a library entry (the stock one, the previous OS, or one with mods: mods-a, mods-b). */
+/** Whether the default names a library entry (the stock one, the previous OS, or another firmware). */
 async function defaultListed(client: Client): Promise<boolean> {
   const id = (await client.readState())?.default;
   if (!id) return false;

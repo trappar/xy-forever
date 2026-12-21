@@ -121,7 +121,7 @@ describe('Install', () => {
     await vi.advanceTimersByTimeAsync(500);
     await vi.waitFor(() => expect(app.paths).toEqual(['/manage']));
   });
-  it('after an install, Install stays with the installed notice; Open Device leads on (#393: mods off)', async () => {
+  it('after an install, Install stays with the installed notice; Open Device leads on', async () => {
     kept.set('xyf.install', JSON.stringify({ copied: true })); // the copy done, before a reload
     const device = (app.answering = installed());
     install();
@@ -129,15 +129,6 @@ describe('Install', () => {
     expect(app.paths).toEqual([]);
     openManage();
     expect(app.paths).toEqual(['/manage']);
-  });
-  it('with mods on, Open Device leads to Mods', () => {
-    (globalThis as { xyfMods?: boolean }).xyfMods = true;
-    try {
-      openManage();
-      expect(app.paths).toEqual(['/manage/mods']);
-    } finally {
-      delete (globalThis as { xyfMods?: boolean }).xyfMods;
-    }
   });
 });
 

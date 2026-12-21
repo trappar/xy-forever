@@ -1,14 +1,10 @@
-// Part of xyf_mods_io.cpp: the saved configuration (xyf_config.hpp), the Mods page's own write of it and the converge
-// sequence (#197, xyf_converge.hpp), included in place (in its anonymous namespace).
+// Part of xyf_mods_io.cpp: the saved configuration (xyf_config.hpp) and the converge sequence (#197, xyf_converge.hpp),
+// included in place (in its anonymous namespace).
 namespace xg = xyf::config;
 namespace xc = xyf::converge;
 enum SaveStage : uint32_t {
     sv_idle = 0,
-    sv_reading,
     sv_check,
-    sv_listing,
-    sv_build,
-    sv_stamp,
     sv_switch,
     sv_switching,
     sv_record,
@@ -20,63 +16,49 @@ enum SaveStage : uint32_t {
     sv_adopting,
     sv_content_set,
     sv_previous, // #407: the previous OS added (adopt_previous)
-    sv_finding,  // #407: what the first start found (adopt_found)
-    sv_pack_scan,    // #290: the packs on the device read, the pack steps planned
-    sv_pack_step,    // the next pack step started
+    sv_finding, // #407: what the first start found (adopt_found)
+    sv_pack_scan, // #290: the packs on the device read, the pack steps planned
+    sv_pack_step, // the next pack step started
     sv_pack_running, // it runs
     sv_setup_marking, // #289: the setup's record ("running") is written
-    sv_plan_mark,     // #291: the plan's record (xyf_converge.hpp plan_running_text) in the fingerprint's place
+    sv_plan_mark, // #291: the plan's record (xyf_converge.hpp plan_running_text) in the fingerprint's place
     sv_plan_marking,
     sv_unmark, // #291: a failed plan ends it (plan_failed_text), then sv_failed
     sv_unmarking,
-    sv_applying, // #293: the applied record is written (then the fingerprint)
-    sv_upgrade,  // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
+    sv_upgrade, // #417: upgrade/'s OS added when it is not OS 1.2.1 (adopt_upgrade)
     sv_once_mark, // #455: a boot once's plan ended (plan_once_text in the plan's record), then sv_marking
-    sv_workspace  // #508: per-firmware workspace swap for sv.target
+    sv_workspace // #508: per-firmware workspace swap for sv.target
 };
-// The sequence: why (converge_begin's: which inputs it set, for its texts only), the inputs (count, expanded, safe,
-// unverified, base, built), the plan (ops, target), the slot and stamp the record names (a build's new ones), the
-// record made for the record step (length bytes in io.buffer).
+// The sequence: why (converge_begin's, for its texts only), the base, the plan (ops, target), the record made for the
+// record step (length bytes in io.buffer).
 struct Save {
-    uint32_t stage, job, serial, why, ops, unverified, count, expanded, safe, length, adopted, looked, failed;
+    uint32_t stage, job, serial, why, ops, length, adopted, looked, failed;
     // #407: the first start's previous OS (0 not looked at, 1 its job runs, 2 added, 3 none) and what it found (0 not
     // read, 1 its job runs, 2 read); no_stock: why no OS 1.2.1 entry was added (the adoption's error: 4 no file, 10
     // another os.ldr); #417: upgrade/'s OS when it is not OS 1.2.1 (as previous)
     uint32_t previous, found, no_stock, upgrade;
-    // #290: the boot plan: the stage check() chose for the mods (after the pack steps), the next pack step, the
-    // plan's steps (the pack steps, then build, switch, record) and the one running (job.status, the progress screen)
+    // #290: the boot plan: the stage check() chose (after the pack steps), the next pack step, the plan's steps (the
+    // pack steps, then switch, record) and the one running (job.status, the progress screen)
     uint32_t next, pack_at, plan_steps, step_now;
     // #289: cset: the base's content set from check() (0 not looked at, 1 its job runs, 2 written, 3 skipped); setup:
     // the setup's record written this sequence; setup_at: the setup's step shown (job.status); ask: it ended (its
     // record "done" due)
     uint32_t cset, setup, setup_at, ask;
     // #291: marked: the plan's record says it is unfinished (written or found this sequence); stay: STOP came in a
-    // step that goes on to the end (a build's commit, the switch, the record): no boot after it, the menu; stopping:
+    // step that goes on to the end (the switch, the record): no boot after it, the menu; stopping:
     // fail() of a STOP (the plan stays unfinished)
     uint32_t marked, stay, stopping;
-    uint32_t noted; // #293: the applied record compared (and written when it differed) before the fingerprint
     uint32_t doubt; // #507: A's power-on doubt (xyf_converge.hpp Doubt) for why_power_on, else 0
     uint32_t ws_done; // #508: workspace swap completed (or skipped) for this converge sequence
     // #455: the progress screen shows (progress_shown): once the plan is known and has a step worth showing (worth),
     // or from the first frame for a sequence that is long before its plan (the setup, a resume, a content set)
     uint32_t shown;
-    char target[32], base[32], built[100], slot[8], stamp[65], reason[80];
+    char target[32], base[32], reason[80];
 };
 xg::Record rec XYF_DATA = {};
 Save sv XYF_DATA = {};
 m::Progress run XYF_DATA = {}; // the progress screen
 char label[48] XYF_DATA = {};
-char safe_text[32] XYF_DATA = {}; // the safe-mode row
-uint32_t rec_set XYF_DATA = 0; // the record's mods= names: their order-free CRC-32 sum (built=)
-// The page's own write (#197): a flip (a toggle, Mod memory, unknown bases) is saved to config.json at a quiet moment,
-// quiet_ms after the last flip (quick flips: one write), by the config job (the default unchanged). flipped: 1, a flip
-// not written yet; 2, its write failed (the next flip or a converge writes it); since: the last flip; stage 1: the
-// job (job) runs; 2: written, the record not read back yet (rec keeps the old one meanwhile: no pending=0 between).
-// safe (#26, config.set): 0 safe mode as saved; 1 off, 2 on, until that write is done.
-struct Pick {
-    uint32_t flipped, since, stage, job, safe;
-};
-Pick pick XYF_DATA = {};
 #include "xyf_mods_packs.ipp" // #290: the saved pack inputs
 xpk::Actual pk_actual XYF_DATA = {}; // the packs on the device (the plan's scan)
 xpk::Plan pk_plan XYF_DATA = {};
@@ -99,15 +81,15 @@ bool installed(uint32_t i) {
     return c && i < c->count && (c->items[i].flags & xyf::catalog::flag_usable) &&
            !(c->items[i].flags & xyf::catalog::flag_content_missing);
 }
-// #407: library entry i boots alone (an image, not an assembled mod set): a base.
+// #407: library entry i boots (an image with a valid record): a base.
 bool is_base(uint32_t i) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     return c && i < c->count &&
            (c->items[i].flags & (xyf::catalog::flag_usable | xyf::catalog::flag_content_missing)) &&
-           !(c->items[i].flags & (xyf::catalog::flag_mod_set | xyf::catalog::flag_invalid_record));
+           !(c->items[i].flags & xyf::catalog::flag_invalid_record);
 }
-// A firmware the user added (manifest.json kind user): it boots as it is, so a plan for it runs no content switch and no
-// mod build (its own files stay as they are). The content packs are global: their steps run whatever the base.
+// A firmware the user added (manifest.json kind user): it boots as it is, so a plan for it runs no content switch (its
+// own files stay as they are). The content packs are global: their steps run whatever the base.
 bool is_user(const char* id) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     const uint32_t i = id ? index_of(id) : ~0u;
@@ -125,34 +107,6 @@ const char* config_base() { // #407: a base picked (base_next) and not read back
 #include "xyf_mods_config.ipp"
 #include "xyf_mods_changes.ipp" // #293: the changes list, the applied record
 
-// The selected firmware record's stamp into out (65 bytes); "" when it cannot be read.
-void entry_stamp(const char* id, char* out) {
-    uint32_t bytes = 0;
-    const char* parts[4] = {firmware, id, "/", record::native_name};
-    out[0] = 0;
-    if ((io.why = usb_service::page_serving()) != s_ok || (io.why = fc::mount_ready(usb_service::page_mount())) != s_ok)
-        return;
-    if (!path_of(parts, 4)) return;
-    // A missing manifest.json starts a name scan of the entry's folder (read_named): finish it here, or the next read
-    // (the first mod package's) would continue it for its own name and miss (#393).
-    MetadataWork* work = load_native_metadata(bytes);
-    while (!work && io.why == xyf::usbp::s_busy && io.metadata_scan.folder) work = load_native_metadata(bytes);
-    if (work) {
-        const auto status = record::parse(reinterpret_cast<const char*>(work->raw), bytes, work->parse);
-        const auto& manifest = work->parse.manifest;
-        if (status != json::ok || manifest.status != xyf::manifest::ok ||
-            manifest.type != xyf::manifest::type_firmware || !xyf::manifest::has(manifest, xyf::manifest::key_sha256)) {
-            io.why = xyf::usbp::s_refused;
-            return;
-        }
-        const char* digits = "0123456789abcdef";
-        for (uint32_t i = 0; i != sizeof(manifest.sha256); ++i) {
-            out[2 * i] = digits[manifest.sha256[i] >> 4];
-            out[2 * i + 1] = digits[manifest.sha256[i] & 15u];
-        }
-        out[64] = 0;
-    }
-}
 // The sequence ends without booting: the reason for the home menu's status line (converge_reason).
 uint32_t fail(const char* a, const char* b = "", const char* c = "") {
     xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
@@ -180,7 +134,7 @@ uint32_t stopped() {
     return fail("Stopped: the next start goes on from here.");
 }
 // #290: the plan's next step begins: job.status and the menu log say which. A pack step's label is the progress
-// screen's title (titled: the mods' steps keep their screens' own titles); #375: and the step has the screen, drawn
+// screen's title (titled: the other steps keep their screens' own titles); #375: and the step has the screen, drawn
 // whole, its own bar from the start (pack_steps_end gives it back).
 void plan_step(const char* label, uint32_t ms, bool titled = false) {
     if (!sv.plan_steps || sv.why == why_adopt) return; // a sequence without a plan (a boot once), or the setup's own
@@ -199,7 +153,6 @@ void plan_step(const char* label, uint32_t ms, bool titled = false) {
         run.steps = sv.plan_steps;
         run.job = 0x30000u + (sv.serial << 8) + sv.step_now;
         run.bar = 0;
-        run.bar_step = ~0u; // the step's time from its first frame (m::progress)
     }
 #if defined(XYF_MENU_LOG)
     char n[24];
@@ -234,66 +187,12 @@ void setup_step(uint32_t i, const char* label) {
     usb_service::menu_log_event("setup: step", n, label);
 #endif
 }
-const char* again() {
-    return sv.why == why_safe ? "Safe boot" : sv.why == why_restore ? "Restore mods" : "Boot"; // #187: m4's labels
-}
+const char* again() { return "Boot"; } // #187: m4's label
 // The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the dots' moves between
 // changes are key_ui's frame every frame_ms, #418: the blink's too).
 uint32_t moved(bool phase) {
     m::progress(run, xyf::clock::ms_from_units(units() - io.job_units));
     return phase ? 1u : 0u;
-}
-// The page's selection (which: flag_saved, the saved marks): how many, and built= for it (the order-free sum of each name's CRC-32, as xg::built_text takes it) into sv.built.
-uint32_t selection(uint8_t which, const char* base) {
-    const m::Page& p = the_page;
-    uint32_t set = 0, count = 0;
-    for (uint32_t r = 0; r != p.shown; ++r) {
-        const m::Package& k = p.packages[p.rows[r]];
-        if (!(k.flags & which)) continue;
-        const char* id = m::text_at(p, k.id);
-        uint32_t n = 0;
-        while (id[n]) ++n;
-        set += xyf::crc::update(
-            k.kind == m::kind_extension ? xyf::crc::update(0, reinterpret_cast<const uint8_t*>("ext-"), 4) : 0u,
-            reinterpret_cast<const uint8_t*>(id), n);
-        ++count;
-    }
-    xg::built_text(sv.built, sizeof(sv.built), base, p.generation, set, count, sv.expanded != 0);
-    return count;
-}
-// The saved inputs (the record just read): built= from its mods= line (rec_set).
-void saved_inputs(const char* base) {
-    sv.count = rec.count;
-    sv.expanded = rec.expanded;
-    sv.unverified = rec.unverified;
-    sv.safe = sv.why == why_safe ? 1u : sv.why == why_restore ? 0u : rec.safe;
-    xg::built_text(sv.built, sizeof(sv.built), base, rec.generation, rec_set, sv.count, sv.expanded != 0);
-}
-// The build of the page's selection (which) into the spare slot: mods.apply's own start.
-// #414: mods off (XYF_MODS 0) builds nothing (the plan has no build then): the builder is not linked.
-uint32_t start_build(uint8_t which) {
-    m::Page& p = the_page;
-    if (!xyf::mods_on()) return fail(prefix(), "this build has no mod building.");
-    if (!usb_service::home_usb()) return fail(prefix(), "the USB service is off (it runs the build).");
-    const uint32_t n = m::request(p, sv.base, sv.unverified != 0, sv.expanded != 0, which, run.job_name,
-                                  sizeof(run.job_name), io.buffer, read_bytes - 32);
-    if (!n) return fail(prefix(), "too many mods for one request.");
-    xyf_core::hash::Sha256 h;
-    xyf_core::hash::Digest d;
-    if (!h.update(io.buffer, n) || !h.finish(d)) return fail(prefix(), "the request could not be made.");
-    for (uint32_t i = 0; i != 32; ++i) io.buffer[n + i] = d.bytes[i];
-    uint32_t job = 0, missing = 0;
-    const uint32_t code = usb_service::mods_start(io.buffer, n + 32, job, missing);
-    if (code != s_ok) {
-        m::start_refused(p, code, missing);
-        return fail(p.text);
-    }
-    sv.job = job;
-    sv.stage = sv_build;
-    plan_step("Building mods", xyf::step_times::build_ms);
-    run.save |= m::save_build;
-    run.job_phase = run.job_done = run.job_total = run.job_commit = 0;
-    return 1;
 }
 uint32_t adopt(const char* base);
 uint32_t adopt_previous();
@@ -337,12 +236,12 @@ bool setup_due() {
         return xc::setup_running(io.buffer, bytes);
     return io.why == xyf::usbp::s_not_found && !config_base();
 }
-// The inputs (the saved record, with safe= as asked), the actual state, the plan.
+// The input (the saved base), the actual state, the plan.
 uint32_t check() {
     usb_service::save_log_lap(xyf::save_log::p_check);
     run.mb = run.passes = run.counted = 0; // an adoption's bytes ended
     uint32_t bytes = 0;
-    const uint32_t code = read_record(false, bytes, sv.why == why_persist);
+    const uint32_t code = read_record(bytes, sv.why == why_persist);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (io.config_error) return fail(io.config_error);
     if (code != s_ok) {
@@ -351,8 +250,6 @@ uint32_t check() {
         return fail("Failed: the settings could not be read (", d, ").");
     }
     const bool have = rec.state == xg::present;
-    if (sv.why == why_safe && !(have && rec.count && rec.slot[0])) return fail("No Open-XY setup with mods is saved.");
-    if (sv.why == why_restore && !(have && (rec.count || rec.safe))) return fail("No Open-XY setup to restore.");
     if (sv.why == why_adopt && !sv.setup) return setup_mark(); // #289: the setup's first write
     setup_step(1, "Checking the OS");
     if (sv.why == why_adopt) { // #407: OS 1.2.1 from upgrade/, the OS the device ran before, then what it found
@@ -374,19 +271,15 @@ uint32_t check() {
     // its quiet write would change the saved setup before checking the new content.
     if (sv.why == why_persist) {
         if (!is_base(index_of(sv.target))) return fail("The startup firmware is not available.");
-        if (rec.count && xyf::mods_on() && !rec.safe) return fail("Turn off the selected mods first.");
         const char* stock = base_entry();
         if (stock && cset_due(stock)) {
             copy(sv.base, stock, sizeof(sv.base));
             sv.cset = 1;
             return content_set();
         }
-        saved_inputs(sv.target);
         copy(sv.base, sv.target, sizeof(sv.base));
-        copy(sv.slot, have ? rec.slot : "", sizeof(sv.slot));
-        copy(sv.stamp, have ? rec.stamp : "", sizeof(sv.stamp));
         // The same id can hold a different build. Always reconcile its files, then publish
-        // configuration, default and fingerprint. No pack imports, deletions or mod builds.
+        // configuration, default and fingerprint. No pack imports or deletions.
         sv.ops = xc::op_switch | xc::op_record | xc::op_default;
         sv.step_now = 0;
         sv.plan_steps = 2;
@@ -406,34 +299,19 @@ uint32_t check() {
         sv.stage = sv_boot;
         return 1;
     } // (made the default: the record and the fingerprint follow, as #178's first start wrote them)
-    saved_inputs(base);
     copy(sv.base, base, sizeof(sv.base));
-    // The actual state: the slot's stamp read now (the record's slot), the default, the installed content.
-    copy(sv.slot, have ? rec.slot : "", sizeof(sv.slot));
-    copy(sv.stamp, "", sizeof(sv.stamp));
-    if (have && rec.slot[0] && rec.stamp[0] && index_of(rec.slot) != ~0u) {
-        entry_stamp(rec.slot, sv.stamp);
-        if (io.why == xyf::usbp::s_busy) return moved(false);
-        if (io.why == xyf::usbp::s_link) return fail(prefix(), "no answer from storage.");
-    }
-    const xc::Inputs in = {sv.base, sv.built, sv.count, sv.expanded, sv.safe, !xyf::mods_on() || is_user(sv.base)};
-    const xc::Actual a = {&rec,
-                          sv.stamp,
-                          c && c->default_index < c->count ? c->items[c->default_index].id : "",
-                          installed(index_of(sv.base)),
-                          installed(have ? index_of(rec.slot) : ~0u),
-                          installed(c ? c->default_index : ~0u),
+    // The actual state: the default, the installed content.
+    const xc::Inputs in = {sv.base};
+    const xc::Actual a = {&rec, c && c->default_index < c->count ? c->items[c->default_index].id : "",
+                          installed(index_of(sv.base)), installed(c ? c->default_index : ~0u),
                           sv.doubt & xc::doubt_catalog}; // #507: the switch runs again
     const xc::Plan plan = xc::plan(in, a);
     sv.ops = plan.ops;
     if (sv.why == why_adopt && !have) sv.ops |= xc::op_record; // #289: the setup saves its base as the plan's input
     if (sv.ops & xc::op_default) sv.ops |= xc::op_record; // the config job writes the default with the record
     copy(sv.target, plan.target ? plan.target : "", sizeof(sv.target));
-    copy(sv.stamp, have ? rec.stamp : "",
-         sizeof(sv.stamp)); // the record's slot and stamp, unless a build replaces them
-    // nothing differs: it boots (the fingerprint written if it differs); a build needs the package list first. #290:
-    // the pack steps first, in every case.
-    sv.next = !sv.ops ? sv_mark : !(sv.ops & xc::op_build) ? sv_switch : sv_listing;
+    // nothing differs: it boots (the fingerprint written if it differs). #290: the pack steps first, in every case.
+    sv.next = !sv.ops ? sv_mark : sv_switch;
     sv.stage = sv_pack_scan;
     setup_step(4, "Reading content packs");
     return 1;
@@ -442,21 +320,15 @@ uint32_t check() {
 // #290: the packs on the device and the pack steps the saved inputs need (xyf_pack_plan.hpp); then the plan's size.
 // Imports and deletes change the saved lists (an import's .tfw name becomes its folder, the marks are cleared): the
 // record is written then, as is a pack change not written yet.
-// #455: a plan worth its progress screen: a step that does work (a pack or firmware step, a build, installing content).
+// #455: a plan worth its progress screen: a step that does work (a pack or firmware step, installing content).
 // One that only saves settings (the record, the fingerprint) boots without it.
-bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & (xc::op_build | xc::op_switch)); }
+bool worth(uint32_t pack_steps, uint32_t ops) { return pack_steps || (ops & xc::op_switch); }
 uint32_t pack_scan_step() {
     if (run.cancel) return stopped();
     if (usb_service::page_claim()) return moved(false);
-    // #293 (B7): refused before any step: the saved mods cannot be built (their list read first), or the packs to
-    // unpack do not fit (the Content page's figure, once it knows the sizes). Nothing has started: the menu says why.
-    // A resumed plan (#291) is not refused: its partial import already holds some of the space it needs.
-    if ((sv.ops & xc::op_build) && sv.why != why_resume) {
-        if (io.step == s_idle) open();
-        if (io.step != s_done) return moved(false);
-        if (the_page.line != m::line_error)
-            if (const char* why = m::save_refusal(the_page)) return fail(why);
-    }
+    // #293 (B7): refused before any step: the packs to unpack do not fit (the Content page's figure, once it knows the
+    // sizes). Nothing has started: the menu says why. A resumed plan (#291) is not refused: its partial import already
+    // holds some of the space it needs.
     if (sv.why != why_resume)
         if (const char* why = usb_service::disk_refusal()) return fail(why);
     const uint32_t code = usb_service::pack_scan(pk_actual);
@@ -538,12 +410,10 @@ uint32_t pack_scan_step() {
         sv.ops |= xc::op_record;
         if (sv.next == sv_mark) sv.next = sv_switch; // the switch stage composes the record (no switch op: none)
     }
-    sv.plan_steps = pk_plan.count + ((sv.ops & xc::op_build) ? 1u : 0u) + ((sv.ops & xc::op_switch) ? 1u : 0u) +
-                    ((sv.ops & xc::op_record) ? 1u : 0u);
+    sv.plan_steps = pk_plan.count + ((sv.ops & xc::op_switch) ? 1u : 0u) + ((sv.ops & xc::op_record) ? 1u : 0u);
     { // #418: each step's expected time (xyf_step_times.hpp): its share of the dots
         namespace st = xyf::step_times;
-        plan_ms = ((sv.ops & xc::op_build) ? st::build_ms : 0u) + ((sv.ops & xc::op_switch) ? st::content_ms : 0u) +
-                  ((sv.ops & xc::op_record) ? st::record_ms : 0u);
+        plan_ms = ((sv.ops & xc::op_switch) ? st::content_ms : 0u) + ((sv.ops & xc::op_record) ? st::record_ms : 0u);
         uint32_t freed = 0; // the deleted packs' files: freeing space after them
         for (uint32_t k = 0; k != pk_plan.count; ++k) {
             const xpk::Step& s = pk_plan.steps[k];
@@ -568,8 +438,8 @@ uint32_t pack_scan_step() {
     if (worth(pk_plan.count, sv.ops)) sv.shown = 1; // #455: the plan known: shown only with work worth showing
     sv.step_now = 0;
     sv.pack_at = 0;
-    // #291: a step STOP can stop at once (a pack step, a build) makes the plan resumable: its record first
-    sv.stage = pk_plan.count || (sv.ops & xc::op_build) ? sv_plan_mark : sv_pack_step;
+    // #291: a step STOP can stop at once (a pack step) makes the plan resumable: its record first
+    sv.stage = pk_plan.count ? sv_plan_mark : sv_pack_step;
     pk_title = run.title;
 #if defined(XYF_MENU_LOG)
     char d[12];
@@ -601,7 +471,6 @@ uint32_t pack_step() {
             run.title = pk_title;
             run.steps = run.step_now = run.counted = 0;
             run.job = 0x10000u + sv.serial;
-            run.bar_step = ~0u;
         }
         sv.stage = sv.next;
         setup_step(5, "Saving settings");
@@ -860,10 +729,10 @@ uint32_t finding() {
     m::decimal(d, v.error);
     return fail("Failed: the content could not be read (", d, ").");
 }
-// #183: the build's base needs its content set (firmware/<base>/content.sha256, firmware.version): an OS 1.2.1 entry
-// the web install adopted has none, so the adoption job's content mode makes it from the live official content first
-// (a no-op when it is there); once it reads content, the screen is its own (title, the bytes read as the whole bar);
-// then the build, its bar from the start.
+// #183: a switch from the official content needs the stock base's content set (firmware/<base>/content.sha256,
+// firmware.version): an OS 1.2.1 entry the web install adopted has none, so the adoption job's content mode makes it
+// from the live official content first (a no-op when it is there); once it reads content, the screen is its own
+// (title, the bytes read as the whole bar).
 const char* build_title XYF_DATA = 0;
 uint32_t content_set() {
     if (usb_service::adopt_start(sv.base, usb_service::adopt_content) != s_ok)
@@ -882,7 +751,7 @@ void reading_screen(bool on) { // a new job number: the screen drawn whole
     run.reading = on ? 1u : 0u;
     run.title = on ? "Reading OP-XY 1.2.1 content" : build_title;
     run.job = (on ? 0x20000u : 0x10000u) + sv.serial;
-    run.bar = run.bar_step = run.bar_since = 0;
+    run.bar = 0;
 }
 uint32_t content_setting() {
     usb_service::JobView v;
@@ -899,7 +768,8 @@ uint32_t content_setting() {
         run.job_total = v.total;
         return moved(phase);
     }
-    if (v.id == sv.job && v.state == 2 && v.phase == 8) { // the window closed: the build (a boot once: the switch)
+    if (v.id == sv.job && v.state == 2 &&
+        v.phase == 8) { // the window closed: the check again (a boot once: the switch)
         if (usb_service::page_claim()) return moved(false);
         reading_screen(false);
         if (sv.cset == 1) { // #289: check()'s: back to the check
@@ -910,16 +780,12 @@ uint32_t content_setting() {
             sv.stage = sv_check;
             return 1;
         }
-        if (sv.why == why_once) {
-            sv.stage = sv_pack_scan; // #455: the content packs, then the switch (sv.next)
-            return 1;
-        }
-        if (run.cancel) return stopped();
-        return start_build(m::flag_saved);
+        sv.stage = sv_pack_scan; // a boot once (#455): the content packs, then the switch (sv.next)
+        return 1;
     }
     reading_screen(false);
     if (run.cancel && v.error == 19) return stopped(); // (the check's own: before the plan, nothing changed)
-    if (sv.cset == 1) { // #289: check()'s: skipped, whatever stopped it (a build asks again, and says why)
+    if (sv.cset == 1) { // #289: check()'s: skipped, whatever stopped it
         sv.cset = 3;
         char d[12];
         m::decimal(d, v.error);
@@ -929,149 +795,29 @@ uint32_t content_setting() {
         sv.stage = sv_check;
         return 1;
     }
-    if (sv.why == why_once && v.error == 15) { // mods' content installed: the switch uses the saved official list
+    if (v.error == 15) { // another firmware's content installed: the switch uses the saved official list
         sv.stage = sv_pack_scan; // #455: the content packs first
         return 1;
     }
-    if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1 (mods need its content).");
-    if (v.error == 15) return fail(prefix(), "mods' content is installed; the base has no content set.");
+    if (v.error == 9) return fail(prefix(), "the base is not OP-XY 1.2.1.");
     char d[12];
     m::decimal(d, v.error);
     return fail("Failed: the base's content set could not be written (", d, ").");
 }
-uint32_t building() { // the mod job into the spare slot (STOP: job.cancel's stop)
-    m::Page& p = the_page;
-    usb_service::JobView v;
-    usb_service::job_view(v);
-    bool refused = false;
-    if (run.cancel == 1 && v.state == 1 && v.id == sv.job) { // #291: paused, its output kept for the resume
-        if (usb_service::job_stop() != s_ok) { // in the commit: it goes on to the plan's end, then the menu
-            m::stop_later(run);
-            sv.stay = 1;
-            refused = true;
-        }
-        run.cancel = 2; // asked once
-        usb_service::job_view(v);
-    }
-    if (v.state != 1 || v.id != sv.job) {
-        if (v.state == 2 && v.id == sv.job && v.phase == 8) {
-            copy(sv.slot, usb_service::job_target(), sizeof(sv.slot));
-            sv.stage = sv_stamp;
-            return 1;
-        }
-        if (v.state == 2 && v.id == sv.job && v.phase == 10 && run.cancel) return stopped(); // paused
-        if (v.state == 2 && v.id == sv.job) m::job_ended(p, run.job_name, v.phase, v.error, v.status, v.debris);
-        else m::say(p, m::line_error, "The build ended.");
-        return fail(p.text);
-    }
-    const bool phase = v.phase != run.job_phase || v.commit != run.job_commit;
-    run.job_phase = v.phase;
-    run.job_done = v.done;
-    run.job_total = v.total;
-    run.job_commit = v.commit;
-    return moved(refused || phase);
-}
-// The record the plan writes, into io.buffer (sv.length bytes; 0: fail said why): the inputs, the slot and stamp (the
-// build's, else the record's), and the mods= line: the saved marks after a build of the saved selection, else as
-// saved (the selected record read again).
+// The record the plan writes, into io.buffer (sv.length bytes; 0: fail said why): the base, and the pack inputs.
 uint32_t compose() {
-    const m::Page& p = the_page;
-    const bool listed = (sv.ops & xc::op_build) != 0;
     xg::Record r; // field by field: a struct copy is a memcpy call on Blackfin
     xg::clear(r, xg::present);
     copy(r.base, sv.base, sizeof(r.base));
-    copy(r.profile, listed ? p.profile : rec.profile, sizeof(r.profile));
-    copy(r.generation, listed ? p.generation : rec.generation, sizeof(r.generation));
-    copy(r.built, listed ? sv.built : rec.built, sizeof(r.built));
-    copy(r.slot, sv.slot, sizeof(r.slot));
-    copy(r.stamp, sv.stamp, sizeof(r.stamp));
-    r.unverified = sv.unverified;
-    r.expanded = sv.expanded;
-    r.count = sv.count;
-    r.safe = sv.safe && r.slot[0] ? 1u : 0u; // as xg::parse reads it back
-    char* const text = reinterpret_cast<char*>(io.buffer);
-    uint32_t n = 0;
-    if (listed) {
-        if (!(sv.length = record_text(r, m::flag_saved))) return fail(prefix(), "the settings do not fit.");
-        return 1;
-    }
     uint32_t bytes = 0;
-    const uint32_t code = read_record(false, bytes);
+    const uint32_t code = read_record(bytes);
     if (code == xyf::usbp::s_busy) return moved(false);
     if (code != s_ok) return fail(io.config_error ? io.config_error : "Failed: the settings could not be read.");
-    // #289: no record yet (the setup saves its base): no mods
-    const char* saved = rec.state == xg::present ? xg::value(text, bytes, "mods", n) : "";
-    if (saved && rec.state == xg::present) text[saved - text + n] = 0;
-    if (!saved || !(sv.length = encode_config(r, saved, false))) return fail(prefix(), "the settings do not fit.");
+    if (!(sv.length = encode_config(r))) return fail(prefix(), "the settings do not fit.");
     return 1;
 }
-// One step of the page's own write (Pick). now: without waiting for the quiet moment (a converge writes a flip first).
-// 0: nothing left to write; 1: waiting or writing; 2: it could not be written (pick.flipped stays).
-uint32_t pick_step(bool now) {
-    if (pick.stage == 1) { // the config job
-        usb_service::JobView v;
-        usb_service::job_view(v);
-        if (v.state == 1 && v.id == pick.job) return 1;
-        const bool done = v.id == pick.job && v.state == 2 && v.phase == 8;
-        pick.stage = done ? 2u : 0u; // read back (pump, or a converge's check): the saved marks follow
-        if (done) pick.safe = 0;
-        if (!done) {
-            if (!pick.flipped) pick.flipped = 2;
-            return 2;
-        }
-    }
-    if (!pick.flipped) return 0;
-    if (!now && (pick.flipped == 2 || units() - pick.since < quiet_units)) return 1;
-    const m::Page& p = the_page;
-    if (io.step != s_done || usb_service::page_claim() || usb_service::page_serving() != s_ok) return 1; // the toggles
-    if (io.incomplete || io.config_error || (!p.limit && m::chosen(p, false) + m::chosen(p, true))) {
-        pick.flipped = 2;
-        return 2;
-    } // no complete list: nothing to save from. An empty page (no mods/ folder: no base read, limit 0) saves no mods
-    uint32_t bytes = 0;
-    if (rec.state != xg::present && rec.state != xg::none) {
-        const uint32_t code = read_record(false, bytes);
-        if (code == xyf::usbp::s_busy) return 1;
-        if (code != s_ok) {
-            pick.flipped = 2;
-            return 2;
-        }
-    }
-    const char* base = config_base();
-    if (!base) {
-        pick.flipped = 2;
-        return 2;
-    }
-    // The selection and the inputs beside it; what is built (built=, slot=, stamp=) and safe mode (unless pick.safe) stay.
-    const bool have = rec.state == xg::present;
-    xg::Record r;
-    xg::clear(r, xg::present);
-    copy(r.base, base, sizeof(r.base));
-    copy(r.profile, p.profile, sizeof(r.profile));
-    copy(r.generation, p.generation, sizeof(r.generation));
-    copy(r.built, have ? rec.built : "", sizeof(r.built));
-    copy(r.slot, have ? rec.slot : "", sizeof(r.slot));
-    copy(r.stamp, have ? rec.stamp : "", sizeof(r.stamp));
-    r.unverified = p.unknown_ok || (have && rec.unverified && xg::same(rec.base, base)) ? 1u : 0u;
-    r.expanded = p.expanded ? 1u : 0u;
-    r.count = m::chosen(p, false) + m::chosen(p, true);
-    r.safe = (pick.safe ? pick.safe == 2 : have && rec.safe) && r.slot[0] ? 1u : 0u; // #293: kept, all off too
-    const uint32_t n = record_text(r, m::flag_on);
-    const uint32_t code = n ? usb_service::config_store(reinterpret_cast<const char*>(io.buffer), n, "") : 1u;
-    if (code == xyf::usbp::s_busy) return 1;
-    if (code != s_ok) {
-        pick.flipped = 2;
-        return 2;
-    }
-    usb_service::JobView v;
-    usb_service::job_view(v);
-    pick.job = v.id;
-    pick.stage = 1;
-    pick.flipped = 0;
-    return 1;
-}
-// #290: a pack_save's write at a quiet moment (as pick_step's): the record as saved (its mods= line) with pack_view, by
-// the config job (the default unchanged). 0: nothing to write; 1: waiting or writing; 2: it failed (pack_dirty stays:
+// #290: a pack_save's (or a base pick's) write at a quiet moment: the record as saved with pack_view, by the config job
+// (the default unchanged). 0: nothing to write; 1: waiting or writing; 2: it failed (pack_dirty stays:
 // the next pack_save, or a converge's record, writes it).
 uint32_t packs_pick(bool now) {
     if (ppick.stage == 1) {
@@ -1086,31 +832,18 @@ uint32_t packs_pick(bool now) {
     }
     if (ppick.written == ppick.flips) return 0;
     if (!now && units() - ppick.since < quiet_units) return 1;
-    if (reading() || usb_service::page_claim() || usb_service::page_serving() != s_ok) return 1;
-    uint32_t bytes = 0, n = 0;
-    const uint32_t code = read_record(false, bytes);
+    if (usb_service::page_claim() || usb_service::page_serving() != s_ok) return 1;
+    uint32_t bytes = 0;
+    const uint32_t code = read_record(bytes);
     if (code == xyf::usbp::s_busy) return 1;
     if (code != s_ok) return 2;
     const char* base = config_base();
     if (!base) return 2;
     const bool have = rec.state == xg::present;
-    char* const text = reinterpret_cast<char*>(io.buffer);
-    const char* saved = have ? xg::value(text, bytes, "mods", n) : "";
-    if (!saved) saved = "";
-    else if (have) text[saved - text + n] = 0;
     xg::Record r;
     xg::clear(r, xg::present);
     copy(r.base, base_next[0] ? base_next : have ? rec.base : base, sizeof(r.base));
-    copy(r.profile, have ? rec.profile : "", sizeof(r.profile));
-    copy(r.generation, have ? rec.generation : "", sizeof(r.generation));
-    copy(r.built, have ? rec.built : "", sizeof(r.built));
-    copy(r.slot, have ? rec.slot : "", sizeof(r.slot));
-    copy(r.stamp, have ? rec.stamp : "", sizeof(r.stamp));
-    r.unverified = have ? rec.unverified : 0u;
-    r.expanded = have ? rec.expanded : 0u;
-    r.safe = have ? rec.safe : 0u;
-    r.count = have ? rec.count : 0u;
-    const uint32_t length = encode_config(r, saved, false);
+    const uint32_t length = encode_config(r);
     if (!length) return 2;
     const uint32_t stored = usb_service::config_store(reinterpret_cast<const char*>(io.buffer), length, "");
     if (stored == xyf::usbp::s_busy) return 1;
@@ -1140,7 +873,7 @@ uint32_t mark() {
     char want[xc::mark_max];
     uint8_t stored[xc::mark_max + 1];
     if (code == s_ok && h.update(work.raw, bytes) && h.finish(d))
-        n = xc::mark_text(want, sizeof(want), d.bytes, sv.target, !xyf::mods_on());
+        n = xc::mark_text(want, sizeof(want), d.bytes, sv.target);
     m::plan_complete(run); // #418: nothing left before the boot: every dot lit
     sv.stage = sv_boot;
     if (!n) return 1;
@@ -1154,42 +887,18 @@ uint32_t mark() {
     return 1;
 }
 // One step of the converge sequence (as pump; every storage request bounded by the file client, jobs in slices): the
-// plan's operations in order (build, switch, record with the default), each a job that already skips what is done,
-// on the progress screen, never on the Mods page. Nonzero: draw again (as pump).
+// plan's operations in order (switch, record with the default), each a job that already skips what is done, on the
+// progress screen. Nonzero: draw again (as pump).
 uint32_t converge_follow() {
-    m::Page& p = the_page;
     switch (sv.stage) {
-    case sv_reading: // a flip not written yet: its list (the toggles) first, page hidden
+    case sv_check: { // a job ends first
         if (run.cancel) return stopped();
-        if (io.step == s_idle) open();
-        if (io.step != s_done) return moved(false);
-        sv.stage = sv_check;
-        return 1;
-    case sv_check: { // a reading left behind closes first (pump), a job ends
-        if (run.cancel) return stopped();
-        if (pick.flipped && io.step != s_done) {
-            sv.stage = sv_reading;
-            return 1;
-        }
-        if (reading() || usb_service::page_claim()) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         if (usb_service::page_serving() != s_ok) return fail(prefix(), "no answer from storage.");
-        const uint32_t write = pick_step(true); // the page's flip written first: the plan is of what is saved
-        if (write == 2) return fail(io.config_error ? io.config_error : "Failed: the mods could not be saved.");
-        const uint32_t packs = write ? 0u : packs_pick(true); // #290: a pack change too
+        const uint32_t packs = packs_pick(true); // #290: a change not written yet first: the plan is of what is saved
         if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
-        return write || packs ? moved(false) : check();
+        return packs ? moved(false) : check();
     }
-    case sv_listing: // the saved selection's build: the package list, page hidden
-        if (run.cancel) return stopped();
-        if (io.step == s_idle) open();
-        if (io.step != s_done) return moved(false);
-        if (p.line == m::line_error) return fail(p.text);
-        if (p.saved_missing || selection(m::flag_saved, sv.base) != sv.count)
-            return fail("Failed: saved mods are missing from the mod packages: see the Mods page.");
-        if (const char* why = m::save_refusal(p)) return fail(why); // the toggles are the saved marks here
-        usb_service::save_log_selection(sv.count, sv.expanded != 0, 0, 0);
-        return content_set();
-    case sv_build: return xyf::mods_on() ? building() : fail(prefix(), "this build has no mod building."); // #414
     case sv_adopting: return adopting();
     case sv_content_set: return content_setting();
     case sv_previous:
@@ -1246,22 +955,8 @@ uint32_t converge_follow() {
     }
     case sv_pack_step: return pack_step();
     case sv_pack_running: return pack_running();
-    case sv_stamp:
-        if (usb_service::page_claim()) return moved(false); // the commit's window closes
-        usb_service::save_log_lap(xyf::save_log::p_stamp);
-        entry_stamp(sv.slot, sv.stamp);
-        if (io.why == xyf::usbp::s_busy) return moved(false);
-        if (!sv.stamp[0]) {
-            char d[12];
-            m::decimal(d, io.why);
-            return fail("Failed: the new Open-XY firmware could not be read back (", d, ").");
-        }
-        copy(sv.target, sv.slot, sizeof(sv.target));
-        sv.stage = sv_switch;
-        return 1;
     case sv_switch: { // the record made first: the switch's write window serves no reads
-        // (a boot once starts here: a reading of the package list, as check() waits for it, ends first)
-        if (usb_service::page_claim() || (sv.why == why_once && reading())) return moved(false);
+        if (usb_service::page_claim()) return moved(false);
         if (sv.why == why_once) { // #455: the pack lists its pack steps changed, saved with the default unchanged
             const uint32_t packs = packs_pick(true);
             if (packs == 2) return fail(prefix(), "the content packs could not be saved.");
@@ -1289,7 +984,7 @@ uint32_t converge_follow() {
         run.save_stage = 1;
         run.job_done = run.job_total = 0;
         run.counted = 1; // its files
-        if (run.cancel && !sv.stay) { // #291: STOP since the build: the switch and the record go on, then the menu
+        if (run.cancel && !sv.stay) { // #291: STOP since the pack steps: the switch and the record go on, then the menu
             m::stop_later(run);
             sv.stay = 1;
         }
@@ -1407,23 +1102,7 @@ uint32_t converge_follow() {
             sv.ws_done = 1;
         }
         if (run.cancel) sv.stay = 1; // #291: STOP in a step that went on: the menu, no boot
-        if (!sv.noted) { // #293: the applied record first: a cut between leaves the fingerprint old (it converges again)
-            const uint32_t noted = applied_note();
-            if (noted == 2) return moved(false);
-            sv.noted = 1;
-            if (noted == 1) {
-                sv.stage = sv_applying;
-                return 1;
-            }
-        }
         return mark();
-    case sv_applying: { // written or not, the fingerprint follows
-        usb_service::JobView v;
-        usb_service::job_view(v);
-        if (v.state == 1 && v.id == sv.job) return moved(false);
-        sv.stage = sv_mark;
-        return 1;
-    }
     case sv_marking: { // written or not, it boots: a fingerprint not stored converges again
         usb_service::JobView v;
         usb_service::job_view(v);

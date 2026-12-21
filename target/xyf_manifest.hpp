@@ -3,7 +3,7 @@
 #include <stdint.h>
 // The package model's manifests (docs/storage/packages.md;
 // docs/STORAGE.md): the strict manifest text-view reader, the streamed files.sha256 reader, the
-// recogniser for dropped files and folders, and the device's exact-match dependency rules.
+// recogniser for dropped files and folders.
 // Freestanding like xyf_store: no libc, no allocation, no struct copies, every loop bounded by
 // its input. Refuse, never guess: every input the readers cannot take within their bounds gets
 // a specific status. xyf_package_record adapts native JSON through this semantic reader.
@@ -188,30 +188,5 @@ void recognise_file(const char* name, uint32_t size, const uint8_t* prefix, uint
 void recognise_folder(const char* name, const char* const* names, uint32_t count, const Manifest* info,
                       Recognition& out, bool vendor_pack);
 
-// Dependency rules the device checks (010): exact matches only, no ranges, no solver.
-enum Dependency : uint8_t {
-    dep_ok = 0,
-    dep_invalid,           // a manifest that did not parse ok
-    dep_not_firmware,      // expected a firmware entry (type none or firmware)
-    dep_not_base,          // expected type=mod-base
-    dep_not_mod,           // expected type=mod
-    dep_not_dependent,     // has no needs_os (not a base or an assembled entry)
-    dep_no_sha256,         // the firmware entry has no sha256 key, so it cannot be matched
-    dep_os_mismatch,       // its sha256 is not the needs_os
-    dep_generation,        // generations differ (not the same kit export)
-    dep_profile            // profiles differ
-};
-// A base or an assembled entry runs only on the firmware entry whose sha256 is its needs_os.
-Dependency check_os(const Manifest& dependent, const Manifest& entry);
-// A mod comes from the same kit export as its base (generation; profile when the mod names one).
-Dependency check_mod(const Manifest& base, const Manifest& mod);
-// An assembled entry was made from this base: same generation, needs_os and profile.
-Dependency check_assembled(const Manifest& base, const Manifest& assembled);
-// Apply: the base on the entry, then every mod on the base. failed: index of the failing mod,
-// or count when the base/entry check failed (or dep_ok).
-Dependency check_apply(const Manifest& entry, const Manifest& base, const Manifest* const* mods, uint32_t count,
-                       uint32_t& failed);
-// For remove (010 rule 5: list, do not refuse): does `dependent` name `entry`'s sha256?
-bool needs(const Manifest& dependent, const Manifest& entry);
 }}
 #endif

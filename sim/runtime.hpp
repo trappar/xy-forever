@@ -25,7 +25,6 @@ struct Shared {
     std::atomic<int32_t> a_silent, a_slow_ms, drop_request, drop_body, cable_pull, cut_after, fail_write;
     std::atomic<int32_t> fail_mount;              // the Nth yaffs mount from now fails (EIO)
     std::atomic<int32_t> stall_replies;           // #314: no reply leaves B while set (an IN urb never completes)
-    std::atomic<int32_t> hold_mod_verify;         // hold a USB mod job after it writes its output parts
     std::atomic<int32_t> hold_clock;              // device time moves only by advance, jump and board events
     std::atomic<int32_t> a_silenced; // B's class requests a_silent kept from A, or A's answer to (tests: B waits)
     std::atomic<uint32_t> clock_reads[2]; // device clock reads by A and B (tests: B waits on a request)
@@ -40,7 +39,6 @@ struct Shared {
     std::atomic<int32_t> b_listening; // the USB CDC endpoint is open (TCP port listening)
     std::atomic<uint32_t> usb_bus_resets; // control "unplug": the cable out and in (#65; B closes its client)
     std::atomic<int32_t> ask; // --ask: #65's setting as settings.json says (else it reads Off)
-    std::atomic<int32_t> mods; // #393: --mods on (2) or off (1); 0: the build's switch (XYF_MODS)
     // The chip's partition register as A's last stock select left it (0 user area: yaffs; 1, 2 boot
     // partitions), and the yaffs media changes made while a boot partition was selected (on the
     // device they would land on that boot partition).

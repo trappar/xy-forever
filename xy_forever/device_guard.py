@@ -1,7 +1,6 @@
 """The conformance runner's device guard (xy_forever/conformance.py): which frames a real device may get.
 Split out of conformance.py (source budget). Stdlib only."""
 
-import hashlib
 import struct
 
 REPLY_BIT = 0x80
@@ -19,7 +18,7 @@ def device_guard(spec, kind, payload, test_area):
     """None when a real device may get this request, else why not. Allowed: reads (file.hash and file.read_stream among them), the screenshot,
     staging, storage.space version 1 (either storage), file.write_staged, file.delete, file.rmdir, file.mkdir, file.rename, file.copy (its target) and
     file.write_begin (1.18; with file.write_data and file.write_end) in the test area (or with a token
-    no staging or path matches), file.list, job.status, a mods.apply or job.cancel the device refuses, every
+    no staging or path matches), file.list, job.status, a job.cancel the device refuses, every
     restart into the menu, and the requests the device refuses without doing anything (unknown
     types, menu.continue modes it answers link, service.hold values it answers bad_request).
     Never: boot.install, boot.uninstall, config.boots_next, test-only commands, the OS, a reserved
@@ -55,14 +54,6 @@ def device_guard(spec, kind, payload, test_area):
         return None
     if name == 'storage.space' and len(payload) in (4, 8) and payload[:4] == struct.pack('<I', 1):
         return None  # read-only: version 1, with or without the storage (1.44)
-    if name == 'mods.apply':  # 1.10: only requests refused before anything
-        if (
-            len(payload) < 33
-            or hashlib.sha256(payload[:-32]).digest() != payload[-32:]
-            or payload.startswith(b'xyf-conformance-')
-        ):
-            return None  # bad_request, sha, or a base no device holds
-        return 'mods.apply is sent to a real device only when refused (sha, or a base named xyf-conformance-*)'
     if name == 'job.cancel':
         if value is None or value == 0xFFFFFFFF:
             return None  # bad_request, or a job id no job has

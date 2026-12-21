@@ -23,13 +23,6 @@ default: it adopts the stock entry first ([jobs.md](../../storage/jobs.md#the-st
 except to adopt, or to finish a plan
 that STOP or a power cut left unfinished ([STOP and resume](stop-resume.md)). The menu stays open.
 
-**Mods off** (#393, the launch build: `target/xyf_mods_switch.hpp`): the plan's inputs carry `off`, and the saved
-setup converges as safe mode would, without its `safe=`: the base with its official content, the default the base,
-never a build. The record is written with the values it holds (its mods, Mod memory, slot and stamp), `applied.json`
-is left as it is, and the built slot stays in the library. The fingerprint ends `"mods":"off"`, so the first plain
-power-on after an update that turns mods off or on converges once (a mods-on build goes back to the saved slot, with
-no rebuild while it still holds the build).
-
 Over USB, `menu.converge` (protocol 1.30) starts the same sequence: mode 1 as the first row's PLAY, mode 2 a library
 entry booted once with its own content (since 1.31 the stock base's content set first when it has none, #284; the
 content pack steps, as every boot runs them (#455: content is global; the pack lists saved with the default as it is); its

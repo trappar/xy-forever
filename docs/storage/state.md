@@ -41,37 +41,32 @@ What `/yaffs2/content/` holds (`content-state.json`) and how a content switch ch
 ### Saved configuration
 
 [`config.json`](native-json/schemas.md#configuration-configjson) stores the desired
-selection and the built slot's identity. Readers take `config.json`, else `config.json.old`. An
+inputs: the base and the content packs. Readers take `config.json`, else `config.json.old`. An
 unreadable or unsupported selected record stops convergence and saving.
 
-A Mods page or Mod memory flip saves at a quiet moment. The USB `config.set` command saves the same
-inputs. The writer stages `config.json.part`, moves any current record to `config.json.old`, then publishes
+A pick on the Firmware page or a pack change saves at a quiet moment. The USB `config.set` and
+`config.boots_next` commands save the same inputs. The writer stages `config.json.part`, moves any current record to `config.json.old`, then publishes
 the part. A cut between renames leaves the backup authoritative.
 
-Boot without mods, Restore Open-XY and Continue converge to the saved inputs
-(`target/xyf_converge.hpp`, run by `xyf_mods_save.ipp`). The device builds into the spare slot when needed
-and switches content if it differs. After the switch it publishes the record and commits the default via
-`config_store`. Safe mode boots the base with official content and keeps the saved mods and slot.
-Before the build (#290) it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
+Continue converges to the saved inputs (`target/xyf_converge.hpp`, run by `xyf_mods_save.ipp`). The device
+switches content if it differs. After the switch it publishes the record and commits the default via
+`config_store`. First (#290) it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
 (`target/xyf_pack_plan.hpp`, run by `usb_service_pack_plan.ipp`): delete, free space, take over (#424, a pack in
 `desired.off`), unlink, link, import.
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.
 
-Before the fingerprint, convergence writes `applied.json` (#293, `target/xyf_converge.hpp` `applied_path`) when it
-differs: the record as this plan applied it (its `desired.packs` left out). Safe mode changes only its `safe=1`: the mods and Mod
-memory applied before stay, and mod changes made in safe mode wait for Restore Open-XY. The menu's changes list
-(`target/xyf_changes.hpp`) compares the saved inputs with it, and the saved pack inputs with the packs on the device
-(the boot plan's own pack steps). A stopped or failed plan leaves the one before it. An install without the file
-takes the record it reads first as applied when nothing is pending, and writes it once; otherwise the list has one
-"other changes: apply" row. A firmware change is its own row either way: against the applied record's base, else the
-library's default (with mods off no applied record is written). Safe mode is kept with every mod off while a slot is recorded (`safe` needs a slot only).
+The menu's changes list (`target/xyf_changes.hpp`, #293) compares the saved base with the library's default (a
+firmware change is its own row), and the saved pack inputs with the packs on the device (the boot plan's own pack
+steps). Anything else the plan of the saved inputs would do (a content switch, say) is one "other changes: apply"
+row. Until #402 convergence also wrote `applied.json` (the record as the last plan applied it, for the mods rows); an
+older install's file is left as it is.
 
 Convergence writes `converged.json` when its fingerprint differs. A plain power-on that finds the same
 configuration bytes and default can boot immediately ([boot convergence](../architecture/boot/convergence.md)).
 
 `log/save-times.txt` (#27, `target/xyf_save_log.hpp`; read with `uv run xyf-host save-times`): one line per
-menu converge, USB build or content switch, the last 20; `kind result mods memory added removed total` then each
+menu converge or content switch, the last 20; `kind result mods memory added removed total` then each
 part's milliseconds and the switch's counts. Written by B in the last write window of the sequence (`.part`,
 the old file removed, renamed); a failed write is ignored, a failed converge writes none.
 

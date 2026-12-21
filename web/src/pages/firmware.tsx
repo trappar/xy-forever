@@ -86,7 +86,7 @@ async function inspectFile(
 
 /** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
 function kept(row: FirmwareRow, lib: Library): string | null {
-  if (row.id === STOCK_ID) return 'OP-XY 1.2.1 stays: uninstall and mods need it.';
+  if (row.id === STOCK_ID) return 'OP-XY 1.2.1 stays: uninstall needs it.';
   if (row.id === lib.saved.base) return "Boots next: it can't be deleted.";
   if (row.id === lib.running) return "The default: it can't be deleted.";
   return null;

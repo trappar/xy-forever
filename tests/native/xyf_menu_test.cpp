@@ -28,11 +28,6 @@ static Action shift_m4(menu::State& s) {
     menu::key(s, menu::key_shift, false);
     return a;
 }
-// start() with mods on (#393: the tests of the mod rows; the launch build has them off: "mods off" below)
-static void start_on(menu::State& s, const catalog::Catalog* c, bool builtin) {
-    menu::start(s, c, builtin);
-    s.mods_off = false;
-}
 }  // namespace
 
 TEST_CASE("menu state machine") {
@@ -48,12 +43,12 @@ TEST_CASE("menu state machine") {
     strcpy(cat.items[2].name, "OP-XY 1.2.1");
     cat.items[2].flags = 1;
     menu::State s;
-    start_on(s, &cat, false);
+    menu::start(s, &cat, false);
     REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_firmware));
     REQUIRE(!strcmp(menu::boot_label(s), "OP-XY 1.2.1"));
-    // #187: home is firmware, content, mods, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY,
-    // STOP, - / +, the other knobs and m1-m3 do nothing here.
-    REQUIRE((menu::main_items == 5 && menu::item_content == 1 && menu::item_changes == 3 && menu::item_settings == 4 &&
+    // #187: home is firmware, content, (changes,) settings; knob 1 turns the rows (no wrap), m4 boots. PLAY, STOP,
+    // - / +, the other knobs and m1-m3 do nothing here.
+    REQUIRE((menu::main_items == 4 && menu::item_content == 1 && menu::item_changes == 2 && menu::item_settings == 3 &&
              !strcmp(menu::main_label(s, menu::item_content), "content")));
     REQUIRE(press(s, m4) == Action::continue_boot);
     for (uint32_t k : {uint32_t(menu::key_play), uint32_t(menu::key_stop), uint32_t(menu::key_minus),
@@ -69,37 +64,23 @@ TEST_CASE("menu state machine") {
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::pick_base && s.entry == 2));
     s.firmware = &cat.items[2];
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 4); // no changes: no Changes row
+    REQUIRE(menu::home_rows(s, rows) == 3); // no changes: no Changes row
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
     REQUIRE((turn(s, 2, -1) == Action::none && turn(s, 2, 1) == Action::none)); // knob 2: the firmware row's only
-    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_mods));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // past changes
     REQUIRE((turn(s, 1, 1) == Action::none && s.main_selected == menu::item_settings));
     s.changes_count = 2;                     // the Changes row comes: knob 1 stops on it
     REQUIRE(
-        (menu::home_rows(s, rows) == 5 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
+        (menu::home_rows(s, rows) == 4 && turn(s, 1, -1) == Action::redraw && s.main_selected == menu::item_changes));
     s.changes_count = 0; // and goes (its last change undone): the selection is the row before it, not settings
-    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 2 && rows[2] == menu::item_mods));
+    REQUIRE((menu::home_index(s, rows, menu::home_rows(s, rows)) == 1 && rows[1] == menu::item_content));
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // turns on from there
-    // Knob 1's push goes into a row: Mods opens the page (stage 1 runs it; the menu itself stays on main).
-    s.main_selected = menu::item_mods;
-    REQUIRE((press(s, menu::key_knob1) == Action::open_mods && s.screen == Screen::main));
     s.main_selected = menu::item_firmware;
-    // SHIFT + m4: no setup with mods saved: it says why; with one, safe_mode at once (#197: no confirmation); in safe
-    // mode it restores at once.
+    // SHIFT + m4 does nothing (no safe boot: mods load in Open-XY itself).
     REQUIRE(menu::key(s, menu::key_shift, true) == Action::redraw); // home's labels change with SHIFT
     REQUIRE(menu::key(s, menu::key_shift, true) == Action::none);
-    REQUIRE((press(s, m4) == Action::redraw && s.screen == Screen::main && menu::main_note(s) &&
-             !strcmp(menu::main_note(s), "No mods are saved: the OP-XY already boots without them.")));
+    REQUIRE((press(s, m4) == Action::none && s.screen == Screen::main && !menu::main_note(s)));
     REQUIRE(menu::key(s, menu::key_shift, false) == Action::redraw);
-    REQUIRE((turn(s, 1, 1) == Action::redraw && !menu::main_note(s)));
-    s.safe_label = "Boot without mods";
-    REQUIRE((shift_m4(s) == Action::safe_mode && s.screen == Screen::main));
-    s.safe_label = "Restore Open-XY (2 mods)";
-    s.safe_restore = true;
-    REQUIRE((shift_m4(s) == Action::restore && s.screen == Screen::main));
-    s.safe_label = 0;
-    s.safe_restore = false;
     // m4 while a content change's source is missing (undo_offer): it undoes that first.
     s.undo_offer = true;
     s.pending = true;
@@ -108,7 +89,7 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, m4) == Action::apply && s.screen == Screen::main));
     // #197: the saved selection cannot be built: home's line says why, whichever row is selected; m4 still converges
     // (it fails with that reason).
-    s.continue_note = "Too big for the mods memory: turn some mods off.";
+    s.continue_note = "The saved firmware is missing: pick another.";
     REQUIRE((menu::main_note(s) == s.continue_note && press(s, m4) == Action::apply));
     turn(s, 1, 1);
     REQUIRE(menu::main_note(s) == s.continue_note);
@@ -118,7 +99,7 @@ TEST_CASE("menu state machine") {
     // once: set_setting with entry and setting_pick; a turn clamps, a click wraps). Knob 1's click goes into the
     // section's page (setting . value: knobs 1 and 2), knob 2's into the setting's page (its values: knob 1). m1 back
     // to where each came from; -, +, PLAY and STOP do nothing there.
-    start_on(s, &cat, false);
+    menu::start(s, &cat, false);
     turn(s, 1, 9);
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings &&
              s.settings_section == settings::section_startup && menu::settings_row(s) == settings::row_power_on));
@@ -144,17 +125,8 @@ TEST_CASE("menu state machine") {
     s.setting_value[settings::row_usb] = settings::usb_serial;
     REQUIRE((press(s, menu::key_knob1 + 2) == Action::set_setting && s.setting_pick == settings::usb_mtp_serial));
     REQUIRE((turn(s, 4, 1) == Action::none));                                 // no fourth column
-    // Mod memory's value comes from memory; not known yet, a value's knob still asks (the caller says why not).
-    turn(s, 1, 2);
-    REQUIRE((s.settings_section == settings::section_mods && menu::settings_row(s) == settings::row_memory));
-    s.memory = settings::memory_reading;
-    REQUIRE((menu::setting_value(s, settings::row_memory) == ~0u && turn(s, 3, 1) == Action::set_setting &&
-             s.entry == settings::row_memory));
-    s.memory = settings::memory_expanded;
-    REQUIRE((menu::setting_value(s, settings::row_memory) == 1 && turn(s, 3, 1) == Action::none &&
-             turn(s, 3, -1) == Action::set_setting && s.setting_pick == 0));
     // About's facts: read-only, nothing inside.
-    turn(s, 1, 1);
+    turn(s, 1, 2);
     REQUIRE((s.settings_section == settings::section_about && menu::about_shown(s) &&
              press(s, menu::key_knob1 + 1) == Action::none && turn(s, 3, 1) == Action::none));
     // #318: About's last row, uninstall: knob 2's push opens its page (not About's facts there); m1 back. Only m4 held
@@ -180,7 +152,7 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::settings));
     turn(s, 2, -9);
     // A section's page: knob 1 the setting, knob 2 its value; back to Settings.
-    turn(s, 1, -3);
+    turn(s, 1, -2);
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::section &&
              s.settings_section == settings::section_usb));
     REQUIRE((turn(s, 1, 1) == Action::redraw && menu::settings_row(s) == settings::row_confirm));
@@ -198,20 +170,20 @@ TEST_CASE("menu state machine") {
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
     // No usable firmware and nothing built in: home is firmware ("none") and settings; m4 says why it cannot boot.
     cat.items[0].flags = cat.items[2].flags = 0;
-    start_on(s, &cat, false);
+    menu::start(s, &cat, false);
     REQUIRE((s.screen == Screen::home_empty && s.no_firmware && menu::home_rows(s, rows) == 2 &&
              rows[1] == menu::item_settings));
     REQUIRE((press(s, m4) == Action::redraw && !strcmp(s.note, "No firmware to boot yet.")));
     REQUIRE((turn(s, 1, 1) == Action::redraw && press(s, menu::key_knob1) == Action::redraw &&
              s.screen == Screen::settings));
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::home_empty)); // m1: back
-    start_on(s, &cat, true);
+    menu::start(s, &cat, true);
     REQUIRE((s.screen == Screen::main && !s.no_firmware)); // built-in copy counts
-    start_on(s, 0, true);
+    menu::start(s, 0, true);
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (built-in OP-XY)"));
     REQUIRE((menu::key(s, m4, false) == Action::none && menu::key(s, 99, true) == Action::none));
     // 193: while storage starts the first row says so and nothing that needs the library opens; Settings does.
-    start_on(s, 0, true);
+    menu::start(s, 0, true);
     REQUIRE(s.storage == menu::storage_unknown);
     s.storage = menu::storage_waiting;
     REQUIRE(!strcmp(menu::boot_label(s), ""));
@@ -235,16 +207,16 @@ TEST_CASE("menu state machine") {
     s.storage = menu::storage_unavailable;
     REQUIRE((!strcmp(menu::boot_label(s), "Storage unavailable") && press(s, m4) == Action::redraw &&
              !strcmp(s.note, "Storage unavailable: the firmware library can't be read.")));
-    start_on(s, &cat, true);
+    menu::start(s, &cat, true);
     s.storage = menu::storage_ready; // the library known: as before
-    REQUIRE((!menu::needs_storage(s, menu::item_mods) && press(s, m4) == Action::continue_boot));
+    REQUIRE(press(s, m4) == Action::continue_boot);
     cat.default_index = ~0u;
     REQUIRE(!strcmp(menu::boot_label(s), "Continue (no default firmware set)"));
 }
 
 TEST_CASE("the Content page (#424): a pack installed without our records turns off and deletes as any pack") {
     menu::State s;
-    start_on(s, &cat, true);
+    menu::start(s, &cat, true);
     s.storage = menu::storage_ready;
     s.main_selected = menu::item_content;
     REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::content));
@@ -263,7 +235,7 @@ TEST_CASE("the Content page (#424): a pack installed without our records turns o
 
 TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks one of ours for deletion") {
     menu::State s;
-    start_on(s, &cat, true);
+    menu::start(s, &cat, true);
     s.storage = menu::storage_ready;
     s.main_selected = menu::item_content;
     REQUIRE(
@@ -327,9 +299,9 @@ TEST_CASE("the Content page (#187): pack . on/off, a pack's own page, m4 marks o
              s.pack_reload && s.pack_ready && !strcmp(s.pack_result, "Deleted at the next boot.")));
     s.pack_op = menu::pack_op_none;
     REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
-    s.main_selected = menu::item_mods; // home: a rescan keeps its row, never another page
+    s.main_selected = menu::item_changes; // home: a rescan keeps its row, never another page
     menu::rescan(s, &cat);
-    REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_mods && !s.pack_reload && s.pack_ready &&
+    REQUIRE((s.screen == Screen::main && s.main_selected == menu::item_changes && !s.pack_reload && s.pack_ready &&
              s.pack_count == 3)); // home's content count stays too
 }
 
@@ -340,20 +312,20 @@ TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
     menu::State s;
-    start_on(s, &cat, false);
+    menu::start(s, &cat, false);
     s.storage = menu::storage_ready;
     uint32_t rows[menu::main_items];
-    REQUIRE(menu::home_rows(s, rows) == 4);
+    REQUIRE(menu::home_rows(s, rows) == 3);
     // The caller's list: three rows; home gets the Changes row, its count the caller's.
-    static const char* const titles[] = {"alpha", "mod memory", "firmware"};
-    static const char* const values[] = {"on", "4 MiB", "OP-XY 1.2.5"};
-    static const char* const keeps[] = {" stays off.", " stays 2 MiB.", 0};
+    static const char* const titles[] = {"alpha", "beta", "firmware"};
+    static const char* const values[] = {"on", "off", "OP-XY 1.2.5"};
+    static const char* const keeps[] = {" stays off.", " stays on.", 0};
     s.changes_count = s.changes_shown = 3;
     s.change_titles = titles;
     s.change_values = values;
     s.change_keeps = keeps;
     s.pending = true;
-    REQUIRE((menu::home_rows(s, rows) == 5 && rows[3] == menu::item_changes &&
+    REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_changes &&
              !strcmp(menu::main_label(s, menu::item_changes), "changes")));
     s.main_selected = menu::item_changes;
     REQUIRE(press(s, menu::key_knob1) == Action::redraw);
@@ -377,21 +349,10 @@ TEST_CASE("Changes (#293, #187): home's count, the list, holding m4 undoes a row
     REQUIRE((press(s, m4) == Action::none && !s.hold));
     s.screen = Screen::main;
     s.changes_shown = 3;
-    // B7: a refusal: m4 says it, no action (nothing starts); in safe mode only the disk refuses.
-    s.refusal_build = "Too big for the mods memory: turn some mods off.";
-    REQUIRE(press(s, m4) == Action::redraw);
-    REQUIRE(menu::main_note(s) == s.refusal_build);
-    s.safe_label = "Restore Open-XY (1 mod)";
-    s.safe_restore = true;
-    REQUIRE(press(s, m4) == Action::apply); // the base boots: no build
-    REQUIRE(shift_m4(s) == Action::redraw); // Restore builds: refused
-    REQUIRE(menu::main_note(s) == s.refusal_build);
-    s.refusal_build = 0;
-    REQUIRE(shift_m4(s) == Action::restore);
+    // B7: a refusal: m4 says it, no action (nothing starts).
+    REQUIRE(press(s, m4) == Action::apply);
     s.refusal_disk = "Too little space for the packs: 12.0 MiB short.";
-    s.safe_restore = false;
-    s.safe_label = "Boot without mods";
-    REQUIRE(shift_m4(s) == Action::redraw); // the packs apply in safe mode too
+    REQUIRE(press(s, m4) == Action::redraw);
     REQUIRE(menu::main_note(s) == s.refusal_disk);
     s.note = 0;
     REQUIRE(menu::main_note(s) == s.refusal_disk); // it stands while it holds
@@ -415,7 +376,7 @@ TEST_CASE("Firmware (#187): the bases, running and boots next; a base's own page
     cat.items[2].kind = store::kind_official;
     cat.items[2].flags = catalog::flag_content_missing;
     menu::State s;
-    start_on(s, &cat, false);
+    menu::start(s, &cat, false);
     s.storage = menu::storage_ready;
     uint32_t rows[menu::max_bases];
     REQUIRE((menu::bases(s, rows) == 2 && rows[0] == 0 && rows[1] == 2));
@@ -454,7 +415,7 @@ TEST_CASE("Firmware (#187): the bases, running and boots next; a base's own page
     REQUIRE((press(s, menu::key_knob1) == Action::none && turn(s, 1, 1) == Action::none));
 }
 
-TEST_CASE("mods off (#393): no Mods row, no mods section in Settings, no safe boot") {
+TEST_CASE("home and Settings rows (#393): no Mods row, no mods section, no safe boot") {
     cat.count = 1;
     cat.default_index = 0;
     strcpy(cat.items[0].id, "opxy-121");
@@ -462,7 +423,6 @@ TEST_CASE("mods off (#393): no Mods row, no mods section in Settings, no safe bo
     cat.items[0].flags = 1;
     menu::State s;
     menu::start(s, &cat, false);
-    REQUIRE(s.mods_off); // the build's switch (xyf_mods_switch.hpp: off)
     uint32_t rows[menu::main_items];
     REQUIRE(menu::home_rows(s, rows) == 3);
     REQUIRE((rows[0] == menu::item_firmware && rows[1] == menu::item_content && rows[2] == menu::item_settings));
@@ -470,25 +430,18 @@ TEST_CASE("mods off (#393): no Mods row, no mods section in Settings, no safe bo
     REQUIRE((menu::home_rows(s, rows) == 4 && rows[2] == menu::item_changes));
     s.changes_count = 0;
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_content));
-    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings)); // no mods between
-    // SHIFT + m4: nothing (no label, no note), even with a safe-mode row text given
-    s.safe_label = "Boot without mods";
-    REQUIRE((shift_m4(s) == Action::none && !s.note));
-    s.safe_label = 0;
+    REQUIRE((turn(s, 1, 1) == Action::redraw && s.main_selected == menu::item_settings));
+    REQUIRE((shift_m4(s) == Action::none && !s.note)); // SHIFT + m4: nothing (no label, no note)
     REQUIRE(press(s, m4) == Action::continue_boot);
-    // Settings: start-up, usb, screen, about; knob 1 steps over the mods section both ways
-    uint32_t sections[settings::sections];
-    REQUIRE(menu::settings_sections(s, sections) == settings::sections - 1);
-    for (uint32_t i = 0; i != settings::sections - 1; ++i) REQUIRE(sections[i] != settings::section_mods);
-    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings));
+    // Settings: start-up, usb, screen, about
+    REQUIRE((settings::sections == 4 && press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::settings));
     turn(s, 1, 2);
     REQUIRE(s.settings_section == settings::section_screen);
     REQUIRE((turn(s, 1, 1) == Action::redraw && s.settings_section == settings::section_about));
     REQUIRE(turn(s, 1, 1) == Action::none);
     REQUIRE((turn(s, 1, -1) == Action::redraw && s.settings_section == settings::section_screen));
-    // a rescan keeps it off
     menu::rescan(s, &cat);
-    REQUIRE((s.mods_off && menu::home_rows(s, rows) == 3));
+    REQUIRE(menu::home_rows(s, rows) == 3);
 }
 
 TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; a failure stays until a key (#413)") {
@@ -498,7 +451,7 @@ TEST_CASE("menu: a line only for information goes passing_ms after it is drawn; 
     strcpy(cat.items[0].name, "OP-XY 1.2.1");
     cat.items[0].flags = 1;
     menu::State s;
-    start_on(s, &cat, false);
+    menu::start(s, &cat, false);
     s.storage = menu::storage_ready;
     static const char note[] = "OP-XY 1.2.1 is the default.";
     menu::pass_line(s, note);

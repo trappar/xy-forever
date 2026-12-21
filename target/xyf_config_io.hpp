@@ -5,7 +5,7 @@
 #include "usb_proto_ids.hpp"
 #include "../native/json.hpp"
 
-// The Mods page and mod builder use the same on-device configuration lookup.
+// The menu's saved inputs and the boot plan use the same on-device configuration lookup.
 namespace xy_forever { namespace config_io {
 namespace fc = file_client;
 namespace xg = xyf::config;

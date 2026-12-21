@@ -3,13 +3,11 @@
 // what the pages show. A failure goes to the notice line; a lost link ends the
 // connection (Manage then shows Connect).
 import { MutationCache, QueryCache, QueryClient, useMutation } from '@tanstack/react-query';
-import { Client, JobError, connectWebSerial, fileReason, isXyfError, readModsConfig, webSerial } from 'xy-forever';
+import { Client, JobError, connectWebSerial, fileReason, isXyfError, webSerial } from 'xy-forever';
 import type { SerialConnectOptions } from 'xy-forever';
 import { ASK_TEXT, SERIAL_OFF_TEXT } from 'xy-forever/app';
 import { webSocketOpener } from 'xy-forever/dev';
 import { remember, useConnection } from './connection.ts';
-import { parseConfig } from './model.ts';
-import type { SavedConfig } from './model.ts';
 import { notice } from './notice.ts';
 import { simPort } from './routing.ts';
 
@@ -23,8 +21,8 @@ declare module '@tanstack/react-query' {
 
 /** What went wrong, in the app's words. */
 export function errorText(error: unknown): string {
-  if (error instanceof JobError) return `The build stopped: ${error.message}`;
-  if (isXyfError(error, 'busy')) return 'The OP-XY is busy with a build. Wait for it to finish, then try again.';
+  if (error instanceof JobError) return `The content switch stopped: ${error.message}`;
+  if (isXyfError(error, 'busy')) return 'The OP-XY is busy. Wait for it to finish, then try again.';
   if (isXyfError(error, 'booting')) return 'Not saved: your OP-XY was already starting up.'; // #470
   if (isXyfError(error)) return error.fields && 'error' in error.fields ? fileReason(error) : error.message;
   return error instanceof Error ? error.message : String(error);
@@ -116,18 +114,6 @@ export async function readText(client: Client, path: string): Promise<string | n
   } catch (e) {
     if (isXyfError(e, 'not_found')) return null;
     throw e;
-  }
-}
-
-/** The saved mods (/yaffs2/xy-forever/config.json): null when none is saved, undefined with the reason when unreadable. */
-export async function savedConfig(
-  client: Client,
-): Promise<{ config: SavedConfig | null; error?: never } | { config: undefined; error: string }> {
-  try {
-    const text = await readModsConfig(client);
-    return { config: text === null ? null : parseConfig(text) };
-  } catch (error) {
-    return { config: undefined, error: error instanceof Error ? error.message : String(error) };
   }
 }
 

@@ -1,10 +1,7 @@
-// The saved inputs over USB (#26, protocol 1.24): config.get reads them, config.set saves a selection as the device's
-// Mods page does. The device reads its package list again, checks that the selection can be built and saves it (or
-// refuses, saying why). Nothing is built then: the next boot of XY Forever converges to what is saved (#197). Safe mode
-// (Boot without mods) is a recovery action on the device only: config.set carries it, and configSet sends it back as
-// saved, never changing it. Version 2 of both (protocol 1.36, #290) carries the content packs too: the names turned on
-// (one choice for every base since 1.39, #413) and the delete marks, saved with the selection (the next boot applies
-// them).
+// The saved inputs over USB (#26, protocol 1.24): config.get reads them, config.set saves them. Nothing changes then:
+// the next boot of XY Forever converges to what is saved (#197). Version 2 of both (protocol 1.36, #290) carries the
+// content packs: the names turned on (one choice for every base since 1.39, #413) and the delete marks (the next boot
+// applies them). The mod fields stay in the wire format, always empty: XY Forever builds no mods (#402).
 import { sha256 } from './client.ts';
 import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
@@ -12,16 +9,12 @@ import { packInputs, packText } from './mods-config.ts';
 import type { PackInputs } from './mods-config.ts';
 import { encodeConfigSetRequest, encodeConfigSetV2Request } from './v1.ts';
 
-/** config.get / config.set flags (safe: kept as saved, never set here). */
-export const CONFIG_FLAGS = { expanded: 1, safe: 2, unverified: 4 } as const;
+/** config.get / config.set flags (bits 0 and 1 were Mod memory and safe mode until protocol 1.45). */
+export const CONFIG_FLAGS = { unverified: 4 } as const;
 
 export interface SavedInputs {
-  /** A record is saved (config.json); false: no mods, the default stock entry boots. */
+  /** A record is saved (config.json); false: the default boots as it is. */
   readonly saved: boolean;
-  /** The selection as saved: machine folders, then ext-<id>. */
-  readonly mods: readonly string[];
-  /** Mod memory is the 4 MiB layout. */
-  readonly expanded: boolean;
   /** An unknown base is allowed. */
   readonly unverified: boolean;
   /** 'saved': what boots next; 'writing': a set or a flip on the device waits for its quiet moment; 'failed': its write failed. */
@@ -33,14 +26,12 @@ export interface SavedInputs {
 }
 
 export interface InputsRequest {
-  readonly mods: readonly string[];
-  readonly expanded?: boolean;
   readonly unverified?: boolean;
   /** Replace the saved content packs too (config.set version 2: every base's choice and the delete marks). */
   readonly packs?: PackInputs;
 }
 
-/** config.get version 2: the selection and the content packs. */
+/** config.get version 2: the saved base and the content packs. */
 async function readInputs(client: Client, options: CallOptions) {
   const r = await client.call('config.get_v2', { version: 2 }, options);
   return { ...r, packs: packInputs(r.packs) };
@@ -66,9 +57,7 @@ export async function configGet(
   }
   return {
     saved: r.record === 1,
-    mods: r.mods ? r.mods.split(',') : [],
-    expanded: (r.flags & 1) !== 0,
-    unverified: (r.flags & 4) !== 0,
+    unverified: (r.flags & CONFIG_FLAGS.unverified) !== 0,
     write: r.saving === 0 ? 'saved' : r.saving === 1 ? 'writing' : 'failed',
     base: r.base,
     generation: r.generation,
@@ -76,7 +65,7 @@ export async function configGet(
   };
 }
 
-/** configSet without waiting for the write: resolves once the device took the selection (config.get reports it at
+/** configSet without waiting for the write: resolves once the device took the inputs (config.get reports it at
  * once; the device writes it at its next quiet moment). */
 export async function configSend(
   client: Client,
@@ -85,11 +74,8 @@ export async function configSend(
 ): Promise<void> {
   const packs = request.packs;
   const send = async (saved: { flags: number; base: string }) => {
-    const flags =
-      (request.expanded ? CONFIG_FLAGS.expanded : 0) |
-      (saved.flags & CONFIG_FLAGS.safe) |
-      (request.unverified ? CONFIG_FLAGS.unverified : 0);
-    const mods = request.mods.join(',');
+    const flags = request.unverified ? CONFIG_FLAGS.unverified : 0;
+    const mods = '';
     if (packs) {
       const fields = { version: 2, flags, base: saved.base, mods, packs: packText(packs) };
       const body = encodeConfigSetV2Request({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
@@ -120,7 +106,7 @@ export async function configSend(
         continue;
       }
       if (isXyfError(error, 'refused')) {
-        const reason = String(error.fields?.['reason'] ?? '') || 'the selection cannot be built';
+        const reason = String(error.fields?.['reason'] ?? '') || 'the inputs cannot be saved';
         throw new XyfError('refused', reason, {
           command: error.command ?? 'config.set',
           status: error.status,
@@ -134,11 +120,10 @@ export async function configSend(
 }
 
 /**
- * Destructive: saves a selection and Mod memory (config.set), as flipping the toggles on the device does, safe mode as
- * saved (read with config.get first); it builds nothing (the next boot does). With packs, the content packs are saved
- * with it (config.set version 2, bound to the base config.get reported). The device first reads its package list (busy: sent again for up to readMs). A
- * selection it cannot build is an XyfError with code 'refused' and the device's reason as its message; on success it
- * resolves with config.get once the record is written.
+ * Destructive: saves the inputs (config.set); nothing changes until the next boot. With packs, the content packs are
+ * saved (config.set version 2, bound to the base config.get reported). Busy: sent again for up to readMs. Inputs the
+ * device refuses are an XyfError with code 'refused' and the device's reason as its message; on success it resolves
+ * with config.get once the record is written.
  */
 export async function configSet(
   client: Client,
@@ -154,7 +139,7 @@ export async function configSet(
     });
     if (saved && saved.write !== 'writing') return saved;
     if (waited > 30000)
-      throw new XyfError('timeout', 'config.set: the selection was not written in time', { command: 'config.set' });
+      throw new XyfError('timeout', 'config.set: the inputs were not written in time', { command: 'config.set' });
     await client.pause(pollMs, options.signal);
   }
 }

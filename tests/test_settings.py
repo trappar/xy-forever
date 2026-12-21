@@ -70,9 +70,9 @@ class SettingsTests(unittest.TestCase):
         rows, sections = words('row_names'), words('section_names')
         options = {'power_on': 'power_on_options', 'usb': 'usb_options', 'confirm': 'confirm_options'}
         options.update(saver='saver_options', workspaces='workspaces_options')
-        # Row order from row_power_on (1): power_on, usb, confirm, saver, workspaces (#508); sections start-up, USB,
+        # Row order from row_power_on (0): power_on, usb, confirm, saver, workspaces (#508); sections start-up, USB,
         # USB, screen, start-up (the page puts workspaces under menu at power-on).
-        self.assertEqual([s['label'] for s in spec], rows[1:6])
+        self.assertEqual([s['label'] for s in spec], rows[0:5])
         self.assertEqual([s['section'] for s in spec], [sections[i] for i in (0, 1, 1, 2, 0)])
         for s in spec:
             self.assertEqual([v['label'] for v in s['values']], words(options[s['name']]), s['name'])

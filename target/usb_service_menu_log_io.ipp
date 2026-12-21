@@ -185,7 +185,7 @@ U32 menu_log_flush(bool& opened) {
 // A job's start, phase changes (milestones) and result, from job_view: every job, started from USB or the menu.
 void menu_log_jobs() {
     if (job_state == job_none) return;
-    static const char* const kinds[5] = {"mod build", "content switch", "record write", "content adoption/cleanup",
+    static const char* const kinds[5] = {"job", "content switch", "record write", "content adoption/cleanup",
                                          "workspace swap"};
     const char* kind = kinds[job_kind < 5 ? job_kind : 0];
     JobView v;
@@ -193,8 +193,7 @@ void menu_log_jobs() {
     char id[12];
     id[decimal_text(id, v.id)] = 0;
     if (v.id != menu_log_job_id) {
-        const char* what = job_kind == 0 ? slot().target :
-                           job_kind == 1 ? cslot().job.target :
+        const char* what = job_kind == 1 ? cslot().job.target :
                            job_kind == 2 ? gslot().path :
                            job_kind == 4 ? wslot().target :
                                            "";
@@ -207,18 +206,14 @@ void menu_log_jobs() {
         menu_log_job_phase = v.phase;
         char text[40];
         U32 n = 0;
-        const bool mod = job_kind == 0 && xyf::mods_on(); // #414: phase names only with the builder
-        const char* name = mod ? job_phase_text(v.phase) : "phase ";
-        for (; *name && n < 24; ++name) text[n++] = *name;
-        if (!mod) n += decimal_text(text + n, v.phase);
+        for (const char* name = "phase "; *name; ++name) text[n++] = *name;
+        n += decimal_text(text + n, v.phase);
         text[n] = 0;
         menu_log_add(false, "job", id, "at", text);
     }
     if (v.state != job_busy && menu_log_job_state == job_busy) {
         menu_log_job_state = v.state;
-        const bool failed =
-            v.error || (job_kind ? v.phase == U32(xc::phase_failed) :
-                                   v.phase == U32(mj::Phase::failed) || v.phase == U32(mj::Phase::cancelled));
+        const bool failed = v.error || v.phase == U32(xc::phase_failed);
         char text[40];
         U32 n = 0;
         for (const char* s = failed ? "FAILED: error " : "done"; *s; ++s) text[n++] = *s;
@@ -228,11 +223,7 @@ void menu_log_jobs() {
             n += decimal_text(text + n, v.status);
         }
         text[n] = 0;
-        menu_log_add(false, "job", id, text,
-                     !failed       ? "" :
-                     job_kind == 0 ? slot().job.detail :
-                     job_kind == 1 ? cslot().job.detail :
-                                     "");
+        menu_log_add(false, "job", id, text, failed && job_kind == 1 ? cslot().job.detail : "");
     }
 }
 // Every home_pump pass (outside a boot probe and a rehearsal): the jobs' lines, then a load or write once quiet.

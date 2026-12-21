@@ -1,5 +1,5 @@
 // Part of usb_service_settings.ipp (the product): the Content page (#292; xyf_menu.hpp Screen::content, Screen::pack).
-// Every pack on the device as one list, toggled as the Mods page toggles: a .tfw in the inbox and an imported pack
+// Every pack on the device as one list, each toggled on or off: a .tfw in the inbox and an imported pack
 // look the same (a .tfw shows its pack's real name once read). Opening the page reads what is on the device
 // (pack_scan, the boot plan's own reading: bounded requests, #416 a step a pass, the page drawn first) and the free
 // disk (statfs); then, one pack per pass, its facts: an imported pack's manifest.json (name, version, author) and

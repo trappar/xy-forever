@@ -50,14 +50,6 @@ def values(data, name=NATIVE):
     return view_values(text_view(data, name))
 
 
-def read_values(folder):
-    folder = Path(folder)
-    name = local_name(folder)
-    if name is None:
-        raise FileNotFoundError('%s: no manifest.json' % folder)
-    return values((folder / name).read_bytes(), name)
-
-
 def parse(data, name=NATIVE):
     from .xyf_entry import parse_manifest
 

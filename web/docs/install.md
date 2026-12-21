@@ -33,8 +33,7 @@ Open-XY's builder flow, and its te-boot (Web MIDI) and dev-menu MTP (WebUSB) cod
    installing computer is not asked to be allowed). The page follows it over `job.status` (`plan_step` of
    `plan_steps`, its label, the copy's bytes), shows the device's allow question if it asks, and once the setup ended and
    the default is a library entry, hands the connection to the app: the page shows every step done and an "XY Forever is installed" notice
-   (how to open the menu, and that it is connected now), whose **Open Device** leads to Manage's **Device** page
-   (**Mods** while mods are on, #393), while the OP-XY stays in its menu (no second power cycle); nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
+   (how to open the menu, and that it is connected now), whose **Open Device** leads to Manage's **Device** page, while the OP-XY stays in its menu (no second power cycle); nothing is removed. A refusal shows the device's own words (`src/install/finish.ts`); an older XY
    Forever that never starts the setup is named.
 
 The page never reads or moves the stock OS, and never touches the content itself. It looks for XY Forever on ports

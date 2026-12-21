@@ -6,15 +6,13 @@ from pathlib import Path
 import ui_preview as P
 from ui_preview import shot
 
-NONE, REDRAW, CONTINUE, SAFE_MODE, RESTORE, OPEN_MODS, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(
-    13
-)
+NONE, REDRAW, CONTINUE, SET_SETTING, _, _, UNDO_CHANGE, _, PICK_BASE, MARK_BASE = range(10)  # xyf_menu Action
 MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FIRMWARE_PAGE, BASE = range(11)  # Screen
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # xyf_menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # xyf_menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
 M1, M3, M4 = 6, 8, 9  # #187: the buttons under the screen
-FIRMWARE, CONTENT_ROW, MODS, CHANGES, SETTINGS_ROW = range(5)  # xyf_menu MainItem (#187)
+FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # xyf_menu MainItem (#187)
 
 
 class UiFlowTest(unittest.TestCase):
@@ -36,33 +34,27 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_turn(1, index)
         return self.lib.flow_key(KNOB1)
 
-    def shift_m4(self):
-        self.lib.flow_hold(SHIFT, 1)
-        answer = self.lib.flow_key(M4)
-        self.lib.flow_hold(SHIFT, 0)
-        return answer
-
     def test_device_pass_reads_home(self):
         """scripts/device_pass.py's home geometry is the one drawn: each row it reads selected alone, and a change the
-        next boot makes (the mods dot, the changes row's count) adds its orange mark to the rows' band."""
+        next boot makes (the content dot, the changes row's count) adds its orange mark to the rows' band."""
         import test_device_pass
 
         dp = test_device_pass.dp
         lib = self.lib
         lib.flow_start(1)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+        lib.flow_home(b'OP-XY 1.2.1', 0, 0)
         lib.flow_turn(1, -9)
-        for row in range(4):
+        for row in range(3):
             lib.flow_draw(self.fb, b'')
             self.assertEqual([r for r in range(dp.HOME_ROWS) if dp.row_selected(shot(dp, self.fb), r)], [row])
             lib.flow_turn(1, 1)
         lib.flow_turn(1, -9)
         lib.flow_draw(self.fb, b'')
         before = dp.accent_pixels(shot(dp, self.fb), dp.HOME_BAND)
-        lib.flow_home(b'OP-XY 1.2.1', 1, 1 << MODS, 1)
+        lib.flow_home(b'OP-XY 1.2.1', 1 << CONTENT_ROW, 1)
         lib.flow_draw(self.fb, b'')
         rows = shot(dp, self.fb)
-        self.assertGreaterEqual(dp.accent_pixels(rows, dp.HOME_BAND), before + dp.MARK_PIXELS)
+        self.assertGreaterEqual(dp.accent_pixels(rows, dp.HOME_BAND), before + 20)  # a dot, the count
         self.assertTrue(dp.row_selected(rows, 0))
 
     def test_a_storage_wait_blinks_one_dot(self):
@@ -70,7 +62,7 @@ class UiFlowTest(unittest.TestCase):
         dim orange in turn (key_ui's wait phase, about every 0.5 s): the only pixels that change. No bar, no count."""
         lib = self.lib
         lib.flow_start(1)
-        lib.flow_home(b'OP-XY 1.2.1', 0, 0, 0)
+        lib.flow_home(b'OP-XY 1.2.1', 0, 0)
         try:
             for view in (3, 4, 5):  # starting, checking, repairing
                 lib.flow_storage(view)
@@ -92,15 +84,6 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_start(1)
         self.drawn()
         self.assertEqual(self.lib.flow_key(M4), CONTINUE)  # #187: m4 boots
-        self.assertEqual(self.shift_m4(), REDRAW)
-        self.drawn()  # no setup saved: the line says why
-        self.lib.flow_safe(b'Boot without mods', 0)
-        self.assertEqual((self.shift_m4(), self.lib.flow_screen()), (SAFE_MODE, MAIN))  # #197: at once
-        self.lib.flow_safe(b'Restore Open-XY (2 mods)', 1)
-        self.drawn()
-        self.assertEqual(self.shift_m4(), RESTORE)
-        self.lib.flow_safe(b'', 0)
-        self.assertEqual(self.open_row(MODS), OPEN_MODS)
         self.lib.flow_start(0)
         self.drawn()  # built-in only
         self.assertEqual(self.lib.flow_key(M4), CONTINUE)
@@ -111,36 +94,25 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.open_row(1), self.lib.flow_screen()), (REDRAW, SETTINGS))
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, HOME_EMPTY))
 
-    def test_safe_mode_has_no_confirm_screen(self):
-        """#197: Boot without mods acts at once (#187: SHIFT + m4): no screen but home is ever shown for it, whatever
-        keys follow."""
-        self.lib.flow_start(1)
-        self.lib.flow_safe(b'Boot without mods', 0)
-        for answer in (self.shift_m4(), self.lib.flow_key(PLUS), self.lib.flow_key(STOP), self.shift_m4()):
-            self.assertIn(answer, (SAFE_MODE, NONE))
-            self.assertEqual(self.lib.flow_screen(), MAIN)
-        self.drawn()
-
     def test_home_menu_has_no_uninstall_row(self):
-        """#187: home is firmware, content, mods, settings (changes only while there are some): knob 1 stops at both
-        ends, the other knobs, - / +, PLAY and m1-m3 do nothing there."""
+        """#187: home is firmware, content, settings (changes only while there are some): knob 1 stops at both ends,
+        the other knobs, - / +, PLAY and m1-m3 do nothing there."""
         self.lib.flow_start(1)
-        self.assertEqual((self.lib.flow_turn(1, 3), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
+        self.assertEqual((self.lib.flow_turn(1, 2), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
         self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (NONE, SETTINGS_ROW))
         for key in (PLUS, MINUS, PLAY, STOP, M1, 7, 8, KNOB1 + 1):
             self.assertEqual(self.lib.flow_key(key), NONE, key)
         self.assertEqual(self.lib.flow_turn(2, -1), NONE)
-        self.lib.flow_home(b'OP-XY 1.2.1', 3, 1 << MODS, 2)  # two changes: the Changes row, before Settings
+        self.lib.flow_home(b'OP-XY 1.2.1', 1 << CONTENT_ROW, 2)  # two changes: the Changes row, before Settings
         self.assertEqual((self.lib.flow_turn(1, -1), self.lib.flow_selected()), (REDRAW, CHANGES))
         self.drawn()
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))
-        self.lib.flow_home(b'', 0xFFFFFFFF, 0, 0)
+        self.lib.flow_home(b'', 0, 0)
 
-    def test_mods_off_home_and_settings(self):
-        """#393: mods off: home is firmware, content, settings (knob 1 never stops on a Mods row), Settings has no mods
-        section, SHIFT + m4 does nothing; every page still draws."""
+    def test_home_and_settings_rows(self):
+        """#393: home is firmware, content, settings (no Mods row), Settings has no mods section, SHIFT + m4 does
+        nothing; every page still draws."""
         self.lib.flow_start(1)
-        self.lib.flow_mods_off()
         self.drawn()
         self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, CONTENT_ROW))
         self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
@@ -158,7 +130,7 @@ class UiFlowTest(unittest.TestCase):
     def test_settings_pages(self):
         """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
         line on what the selected one does); the keys as tests/native/xyf_menu_test.cpp has them. Here: every page
-        draws inside the visible rows with each value, Mod memory's states and pending dot, and a newer record's line.
+        draws inside the visible rows with each value, and a newer record's line.
         Previews into XYF_SETTINGS_PREVIEW when set."""
         import os
 
@@ -170,34 +142,23 @@ class UiFlowTest(unittest.TestCase):
                 Path(out).mkdir(parents=True, exist_ok=True)
                 P.png(Path(out) / name, P.pixels(self.fb))
 
-        STANDARD, EXPANDED = 2, 3
         self.lib.flow_start(1)
-        self.lib.flow_settings(STANDARD, 0, b'')
+        self.lib.flow_settings(b'')
         self.lib.flow_settings_rows(1, 0, 0)
-        self.assertEqual((self.open_row(3), self.lib.flow_screen()), (REDRAW, SETTINGS))  # Settings, the last row
+        self.assertEqual((self.open_row(2), self.lib.flow_screen()), (REDRAW, SETTINGS))  # Settings, the last row
         save('settings.png')
-        for _ in range(5):  # start-up, usb, screen, mods, about: each section's settings and their values
+        for _ in range(4):  # start-up, usb, screen, about: each section's settings and their values
             for power_on in range(2):
                 for usb in range(3):
                     self.lib.flow_settings_rows(power_on, usb, 0)
                     self.drawn()
             self.lib.flow_turn(1, 1)
-        self.assertEqual(self.lib.flow_setting()[:2], (4, 6))  # about: its first fact (settings::info_version)
+        self.assertEqual(self.lib.flow_setting()[:2], (3, 5))  # about: its first fact (settings::info_version)
         save('settings-about.png')
-        self.lib.flow_turn(1, -1)  # mods: Mod memory in each state, pending or not (the dot)
-        for memory in range(4):
-            for pending in (0, 1):
-                self.lib.flow_settings(memory, pending, b'')
-                self.drawn()
-        self.lib.flow_settings(EXPANDED, 1, b'')
-        save('settings-memory-pending.png')
-        self.assertEqual((self.lib.flow_turn(3, -1), self.lib.flow_setting()[2:]), (SET_SETTING, (0, 0)))
-        self.lib.flow_settings(STANDARD, 0, b'')
         self.lib.flow_turn(1, -2)  # usb
         self.lib.flow_settings_rows(0, 0, 1)  # a newer record: the line says so
         save('settings-newer.png')
         self.lib.flow_settings_rows(0, 0, 0)
-        self.lib.flow_settings(STANDARD, 0, b'')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SECTION))
         save('section-usb.png')
         self.assertEqual((self.lib.flow_key(KNOB1), self.lib.flow_screen()), (REDRAW, SETTING))  # usb mode's page
@@ -206,7 +167,7 @@ class UiFlowTest(unittest.TestCase):
             self.drawn()
         self.lib.flow_settings_rows(0, 1, 0)
         save('setting-usb-mode.png')
-        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_setting()[2:]), (SET_SETTING, (2, 2)))
+        self.assertEqual((self.lib.flow_turn(1, 1), self.lib.flow_setting()[2:]), (SET_SETTING, (1, 2)))
         for _ in range(2):
             self.lib.flow_key(M1)
         self.assertEqual(self.lib.flow_screen(), SETTINGS)
@@ -217,14 +178,6 @@ class UiFlowTest(unittest.TestCase):
                 self.lib.flow_settings_rows(power_on, usb, 0)
                 self.drawn()
         save('setting-screen-saver.png')
-        self.lib.flow_key(M1)
-        self.lib.flow_turn(1, 1)  # mods: Mod memory's page, pending
-        self.lib.flow_key(KNOB1 + 1)
-        self.lib.flow_settings(EXPANDED, 1, b'')
-        save('setting-mod-memory.png')
-        self.lib.flow_settings(0, 0, b'')  # not known yet: "checking"
-        self.drawn()
-        self.lib.flow_settings(STANDARD, 0, b'')
         for _ in range(2):
             self.lib.flow_key(M1)
         self.assertEqual(self.lib.flow_screen(), MAIN)
@@ -340,7 +293,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_bases(1, 1, 0)  # OP-XY 1.2.1 runs and boots next
         self.assertEqual(self.open_row(FIRMWARE), REDRAW)
         self.assertEqual((self.lib.flow_key(M4), self.lib.flow_entry()), (MARK_BASE, 1))  # the caller refuses it
-        self.lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall and mods need it.')
+        self.lib.flow_base_note(b'OP-XY 1.2.1 stays: uninstall needs it.')
         self.drawn()
         self.lib.flow_turn(1, 1)  # OP-XY 1.2.5: m4 can mark it
         self.assertEqual(self.lib.flow_base_note_now(), b'')  # a key: the line goes
@@ -394,7 +347,7 @@ class UiFlowTest(unittest.TestCase):
             (b'firmware', b'OP-XY 1.2.5', b''),
             (b'Douglas Carr', b'delete', b' is kept.'),
             (b'Acid Rain', b'on', b' stays off.'),
-            (b'mod memory', b'4 MiB', b' stays 2 MiB.'),
+            (b'screen saver', b'off', b' stays 5 min.'),
         ]
         self.lib.flow_changes(rows)
         self.assertEqual((self.open_row(CHANGES), self.lib.flow_screen()), (REDRAW, CHANGES_PAGE))

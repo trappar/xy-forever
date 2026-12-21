@@ -113,7 +113,7 @@ Reply write_start(int fd, const uint8_t* data, uint32_t count);     // count <= 
 // (USB sends the bytes read before) while A reads; left_poll collects A's answer (value: the bytes read, then at
 // stream(at, value); short only at the end of the file). busy while one is left. The buffer is the client's, as
 // data_buffer is (an answer that arrives after its owner gave up lands only there): the top stream_capacity bytes
-// of the MTP session's slot (usb_service_mod_job.ipp mtp_slot_bytes; the Session stays below it), reserved only in
+// of the MTP session's slot (usb_service_job_slot.ipp mtp_slot_bytes; the Session stays below it), reserved only in
 // MTP builds. Its users: the MTP session, and the pack import's source (#279, tfw_import_source), which runs
 // only while no MTP operation does.
 static const uint32_t stream_buffer = 0x8b7fc000u, stream_capacity = 0x4000u;

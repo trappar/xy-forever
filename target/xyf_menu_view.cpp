@@ -88,9 +88,9 @@ __attribute__((noinline)) void page_of(ui::Frame& f, ui::Column* c, const ui::Ce
     f.list_keep = 0;
 }
 // #187: home in the redesigned frame. Its rows and their read-only values, the orange dots of what the next boot
-// changes, the changes count; m4 boots, SHIFT + m4 the safe boot (or Restore, in safe mode).
+// changes, the changes count; m4 boots.
 void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrome* chrome) {
-    char packs_text[16], mods_text[16], firmware[64];
+    char packs_text[16], firmware[64];
     ui::Cell names[main_items], values[main_items]; // (on the stack: assigned one by one, no memset)
     uint32_t rows[main_items];
     const uint32_t n = home_rows(s, rows);
@@ -122,12 +122,6 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
                 values[i].text = count_text(packs_text, on, " on");
             }
             break;
-        case item_mods:
-            if (s.safe_restore) {
-                values[i].text = "safe mode";
-                values[i].flags = ui::cell_accent;
-            } else if (s.mods_known) values[i].text = count_text(mods_text, s.mods_on, " on");
-            break;
         case item_changes:
             values[i].flags = ui::cell_count;
             values[i].count = s.changes_count;
@@ -145,8 +139,8 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     f.foot = s.no_firmware ? copy_tfw : s.storage == storage_unavailable ? hint_unavailable : 0;
     const bool can = !s.no_firmware && !down;
     f.labels[0] = "";
-    if (s.shift_held) f.labels[3] = can && s.safe_label ? (s.safe_restore ? "restore mods" : "safe boot") : "";
-    else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : s.safe_restore ? "safe boot" : "boot";
+    if (s.shift_held) f.labels[3] = "";
+    else f.labels[3] = !can ? "" : s.undo_offer ? "undo" : "boot";
     f.lit = s.shift_held ? 15u : 8u;
     ui::draw_frame(fb, f);
     if (f.detail &&
@@ -157,13 +151,11 @@ void draw_home(uint16_t* fb, const State& s, const char* status, const ui::Chrom
     }
 }
 // #187: the Settings pages: Settings (section . setting . value), a section's own (setting . value) and a setting's
-// own (every value; the line under them says what the selected one does). Mod memory's dot while the next boot builds
-// it: on its section, its row and its value. About's facts are read-only values.
+// own (every value; the line under them says what the selected one does). About's facts are read-only values.
 void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell sections[settings::sections], names[settings::saver_modes], values[settings::saver_modes]; // (the stack)
     static_assert(settings::infos - settings::info_version <= settings::saver_modes, "About's rows fit names");
     const uint32_t section = s.settings_section, row = settings_row(s);
-    const bool memory_dot = s.memory_pending;
     char firmware[64];
     ui::Column columns[3];
     uint32_t c = 0;
@@ -173,7 +165,7 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         const uint32_t now = setting_value(s, row), count = settings::option_counts[row];
         for (uint32_t i = 0; i != count; ++i) {
             names[i].text = settings::option_text(row, i);
-            names[i].flags = row == settings::row_memory && memory_dot && i == now ? ui::cell_dot : 0u;
+            names[i].flags = 0;
             names[i].count = 0;
         }
         columns[0].cells = names;
@@ -185,17 +177,13 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         f.foot = settings::effect(row, now);
     } else {
         if (s.screen == Screen::settings) {
-            uint32_t list[settings::sections];
-            const uint32_t shown = settings_sections(s, list); // #393: mods off, no mods section
-            columns[0].selected = 0;
-            for (uint32_t i = 0; i != shown; ++i) {
-                sections[i].text = settings::section_names[list[i]];
-                sections[i].flags = list[i] == settings::section_mods && memory_dot ? ui::cell_dot : 0u;
-                sections[i].count = 0;
-                if (list[i] == section) columns[0].selected = i;
+            for (uint32_t i = 0; i != settings::sections; ++i) {
+                sections[i].text = settings::section_names[i];
+                sections[i].flags = sections[i].count = 0;
             }
+            columns[0].selected = section;
             columns[0].cells = sections;
-            columns[0].count = shown;
+            columns[0].count = settings::sections;
             columns[0].list = true;
             c = 1;
         }
@@ -203,15 +191,10 @@ void draw_settings(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         for (uint32_t i = 0; i != n; ++i) {
             const uint32_t r = settings::section_row(section, i);
             names[i].text = settings::row_names[r];
-            names[i].flags = r == settings::row_memory && memory_dot ? ui::cell_dot : 0u;
-            names[i].count = values[i].count = 0;
+            names[i].flags = names[i].count = values[i].count = 0;
             values[i].flags = r < settings::rows ? ui::cell_turnable : 0u;
             const char* v = r < settings::rows ? settings::option_text(r, setting_value(s, r)) : "";
-            if (r == settings::row_memory && s.memory == settings::memory_reading) v = "checking";
-            else if (r == settings::row_memory && s.memory == settings::memory_unavailable) {
-                v = "not available";
-                values[i].flags = ui::cell_dim;
-            } else if (r == settings::info_version) v = chrome && chrome->version ? chrome->version : "";
+            if (r == settings::info_version) v = chrome && chrome->version ? chrome->version : "";
             else if (r == settings::info_image) {
                 v = chrome && chrome->image ? chrome->image : "";
                 if (v[0] == 'i' && v[5] == ' ') v += 6; // "image f458e3cc": the hash
@@ -323,7 +306,7 @@ void draw_changes(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Frame f; // field by field: no memset in the cold build
     page_of(f, columns, names, values, count, at, "changes", "nothing to change", s, chrome);
     f.line = s.changes_note;
-    f.foot = !count ? "boot starts the OP-XY at once." : s.safe_restore ? "mod changes wait for restore mods." : 0;
+    f.foot = !count ? "boot starts the OP-XY at once." : 0;
     f.labels[3] = undo ? "undo" : "";
     f.lit = 8;
     ui::draw_frame(fb, f);

@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 
 import pytest
+from sim_base import UNAVAILABLE
 from sim_settings import Rows
-from test_sim_mod_job import UNAVAILABLE
 
 from xy_forever import package_store
 from xy_forever import xyf_host as host

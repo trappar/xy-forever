@@ -45,5 +45,4 @@ If an upload fails, the previously selected entry remains intact. If a connectio
 device may finish independently. Check **Firmware** before retrying. Allow unfinished content
 recovery to complete. Apply or undo pending changes first. A full library, an unrelated entry occupying the
 spare slot, another firmware named like the slot or an invalid saved configuration can prevent a save. The web
-app's Firmware page can replace a saved slot's image; it keeps the slot's name, so the next save still rotates into it. On builds with on-device mod building enabled,
-turn off selected mods before saving a complete firmware image.
+app's Firmware page can replace a saved slot's image; it keeps the slot's name, so the next save still rotates into it.

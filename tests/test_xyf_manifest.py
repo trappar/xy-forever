@@ -1,5 +1,5 @@
 """Package manifests (docs/storage/packages.md, docs/STORAGE.md): the strict
-info.txt reader, the files.sha256 reader, the recogniser and the dependency rules, as host-built
+info.txt reader, the files.sha256 reader and the recogniser, as host-built
 device C++ (target/xyf_manifest.hpp), compared with the host twin in xy_forever/xyf_entry.py."""
 
 import hashlib
@@ -49,18 +49,6 @@ REASONS = (
     'reserved_9',
     'content_set',
     'ambiguous',
-)
-DEPENDENCY = (
-    'ok',
-    'invalid',
-    'not_firmware',
-    'not_base',
-    'not_mod',
-    'not_dependent',
-    'no_sha256',
-    'os_mismatch',
-    'generation',
-    'profile',
 )
 TEXT = ('name', 'version', 'content', 'generation', 'profile', 'source', 'licence')
 
@@ -628,72 +616,6 @@ class ManifestTest(unittest.TestCase):
             self.folder(['manifest.json', 'os.ldr'], vendor_pack=True), ('unknown', 'ambiguous', False, False)
         )
         self.assertEqual(self.folder(['os.ldr'], name='a/b'), ('unknown', 'bad_name', False, False))
-
-    # -- dependencies --------------------------------------------------------------------------
-    def test_dependency_rules_both_ways(self):
-        load = lambda name: self.parse((DATA / name).read_bytes())
-        stock, official, base, mod = (
-            load('firmware-stock-121.txt'),
-            load('firmware-official.txt'),
-            load('mod-base.txt'),
-            load('mod-fm2op.txt'),
-        )
-        assembled, untyped = load('assembled.txt'), load('firmware-untyped.txt')
-        bad = self.parse(b'name=x\nname=y\n')
-        dep = lambda f, a, b: DEPENDENCY[getattr(self.lib, f)(a, b)]
-        other_gen = self.parse((DATA / 'mod-fm2op.txt').read_bytes().replace(b'kit-0.0.6', b'kit-0.0.7'))
-        other_profile = self.parse((DATA / 'mod-fm2op.txt').read_bytes() + b'profile=opxy-1.2.5\n')
-        same_profile = self.parse((DATA / 'mod-fm2op.txt').read_bytes() + b'profile=opxy-1.2.1\n')
-        no_sha = self.parse(b'name=OP-XY 1.2.1\nbytes=1\ncrc32=00000000\n')
-        # The base (and an assembled set) runs only on the entry whose sha256 is its needs_os.
-        self.assertEqual(dep('check_os', base, stock), 'ok')
-        self.assertEqual(dep('check_os', assembled, stock), 'ok')
-        self.assertEqual(dep('check_os', base, official), 'os_mismatch')
-        self.assertEqual(dep('check_os', base, no_sha), 'no_sha256')
-        self.assertEqual(dep('check_os', base, untyped), 'no_sha256')
-        self.assertEqual(dep('check_os', base, mod), 'not_firmware')
-        self.assertEqual(dep('check_os', mod, stock), 'not_dependent')
-        self.assertEqual(dep('check_os', stock, stock), 'not_dependent')
-        self.assertEqual(dep('check_os', bad, stock), 'invalid')
-        self.assertEqual(dep('check_os', base, bad), 'invalid')
-        # Mods come from the same kit export (and profile, when named) as the base.
-        self.assertEqual(dep('check_mod', base, mod), 'ok')
-        self.assertEqual(dep('check_mod', base, same_profile), 'ok')
-        self.assertEqual(dep('check_mod', base, other_gen), 'generation')
-        self.assertEqual(dep('check_mod', base, other_profile), 'profile')
-        self.assertEqual(dep('check_mod', mod, mod), 'not_base')
-        self.assertEqual(dep('check_mod', base, base), 'not_mod')
-        self.assertEqual(dep('check_mod', base, bad), 'invalid')
-        # An assembled set belongs to the base that made it.
-        self.assertEqual(dep('check_assembled', base, assembled), 'ok')
-        self.assertEqual(dep('check_assembled', base, stock), 'not_dependent')
-        self.assertEqual(dep('check_assembled', base, mod), 'not_firmware')
-        self.assertEqual(dep('check_assembled', mod, assembled), 'not_base')
-        moved = self.parse(
-            (DATA / 'assembled.txt').read_bytes().replace(b'generation=kit-0.0.6', b'generation=kit-0.0.5')
-        )
-        self.assertEqual(dep('check_assembled', base, moved), 'generation')
-        other_os = self.parse((DATA / 'assembled.txt').read_bytes().replace(b'needs_os=fb', b'needs_os=fc'))
-        self.assertEqual(dep('check_assembled', base, other_os), 'os_mismatch')
-        other_set = self.parse(
-            (DATA / 'assembled.txt').read_bytes().replace(b'profile=opxy-1.2.1', b'profile=opxy-1.2.5')
-        )
-        self.assertEqual(dep('check_assembled', base, other_set), 'profile')
-        # Apply: the base on the entry, then every mod on the base; the failing mod's index.
-        mods = [mod, same_profile, other_gen]
-        apply = lambda entry, b, n: (lambda d, failed: (DEPENDENCY[d], failed))(
-            *self.lib.check_apply(entry, b, mods, n)
-        )
-        self.assertEqual(apply(stock, base, 2), ('ok', 2))
-        self.assertEqual(apply(stock, base, 3), ('generation', 2))
-        self.assertEqual(apply(official, base, 2), ('os_mismatch', 2))
-        self.assertEqual(apply(stock, mod, 2), ('not_base', 2))
-        self.assertEqual(apply(stock, base, 0), ('ok', 0))
-        # Remove lists dependents (it does not refuse).
-        self.assertTrue(self.lib.needs(base, stock))
-        self.assertTrue(self.lib.needs(assembled, stock))
-        self.assertFalse(self.lib.needs(base, official))
-        self.assertFalse(self.lib.needs(mod, stock))
 
     def test_host_writer_emits_only_what_the_device_reads(self):
         fields = E.parse_manifest((DATA / 'mod-base.txt').read_bytes())

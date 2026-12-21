@@ -1,9 +1,8 @@
 """target/xyf_official_content.hpp (#331): the official 1.2.1 paths the content set's job reads, and
 op1_factory.json put back after Open-XY added to it, by keeping each official list's official entries and only the
 official members. The always-run cases are synthetic; with the private inputs, the table is checked against the
-1.2.1 manifest, Open-XY's insertion of every published machine (its kit's entries into the stock catalog, as
-builder/core.mjs inserts them) is undone byte for byte, and so are OP-XYs' own op1_factory.json after an Open-XY
-install, from its published kit and from its source build."""
+1.2.1 manifest, and OP-XYs' own op1_factory.json after an Open-XY install (a release's and a source build's) is put back
+byte for byte."""
 
 import hashlib
 import json
@@ -16,7 +15,6 @@ from xy_forever import paths
 
 HEADER = paths.REPO / 'target/usb_service.hpp'
 MANIFEST = paths.XYF / 'content-manifests/1.2.1/content.sha256'
-KIT = paths.PUBLISHED_KIT
 DEVICE = paths.FIXTURES / 'open-xy-op1_factory.json'  # an OP-XY's op1_factory.json after an Open-XY install
 SOURCE_BUILT = paths.FIXTURES / 'open-xy-source-op1_factory.json'  # ... after an install built from Open-XY's source
 LISTS = [('filter_types', 1), ('engine_types', 1), ('fx_types', 1), ('seq_types', 2)]
@@ -45,7 +43,7 @@ def official_catalog_sha256():
 
 
 def insert(catalog, inserts, entries):
-    """Open-XY's builder (builder/core.mjs buildAssets): each list's entries as text at its insertion point."""
+    """As Open-XY's build adds its machines: each list's entries as text at its insertion point."""
     for key, at in sorted(inserts.items(), key=lambda item: -item[1]):
         catalog = catalog[:at] + ''.join(entries.get(key, ())).encode() + catalog[at:]
     return catalog
@@ -121,23 +119,8 @@ class Restore(unittest.TestCase):
         for key, count in self.native.lists():
             self.assertIsNone(self.native.restore(stock, [(key, count + 1)]))
 
-    def test_every_published_machine_comes_out(self):
-        """Open-XY's own insertion points and entries (its published kit) into the stock catalog, undone."""
-        if not (paths.CATALOG_121.is_file() and KIT.is_file()):
-            self.skipTest('no private stock catalog or Open-XY kit')
-        kit = json.loads(KIT.read_bytes())
-        stock = paths.CATALOG_121.read_bytes()
-        kinds = {'engine_types': ('synth', 'drum', 'sample'), 'fx_types': ('effect',), 'seq_types': ('player',)}
-        entries = {
-            k: [m['catalog'] for m in kit['machines'] if m['catalog'] and m['kind'] in v] for k, v in kinds.items()
-        }
-        self.assertTrue(all(entries.values()))
-        built = insert(stock, kit['profile']['stock_catalog_inserts'], entries)
-        self.assertEqual(json.loads(built)['engine_types'][:13], json.loads(stock)['engine_types'])
-        self.assertEqual(self.native.restore(built), stock)
-
     def test_an_op_xy_after_open_xy(self):
-        """The files OP-XYs had after Open-XY installs (its kit's and its source build's): put back, the official one."""
+        """The files OP-XYs had after Open-XY installs (a release's and a source build's): put back, the official one."""
         for device in (DEVICE, SOURCE_BUILT):
             with self.subTest(device=device.name):
                 if not device.is_file():

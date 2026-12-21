@@ -254,7 +254,7 @@ class Device:
         """config.boots_next (protocol 1.45): entry_id picked as the firmware that boots next, as the menu's knob 2 picks
         it (saved at a quiet moment; the next start switches to it). prepare: pick it and get it ready now, its content
         installed at once, still at the menu, so the next start boots straight in (device tests, and replacing the
-        firmware whose content is in place); `started` then means the content switch runs as a job (modsend.wait).
+        firmware whose content is in place); `started` then means the content switch runs as a job (device_jobs.wait).
         Its status, asked again while busy: right after a pack change the write window is still settling (#288)."""
         from xy_forever import package_store
 

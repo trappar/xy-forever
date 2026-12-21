@@ -14,5 +14,5 @@ staging, framebuffer or report slots.
   byte checks alone do not qualify a new cold-time memory use on the device.
 - **Hand-off:** the image is copied from staging to `0x8a000000` (at most `staging_bytes` 0x7e0000 B, so below `0x8a800000`); every record is admitted by
   `cold.cpp`'s policy, whose protected range `0x8ab00000..XYF_STACK_END` covers the running code and stack, before the stock RAM loader (also protected) places
-  it. Stock 1.2.1 (2,373,336 B), 1.2.5's `os.ldr` and a device-assembled mod image (2,493,876 B) place nothing in the gap
+  it. Stock 1.2.1 (2,373,336 B) and 1.2.5's `os.ldr` place nothing in the gap
   (`test_official_images_pass_the_product_policy`); any image up to the 8 MiB boot source meets the same check, so size does not matter.

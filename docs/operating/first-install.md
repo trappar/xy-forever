@@ -33,8 +33,7 @@ If step 2 fails, its one line says why. Fallback: copy those files with the MTP 
 - Official `.tfw` packages and update keys are never distributed or made from the stock pair: their tests skip.
 
 Then `mise run setup` again: it runs `setup.py fixtures` (network: public open-xy; one verified product build).
-`mise run doctor` shows the stock and fixture rows ok, except Open-XY's published kit 0.0.6, which is no longer
-published: without a copy, its tests and the mod package set's skip.
+`mise run doctor` shows the stock and fixture rows ok.
 
 ## 2. First install and recovery kit
 

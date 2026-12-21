@@ -298,7 +298,6 @@ export function nativeConfigDocument(fields: Record<string, string>): Uint8Array
 
 /** Device record schemas (docs/storage/native-json/device-records.md). */
 export const STATE_SCHEMA = 'xy-forever.state',
-  STORE_SCHEMA = 'xy-forever.store',
   FOUND_SCHEMA = 'xy-forever.found',
   WORKSPACE_STATE_SCHEMA = 'xy-forever.workspace-state';
 const CONTENT_STATE_SCHEMA = 'xy-forever.content-state';
@@ -316,18 +315,6 @@ export function parseRecord(data: Uint8Array, schema: string): Record<string, un
     return parseNative(data, schema);
   } catch {
     return null;
-  }
-}
-/** The schema_version of a record of schema (higher: a newer XY Forever's), 0 when it is none. */
-export function recordVersion(data: Uint8Array, schema: string): number {
-  try {
-    const root = object(JSON.parse(new TextDecoder().decode(data)));
-    const version = root['schema_version'];
-    return root['schema'] === schema && typeof version === 'number' && Number.isInteger(version) && version > 0
-      ? version
-      : 0;
-  } catch {
-    return 0;
   }
 }
 /** content-state.json's head (its first line: state, entry or target), or null when it is not one. */

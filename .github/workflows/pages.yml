@@ -26,7 +26,6 @@ on:
       - 'uv.lock'
       - 'scripts/web_release.py'
       - 'scripts/web_canary.py'
-      - 'scripts/web_open_xy.py'
       - '.github/workflows/pages.yml'
       - '.github/actions/**'
       - '!web/test/**'

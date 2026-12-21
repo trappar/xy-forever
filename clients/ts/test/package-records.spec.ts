@@ -2,16 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import type { Client } from '../src/client.ts';
-import { sha256 } from '../src/client.ts';
 import { XyfError } from '../src/errors.ts';
-import { infoValues, localSet } from '../src/mods.ts';
 import { nativePackageDocument } from '../src/native-json.ts';
 import { parseManifest } from '../src/package-manifest.ts';
 import { readLibraryEntry, recordName } from '../src/package-records.ts';
 import { REPO } from './simulators.ts';
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-const hex = (data: Uint8Array): string => [...data].map((n) => n.toString(16).padStart(2, '0')).join('');
 
 test('host metadata selection and admission share native and legacy fixtures', () => {
   const cases = JSON.parse(readFileSync(join(REPO, 'tests/package-records.json'), 'utf8')) as {
@@ -30,71 +27,6 @@ test('host metadata selection and admission share native and legacy fixtures', (
     expect(data).toEqual(before);
   }
   expect(recordName([])).toBeUndefined();
-});
-
-test('native link and patch fields preserve their typed semantics in the host view', () => {
-  const data = nativePackageDocument({
-    type: 'mod',
-    name: 'New',
-    machine: 'synth',
-    generation: 'v1',
-    module_base: '0x8d2d0380',
-    order: '2',
-    services: 'synth,delay',
-    engine: '-',
-    catalog_number: '11,12',
-  });
-  expect(infoValues(data, 'manifest.json')).toMatchObject({
-    module_base: '0x8d2d0380',
-    order: '2',
-    services: 'synth,delay',
-    engine: '-',
-    catalog_number: '11,12',
-  });
-});
-
-test('package input hashes selected raw JSON and refuses unchecked overrides', async () => {
-  const base = nativePackageDocument({ type: 'mod-base', profile: 'p', generation: 'v1', needs_os: 'a'.repeat(64) });
-  const mod = nativePackageDocument({ type: 'mod', name: 'New', machine: 'synth', generation: 'v1' });
-  const files = new Map<string, Uint8Array>([
-    ['base/manifest.json', base],
-    ['alpha/manifest.json', mod],
-  ]);
-  const refresh = async (name: string): Promise<void> => {
-    const entries = [...files].filter(([path]) => path.startsWith(`${name}/`) && !path.endsWith('/files.sha256'));
-    const lines = await Promise.all(
-      entries
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(async ([path, data]) => `${hex(await sha256(data))}  ${path.slice(name.length + 1)}\n`),
-    );
-    files.set(`${name}/files.sha256`, encode(lines.join('')));
-  };
-  const source = {
-    paths: () => [...files.keys()],
-    read: async (path: string): Promise<Uint8Array> => files.get(path)!,
-  };
-  await refresh('base');
-  await refresh('alpha');
-  const set = await localSet(source);
-  expect([set.profile, set.generation]).toEqual(['p', 'v1']);
-  expect(set.packages.get('alpha')!.map((file) => file.path)).toEqual(['manifest.json', 'files.sha256']);
-  files.set('alpha/info.txt', encode('type=mod\nname=Old\nmachine=synth\ngeneration=v1\n'));
-  await refresh('alpha');
-  expect(
-    infoValues(
-      (await localSet(source)).packages.get('alpha')!.find((file) => file.path === 'manifest.json')!.data,
-      'manifest.json',
-    )['name'],
-  ).toBe('New');
-  files.delete('alpha/manifest.json');
-  await refresh('alpha');
-  files.set('alpha/manifest.json', mod);
-  await expect(localSet(source)).rejects.toThrow('does not list manifest.json');
-  await refresh('alpha');
-  files.set('alpha/manifest.json', encode('{'));
-  await expect(localSet(source)).rejects.toThrow('differs from its files.sha256');
-  await refresh('alpha');
-  await expect(localSet(source)).rejects.toThrow();
 });
 
 test('a library entry is read from its manifest.json only (an absent one is not_found)', async () => {
