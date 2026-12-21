@@ -374,8 +374,8 @@ export default function HomePage() {
               <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like.
             </p>
             <p className="update-warning">
-              <strong>Use XY Forever’s firmware import for official updates.</strong>
-              Updating through teenage engineering’s updater can permanently remove your ability to run custom firmware.
+              <strong>Use XY Forever’s firmware import for official updates.</strong> Updating through teenage
+              engineering’s updater can permanently remove your ability to run custom firmware.
             </p>
           </div>
           <BootSequence />
