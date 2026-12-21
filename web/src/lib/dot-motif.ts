@@ -191,24 +191,24 @@ const lock: Layout = (w, h, step) => {
   };
 };
 
-// A browser window (title bar with its three dots) holding one setting: the pointer moves to its switch and clicks
-// it, the switch flips on (orange) or off, and the pointer moves back.
+// One setting, changed in either place: a browser window (title bar with its three dots) where the pointer clicks
+// the switch on, then an OP-XY (screen, four knobs, two key rows) where a knob turns the same switch off. Each
+// drawing dissolves into the other, sweeping from the top left.
 const browser: Layout = (w, h, step) => {
   const at = snapper(step),
+    half = step / 2,
     page = { l: at(w * 0.06), r: at(w * 0.94), top: at(h * 0.06), bottom: at(h * 0.94) },
     bar = page.top + step * 2,
     sy = at((bar + page.bottom) / 2),
     sx = at(w * 0.55),
     len = step * 2,
     rad = step * 2,
-    half = step / 2,
     home: Pt = [at(w * 0.82), sy + rad],
     press: Pt = [sx, sy + rad],
-    lap = 3200;
+    scene = 3200,
+    blend = 1000,
+    lap = 2 * (scene + blend);
   const arrow = ['X', 'XX', 'XXX', 'XXXX', 'XXXXX', 'XXX', '  XX', '   X'];
-  const edge = (x: number, y: number) =>
-    ((Math.abs(x - page.l) < half || Math.abs(x - page.r) < half) && span(y, page.top, page.bottom, half)) ||
-    ((Math.abs(y - page.top) < half || Math.abs(y - page.bottom) < half) && span(x, page.l, page.r, half));
   /** 1 on the pointer whose tip is at p, 0.5 on its dark rim, 0 elsewhere. */
   const pointer = (x: number, y: number, [px, py]: Pt) => {
     const u = Math.round((x - px) / step),
@@ -224,18 +224,19 @@ const browser: Layout = (w, h, step) => {
       if (on(u + a, v + b)) return 0.5;
     return 0;
   };
-  return (x, y, t) => {
-    const turn = t / lap,
-      j = Math.floor(turn),
-      phase = turn - j,
-      flip = ease((phase - 0.3) / 0.1),
-      on = j % 2 ? 1 - flip : flip,
+  /** The browser at phase 0..1: the switch goes from off to on. */
+  const web = (x: number, y: number, phase: number): Light => {
+    const on = ease((phase - 0.3) / 0.1),
       go = ease((phase - 0.06) / 0.22) * (1 - ease((phase - 0.5) / 0.25)),
       tip: Pt = [at(home[0] + (press[0] - home[0]) * go), at(home[1] + (press[1] - home[1]) * go)],
       p = pointer(x, y, tip);
     if (p === 1) return [0, 1];
     if (p) return [0, 0];
-    if (edge(x, y)) return [0, 0.5];
+    if (
+      ((Math.abs(x - page.l) < half || Math.abs(x - page.r) < half) && span(y, page.top, page.bottom, half)) ||
+      ((Math.abs(y - page.top) < half || Math.abs(y - page.bottom) < half) && span(x, page.l, page.r, half))
+    )
+      return [0, 0.5];
     if (Math.abs(y - (page.top + step)) < half)
       return [0, [1, 2, 3].some((k) => Math.abs(x - page.l - k * step) < half) ? 0.7 : 0];
     if (Math.abs(y - bar) < half && span(x, page.l, page.r, half)) return [0, 0.5];
@@ -245,6 +246,56 @@ const browser: Layout = (w, h, step) => {
     if (track < rad + half) return [0.9 * on, 0.6 * (1 - on)];
     if (Math.abs(y - sy) < half && x > page.l + step * 1.5 && x < sx - len - rad - step * 1.5) return [0, 0.35];
     return [0, 0];
+  };
+  // The OP-XY, laid out in whole dots (c, r) from its body's top left corner; it shares the window's sides.
+  const cols = Math.round((page.r - page.l) / step),
+    rows = 12,
+    top = at(h / 2 - (rows * step) / 2),
+    knobs = Math.min(4, Math.floor((cols - 12) / 4)),
+    first = 13 + Math.floor((cols - 13 - (4 * knobs - 1)) / 2),
+    turned = 0,
+    onAngle = -Math.PI / 4,
+    offAngle = (-3 * Math.PI) / 4,
+    idle = [onAngle, -Math.PI / 2, (-5 * Math.PI) / 6, -Math.PI / 6];
+  /** The OP-XY at phase 0..1: a knob turns back and the switch goes from on to off. */
+  const device = (x: number, y: number, phase: number): Light => {
+    const c = Math.round((x - page.l) / step),
+      r = Math.round((y - top) / step);
+    if (c < 0 || c > cols || r < 0 || r > rows) return [0, 0];
+    const corner = (c === 0 || c === cols) && (r === 0 || r === rows);
+    if (c === 0 || c === cols || r === 0 || r === rows) return corner ? [0, 0] : [0, 0.5];
+    const turn = ease((phase - 0.25) / 0.15),
+      on = 1 - ease((phase - 0.3) / 0.1),
+      lit = ease((phase - 0.1) / 0.12) * (1 - ease((phase - 0.55) / 0.15));
+    // The screen, with the switch on it: a rounded track and a round thumb.
+    if (c >= 2 && c <= 10 && r >= 2 && r <= 6) {
+      const dr = r - 4,
+        thumb = 4 + 4 * on;
+      if (Math.abs(dr) <= 1 && Math.abs(c - thumb) + Math.abs(dr) <= 1) return [0, 1];
+      if (Math.abs(dr) <= 1 && c >= 3 && c <= 9 && !(Math.abs(dr) === 1 && (c === 3 || c === 9))) return [0.9 * on, 0];
+      return [0, 0.3];
+    }
+    // The knobs: a ring of eight dots, each with a bright mark at its angle.
+    const k = Math.floor((c - first + 0.5) / 4);
+    if (k >= 0 && k < knobs && Math.max(Math.abs(r - 4), Math.abs(c - (first + 1 + 4 * k))) === 1) {
+      const angle = k === turned ? onAngle + (offAngle - onAngle) * turn : idle[k]!,
+        dx = x - (page.l + (first + 1 + 4 * k) * step) - step * 1.2 * Math.cos(angle),
+        dy = y - (top + 4 * step) - step * 1.2 * Math.sin(angle),
+        mark = Math.exp(-(dx * dx + dy * dy) / (step * 0.6) ** 2);
+      if (k === turned) return [mark * lit, 0.45 + 0.55 * mark * (1 - lit)];
+      return [0, 0.45 + 0.55 * mark];
+    }
+    // Two rows of keys, two dots wide each.
+    return (r === 8 || r === 10) && c >= 2 && c <= cols - 2 && (c - 2) % 3 < 2 ? [0, 0.45] : [0, 0];
+  };
+  return (x, y, t) => {
+    const p = t % lap,
+      sweep = (x + y) / (w + h),
+      mix = (a: Light, b: Light, m: number): Light => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
+    if (p < scene) return web(x, y, p / scene);
+    if (p < scene + blend) return mix(web(x, y, 1), device(x, y, 0), ease(((p - scene) / blend - 0.4 * sweep) / 0.6));
+    if (p < 2 * scene + blend) return device(x, y, (p - scene - blend) / scene);
+    return mix(device(x, y, 1), web(x, y, 0), ease(((p - 2 * scene - blend) / blend - 0.4 * sweep) / 0.6));
   };
 };
 
