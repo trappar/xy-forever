@@ -28,7 +28,7 @@ class Stock121PeerSession;
 // key_ui hooks below run on b inside the menu loop.
 namespace xy_forever { namespace xyf_boot {
 static const uint32_t item_catalog = 0x10, item_boot_default = 0x11, item_boot_entry = 0x20;   // + index
-// Test 059 (XYF_MENU_ON_FAILURE): CHECK the default / entry + index before BOOT.
+// Test 059: CHECK the default / entry + index before BOOT.
 // a reads, matches and admits the image with storage still mounted and answers
 // a CheckStatus blob; a following BOOT of the same index serves it. A failed
 // check keeps the session (and the mount) for the menu.
@@ -122,15 +122,10 @@ static const uint32_t catalog_buffer = 0x8b810000u, catalog_capacity = 0x1000u; 
 static const uint32_t library_buffer = 0x8b812000u;                                 // a: Library; b: Catalog
 static const uint32_t scan_buffer = 0x8b814000u, scan_capacity = 0xa000u;          // a: scan scratch
 static const uint32_t blob_ms = 15000;          // b: bound for the catalog transfer
-#if defined(XYF_ONE_SESSION)
 // v3: no session cap (wrap-safe xyf_clock); the menu stays up as long as the user wants.
 // A's idle rule still ends a session whose B stopped talking.
 static const uint32_t role0_cap_ms = 0xffffffffu;    // = peer_services::no_cap
 static const uint32_t role1_menu_cap_ms = 0xffffffffu, role1_boot_cap_ms = 30000;
-#else
-static const uint32_t role0_cap_ms = 300000;    // a: whole held session (menu); idle rule ends it sooner
-static const uint32_t role1_menu_cap_ms = 300000, role1_boot_cap_ms = 30000;
-#endif
 struct MenuInfo {
     uint32_t play, catalog_bytes, catalog_ok, catalog_entries;
     uint32_t choice, choice_entry, commands, commands_seen;   // choice: 0 none, 1 default, 2 entry
@@ -158,7 +153,6 @@ bool menu_forced();
 // #197: A's doubt at the power-on check of the default (xyf_converge.hpp Doubt; 0: none). The menu then converges first
 // (key_ui: the progress screen, then the default boots) and never times out. take_converge: the doubt, once per boot.
 uint32_t take_converge();
-#if defined(XYF_ONE_SESSION)
 // Test 065 (b): the USB command plumbing on the file boot's session (menu_link delegates).
 bool link_value(uint32_t value);          // one tagged command (raw value), answered by a's loop
 bool link_up();
@@ -185,6 +179,5 @@ void link_answer(uint32_t& value, uint32_t& error);
 // off. close_ms bounds the wait for a request still open (wait: false: not waited for).
 static const uint32_t close_ms = 500;
 bool link_close(bool wait);
-#endif
 }}
 #endif

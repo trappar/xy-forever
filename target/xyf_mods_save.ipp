@@ -116,9 +116,7 @@ uint32_t fail(const char* a, const char* b = "", const char* c = "") {
     *o.at = 0;
     sv.stage = sv.marked && !sv.stopping ? sv_unmark : sv_failed; // #291: a failure ends the plan
     sv.failed = 1; // menu.converge reports it until the next sequence (#204)
-#if defined(XYF_MENU_LOG)
     usb_service::menu_log_event("plan: ended", sv.reason);
-#endif
     usb_service::plan_progress(0, 0, "");
     sv.plan_steps = sv.step_now = 0;
     usb_service::save_log_drop(); // a failed sequence writes no line
@@ -154,7 +152,6 @@ void plan_step(const char* label, uint32_t ms, bool titled = false) {
         run.job = 0x30000u + (sv.serial << 8) + sv.step_now;
         run.bar = 0;
     }
-#if defined(XYF_MENU_LOG)
     char n[24];
     xg::Out o = {n, n + sizeof(n) - 1, true};
     xg::put_number(o, sv.step_now);
@@ -162,7 +159,6 @@ void plan_step(const char* label, uint32_t ms, bool titled = false) {
     xg::put_number(o, sv.plan_steps);
     *o.at = 0;
     usb_service::menu_log_event("plan: step", n, label);
-#endif
 }
 // #289: the setup's step i of setup_steps begins (once each; a resumed setup passes the done ones at once): job.status,
 // the menu log and the progress screen's title say which.
@@ -177,7 +173,6 @@ void setup_step(uint32_t i, const char* label) {
     run.plan_before = xyf::step_times::before(xyf::step_times::setup_ms, i - 1, setup_steps); // #418: by time
     run.plan_weight = xyf::step_times::setup_ms[i - 1];
     run.plan_total = xyf::step_times::before(xyf::step_times::setup_ms, setup_steps, setup_steps);
-#if defined(XYF_MENU_LOG)
     char n[24];
     xg::Out o = {n, n + sizeof(n) - 1, true};
     xg::put_number(o, i);
@@ -185,7 +180,6 @@ void setup_step(uint32_t i, const char* label) {
     xg::put_number(o, setup_steps);
     *o.at = 0;
     usb_service::menu_log_event("setup: step", n, label);
-#endif
 }
 const char* again() { return "Boot"; } // #187: m4's label
 // The progress screen's bar as of now, and a redraw (1) on a stage or phase change (#416: the dots' moves between
@@ -316,7 +310,6 @@ uint32_t check() {
     setup_step(4, "Reading content packs");
     return 1;
 }
-#if defined(XYF_TFW_CHECK)
 // #290: the packs on the device and the pack steps the saved inputs need (xyf_pack_plan.hpp); then the plan's size.
 // Imports and deletes change the saved lists (an import's .tfw name becomes its folder, the marks are cleared): the
 // record is written then, as is a pack change not written yet.
@@ -441,11 +434,9 @@ uint32_t pack_scan_step() {
     // #291: a step STOP can stop at once (a pack step) makes the plan resumable: its record first
     sv.stage = pk_plan.count ? sv_plan_mark : sv_pack_step;
     pk_title = run.title;
-#if defined(XYF_MENU_LOG)
     char d[12];
     m::decimal(d, sv.plan_steps);
     usb_service::menu_log_event("plan: steps", d, sv.base);
-#endif
     return 1;
 }
 // #418: the step's label (pk_label, the screen's heading): the pack's name as the Content page shows it (usb_service
@@ -523,25 +514,15 @@ uint32_t pack_running() {
     const xpk::Step& step = pk_plan.steps[sv.pack_at];
     const xpk::Pack& pack = pk_actual.packs[step.pack];
     if (step.op == xpk::op_import && v.folder[0]) pack_edit(pe_rename, v.folder, pack.id); // one identity
-#if defined(XYF_MENU_LOG)
     char removed[12] = "";
     if (step.op == xpk::op_collect) m::decimal(removed, v.status); // the blobs it removed
     if (step.op == xpk::op_import) m::decimal(removed, v.members); // #413: the members it extracted this run
     if (pack.kind == xpk::k_library) m::decimal(removed, v.total); // a firmware: its files, counted and deleted
     usb_service::menu_log_event("plan: done", pk_label, removed);
-#endif
     ++sv.pack_at;
     sv.stage = sv_pack_step;
     return 1;
 }
-#else
-uint32_t pack_scan_step() {
-    sv.stage = sv.next;
-    return 1;
-}
-uint32_t pack_step() { return 0; }
-uint32_t pack_running() { return 0; }
-#endif
 // #178: no stock entry, or no record and no default (the first start after Track 5): the stock entry adopted from the
 // stock updater's own os.ldr (usb_service adopt_start: hashed, copied, read back, renamed in), or only the stock
 // entry there made the default; then the check again. Once per sequence (sv.adopted: 2 copied, 1 only the default).
@@ -774,9 +755,7 @@ uint32_t content_setting() {
         reading_screen(false);
         if (sv.cset == 1) { // #289: check()'s: back to the check
             sv.cset = 2;
-#if defined(XYF_MENU_LOG)
             usb_service::menu_log_event("content set: written for", sv.base);
-#endif
             sv.stage = sv_check;
             return 1;
         }
@@ -789,9 +768,7 @@ uint32_t content_setting() {
         sv.cset = 3;
         char d[12];
         m::decimal(d, v.error);
-#if defined(XYF_MENU_LOG)
         usb_service::menu_log_event("content set: skipped, error", d, sv.base);
-#endif
         sv.stage = sv_check;
         return 1;
     }

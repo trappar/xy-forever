@@ -14,7 +14,6 @@
 //   deleted packs' space freed.
 // - take (#424): a pack in content/dlc without our records made ours in place (usb_service_pack_take.ipp), before its
 //   unlink. A delete of such a pack deletes it as it is (its folder from content/dlc, no records).
-#if defined(XYF_TFW_CHECK)
 namespace xpk = xyf::packs;
 const U32 pack_error = 15, pack_phase_done = 8, pack_phase_failed = 9; // as a content switch's e_content, phases
 enum PackJobStage : U32 {
@@ -413,4 +412,3 @@ void pack_job_status(uint8_t seq, U32 want) {
     result.last_status = code;
     job_status_send(seq, p);
 }
-#endif

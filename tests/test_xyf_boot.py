@@ -218,23 +218,26 @@ class XyfBootTest(unittest.TestCase):
     def test_owner_flow_unmounts_before_freezing_and_refuses_on_any_failure(self):
         owner = body(SOURCE, 'bool role0_menu_boot(U32& bytes, U32& crc) {')
         self.assertLess(owner.index('session.begin('), owner.index('storage.begin_fresh('))
-        boot = owner[owner.index('// Boot: pick, read') :]
-        self.assertLess(boot.index('storage.end()'), boot.index('admit(reinterpret_cast<Byte*>(staging)'))
-        self.assertLess(boot.index('admit(reinterpret_cast<Byte*>(staging)'), boot.index('session.freeze_image('))
+        # Test 059: the check (a_prepare) reads, matches and admits while mounted; the boot then unmounts and freezes.
+        prepare = body(SOURCE, 'U32 a_prepare(')
+        self.assertLess(
+            prepare.index('xyf::cold_library::matches(selection, bytes, crc)'),
+            prepare.index('admit(reinterpret_cast<Byte*>(staging)'),
+        )
+        boot = owner[owner.index('U32 reason = a_prepared == index ?') :]
+        self.assertLess(boot.index('storage.end()'), boot.index('session.freeze_image('))
         self.assertIn('if (!serve) {\n            session.refuse();', boot)
-        self.assertIn('xyf::cold_library::matches(selection, bytes, crc)', boot)
         loop = owner[owner.index('while (running(status)) {') :]
         self.assertLess(loop.index('r.storage_end = U32(storage.end())'), loop.index('session.allow_close();'))
-        self.assertIn('lib.state.once[0] = 0;', owner)  # no 'once' while read-only
+        self.assertIn('lib.state.once[0] = 0;', body(SOURCE, 'U32 a_default_index('))  # no 'once' while read-only
 
     def test_client_flow(self):
         client = body(SOURCE, 'bool role1_menu_boot(U32& bytes) {')
-        # Test 059: the product's menu-on-failure path comes first (#if); --xyf-boot keeps this one.
-        client = client[client.index('#else\n    if (!b_lost && r.menu.play) {') :]
-        self.assertLess(client.index('xyf_boot::item_catalog'), client.index('xy_forever_key_ui();'))
-        self.assertLess(client.index('xy_forever_key_ui();'), client.index('xyf_boot::item_boot_default'))
-        self.assertIn('if (r.admit_reason != reason_ok) break;            // not admitted: never release', client)
-        self.assertIn('xyf::catalog::decode(', client)
+        loop = client[client.index('while (!b_lost && !boot_item) {') :]
+        self.assertLess(loop.index('b_fetch_begin(session);'), loop.index('xy_forever_key_ui();'))
+        self.assertLess(loop.index('xy_forever_key_ui();'), loop.index('xyf_boot::item_boot_default'))
+        self.assertIn('if (r.admit_reason != reason_ok) break; // not admitted: never release', client)
+        self.assertIn('xyf::catalog::decode(', body(SOURCE, 'bool b_take_catalog('))
 
     def test_commands_are_requests_that_the_storage_processor_answers(self):
         # Diagnosis 075: b's op-10 command was echoed by a's stock ISR while a was still mounting,

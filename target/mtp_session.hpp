@@ -2,8 +2,7 @@
 #define XYF_MTP_SESSION_HPP
 #include <stdint.h>
 #include "../native/mtp_responder.hpp"
-// The MTP session on processor B (build switch XYF_MTP_SESSION: the simulator and the test build
-// xyf-mtp-usb, never the product). The responder core (native/mtp_responder) runs over B's timed file client:
+// The MTP session on processor B (every build and the simulator). The responder core (native/mtp_responder) runs over B's timed file client:
 // one request per FileOps call, run from B's menu loop (usb_service mtp_pump), responder steps for at most a
 // slice per pass. Speed (2026-11-15): while MTP traffic is active the menu loop's pass repeats driver passes and steps
 // (usb_service mtp_burst, up to 40 ms), so small operations finish within one pass. An open session is not a job: only an operation in flight (Responder::busy) holds the

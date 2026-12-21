@@ -4,22 +4,18 @@
 #include "xyf_smmr.hpp"
 #include "../native/ldr.hpp"
 #include "warm_snapshot.hpp"
-#if defined(XYF_FILE_BOOT)
 #include "file_boot.hpp"
 // Set by file boot: 1 when an admitted, CRC-checked storage image (bytes below) sits
 // in the boot buffer. cold.cpp re-admits it before use.
 extern "C" volatile uint32_t xy_forever_storage_image_loaded;
 extern "C" volatile uint32_t xy_forever_storage_image_bytes;
-#if defined(XYF_PLAIN_IMAGES)
 extern "C" volatile uint32_t xy_forever_storage_image_plain;   // file_boot admit (Test 051)
-#endif
 // No library image to boot (file_boot.cpp): B shows why; both then halt.
 extern "C" void xy_forever_no_image();
 // The cold LDR policy, published for file boot's admission check.
 extern "C" {
 const xyf_core::Policy* volatile xy_forever_cold_policy __attribute__((section(".data"))) = 0;
 }
-#endif
 
 // #378: the stock CPLB tables (docs/hardware/boot.md) describe the SPI2 memory-mapped window
 // (0x40000000..0x48000000) as ordinary memory, for data and for instructions, and nothing answers an access there
@@ -149,20 +145,15 @@ void xy_forever_cold_run() {
         stop();
     const xyf_core::Policy policy = {allowed, sizeof(allowed) / sizeof(allowed[0]), protected_ranges,
                                      sizeof(protected_ranges) / sizeof(protected_ranges[0])};
-#if defined(XYF_FILE_BOOT)
     xy_forever_cold_policy = &policy;
-#endif
     xy_forever_guard_spi2_window();   // #378, before any link traffic
-#if defined(XYF_FILE_BOOT)
     // Test025 (XY Forever): both processors, every boot; a reads the firmware
     // file and serves it to b; each boots it only after a commit. Always
     // returns.
     xy_forever_file_boot();
-#endif
 
     // The outer stream initially occupied 0x8a000000. It is now fully consumed.
     U32 boot_bytes = descriptor.payload_bytes;
-#if defined(XYF_FILE_BOOT)
     // Test016: re-admit file boot's storage image by structure (same policy
     // and entry; hand_off has CRC-checked this exact copy).
     bool from_storage = false;
@@ -180,13 +171,10 @@ void xy_forever_cold_run() {
         xy_forever_no_image();
         stop();
     }
-#endif
     bool patch = true;
-#if defined(XYF_PLAIN_IMAGES)
     // Test 051: a plain official image (re-admitted above by the same policy
     // and entry) has no reporter: boot it unpatched.
     if (from_storage && xy_forever_storage_image_plain == 1u) patch = false;
-#endif
     if (patch && !xy_forever_patch_warm_snapshot(reinterpret_cast<Byte*>(0x8a000000u), boot_bytes, policy)) {
         xy_forever_no_image();
         stop();                 // admission checked the slot: not expected

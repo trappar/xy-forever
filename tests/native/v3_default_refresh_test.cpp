@@ -76,9 +76,18 @@ const U32 catalog_capacity = sizeof(catalog_data);
 const catalog::Catalog* catalog() { return b_catalog_ok ? &cached : nullptr; }
 }
 // Match the namespace spelling used by key_ui's production function.
-namespace xy_forever { namespace xyf_boot {
+namespace xy_forever {
+namespace xyf_boot {
 const catalog::Catalog* catalog() { return ::xyf_boot::catalog(); }
-}}
+}
+// The saved pick (xyf_mods_io) and the content switch have their own tests: here every pick is allowed and has its
+// content.
+namespace mods_io {
+U32 boots_next_check(const char*) { return P::s_ok; }
+void base_pick_id(const char*) {}
+}
+}
+U32 content_begin(const char*, bool) { return P::s_ok; }
 namespace storage_server {
 const U32 usb_mode_item = 7;
 bool ensure_mounted(TestFs&) { return true; }

@@ -405,7 +405,6 @@ const uint8_t* stream(uint32_t at, uint32_t count) {
     if (at <= stream_capacity && count <= stream_capacity - at) lines(stream_buffer + at, count, true);
     return reinterpret_cast<const uint8_t*>(stream_buffer + at);
 }
-#if defined(XYF_USB_FILE_WRITE)
 Reply stage_blob_link(const char* temporary, const uint8_t* hash, bool seal) {
     namespace ml = managed_blob_link;
     char frame[ml::frame_bytes];
@@ -425,7 +424,6 @@ Reply create_blob(const char* path) {
 Reply put_blob_start(const uint8_t* data, uint32_t count) {
     return write_start(int(managed_blob_link::put_handle), data, count);
 }
-#endif
 Reply readdir(uint32_t folder, uint8_t* entry) {
     Stock121PeerSession* session;
     Reply why;
@@ -694,8 +692,6 @@ void release(volatile uint32_t& mounted) {
     mounted = 0;
 }
 
-#if defined(XYF_USB_FILE_WRITE)
 #include "file_client_write.ipp"   // the write commands
-#endif
 }}
 #endif

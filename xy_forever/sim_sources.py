@@ -36,7 +36,7 @@ TARGET_SOURCES = (
     'ui_gfx',  # the bar's scale() (nothing is drawn)
     'knob_input',  # the knob reader
     'mtp_session',
-)  # the MTP session (XYF_MTP_SESSION)
+)
 NATIVE_SOURCES = (
     'ldr',
     'hash',

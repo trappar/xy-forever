@@ -120,11 +120,7 @@ const char* const roots[storages] = {"/yaffs2", "/fat32"};
 const char* const descriptions[storages] = {"system", "user"};
 const char* const volumes[storages] = {"yaffs2", "fat32"};
 const U32 storage_ids[storages] = {system_storage, user_storage};
-#if defined(XYF_FAT_READ_ONLY)
-const bool user_read_only = true;
-#else
 const bool user_read_only = false;
-#endif
 const U16 operations[] = {op_get_device_info,
                           op_open_session,
                           op_close_session,

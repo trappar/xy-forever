@@ -9,7 +9,6 @@
 // while the stock code they reach matches fat_spans (CRC, once per attach). The 1.2.1 bootloader installs no RSI
 // lock: A's single loop makes every yaffs and FAT access, one at a time.
 // No mount-time write: FatFs's mount reads the MBR, the boot sector and FSINFO. Nothing is ever formatted.
-#if defined(XYF_MTP)
 namespace F = xyf_core::fat;
 // The stock eMMC code the four sector calls reach (re/reach.py 88a08558 88a08566 88a08574 88a08582; re/spans.py
 // over all 26 census files). Their remaining calls are the log (11a01f32) and assert (11a01f4c) helpers.
@@ -29,11 +28,9 @@ volatile U32 fat_spans_seen __attribute__((section(".data"))) = 0;    // fat_mis
 bool sectors_read(void*, uint32_t physical, uint8_t* buffer, uint32_t count) {
     return a_side::fat_sectors(physical, buffer, count, false);
 }
-#if !defined(XYF_FAT_READ_ONLY)
 bool sectors_write(void*, uint32_t physical, const uint8_t* buffer, uint32_t count) {
     return a_side::fat_sectors(physical, const_cast<uint8_t*>(buffer), count, true);
 }
-#endif
 // The volume may be used now: attached (spans checked) and no boot partition selected.
 bool fat_ready() {
     if (boot_selected()) return false;
@@ -44,11 +41,7 @@ bool fat_ready() {
         fat_state = 2;
         return false;
     }
-#if defined(XYF_FAT_READ_ONLY)
-    const F::SectorIo io = {0, sectors_read, 0};
-#else
     const F::SectorIo io = {0, sectors_read, sectors_write};
-#endif
     F::attach(io);
     fat_state = 1;
     return true;
@@ -163,7 +156,3 @@ U32 fat_rename(const char* from, const char* to) {
     const int r = F::rename(from, to);
     return r < 0 ? U32(-r) : 0;
 }
-#else
-void fat_close() {}
-bool register_fat() { return true; }
-#endif

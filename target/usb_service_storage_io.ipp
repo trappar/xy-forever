@@ -1,7 +1,5 @@
 // Included by usb_service.cpp: existing bounded storage IO shared by its jobs.
-#if defined(XYF_CONTENT_SWITCH)
 U32 restore_catalog(uint8_t* t, U32 n); // usb_service_adopt.ipp
-#endif
 struct ContentIo {
     U32 link;
     int fail(const file_client::Reply& r) {
@@ -64,7 +62,6 @@ struct ContentIo {
         if (code == P::s_link || code == P::s_state) link = 1;
         return code == P::s_ok ? 0 : -1;
     }
-#if defined(XYF_CONTENT_SWITCH)
     // File metadata from the existing stat RPC. Return 1 for an absent name.
     int stat_asset(const char* path, xyf::managed_asset::File& file) {
         if (link || !storage_server::valid_path(path)) return -1;
@@ -97,7 +94,6 @@ struct ContentIo {
     // #331, #507: op1_factory.json with another tool's additions dropped, in place (the content switch checks the
     // SHA-256): its new length, 0 when it cannot be put back.
     U32 put_back(uint8_t* t, U32 n) { return restore_catalog(t, n); }
-#endif
     int list_one(const char* folder, U32 skip, char* name, uint32_t& kind) {
         if (link || file_engine::decide_engine(file_engine::op_list, folder) != file_engine::allow) return -1;
         uint8_t page[6 + file_client::max_name];

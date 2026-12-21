@@ -21,4 +21,4 @@ restarts), from RAM, so it answers while storage does not. `state`: no menu log 
 | `text` | rest, 0..1008 B | this boot's lines from `at`, ASCII, each `<seconds>.<ms> <text>` (the file's add `b<boot> ` before) |
 
 On an error: the status only. Errors: `bad_request`, `state`. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Answered while a job holds
-the device (others answer `busy` then). Build switch `XYF_USB_FILE_WRITE` (on in product builds; without it: `unsupported`). Since 1.34.
+the device (others answer `busy` then). Since 1.34.

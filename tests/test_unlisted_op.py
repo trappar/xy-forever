@@ -32,7 +32,7 @@ class UnlistedOpTest(unittest.TestCase):
             code = '\n'.join(line.split('//')[0] for line in body.splitlines())
             self.assertNotIn('s_unsupported', code, name[1])
         service = (ROOT / 'target/usb_service.cpp').read_text()
-        self.assertIn('#if defined(XYF_MTP_SESSION) || defined(XYF_MTP_USB)\n#include "unlisted_op.hpp"', service)
+        self.assertIn('\n#include "unlisted_op.hpp"', service)
 
 
 if __name__ == '__main__':

@@ -120,7 +120,7 @@ class SpecTest(unittest.TestCase):
         broken(lambda s: command(s, 'file.read')['request']['fields'][1].update(encoding='ascii'), 'only for cstr/text')
         broken(lambda s: command(s, 'file.read')['reply'].update(extensible=True), 'cannot be extensible')
         broken(lambda s: command(s, 'stage.data')['reply'].pop('extensible'), "missing key 'extensible'")
-        broken(lambda s: command(s, 'file.write_staged').pop('switch_optional'), 'switch_optional is required')
+        broken(lambda s: command(s, 'stage2.info').pop('switch_optional'), 'switch_optional is required')
         broken(lambda s: command(s, 'stage.begin').update(switch_optional=True), 'switch_optional is required')
         broken(lambda s: s['common_errors'][0].update(status='ok'), 'not a failure status')
         broken(lambda s: s['common_errors'][0].update(**{'except': ['nothing']}), 'except must list commands')
@@ -213,7 +213,7 @@ class GoldenFramesTest(unittest.TestCase):
         info = P.Hello(g['fields']['info'])
         image = info.keys['image']
         product = builder.usb_switches('xyf-product')
-        self.assertEqual(product, {'XYF_MTP', 'XYF_USB_FILE_WRITE', 'XYF_USB_SET_DEFAULT', 'XYF_TFW_CHECK'})
+        self.assertEqual(product, set())  # every product command is in every build; no switch on
         compiled = self.device_hello(product, info.keys['version'], info.keys['mode'])[0]
         self.assertEqual(compiled, g['fields']['info'].replace(';image=%s;' % image, ';image=unknown;'))
         self.assertEqual(P.hello_text(info.keys['version'], image, info.keys['mode'], product), g['fields']['info'])
@@ -242,12 +242,11 @@ class GoldenFramesTest(unittest.TestCase):
         self.assertIn('uint8_t p[4 + P::max_hello];', us)
 
     def test_cmds_bitmap_follows_the_switches(self):
-        """Six combinations of the build switches (none, all, and four where each switch is on in its own two:
-        every switch on and off, and any two differ both ways): the generated #if blocks give the spec's bitmap."""
+        """Every combination of the build switches (the lab build's XYF_A_STAGE and the run-time XYF_STAGE2_LOADED):
+        the generated #if blocks give the spec's bitmap."""
         switches = sorted({c['switch'] for c in spec()['commands'] if c['switch']})
-        self.assertEqual(len(switches), 4)  # with the run-time XYF_STAGE2_LOADED
-        rows = list(itertools.combinations(range(4), 2))  # distinct pairs of the four mixed combinations
-        combos = [set(), set(switches)] + [{s for s, row in zip(switches, rows) if r in row} for r in range(4)]
+        self.assertEqual(switches, ['XYF_A_STAGE', 'XYF_STAGE2_LOADED'])
+        combos = [set(c) for n in range(len(switches) + 1) for c in itertools.combinations(switches, n)]
         for on in combos:
             with self.subTest(switches=on):
                 hello, cmds = self.device_hello(on)

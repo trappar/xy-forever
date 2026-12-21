@@ -39,6 +39,6 @@ convergence swaps `/fat32/projects/workspace.{xy,oxy}` with `/fat32/xy-forever/w
 `/fat32` is absent or unmountable; `Action::continue_boot` in the menu promotes to converge when the active
 workspace does not match the default.
 
-Code: `target/usb_service.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp` (`XYF_ONE_SESSION`),
+Code: `target/usb_service.cpp` (`home_*`), `file_boot.cpp` and `key_ui.cpp`,
 `storage_server.cpp`, `peer_services.cpp` (RPC mode), `menu_link.cpp`. Home, reads, dry runs, reboots,
 writes, set default without a reboot, and install from home have run on the device.

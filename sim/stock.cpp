@@ -482,11 +482,9 @@ uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
         if (role) crash("B called the yaffs lookup (A's only)");
         return find_object(u(0), s(1), int(u(2)), static_cast<uint32_t*>(p(4)), static_cast<int*>(p(5)),
                            static_cast<int*>(p(6)));
-#if defined(XYF_CONTENT_SWITCH)
     case 0x88a0199au: // yaffs object creator: a hardlink (managed content only)
         if (role || u(0) != 4 || u(3) || u(4) || u(5) || u(7) || u(8)) crash("bad hardlink creator operands");
         return create_managed_alias(u(1), s(2), u(6));
-#endif
     case 0x889fa834u:                                   // yaffs rename
         if (role) crash("B called the yaffs rename (A's only)");
         return uint64_t(int64_t(rename_object(s(0), s(1))));

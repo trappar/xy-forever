@@ -551,8 +551,11 @@ class HostToolTest(unittest.TestCase):
                 host.connect = original
             return code, out.getvalue(), fake.sent
 
-        lean = P.hello_text('0.1.0', 'f458e3cc', 'product', set())  # no file write (boots next), MTP test
-        full = P.hello_text('0.1.0', 'f458e3cc', 'product', {'XYF_MTP', 'XYF_USB_FILE_WRITE', 'XYF_USB_SET_DEFAULT'})
+        full = P.hello_text('0.1.0', 'f458e3cc', 'product', set())
+        bits = P.answered(set())
+        missing = sum(1 << t for t in (*range(0x13, 0x1F), P.ids.BOOTS_NEXT))  # no file writes, no boots-next
+        lean = full.replace('cmds=%032x' % bits, 'cmds=%032x' % (bits & ~missing))
+        self.assertNotEqual(lean, full)
         old = 'XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e'
         code, out, sent = run(full, ['wait'])
         self.assertEqual(code, 0)

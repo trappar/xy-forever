@@ -51,8 +51,6 @@ uint32_t remote_set_packs(uint32_t flags, const char* base, const char* mods, co
     ++ppick.flips;
     ppick.since = units();
     ch_due = 1; // #470: home's changes (and pending) as of now
-#if defined(XYF_TFW_CHECK)
     usb_service::content_stale(); // the host's own change: what is on the device read again (a .tfw it just put)
-#endif
     return s_ok;
 }

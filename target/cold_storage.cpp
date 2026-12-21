@@ -2,9 +2,7 @@
 #include "xyf_crc32.hpp"
 #include "retained_lookup.hpp"
 #include "xyf_smmr.hpp"
-#if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
 #include "managed_blob_link.hpp"
-#endif
 namespace xy_forever { namespace cold_storage {
 namespace {
 Result controller_ready(const Snapshot& s) {
@@ -268,7 +266,6 @@ int Stock121ReadOnlySession::direct_closedir(U32 dir) {
     return result;
 }
 int Stock121ReadOnlySession::direct_error() const { return direct_ok_ ? call<int()>(0x889f9982u)() : 0; }
-#if defined(XYF_USB_SET_DEFAULT) || defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 namespace {
 // Stock code only the read-write window reaches (raw 1.2.1 disassembly; each
 // span runs to its final RTS). yaffs_mount/unmount and the media write
@@ -297,10 +294,7 @@ __attribute__((noinline)) int y_unmount(U32 device) {
     return call<int(U32, const char*, int)>(0x889fb02cu)(device, "/yaffs2", 0);
 }
 }
-#endif
-#if defined(XYF_USB_SET_DEFAULT)
 #include "cold_storage_direct_write.ipp"
-#endif
 Result Stock121ReadOnlySession::begin_fresh(services::Phase phase) {
     if (phase != services::Phase::cold_after_teardown) return fail(Result::unavailable);
     if (attempted_ || guarded_ || activated_ || mounted_ || owner != 0xffffffffu) return fail(Result::busy);
@@ -389,7 +383,6 @@ bool Stock121ReadOnlySession::ready() const {
            byte(0x88072d8cu) == 1 && !(smmr(0x20076080u) & 0x80u) && !word(0x11b002a4u) && !word(0x11b002a8u) &&
            !word(0x11b002acu);
 }
-#if defined(XYF_USB_SET_DEFAULT)
 // Only in the XY Forever modes that offer "set default" (--xyf-boot, --xyf-usb):
 // every other image keeps the builder's ban on yaffs_write.
 Result Stock121ReadOnlySession::write_state_slot(const char* path, const services::Byte* data, U32 count,
@@ -463,8 +456,6 @@ Result Stock121ReadOnlySession::write_state_slot(const char* path, const service
     step = 10;
     return outcome;
 }
-#endif
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 // MTP mode (a): the state write's read-only -> read-write switch, but the
 // window stays open while the stock posix layer serves b's MTP requests. The
 // write gates are on whenever the window is closed, so media_guarded() is the
@@ -512,7 +503,6 @@ Result Stock121ReadOnlySession::close_write_window() {
     denied = 0;
     return Result::ok;
 }
-#if defined(XYF_ONE_SESSION)
 Result Stock121ReadOnlySession::reopen_read_only() {
     if (!fresh_ || !guarded_ || diagnostic_.stage == Stage::failed || diagnostic_.handles || mounted_ ||
         word(device_ + 0xe4) || !media_guarded(device_))
@@ -580,8 +570,6 @@ Result Stock121ReadOnlySession::repair_fresh(U32& step) {
     step = 5;                                            // read-only again, gated as begin_fresh
     return mount_guarded();
 }
-#endif
-#endif
 Result Stock121ReadOnlySession::end() {
     if (diagnostic_.handles) return fail(Result::open_handles);
     if (guarded_ && !media_guarded(device_)) return fail(Result::device);
@@ -633,20 +621,16 @@ Result Stock121ReadOnlySession::write_state_slot(const char*, const services::By
     step = 0;
     return Result::unavailable;
 }
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 Result Stock121ReadOnlySession::open_write_window(U32& step) {
     step = 0;
     return Result::unavailable;
 }
 Result Stock121ReadOnlySession::close_write_window() { return Result::unavailable; }
-#if defined(XYF_ONE_SESSION)
 Result Stock121ReadOnlySession::reopen_read_only() { return Result::unavailable; }
 Result Stock121ReadOnlySession::repair_fresh(U32& step) {
     step = 0;
     return Result::unavailable;
 }
-#endif
-#endif
 #endif
 bool Stock121ReadOnlySession::state_slot_path(const char* path) {
     static const char a[] = "/yaffs2/xy-forever/state-a.json", b[] = "/yaffs2/xy-forever/state-b.json";

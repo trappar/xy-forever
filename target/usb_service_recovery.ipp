@@ -1,5 +1,4 @@
 // Part of usb_service.cpp. Recovery runs only in the menu/service loop, never on the plain boot path.
-#if defined(XYF_CONTENT_SWITCH)
 void intent_failure(ContentSlot& c, const char* why) {
     if (c.source.fd >= 0 && !c.io.lost()) c.io.close(c.source.fd);
     c.source.fd = -1;
@@ -156,6 +155,3 @@ void recovery_turn() {
     }
     if (once) cslot().intent.undo = 1; // the source checked is the previous entry's
 }
-#else
-void recovery_turn() { recovery_pending = 0; }
-#endif

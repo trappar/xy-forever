@@ -85,6 +85,7 @@ void close_handles() {
 }
 U32 fat_closed = 0;
 void fat_close() { ++fat_closed; }                         // #513: /fat32 closed with B's handles
+bool close_managed_blob(cold_storage::Stock121ReadOnlySession&) { return true; } // no content switch blob open
 U32 window_touched = 0, library_dirty = 0;                   // the idle timer and the rescan flag
 void note(U32, U32, U32) {}
 bool mount(cold_storage::Stock121ReadOnlySession& storage) {

@@ -22,7 +22,6 @@ static_assert(sizeof(Result) == 24 * 4 + sizeof(peer_services::Diagnostic), "Res
 extern Result result;
 // b: one keepalive pass of the file boot's session (xyf_boot::tick).
 bool tick();
-#if defined(XYF_USB_SERVICE)
 // XY Forever USB service (b): send one tagged command item to a on the file boot's
 // session (a's loop answers it). False if a did not answer. usb_link_up(): the
 // link is still up.
@@ -34,6 +33,5 @@ uint32_t keepalives();                      // Test 065: keepalive count of the 
 // up to ms (0: back to normal). usb_idle(): up, nothing pending.
 void usb_patience(uint32_t ms);
 bool usb_idle();
-#endif
 }}
 #endif

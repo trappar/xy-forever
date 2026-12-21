@@ -14,10 +14,10 @@ and the next start boots straight in (destructive: it rewrites `/yaffs2/content/
 content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the
 default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not
 the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is
-prepared again). A build without the switch answers `no_content`. Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the
-next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the
-default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`.
-With `prepare` the same checks are made first (since 1.46)
+prepared again). Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files
+(`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link`
+that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the same checks
+are made first (since 1.46)
 
 | Request field (10 to 40 bytes) | Type | Meaning |
 |---|---|---|
@@ -29,5 +29,5 @@ With `prepare` the same checks are made first (since 1.46)
 |---|---|---|
 | `version` | u32 | reply format: 1 |
 
-On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `not_found`, `state`, `link`, `storage`, `no_content`, `started`. The reply never
-gains fields (it ends in `u32`). Tool timeout: 75 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.45.
+On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `not_found`, `state`, `link`, `storage`, `started`. The reply never gains fields (it
+ends in `u32`). Tool timeout: 75 s. Since 1.45.

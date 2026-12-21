@@ -127,7 +127,7 @@
       "doc": "Development aid: the USB service's counters, the processor link, the file server, boot timing, the last dry-run boot, the menu's last input events and its frame times (`uv run xyf-host inputs`, `frames`)."
     },
     {
-      "type": "0x65", "name": "diag.menu_log", "symbol": "menu_log", "class": "product", "since": "1.34", "switch": "XYF_USB_FILE_WRITE", "switch_optional": true,
+      "type": "0x65", "name": "diag.menu_log", "symbol": "menu_log", "class": "product", "since": "1.34", "switch": null,
       "summary": "read the XY Forever menu's log of this boot, live",
       "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [4, 4], "fields": [
@@ -224,7 +224,7 @@
       "doc": "`state` when not every announced byte arrived. After any error the staging is discarded; start again with `stage.begin`. A repeated `stage.end` after an ok one (a retry after a lost reply) is ok again and keeps the staging, until `boot.install`, `boot.uninstall` or `file.copy` uses it up or a `stage.begin` replaces it."
     },
     {
-      "type": "0x13", "name": "file.write_staged", "symbol": "file_write", "class": "product", "since": "1.1", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x13", "name": "file.write_staged", "symbol": "file_write", "class": "product", "since": "1.1", "switch": null,
       "summary": "write the staged image to a file under /yaffs2/ (the write area)",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [42, 272], "fields": [
@@ -239,7 +239,7 @@
       "doc": "Creates or replaces the file, reads it back and compares its CRC-32 (`crc` on a difference). A path the device's write check rejects is `refused` (1.0: `bad_request`): since 1.13 the write area is all of `/yaffs2/` except the dev-menu marker `/yaffs2/bootloader.dev` and the stock updater's inbox `/yaffs2/upgrade` (and anything inside it), both any ASCII case and also when reached through a link; also a path with an empty, `.` or `..` part, or a control byte. Before 1.13 the area was `/yaffs2/xy-forever/` and (1.7) `/yaffs2/content/`, no name holding `bootloader`; a request whose length does not match its path is `bad_request`. Needs a complete staging (`state` otherwise). The host tool restarts the device (`device.reboot`) and stages again before each write, the tested path; a second write in the same boot is untested. The host waits 60 s plus 1 s per 20000 bytes. To be replaced by streaming file commands."
     },
     {
-      "type": "0x14", "name": "file.list", "symbol": "list_dir", "class": "product", "since": "1.5", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x14", "name": "file.list", "symbol": "list_dir", "class": "product", "since": "1.5", "switch": null,
       "summary": "list one folder, a page at a time",
       "timeout_ms": 30000, "destructive": false,
       "request": {"size": [12, 244], "fields": [
@@ -255,7 +255,7 @@
       "doc": "One page of a folder's entries in the file system's order, without `.` and `..`; at most 1016 bytes of entries (a reply never passes `max_read`) and 64 entries per page. The device keeps the folder open after a page with `more` 1, and reads on when the next request is for the same path at `skip` plus `count`; any other request, or 1 s without one, closes it, and a page then opens it again and passes over `skip` entries. A folder that changes between pages may show an entry twice or not at all; a page with `more` 1 may hold no entries. A path the device's file policy refuses (outside `/yaffs2`, an empty, `.` or `..` part, a control byte) is `refused`; a request whose length does not match its path is `bad_request`; a folder that does not exist (or a file) is `not_found`. Reads only: the write window stays as it is."
     },
     {
-      "type": "0x15", "name": "file.delete", "symbol": "delete_file", "class": "product", "since": "1.5", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x15", "name": "file.delete", "symbol": "delete_file", "class": "product", "since": "1.5", "switch": null,
       "summary": "delete one file",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [42, 272], "fields": [
@@ -269,7 +269,7 @@
       "doc": "Removes the file through the device's write window (opened by the first change, closed by the device 8 s after the last one, as `file.write_staged`). Never `/yaffs2` itself, `/yaffs2/bootloader.dev` or `/yaffs2/upgrade` and anything inside it (any ASCII case, any spelling, also through a link; 1.13): `refused`, as every path the file policy refuses and every path outside `file.write_staged`'s write area; a wrong confirmation is `sha`. A missing file is `not_found`; a folder (error 21) or any other failure `storage`."
     },
     {
-      "type": "0x16", "name": "file.rmdir", "symbol": "remove_dir", "class": "product", "since": "1.5", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x16", "name": "file.rmdir", "symbol": "remove_dir", "class": "product", "since": "1.5", "switch": null,
       "summary": "remove one empty folder",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [42, 272], "fields": [
@@ -283,7 +283,7 @@
       "doc": "As `file.delete`, for an empty folder only: a folder that still holds entries is `state` (error 93; remove them first); a file (error 20) or any other failure is `storage`."
     },
     {
-      "type": "0x17", "name": "file.mkdir", "symbol": "make_dir", "class": "product", "since": "1.5", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x17", "name": "file.mkdir", "symbol": "make_dir", "class": "product", "since": "1.5", "switch": null,
       "summary": "create one folder",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [42, 272], "fields": [
@@ -297,7 +297,7 @@
       "doc": "Creates one folder through the write window (as `file.delete`). A missing parent is `not_found`; a name that exists already (error 17) or any other failure is `storage`. Paths the file policy refuses are `refused`, also (1.16) a folder more than 7 below `/yaffs2`."
     },
     {
-      "type": "0x18", "name": "file.rename", "symbol": "rename_file", "class": "product", "since": "1.8", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x18", "name": "file.rename", "symbol": "rename_file", "class": "product", "since": "1.8", "switch": null,
       "summary": "rename or move one file or folder",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [60, 512], "fields": [
@@ -312,7 +312,7 @@
       "doc": "Renames, or moves between folders, a file or a whole folder through the write window (as `file.delete`). Both paths must pass `file.delete`'s checks (`refused`); a target that exists is `state` (nothing replaced); a missing source or target parent `not_found`; a folder into itself (error 22) or any other failure `storage`."
     },
     {
-      "type": "0x19", "name": "file.copy", "symbol": "copy_file", "class": "product", "since": "1.9", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x19", "name": "file.copy", "symbol": "copy_file", "class": "product", "since": "1.9", "switch": null,
       "summary": "copy one file on the device",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [60, 512], "fields": [
@@ -329,7 +329,7 @@
       "doc": "Processor B reads the source whole into its staging buffer (at most `stage` bytes, else `too_large`) and writes it to the target as `file.write_staged` does, read back and compared (`crc`); the bytes never cross USB. A staging held before is discarded (`file.write_staged` and `boot.install` then answer `state`). A source `file.read` refuses, or a target `file.write_staged` refuses, is `refused`; a missing source or target folder `not_found`; a target that exists `state` (nothing replaced). After a failed write the device deletes the target. The host waits 60 s plus 1 s per 10000 bytes."
     },
     {
-      "type": "0x1a", "name": "file.write_begin", "symbol": "write_begin", "class": "product", "since": "1.18", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x1a", "name": "file.write_begin", "symbol": "write_begin", "class": "product", "since": "1.18", "switch": null,
       "summary": "start a streamed, replace-safe write of one file",
       "timeout_ms": 60000, "destructive": true,
       "request": {"size": [50, 280], "fields": [
@@ -343,7 +343,7 @@
       "doc": "Opens the write window and creates `/yaffs2/xy-forever/tmp/put-<size>-<crc>` (8 lowercase hex digits each), replacing a leftover of that name; the target is not touched. Any earlier streamed write is abandoned first (its temporary file removed). A job in progress is `busy`. The bytes follow with `file.write_data`; `file.write_end` finishes. A write left without data for 5 s is abandoned the same way (a cut cable); temporary files left by a power cut are removed when the USB service next starts."
     },
     {
-      "type": "0x1b", "name": "file.write_data", "symbol": "write_data", "class": "product", "since": "1.18", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x1b", "name": "file.write_data", "symbol": "write_data", "class": "product", "since": "1.18", "switch": null,
       "summary": "send the next piece of a streamed write",
       "timeout_ms": 30000, "destructive": false,
       "request": {"size": [5, 4160], "fields": [
@@ -357,7 +357,7 @@
       "doc": "As `stage.data`, but each piece goes to the temporary file at once: `range` when `offset` is not the bytes received so far or the data would pass the announced size; a resend inside what was received is ok and `received` stays (its bytes are not compared: `file.write_end` checks the file). `state` without a streamed write in progress. A failed storage write (`storage`, `link`; a full storage is `storage`) abandons the write and removes the temporary file when it can. Processor A may still be writing a piece when B answers it (#327): its failure is then the answer to the next `file.write_data` or to `file.write_end`."
     },
     {
-      "type": "0x1c", "name": "file.write_end", "symbol": "write_end", "class": "product", "since": "1.18", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x1c", "name": "file.write_end", "symbol": "write_end", "class": "product", "since": "1.18", "switch": null,
       "summary": "check the streamed file and rename it onto its target",
       "timeout_ms": 120000, "destructive": true,
       "request": {"ignored": true, "size": [0, 0], "fields": []},
@@ -371,7 +371,7 @@
       "doc": "Closes the temporary file, checks the received bytes' CRC-32 against `file.write_begin` (`crc`), reads the file back and compares its CRC-32 (`crc`) and, since 1.40, its SHA-256 (`sha`; before 1.40 the received bytes' SHA-256 was checked instead, and the read-back only by CRC-32), then processor A checks its size against its name and renames it onto the target in one step (yaffs replaces an existing file atomically: after a power cut the target is the old file or the new one, never a partial one). A target that is a folder is `storage` (error 21). On any failure the temporary file is removed and the target is unchanged. `state` when not every announced byte arrived or no streamed write is in progress. The host waits 60 s plus 1 s per 20000 bytes."
     },
     {
-      "type": "0x1d", "name": "file.hash", "symbol": "hash_file", "class": "product", "since": "1.32", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x1d", "name": "file.hash", "symbol": "hash_file", "class": "product", "since": "1.32", "switch": null,
       "summary": "hash a stored file on the device: its size and SHA-256",
       "timeout_ms": 120000, "destructive": false,
       "request": {"size": [10, 240], "fields": [
@@ -385,7 +385,7 @@
       "doc": "Reads the file to its end on the device, over the same storage requests `file.read` uses (8 KiB pieces, A reading the next while B hashes these), and hashes it, so a tool can check a stored file without reading it back over USB (#327: a package's staged files before it is published). Paths and refusals as `file.read`'s. The menu runs on while it hashes (frames, keys), an MTP operation that comes meanwhile runs first (the hash waits for it), and the reply comes at the end; requests that come meanwhile are answered first: `hello`, `diag.status`, `screen.read`, `diag.menu_log` and `job.status` as always, every other one `busy`. Any size; older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other requests until the reply. Changes nothing. The host waits 60 s plus 1 s per 20000 bytes it expects."
     },
     {
-      "type": "0x1e", "name": "file.read_stream", "symbol": "read_stream", "class": "product", "since": "1.33", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x1e", "name": "file.read_stream", "symbol": "read_stream", "class": "product", "since": "1.33", "switch": null,
       "summary": "read the next piece of a file, kept open between pieces",
       "timeout_ms": 15000, "destructive": false,
       "request": {"size": [18, 248], "fields": [
@@ -430,7 +430,7 @@
       "doc": "As `boot.install`, but accepts only the exact stock OP-XY 1.2.1 `os.ldr` (2373336 bytes, SHA-256 `60358afdaa9b58ed40411602f6d5d4e1e3e02553ff2da7e25038e71dd002b52f`). From 1.26, both boot writers return to the ordinary file service after selecting user storage, allowing the host to restore the root OS file and clean up while XY Forever still runs. `boot.uninstall` itself leaves the files under `/yaffs2/xy-forever/` in place. The next restart boots stock 1.2.1."
     },
     {
-      "type": "0x22", "name": "boot.uninstall_start", "symbol": "uninstall_start", "class": "product", "since": "1.38", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x22", "name": "boot.uninstall_start", "symbol": "uninstall_start", "class": "product", "since": "1.38", "switch": null,
       "summary": "start the device's stock restoration and restart",
       "timeout_ms": 5000, "destructive": true,
       "request": {"size": [4, 4], "fields": [
@@ -501,7 +501,7 @@
       "doc": "After the ok reply the saved content pack changes are applied first, as on every boot (#455: the menu's progress screen when there are any; `menu.converge` mode 0 reports it), then the menu closes, USB goes away and the entry boots once; the default and the state files do not change. `busy` while a change is still being saved. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists without an `os.ldr` (not selectable there) `state`, one whose content is not installed `no_content` (make it the default to install its content), a lost link `link`."
     },
     {
-      "type": "0x41", "name": "tfw.check", "symbol": "tfw_check", "class": "product", "since": "1.2", "switch": "XYF_TFW_CHECK", "switch_optional": true,
+      "type": "0x41", "name": "tfw.check", "symbol": "tfw_check", "class": "product", "since": "1.2", "switch": null,
       "summary": "check that a firmware package on the device is official and that the device's own keys open it",
       "timeout_ms": 60000, "destructive": false,
       "request": {"size": [10, 240], "fields": [
@@ -530,7 +530,7 @@
       "doc": "Answered by stage 2's own code (`/yaffs2/xy-forever/stage2/main.xys2`, docs/STORAGE.md), which processor B loads at the first `hello` of a boot when the file is there and passes its checks. Without a loaded stage 2 the type is not in `cmds` and gets `unsupported`; `hello` key `stage2` is then 0."
     },
     {
-      "type": "0x45", "name": "job.status", "symbol": "job_status", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x45", "name": "job.status", "symbol": "job_status", "class": "product", "since": "1.10", "switch": null,
       "summary": "progress of the running or last job",
       "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [4, 4], "fields": [
@@ -557,7 +557,7 @@
       "doc": "A job id this boot has not started (none yet, for 0) is `not_found`. 1.35: each step of a boot plan (#290) is a job; a pack step's phase is 4, its detail the pack."
     },
     {
-      "type": "0x46", "name": "job.cancel", "symbol": "job_cancel", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "type": "0x46", "name": "job.cancel", "symbol": "job_cancel", "class": "product", "since": "1.10", "switch": null,
       "summary": "stop the running job",
       "timeout_ms": 60000, "destructive": false,
       "request": {"size": [4, 4], "fields": [
@@ -575,8 +575,7 @@
       "symbol": "package_session",
       "class": "product",
       "since": "1.19",
-      "switch": "XYF_USB_FILE_WRITE",
-      "switch_optional": false,
+      "switch": null,
       "summary": "exclude other storage jobs during a host package transaction",
       "timeout_ms": 5000,
       "destructive": false,
@@ -635,8 +634,7 @@
       "symbol": "package_list",
       "class": "product",
       "since": "1.21",
-      "switch": "XYF_USB_FILE_WRITE",
-      "switch_optional": false,
+      "switch": null,
       "summary": "list packages and their exact identity",
       "timeout_ms": 600000,
       "destructive": false,
@@ -729,8 +727,7 @@
       "symbol": "state_get",
       "class": "product",
       "since": "1.21",
-      "switch": "XYF_USB_FILE_WRITE",
-      "switch_optional": false,
+      "switch": null,
       "summary": "read boot slots, content record and durable job intent",
       "timeout_ms": 60000,
       "destructive": false,
@@ -818,8 +815,7 @@
       "symbol": "storage_space",
       "class": "product",
       "since": "1.44",
-      "switch": "XYF_USB_FILE_WRITE",
-      "switch_optional": false,
+      "switch": null,
       "summary": "report free storage bytes",
       "timeout_ms": 60000,
       "destructive": false,
@@ -995,8 +991,7 @@
       "symbol": "config_get",
       "class": "product",
       "since": "1.24",
-      "switch": "XYF_USB_FILE_WRITE",
-      "switch_optional": false,
+      "switch": null,
       "summary": "read the saved inputs: the base that boots next (version 2: content packs too)",
       "timeout_ms": 30000,
       "destructive": false,
@@ -1050,8 +1045,7 @@
       "symbol": "config_set",
       "class": "product",
       "since": "1.24",
-      "switch": "XYF_USB_FILE_WRITE",
-      "switch_optional": false,
+      "switch": null,
       "summary": "save the content packs (version 2), applied at the next boot",
       "timeout_ms": 30000,
       "destructive": true,
@@ -1096,7 +1090,7 @@
     },
     {
       "type": "0x38", "name": "config.boots_next", "symbol": "boots_next", "class": "product",
-      "since": "1.45", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "since": "1.45", "switch": null,
       "summary": "pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now",
       "timeout_ms": 75000, "destructive": false,
       "request": {"size": [10, 40], "fields": [
@@ -1107,12 +1101,12 @@
       "reply": {"size": [4, 4], "on_error": "status", "extensible": false, "fields": [
         {"name": "version", "type": "u32", "doc": "reply format: 1"}
       ]},
-      "errors": ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "no_content", "started"],
-      "doc": "As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). A build without the switch answers `no_content`. Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the same checks are made first (since 1.46)"
+      "errors": ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "started"],
+      "doc": "As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the same checks are made first (since 1.46)"
     },
     {
       "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
-      "since": "1.43", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "since": "1.43", "switch": null,
       "summary": "read the device settings: menu at power-on, workspaces, USB mode, ask before control, screen saver",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [4, 4], "fields": [
@@ -1133,7 +1127,7 @@
     },
     {
       "type": "0x37", "name": "settings.set", "symbol": "settings_set", "class": "product",
-      "since": "1.43", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "since": "1.43", "switch": null,
       "summary": "change one device setting, applied at once and saved at a quiet moment",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [12, 12], "fields": [
@@ -1150,7 +1144,7 @@
     },
     {
       "type": "0x35", "name": "menu.converge", "symbol": "menu_converge", "class": "product",
-      "since": "1.31", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
+      "since": "1.31", "switch": null,
       "summary": "boot the saved setup or a trial, save a new startup image, or report progress",
       "timeout_ms": 30000, "destructive": true,
       "request": {

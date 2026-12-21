@@ -905,10 +905,10 @@ class DevicePassTest(unittest.TestCase):
             (
                 IMAGE,
                 '0.1.0',
-                P.hello_text('0.1.0', IMAGE, 'product', set()),
+                P.hello_text('0.1.0', IMAGE, 'product', {'XYF_A_STAGE'}),  # the lab build's commands
                 'build',
                 'cmds %032x, expected %032x'
-                % (P.answered(set()), P.answered(dp.xyf_build.usb_switches('xyf-product'))),
+                % (P.answered({'XYF_A_STAGE'}), P.answered(dp.xyf_build.usb_switches('xyf-product'))),
             ),
             (IMAGE, '0.1.0', PRE_V1_HELLO, 'hello', 'installed build %s speaks v1, but the HELLO is pre-v1' % IMAGE),
         ):

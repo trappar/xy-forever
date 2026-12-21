@@ -70,8 +70,6 @@ class MtpTest(unittest.TestCase):
         self.assertEqual(repair.count('return mount_guarded();'), 1)
         users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'repair_fresh(' in unit_text(p))
         self.assertEqual(users, ['cold_storage.cpp', 'file_boot.cpp'])
-        guard = src.rindex('#if defined(XYF_MTP)', 0, src.index('Result Stock121ReadOnlySession::open_write_window('))
-        self.assertGreater(guard, src.index('Result Stock121ReadOnlySession::write_state_slot('))
         users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'open_write_window(' in unit_text(p))
         self.assertEqual(users, ['cold_storage.cpp', 'storage_server.cpp'])
 
@@ -79,7 +77,7 @@ class MtpTest(unittest.TestCase):
         server = ''.join((ROOT / 'target' / n).read_text() for n in ('storage_server.cpp', 'storage_server_engine.ipp'))
         # A writable engine entry takes precedence over install mode; the engine serves the rest.
         hook = server[server.index('void serve(void* context') :]
-        self.assertLess(hook.index('latch(session);'), hook.index('#if defined(XYF_USB_SERVICE)'))
+        self.assertLess(hook.index('latch(session);'), hook.index('if (!install_enabled && session.commands_seen()'))
         self.assertLess(
             hook.index('if (install_mode && serve_install('),
             hook.index('serve_engine(request, vtable, op, storage, session);'),
@@ -137,8 +135,6 @@ class MtpTest(unittest.TestCase):
                         '-fno-builtin',
                         '-fno-exceptions',
                         '-fno-rtti',
-                        '-DXYF_MTP=1',
-                        '-DXYF_USB_FILE_WRITE=1',
                         '-I',
                         str(ROOT / 'target'),
                         '-I',

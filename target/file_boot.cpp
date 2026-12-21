@@ -8,23 +8,14 @@
 #include "../native/trace_slot.hpp"
 #include "../native/hash.hpp"
 #include "xyf_menu.hpp"
-#if defined(XYF_USB_SERVICE)
 #include "usb_service.hpp"
-#endif
 #include "xyf_crc32.hpp"
 #include "xyf_cold_library.hpp"
-#if defined(XYF_MENU_ON_FAILURE) && defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
-#define XYF_POWER_ON_CONVERGE 1 // #197: the menu converges (xyf_mods_io.hpp XYF_MODS_PAGE)
 #include "xyf_converge.hpp" // the fingerprint a plain power-on compares (a_converge)
 #include "xyf_workspace.hpp" // #508: per-firmware workspace state
 #include "xyf_job_journal.hpp"
-#endif
-#if defined(XYF_ONE_SESSION)
 #include "xyf_state_write.hpp"
-#endif
-#if defined(XYF_ONE_SESSION)
 #include "storage_server.hpp" // Test 065: a serves b's file requests in this session
-#endif
 #include "key_ui.hpp" // xy_forever_key_ui(): the menu on b
 // Test025 (see file_boot.hpp).
 namespace xy_forever { namespace file_boot {
@@ -86,19 +77,15 @@ U32 stack_used(U32 begin) {
 // report slot (dry run: expected -> expected, no change) and, in census
 // builds, the zero census slot. Both later patches in cold.cpp therefore
 // succeed for an admitted image.
-#if defined(XYF_PLAIN_IMAGES)
 // Test 051: 1 when the last admitted image is plain (an official os.ldr: no
 // report slot, so no reporter); cold.cpp then boots it without the report patch.
 extern "C" {
 volatile uint32_t xy_forever_storage_image_plain __attribute__((section(".data"))) = 0;
 }
-#endif
 
 U32 admit(Byte* image, U32 bytes) {
     const xyf_core::Policy* policy = xy_forever_cold_policy;
-#if defined(XYF_PLAIN_IMAGES)
     xy_forever_storage_image_plain = 0;
-#endif
     if (!policy || bytes < 32 || bytes > staging_bytes - 512) return reason_size;
     xyf_core::Summary summary;
     if (xyf_core::inspect(image, bytes, *policy, summary) != xyf_core::Error::ok) return reason_policy;
@@ -106,7 +93,6 @@ U32 admit(Byte* image, U32 bytes) {
     const xyf_core::trace_slot::Result slot =
         xyf_core::trace_slot::replace(image, bytes, *policy, storage_probe::carry_base, xy_forever_trace_expected,
                                       xy_forever_trace_expected, sizeof(storage_probe::Report));
-#if defined(XYF_PLAIN_IMAGES)
     // Test 051: no report slot at all = a plain official image. Same cold policy
     // and entry as every image; no reporter, so no report or census slot needed.
     if (slot.status == xyf_core::trace_slot::Status::missing_slot) {
@@ -114,7 +100,6 @@ U32 admit(Byte* image, U32 bytes) {
         result.library.flags |= 8u; // plain image admitted
         return reason_ok;
     }
-#endif
     if (slot.status != xyf_core::trace_slot::Status::ok) return reason_report_slot;
     if (xyf_core::trace_slot::locate_zero(image, bytes, *policy, XYF_CENSUS_BASE, XYF_CENSUS_BYTES).status !=
         xyf_core::trace_slot::Status::ok)
@@ -126,19 +111,15 @@ U32 admit(Byte* image, U32 bytes) {
 // cold.cpp. The staged bytes' CRC was fixed before agreement.
 bool hand_off(U32 bytes, U32 crc) {
     Result& r = result;
-#if defined(XYF_MENU_ON_FAILURE)
     const U32 handoff_start = now();
-#endif
     const volatile U32* from = reinterpret_cast<const volatile U32*>(staging);
     volatile U32* to = reinterpret_cast<volatile U32*>(boot_buffer);
     for (U32 i = 0; i != (bytes + 3) / 4; ++i) to[i] = from[i];
     r.copy_crc = crc32(reinterpret_cast<const volatile Byte*>(boot_buffer), bytes);
-#if defined(XYF_MENU_ON_FAILURE)
     if (r.role == 1) {
         r.timing.b_handoff_ms = now() - handoff_start;
         r.timing.valid |= xyf_boot::timing_handoff;
     }
-#endif
     if (r.copy_crc != crc) return false;
     xy_forever_storage_image_bytes = bytes;
     return true;
@@ -192,7 +173,6 @@ U32 read_image(cold_storage::Stock121ReadOnlySession& storage, const char* path,
     return reason;
 }
 
-#if defined(XYF_ONE_SESSION)
 // a: before a reset on b's command, let the answer to that command leave. poll() only
 // queued it, and the stock reset disables interrupts at once; without the answer b would
 // wait command_ms before it resets too. Bounded; b resets 100 ms after the answer.
@@ -202,23 +182,15 @@ void a_answer_out(Stock121PeerSession& session) {
     const U32 quiet = now();
     while (now() - quiet < xyf_boot::answer_quiet_ms) {}
 }
-#endif
 
 // a (role 0). Returns the commit decision; bytes/crc describe the served image.
-#if defined(XYF_MENU_LINK)
 // Product build (Test 044): after the last image sector b admits the image
 // (SHA-256 + LDR check over ~3.5 MB) before it sends restore; that took longer
 // than a's 3 s idle rule, so a gave up and both booted the embedded copy.
 const U32 product_role0_idle_ms = 10000;
-#endif
 // Test 065 (a): b's files open through the storage server close before the shared mount ends;
 // The read-write window too, on every path out (boot, session end, reboot, alone reset).
-#if defined(XYF_ONE_SESSION)
 inline void a_close_files(cold_storage::Stock121ReadOnlySession& storage) { storage_server::close_files(storage); }
-#else
-inline void a_close_files(cold_storage::Stock121ReadOnlySession&) {}
-#endif
-#if defined(XYF_ONE_SESSION)
 // a follows b when b's bootloader asks (F1): close storage (the read-write window first) and
 // restart, so a's bootloader serves b's next boot (it answers the request the session holds).
 // Never between a request's executor and its answer: only from this loop, between polls. A b
@@ -228,8 +200,6 @@ void a_follow(cold_storage::Stock121ReadOnlySession& storage) {
     usb_service::reset_self();
 }
 xyf::state_write::Collector a_collector __attribute__((section(".data"))) = {0, 0};
-#endif
-#if defined(XYF_MENU_ON_FAILURE)
 // Test 059 (a): index of the staged, checked image (0xffffffff = none).
 volatile U32 a_prepared __attribute__((section(".data"))) = 0xffffffffu;
 
@@ -264,7 +234,6 @@ void a_settings(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xy
     if (record.newer) xs::defaults(record);
 }
 
-#if defined(XYF_POWER_ON_CONVERGE)
 // #197: why a plain power-on converges before it boots (xyf_converge.hpp Doubt; 0: it boots at once): the journal
 // (job.json or job.json.old), a switch unfinished, no default in the library, the default's content not installed (#204: an
 // entry booted once with its own content), its catalog changed by another tool (#507), or a stored fingerprint that is not the one
@@ -432,9 +401,6 @@ U32 a_converge(cold_storage::Stock121ReadOnlySession& storage, bool mounted, con
         doubt |= xc::doubt_mark;
     return doubt;
 }
-#else
-U32 a_converge(cold_storage::Stock121ReadOnlySession&, bool, const xyf::library::Library&, bool) { return 0; }
-#endif
 
 // Read, match against manifest.json and admit entry index into staging; storage stays
 // mounted (admission only inspects memory). Records the library fields.
@@ -478,9 +444,7 @@ U32 a_prepare(cold_storage::Stock121ReadOnlySession& storage, bool mounted, cons
     r.load_reason = reason;
     return reason;
 }
-#endif
 
-#if defined(XYF_ONE_SESSION)
 // 191: A's storage start for B (the catalog's reserved word, xyf_boot.hpp) and its mount attempts.
 volatile U32 a_storage_word __attribute__((section(".data"))) = 0;
 volatile U32 a_attempts __attribute__((section(".data"))) = 0;
@@ -491,16 +455,13 @@ volatile U32 a_repair __attribute__((section(".data"))) = 0;
 U32 cap255(U32 v) { return v > 0xffu ? 0xffu : v; }
 void a_note_mount(cold_storage::Stock121ReadOnlySession& storage, U32 outcome, U32 took_ms) {
     ++a_attempts;
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     if (a_repair == xyf_boot::repair_none && outcome == U32(cold_storage::Result::write_attempt))
         a_repair = xyf_boot::repair_pending; // only this failure: yaffs wants to repair
-#endif
     const U32 code = outcome ? cap255(outcome) : storage.direct_ready() ? 0u : xyf_boot::storage_unreadable;
     const U32 denied = result.storage.denied_writes > 63 ? 63u : result.storage.denied_writes;
     a_storage_word = code | cap255(a_attempts) << 8 | denied << 16 | a_repair << 22 |
                      cap255(took_ms >> 10) << 24; // 1.024 s units (no division)
 }
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 // 192: the storage repair (repair_fresh: read-write mount, unmount, read-only mount), once per boot,
 // only after a write_attempt failure. True when mounted read-only after it.
 bool a_repair_mount(cold_storage::Stock121ReadOnlySession& storage) {
@@ -512,7 +473,6 @@ bool a_repair_mount(cold_storage::Stock121ReadOnlySession& storage) {
     a_note_mount(storage, U32(m), now() - start);
     return m == cold_storage::Result::ok;
 }
-#endif
 // 191: A's mount failed: mount read-only again (retry_fresh) before a catalog. True when mounted.
 // 192: none after the repair (done: mounted; failed: final this boot).
 bool a_retry_mount(cold_storage::Stock121ReadOnlySession& storage) {
@@ -543,31 +503,24 @@ U32 a_rescan(cold_storage::Stock121ReadOnlySession& storage, bool mounted, xyf::
 
 static_assert(xyf_boot::role0_cap_ms == peer_services::no_cap && xyf_boot::role1_menu_cap_ms == peer_services::no_cap,
               "v3 link sessions have no cap");
-#endif
 #include "file_boot_a_menu.ipp" // A: storage session, command dispatch, image ownership
 
 #include "file_boot_b_menu.ipp" // B: checks, catalog, stage 2 load, role1_menu_boot
 }
 
-#if defined(XYF_TFW_CHECK)
 namespace xy_forever { namespace file_boot {
 void discard_prepared() { a_prepared = 0xffffffffu; }
 }}
-#endif
 
 #include "file_boot_b_api.ipp" // B: the xyf_boot functions
 
 extern "C" void xy_forever_file_boot() {
     Result& r = result;
-#if defined(XYF_MENU_ON_FAILURE)
     r.version = 6;
     r.timing.magic = xyf_boot::timing_magic;
     r.timing.version = 1;
     r.detail.magic = xyf_boot::timing_detail_magic;
     r.detail.version = 1;
-#else
-    r.version = 3;                                     // 1 and 2: the file and library boots before the menu
-#endif
     r.start_cycles = cycles_div1024();
     start_ms = xyf::clock::ms();
     r.role = byte(0x8807cac4u);
@@ -592,21 +545,17 @@ extern "C" void xy_forever_file_boot() {
         if (hand_off(bytes, crc)) {
             xy_forever_storage_image_loaded = 1;
             r.outcome = outcome_file;
-#if defined(XYF_ONE_SESSION)
             if (r.role == 1) // #345, #349 (a dry run writes its own after)
                 usb_service::home_os_start(b_dev_once != 0, reinterpret_cast<const Byte*>(boot_buffer), bytes);
-#endif
         } else r.outcome = outcome_copy;
     } else {
         r.outcome = r.declined ? (r.role == 0 && !serve ? outcome_no_image : outcome_refused) : outcome_link;
     }
     r.stack_used = stack_used(painted);
     r.end_ms = now();
-#if defined(XYF_USB_SERVICE)
     // Dry-run boot (usb_service.hpp): everything up to the OS start, then back
     // to the USB service with this result (b), on both processors.
     if (usb_service::dry_run_requested()) usb_service::dry_run_finish(&r, sizeof(r));
-#endif
 }
 
 // No library image was loaded and there is no embedded OS (project rule):

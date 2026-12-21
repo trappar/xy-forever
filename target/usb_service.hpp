@@ -11,7 +11,7 @@ struct Library;
 namespace xyf { namespace menu {
 struct State;
 }}   // xyf_menu.hpp (settings_view)
-// XY Forever USB service (processor b; XYF_USB_SERVICE). Lets the
+// XY Forever USB service (processor b). Lets the
 // host tool (xyf_host.py) read status/files, stage a build, install it into
 // the NAND boot partition and reboot, without the dev menu or key presses.
 //
@@ -216,9 +216,7 @@ uint32_t presence(); // 0 none, 1 stock USB running, 3 after an XY Forever REBOO
 // Role 0: set the library default to the entry whose id hashes to hash (the
 // only write; xyf::state_write + cold_storage write_state_slot). Records
 // result.a_state_write. Uses the file server's read-only mount (one per boot).
-#if defined(XYF_USB_SET_DEFAULT)
 void a_set_default(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& library, uint32_t hash);
-#endif
 // Dry-run boot (Test 045, product build): CONTINUE with payload u32 1. b tells
 // a (dry_run_item); both run the whole file/library boot (scan, transfer,
 // admit, commit, hand-off copy) and then, instead of starting the OS, b saves
@@ -236,12 +234,7 @@ bool menu_requested();
 void menu_release();
 // Test 062 (b): progress lines on the service screen (drawn only if a host said HELLO this boot).
 void progress(const char* a, const char* b);
-#if defined(XYF_USB_SERVICE)
 void stack_watch(uint32_t painted_begin); // b's painted stack floor; STATUS reports stack_used live
-#else
-inline void stack_watch(uint32_t) {}        // no USB status in builds without the service
-#endif
-#if defined(XYF_ONE_SESSION)
 // Test 065 (b): one link session; the menu is home and answers every USB command.
 void rpc_reset(uint32_t item);
 bool home_active();
@@ -304,7 +297,6 @@ const char* host_activity();
 const char* start_note();
 const char* version_label();
 const char* image_label();
-#if defined(XYF_USB_FILE_WRITE)
 // b: the menu's state (xyf_mods_io.cpp). job_view: the running or last job as job.status sees it (state 0 none,
 // 1 running, 2 ended; a content switch, the config job, an adoption, a workspace swap; commit 0). page_serving: is A
 // XY Forever's file engine (s_ok, else s_link; one request). page_mount: B's op-8 state, for the menu's reads.
@@ -331,14 +323,11 @@ static const uint32_t mods_metadata_bytes = 0x10000u;
 // the menu's Continue, Discard, Boot once and Set default while a job owns the write
 // window: this line instead of the action (null: none runs; injected keys see it too).
 inline const char* menu_busy() { return page_claim() ? "Busy: a build or content change is running." : nullptr; }
-#endif
-#if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
 // b: the content switch (xyf_content_job.hpp), a job of B's menu loop. content_line: the menu's status line
 // while a switch runs and once it ended; 0 when unchanged (kind: line_progress while it runs, line_stays its end: blank
 // after a success, the menu showing the result itself, else a failure, or an offer). content_offer: that line offers to undo a change whose
 // source is missing (the journal's previous entry); content_undo: the menu's PLAY on the first row then, the
 // switch back to it, the default written when it succeeds (the status line: started, or why not; 0: no offer).
-#define XYF_CONTENT_SWITCH 1
 // #356: the menu's log (xyf_menu_log.hpp; usb_service_menu_log*.ipp), readable live (diag.menu_log) and durable in
 // /yaffs2/xy-forever/log/menu.txt. menu_log_begin: this boot's lines start (role1_menu_boot, before its decision's
 // line). menu_log_event: a line (the boot decision, a job, a restart). menu_log_shown: a line the screen shows, at most
@@ -346,7 +335,6 @@ inline const char* menu_busy() { return page_claim() ? "Busy: a build or content
 // firmware (its RAM is lost), its line, then the file written and A's window closed (bounded; best effort).
 // menu_log_restart: before a restart into the menu, its line only: the RAM log survives the reset (SDRAM) and the next
 // boot carries it on (menu_log_begin), so a restart adds no storage write.
-#define XYF_MENU_LOG 1
 void menu_log_begin();
 void menu_log_event(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
@@ -433,7 +421,6 @@ bool workspace_needs_swap(const char* id);
 // pack_job_view follows it (state 1 running, 2 ended; error 0 or a switch's e_content with status its cause; done,
 // total: the import's files; folder: the pack's folder, an import's once it is published).
 void plan_progress(uint32_t step, uint32_t steps, const char* label);
-#if defined(XYF_TFW_CHECK)
 struct PackJobView {
     uint32_t state, id, error, status, done, total, members; // members: an import's, extracted this run
     const char* folder;
@@ -453,7 +440,6 @@ void pack_job_view(PackJobView& v);
 // tree removal or a collection ends now (the step's status s_cancelled): s_ok. s_state: a one-request step, which ends
 // at its next pass; s_not_found: no step runs.
 uint32_t pack_job_stop();
-#endif
 // #293: the Content page's reading (usb_service_pack_list.ipp), off the page too: the packs on the device (0 until read;
 // names: each one's name as the page shows it, by its index) and why the next boot's imports do not fit (0: they fit,
 // or the sizes are not known yet).
@@ -470,7 +456,6 @@ void inbox_put_name(const char* name); // (its name in the inbox)
 // settings.json.old; absent or unreadable: the defaults); true when done (call each menu pass until then).
 // settings: the record (the defaults until loaded). settings_store: the record replaced as config.json is (the
 // config job with settings' paths, no default change; status as config_store).
-#define XYF_SETTINGS 1
 bool settings_load();
 xyf::settings::Record& settings();
 uint32_t settings_store();
@@ -521,14 +506,10 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected);
 bool trust_prompt();
 uint32_t confirm_on();
 const char* trust_word();
-#endif
-#endif
-#if defined(XYF_SERVICE_ON_MARKER_ONLY)
 // Test 060: the menu starts USB itself.
 void menu_start_usb();
 // 097: why menu_start_usb left USB off (stock code check failed), or 0.
 const char* usb_notice();
-#endif
 // Both roles: stock processor reset (RCU), never returns.
 void reset_self();
 #endif

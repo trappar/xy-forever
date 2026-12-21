@@ -21,8 +21,7 @@ package. ok: the check ran (see `verdict`); an error: the file could not be read
 | `reason` | u32 | 0 = pass; 1 = a read failed; 2 = not a package, or its sizes differ from the file; 3 = an AES key index other than 0; 4 = the device's one-time-programmable memory gave no key; 5 = the device's public key is not on the curve; 6 = the signature does not verify; 7 = the device's key does not decrypt the package; 8 = the decrypted ZIP directory is malformed. Why |
 | `public_key_sha256` | bytes[32] | SHA-256 of the device's 56-byte public key; zero when none was read |
 
-On an error: the status only. Errors: `bad_request`, `refused`, `link`, `storage`, `not_found`, `range`. Tool timeout: 60 s. Build switch `XYF_TFW_CHECK` (on in
-product builds; without it: `unsupported`). Since 1.2.
+On an error: the status only. Errors: `bad_request`, `refused`, `link`, `storage`, `not_found`, `range`. Tool timeout: 60 s. Since 1.2.
 
 ### 0x43 `library.boot`
 

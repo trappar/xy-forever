@@ -9,7 +9,7 @@
 // Stock's scratch is the SDRAM buffer 0x8803d8c4, never cleared afterwards; here it is on the
 // stack and cleared. The init flag is the byte the stock wrappers share (on B the stock boot fetch
 // 88a07240 has normally set it already, so the ROM init does not run again).
-#if defined(__bfin__) && defined(XYF_TFW_CHECK)
+#if defined(__bfin__)
 namespace xy_forever { namespace otp_keys {
 namespace {
 using xyf_core::Byte;

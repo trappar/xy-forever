@@ -37,11 +37,6 @@ class StateWriteTest(unittest.TestCase):
         # Exactly one caller: the USB service (usb_service.cpp); never cold.cpp or any normal-boot code.
         users = sorted(p.name for p in (ROOT / 'target').glob('*.cpp') if 'write_state_slot(' in unit_text(p))
         self.assertEqual(users, ['cold_storage.cpp', 'usb_service.cpp'])
-        us_src = unit_text(ROOT / 'target/usb_service.cpp')  # Test 042: USB write compiled out by default
-        self.assertLess(
-            us_src.index('#if defined(XYF_USB_SET_DEFAULT)\nvoid a_set_default'),
-            us_src.index('storage.write_state_slot('),
-        )
         us = unit_text(ROOT / 'target/usb_service.cpp')
         commit = us[us.index('void a_set_default(') : us.index('bool dry_run_requested()')]
         self.assertLess(commit.index('!entry->usable'), commit.index('storage.write_state_slot('))

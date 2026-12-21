@@ -1,5 +1,4 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-#if defined(XYF_TFW_CHECK)
 // TFW_CHECK: path NUL. Is the file an official package that this device's own keys
 // open (native/tfw_check)? Reads the file through a's read-only server into a window of the file
 // buffer, and the device's keys from b's OTP (otp_keys). Reply: u32 status, then (ok) u32 verdict
@@ -50,8 +49,6 @@ void tfw_check(uint8_t seq, const uint8_t* payload, U32 length) {
     result.last_status = code;
     send(P::t_tfw_check, seq, p, code == P::s_ok ? sizeof(p) : 4);
 }
-
-#endif
 
 // INSTALL / UNINSTALL: payload = 32-byte confirm token = SHA-256 of the
 // staged image. UNINSTALL differs only in the image acceptance (the exact

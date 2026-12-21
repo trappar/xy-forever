@@ -1,5 +1,4 @@
 // The simulator drives the same Settings and content-pack readers as key_ui.
-#if defined(XYF_SETTINGS)
 void sim_settings_pass(bool& settings_logged) {
     using namespace xy_forever;
     const char* settings_line = 0;
@@ -44,4 +43,3 @@ void sim_settings_pass(bool& settings_logged) {
                      sim_app.screen == Screen::pack ? "a pack's page" : "the list");
     }
 }
-#endif

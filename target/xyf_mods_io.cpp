@@ -1,5 +1,5 @@
 #include "xyf_mods_io.hpp"
-#if defined(__bfin__) && defined(XYF_MODS_PAGE)
+#if defined(__bfin__)
 #include "xyf_clock.hpp"
 #include "xyf_step_times.hpp" // #418: the steps' expected times
 #include "xyf_boot.hpp"
@@ -133,19 +133,13 @@ uint32_t pump() {
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const char* base = config_base();
         if (setup_due()) {
-#if defined(XYF_MENU_LOG)
             usb_service::menu_log_event("setup: due:", base ? "it was not finished" : "no OS in the library");
-#endif
             converge_begin(why_adopt);
             redraw = 1;
         } else {
-#if defined(XYF_MENU_LOG)
             usb_service::menu_log_event("setup: not due:", base ? base : "no OS", "is in the library");
-#endif
             if (usb_service::plan_running()) { // #291: a plan STOP or a cut left unfinished: it goes on now
-#if defined(XYF_MENU_LOG)
                 usb_service::menu_log_event("plan: unfinished:", "it goes on");
-#endif
                 converge_begin(why_resume);
                 redraw = 1;
             } else if (base && ((rec.state == xg::none && c->default_index >= c->count) || cset_due(base))) {
@@ -460,16 +454,12 @@ const char* base_mark(uint32_t index) {
     const bool marked = pack_marked(id);
     if (!marked)
         if (const char* why = base_kept(index)) {
-#if defined(XYF_MENU_LOG)
             usb_service::menu_log_event("firmware: stays", id, why);
-#endif
             return why;
         }
     const uint32_t code = pack_save(marked ? pack_keep : pack_delete, id);
     if (code) return code == xyf::usbp::s_busy ? "Busy: try again." : "Can't save the change.";
-#if defined(XYF_MENU_LOG)
     usb_service::menu_log_event(marked ? "firmware: keep" : "firmware: delete", id);
-#endif
     return 0;
 }
 
@@ -487,7 +477,6 @@ uint32_t pack_save(uint32_t what, const char* name, bool found) {
         if (rec.state == xg::failed) rec.state = xg::unread; // pump reads it again
         return xyf::usbp::s_busy;
     }
-#if defined(XYF_TFW_CHECK)
     uint32_t had = 0;
     if (!pack_on_list(had)) { // the first save: the enabled packs stay on
         if (usb_service::page_claim()) return xyf::usbp::s_busy;
@@ -497,7 +486,6 @@ uint32_t pack_save(uint32_t what, const char* name, bool found) {
             if (pk_actual.packs[k].kind == xpk::k_enabled && !pack_edit(pe_on, pk_actual.packs[k].id))
                 return xyf::usbp::s_too_large;
     }
-#endif
     if (!pack_edit(what == pack_on   ? pe_on :
                    what == pack_off  ? (found ? pe_off_found : pe_off) :
                    what == pack_keep ? pe_unmark_only :

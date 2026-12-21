@@ -203,9 +203,6 @@ int open(const char* path, uint32_t flags) {
     if (ready) return ready;
     const uint32_t access = flags & 3u;
     const bool writing = access != 0;
-#if defined(XYF_FAT_READ_ONLY)
-    if (writing || (flags & (o_create | o_truncate | o_append))) return -e_rofs;
-#endif
     if (is_root(rest)) return -e_isdir;
     uint32_t slot = 0;
     while (slot != max_files && file_used[slot]) ++slot;
@@ -214,12 +211,10 @@ int open(const char* path, uint32_t flags) {
     if (flags & o_create) mode |= flags & o_truncate ? FA_CREATE_ALWAYS : FA_OPEN_ALWAYS;
     if (flags & o_append) mode |= FA_OPEN_APPEND;
     FRESULT r = f_open(&files[slot], rest, mode);
-#if !defined(XYF_FAT_READ_ONLY)
     if (r == FR_OK && writing && (flags & o_truncate) && !(flags & o_create)) {
         r = f_truncate(&files[slot]);
         if (r != FR_OK) f_close(&files[slot]);
     }
-#endif
     if (r == FR_NO_FILE) {   // FatFs's answer for a folder too
         FILINFO info;
         if (f_stat(rest, &info) == FR_OK && (info.fattrib & AM_DIR)) return -e_isdir;
@@ -238,16 +233,10 @@ int read(int file, void* out, uint32_t count) {
 int write(int file, const void* data, uint32_t count) {
     const int i = file_slot(file);
     if (i < 0) return -e_badf;
-#if defined(XYF_FAT_READ_ONLY)
-    (void)data;
-    (void)count;
-    return -e_rofs;
-#else
     UINT put = 0;
     const int r = error(f_write(&files[i], data, count, &put));
     if (r) return r;
     return count && !put ? -e_nospc : int(put);
-#endif
 }
 int seek(int file, int32_t offset, int whence) {
     const int i = file_slot(file);
@@ -312,25 +301,17 @@ int make_folder(const char* path) {
     const char* rest = 0;
     const int ready = prepare(path, rest);
     if (ready) return ready;
-#if defined(XYF_FAT_READ_ONLY)
-    return -e_rofs;
-#else
     if (is_root(rest)) return -e_exist;
     return error(f_mkdir(rest));
-#endif
 }
 int remove_file(const char* path) {
     Info info;
     const int r = stat(path, info);
     if (r) return r;
     if (info.folder) return -e_isdir;
-#if defined(XYF_FAT_READ_ONLY)
-    return -e_rofs;
-#else
     const char* rest = 0;
     local_path(path, rest);
     return error(f_unlink(rest));
-#endif
 }
 int remove_folder(const char* path) {
     Info info;
@@ -349,11 +330,7 @@ int remove_folder(const char* path) {
     }
     if (f != FR_OK) return error(f);
     if (entry.fname[0]) return -e_notempty;
-#if defined(XYF_FAT_READ_ONLY)
-    return -e_rofs;
-#else
     return error(f_unlink(rest));
-#endif
 }
 int rename(const char* from, const char* to) {
     const char *a = 0, *b = 0;
@@ -365,11 +342,7 @@ int rename(const char* from, const char* to) {
     uint32_t n = 0;
     while (a[n] && a[n] == b[n]) ++n;
     if (!a[n] && b[n] == '/') return -e_inval;
-#if defined(XYF_FAT_READ_ONLY)
-    return -e_rofs;
-#else
     return error(f_rename(a, b));   // FR_EXIST when to exists: never replaced
-#endif
 }
 #if defined(XYF_FAT_MKFS)
 int format() {
@@ -386,15 +359,11 @@ int space(uint32_t& sector_bytes, uint32_t& sectors, uint32_t& free_sectors) {
     if (ready) return ready;
     sector_bytes = fat_region::sector_bytes;
     sectors = uint32_t(volume.n_fatent - 2) * volume.csize;
-#if defined(XYF_FAT_READ_ONLY)
-    free_sectors = 0;   // read-only FatFs keeps no free count (and nothing can be written)
-#else
     DWORD clusters = 0;
     FATFS* fs = 0;
     const int r = error(f_getfree("", &clusters, &fs));
     if (r) return r;
     free_sectors = uint32_t(clusters) * fs->csize;
-#endif
     return 0;
 }
 void put32(uint8_t* p, uint32_t v) {
@@ -461,7 +430,6 @@ extern "C" DRESULT disk_read(BYTE drive, BYTE* buffer, LBA_t sector, UINT count)
     }
     return RES_OK;
 }
-#if !defined(XYF_FAT_READ_ONLY)
 extern "C" DRESULT disk_write(BYTE drive, const BYTE* buffer, LBA_t sector, UINT count) {
     if (drive || !xf::attached) return RES_NOTRDY;
     if (!xf::io.write) return RES_WRPRT;
@@ -477,7 +445,6 @@ extern "C" DRESULT disk_write(BYTE drive, const BYTE* buffer, LBA_t sector, UINT
     }
     return RES_OK;
 }
-#endif
 extern "C" DRESULT disk_ioctl(BYTE drive, BYTE command, void* out) {
     if (drive || !xf::attached) return RES_NOTRDY;
     switch (command) {

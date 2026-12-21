@@ -90,13 +90,9 @@ U32 hello_text(uint8_t* p, U32 n, U32 room) {
     image_finish();
     const char* text = XYF_USBP_HELLO_TEXT;
     const bool known = result.image_state == image_known;
-#if defined(XYF_SETTINGS)
     const char confirm = xy_forever::usb_service::confirm_on() ? '1' : '0';
     const char* const trust = xy_forever::usb_service::trust_word();
     const char* const serial = xy_forever::usb_service::serial_off() ? "off" : "on";
-#else
-    const char confirm = '0', *const trust = "none", *const serial = "on";   // no question, no USB mode
-#endif
     for (U32 i = 0; text[i] && n != room; ++i) {
         if (i == confirm_at) {
             p[n++] = uint8_t(confirm);

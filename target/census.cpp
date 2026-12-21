@@ -3,18 +3,10 @@
 #include "xyf_smmr.hpp"
 #include "cold_heap.hpp"
 #include "key_ui.hpp"
-#if defined(XYF_MENU_LINK)
 #include "menu_link.hpp"
-#endif
-#if defined(XYF_REMOTE_READ)
 #include "storage_server.hpp"
-#endif
-#if defined(XYF_FILE_BOOT)
 #include "file_boot.hpp"
-#endif
-#if defined(XYF_USB_SERVICE)
 #include "usb_service.hpp"
-#endif
 namespace xy_forever { namespace census {
 namespace {
 struct Region {
@@ -72,7 +64,6 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-#if defined(XYF_MENU_LINK)
     {   // Test024: the held processor link result block (module data).
         const uint32_t address = reinterpret_cast<uint32_t>(&menu_link::result);
         const uint32_t bytes = sizeof(menu_link::Result);
@@ -83,8 +74,6 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-#endif
-#if defined(XYF_REMOTE_READ)
     {   // Test027: the remote read result block (module data).
         const uint32_t address = reinterpret_cast<uint32_t>(&storage_server::result);
         const uint32_t bytes = sizeof(storage_server::Result);
@@ -95,8 +84,6 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-#endif
-#if defined(XYF_USB_SERVICE)
     {   // XY Forever USB service result block (module data, both roles).
         const uint32_t address = reinterpret_cast<uint32_t>(&usb_service::result);
         const uint32_t bytes = sizeof(usb_service::Result);
@@ -107,8 +94,6 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-#endif
-#if defined(XYF_FILE_BOOT)
     {   // Test025: the file boot result block (module data).
         const uint32_t address = reinterpret_cast<uint32_t>(&file_boot::result);
         const uint32_t bytes = sizeof(file_boot::Result);
@@ -119,7 +104,6 @@ uint32_t fill(uint8_t* out, uint32_t capacity, uint32_t role, uint32_t gpio) {
         at += copy_words(out + at, address, bytes);
         ++n;
     }
-#endif
     // Live heap below its validated break, as much as fits.
     cold_heap::Snapshot heap;
     cold_heap::Result heap_result;

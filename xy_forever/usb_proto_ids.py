@@ -210,7 +210,7 @@ COMMANDS = {
         reply=(),
         versions={}),
     0x13: dict(
-        name='file.write_staged', symbol='file_write', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.write_staged', symbol='file_write', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'state', 'sha', 'link', 'storage', 'not_found', 'crc'),
         request_size=(42, 272), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('sha256', 'bytes', 32, False, None)),
@@ -218,7 +218,7 @@ COMMANDS = {
         reply=(('written', 'u32', 4, False, None), ('readback_crc', 'u32', 4, False, None)),
         versions={}),
     0x14: dict(
-        name='file.list', symbol='list_dir', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.list', symbol='list_dir', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=30000, errors=('bad_request', 'refused', 'link', 'storage', 'not_found'),
         request_size=(12, 244), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('skip', 'u32', 4, False, None)),
@@ -226,7 +226,7 @@ COMMANDS = {
         reply=(('count', 'u32', 4, False, None), ('more', 'u32', 4, False, None), ('entries', 'rest', None, False, None)),
         versions={}),
     0x15: dict(
-        name='file.delete', symbol='delete_file', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.delete', symbol='delete_file', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'sha', 'link', 'storage', 'not_found'),
         request_size=(42, 272), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('sha256', 'bytes', 32, False, None)),
@@ -234,7 +234,7 @@ COMMANDS = {
         reply=(('error', 'u32', 4, False, None),),
         versions={}),
     0x16: dict(
-        name='file.rmdir', symbol='remove_dir', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.rmdir', symbol='remove_dir', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'sha', 'state', 'link', 'storage', 'not_found'),
         request_size=(42, 272), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('sha256', 'bytes', 32, False, None)),
@@ -242,7 +242,7 @@ COMMANDS = {
         reply=(('error', 'u32', 4, False, None),),
         versions={}),
     0x17: dict(
-        name='file.mkdir', symbol='make_dir', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.mkdir', symbol='make_dir', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'sha', 'link', 'storage', 'not_found'),
         request_size=(42, 272), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('sha256', 'bytes', 32, False, None)),
@@ -250,7 +250,7 @@ COMMANDS = {
         reply=(('error', 'u32', 4, False, None),),
         versions={}),
     0x18: dict(
-        name='file.rename', symbol='rename_file', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.rename', symbol='rename_file', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'sha', 'state', 'link', 'storage', 'not_found'),
         request_size=(60, 512), request_ignored=False,
         request=(('source', 'cstr', None, False, 'utf-8'), ('target', 'cstr', None, False, 'utf-8'), ('sha256', 'bytes', 32, False, None)),
@@ -258,7 +258,7 @@ COMMANDS = {
         reply=(('error', 'u32', 4, False, None),),
         versions={}),
     0x19: dict(
-        name='file.copy', symbol='copy_file', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.copy', symbol='copy_file', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'sha', 'state', 'link', 'storage', 'not_found', 'too_large', 'crc'),
         request_size=(60, 512), request_ignored=False,
         request=(('source', 'cstr', None, False, 'utf-8'), ('target', 'cstr', None, False, 'utf-8'), ('sha256', 'bytes', 32, False, None)),
@@ -266,7 +266,7 @@ COMMANDS = {
         reply=(('bytes', 'u32', 4, False, None), ('error', 'u32', 4, False, None), ('partial', 'u32', 4, False, None)),
         versions={}),
     0x1a: dict(
-        name='file.write_begin', symbol='write_begin', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.write_begin', symbol='write_begin', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=60000, errors=('bad_request', 'refused', 'busy', 'link', 'storage'),
         request_size=(50, 280), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('size', 'u32', 4, False, None), ('crc', 'u32', 4, False, None), ('sha256', 'bytes', 32, False, None)),
@@ -274,7 +274,7 @@ COMMANDS = {
         reply=(),
         versions={}),
     0x1b: dict(
-        name='file.write_data', symbol='write_data', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.write_data', symbol='write_data', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=30000, errors=('state', 'range', 'link', 'storage'),
         request_size=(5, 4160), request_ignored=False,
         request=(('offset', 'u32', 4, False, None), ('data', 'rest', None, False, None)),
@@ -282,7 +282,7 @@ COMMANDS = {
         reply=(('received', 'u32', 4, False, None),),
         versions={}),
     0x1c: dict(
-        name='file.write_end', symbol='write_end', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.write_end', symbol='write_end', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=120000, errors=('state', 'crc', 'sha', 'link', 'storage', 'not_found'),
         request_size=(0, 0), request_ignored=True,
         request=(),
@@ -290,7 +290,7 @@ COMMANDS = {
         reply=(('written', 'u32', 4, False, None), ('readback_crc', 'u32', 4, False, None), ('error', 'u32', 4, False, None), ('readback_sha256', 'bytes', 32, True, None)),
         versions={}),
     0x1d: dict(
-        name='file.hash', symbol='hash_file', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.hash', symbol='hash_file', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=120000, errors=('bad_request', 'refused', 'link', 'storage', 'not_found', 'too_large'),
         request_size=(10, 240), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'),),
@@ -298,7 +298,7 @@ COMMANDS = {
         reply=(('size', 'u32', 4, False, None), ('sha256', 'bytes', 32, False, None)),
         versions={}),
     0x1e: dict(
-        name='file.read_stream', symbol='read_stream', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='file.read_stream', symbol='read_stream', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=15000, errors=('bad_request', 'refused', 'link', 'storage', 'not_found', 'range'),
         request_size=(18, 248), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'), ('offset', 'u32', 4, False, None), ('length', 'u32', 4, False, None)),
@@ -322,7 +322,7 @@ COMMANDS = {
         reply=(('written', 'u32', 4, False, None), ('partition', 'u32', 4, False, None), ('sectors', 'u32', 4, False, None)),
         versions={}),
     0x22: dict(
-        name='boot.uninstall_start', symbol='uninstall_start', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='boot.uninstall_start', symbol='uninstall_start', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=5000, errors=('bad_request', 'busy', 'link', 'storage', 'refused'),
         request_size=(4, 4), request_ignored=False,
         request=(('confirm', 'u32', 4, False, None),),
@@ -362,7 +362,7 @@ COMMANDS = {
         reply=(),
         versions={}),
     0x35: dict(
-        name='menu.converge', symbol='menu_converge', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='menu.converge', symbol='menu_converge', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=30000, errors=('bad_request', 'unsupported', 'sha', 'busy', 'link', 'not_found', 'state'),
         request_size=(41, 72), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('mode', 'u32', 4, False, None), ('id', 'cstr', None, False, 'ascii'), ('sha256', 'bytes', 32, False, None)),
@@ -370,7 +370,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('state', 'u32', 4, False, None), ('job', 'u32', 4, False, None), ('reason', 'text', None, False, 'ascii')),
         versions={}),
     0x36: dict(
-        name='settings.get', symbol='settings_get', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='settings.get', symbol='settings_get', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'busy'),
         request_size=(4, 4), request_ignored=False,
         request=(('version', 'u32', 4, False, None),),
@@ -378,7 +378,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('power_on', 'u32', 4, False, None), ('usb', 'u32', 4, False, None), ('confirm', 'u32', 4, False, None), ('saver', 'u32', 4, False, None), ('workspaces', 'u32', 4, False, None), ('newer', 'u32', 4, False, None), ('saving', 'u32', 4, False, None)),
         versions={}),
     0x37: dict(
-        name='settings.set', symbol='settings_set', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='settings.set', symbol='settings_set', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'busy', 'refused'),
         request_size=(12, 12), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('setting', 'u32', 4, False, None), ('value', 'u32', 4, False, None)),
@@ -386,15 +386,15 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('reason', 'text', None, False, 'ascii')),
         versions={}),
     0x38: dict(
-        name='config.boots_next', symbol='boots_next', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
-        destructive=False, timeout_ms=75000, errors=('bad_request', 'unsupported', 'busy', 'not_found', 'state', 'link', 'storage', 'no_content', 'started'),
+        name='config.boots_next', symbol='boots_next', cls='product', test_only=False, switch=None,
+        destructive=False, timeout_ms=75000, errors=('bad_request', 'unsupported', 'busy', 'not_found', 'state', 'link', 'storage', 'started'),
         request_size=(10, 40), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('prepare', 'u32', 4, False, None), ('id', 'cstr', None, False, 'ascii')),
         reply_size=(4, 4), reply_on_error='status', reply_extensible=False,
         reply=(('version', 'u32', 4, False, None),),
         versions={}),
     0x41: dict(
-        name='tfw.check', symbol='tfw_check', cls='product', test_only=False, switch='XYF_TFW_CHECK',
+        name='tfw.check', symbol='tfw_check', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=60000, errors=('bad_request', 'refused', 'link', 'storage', 'not_found', 'range'),
         request_size=(10, 240), request_ignored=False,
         request=(('path', 'cstr', None, False, 'utf-8'),),
@@ -418,7 +418,7 @@ COMMANDS = {
         reply=(),
         versions={}),
     0x45: dict(
-        name='job.status', symbol='job_status', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='job.status', symbol='job_status', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=5000, errors=('bad_request', 'not_found'),
         request_size=(4, 4), request_ignored=False,
         request=(('job', 'u32', 4, False, None),),
@@ -426,7 +426,7 @@ COMMANDS = {
         reply=(('job', 'u32', 4, False, None), ('phase', 'u32', 4, False, None), ('done', 'u32', 4, False, None), ('total', 'u32', 4, False, None), ('error', 'u32', 4, False, None), ('code', 'u32', 4, False, None), ('elapsed_ms', 'u32', 4, False, None), ('steps', 'u32', 4, False, None), ('longest_ms', 'u32', 4, False, None), ('peak', 'u32', 4, False, None), ('debris', 'u32', 4, False, None), ('detail', 'bytes', 32, False, None), ('plan_step', 'u32', 4, True, None), ('plan_steps', 'u32', 4, True, None), ('plan_label', 'bytes', 32, True, None)),
         versions={}),
     0x46: dict(
-        name='job.cancel', symbol='job_cancel', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='job.cancel', symbol='job_cancel', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=60000, errors=('bad_request', 'not_found', 'state'),
         request_size=(4, 4), request_ignored=False,
         request=(('job', 'u32', 4, False, None),),
@@ -434,7 +434,7 @@ COMMANDS = {
         reply=(('debris', 'u32', 4, False, None),),
         versions={}),
     0x47: dict(
-        name='package.session', symbol='package_session', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='package.session', symbol='package_session', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'busy', 'state', 'link'),
         request_size=(40, 40), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('action', 'u32', 4, False, None), ('token', 'bytes', 32, False, None)),
@@ -442,7 +442,7 @@ COMMANDS = {
         reply=(),
         versions={}),
     0x49: dict(
-        name='package.list', symbol='package_list', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='package.list', symbol='package_list', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=600000, errors=('bad_request', 'unsupported', 'busy', 'link', 'storage', 'not_found', 'too_large'),
         request_size=(16, 16), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('area', 'u32', 4, False, None), ('outer', 'u32', 4, False, None), ('inner', 'u32', 4, False, None)),
@@ -450,7 +450,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('outer', 'u32', 4, False, None), ('inner', 'u32', 4, False, None), ('more', 'u32', 4, False, None), ('item', 'rest', None, False, None)),
         versions={}),
     0x4a: dict(
-        name='state.get', symbol='state_get', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='state.get', symbol='state_get', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=60000, errors=('bad_request', 'unsupported', 'busy', 'link', 'storage', 'not_found', 'range'),
         request_size=(12, 12), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('part', 'u32', 4, False, None), ('offset', 'u32', 4, False, None)),
@@ -458,7 +458,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('part', 'u32', 4, False, None), ('offset', 'u32', 4, False, None), ('more', 'u32', 4, False, None), ('text', 'rest', None, False, None)),
         versions={}),
     0x4b: dict(
-        name='storage.space', symbol='storage_space', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='storage.space', symbol='storage_space', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=60000, errors=('bad_request', 'unsupported', 'busy', 'link', 'storage', 'not_found'),
         request_size=(4, 8), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('storage', 'u32', 4, True, None)),
@@ -474,7 +474,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('phase', 'u32', 4, False, None), ('done', 'u32', 4, False, None), ('total', 'u32', 4, False, None), ('crc32', 'u32', 4, False, None), ('result', 'u32', 4, False, None), ('sha256', 'bytes', 32, False, None)),
         versions={}),
     0x4d: dict(
-        name='config.get', symbol='config_get', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='config.get', symbol='config_get', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=30000, errors=('bad_request', 'unsupported', 'busy', 'link', 'storage'),
         request_size=(4, 4), request_ignored=False,
         request=(('version', 'u32', 4, False, None),),
@@ -487,7 +487,7 @@ COMMANDS = {
                 reply=(('version', 'u32', 4, False, None), ('record', 'u32', 4, False, None), ('count', 'u32', 4, False, None), ('flags', 'u32', 4, False, None), ('saving', 'u32', 4, False, None), ('base', 'cstr', None, False, 'ascii'), ('generation', 'cstr', None, False, 'ascii'), ('mods', 'cstr', None, False, 'ascii'), ('packs', 'text', None, False, 'ascii'))),
         }),
     0x4e: dict(
-        name='config.set', symbol='config_set', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='config.set', symbol='config_set', cls='product', test_only=False, switch=None,
         destructive=True, timeout_ms=30000, errors=('bad_request', 'unsupported', 'sha', 'link', 'refused'),
         request_size=(41, 2088), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('flags', 'u32', 4, False, None), ('mods', 'cstr', None, False, 'ascii'), ('sha256', 'bytes', 32, False, None)),
@@ -500,7 +500,7 @@ COMMANDS = {
                 reply=(('version', 'u32', 4, False, None), ('reason', 'text', None, False, 'ascii'))),
         }),
     0x65: dict(
-        name='diag.menu_log', symbol='menu_log', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='diag.menu_log', symbol='menu_log', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=5000, errors=('bad_request', 'state'),
         request_size=(4, 4), request_ignored=False,
         request=(('from', 'u32', 4, False, None),),

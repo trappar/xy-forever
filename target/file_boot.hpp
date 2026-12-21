@@ -76,26 +76,18 @@ struct Result {
     peer_services::Diagnostic diagnostic;
     LibraryInfo library;                               // since version 2
     xyf_boot::MenuInfo menu;                           // since version 3 (after library)
-#if defined(XYF_MENU_ON_FAILURE)
     xyf_boot::TimingInfo timing;                       // version 5 (product), after menu
     xyf_boot::TimingDetail detail;                     // version 6 (product), after timing
-#endif
 };
 static const uint32_t library_bytes = sizeof(LibraryInfo);
 static const uint32_t menu_bytes = sizeof(xyf_boot::MenuInfo);
-#if defined(XYF_MENU_ON_FAILURE)
 static const uint32_t timing_bytes = sizeof(xyf_boot::TimingInfo) + sizeof(xyf_boot::TimingDetail);
-#else
-static const uint32_t timing_bytes = 0;
-#endif
 static const uint32_t stage2_bytes = 0;
 static_assert(sizeof(Result) == 36 * 4 + sizeof(cold_storage::Diagnostic) + sizeof(peer_services::Diagnostic) +
                                     library_bytes + menu_bytes + timing_bytes + stage2_bytes,
               "Result layout");
 extern Result result;
-#if defined(XYF_TFW_CHECK)
 void discard_prepared(); // A: revoke normal CHECK/BOOT lease before developer staging
-#endif
 }}
 // Pre-copy hook (both roles). Sets the storage-image handoff variables only
 // after a commit; always returns.

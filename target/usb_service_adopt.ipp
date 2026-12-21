@@ -1,5 +1,4 @@
 // Part of usb_service.cpp, included there at this point: not compiled alone.
-#if defined(XYF_CONTENT_SWITCH)
 // ---- The stock entry's adoption (#178) as the job slot's fourth kind (job_kind 3) ---------------------
 // A library with no stock entry and no default (the first start after Track 5 wrote XY Forever): the converge
 // sequence (xyf_mods_io check) asks for it. The stock updater's own os.ldr (/yaffs2/upgrade/..., only read) is
@@ -121,7 +120,7 @@ enum AdoptStep : U32 {
     cs_open,
     cs_read,
     cs_catalog, // #334: the uninstall's check reads only op1_factory.json
-    cs_keep,    // #507: only the saved official copies: the set's list, then the live catalog
+    cs_keep, // #507: only the saved official copies: the set's list, then the live catalog
     cs_compare,
     cs_window,
     cs_sweep,
@@ -137,15 +136,15 @@ enum AdoptStep : U32 {
 // #407: the outputs a job writes (a.sub; cs_out), each through an upload's name, read back and renamed over its place,
 // in its plan's order (AdoptSlot::plan); do_rename: the adoption's folder renamed in as the entry.
 enum CsOutput : U32 {
-    out_catalog = 0,  // the official op1_factory.json put back over the live one (#331: only when it was)
-    out_list,         // firmware/ID/content.sha256 (the set's last file)
-    out_saved_list,   // content-official/content.sha256, op1_factory.json (a.record, a.keep)
+    out_catalog = 0, // the official op1_factory.json put back over the live one (#331: only when it was)
+    out_list, // firmware/ID/content.sha256 (the set's last file)
+    out_saved_list, // content-official/content.sha256, op1_factory.json (a.record, a.keep)
     out_saved_catalog,
-    out_record,       // content-state.json: installed for the previous entry
-    out_manifest,     // tmp/adopt-ID/manifest.json, files.sha256
+    out_record, // content-state.json: installed for the previous entry
+    out_manifest, // tmp/adopt-ID/manifest.json, files.sha256
     out_files,
-    out_version,      // firmware/ID/firmware.version
-    out_note,         // xy-forever/found.json
+    out_version, // firmware/ID/firmware.version
+    out_note, // xy-forever/found.json
     do_rename
 };
 struct AdoptSlot {
@@ -201,9 +200,6 @@ struct ContentSetWork {
 };
 constexpr U32 content_set_work = XYF_JOB_REGION_BEGIN + job_slot_bytes + content_slot_bytes + 0x20000u;
 static_assert(content_set_work + sizeof(ContentSetWork) <= job_work_end - mods_metadata_bytes, "below the page's work");
-#if !defined(XYF_MTP_SESSION)
-static_assert(content_set_work + sizeof(ContentSetWork) <= file_client::stream_buffer, "the read-ahead buffer is free");
-#endif
 ContentSetWork& cwork() { return *reinterpret_cast<ContentSetWork*>(content_set_work); }
 // 64 lowercase hex digits as 32 bytes (#417: the uninstall's previous entry; the simulator's digests below).
 bool hex_digest(const char* t, uint8_t* out) {
@@ -1554,4 +1550,3 @@ void adopt_status(uint8_t seq, U32 want) {
     result.last_status = code;
     job_status_send(seq, p);
 }
-#endif

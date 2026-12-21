@@ -333,12 +333,11 @@ class BuilderRules(unittest.TestCase):
             self.assertIn(entry, builder.FORBIDDEN_TARGETS)
         self.assertFalse(builder.ROM_TARGETS & builder.FORBIDDEN_TARGETS)
         self.assertEqual(builder.TFW_CHECK_MODES, ('xyf-product',))
-        self.assertIn('XYF_TFW_CHECK', builder.usb_switches('xyf-product'))
 
     def test_otp_rules(self):
         good = self.listing()
         builder.check_otp_rules(good, self.symbols(good), True)
-        with self.assertRaisesRegex(ValueError, 'without XYF_TFW_CHECK'):
+        with self.assertRaisesRegex(ValueError, 'in a mode without tfw.check'):
             builder.check_otp_rules(good, self.symbols(good), False)
         stray = self.listing(read_owner='__ZN12_GLOBAL__N_15stockILj67108936EjJjPhEEET0_DpT1_')
         with self.assertRaisesRegex(ValueError, 'loaded outside otp_keys'):
@@ -391,7 +390,7 @@ class BuilderRules(unittest.TestCase):
 
     def test_sources(self):
         keys = (ROOT / 'target/otp_keys.cpp').read_text()
-        self.assertIn('#if defined(__bfin__) && defined(XYF_TFW_CHECK)', keys)
+        self.assertIn('#if defined(__bfin__)\nnamespace xy_forever { namespace otp_keys {', keys)
         self.assertEqual(keys.count('stock<0x04000054u, void>(0u)'), 1)
         self.assertEqual(keys.count('stock<0x04000048u, U32>(selector, buffer)'), 1)
         self.assertNotRegex(keys, r'0x0400004c|0x04000050|selector, 5|5u, scratch|6u, scratch')
@@ -401,6 +400,6 @@ class BuilderRules(unittest.TestCase):
                 self.assertNotIn('0x04000054', path.read_text(), path.name)
         service = unit_text(ROOT / 'target/usb_service.cpp')
         self.assertIn(
-            '#if defined(XYF_TFW_CHECK)\n        else if (type == P::t_tfw_check) tfw_check(seq, payload, length);',
+            '\n        else if (type == P::t_tfw_check) tfw_check(seq, payload, length);',
             service,
         )

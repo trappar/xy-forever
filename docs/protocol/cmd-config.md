@@ -25,7 +25,7 @@ storage; changes nothing. `busy` while the device converges before a boot or a j
 | `mods` | text ASCII, 0..2048 B | empty (until 1.45 the mod selection as saved) |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`, `link`, `storage`. The reply never gains fields (it ends in `text`). Tool timeout:
-30 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.24.
+30 s. Since 1.24.
 
 #### `config.get` version 2
 
@@ -70,8 +70,7 @@ the record is written at the next quiet moment (`config.get` `saving`). It never
 | `reason` | text ASCII, 0..80 B | with `refused`: why; else empty |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `unsupported`, `sha`, `link`, `refused`. The reply never gains fields (it ends in
-`text`). Tool timeout: 30 s. **Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since
-1.24.
+`text`). Tool timeout: 30 s. **Destructive**: ask the user first. Since 1.24.
 
 #### `config.set` version 2
 

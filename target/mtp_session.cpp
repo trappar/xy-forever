@@ -1,4 +1,3 @@
-#if defined(XYF_MTP_SESSION)
 #include "mtp_session.hpp"
 #include "file_client.hpp"
 #include "storage_server.hpp"
@@ -390,4 +389,3 @@ M::FileOps file_ops(Files& f) {
 }
 #endif
 }}
-#endif

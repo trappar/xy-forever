@@ -14,7 +14,6 @@
 // its step's line is kept by the next step's write. Other jobs add no flash
 // writes; their lines become durable after them. A write's .part and rename follow the config job's cut rules: a cut
 // leaves the old file, or only the .part, which load() takes.
-#if defined(XYF_MENU_LOG)
 const U32 menu_log_quiet_ms = 2000, menu_log_command_ms = 300, menu_log_gap_ms = 10000, menu_log_retry_ms = 60000,
           menu_log_plan_ms = 2000;
 U32 menu_log_flush_ms __attribute__((section(".data"))) = 0;
@@ -256,7 +255,7 @@ void menu_log_turn() {
                                       plan_step_now != menu_log_plan_step ? 0u :
                                                                             menu_log_plan_ms)) {
             menu_log_start(true);
-#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
+#if defined(XYF_SIM)
             ::xyf_sim::log("menu log: written in plan step %u at %u ms", plan_step_now, t);
 #endif
         }
@@ -280,7 +279,7 @@ void menu_log_turn() {
         return;
     menu_log_started = 1;
     bool opened = false;
-#if defined(XYF_SIM) && defined(XYF_MTP_SESSION)
+#if defined(XYF_SIM)
     ::xyf_sim::log("menu log: written at %u ms", t);
 #endif
     menu_log_flush(opened); // whole (see menu_log_steps)
@@ -318,6 +317,3 @@ void menu_log_read(uint8_t seq, const uint8_t* payload, U32 length) {
     P::put32(files + 16, l.durable);
     send(P::t_menu_log, seq, files, 20 + n);
 }
-#elif defined(XYF_USB_FILE_WRITE)
-void menu_log_read(uint8_t seq, const uint8_t*, U32) { status_only(P::t_menu_log, seq, P::s_state); }   // no menu log
-#endif

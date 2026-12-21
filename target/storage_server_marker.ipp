@@ -1,5 +1,4 @@
 // Part of storage_server.cpp, included there at this point: not compiled alone.
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 // The dev-menu marker around every unlink and rmdir (the operations that remove a name;
 // and rename, rename_now). The policy checks the spelling, but yaffs follows symlinks and hardlinks inside a
 // path (/yaffs2/s/bootloader.dev with s -> /yaffs2). "The marker exists" = the stock posix stat of
@@ -40,9 +39,7 @@ __attribute__((noinline)) void restore_marker(U32 op) {
     ++result.refused;
     note(op, file_engine::refuse_protected_path, stat_into(marker_path, marker_record[1]) ? 0xfff9u : 0xfff8u);
 }
-#endif
 
-#if defined(XYF_USB_FILE_WRITE)
 // The two write-rule exceptions through links (yaffs follows them inside a path): a change whose path stats to
 // the marker, or whose containing directory resolves inside /yaffs2/upgrade, is refused.
 const char inbox_path[] = "/yaffs2/upgrade";
@@ -162,9 +159,7 @@ U32 rename_now(char* to, bool over) {
     const char* from = rename_source;
     uint32_t size = 0;
     if (!valid_rename(from, to)) return error_access;
-#if defined(XYF_MTP)
     if (file_engine::volume(to) == file_engine::volume_fat) return fat_rename(from, to); // #513 (never over: tmp/)
-#endif
     // #144: each path stat'ed once (its record's mode and size kept), the marker and the inbox once (reaches_protected).
     bool source = false, target = false;
     if (reaches_protected(rename_source, marker_record[1], &source)) return error_access;
@@ -174,13 +169,13 @@ U32 rename_now(char* to, bool over) {
     if (over && (!file_engine::upload_size(from, size) || source_mode != 0x8000u || source_size != size))
         return error_inval;
     if (target && (!over || (marker_record[1][2] & 0xf000u) != 0x8000u)) return over ? error_isdir : error_exist;
-    const bool marker = marker_exists();           // (the source as the marker by another name: refused above)
+    const bool marker = marker_exists(); // (the source as the marker by another name: refused above)
     const int r = a_side::rename_object(from, to);
     U32 error = 0;
     if (r == -2) {
         note(0x21, file_engine::refuse_off, 0xfff7u);
         error = error_io;
-    }   // spans differ: not called
+    } // spans differ: not called
     else if (r < 0) {
         error = U32(-int32_t(word(yaffs_error)));
         if (!error || error > 0xffffu) error = error_io;
@@ -188,4 +183,3 @@ U32 rename_now(char* to, bool over) {
     if (marker && !stat_into(marker_path, marker_record[1])) restore_marker(0x21);
     return error;
 }
-#endif

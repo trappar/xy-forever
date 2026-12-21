@@ -4,7 +4,6 @@
 // corner paints only while where_screen is set: from crash_on to crash_off (key_ui_crash.ipp), the span in which
 // the menu has the screen and its present works. A wait polls (where_wait) and paints once, with the menu's own
 // present, from the wait's loop: never from an interrupt (IPEND, as usb_service in_interrupt).
-#if defined(XYF_USB_SERVICE)
 volatile uint32_t where_word_now __attribute__((section(".data"))) = 0;
 volatile uint32_t where_since __attribute__((section(".data"))) = 0;
 volatile uint32_t where_shown __attribute__((section(".data"))) = 0;
@@ -39,6 +38,3 @@ void where_leave(uint32_t before) {
 }
 }}
 namespace {
-#else
-void where_draw(uint16_t*) {}
-#endif

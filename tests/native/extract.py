@@ -26,6 +26,12 @@ def function(source, signature):
     return source[start : source.index('\n}\n', start) + 3]
 
 
+def line(source, signature):
+    """A function written on one line."""
+    start = source.index(signature)
+    return source[start : source.index('\n', start) + 1]
+
+
 def peer_dispatch():
     source = (ROOT / 'target/peer_services.cpp').read_text()
     start = source.index('    if (!role()) {', source.index('Result Stock121PeerSession::poll(U32 now)'))
@@ -89,7 +95,7 @@ def persist():
             function(mods, 'uint32_t converge_request(uint32_t mode,'),
             function(mods, 'void converge_report(ConvergeView& v) {'),
             '}}',
-            function(usb, 'bool startup_busy() {'),
+            line(usb, 'bool startup_busy() {'),
             function(usb, 'bool external_change_blocked() {'),
             function(usb, 'bool serial_change_blocked(U32 type) {'),
             function(usb, 'uint32_t mtp_window() {'),

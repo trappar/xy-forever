@@ -777,7 +777,7 @@ class FileEngineWiringTest(unittest.TestCase):
         self.assertIn('const char marker_path[] = "/yaffs2/bootloader.dev";', self.server)
         engine = self.body(self.server, 'void serve_engine(')
         case = engine[engine.index('case file_engine::run_path: {') :]
-        case = case[: case.index('#else')]
+        case = case[: case.index('case file_engine::run_rename_from:')]
         before = case.index(
             'const bool marker = (op == 0x25u || op == 0x27u) && marker_exists();'
         )  # one stat a request

@@ -106,7 +106,6 @@ public:
     Result write_state_slot(const char* path, const services::Byte* data, U32 count, services::Byte* readback,
                             U32& step);
     static bool state_slot_path(const char* path);      // exact allowlist (host-tested)
-#if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
     // XY Forever MTP mode (a, product; Test 049 also the USB file write). open_write_window: fresh
     // session, mounted read-only and ready(), no direct handles; CRC gates
     // (identity, direct, write spans), then unmount RO (gates on) -> restore
@@ -117,7 +116,6 @@ public:
     // leaves the stage failed (never hand off). step: diagnostics.
     Result open_write_window(U32& step);
     Result close_write_window();
-#if defined(XYF_ONE_SESSION)
     // Resume the shared session only after the write window is closed and gated.
     // A failed RW unmount is never eligible for a read-only remount.
     Result reopen_read_only();
@@ -127,8 +125,6 @@ public:
     // then mount_guarded() as begin_fresh. busy when not in that state (nothing changes). A failed RW
     // unmount leaves the stage failed and mounted_ set (never hand off). step: how far it got.
     Result repair_fresh(U32& step);
-#endif
-#endif
     Result end();
     // Defined only with the content switch (#202): a sealed copy of one blob (cold_storage_direct_write.ipp).
     int managed_blob_open(const char* path, bool writing);

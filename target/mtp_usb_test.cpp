@@ -264,7 +264,7 @@ void reconfigure(uintptr_t dev) { // 88a094fa(dev, 6) from the main loop: masked
 }
 void kick(Endpoint* e) {
     OutEp* o = out_of(uintptr_t(e));
-    REQUIRE(XYF_MTP_USB_KICK && masked && o);
+    REQUIRE(masked && o);
     if (!active(*o) && !o->queue.empty()) {
         o->ep.active = uintptr_t(o->queue.front());
         o->queue.pop_front();
@@ -443,7 +443,6 @@ static void run_until_response(std::vector<uint8_t>& data, std::vector<uint8_t>&
     REQUIRE(false);
 }
 
-#if XYF_MTP_USB_KICK
 // The probe's sink hook sees exactly the sink's data, in order.
 static std::vector<uint8_t> hooked;
 static unsigned hook_starts;
@@ -456,7 +455,6 @@ static void hook(const uint8_t* data, uint32_t n, bool first) {
     }
     hooked.insert(hooked.end(), data, data + n);
 }
-#endif
 
 // Every OUT urb live after a configure: ours (MTP, serial) and the stack's own (one per OUT endpoint at each
 // configure, until it has carried a packet: the driver frees it then, as every urb it did not allocate).
@@ -521,23 +519,8 @@ static void serial() {
     std::vector<uint8_t> data, got;
     for (uint32_t i = 0; i != 100000; ++i) data.push_back(uint8_t(i * 31 + (i >> 8)));
     const uint32_t held0 = stats().serial_held;
-#if XYF_MTP_USB_KICK
     host_serial_out(data, got, 700); // the reader slower than the host
     REQUIRE(got == data && stats().serial_held > held0 && stats().serial_rx >= data.size());
-#else
-    // No kick: a held urb is recycled, but a parked packet is never resumed (as MTP's OUT).
-    for (uint32_t off = 0; off < 64 * 1024 && !stack::ser_out.has_parked; off += kMaxPacket)
-        stack::deliver(stack::ser_out, data.data() + off, kMaxPacket);
-    REQUIRE(stack::ser_out.has_parked && stats().serial_held > held0);
-    uint8_t sink[4096];
-    while (serial_read(sink, sizeof(sink))) {}
-    stack::isr_event(0xa);
-    pass();
-    stack::isr_event(6);
-    pass();            // the host re-enumerates
-    REQUIRE(state() == State::configured && !stack::ser_out.has_parked);
-    (void)got;
-#endif
     REQUIRE(stack::live.size() == all_out());
     // A short frame: one urb, read back whole.
     const uint8_t hello[5] = {1, 2, 3, 4, 5};
@@ -563,7 +546,6 @@ static void serial() {
     run_until_response(mdata, resp);
     REQUIRE(get16(resp.data() + 6) == rc_ok && stack::host_serial.size() == 3024);
     // Deconfigure with serial urbs held (ring full): ours freed by us, the stack's by its flush.
-#if XYF_MTP_USB_KICK
     const uint32_t held1 = stats().serial_held;
     for (uint32_t off = 0; !stack::ser_out.has_parked; off += kMaxPacket) {
         REQUIRE(off < 64 * 1024);
@@ -579,7 +561,6 @@ static void serial() {
     stack::isr_event(6);
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out());
-#endif
     // A bus reset with a serial reply in flight (no flush): the old urb completes after the next configure and
     // counts for nobody (not MTP's IN); the next write goes out.
     REQUIRE(serial_write(reply.data(), 1000) == 1000);
@@ -645,7 +626,6 @@ static void session() {
     }
     const uint32_t parks0 = stack::parks;
     longest_us = 0;
-#if XYF_MTP_USB_KICK
     hooked.clear();
     hook_starts = 0;
     set_sink_hook(hook);
@@ -688,24 +668,6 @@ static void session() {
     }
     REQUIRE(stats().urbs_dropped == 0 && stack::live.size() == all_out());
     REQUIRE(hook_starts == 1 && hooked.size() == mib && std::equal(hooked.begin(), hooked.end(), payload.begin() + 12));
-#else
-    // No kick (default): the host bursts; once every urb is full before pump() recycles one, the next
-    // packet parks and nothing resumes it: OUT stalls until re-enumeration.
-    uint32_t accepted = 0;
-    while (accepted < payload.size() && stack::deliver(payload.data() + accepted, kMaxPacket)) accepted += kMaxPacket;
-    for (unsigned i = 0; i != 10000; ++i) {
-        pass();
-        stack::service_in();
-    }
-    REQUIRE(stack::mtp_out.has_parked && stack::parks == parks0 + 1 && stats().kicks == 0 && stats().kick_rx == 0);
-    REQUIRE(stats().sink_bytes == accepted - 12 && sum != 0);
-    if (++stalls == 1) printf("no kick: OUT stalled after %u bytes (the urbs free at the burst)\n", accepted);
-    stack::isr_event(0xa);
-    pass();
-    stack::isr_event(6);
-    pass();            // the host gives up and re-enumerates
-    REQUIRE(state() == State::configured && !stack::mtp_out.has_parked);
-#endif
     REQUIRE(stats().longest_pass_urbs <= kOutUrbs && stats().longest_pass_bytes <= kOutUrbs * kOutSize);
     REQUIRE(longest_us < 50000); // host: generous; the bound is in bytes
     REQUIRE(stack::live.size() == all_out() && stats().urbs_dropped == 0);
@@ -743,8 +705,7 @@ static void session() {
     stack::deliver(container(2, op_test_sink, 8, {}, mib).data(), 12); // short: completes one urb, held in the ring
     stack::isr_event(0xa);
     pass();
-    REQUIRE(state() == State::started && stack::live.empty() &&
-            stats().deconfigures == (XYF_MTP_USB_KICK ? 1u : 2u) + opens_deconfigures);
+    REQUIRE(state() == State::started && stack::live.empty() && stats().deconfigures == 1u + opens_deconfigures);
     stack::isr_event(6);
     pass();
     REQUIRE(state() == State::configured && stack::live.size() == all_out());
@@ -955,7 +916,6 @@ static void unmasked_free() { // argv "unmasked-free": the model must abort (Pyt
     stack::free_urb(u); // interrupt fires inside the unmasked heap call
 }
 
-#if XYF_MTP_USB_KICK
 // ---- The responder as the MTP interface's handler, over an in-memory /yaffs2 --------------------------------
 namespace t2b {
 namespace M = xyf_core::mtp;
@@ -1185,7 +1145,6 @@ void run() {
            stats().handler_in);
 }
 }
-#endif
 int main(int argc, char** argv) {
     if (argc > 1 && !strcmp(argv[1], "unmasked-free")) {
         unmasked_free();
@@ -1196,9 +1155,7 @@ int main(int argc, char** argv) {
     session();
     session(); // begin and leave twice
     marks();
-#if XYF_MTP_USB_KICK
     t2b::run();
-#endif
     printf("%u checks passed\n", checks);
     return 0;
 }

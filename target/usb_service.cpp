@@ -8,30 +8,20 @@
 #include "xyf_usb_pulse.hpp"
 #include "usb_service.hpp"
 #include "usb_spans.hpp"
-#if defined(XYF_MENU_ON_FAILURE)
 #include "file_boot.hpp"
-#endif
-#if defined(XYF_SERVICE_SCREEN)
 #include "key_ui.hpp"
-#endif
-#if defined(XYF_SERVICE_ON_MARKER_ONLY)
 #include "xyf_boot.hpp"
 #include "xyf_menu.hpp"                     // xyf::menu::storage_ready (the start sweep, #3)
-#endif
 #include "xyf_crc32.hpp"
 #include "knob_input.hpp"      // the knob reader's counters (diag.status block KNB1)
-#if defined(XYF_MTP_SESSION)
 #include "mtp_session.hpp"          // the MTP session (product build and simulator)
-#endif
 #if defined(XYF_MTP_USB)
 #include "mtp_usb.hpp"              // the composite MTP USB driver (product build and xyf-mtp-usb)
 #include "mtp_usb_spans.hpp"
 #include "mtp_spans.hpp"
 #include "mtp_usb_gate.hpp"         // which check refuses a probe start, and why
 #endif
-#if defined(XYF_MTP_SESSION) || defined(XYF_MTP_USB)
 #include "unlisted_op.hpp"          // what 0x61 and 0x62 answer to a request none of their ops takes
-#endif
 // XY Forever USB service (see usb_service.hpp). Stock addresses: the
 // authenticated 1.2.1 bootloader, mapped offline (docs/hardware/usb.md, Boot partition and USB).
 namespace xy_forever { namespace usb_service {
@@ -101,16 +91,12 @@ uint32_t writer_sectors(const char* line) {
 #include "xyf_blob_gc.hpp"
 #include "xyf_save_log.hpp"           // #27: the save-time log
 #include "xyf_menu_log.hpp"           // #356: the menu's log
-#if defined(XYF_CONTENT_SWITCH)
 #include "xyf_job_journal.hpp"
 #include "xyf_content_job.hpp"
 #include "xyf_official_content.hpp"   // #331: the official paths, op1_factory.json put back
 #include "xyf_converge.hpp"         // #197: its fingerprint (mark_store, the config job)
 #include "xyf_mods_io.hpp"           // #26: config.get, config.set
 #include "xyf_settings.hpp"         // #21: settings.json (through the config job), the confirm gate
-#endif
-#if defined(XYF_TFW_CHECK)
-#if defined(XYF_USB_FILE_WRITE)
 #include "sound_pack_archive.hpp"
 #include "tfw_import_source.hpp"
 #include "xyf_config.hpp"             // #290: the pack records' key=value lines
@@ -120,11 +106,9 @@ uint32_t writer_sectors(const char* line) {
 #else
 inline void* operator new(__SIZE_TYPE__, void* address) noexcept { return address; }
 #endif
-#endif
 #include "a_install_stage.hpp"
 #include "tfw_device_check.hpp"
 #include "../native/tfw_check.hpp"
-#endif
 extern "C" {
 extern const xyf_core::Policy* volatile xy_forever_cold_policy;
 }   // cold.cpp
@@ -135,7 +119,6 @@ bool rehearsal_active();
 #include "usb_service_identity.ipp"         // hello version= and image=, the menu's labels
 #include "usb_service_menu_log.ipp"         // #356: the menu log's RAM and lines
 #include "usb_service_files.ipp" // READ_FILE, SCREEN, PEEK, PUT, a prepared pick, LIBRARY_BOOT
-#if defined(XYF_USB_FILE_WRITE)
 #include "usb_service_file_write.ipp" // FILE_DELETE/RMDIR/MKDIR/RENAME/COPY/WRITE
 #include "usb_service_stream.ipp" // FILE_WRITE_BEGIN/DATA/END (#4)
 #include "usb_service_read_stream.ipp" // FILE_READ_STREAM
@@ -157,21 +140,16 @@ namespace xy_forever { namespace usb_service { // the menu's hooks (usb_service.
 #include "usb_service_settings.ipp" // settings.json, the Settings page's rows (#21)
 }}
 namespace {
-#if defined(XYF_CONTENT_SWITCH)
 void uninstall_status(uint8_t seq, U32 want);
 bool uninstall_owned();
-#endif
 #include "usb_service_reports.ipp"
 #include "usb_service_package_session.ipp"
 #include "usb_service_job_status.ipp" // JOB_STATUS, JOB_CANCEL
 #include "usb_service_settings_cmd.ipp" // SETTINGS_GET, SETTINGS_SET (#516)
-#endif
 
 #include "usb_service_a_stage.ipp" // #8: the RAM-only A admission rehearsal (lab build)
 #include "usb_service_install.ipp" // TFW_CHECK, INSTALL
-#if defined(XYF_CONTENT_SWITCH)
 #include "usb_service_uninstall.ipp"
-#endif
 }
 
 namespace xy_forever { namespace usb_service {
@@ -182,9 +160,7 @@ namespace xy_forever { namespace usb_service {
 #include "usb_service_trust.ipp"            // #65: Ask before USB control
 #include "usb_service_home.ipp"             // the home loop
 }}
-#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
 namespace {
 void pack_import_usb_turn() { xy_forever::usb_service::home_receive(); }
 }
-#endif
 #endif

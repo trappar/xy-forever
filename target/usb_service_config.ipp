@@ -8,18 +8,13 @@
 void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
     const U32 version = length == 4 ? P::get32(payload) : 0;
     U32 code = length != 4 ? P::s_bad_request : version != 1 && version != 2 ? P::s_unsupported : P::s_ok;
-#if defined(XYF_MODS_PAGE)
     xy_forever::mods_io::ConfigView v;
     if (code == P::s_ok) code = xy_forever::mods_io::config_view(v);
-#else
-    if (code == P::s_ok) code = P::s_unsupported;
-#endif
     result.last_status = code;
     if (code != P::s_ok) {
         status_only(P::t_config_get, seq, code);
         return;
     }
-#if defined(XYF_MODS_PAGE)
     uint8_t* const p = files;
     const U32 saving = version == 2 && !v.saving ? v.packs_saving : v.saving; // 2: a pack change too
     const U32 words[6] = {code, version, v.record, v.count, v.flags, saving};
@@ -37,7 +32,6 @@ void config_get(uint8_t seq, const uint8_t* payload, U32 length) {
         for (U32 i = 0; v.packs[i] && i != 1023; ++i) p[at++] = uint8_t(v.packs[i]);
     }
     send(P::t_config_get, seq, p, at);
-#endif
 }
 // The end (its NUL) of the ASCII text at payload + at, at most max bytes and before the request's SHA-256; length when
 // there is none.
@@ -70,16 +64,12 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
         if (!h.update(payload, end + 1) || !h.finish(d) || !sha_equal(d.bytes, payload + end + 1)) code = P::s_sha;
     }
     const char* reason = "";
-#if defined(XYF_MODS_PAGE)
     const char* const text = reinterpret_cast<const char*>(payload);
     if (code == P::s_ok && version == 1)
         code = xy_forever::mods_io::config_set(P::get32(payload + 4), text + mods, reason);
     else if (code == P::s_ok)
         code = xy_forever::mods_io::config_set_packs(P::get32(payload + 4), text + base, text + mods, text + packs,
                                                      reason);
-#else
-    if (code == P::s_ok) code = P::s_unsupported;
-#endif
     result.last_status = code;
     if (code == P::s_busy) {
         status_only(P::t_config_set, seq, code);
@@ -95,9 +85,7 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
 // CONFIG_BOOTS_NEXT (#457): version, prepare, library entry id NUL. The Firmware page's knob 2 over USB
 // (mods_io::boots_next): what boots next, saved at a quiet moment; the next boot does the rest. With prepare, that
 // rest now, still at the menu (prepare_now: its content, then the default). Reply: u32 status, version (ok only).
-#if defined(XYF_USB_SET_DEFAULT)
 U32 prepare_now(const char* request_id, U32 n);
-#endif
 void boots_next(uint8_t seq, const uint8_t* payload, U32 length) {
     const char* frame = reinterpret_cast<const char*>(payload + 8);
     const U32 prepare = length >= 8 ? P::get32(payload + 4) : 0;
@@ -107,20 +95,10 @@ void boots_next(uint8_t seq, const uint8_t* payload, U32 length) {
                                                                    P::s_ok;
     char id[xyf::store::max_id + 1] = {};
     if (code == P::s_ok) frame_id(id, frame, length - 9); // the frame's bytes are gone after a fetch (frame_id)
-#if defined(XYF_MODS_PAGE)
-#if defined(XYF_USB_SET_DEFAULT)
     if (code == P::s_ok && prepare) code = prepare_now(id, length - 9);
-#else
-    if (code == P::s_ok && prepare) code = P::s_unsupported;
-#endif
     else if (code == P::s_ok) code = xy_forever::mods_io::boots_next(id);
-#if defined(XYF_MENU_LOG)
     if (code == P::s_ok || code == P::s_started)
         menu_log_event(prepare ? "usb: boots next, prepared:" : "usb: boots next:", id);
-#endif
-#else
-    if (code == P::s_ok) code = P::s_unsupported;
-#endif
     result.last_status = code;
     if (code != P::s_ok) {
         status_only(P::t_boots_next, seq, code);
@@ -158,7 +136,6 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
                  !h.finish(d) || !sha_equal(d.bytes, payload + end + 1))
             code = P::s_sha;
     }
-#if defined(XYF_MODS_PAGE)
     if (code == P::s_ok && P::get32(payload + 4)) {
         if (!menu_link::usb_link_up()) code = P::s_link;
         else if (page_busy()) code = P::s_busy;
@@ -170,15 +147,11 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
             if (code == P::s_ok && P::get32(payload + 4) == 3) package_closed = 0;
         }
     }
-#else
-    if (code == P::s_ok) code = P::s_unsupported;
-#endif
     result.last_status = code;
     if (code != P::s_ok) {
         status_only(P::t_menu_converge, seq, code);
         return;
     }
-#if defined(XYF_MODS_PAGE)
     xy_forever::mods_io::ConvergeView v;
     xy_forever::mods_io::converge_report(v);
     uint8_t* const p = files;
@@ -187,5 +160,4 @@ void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {
     U32 at = 16;
     for (U32 i = 0; v.reason[i] && i != 80; ++i) p[at++] = uint8_t(v.reason[i]);
     send(P::t_menu_converge, seq, p, at);
-#endif
 }

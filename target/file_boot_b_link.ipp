@@ -8,12 +8,9 @@ volatile U32 b_sequence __attribute__((section(".data"))) = 0;
 volatile U32 b_choice __attribute__((section(".data"))) = 0;      // 0 none, 1 default, 2 entry
 volatile U32 b_entry __attribute__((section(".data"))) = 0;
 volatile U32 b_dev_once __attribute__((section(".data"))) = 0;   // #345: the choice came from choose_dev
-#if defined(XYF_ONE_SESSION)
 volatile U32 b_patience_ms __attribute__((section(".data"))) = 0;   // Test 065
 volatile U32 b_keepalives __attribute__((section(".data"))) = 0;
-#endif
 volatile U32 b_catalog_ok __attribute__((section(".data"))) = 0;
-#if defined(XYF_ONE_SESSION)
 #define XYF_A_STORAGE_WORD a_storage_word
 // 191: B's catalog request in flight while the menu runs (0 none, 1 asked, 2 the blob), since when,
 // the echo count before it, and when A's last answer said its mount failed (0: it did not).
@@ -21,9 +18,6 @@ volatile U32 b_fetching __attribute__((section(".data"))) = 0;
 volatile U32 b_fetch_at __attribute__((section(".data"))) = 0;
 volatile U32 b_fetch_echoes __attribute__((section(".data"))) = 0;
 volatile U32 b_failed_at __attribute__((section(".data"))) = 0;
-#else
-#define XYF_A_STORAGE_WORD 0u
-#endif
 
 xyf::catalog::Catalog& b_catalog() { return *reinterpret_cast<xyf::catalog::Catalog*>(xyf_boot::library_buffer); }
 bool running(SessionResult s) { return s == SessionResult::waiting || s == SessionResult::choose_image; }
@@ -31,11 +25,8 @@ bool running(SessionResult s) { return s == SessionResult::waiting || s == Sessi
 // b: a file request's answer (the request's result +0x10 and errno +0x14), copied by the poll that sees it
 // complete (#144): the session's one request slot is reused by keepalives (every keepalive_ms) and menu
 // commands, which zero it, and the menu loop may run between a request's submit and its collect.
-#if defined(XYF_ONE_SESSION)
 volatile U32 b_answer[2] __attribute__((section(".data"))) = {0, 0};
-#endif
 SessionResult b_poll(Stock121PeerSession& session) {
-#if defined(XYF_ONE_SESSION)
     const bool filing = session.filing();
     const SessionResult status = session.poll(now());
     if (filing && !session.filing()) {
@@ -43,9 +34,6 @@ SessionResult b_poll(Stock121PeerSession& session) {
         b_answer[1] = session.request_error();
     }
     return status;
-#else
-    return session.poll(now());
-#endif
 }
 // b: one bounded poll; false (and lost) once the session left the held state.
 bool b_step(Stock121PeerSession& session) {
@@ -75,10 +63,8 @@ bool b_settle(Stock121PeerSession& session) {
 // header while a was still mounting). Bounded by wait_ms.
 bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {
     if (!b_settle(session)) return false;              // an outstanding keepalive echo first
-#if defined(XYF_ONE_SESSION)
     // 191: A answers its first command after its mount (a full yaffs scan may outlast command_ms).
     if (!result.storage_ms && wait_ms < xyf_boot::start_ms) wait_ms = xyf_boot::start_ms;
-#endif
     const U32 before = session.echoes();
     if (session.ask(value) != SessionResult::waiting) {
         b_lost = 1;
@@ -101,9 +87,7 @@ bool b_ask(Stock121PeerSession& session, U32 value, U32 wait_ms) {
 }
 // b: one tagged command item.
 bool b_send(Stock121PeerSession& session, U32 item, U32 wait_ms = xyf_boot::command_ms) {
-#if defined(XYF_ONE_SESSION)
     usb_service::rpc_reset(item);                      // Test 065: a leaves RPC mode on every b_send item
-#endif
     // The low three bits stay 0 (a's bootloader's select takes the argument & 7: the user area).
     return b_ask(session, Stock121PeerSession::command_tag << 16 | (item & 0xffu) << 8 | (++b_sequence << 3 & 0xf8u),
                  wait_ms);

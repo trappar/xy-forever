@@ -29,44 +29,44 @@ enum Type : uint8_t {
     t_put_begin = 0x10,                         // stage.begin (product)
     t_put_data = 0x11,                          // stage.data (product)
     t_put_end = 0x12,                           // stage.end (product)
-    t_file_write = 0x13,                        // file.write_staged (product), only with XYF_USB_FILE_WRITE
-    t_list_dir = 0x14,                          // file.list (product), only with XYF_USB_FILE_WRITE
-    t_delete_file = 0x15,                       // file.delete (product), only with XYF_USB_FILE_WRITE
-    t_remove_dir = 0x16,                        // file.rmdir (product), only with XYF_USB_FILE_WRITE
-    t_make_dir = 0x17,                          // file.mkdir (product), only with XYF_USB_FILE_WRITE
-    t_rename_file = 0x18,                       // file.rename (product), only with XYF_USB_FILE_WRITE
-    t_copy_file = 0x19,                         // file.copy (product), only with XYF_USB_FILE_WRITE
-    t_write_begin = 0x1a,                       // file.write_begin (product), only with XYF_USB_FILE_WRITE
-    t_write_data = 0x1b,                        // file.write_data (product), only with XYF_USB_FILE_WRITE
-    t_write_end = 0x1c,                         // file.write_end (product), only with XYF_USB_FILE_WRITE
-    t_hash_file = 0x1d,                         // file.hash (product), only with XYF_USB_FILE_WRITE
-    t_read_stream = 0x1e,                       // file.read_stream (product), only with XYF_USB_FILE_WRITE
+    t_file_write = 0x13,                        // file.write_staged (product)
+    t_list_dir = 0x14,                          // file.list (product)
+    t_delete_file = 0x15,                       // file.delete (product)
+    t_remove_dir = 0x16,                        // file.rmdir (product)
+    t_make_dir = 0x17,                          // file.mkdir (product)
+    t_rename_file = 0x18,                       // file.rename (product)
+    t_copy_file = 0x19,                         // file.copy (product)
+    t_write_begin = 0x1a,                       // file.write_begin (product)
+    t_write_data = 0x1b,                        // file.write_data (product)
+    t_write_end = 0x1c,                         // file.write_end (product)
+    t_hash_file = 0x1d,                         // file.hash (product)
+    t_read_stream = 0x1e,                       // file.read_stream (product)
     t_install = 0x20,                           // boot.install (product)
     t_uninstall = 0x21,                         // boot.uninstall (product)
-    t_uninstall_start = 0x22,                   // boot.uninstall_start (product), only with XYF_USB_FILE_WRITE
+    t_uninstall_start = 0x22,                   // boot.uninstall_start (product)
     t_reboot = 0x30,                            // device.reboot (product)
     t_continue = 0x31,                          // menu.continue (product)
     t_hold = 0x32,                              // service.hold (product)
     t_key = 0x34,                               // diag.key (dev, test only)
-    t_menu_converge = 0x35,                     // menu.converge (product), only with XYF_USB_FILE_WRITE
-    t_settings_get = 0x36,                      // settings.get (product), only with XYF_USB_FILE_WRITE
-    t_settings_set = 0x37,                      // settings.set (product), only with XYF_USB_FILE_WRITE
-    t_boots_next = 0x38,                        // config.boots_next (product), only with XYF_USB_FILE_WRITE
-    t_tfw_check = 0x41,                         // tfw.check (product), only with XYF_TFW_CHECK
+    t_menu_converge = 0x35,                     // menu.converge (product)
+    t_settings_get = 0x36,                      // settings.get (product)
+    t_settings_set = 0x37,                      // settings.set (product)
+    t_boots_next = 0x38,                        // config.boots_next (product)
+    t_tfw_check = 0x41,                         // tfw.check (product)
     t_stage2_info = 0x42,                       // stage2.info (dev, test only), only with XYF_STAGE2_LOADED
     t_library_boot = 0x43,                      // library.boot (product)
-    t_job_status = 0x45,                        // job.status (product), only with XYF_USB_FILE_WRITE
-    t_job_cancel = 0x46,                        // job.cancel (product), only with XYF_USB_FILE_WRITE
-    t_package_session = 0x47,                   // package.session (product), only with XYF_USB_FILE_WRITE
-    t_package_list = 0x49,                      // package.list (product), only with XYF_USB_FILE_WRITE
-    t_state_get = 0x4a,                         // state.get (product), only with XYF_USB_FILE_WRITE
-    t_storage_space = 0x4b,                     // storage.space (product), only with XYF_USB_FILE_WRITE
+    t_job_status = 0x45,                        // job.status (product)
+    t_job_cancel = 0x46,                        // job.cancel (product)
+    t_package_session = 0x47,                   // package.session (product)
+    t_package_list = 0x49,                      // package.list (product)
+    t_state_get = 0x4a,                         // state.get (product)
+    t_storage_space = 0x4b,                     // storage.space (product)
     t_a_rehearsal = 0x4c,                       // dev.a_rehearsal (dev, test only), only with XYF_A_STAGE
-    t_config_get = 0x4d,                        // config.get (product), only with XYF_USB_FILE_WRITE
-    t_config_set = 0x4e,                        // config.set (product), only with XYF_USB_FILE_WRITE
+    t_config_get = 0x4d,                        // config.get (product)
+    t_config_set = 0x4e,                        // config.set (product)
     t_log = 0x50,                               // event log, sent as 0xd0 (t_log | t_reply), seq 0
     t_progress = 0x51,                          // event progress, sent as 0xd1 (t_progress | t_reply), seq 0
-    t_menu_log = 0x65,                          // diag.menu_log (product), only with XYF_USB_FILE_WRITE
+    t_menu_log = 0x65,                          // diag.menu_log (product)
     t_reply = 0x80,                             // a reply is the request type | t_reply
 };
 // answers_while_busy: answered while a job, a file hash, an uninstall or a pack import holds the device.
@@ -103,75 +103,17 @@ enum Status : uint32_t {
 // XYF_USBP_CMDS: the cmds bitmap, most significant hex digit first; a digit that a build switch
 // changes is one #if block keyed by the switches of its commands (as home_pump's dispatch).
 // XYF_STAGE2_LOADED: never defined by a build; the device sets those bits at run time.
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_64 "2"
-#else
-#define XYF_USBP_CMDS_64 "0"
-#endif
-#if defined(XYF_A_STAGE) && defined(XYF_USB_FILE_WRITE)
+#if defined(XYF_A_STAGE)
 #define XYF_USBP_CMDS_4C "7"
-#elif defined(XYF_A_STAGE) && !defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_4C "1"
-#elif !defined(XYF_A_STAGE) && defined(XYF_USB_FILE_WRITE)
+#else
 #define XYF_USBP_CMDS_4C "6"
-#else
-#define XYF_USBP_CMDS_4C "0"
 #endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_48 "e"
-#else
-#define XYF_USBP_CMDS_48 "0"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_44 "e"
-#else
-#define XYF_USBP_CMDS_44 "0"
-#endif
-#if defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK)
+#if defined(XYF_STAGE2_LOADED)
 #define XYF_USBP_CMDS_40 "e"
-#elif defined(XYF_STAGE2_LOADED) && !defined(XYF_TFW_CHECK)
-#define XYF_USBP_CMDS_40 "c"
-#elif !defined(XYF_STAGE2_LOADED) && defined(XYF_TFW_CHECK)
+#else
 #define XYF_USBP_CMDS_40 "a"
-#else
-#define XYF_USBP_CMDS_40 "8"
 #endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_38 "1"
-#else
-#define XYF_USBP_CMDS_38 "0"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_34 "f"
-#else
-#define XYF_USBP_CMDS_34 "1"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_20 "7"
-#else
-#define XYF_USBP_CMDS_20 "3"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_1C "7"
-#else
-#define XYF_USBP_CMDS_1C "0"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_18 "f"
-#else
-#define XYF_USBP_CMDS_18 "0"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_14 "f"
-#else
-#define XYF_USBP_CMDS_14 "0"
-#endif
-#if defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_10 "f"
-#else
-#define XYF_USBP_CMDS_10 "7"
-#endif
-#define XYF_USBP_CMDS "000000" XYF_USBP_CMDS_64 "00000" XYF_USBP_CMDS_4C XYF_USBP_CMDS_48 XYF_USBP_CMDS_44 XYF_USBP_CMDS_40 "0" XYF_USBP_CMDS_38 XYF_USBP_CMDS_34 "7000" XYF_USBP_CMDS_20 XYF_USBP_CMDS_1C XYF_USBP_CMDS_18 XYF_USBP_CMDS_14 XYF_USBP_CMDS_10 "003e"
+#define XYF_USBP_CMDS "000000200000" XYF_USBP_CMDS_4C "ee" XYF_USBP_CMDS_40 "01f700077fff003e"
 #define XYF_USBP_HELLO_DEV ";dev=1"
 #define XYF_USBP_HELLO_TEXT \
     "XYF1;service=usb;role=b;proto=1.46;install=stock-88a06a7e;version=" \

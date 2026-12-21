@@ -70,5 +70,4 @@ no image or an invalid base; `link`, processor A does not serve.
 | `reason` | text ASCII, 0..80 B | with state 2: why, as the menu's status line says it; else empty |
 
 On an error: the status only. Errors: `bad_request`, `unsupported`, `sha`, `busy`, `link`, `not_found`, `state`. The reply never gains fields (it ends in
-`text`). Tool timeout: 30 s. **Destructive**: ask the user first. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since
-1.31.
+`text`). Tool timeout: 30 s. **Destructive**: ask the user first. Since 1.31.

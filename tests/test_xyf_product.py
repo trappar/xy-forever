@@ -18,17 +18,8 @@ class ProductLayoutTest(unittest.TestCase):
         # xyf-product-v2 (build 064's two-session flow) was removed.
         self.assertEqual(builder.PRODUCT_MODES, ('xyf-product',))
         self.assertNotIn('xyf-product-v2', builder.MODES)
-        for name in (
-            'FILE_WRITE',
-            'PLAIN_IMAGE',
-            'SERVICE_SCREEN',
-            'USB_MENU',
-            'MENU_ON_FAILURE',
-            'SERVICE_ON_MARKER',
-            'USB_SET_DEFAULT',
-        ):
+        for name in ('FILE_WRITE', 'USB_SET_DEFAULT'):
             self.assertIs(getattr(builder, name + '_MODES'), builder.PRODUCT_MODES, name)
-        self.assertEqual(builder.ONE_SESSION_MODES, ('xyf-product',))
 
     def test_wide_layout_is_a_512k_window_then_the_stack_below_the_stage2_window(self):
         base, stack, end = builder.layout('xyf-product')

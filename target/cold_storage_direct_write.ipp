@@ -12,7 +12,6 @@ __attribute__((noinline)) int y_read(int fd, void* out, U32 count) {
 __attribute__((noinline)) int y_close(int fd) { return call<int(int)>(0x889fb6fau)(fd); }
 }
 
-#if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
 int Stock121ReadOnlySession::managed_blob_open(const char* path, bool writing) {
     namespace ml = managed_blob_link;
     if (!fresh_ || !mounted_ || !direct_ok_ || media_guarded(device_) || word(device_ + 0xe4) != 1 ||
@@ -52,4 +51,3 @@ Result Stock121ReadOnlySession::managed_blob_write(int output, const void* data,
         return Result::write_refused;
     return y_write(output, data, bytes) == int(bytes) ? Result::ok : Result::write_failed;
 }
-#endif

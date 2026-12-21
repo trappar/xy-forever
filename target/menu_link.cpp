@@ -17,7 +17,6 @@ volatile uint32_t sequence __attribute__((section(".data"))) = 0;
 namespace xy_forever { namespace menu_link {
 bool tick() { return xyf_boot::tick(); }               // Test 065: keepalives on the file boot's session
 
-#if defined(XYF_USB_SERVICE)
 // Test 065: one link session per boot: the USB command plumbing goes through the file
 // boot's session (b's home loop).
 bool usb_link_up() { return xyf_boot::link_up(); }
@@ -33,12 +32,9 @@ bool usb_command(uint32_t item) {
     file_client::log_end(entry, ok ? file_client::done : file_client::link, 0, 0);
     // #281: these put A in its file loop (A's set_rpc), so B's file requests reach it
     bool files = item == storage_server::command_item || item == storage_server::install_item;
-#if defined(XYF_USB_FILE_WRITE)
     files = files || item == storage_server::file_write_item;
-#endif
     if (ok && files) file_client::rpc_entered();
     return ok;
 }
 bool usb_command_value(uint32_t value) { return xyf_boot::link_value(value); }
-#endif
 }}

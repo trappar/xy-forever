@@ -1,5 +1,4 @@
 // Part of usb_service.cpp: settings.json and the Settings page's stored rows (xyf_settings.hpp; usb_service.hpp).
-#if defined(XYF_CONTENT_SWITCH)
 // settings.json (xyf_settings.hpp; usb_service.hpp).
 namespace xs = xyf::settings;
 #include "usb_service_pack_list.ipp"   // #292: the Content page
@@ -185,9 +184,7 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     if (!settings_job) setup_finish(); // #289
     if (const char* note = settings_step(now_due)) {
         if (note == xs::note_saved) { // #413: never shown (a pick applies at once: nothing to confirm)
-#if defined(XYF_MENU_LOG)
             menu_log_event("settings: saved");
-#endif
         } else {
             line = note;
             changed = true;
@@ -203,4 +200,3 @@ bool settings_view(xyf::menu::State& s, const char*& line) {
     }
     return changed;
 }
-#endif

@@ -2,12 +2,7 @@
 bool role0_menu_boot(U32& bytes, U32& crc) {
     Result& r = result;
     Stock121PeerSession session(r.diagnostic);         // zeroes the diagnostic
-#if defined(XYF_MENU_LINK)
     session.stage(product_role0_idle_ms, handshake_ms);
-#else
-    session.stage(role0_idle_ms, handshake_ms);
-#endif
-#if defined(XYF_ONE_SESSION)
     // Test 065: one link session per boot. The storage server answers b's file requests in
     // this session (RPC mode) on the same storage session the library scan and boot use.
     cold_storage::Stock121ReadOnlySession storage(r.storage);
@@ -15,37 +10,22 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
     SessionResult status = session.begin(services::Phase::cold_after_teardown, reinterpret_cast<Byte*>(scratch),
                                          scratch_bytes, 0, 0, now(), xyf_boot::role0_cap_ms);
     r.begin_result = U32(status);
-#else
-    SessionResult status = session.begin(services::Phase::cold_after_teardown, reinterpret_cast<Byte*>(scratch),
-                                         scratch_bytes, 0, 0, now(), xyf_boot::role0_cap_ms);
-    r.begin_result = U32(status);
-    // Storage nests inside the link session: it unmounts before the session closes.
-    cold_storage::Stock121ReadOnlySession storage(r.storage);
-#endif
     bool mounted = false;
     xyf::library::Library& lib = *reinterpret_cast<xyf::library::Library*>(xyf_boot::library_buffer);
     xyf::library::detail::reset(lib);
     U32 catalog_bytes = 0;
     if (running(status)) {
-#if defined(XYF_MENU_ON_FAILURE)
         r.timing.a_mount_start_ms = now();
-#endif
-#if defined(XYF_ONE_SESSION)
         const U32 mount_start = now();
-#endif
         r.storage_begin = U32(storage.begin_fresh(services::Phase::cold_after_teardown));
-#if defined(XYF_MENU_ON_FAILURE)
         r.timing.a_mount_ms = now() - r.timing.a_mount_start_ms;
         r.timing.valid |= xyf_boot::timing_mount;
         const U32 scan_start = now();
-#endif
         mounted = r.storage_begin == U32(cold_storage::Result::ok);
-#if defined(XYF_ONE_SESSION)
         // Test 065: the server shares this mount. 191: also when it failed (op 8 answers a failure
         // until a retry mounts; never a second begin_fresh of its own).
         storage_server::adopt();
         a_note_mount(storage, r.storage_begin, now() - mount_start);
-#endif
         const bool ready = mounted && storage.direct_ready();
         if (ready) {
             const xyf::library::Error error = xyf::library::scan_direct(
@@ -59,19 +39,14 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
                                              xyf_boot::catalog_capacity, XYF_A_STORAGE_WORD);
         r.menu.catalog_bytes = catalog_bytes;
         r.storage_ms = now();
-#if defined(XYF_MENU_ON_FAILURE)
         r.timing.a_scan_ms = now() - scan_start;
         r.timing.a_ready_ms = r.storage_ms;
         r.timing.valid |= xyf_boot::timing_scan;
-#endif
         session.touch(now());
     }
     U32 handled = 0;
     while (running(status)) {
-#if defined(XYF_ONE_SESSION)
         if (session.follow_now(now())) a_follow(storage);   // F1: b's bootloader asks
-#endif
-#if defined(XYF_ONE_SESSION) && (defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE))
         // 192: B took the catalog whose word says "repair pending" and asks again at once: repair
         // before that ask is answered, so B waits for it as for the first mount (its menu runs).
         if (a_repair == xyf_boot::repair_pending && a_failure_served && !mounted && !session.blob_pending()) {
@@ -80,8 +55,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             catalog_bytes = a_rescan(storage, mounted, lib);
             session.touch(now());
         }
-#endif
-#if defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
         // The write window closes after its idle time; a library it changed is scanned again
         // (b fetches the new catalog after it closed the window itself, or at its next catalog item).
         storage_server::tick(storage, now());
@@ -89,7 +62,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             catalog_bytes = a_rescan(storage, mounted, lib);
             session.touch(now());
         }
-#endif
         if (session.agreed()) {                         // unmount first, then let it close
             if (mounted) {
                 a_close_files(storage);
@@ -111,7 +83,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         // command revokes its ownership before any rescan, default plan or engine use.
         if (storage_server::discard_install_stage()) continue; // refuse this competing command, too
 #endif
-#if defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
         // Every command item but reads, writes and the USB switch closes the write window
         // first (catalog, check, boot, set default, install, dry run, reboot).
         if (item != storage_server::command_item && item != storage_server::file_write_item &&
@@ -119,8 +90,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             storage_server::end_writes(storage);
             if (storage_server::library_changed()) catalog_bytes = a_rescan(storage, mounted, lib);
         }
-#endif
-#if defined(XYF_ONE_SESSION)
         // Test 065: file-access items switch to RPC mode (the storage server latches its own
         // read / install / write modes from the same items); transfer items switch back.
         if (item == storage_server::file_write_item) a_prepared = 0xffffffffu;
@@ -171,25 +140,19 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             continue;
         }
         if (item == storage_server::usb_mode_item) continue;
-#endif
         if (item == xyf_boot::item_catalog) {
-#if defined(XYF_ONE_SESSION)
             if (!mounted && a_failure_served) {         // 191: B saw A's mount fail and asks again
                 a_failure_served = 0;
                 mounted = a_retry_mount(storage);
                 catalog_bytes = a_rescan(storage, mounted, lib);
                 session.touch(now());
             }
-#endif
             if (session.freeze_blob(reinterpret_cast<const Byte*>(xyf_boot::catalog_buffer), catalog_bytes) ==
                 SessionResult::ok)
                 r.menu.catalog_ok = 1;
-#if defined(XYF_ONE_SESSION)
             if (!mounted) a_failure_served = 1;
-#endif
             continue;
         }
-#if defined(XYF_MENU_ON_FAILURE)
         // Test 059: CHECK (default or entry) reads, matches and admits the image while
         // storage stays mounted, and answers with a status blob; the following BOOT of the
         // same index unmounts and serves the staged image. A failed check leaves the
@@ -267,59 +230,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
                 r.image_crc = crc;
             }
         }
-#else
-        if (item != xyf_boot::item_boot_default &&
-            (item < xyf_boot::item_boot_entry || item >= xyf_boot::item_boot_entry + xyf::library::max_entries))
-            continue;
-        // Boot: pick, read, check against manifest.json, unmount, admit, hash, freeze.
-        U32 index = item - xyf_boot::item_boot_entry;
-        if (item == xyf_boot::item_boot_default) {
-            lib.state.once[0] = 0;                      // no "once" while read-only
-            uint32_t choice = 0;
-            index = xyf::library::boot_choice(lib, choice) == xyf::library::Choice::menu ? 0xffu : U32(choice);
-        }
-        r.library.index = index;
-        xyf::cold_library::Selection selection;
-        U32 reason = reason_no_library;
-        if (mounted && storage.direct_ready() && entry_selection(lib, index, selection)) {
-            const char* id = lib.entries[index].id;
-            for (U32 i = 0; i != 31 && id[i]; ++i) r.library.id[i] = id[i];
-            r.library.expected_bytes = selection.bytes;
-            r.library.expected_crc = selection.crc32;
-            r.library.flags = (selection.has_bytes ? 1u : 0u) | (selection.has_crc32 ? 2u : 0u);
-            reason = read_image(storage, selection.path, bytes);
-            if (reason == reason_ok) {
-                crc = crc32(reinterpret_cast<const volatile Byte*>(staging), bytes);
-                const bool matched = xyf::cold_library::matches(selection, bytes, crc);
-                r.library.flags |= matched ? 4u : 0u;
-                if (!matched) reason = reason_mismatch;
-            }
-        }
-        if (mounted) {
-            a_close_files(storage);
-            r.storage_end = U32(storage.end());
-            mounted = false;
-        }
-        r.storage_safe = storage.safe_to_handoff() && r.storage_end == U32(cold_storage::Result::ok);
-        if (reason == reason_ok && !r.storage_safe) reason = reason_unmount;
-        r.load_reason = reason;
-        xyf_core::hash::Digest digest;
-        bool serve = false;
-        if (reason == reason_ok) {
-            r.admit_reason = admit(reinterpret_cast<Byte*>(staging), bytes);
-            if (r.admit_reason == reason_ok) {
-                serve = session.freeze_image(reinterpret_cast<const Byte*>(staging), bytes, crc, digest) ==
-                        SessionResult::ok;
-                if (serve) {
-                    for (U32 i = 0; i != 8; ++i)
-                        r.digest[i] = digest.bytes[4 * i] | U32(digest.bytes[4 * i + 1]) << 8 |
-                                      U32(digest.bytes[4 * i + 2]) << 16 | U32(digest.bytes[4 * i + 3]) << 24;
-                    r.image_bytes = bytes;
-                    r.image_crc = crc;
-                }
-            }
-        }
-#endif
         if (!serve) {
             session.refuse();
             r.menu.refused = 1;

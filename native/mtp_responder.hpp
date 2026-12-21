@@ -13,8 +13,7 @@
 // 0xffffffff (all) names system. Changes (SendObjectInfo, SendObject, DeleteObject, renames) anywhere below
 // /yaffs2/ (the write rule, since 1.13) except /yaffs2/bootloader.dev (the dev-menu marker) and /yaffs2/upgrade
 // and below (the stock updater's inbox), both ASCII case ignored: those are read-only (ProtectionStatus 1):
-// creating answers Access_Denied, deleting Object_WriteProtected; and anywhere below /fat32/ (none in a build with
-// XYF_FAT_READ_ONLY, whose user storage says read-only). The engine's policy (B, then A, which also follows
+// creating answers Access_Denied, deleting Object_WriteProtected; and anywhere below /fat32/. The engine's policy (B, then A, which also follows
 // links) refuses the same. A rename stays in its storage (the name changes, never the folder).
 //
 // Object handles are assigned when a folder is listed (or an object created), from a bounded table
@@ -164,7 +163,7 @@ enum : U16 {
 };
 enum : U16 { f_undefined = 0x3000, f_association = 0x3001 };
 // The write rule (pure): below /yaffs2/, first name not "upgrade", not the marker /yaffs2/bootloader.dev
-// (ASCII case ignored); or below /fat32/ (never with XYF_FAT_READ_ONLY).
+// (ASCII case ignored); or below /fat32/.
 bool writable(const char* path);
 // Left out of every listing (pure): /yaffs2/xy-forever/blobs, the imported packs' files by hash (thousands of them:
 // nothing to browse, and a client that walks the whole tree would list every one).

@@ -24,8 +24,7 @@ effect now, maybe not saved yet (`saving`). `busy` until the device has read `se
 | `newer` | u32 | 1: `settings.json` is from a newer XY Forever: the fields are the defaults and `settings.set` is `refused` (0..1) |
 | `saving` | u32 | 0 = saved: the fields are what `settings.json` holds; 1 = a change waits for its quiet moment (1 s after the last) or is being written; 2 = the last write failed: the next change, or leaving the Settings pages, writes it again. The write of the latest change |
 
-On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`. Tool timeout: 5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware
-does not build without it. Since 1.43.
+On an error: the status only. Errors: `bad_request`, `unsupported`, `busy`. Tool timeout: 5 s. Since 1.43.
 
 ### 0x37 `settings.set`
 
@@ -49,7 +48,7 @@ with `config.set`.
 | `reason` | text ASCII, 0..80 B | with `refused`: why, as the Settings pages say it; else empty |
 
 On an error: every field (zero where not reached). Errors: `bad_request`, `unsupported`, `busy`, `refused`. The reply never gains fields (it ends in `text`).
-Tool timeout: 5 s. Build switch `XYF_USB_FILE_WRITE`, not optional: the firmware does not build without it. Since 1.43.
+Tool timeout: 5 s. Since 1.43.
 
 ### Settings
 
