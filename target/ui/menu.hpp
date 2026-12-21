@@ -126,7 +126,7 @@ struct State {
     uint8_t settings_rows[settings::sections], setting_value[settings::rows];
     Screen setting_back;
     // #292, #187: the Content page (Screen::content: pack . on/off) and a pack's own page (Screen::pack: its facts).
-    // The caller (usb_menu_pack_list.ipp) sets every pass: pack_names (what each row shows),
+    // The caller (usb_menu_pack_list.cpp) sets every pass: pack_names (what each row shows),
     // pack_flags (PackFlag below), pack_count (rows), pack_ready (read), pack_note (why they cannot be read), disk_text
     // (the header's budget: the disk free after the next boot; disk_short: the packs to unpack do not fit), pack_facts
     // (the selected pack's size, runs on, version, by). The keys set pack_selected, pack_fact (the pack's page's row),

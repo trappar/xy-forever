@@ -27,6 +27,8 @@ from xyf_dev.build.build_modules import (
     PACK_MODULES,
     TFW_CHECK_MODULES,
     TFW_TARGET_MODULES,
+    USB_MENU_FLAGS,
+    USB_MENU_MODULES,
     USB_STORAGE_MODULES,
     compile_tfw,
     target_file,
@@ -236,7 +238,7 @@ REMOVED_CLIENT_CALLS = {
     '889f41e6',
     '889f439a',
 }
-# XY Forever USB service (target/menu/usb_menu.cpp): smxUSBD start/stop, CDC
+# XY Forever USB service (target/menu/usb_menu*.cpp): smxUSBD start/stop, CDC
 # callback/available/read/write, boot partition capacity/writer/select/read-back on b,
 # install executors on a, and the stock RCU reset (L1, called, never read).
 USB_CALLS = {
@@ -287,7 +289,7 @@ MTP_USB_MODES = (
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
-# #102: diag.crash (target/menu/usb_menu_crash_trigger.ipp, key_ui_crash.ipp) only in this test mode; never the product.
+# #102: diag.crash (target/menu/usb_menu_entry.cpp, key_ui_crash.ipp) only in this test mode; never the product.
 CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     'xyf-crash-trigger',
     ('-DXYF_CRASH_TRIGGER=1',),
@@ -298,12 +300,12 @@ MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE,)
-# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_menu_a_stage.ipp and A's
+# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/menu/usb_menu_install.cpp and A's
 # storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
 # log and in the simulator. The verifier refuses it in every other mode.
 A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
 A_STAGE_IN = FRAMES_IN
-# #417: the uninstall rehearsal (target/menu/usb_menu_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
+# #417: the uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
 # XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/device/uninstall_rehearsal.py). The verifier
@@ -1274,7 +1276,7 @@ PROBE_MODULES = (
     'menu_link',
     'file_boot',
     'storage_server',
-    'usb_menu',
+    *USB_MENU_MODULES,
     'file_client',
 )
 
@@ -1285,7 +1287,7 @@ def core_names(plan):
     if plan.remote_read:
         names += ['storage_server', 'file_engine']
     if plan.usb:
-        names += ['usb_menu', 'file_client']
+        names += [*USB_MENU_MODULES, 'file_client']
     return names + [*plan.links, 'peer_services']
 
 
@@ -1294,12 +1296,13 @@ def core_defines(name, plan):
         (tuple(census_defines()) if name in PROBE_MODULES else ())
         + (
             hello_defines(plan.mode)
+            + USB_MENU_FLAGS
             + (MTP_USB_DEFINES if plan.mtp_usb else ())
             + (MTP_USB_TRIAL_DEFINES if plan.mode == MTP_USB_MODE else ())
-            if name == 'usb_menu'
+            if name in USB_MENU_MODULES
             else ()
         )
-        + (CRASH_TRIGGER_DEFINES if plan.mode == CRASH_TRIGGER_MODE and name in ('usb_menu', 'key_ui') else ())
+        + (CRASH_TRIGGER_DEFINES if plan.mode == CRASH_TRIGGER_MODE and name in (*USB_MENU_MODULES, 'key_ui') else ())
     )
 
 
@@ -1417,7 +1420,7 @@ def module_object_names(plan):
         )
         + (('storage_server', 'file_engine') if plan.remote_read else ())
         + (('fat_volume',) if plan.mtp else ())
-        + (('usb_menu', 'file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
+        + (USB_MENU_MODULES + ('file_client', 'crc32') + USB_STORAGE_MODULES if plan.usb else ())
         + (('stage2', 'stage2_enter') if plan.stage2_service else ())
         + (('library', 'state', 'cold_library', 'manifest', 'package_record') + JSON_MODULES if plan.file_boot else ())
         + ('crc32',)

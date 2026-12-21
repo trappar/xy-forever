@@ -50,7 +50,7 @@ the part. A cut between renames leaves the backup authoritative.
 Continue converges to the saved inputs (`target/boot/converge.hpp`, run by `mods_save.ipp`). The device
 switches content if it differs. After the switch it publishes the record and commits the default via
 `config_store`. First (#290) it runs the content pack steps the saved `desired.packs` and `desired.deleted` plan
-(`target/content/pack_plan.hpp`, run by `usb_menu_pack_plan.ipp`): delete, free space, take over (#424, a pack in
+(`target/content/pack_plan.hpp`, run by `usb_menu_pack_plan.cpp`): delete, free space, take over (#424, a pack in
 `desired.off`), unlink, link, import.
 `job.status` reports each step of the boot plan (`plan_step` of `plan_steps`, `plan_label`); the menu log
 has a `plan:` line per step.

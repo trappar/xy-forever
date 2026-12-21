@@ -119,7 +119,6 @@ m::Progress run;
 }}
 #define XYF_OR_MTP_BUSY
 #include "persist.inc"
-#include "menu/usb_menu_package_session.ipp"
 #undef XYF_OR_MTP_BUSY
 
 U32 session(U32 action, uint8_t token) {

@@ -286,7 +286,7 @@ bool a_setup_due(cold_storage::Stock121ReadOnlySession& storage, const xyf::libr
             return false;
     return true;
 }
-// #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_menu_adopt.ipp), its
+// #289: entry e (the default) is official OS 1.2.1 (the content sets the device can write: usb_menu_adopt.cpp), its
 // content is installed in the official state, and firmware/ID/ has no content.sha256 (the set's last file: without it,
 // firmware.version alone is a cut set, written again with it).
 bool a_content_set_missing(cold_storage::Stock121ReadOnlySession& storage, const xyf::library::Library& lib,

@@ -8,7 +8,7 @@ import zlib
 from pathlib import Path
 
 import xyf_hosttest
-from source_text import unit_text
+from source_text import unit_text, usb_menu_text
 
 from xy_forever import usb_proto_ids as ids
 from xyf_dev.build import xyf_build as B
@@ -49,8 +49,8 @@ class AllowlistTest(unittest.TestCase):
         )
         self.assertEqual(allowed & B.REMOVED_CLIENT_CALLS, B.A_MARKER_CALLS)
         self.assertEqual(B.A_MARKER_CALLS, {'889f3516', '889f3b50', '889f285a'})
-        for name in ('usb_menu.cpp', 'file_client.cpp', 'file_boot.cpp', 'menu_link.cpp'):
-            text = unit_text(target_file(ROOT, name))
+        for name in ('usb_menu', 'file_client.cpp', 'file_boot.cpp', 'menu_link.cpp'):
+            text = usb_menu_text() if name == 'usb_menu' else unit_text(target_file(ROOT, name))
             for call in B.REMOVED_CLIENT_CALLS:
                 self.assertNotIn('0x%su' % call, text, (name, call))
 

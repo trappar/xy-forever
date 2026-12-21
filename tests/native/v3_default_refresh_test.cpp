@@ -1,4 +1,4 @@
-// target/menu/usb_menu.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.startup) and the A/B
+// target/menu/usb_menu_*.cpp, file_boot.cpp, key_ui.cpp: the real USB prepared pick (config.startup) and the A/B
 // cache updates
 // (cut at build time: tests/native/extract.py) with fake I/O: same-session default and the failure paths.
 #include "doctest.h"

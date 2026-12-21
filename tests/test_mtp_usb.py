@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import xyf_hosttest
-from source_text import unit_text
+from source_text import usb_menu_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -118,7 +118,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
         self.assertEqual(re.findall(r'port\.start\((\w+)\)', driver), ['kCompositeFlags'])
         self.assertEqual(len(re.findall(r'port\.stop\(kStopKeepTimer\)', driver)), 1)
         self.assertLess(begin.index('register_driver'), begin.index('port.start(kCompositeFlags)'))
-        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        service = usb_menu_text()
         self.assertNotIn('start_serial', service)
         boot = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1)
         order = [
@@ -173,7 +173,7 @@ class MtpUsbBuildGateTest(unittest.TestCase):
     def test_start_does_not_repeat_identity(self):
         import re
 
-        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
+        service = usb_menu_text()
         start = re.search(r'void usb_begin\(\) \{(.*?)\n\}', service, re.S).group(1) + re.search(
             r'U32 trial_start\(\) \{(.*?)\n\}', service, re.S
         ).group(1)

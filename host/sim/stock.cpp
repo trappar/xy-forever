@@ -373,8 +373,8 @@ void a_boot_request(uint32_t request) {
     finish(request, -1);
 }
 
-uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_menu_trust.ipp usb_connection)
-uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_menu_trust.ipp confirm_on)
+uint32_t usb_bus_resets() { return shared->usb_bus_resets.load(); } // #65 (usb_menu_entry.cpp usb_connection)
+uint32_t ask() { return shared->ask.load() ? 1u : 0u; } // #65: --ask (usb_menu_entry.cpp confirm_on)
 uint64_t stock_call(uint32_t address, const uint64_t* a, unsigned count) {
     (void)count;
     host_poll();

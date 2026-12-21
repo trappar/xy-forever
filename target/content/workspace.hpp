@@ -1,6 +1,7 @@
 #ifndef XYF_WORKSPACE_HPP
 #define XYF_WORKSPACE_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "../../native/json.hpp"
 // Per-firmware workspace swapping (#508): cut-safe workspace-state.json record, parked/live path builders, and narrow
 // workspace path allowlist. Freestanding, header-only, pure.
@@ -17,12 +18,12 @@
 //   readers fall back to .old). Schema "xy-forever.workspace-state", schema_version 1.
 // A higher schema_version reads as st_newer: never overwritten and never blocks booting.
 namespace xyf { namespace workspace {
-static const char state_path[] = "/yaffs2/xy-forever/workspace-state.json";
-static const char state_old[] = "/yaffs2/xy-forever/workspace-state.json.old";
-static const char state_part[] = "/yaffs2/xy-forever/workspace-state.json.part";
-static const char fat_root[] = "/fat32/xy-forever";
-static const char parked_root[] = "/fat32/xy-forever/workspaces";
-static const char live_root[] = "/fat32/projects";
+XYF_SHARED_CONST char state_path[] = "/yaffs2/xy-forever/workspace-state.json";
+XYF_SHARED_CONST char state_old[] = "/yaffs2/xy-forever/workspace-state.json.old";
+XYF_SHARED_CONST char state_part[] = "/yaffs2/xy-forever/workspace-state.json.part";
+XYF_SHARED_CONST char fat_root[] = "/fat32/xy-forever";
+XYF_SHARED_CONST char parked_root[] = "/fat32/xy-forever/workspaces";
+XYF_SHARED_CONST char live_root[] = "/fat32/projects";
 static const char* const live_files[2] = {"/fat32/projects/workspace.xy", "/fat32/projects/workspace.oxy"};
 static const char* const file_names[2] = {"workspace.xy", "workspace.oxy"};
 static const uint32_t max_text = 256;

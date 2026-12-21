@@ -43,7 +43,7 @@ USB_STATUS = (
 
 
 def usb_identity(words):
-    """The build identity words (usb_menu_identity.ipp): release version and image as hello shows them."""
+    """The build identity words (usb_menu_transport.cpp): release version and image as hello shows them."""
     out = dict(zip(USB_IDENTITY_FIELDS, words))
     code = out.pop('release')
     out['version'] = '%d.%d.%d' % (code >> 16, code >> 8 & 0xFF, code & 0xFF)

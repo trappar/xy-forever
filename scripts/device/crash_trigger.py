@@ -3,7 +3,7 @@
 faults. RISKY STEP (device:risky; the developer at the device). Test build only: `uv run xyf-build --xyf-crash-trigger`
 (the product plus diag.crash; never the product, whose builder audit refuses it). One fault per boot: B halts on
 the crash screen until a power cycle; no reset, no storage write. The trigger is refused (busy) while A's
-read-write window may be open (target/menu/usb_menu_crash_trigger.ipp) and (state) when the vector is not armed.
+read-write window may be open (target/menu/usb_menu_entry.cpp) and (state) when the vector is not armed.
 
 Kinds (diag.crash 0x63, payload u8 kind; target/ui/key_ui_crash.ipp) and the cause line the screen should show
 (target/ui/crash_screen.hpp, EXCAUSE = SEQSTAT bits 0-5):
@@ -59,7 +59,7 @@ from xy_forever.common import POWER_ON_WITH_PLAY
 from xyf_dev.build import xyf_build
 from xyf_dev.host import xyf_host as host
 
-T_CRASH = 0x63  # diag.crash (dev, test build only; usb_menu_crash_trigger.ipp)
+T_CRASH = 0x63  # diag.crash (dev, test build only; usb_menu_entry.cpp)
 KINDS = {
     'excpt': (1, 0x01, 'software exception (EXCPT)', 2),
     'illegal': (3, 0x21, 'undefined instruction', 0),

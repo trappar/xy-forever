@@ -1,6 +1,7 @@
 #ifndef XYF_STATE_WRITE_HPP
 #define XYF_STATE_WRITE_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "boot/library.hpp"
 // XY Forever "set default" (the only storage write; never on a normal boot).
 // Pure planning and command decoding (host-tested); processor a performs the
@@ -20,8 +21,8 @@ static const uint32_t item_set_default_by_id = 0x64;
 // Processor a work area for the USB path (a's SDRAM; same layout as xyf_boot).
 static const uint32_t a_library = 0x8b812000u, a_scan = 0x8b814000u, a_scan_bytes = 0xa000u;
 static const uint32_t a_plan = 0x8b820000u, a_readback = 0x8b822000u;
-static const char slot_a_path[] = "/yaffs2/xy-forever/state-a.json";
-static const char slot_b_path[] = "/yaffs2/xy-forever/state-b.json";
+XYF_SHARED_CONST char slot_a_path[] = "/yaffs2/xy-forever/state-a.json";
+XYF_SHARED_CONST char slot_b_path[] = "/yaffs2/xy-forever/state-b.json";
 enum Status : uint32_t {
     status_none = 0,
     status_ok = 1,

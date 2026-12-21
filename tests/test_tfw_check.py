@@ -15,7 +15,7 @@ from pathlib import Path
 
 import p224_reference as ecdsa
 import pytest
-from source_text import unit_text
+from source_text import usb_menu_text
 from test_tfw import KEY, container
 from test_tfw_os import BOOTLOADER, KEYS, OS, PUBLIC_KEY, SIGNING_KEY, Extractor, build_zip, package, signed, standard
 
@@ -406,8 +406,5 @@ class BuilderRules(unittest.TestCase):
             if path.name not in ('otp_keys.cpp', 'boot_services.cpp'):
                 self.assertNotIn('0x04000048', path.read_text(), path.name)
                 self.assertNotIn('0x04000054', path.read_text(), path.name)
-        service = unit_text(ROOT / 'target/menu/usb_menu.cpp')
-        self.assertIn(
-            '\n        else if (type == P::t_tfw_check) tfw_check(seq, payload, length);',
-            service,
-        )
+        service = usb_menu_text()
+        self.assertIn('\n    {P::t_tfw_check, after_jobs, tfw_check},', service)

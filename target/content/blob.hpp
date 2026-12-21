@@ -1,15 +1,16 @@
 #ifndef XYF_BLOB_HPP
 #define XYF_BLOB_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "../../native/hash.hpp"
 // Raw content-addressed files: their name is the SHA-256 of their complete bytes.
 // One bounded IO per step; publication only after the source and read-back hashes agree.
 namespace xyf { namespace blob {
-static const char root[] = "/yaffs2/xy-forever/blobs";
-static const char pack_refs[] = "xyf-pack-v1.sha256";
+XYF_SHARED_CONST char root[] = "/yaffs2/xy-forever/blobs";
+XYF_SHARED_CONST char pack_refs[] = "xyf-pack-v1.sha256";
 // #195: an imported pack's records (pack_refs and its identity record) live in pack_records/<pack id>/, outside the pack
 // folder the OS reads, and stay there whether the pack is retained or active.
-static const char pack_records[] = "/yaffs2/xy-forever/pack-records";
+XYF_SHARED_CONST char pack_records[] = "/yaffs2/xy-forever/pack-records";
 struct Copy {
     char source[240], temporary[240], target[240];
     uint8_t expected[32], buffer[1024];

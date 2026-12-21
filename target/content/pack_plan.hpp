@@ -8,7 +8,7 @@
 // inputs with
 // the packs on the device and returns only the steps still needed, always in this order: deletes, then freeing space
 // (the blob collector) when anything was deleted, then unlinks, links and imports. Running the plan and planning
-// again returns nothing (tests/native/pack_plan_test.cpp). usb_menu_pack_plan.ipp runs the steps.
+// again returns nothing (tests/native/pack_plan_test.cpp). usb_menu_pack_plan.cpp runs the steps.
 //
 // A pack on the device is one of: an archive (a `.tfw` in xy-forever/inbox/: its file name is its id until it is
 // imported), retained (xy-forever/packs/<id>/ with its records in xy-forever/pack-records/<id>/), enabled
@@ -18,12 +18,12 @@
 // without our records (k_foreign: teenage engineering's updater put them there) count as installed and on. #424: one
 // turned off (its name in the off list: `off=`, saved apart because the packs= lists saved before never named these
 // packs) is taken over first (op_take: its files sealed into the blob store and linked back in place, then our records,
-// usb_menu_pack_take.ipp), then turned off as ours; one deleted is deleted as it is (no take-over). #425: one pack
+// usb_menu_pack_take.cpp), then turned off as ours; one deleted is deleted as it is (no take-over). #425: one pack
 // is one
 // pack, by its folder (the manifest's, which the Content page reads from a .tfw: its peek): a .tfw whose pack is on
-// the device already (duplicate()) is no pack of its own; the menu removes it quietly (usb_menu_pack_list.ipp),
+// the device already (duplicate()) is no pack of its own; the menu removes it quietly (usb_menu_pack_list.cpp),
 // never a plan step. A .tfw turned on whose folder is there already (retained, enabled or not ours) is installed:
-// the import step only removes the .tfw (usb_menu_pack_plan.ipp), never a second copy.
+// the import step only removes the .tfw (usb_menu_pack_plan.cpp), never a second copy.
 // Compatibility (keeps #188 possible): every record says the bases the pack runs on (runs_on=official: teenage
 // engineering's sound packs). A sound pack is only data the OS reads from content/dlc/, so it runs on any base (the
 // previous OS, Open-XY: all 1.2.1); content/dlc/ is the same on every base (a base switch never moves it). Unknown means
@@ -249,7 +249,7 @@ static inline bool tfw_identity(const uint8_t* head, uint32_t n, uint8_t* digest
     for (uint32_t i = 0; i != 32; ++i) digest[i] = head[base + 0x9c + i];
     return true;
 }
-// #292, the Content page's figures (usb_menu_pack_list.ipp). A pack manifest's text (teenage engineering's
+// #292, the Content page's figures (usb_menu_pack_list.cpp). A pack manifest's text (teenage engineering's
 // manifest.json: "name", "version", "author"): key's string value, printable ASCII (any other byte as '?'; escapes
 // as the character escaped), cut to room - 1 bytes. False: no such key with a string value (out "").
 static inline bool manifest_text(const char* json, uint32_t n, const char* key, char* out, uint32_t room) {

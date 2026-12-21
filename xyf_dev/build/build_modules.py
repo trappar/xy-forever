@@ -5,6 +5,40 @@ JSON_MODULES = ('json',)
 TFW_TARGET_MODULES = ('otp_keys', 'tfw_device_check', 'tfw_import_source')
 PACK_MODULES = ('pack_manifest',)  # content packs' vendor manifests (sound_pack_archive.hpp)
 MENU_STATE_MODULES = ('mods', 'mods_view', 'mods_io')
+# The USB service's translation units (target/menu/usb_menu*.cpp): built and linked together, each with its defines.
+USB_MENU_MODULES = (
+    'usb_menu',
+    'usb_menu_transport',
+    'usb_menu_stage2',
+    'usb_menu_menu_log',
+    'usb_menu_files',
+    'usb_menu_file_write',
+    'usb_menu_stream',
+    'usb_menu_job_slot',
+    'usb_menu_content',
+    'usb_menu_workspace',
+    'usb_menu_adopt',
+    'usb_menu_adopt_content',
+    'usb_menu_adopt_step',
+    'usb_menu_mtp_session',
+    'usb_menu_pack_import',
+    'usb_menu_pack_members',
+    'usb_menu_pack_plan',
+    'usb_menu_pack_take',
+    'usb_menu_settings',
+    'usb_menu_mods_page',
+    'usb_menu_pack_list',
+    'usb_menu_pack_list_save',
+    'usb_menu_reports',
+    'usb_menu_install',
+    'usb_menu_uninstall',
+    'usb_menu_entry',
+    'usb_menu_composite',
+    'usb_menu_home',
+)
+# Its units build as C++17, so a header's XYF_SHARED_CONST constants (native/shared_const.hpp) are one copy among
+# them, not one per unit (the other modules: gnu++11, a copy each).
+USB_MENU_FLAGS = ('-std=gnu++17',)
 USB_STORAGE_MODULES = (
     'usb_proto',
     'store',

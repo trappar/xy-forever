@@ -62,9 +62,19 @@ add `-DXYF_…` switches; `xyf_build.py` and `sim.py` decide them.
 
 ## Source layout
 
-`usb_menu.cpp` includes `usb_menu_*.ipp` in place as one translation unit; parts are never
-compiled alone. Keep each part under 32 KB with balanced braces and preprocessor guards.
-`tests/source_text.py::unit_text` expands them for source-reading tests. The simulator compiles
-them in place, and the builder hashes `.ipp` and `.inc` inputs. Separate translation units
-would change file-local state, define routing, link order and firmware bytes: qualify such a change
-as a firmware change. For a neutral edit, every mode's candidate must match.
+The USB service is translation units by command area (`target/menu/usb_menu_*.cpp`, listed in
+`xyf_dev/build/build_modules.py` `USB_MENU_MODULES`, which the simulator's sources follow). Each has a small header
+(`usb_menu_<area>.hpp`) for what other units use of it, and all include `usb_menu_internal.hpp` (the includes,
+`namespace usb_service`, the stock call wrapper). What a unit keeps to itself is `static`; a header's helpers are
+`static inline` (an inline or template function with external linkage is a weak symbol, called through a register on
+Blackfin, which the builder's call audit refuses). `usb_menu_home.cpp` dispatches requests from one table (protocol
+type, the gate it runs after, its handler). The units build as C++17 (`USB_MENU_FLAGS`), so a header constant
+declared `XYF_SHARED_CONST` (`native/shared_const.hpp`) is one copy among them; a plain `static` one is a copy per
+unit, at another address in each, so compare such text with `xt::same`, never by pointer.
+
+Other modules include `*.ipp` parts in place as one translation unit; parts are never compiled alone. Keep each
+source file under 32 KB with balanced braces, and no `#if` open across a file's end.
+`tests/source_text.py::unit_text` expands parts for source-reading tests, `usb_menu_text` reads the USB service's
+units and headers. The builder hashes `.ipp` and `.inc` inputs. Splitting a unit changes file-local state, define
+routing, link order and firmware bytes: qualify such a change as a firmware change. For a neutral edit, every mode's
+candidate must match.

@@ -188,7 +188,7 @@
         {"name": "data", "type": "rest", "min_bytes": 1, "max_bytes": 1024, "doc": "the bytes"}
       ]},
       "errors": ["range"],
-      "doc": "Read-only, inside an allowlist of stock DDR, L2, L1 data and interrupt, reset and watchdog registers (usb_menu.cpp peek_allowed, mmr_allowed); anything else is `range`."
+      "doc": "Read-only, inside an allowlist of stock DDR, L2, L1 data and interrupt, reset and watchdog registers (usb_menu_files.cpp peek_allowed, mmr_allowed); anything else is `range`."
     },
     {
       "type": "0x10", "name": "stage.begin", "symbol": "put_begin", "class": "product", "since": "1.0", "switch": null,

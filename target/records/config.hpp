@@ -1,6 +1,7 @@
 #ifndef XYF_CONFIG_HPP
 #define XYF_CONFIG_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "../../native/text.hpp"
 // The saved configuration (#197: configured like a BIOS; a pick on the menu is saved at once, the next boot converges
 // to it). Freestanding, header only, pure (host-tested through the simulator; processor B's mods_io reads and
@@ -12,9 +13,9 @@
 // from before #402) are written empty and not read.
 // Save replaces config.json with config.json.part and config.json.old.
 namespace xyf { namespace config {
-static const char path[] = "/yaffs2/xy-forever/config.json";
-static const char old_path[] = "/yaffs2/xy-forever/config.json.old";
-static const char part_path[] = "/yaffs2/xy-forever/config.json.part";
+XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/config.json";
+XYF_SHARED_CONST char old_path[] = "/yaffs2/xy-forever/config.json.old";
+XYF_SHARED_CONST char part_path[] = "/yaffs2/xy-forever/config.json.part";
 static const char* const names[] = {"config.json", "config.json.old"};
 static const char* const paths[] = {path, old_path};
 static const uint32_t path_count = sizeof(names) / sizeof(names[0]);

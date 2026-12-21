@@ -1,6 +1,7 @@
 #ifndef XYF_MANAGED_BLOB_LINK_HPP
 #define XYF_MANAGED_BLOB_LINK_HPP
 #include "link/file_engine.hpp"
+#include "../../native/shared_const.hpp"
 
 namespace xy_forever { namespace managed_blob_link {
 // create, put (#195): B writes a sealed file itself. create opens a new file (mode 0444) in XY Forever's scratch on A;
@@ -9,9 +10,9 @@ namespace xy_forever { namespace managed_blob_link {
 enum Operation : uint32_t { stage = 0, seal = 1, copy = 2, create = 3, put = 4 };
 constexpr uint32_t piece_bytes = 4096;
 constexpr uint32_t version = 1, tag = 0x004d4200u, mask = 0x00ffff00u;
-constexpr char scratch[] = "/yaffs2/xy-forever/tmp/";
-constexpr char tail[] = "-b10b1a5e", seal_tail[] = "-b10b5ea1";
-constexpr char blob_dir[] = "/yaffs2/xy-forever/blobs/";
+XYF_SHARED_CONST char scratch[] = "/yaffs2/xy-forever/tmp/";
+XYF_SHARED_CONST char tail[] = "-b10b1a5e", seal_tail[] = "-b10b5ea1";
+XYF_SHARED_CONST char blob_dir[] = "/yaffs2/xy-forever/blobs/";
 constexpr uint32_t put_handle = version << 24 | tag | put;
 static_assert(sizeof(tail) == sizeof(seal_tail), "same encoding for both scratch names");
 constexpr uint32_t name_bytes = 4 + 8 + sizeof(tail) - 1;
@@ -22,7 +23,7 @@ static_assert(frame_bytes <= file_engine::max_path, "managed link fits the stock
 // Authenticated 1.2.1 dispatch tables for the hardlink creator, allocation, object headers, removal and their
 // shared flash path. A checks these read-only data spans before any new stock call. They are outside the
 // ordinary engine CRCs.
-constexpr uint32_t creator_spans[][3] = {
+XYF_SHARED_CONST uint32_t creator_spans[][3] = {
     {0x11800a84u, 0x18u, 0xad982213u}, {0x1180106cu, 0x18u, 0xe68987f3u}, {0x118011b8u, 0x18u, 0xe2084b04u},
     {0x1180131cu, 0x18u, 0x6775f8d6u}, {0x11801228u, 0x18u, 0x4ec5629au}, {0x11801d5cu, 0x18u, 0xcc8ddc22u},
 };
