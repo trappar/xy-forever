@@ -14,8 +14,9 @@ before connects by itself when the menu opens.
 While connected, the sidebar shows the pages, the free space on each of the OP-XY's storages, **system** and
 **user** (named as on [Files](#files)), and **Disconnect**.
 
-An OP-XY on XY Forever 0.4.0 or older shows only the Device page, with **Update**: update it first. Its menu's
-[uninstall](troubleshooting.md#uninstall) still works.
+An OP-XY on XY Forever 0.3.0 or older shows only the Device page, with **Update**: update it first. Its menu's
+[uninstall](troubleshooting.md#uninstall) still works. On XY Forever 0.4.0 every page shows but Settings, the sidebar
+shows the free space on **system** only, and you pick the startup firmware on the OP-XY (its Firmware page, knob 2).
 
 ## Device
 

@@ -73,11 +73,12 @@ export interface DeviceInfo {
 }
 
 /**
- * The oldest protocol this client manages a device on: the first public release's. Raise it only together
- * with a pinned release that speaks the new floor (the website installs and updates to that release): a device below
- * it gets its update alone. A command added later is found through hello's `cmds`, never by a version.
+ * The oldest protocol this client manages a device on: the pinned release's (0.4.0: 1.42). Raise it only together
+ * with a pinned release that speaks the new floor (the website installs and updates to that release; a web test holds
+ * it to web/src/install/release.json's `protocol`): a device below it gets its update alone. A command added later is
+ * found through hello's `cmds`, never by a version.
  */
-export const OLDEST_PROTOCOL = '1.45';
+export const OLDEST_PROTOCOL = '1.42';
 
 /** What an outdated OP-XY is still sent: hello and the update (stage the new build, install it, restart). Every one is
  * in protocol 1.0. */

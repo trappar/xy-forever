@@ -7,10 +7,12 @@ import type { CallOptions, Client } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
 import { packInputs, packText } from './mods-config.ts';
 import type { PackInputs } from './mods-config.ts';
-import { encodeConfigSetRequest, encodeConfigSetV2Request } from './v1.ts';
+import { COMMANDS, encodeConfigSetRequest, encodeConfigSetV2Request } from './v1.ts';
 
 /** config.get / config.set flags (bits 0 and 1 were Mod memory and safe mode until protocol 1.45). */
 export const CONFIG_FLAGS = { unverified: 4 } as const;
+/** What an OP-XY before protocol 1.46 saved for its mods (Mod memory, safe mode): config.set sends it back as read. */
+const MOD_FLAGS = 3;
 
 export interface SavedInputs {
   /** A record is saved (config.json); false: the startup firmware boots as it is. */
@@ -73,9 +75,11 @@ export async function configSend(
   options: CallOptions & { readMs?: number; pollMs?: number } = {},
 ): Promise<void> {
   const packs = request.packs;
-  const send = async (saved: { flags: number; base: string }) => {
-    const flags = request.unverified ? CONFIG_FLAGS.unverified : 0;
-    const mods = '';
+  // An OP-XY before protocol 1.46 (0.4.0) keeps its mod selection, Mod memory and safe mode through a pack change:
+  // they go back as config.get read them. A later one reports none (and refuses any).
+  const send = async (saved: { flags: number; base: string; mods: string }) => {
+    const flags = (saved.flags & MOD_FLAGS) | (request.unverified ? CONFIG_FLAGS.unverified : 0);
+    const mods = saved.mods;
     if (packs) {
       const fields = { version: 2, flags, base: saved.base, mods, packs: packText(packs) };
       const body = encodeConfigSetV2Request({ ...fields, sha256: new Uint8Array(32) }).subarray(0, -32);
@@ -156,6 +160,10 @@ export async function configSet(
  * in place). An entry whose content is not installed answers `started` (an XyfError): the content switch runs as a
  * job, then the device writes its state (makeDefault follows it).
  */
+/** The device answers config.startup (protocol 1.45 and later; 0.4.0 speaks 1.42, its startup firmware is picked on
+ * the OP-XY). */
+export const startupAnswered = (client: Client): boolean => client.info.hello.answers(COMMANDS['config.startup'].type);
+
 export async function setStartup(
   client: Client,
   id: string,

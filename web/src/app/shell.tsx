@@ -1,7 +1,7 @@
 // The app's frame. Manage while an OP-XY is connected: a sidebar with the logo (to Home), the pages (Device,
 // Firmware, Content with its packs on, Files, Settings) and the OP-XY's status (free
 // space, the link and Disconnect, which leads Home). An OP-XY whose XY Forever is older than this site: Device alone
-// (its update), nothing read. Install: Home's header over one centred column. Manage without a
+// (its update), nothing read. Settings only when its XY Forever answers them (not 0.4.0). Install: Home's header over one centred column. Manage without a
 // connection sends the visitor Home (pages/manage.tsx). Home has its own page. Every page has the dialog after an install, the notices and questions.
 import type { ReactNode } from 'react';
 import { PlayKey } from '@/components/play-key.tsx';
@@ -16,6 +16,7 @@ import { Logo } from '@/components/logo.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { AskDialog } from '@/app/ask.tsx';
+import { settingsAnswered } from 'xy-forever';
 import { useConnection } from '@/link/connection.ts';
 import { useDeviceCheck, useFreeSpace, usePacksOn } from '@/manage/data.ts';
 import { disconnect, useAction } from '@/link/device.ts';
@@ -31,8 +32,9 @@ const PAGES = [
   ['/manage/files/', 'Files', 'manage/files'],
   ['/manage/settings/', 'Settings', 'manage/settings'],
 ] as const;
-/** The pages now (an outdated OP-XY: Device alone). */
-const pages = (outdated: boolean) => PAGES.filter(([to]) => !outdated || to === '/manage/');
+/** The pages now (an outdated OP-XY: Device alone; Settings only when the OP-XY answers them). */
+const pages = (outdated: boolean, settings: boolean) =>
+  PAGES.filter(([to]) => (outdated ? to === '/manage/' : settings || to !== '/manage/settings/'));
 
 export function AppShell() {
   const connected = useConnection((s) => s.client !== null);
@@ -102,10 +104,11 @@ function Sidebar({ children }: { children: ReactNode }) {
 
 function Pages() {
   const outdated = useConnection((s) => s.outdated);
+  const settings = useConnection((s) => s.client !== null && settingsAnswered(s.client));
   const packs = usePacksOn(!outdated);
   return (
     <nav aria-label="Pages" className="flex flex-col gap-1 text-lg max-md:mb-4">
-      {pages(outdated).map(([to, name, page]) => (
+      {pages(outdated, settings).map(([to, name, page]) => (
         <Link
           key={to}
           to={to}
@@ -141,12 +144,17 @@ function Status() {
         <div className="flex flex-col gap-1.5" data-testid="free-space">
           <span className="text-muted-foreground">Free space</span>
           <dl className="m-0 flex flex-col gap-1.5">
-            {(['system', 'user'] as const).map((name) => (
-              <div key={name} className="flex justify-between gap-2" data-testid={`free-space-${name}`}>
-                <dt className="pl-3 text-muted-foreground">{name}</dt>
-                <dd className="m-0">{bytesText(free[name])}</dd>
-              </div>
-            ))}
+            {(['system', 'user'] as const).map((name) => {
+              const bytes = free[name];
+              return (
+                bytes !== null && (
+                  <div key={name} className="flex justify-between gap-2" data-testid={`free-space-${name}`}>
+                    <dt className="pl-3 text-muted-foreground">{name}</dt>
+                    <dd className="m-0">{bytesText(bytes)}</dd>
+                  </div>
+                )
+              );
+            })}
           </dl>
         </div>
       )}

@@ -4,5 +4,6 @@
   "image": "5dc88972",
   "sha256": "5dc88972710f64911881961adeebdc13de1d5e6fa9dd92376224beedc77e76e3",
   "bytes": 470336,
+  "protocol": "1.42",
   "notes": "A redesigned site: Device, Firmware, Content and Files pages, drag and drop, changes that save instantly, faster uploads over MTP on a Mac, and quick changes before a boot that all apply. Update from this site: your firmware library, sound packs and settings are kept."
 }

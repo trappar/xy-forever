@@ -13,8 +13,8 @@
 //      job.status; once it ends the page hands the connection to the app (Manage's Device page) while the OP-XY stays in
 //      its menu.
 // The page looks for XY Forever (a port this browser was given before, never the chooser unasked) on load, when a port
-// appears and every few seconds once the copy is done; never while a te-boot check or the MTP copy runs (it looks once
-// that ends). Found before anything was copied, XY Forever was already there: Manage's Device page. "Connect to
+// appears and every few seconds once the copy is done (or while looks fail: an unexpected error shows after FAIL_MS);
+// never while a te-boot check or the MTP copy runs (it looks once that ends). Found before anything was copied, XY Forever was already there: Manage's Device page. "Connect to
 // your OP-XY" (the chooser, from a click) shows only when this computer has no grant. Each step's help opens by itself
 // after STALL_MS on the same step. What the page knows is kept in sessionStorage for a reload; the release chosen
 // (Stable or Canary) stays fixed once the copy is done, so a newer deploy never changes the image mid-install.
@@ -126,6 +126,9 @@ const LOOK_MS = 3000;
 export const POLL_MS = 700,
   WAIT_START_MS = 60_000,
   STALL_MS = 20_000;
+/** How long looks may fail in a way the page does not expect (not a refusal, not "nothing found") before it shows the
+ * error; it keeps looking meanwhile and after. */
+export const FAIL_MS = 20_000;
 /** An earlier XY Forever boots OS 1.2.1 after its setup: the link then drops. */
 const STARTED =
   'Your OP-XY added OS 1.2.1 and is starting it. Switch it off, then on while holding PLAY: this page finds it.';
@@ -166,6 +169,9 @@ export function installFlow(deps: InstallDeps) {
   let granted = false;
   let busy = false;
   let since = Date.now();
+  /** Since when every look failed unexpectedly (null: the last one did not), and the problem shown for it. */
+  let failingSince: number | null = null,
+    failure: Problem | null = null;
   /** A look in progress (the probe, then following the setup); the probe alone; a look asked for while busy. */
   let detecting: Promise<void> | null = null,
     probing: Promise<unknown> | null = null,
@@ -245,19 +251,39 @@ export function installFlow(deps: InstallDeps) {
           probing = null;
         }));
         if (lease) await follow(lease);
+        failingSince = null;
+        if (failure && problem === failure) {
+          problem = null;
+          render();
+        }
+        failure = null;
       } catch (e) {
-        if (e instanceof InstallStop && shown) stop(e.verdict, 3); // other failures: nothing found
+        if (e instanceof InstallStop) {
+          if (shown) stop(e.verdict, 3);
+        } else failed(e);
       } finally {
         detecting = null;
       }
     })());
+  }
+  /** A look failed unexpectedly: looked at again every LOOK_MS, shown once it has failed for FAIL_MS. */
+  function failed(e: unknown): void {
+    failingSince ??= Date.now();
+    if (!shown || Date.now() - failingSince < FAIL_MS) return;
+    const message = e instanceof Error ? e.message : String(e);
+    problem = failure = {
+      group: 3,
+      title: "This page can't read your OP-XY",
+      detail: `${message.replace(/\.$/, '')}. Switch your OP-XY off and on, then reload this page; if it happens again, report it on GitHub.`,
+    };
+    render();
   }
   deps.onPort?.(() => {
     checkGrant();
     for (const ms of [500, 2000, 5000]) setTimeout(() => void detect(), ms); // it may answer only after a moment
   });
   setInterval(() => {
-    if (copied && !handed) void detect();
+    if ((copied || failingSince !== null) && !handed) void detect();
   }, LOOK_MS);
 
   /** The setup as the page shows it. */
