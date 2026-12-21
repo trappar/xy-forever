@@ -225,34 +225,35 @@ void read_keys() {
 
 // Test 054: 0 unchecked, 1 display code matches its CRC, 2 refused (never draws).
 volatile uint32_t service_checked XYF_DATA = 0;
-}
 
-extern "C" void xy_forever_key_ui() {
-    Result& r = result;
-    r.version = 4; // 4: Test021+ menu (layout as 3)
-    r.start_cycles = cycles_div1024();
-    r.role = byte(role_byte);
-    // 0x8807ce7e is only 2-aligned: read bytewise (a 32-bit load would fault).
+// ---- B's menu (xy_forever_key_ui, below): the checks before it, the heap around it; its loop: key_ui_menu.ipp
+
+// The key status reply the bootloader left (0x8807ce7e, only 2-aligned: read bytewise, as a 32-bit load would fault).
+void read_snapshot(Result& r) {
     r.frame_header =
         byte(snapshot) | byte(snapshot + 1) << 8 | byte(snapshot + 2) << 16 | uint32_t(byte(snapshot + 3)) << 24;
     for (uint32_t i = 0; i != 3; ++i)
         r.bitmap[i] = byte(snapshot + 4 + i * 4) | byte(snapshot + 5 + i * 4) << 8 | byte(snapshot + 6 + i * 4) << 16 |
                       uint32_t(byte(snapshot + 7 + i * 4)) << 24;
-    r.stages = stage_snapshot;
+}
+
+// Whether the menu opens: on B, with the key status reply, PLAY held (or the menu asked for), the stock code it calls
+// as checked. False: r.exit_reason says why not, and no stock call was made.
+bool menu_opens(Result& r) {
     if (r.role != 1) {
         r.exit_reason = exit_role;
-        return;
+        return false;
     }
     if (byte(snapshot + 2) != 0x42 || byte(snapshot + 3) != 0x0a) {
         r.exit_reason = exit_snapshot;
-        return;
+        return false;
     }
     r.play_snapshot = (byte(snapshot + 4 + play_key / 8) >> (play_key % 8)) & 1u;
     // Test 058: the host asked for the menu (CONTINUE mode 2/3) without PLAY.
     if (!r.play_snapshot && !xy_forever::usb_menu::menu_requested() && !xy_forever::xyf_boot::menu_forced() &&
         !xy_forever::usb_menu::home_active()) {
         r.exit_reason = exit_no_play;
-        return;
+        return false;
     }
     r.stages |= stage_play;
 
@@ -260,17 +261,35 @@ extern "C" void xy_forever_key_ui() {
         if (crc_at(spans[i].address, spans[i].bytes) != spans[i].crc) r.identity_mismatch |= 1u << i;
     if (r.identity_mismatch) {
         r.exit_reason = exit_identity;
-        return;
+        return false;
     }
     r.stages |= stage_identity;
+    return true;
+}
 
-    {
-        xy_forever::cold_heap::Snapshot heap;
-        xy_forever::cold_heap::Result result_code;
-        const bool ok = xy_forever::cold_heap::guard(heap, result_code);
-        r.heap_results = uint32_t(ok) | uint32_t(result_code) << 8;
-        if (ok) r.heap_brk_before = heap.brk;
-    }
+// The cold heap's guard: ok | its result << 8 (Result.heap_results' half); brk set when ok.
+uint32_t heap_check(uint32_t& brk) {
+    xy_forever::cold_heap::Snapshot heap;
+    xy_forever::cold_heap::Result result_code;
+    const bool ok = xy_forever::cold_heap::guard(heap, result_code);
+    if (ok) brk = heap.brk;
+    return uint32_t(ok) | uint32_t(result_code) << 8;
+}
+
+#include "key_ui_menu.ipp" // the menu loop: its pass in steps
+}
+
+// B's menu: the checks, the first frame, the key link, the menu, then the stock teardown before the boot goes on.
+extern "C" void xy_forever_key_ui() {
+    Result& r = result;
+    r.version = 4; // 4: Test021+ menu (layout as 3)
+    r.start_cycles = cycles_div1024();
+    r.role = byte(role_byte);
+    read_snapshot(r);
+    r.stages = stage_snapshot;
+    if (!menu_opens(r)) return;
+
+    r.heap_results = heap_check(r.heap_brk_before);
     const uint32_t painted = paint_stack();
     xy_forever::usb_menu::stack_watch(painted); // STATUS reports the mark live
     r.framebuffer = word(framebuffer);
@@ -293,265 +312,7 @@ extern "C" void xy_forever_key_ui() {
         r.exit_reason = exit_link;
         starting_why = "no key link.";
         show(2, "No key link. Booting normal OP-XY...");
-    } else {
-        const char* status = " ";
-        bool status_runs = false; // #413: status is a running job's line (a key leaves it)
-        last_key_ms = r.link_ms;
-        set_leaving(false); // #455: (a choice that could not boot comes back here)
-        xyf::menu::start(app, xy_forever::xyf_boot::catalog(), true);
-        app.storage = xy_forever::xyf_boot::storage_view(); // 193: the first row waits for the library
-        if (const char* note = xy_forever::usb_menu::start_note()) { // the first start after an install
-            status = note;
-            xyf::menu::pass_line(app, note);
-        }
-        // #197: A doubted the saved inputs at a plain power-on: the progress screen from the first frame, then the boot
-        if (const uint32_t doubt = xy_forever::xyf_boot::take_converge())
-            xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_power_on, doubt);
-        show(0, status);
-        xy_forever::knob_input::start(!r.identity_mismatch && (r.stages & stage_identity));
-        xyf::saver::start(saver, xyf::clock::ms());
-        menu_screen = 1; // key_ui::host_view may redraw from here
-        bool shown_lost = false; // the status line already shows the lost link
-        for (;;) {
-            read_keys();
-            { // once A serves; the rows, marks, the save on leaving
-                const char* line = 0;
-                if (xy_forever::usb_menu::settings_view(app, line)) dirty = 1;
-                if (line) {
-                    status = line;
-                    status_runs = false;
-                    dirty = 1;
-                }
-            }
-            XYF_LAP(lap_settings);
-            turn_knobs(ms_since(r.start_cycles)); // after the stock poll
-            XYF_LAP(lap_knobs);
-            if (xyf::key_repeat::due(held, ms_since(r.start_cycles))) dispatch(held.key, 1); // a held - / + repeats
-            // #187: m4 held on Uninstall (#318): the band, then the uninstall (as a key's)
-            {
-                const xyf::menu::Action held = xyf::menu::hold_step(app, ms_since(r.start_cycles));
-                if (held == xyf::menu::Action::uninstall) app_action = uint32_t(held);
-                else if (held != xyf::menu::Action::none) dirty = 1;
-            }
-            { // #417: the OS the Uninstall page names, checked as the uninstall checks it
-                const uint32_t os = xy_forever::usb_menu::uninstall_check(app.screen == xyf::menu::Screen::uninstall);
-                if (os != app.uninstall_os) dirty = 1;
-                app.uninstall_os = os;
-            }
-            // Test 065: home answers every USB command; CONTINUE leaves home to boot the default.
-            if (const uint32_t leave = xy_forever::usb_menu::home_pump()) {
-                // 2 + i = library.boot of catalog entry i, the PLAY-on-an-entry path below.
-                set_leaving(true); // #455, #456: nothing drawn but the starting screen
-                if (leave == 1) xy_forever::xyf_boot::choose_default();
-                else xy_forever::xyf_boot::choose_dev(boot_entry = leave - 2);
-                r.exit_reason = exit_play;
-                break;
-            }
-            XYF_LAP(lap_receive);
-            if (xy_forever::xyf_boot::tick()) dirty = 1;
-            XYF_LAP(lap_tick);
-            if (const uint32_t view =
-                    xy_forever::xyf_boot::storage_view()) { // 193: the first row, the rows that need it
-                if (view != app.storage) {
-                    app.storage = view;
-                    dirty = 1;
-                }
-            }
-            { // #187: home's storage wait moves (#418: its dot blinks about every 0.5 s)
-                using xyf::menu::Screen;
-                const uint32_t v = app.storage;
-                if (app.screen == Screen::main &&
-                    (v == xyf::menu::storage_starting || v == xyf::menu::storage_checking ||
-                     v == xyf::menu::storage_repairing)) {
-                    const uint32_t step = ms_since(r.start_cycles) >> 9;
-                    if (step != app.wait_phase) {
-                        app.wait_phase = step;
-                        dirty = 1;
-                    }
-                }
-            }
-            const bool lost = xy_forever::xyf_boot::link_lost();
-            if (lost && !shown_lost) {
-                shown_lost = true;
-                status = " ";
-                dirty = 1;
-            } // #3: shown at once
-            if (lost_ends_menu()) {
-                r.exit_reason = exit_link;
-                break;
-            }
-            XYF_LAP(lap_mods_prepare);
-            if (xy_forever::mods_io::pump() && xy_forever::mods_io::converging()) dirty = 1; // the progress screen
-            if (xy_forever::mods_io::menu_state(app)) dirty = 1; // pending, the first row
-            if ((xy_forever::mods_io::converging() || uninstall_runs()) && frame_due(frame_ms))
-                dirty = 1; // #416: the progress screen moves (#418: the uninstall's too)
-            XYF_LAP(lap_mods_pump);
-            uint32_t kind = 0;
-            if (const char* line = xy_forever::usb_menu::content_line(kind)) {
-                status = line;
-                status_runs = kind == xy_forever::usb_menu::line_progress;
-                dirty = 1;
-            }
-            app.undo_offer = xy_forever::usb_menu::content_offer(); // PLAY on the first row undoes
-            // The converge sequence ended (#197): boot the default (the desired state), or back to the menu with
-            // the reason (the changes stay pending).
-            if (const uint32_t saved = xy_forever::mods_io::converge_state()) {
-                if (saved == xy_forever::mods_io::converge_boot) {
-                    // A finished converge can still have its boot deferred when a USB rehearsal starts.
-                    if (lost || !xy_forever::xyf_boot::link_idle() || xy_forever::usb_menu::page_busy()) continue;
-                    present(); // #418: the progress screen's last frame (the plan done: every dot lit) first
-                    set_leaving(true); // #455, #456: then nothing more (the menu log's write waits draw no frame)
-                    const uint32_t once = xy_forever::mods_io::converge_entry(); // #204: a boot once
-                    xy_forever::mods_io::converge_done();
-                    xy_forever::usb_menu::menu_log_leave("leave: the saved setup applied, booting",
-                                                         once != ~0u ? "once" : "the startup firmware");
-                    if (once != ~0u) xy_forever::xyf_boot::choose_dev(boot_entry = once);
-                    else xy_forever::xyf_boot::choose_default();
-                    r.exit_reason = exit_play;
-                    break;
-                }
-                if (saved == xy_forever::mods_io::converge_failed || saved == xy_forever::mods_io::converge_note) {
-                    bool passes = false;
-                    status = xy_forever::mods_io::converge_reason(&passes);
-                    status_runs = false;
-                    xyf::menu::pass_line(app, passes ? status : 0); // #413: a note only for information
-                    xy_forever::mods_io::converge_done();
-                    dirty = 1;
-                    // #289: the first start's setup ends: its record "done" (#407: no question)
-                    if (xy_forever::mods_io::setup_ended()) xy_forever::usb_menu::setup_end();
-                }
-            }
-            if (app.pressed) { // #413: a key: a failure's or a note's line goes (not a running job's, an offer)
-                app.pressed = false;
-                if (!status_runs && !app.undo_offer && !(status[0] == ' ' && !status[1])) {
-                    status = " ";
-                    dirty = 1;
-                }
-            }
-            boot_waits = xyf::menu::waiting_boot(app, boot_waits); // #411: home left: the waiting boot goes
-            if (boot_waits && !app_action && !xy_forever::usb_menu::page_busy()) { // #418: its save written
-                app_action = boot_waits;
-                boot_waits = 0;
-            }
-            if (uint32_t action = app_action) {
-                using xyf::menu::Action;
-                app_action = 0;
-                dirty = 1;
-                // The converge sequence runs (the progress screen): no other action.
-                if (action != uint32_t(Action::redraw) && xy_forever::mods_io::converging()) {
-                    app.screen = xyf::menu::Screen::main;
-                    continue;
-                }
-                // #470, #508: the key found nothing pending, then home_pump took a change over USB before the
-                // action runs here, or the active workspace does not match the default: converge first
-                if (action == uint32_t(Action::continue_boot) &&
-                    (xy_forever::mods_io::unsaved() || xy_forever::mods_io::workspace_mismatch()))
-                    action = uint32_t(Action::apply);
-                const bool boots = action == uint32_t(Action::continue_boot) || action == uint32_t(Action::apply);
-                if (lost && boots) {
-                    app.screen = xyf::menu::Screen::main;
-                    status = " "; // the status line shows the lost link
-                    continue;
-                }
-                if (boots) { // not while a USB job runs
-                    if (const char* busy = xy_forever::usb_menu::menu_busy()) {
-                        app.screen = xyf::menu::Screen::main;
-                        // #418: a save still written (a setting, a pack turned on): the boot waits for it, then
-                        // goes on by itself; only a job that does not end by itself refuses
-                        if (xy_forever::usb_menu::page_finishing()) boot_waits = action;
-                        else status = busy;
-                        continue;
-                    }
-                    if (xy_forever::usb_menu::settings_waiting()) { // #455: a setting saved now, in this boot
-                        xy_forever::usb_menu::settings_now();
-                        boot_waits = action;
-                        continue;
-                    }
-                }
-                if (action != uint32_t(Action::redraw)) boot_waits = 0; // another key: the waiting boot goes
-                if (action == uint32_t(Action::continue_boot)) {
-                    set_leaving(true); // #455, #456: nothing drawn but the starting screen
-                    xy_forever::usb_menu::menu_log_leave("leave: boot the startup firmware (PLAY)");
-                    xy_forever::xyf_boot::choose_default();
-                    r.exit_reason = exit_play;
-                    break;
-                }
-                if (action == uint32_t(Action::undo)) { // the source-missing line's offer: the previous entry back
-                    if (const char* line = xy_forever::usb_menu::content_undo()) status = line;
-                    continue;
-                }
-                if (action == uint32_t(Action::pick_startup)) { // #407: the Firmware page's knob 2
-                    xy_forever::mods_io::startup_pick(app.entry);
-                    continue;
-                }
-                if (action == uint32_t(Action::mark_base)) { // the Firmware page's m4: a delete mark, or its undo
-                    app.base_note = xy_forever::mods_io::base_mark(app.entry);
-                    continue;
-                }
-                if (action == uint32_t(Action::undo_change)) { // #293: a Changes row put back (#413: its row
-                    bool done = false; // goes; a line only when it cannot be)
-                    const char* said = xy_forever::mods_io::undo_change(app.entry, done);
-                    app.changes_note = done ? 0 : said;
-                    xy_forever::usb_menu::menu_log_event("changes: undo:", said ? said : "-");
-                    continue;
-                }
-                if (boots) { // #197: the inputs set, then converge (the progress screen)
-                    xy_forever::mods_io::converge_begin(xy_forever::mods_io::why_apply);
-                    continue;
-                }
-                // #187: a value's knob on the Settings pages: #191, in effect at once and saved on its own at a
-                // quiet moment; the line says why not.
-                if (action == uint32_t(Action::set_setting)) {
-                    app.settings_note = xy_forever::usb_menu::settings_set(app.entry, app.setting_pick);
-                    continue;
-                }
-                if (action == uint32_t(Action::uninstall)) { // #318: the Uninstall page's hold, to its end
-                    app.settings_note = xy_forever::usb_menu::menu_uninstall();
-                    dirty = 1;
-                    continue;
-                }
-                app.screen = xyf::menu::Screen::main; // show the result line
-                status = "Not available in this build.";
-            }
-            XYF_LAP(lap_action);
-            if (usb_view_changed()) dirty = 1; // the USB mark, the activity line or the Info page's image changed
-            // #315: the saver's start, frames and end; while it has the screen, nothing else redraws (one full
-            // redraw on the wake shows the menu as it is then).
-            {
-                // A screen that stays, USB work, a boot plan or a content change: it ends, idle starts again.
-                const bool build = xy_forever::usb_menu::page_busy() || xy_forever::mods_io::converging();
-                const bool frame = xyf::saver::pass(
-                    saver, xyf::clock::ms(), xyf::settings::saver_ms(xy_forever::usb_menu::settings().saver),
-                    xyf::saver::holds(app, xy_forever::usb_menu::trust_prompt()) || build ||
-                        xy_forever::usb_menu::host_activity() != 0 || xy_forever::usb_menu::host_requested());
-                if (saver.on) dirty = frame;
-                else if (frame) dirty = 1;
-            }
-            XYF_LAP(lap_saver);
-            // #413: home's passing line (pass_line) goes passing_ms after it is first drawn, drawn once more
-            if (app.passing && app.passing != status) xyf::menu::pass_line(app, 0); // replaced or gone
-            if (const char* gone = xyf::menu::passing_step(app, ms_since(r.start_cycles))) {
-                status = " ";
-                dirty = 1;
-                xy_forever::usb_menu::menu_log_event("screen: gone:", gone);
-            }
-            if (dirty || redraw_owed) {
-                dirty = redraw_owed = 0;
-                show(0, status);
-            }
-            XYF_LAP(lap_present);
-            // Test 059: after a failed check the menu waits for a choice (never the broken default).
-            // Test 066 (project rule): the boot menu never times out.
-            const bool plan = xy_forever::mods_io::converging(); // #416: a plan's steps run every pass, no pause
-            // #144: shorter while MTP traffic runs; #416: none while a job works
-            if (const uint32_t pause = plan ? 0u : xy_forever::usb_menu::menu_pause_us()) delay_us(pause);
-        }
-        menu_screen = 0;
-        starting_name();
-        if (r.exit_reason != exit_play) starting_why = "no keys for 60 s.";
-        // #455: the starting screen (the logo) right after home or a boot's progress screen: nothing drawn between
-        show(2, r.exit_reason == exit_play ? "Booting normal OP-XY..." : "No keys for 60 s. Booting normal OP-XY...");
-    }
+    } else run_menu(r);
     crash_off(); // the vector the stock code left, before any hand-off
     set_key_callback(0);
     // Same stock teardown the bootloader ran before handoff; closes are
@@ -560,13 +321,7 @@ extern "C" void xy_forever_key_ui() {
     if (!byte(psoc_open)) r.stages |= stage_closed;
     // Leave the display DMA finished and its busy flag clear for the OS.
     if (dma_idle(200)) wait_dma();
-    {
-        xy_forever::cold_heap::Snapshot heap;
-        xy_forever::cold_heap::Result result_code;
-        const bool ok = xy_forever::cold_heap::guard(heap, result_code);
-        r.heap_results |= (uint32_t(ok) | uint32_t(result_code) << 8) << 16;
-        if (ok) r.heap_brk_after = heap.brk;
-    }
+    r.heap_results |= heap_check(r.heap_brk_after) << 16;
     r.stack_used = stack_used(painted);
     r.end_ms = ms_since(r.start_cycles);
 }

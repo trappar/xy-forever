@@ -34,7 +34,7 @@ XYF = (ROOT / 'target/boot/boot.hpp').read_text()
 SOURCE = unit_text(ROOT / 'target/boot/file_boot.cpp')
 SESSION = (ROOT / 'target/link/peer_services.cpp').read_text()
 SESSION_H = (ROOT / 'target/link/peer_services.hpp').read_text()
-KEY_UI = (ROOT / 'target/ui/key_ui.cpp').read_text()
+KEY_UI = unit_text(ROOT / 'target/ui/key_ui.cpp')
 FILE_BOOT_H = (ROOT / 'target/boot/file_boot.hpp').read_text()
 
 
@@ -360,17 +360,15 @@ class XyfBootTest(unittest.TestCase):
         # #3: a lost link ends the menu only without USB (lost_ends_menu); with USB the live menu stays and its
         # status line shows the lost link at once.
         self.assertEqual(
-            KEY_UI.count(
-                'if (lost_ends_menu()) {\n                r.exit_reason = exit_link;\n                break;\n            }'
-            ),
+            KEY_UI.count('if (lost_ends_menu()) {\n        r.exit_reason = exit_link;\n        return false;\n    }'),
             1,
         )
         self.assertNotIn(
-            'link_lost()) {\n                r.exit_reason = exit_link;\n                break;\n            }',
+            'link_lost()) {\n        r.exit_reason = exit_link;\n        return false;\n    }',
             KEY_UI,
         )
         self.assertIn(
-            'if (lost && !shown_lost) {\n                shown_lost = true;\n                status = " ";\n                dirty = 1;\n            }',
+            'if (lost && !m.shown_lost) {\n        m.shown_lost = true;\n        m.status = " ";\n        dirty = 1;\n    }',
             KEY_UI,
         )
         display = (ROOT / 'target/ui/key_ui_display.ipp').read_text()

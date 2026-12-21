@@ -162,7 +162,7 @@ class KeyUiTest(unittest.TestCase):
         (`boots`)."""
         expected = {'continue_boot', 'apply'}
         for path in ('target/ui/key_ui.cpp', 'sim/menu_keys.ipp'):
-            text = (ROOT / path).read_text()
+            text = unit_text(ROOT / path)
             at = text.index('menu_busy()')
             head = text[text.rindex('const bool boots =', 0, at) : at]
             self.assertEqual(set(re.findall(r'Action::(\w+)', head)), expected, path)
@@ -174,7 +174,7 @@ class KeyUiTest(unittest.TestCase):
         busy = page[page.index('bool page_busy() {') : page.index('bool page_claim() {')]
         self.assertNotIn('stop_idle_gc', busy)
         self.assertIn('job_running_not_gc()', busy)
-        self.assertNotIn('page_claim', (ROOT / 'target/ui/key_ui.cpp').read_text())
+        self.assertNotIn('page_claim', unit_text(ROOT / 'target/ui/key_ui.cpp'))
 
     def test_simulator_mirrors_every_menu_action(self):
         """The simulator does not compile key_ui.cpp: sim/devices.cpp handles each menu action key_ui does (but
@@ -183,7 +183,7 @@ class KeyUiTest(unittest.TestCase):
         left)."""
         actions = {}
         for path in ('target/ui/key_ui.cpp', 'sim/devices.cpp'):
-            text = (ROOT / path).read_text()
+            text = unit_text(ROOT / path)
             if path == 'sim/devices.cpp':  # its part: the keys (dispatch)
                 text += (ROOT / 'sim/menu_keys.ipp').read_text()
             actions[path] = set(re.findall(r'Action::(\w+)', text))
