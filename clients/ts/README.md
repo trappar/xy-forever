@@ -83,7 +83,7 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 | Package | Protocol spec | Devices it connects to |
 |---|---|---|
 | 0.1.x | 1.42 (XY Forever 0.4.0) | protocol 1.1 and later |
-| next | 1.48 (XY Forever 0.5.0) | XY Forever 0.4.0 and later (0.4.0: what it answers); an older one only to update it |
+| 0.2.x | 1.48 (XY Forever 0.5.0) | XY Forever 0.4.0 and later (0.4.0: what it answers); an older one only to update it |
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device without a
 command list (a development build from before the first release) and `protocol` for another major version. A device on
