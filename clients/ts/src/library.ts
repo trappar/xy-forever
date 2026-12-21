@@ -297,7 +297,7 @@ export async function libraryBases(client: Client, options: CallOptions = {}): P
       id: e.name,
       name: info['name'] || e.name,
       contentList,
-      kind: info['kind'] ?? '',
+      kind: info['kind'] === 'user' ? 'custom' : (info['kind'] ?? ''), // 'user': before the rename; can go after the next release
       source: info['source'] ?? '',
       version: info['version'] ?? '',
     });

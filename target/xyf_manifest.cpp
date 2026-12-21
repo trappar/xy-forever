@@ -68,7 +68,8 @@ Status store_value(Manifest& m, uint32_t key, const char* v, uint32_t n) {
         if (same(v, n, "official")) m.kind = store::kind_official;
         else if (same(v, n, "open-xy")) m.kind = store::kind_open_xy;
         else if (same(v, n, "unverified")) m.kind = store::kind_unverified;
-        else if (same(v, n, "custom")) m.kind = store::kind_custom;
+        // "user" is a record written before the rename; it can go after the next release.
+        else if (same(v, n, "custom") || same(v, n, "user")) m.kind = store::kind_custom;
         else return bad_value;
         return ok;
     case key_machine:

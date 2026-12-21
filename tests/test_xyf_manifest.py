@@ -171,6 +171,10 @@ class ManifestTest(unittest.TestCase):
         )
         self.outcome((DATA / 'companion.txt').read_bytes())
 
+    def test_a_record_from_before_the_rename_reads_as_custom(self):
+        status, _, _, got = self.outcome(b'name=x\nkind=user\n')
+        self.assertEqual((status, got['kind']), ('ok', 'custom'))
+
     def test_malformed(self):
         good = b'name=x\n'
         cases = [

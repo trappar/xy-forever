@@ -150,7 +150,9 @@ def _value(key, v):
     if key == 'type':
         return (v.decode(), None) if v.decode() in TYPES else (None, 'unknown_type')
     if key == 'kind':
-        return (v.decode(), None) if v.decode() in KINDS else (None, 'bad_value')
+        # 'user' is a record written before the rename; it can go after the next release.
+        kind = 'custom' if v.decode() == 'user' else v.decode()
+        return (kind, None) if kind in KINDS else (None, 'bad_value')
     if key == 'machine':
         return (v.decode(), None) if v.decode() in MACHINES else (None, 'bad_value')
     if key in ('bytes', 'machines'):

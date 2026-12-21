@@ -436,6 +436,11 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       bytes: stock.length,
     });
     expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'custom' });
+    const record = readFileSync(join(folder, 'manifest.json'), 'utf8'); // a record from before the rename reads as custom
+    writeFileSync(join(folder, 'manifest.json'), record.replace('"kind":"custom"', '"kind":"user"'));
+    expect(readFileSync(join(folder, 'manifest.json'), 'utf8')).toContain('"user"');
+    expect((await libraryBases(client)).find((b) => b.id === added.id)).toMatchObject({ kind: 'custom' });
+    writeFileSync(join(folder, 'manifest.json'), record);
     await expect(addFirmware(client, stock, { name: 'my firmware' })).rejects.toThrow(/already: replace it/);
     await expect(addFirmware(client, stock, { replace: 'opxy-121' })).rejects.toThrow(/Only a firmware added before/);
     await expect(addFirmware(client, stock, { name: 'Development A' })).rejects.toThrow(/kept for xyf dev --persist/);

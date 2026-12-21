@@ -78,6 +78,11 @@ export function parseManifest(data: Uint8Array, name?: string): Record<string, s
     if (!keys.includes(key)) continue;
     if (!value || value.length > (capacities[key] ?? 127)) fail(`invalid ${key}`);
     if (key === 'type' && !['firmware', 'mod-base', 'mod'].includes(value)) fail('unsupported type');
+    // 'user' is a record written before the rename; it can go after the next release.
+    if (key === 'kind' && value === 'user') {
+      fields[key] = 'custom';
+      continue;
+    }
     if (key === 'kind' && !['official', 'open-xy', 'unverified', 'custom'].includes(value)) fail('unknown kind');
     if (key === 'machine' && !['synth', 'drum', 'sample', 'effect', 'player', 'extension'].includes(value))
       fail('unknown machine');
