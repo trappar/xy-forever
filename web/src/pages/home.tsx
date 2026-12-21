@@ -195,7 +195,7 @@ function Recovery() {
   );
 }
 
-const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
+const cards: { motif: MotifName; title: ReactNode; line: ReactNode }[] = [
   {
     motif: 'firmware',
     title: 'Switch firmware',
@@ -222,8 +222,12 @@ const cards: { motif: MotifName; title: string; line: ReactNode }[] = [
   },
   {
     motif: 'browser',
-    title: 'Manage from your browser',
-    line: 'Firmware, packs, files and settings, all from this site. Nothing to install on your computer.',
+    title: (
+      <>
+        In your browser or on the <OpXy />
+      </>
+    ),
+    line: 'Switch firmware, turn packs on or off and change settings from this site or right on the device.',
   },
   {
     motif: 'storages',
@@ -374,7 +378,7 @@ export default function HomePage() {
           <h2 className="sr-only">Features</h2>
           <div className="cards">
             {cards.map((card) => (
-              <article key={card.title}>
+              <article key={card.motif}>
                 <div className="picture" aria-hidden>
                   <DotMotif motif={card.motif} />
                 </div>
