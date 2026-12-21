@@ -340,9 +340,9 @@ void draw_uninstall(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
 }
 // Firmware: each base by name, its status beside it: a check mark on the one the OP-XY starts (the website's radio),
 // "delete" on a row marked for deletion, "can't boot" on one that can't (dimmed); the line: why m4 or a pick did nothing.
+char firmware_texts[max_bases][40] XYF_DATA = {}; // the rows' names (a whole library's: kept off the stack)
 void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
     ui::Cell names[max_bases], values[max_bases];
-    char texts[max_bases][40];
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
     const catalog::Item* next = next_startup(s);
@@ -352,7 +352,7 @@ void draw_firmware(uint16_t* fb, const State& s, const ui::Chrome* chrome) {
         const bool ready = b.flags & (catalog::flag_usable | catalog::flag_content_missing),
                    marked = s.base_marks >> rows[i] & 1u; // the next boot deletes it
         names[i].count = values[i].count = 0;
-        names[i].text = firmware_name(texts[i], sizeof(texts[i]), b);
+        names[i].text = firmware_name(firmware_texts[i], sizeof(firmware_texts[i]), b);
         names[i].flags = ready ? 0u : ui::cell_dim;
         values[i].text = marked ? "delete" : !ready ? "can't boot" : &b == next ? ui::check_mark : "";
         values[i].flags = marked ? ui::cell_accent : ready ? 0u : ui::cell_dim;

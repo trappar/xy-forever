@@ -416,6 +416,33 @@ TEST_CASE("Firmware: the bases; knob 1 moves, its push or knob 2 picks the start
     REQUIRE((press(s, menu::key_knob1) == Action::none && turn(s, 1, 1) == Action::none));
 }
 
+TEST_CASE("Firmware: a full library, every entry a row (knob 1, its push, m4, home's knob 2)") {
+    cat.count = catalog::max_entries;
+    cat.default_index = 0;
+    for (uint32_t i = 0; i != cat.count; ++i) {
+        cat.items[i].id[0] = char('a' + i), cat.items[i].id[1] = 0;
+        strcpy(cat.items[i].name, "OP-XY");
+        cat.items[i].kind = store::kind_official;
+        cat.items[i].flags = 1;
+    }
+    menu::State s;
+    menu::start(s, &cat, false);
+    s.storage = menu::storage_ready;
+    s.firmware = &cat.items[0];
+    uint32_t rows[menu::max_bases];
+    REQUIRE(menu::bases(s, rows) == catalog::max_entries);
+    REQUIRE((press(s, menu::key_knob1) == Action::redraw && s.screen == Screen::firmware && s.base_selected == 0));
+    REQUIRE((turn(s, 1, 99) == Action::none && s.base_selected == catalog::max_entries - 1));
+    REQUIRE((press(s, m4) == Action::mark_base && s.entry == catalog::max_entries - 1));
+    REQUIRE((press(s, menu::key_knob1) == Action::pick_startup && s.entry == catalog::max_entries - 1));
+    REQUIRE((press(s, menu::key_track1) == Action::redraw && s.screen == Screen::main));
+    for (uint32_t i = 1; i != catalog::max_entries; ++i) { // home's knob 2 steps to every entry
+        REQUIRE((turn(s, 2, 1) == Action::pick_startup && s.entry == i));
+        s.firmware = &cat.items[i];
+    }
+    REQUIRE(turn(s, 2, 1) == Action::none);
+}
+
 TEST_CASE("home and Settings rows: no Mods row, no mods section, no safe boot") {
     cat.count = 1;
     cat.default_index = 0;
