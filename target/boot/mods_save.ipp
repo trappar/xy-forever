@@ -827,8 +827,8 @@ uint32_t compose() {
     return 1;
 }
 // a pack_save's (or a base pick's) write at a quiet moment: the record as saved with pack_view, by the config job
-// (the default unchanged). 0: nothing to write; 1: waiting or writing; 2: it failed (pack_dirty stays:
-// the next pack_save, or a converge's record, writes it).
+// (the default unchanged). 0: nothing to write; 1: waiting or writing; 2: it failed (pack_write_failed: pack_dirty
+// stays, tried again at the next quiet moment until pack_tries; now: at once).
 uint32_t packs_pick(bool now) {
     if (ppick.stage == 1) {
         usb_menu::JobView v;
@@ -836,28 +836,30 @@ uint32_t packs_pick(bool now) {
         if (v.state == 1 && v.id == ppick.job) return 1;
         const bool done = v.id == ppick.job && v.state == 2 && v.phase == 8;
         ppick.stage = 0;
-        if (!done) return 2;
+        if (!done) return pack_write_failed();
+        ppick.failed = 0;
         rec.state = xg::unread; // read back (pump): pack_view follows the file once nothing else is pending
         if (ppick.written == ppick.flips) pack_dirty = 0;
     }
     if (ppick.written == ppick.flips) return 0;
+    if (!now && pack_gave_up()) return 2;
     if (!now && cycles_div1024() - ppick.since < quiet_units) return 1;
-    if (usb_menu::page_claim() || usb_menu::page_serving() != s_ok) return 1;
+    if (usb_menu::page_claim() || usb_menu::page_held() || usb_menu::page_serving() != s_ok) return 1;
     uint32_t bytes = 0;
     const uint32_t code = read_record(bytes);
     if (code == xyf::usbp::s_busy) return 1;
-    if (code != s_ok) return 2;
+    if (code != s_ok) return pack_write_failed();
     const char* base = config_startup();
-    if (!base) return 2;
+    if (!base) return pack_write_failed();
     const bool have = rec.state == xg::present;
     xg::Record r;
     xg::clear(r, xg::present);
     copy(r.base, startup_next[0] ? startup_next : have ? rec.base : base, sizeof(r.base));
     const uint32_t length = encode_config(r);
-    if (!length) return 2;
+    if (!length) return pack_write_failed();
     const uint32_t stored = usb_menu::config_store(reinterpret_cast<const char*>(io.buffer), length, "");
     if (stored == xyf::usbp::s_busy) return 1;
-    if (stored != s_ok) return 2;
+    if (stored != s_ok) return pack_write_failed();
     usb_menu::JobView v;
     usb_menu::job_view(v);
     ppick.job = v.id;

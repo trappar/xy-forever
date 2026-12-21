@@ -525,7 +525,7 @@ VALUES = {
     ('service.hold', 'request', 'on'): {0: 'off', 1: 'on'},
     ('menu.converge', 'request', 'mode'): {0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row)", 2: 'boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay', 3: 'save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)'},
     ('menu.converge', 'reply', 'state'): {0: 'idle: no sequence runs (the last one, if any, booted or ended with a note)', 1: "running on the menu's progress screen", 2: 'the last sequence ended without booting: `reason`', 3: 'booting: the menu closes on its next pass and USB goes away'},
-    ('settings.get', 'reply', 'saving'): {0: 'saved: the fields are what `settings.json` holds', 1: 'a change waits for its quiet moment (1 s after the last) or is being written', 2: 'the last write failed: the next change, or leaving the Settings pages, writes it again'},
+    ('settings.get', 'reply', 'saving'): {0: 'saved: the fields are what `settings.json` holds', 1: 'a change waits for its quiet moment (1 s after the last) or is being written (a failed write is tried again: three writes in all)', 2: 'its writes failed: the next change, or leaving the Settings pages, writes it again'},
     ('settings.set', 'request', 'setting'): {0: 'power_on', 1: 'usb', 2: 'confirm', 3: 'saver', 4: 'workspaces'},
     ('config.startup', 'request', 'prepare'): {0: 'save the pick only: the next start does the rest', 1: 'pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in'},
     ('tfw.check', 'reply', 'verdict'): {0: 'pass', 1: 'fail'},
@@ -535,7 +535,7 @@ VALUES = {
     ('job.status', 'reply', 'debris'): {0: 'nothing left behind', 1: "a failed job's files or folders may remain in its output folder"},
     ('job.cancel', 'reply', 'debris'): {0: 'nothing left behind', 1: 'files or folders may remain in its output folder'},
     ('storage.space', 'request', 'storage'): {0: 'system storage (/yaffs2)', 1: 'user storage (/fat32)'},
-    ('config.get', 'reply', 'saving'): {0: 'saved: the fields are what the next start uses', 1: 'a change waits for its quiet moment or is being written', 2: 'the last write failed: the next change writes it again'},
+    ('config.get', 'reply', 'saving'): {0: 'saved: the fields are what the next start uses', 1: 'a change waits for its quiet moment or is being written (a failed write is tried again: three writes in all)', 2: 'its writes failed: the next change writes it again'},
 }
 
 # The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/records/settings.hpp, checked against these); the sentences are for the web app and the host tools.

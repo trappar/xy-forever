@@ -6,16 +6,19 @@ import { useConnection } from '@/link/connection.ts';
 import { checkDevice } from '@/manage/data.ts';
 import type { Library, Packs } from '@/manage/data.ts';
 import { queryClient } from '@/link/device.ts';
+import { notice } from '@/app/notice.ts';
+
+vi.mock('@/app/notice.ts', () => ({ notice: vi.fn() })); // (the toasts need a page)
 
 const saved = (on: string[], base = 'opxy-121') => ({ base, packs: { on, deleted: [] } }) as unknown as SavedInputs;
 const snaps: ContentPack = { id: 'snaps', name: 'Snaps', where: 'enabled', source: 'snaps.tfw', bytes: 1 };
 const tes: ContentPack = { id: 'tes', name: 'tes', where: 'retained', source: 'tes.tfw', bytes: 1 };
 
-/** A connected OP-XY whose config.get answers packs (on) and base; the pages show snaps and tes on. */
-function device(packs: string, base = 'opxy-121') {
+/** A connected OP-XY whose config.get answers packs (on), base and saving; the pages show snaps and tes on. */
+function device(packs: string, base = 'opxy-121', saving = 0) {
   const call = vi.fn(async (name: string) => {
     if (name !== 'config.get_v2') throw new Error(name);
-    return { record: 1, count: 0, flags: 0, saving: 0, base, generation: '', mods: '', packs: `packs=${packs}\n` };
+    return { record: 1, count: 0, flags: 0, saving, base, generation: '', mods: '', packs: `packs=${packs}\n` };
   });
   const client = { call, connected: true };
   useConnection.setState({ client: client as unknown as Client });
@@ -129,4 +132,22 @@ it('allows the next check after a transient failure', async () => {
   expect(stale('packs')).toBe(false);
   await checkDevice();
   expect(queryClient.getQueryData<Packs>(['packs'])?.saved.packs?.on).toEqual(['snaps']);
+});
+
+it('says once that the OP-XY could not write a change, until a write of it works', async () => {
+  vi.mocked(notice).mockClear();
+  const failures = () =>
+    vi
+      .mocked(notice)
+      .mock.calls.filter(([, kind]) => kind === 'error')
+      .map(([text]) => text);
+  device('snaps,tes', 'opxy-121', 2);
+  await checkDevice();
+  await checkDevice();
+  expect(failures()).toEqual(['Not saved: your OP-XY could not write the change. Change it again to try again.']);
+  device('snaps,tes');
+  await checkDevice();
+  device('snaps,tes', 'opxy-121', 2);
+  await checkDevice();
+  expect(failures()).toHaveLength(2);
 });

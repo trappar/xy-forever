@@ -211,12 +211,16 @@ bool confirm_key(uint32_t key, uint32_t pressed, bool injected) {
 }
 // a pick saves on its own (settings.hpp; as a pack's flip, mods_save.ipp): the whole
 // record, quiet_ms after the last pick (quick picks: one write), or the pass after the page is left. due: 1 a pick
-// waits for its write, 2 its write failed (the next pick or leaving tries again); since: the last pick; job: the write's
-// config job (0: none); written: the record it writes (stored_* once it is done); left: 1 the page was just left.
+// waits for its write, 2 its writes failed (the next pick or leaving tries again); since: the last pick, or the last
+// failed write (tried again quiet_ms later, settings_tries writes in all); fails: the writes that failed in a row;
+// job: the write's config job (0: none); written: the record it writes (stored_* once it is done); left: 1 the page
+// was just left.
 U32 settings_due XYF_DATA = 0;
 U32 settings_since XYF_DATA = 0;
+U32 settings_fails XYF_DATA = 0;
 U32 settings_job XYF_DATA = 0;
 U32 settings_left XYF_DATA = 0;
+static const U32 settings_tries = 3;
 xs::Record settings_written XYF_DATA = {1, xs::power_play, xs::usb_mtp_serial, 0, xs::saver_1, 1};
 // the setup's end (no question): 1 its record "done" due, 2 that write runs.
 U32 setup_stage XYF_DATA = 0;
@@ -286,8 +290,15 @@ const char* settings_set(uint32_t row, uint32_t value) {
     else if (row == xs::row_workspaces) r.workspaces = value;
     else return 0;
     settings_due = 1;
+    settings_fails = 0;
     settings_since = now(); // saved once quiet
     return 0;
+}
+// A write that failed: tried again at the next quiet moment, until settings_tries; then the line about it.
+static const char* settings_failed(U32 code) {
+    settings_since = now();
+    settings_due = ++settings_fails < settings_tries ? 1u : 2u;
+    return settings_due == 1 ? 0 : code == P::s_link ? xs::note_link : xs::note_failed;
 }
 // The write once due (now: the page was left), or the end of the one running: a line about it, or 0.
 const char* settings_step(bool now_due) {
@@ -297,10 +308,8 @@ const char* settings_step(bool now_due) {
         if (v.id == settings_job && v.state == 1) return 0; // still running
         const bool ok = v.id == settings_job && v.state == 2 && v.phase == U32(xc::phase_done);
         settings_job = 0;
-        if (!ok) {
-            if (!settings_due) settings_due = 2;
-            return xs::note_failed;
-        } // still marked
+        if (!ok) return settings_due ? 0 : settings_failed(P::s_storage); // still marked (a pick since: its write)
+        settings_fails = 0;
         stored_power_on = settings_written.power_on;
         stored_usb = settings_written.usb;
         stored_confirm = settings_written.confirm;
@@ -316,17 +325,15 @@ const char* settings_step(bool now_due) {
     if (!now_due && (settings_due == 2 || now() - settings_since < xs::quiet_ms)) return 0;
     const U32 code = settings_store();
     if (code == P::s_busy) return 0; // a job (or the menu's own write): next pass
-    if (code != P::s_ok) {
-        settings_due = 2;
-        return code == P::s_link ? xs::note_link : xs::note_failed;
-    }
+    if (code != P::s_ok) return settings_failed(code);
     JobView v;
     job_view(v);
     settings_job = v.id;
     settings_due = 0;
     return 0;
 }
-// settings.get's saving: 0 saved, 1 a change waits for its quiet moment or is being written, 2 its write failed.
+// settings.get's saving: 0 saved, 1 a change waits for its quiet moment or is being written (a failed write tried
+// again too), 2 its writes failed.
 uint32_t settings_saving() {
     if (settings_job || (settings_due == 1 && settings_marks())) return 1;
     return settings_due == 2 ? 2u : 0u;

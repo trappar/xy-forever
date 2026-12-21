@@ -627,6 +627,54 @@ class PacksAtBoot(I.PackSetup):
         self.sim.until(lambda: self.saved() == ('test.tfw', None), 'test.tfw saved on', limit_ms=10000)
         self.assertFalse(logged('FAILED'))
 
+    def test_a_pack_save_that_fails_is_written_again_then_reported_failed(self):
+        """A pack turned on (config.set) while A has no room to write (space 0): its record write fails and is written
+        again at the next quiet moment, so one that failed once is saved, never reported failed. A change whose writes
+        keep failing stops after three, reported failed (config.get saving 2: never "saved"); the next change writes
+        it. Before, a failed write was never written again and config.get reported the change saved."""
+
+        def saving():
+            code, f = self.held(lambda: packs.saved(self.dev))
+            return f['saving'] if code == ids.S_OK else None  # (busy while a write runs)
+
+        def failed():  # the config.json writes that failed
+            lines = self.held(lambda: menu_log.live(self.dev))[3]
+            jobs = {x.split(' | ')[1] for x in lines if 'record write | /yaffs2/xy-forever/config.json' in x}
+            return sum(1 for x in lines if ' | FAILED' in x and x.split(' | ')[1] in jobs)
+
+        def advance_until(done):
+            deadline = time.monotonic() + bounds.WAIT_S
+            while not done():
+                self.assertLess(time.monotonic(), deadline)
+                self.sim.advance(50)
+
+        def save(on):
+            code, fields = self.held(lambda: packs.saved(self.dev))
+            self.assertEqual(code, ids.S_OK)
+            request = packs.save_request(fields, on, [])
+            self.assertEqual(self.held(lambda: self.dev.call(ids.CONFIG_SET, request))[0], ids.S_OK)
+
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        self.sim.set('space', 0)
+        save(['test.tfw'])
+        advance_until(lambda: failed() == 1)
+        advance_until(lambda: saving() is not None)
+        self.assertEqual(saving(), 1)  # written again at the next quiet moment
+        self.sim.set('space', -1)
+        advance_until(lambda: self.saved() == ('test.tfw', None))
+        advance_until(lambda: saving() == 0)
+        self.sim.set('space', 0)
+        save(['fixture'])
+        advance_until(lambda: failed() == 4)  # three writes of this change
+        advance_until(lambda: saving() == 2)
+        self.sim.advance(5000)  # no more writes
+        self.assertEqual((failed(), saving(), self.saved()), (4, 2, ('test.tfw', None)))
+        self.sim.set('space', -1)
+        save(['fixture'])  # the next change writes it
+        advance_until(lambda: self.saved() == ('fixture', None))
+        advance_until(lambda: saving() == 0)
+
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
         """A pack turned on on the Content page, then m4 on home while its save is still written (the config
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
