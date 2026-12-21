@@ -293,7 +293,7 @@ uint32_t check() {
     }
     // Setup and upgrades hash local sources once, never on a routine power-on. A missing
     // or unreadable recovery source must not prevent setup or access to an empty library.
-    if (!sv.verified && (sv.why == why_adopt || (sv.why == why_tidy && sv.cset))) {
+    if (!sv.verified && (sv.why == why_adopt || (sv.why == why_tidy && have && sv.cset))) {
         const uint32_t status = usb_menu::check_recovery();
         if (status == xyf::usbp::s_busy) return moved(false);
         sv.verified = 1;

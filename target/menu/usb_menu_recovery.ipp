@@ -51,7 +51,7 @@ static U32 recovery_hash(xc::Job& j, ContentIo& io) {
     return !n && !closed && j.sha.finish(j.digest) ? xc::x_done : xc::x_failed;
 }
 static void recovery_tick(xc::Job& j, ContentIo& io) {
-    enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_save, list_save };
+    enum : U32 { os_scan, os_save, list_scan, asset_scan, asset_save, pin_check, pin_save, list_save };
     if (j.leg == os_scan) {
         const char* const paths[] = {sr::os,     sr::backup,       "/yaffs2/xy-forever/firmware/opxy-121/os.ldr",
                                      xa::source, "/yaffs2/os.ldr", "/yaffs2/previous-os.ldr"};
@@ -120,12 +120,23 @@ static void recovery_tick(xc::Job& j, ContentIo& io) {
         j.leg = asset_scan;
         return;
     }
+    if (j.leg == pin_check) {
+        if (!j.sub) xc::join(j.path, sr::pin);
+        const U32 r = recovery_hash(j, io);
+        if (r == xc::x_more) return;
+        if (r == xc::x_failed) return xc::fail(j, xc::e_read, 0, j.path);
+        if (r == xc::x_done && sha_equal(j.digest.bytes, official_digest(false))) {
+            recovery_content = 1;
+            j.stage = xc::st_done;
+        } else j.leg = pin_save;
+        return;
+    }
     if (j.leg == pin_save || j.leg == list_save) {
         const bool pin = j.leg == pin_save;
         if (!j.sub && (io.mkdir(sr::directory) || io.mkdir(xyf::blob::pack_records) || io.mkdir(sr::pin_dir)))
             return xc::fail(j, xc::e_write, 0, sr::directory);
         if (xc::store(j, io, pin ? sr::pin : sr::list, j.official.data, j.official.length, true) == xc::x_done) {
-            if (pin) j.leg = list_save;
+            if (pin && j.candidate) j.leg = list_save;
             else {
                 recovery_content = 1;
                 j.stage = xc::st_done;
@@ -134,7 +145,8 @@ static void recovery_tick(xc::Job& j, ContentIo& io) {
         return;
     }
     if (j.index == j.official_count) {
-        j.leg = pin_save;
+        // Candidate zero is the verified recovery list itself. One is its compatibility pin.
+        j.leg = !j.candidate ? pin_check : j.candidate == 1 ? list_save : pin_save;
         return;
     }
     const xc::Ref& f = j.official_refs[j.index];
@@ -153,8 +165,18 @@ static void recovery_tick(xc::Job& j, ContentIo& io) {
             return;
         }
         if (!j.source) {
-            j.done = ++j.index;
-            return;
+            uint8_t record[file_client::record_bytes];
+            const auto stat = file_client::stat(j.path, record);
+            if (stat.outcome || stat.value) return xc::fail(j, xc::e_read, 0, j.path);
+            if ((P::get32(record + 8) & 0777u) == 0444u) {
+                j.done = ++j.index;
+                return;
+            }
+        } else {
+            // Only discard a bad hash-name after verifying a complete local replacement.
+            // Other live aliases, even of a damaged file, remain untouched.
+            ml::blob_path(j.key, reinterpret_cast<const char*>(hex));
+            if (io.unlink(j.key) < 0) return xc::fail(j, xc::e_write, 0, j.key);
         }
         if (io.mkdir(xyf::blob::root) || !xyf::managed_asset::begin(j.asset, j.path, hex))
             return xc::fail(j, xc::e_write, 0, j.path);
@@ -169,7 +191,7 @@ static void recovery_tick(xc::Job& j, ContentIo& io) {
         return xc::fail(j, xc::e_verify, 0, j.path);
     }
     // The live name still has the verified original bytes. Reuse the sealed blob for it.
-    if ((a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)
+    if ((!j.source || a.bound ? io.unlink(a.alias) : io.publish_blob_link(a.alias, j.path)) < 0)
         return xc::fail(j, xc::e_rename, 0, j.path);
     j.source = 0;
     j.done = ++j.index;

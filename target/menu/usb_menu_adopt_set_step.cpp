@@ -21,7 +21,8 @@ static void content_entry(AdoptSlot& a) {
         if (!stat_there(a, a.path, a.stock)) return; // it has one: nothing to do
     }
     // the saved official copies, when the previous entry's content is installed
-    if (a.copy == us::adopt_found && catalog_index(xa::previous_id) != ~0u &&
+    // A stock content tree can be recoverable even when there is no OS at all.
+    if (a.copy == us::adopt_found && (!stock || catalog_index(xa::previous_id) != ~0u) &&
         !stat_there(a, xyf::content::saved_list, a.record))
         return;
     // a set made before XY Forever saved the official copies
@@ -55,7 +56,7 @@ static void state_read(AdoptSlot& a, bool tidy) {
         return;
     }
     if (a.copy == us::adopt_found) { // the previous entry's content installed, or the official state
-        if (!own) a.record = 0;
+        if (!own && !a.live) a.record = 0;
         if (!own && !a.live) a.stock = 0;
         if (!a.stock && !a.record) return void(a.step = ad_closing);
     } else if (adopt_kind(a).previous) a.record = a.live; // its content installed (only over the official state)
@@ -245,6 +246,7 @@ static void content_compare(AdoptSlot& a) {
                !sha_equal(d.bytes, official_digest(false));
     a.plan_n = a.plan_at = 0;
     const bool lines = w.text_n != 0;
+    if (a.copy == us::adopt_found && a.live && !a.stock && a.differ) a.record = 0;
     if (a.stock && lines) a.plan[a.plan_n++] = out_version;
     if (a.stock && lines && a.live && w.restored_n) a.plan[a.plan_n++] = out_catalog;
     // the saved official copies (a stock set's too, in the official state: its catalog line is the one kept)
