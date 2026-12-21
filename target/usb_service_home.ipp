@@ -498,6 +498,7 @@ static U32 home_receive_chunk() {
         else if (type == P::t_job_cancel) job_cancel(seq, payload, length);
         else if (type == P::t_config_get) config_get(seq, payload, length);
         else if (type == P::t_config_set) config_set(seq, payload, length);
+        else if (type == P::t_boots_next) boots_next(seq, payload, length);
         else if (type == P::t_settings_get) settings_get(seq, payload, length);
         else if (type == P::t_settings_set) settings_put(seq, payload, length);
         else if (type == P::t_menu_converge) menu_converge(seq, payload, length);

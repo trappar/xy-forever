@@ -1,7 +1,7 @@
 {
   "$comment": "Conformance suite of the XY Forever serial protocol v1 (spec: protocol/v1.json, protocol/v1.json). The behaviour a v1 device must show, as data: each case is a named exchange that every client runs the same way (Python: scripts/conformance.py; TypeScript: clients/ts/test/conformance.ts) against the simulator or a device. scripts/protogen.py validates this file against the spec (xy_forever/conformance.py) and the coverage rules; `syntax` documents every keyword. Frame-level vectors stay in v1.json (`streams`) and are referenced by name, not copied.",
   "format": "xyf-conformance/1",
-  "protocol": "1.44",
+  "protocol": "1.45",
   "doc": [
     "`protocol/v1.conformance.json` holds the conformance suite: the behaviour a v1 device must show, as data that any client can run. Each case is a named exchange: preconditions (`given`: a fresh boot before `hello`, files in the test area, simulator faults), requests by command name and field values (or raw bytes for malformed input and frame-level tests), and what must come back (status, field values, limits such as the device's `read=`), including reads that show what did not change. Every case says what it does (`effects`: none means read-only; `staging`, `writes_test_area`, `restarts`, `writes_device`, `boots_os`), what it needs (`needs`: simulator control, fixtures) and whether it is safe on a real device (`real_device`, else `why_not`). The keywords are documented in the file's `syntax` object.",
     "A third-party client conforms when it runs every case with its own codec and transport: send the requests in order, one at a time, and check each expectation. Two runners exist: `uv run scripts/conformance.py --sim 127.0.0.1:7341,7342` (or without `--sim` for the OP-XY, where only cases marked safe run and a guard refuses any request that could change more than the test area `/yaffs2/xy-forever/log/conformance/`), and `node clients/ts/test/conformance.ts --sim 127.0.0.1:7341,7342` for the TypeScript module. Both read the same file; `--check` only interprets every case."
@@ -205,6 +205,8 @@
     {"status": "booting", "why": "a boot must be under way on the device: the simulator tests send it (test_sim_user_firmware.py, test_sim_packs_at_boot.py)"},
     {"command": "settings.get", "status": "busy", "why": "busy only until the device has read settings.json, which the menu does before it starts USB: no request comes earlier"},
     {"command": "settings.set", "status": "busy", "why": "busy only until the device has read settings.json, which the menu does before it starts USB: no request comes earlier"},
+    {"command": "config.boots_next", "status": "busy", "why": "busy only while the device converges (its progress screen), which then boots: no case can hold it there"},
+    {"command": "config.boots_next", "status": "state", "why": "needs a firmware marked for deletion (or an assembled mod set) in the library: tests/test_sim_boots_next.py"},
     {"command": "settings.set", "status": "refused", "why": "needs a settings.json from a newer XY Forever, which the conformance cases never write: tests/test_sim_settings_usb.py"}
   ],
   "cases": [
@@ -232,7 +234,7 @@
         "hello": {"prefix": "XYF1", "keys": {"service": "usb", "role": "b", "proto": {"matches": "^1\\.[0-9]+$"}, "install": "stock-88a06a7e",
           "version": {"matches": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}, "image": {"matches": "^([0-9a-f]{8}|unknown)$"}, "mode": {"matches": "^[a-z0-9-]{1,16}$"}, "payload": {"const": "max_payload"}, "read": {"const": "max_read"},
           "stage": {"const": "max_stage"}, "cmds": {"matches": "^[0-9a-f]{32}$"}},
-          "answers": ["hello", "diag.status", "file.read", "screen.read", "stage.begin", "stage.data", "stage.end", "file.write_staged", "file.list", "file.delete", "file.rmdir", "file.mkdir", "file.rename", "file.copy", "file.write_begin", "file.write_data", "file.write_end", "file.hash", "file.read_stream", "boot.install", "boot.uninstall", "boot.uninstall_start", "device.reboot", "menu.continue", "service.hold", "library.set_default", "library.boot", "mods.apply", "job.status", "job.cancel", "package.session", "package.list", "state.get", "storage.space", "config.get", "config.set", "menu.converge", "settings.get", "settings.set"]}}}
+          "answers": ["hello", "diag.status", "file.read", "screen.read", "stage.begin", "stage.data", "stage.end", "file.write_staged", "file.list", "file.delete", "file.rmdir", "file.mkdir", "file.rename", "file.copy", "file.write_begin", "file.write_data", "file.write_end", "file.hash", "file.read_stream", "boot.install", "boot.uninstall", "boot.uninstall_start", "device.reboot", "menu.continue", "service.hold", "library.set_default", "library.boot", "mods.apply", "job.status", "job.cancel", "package.session", "package.list", "state.get", "storage.space", "config.get", "config.set", "config.boots_next", "menu.converge", "settings.get", "settings.set"]}}}
      ]},
     {"name": "hello/repeat", "effects": [], "real_device": true,
      "doc": "A build's hello text never changes while it runs, and the device ignores a hello payload.",
@@ -922,6 +924,23 @@
      "steps": [
        {"send": "library.set_default", "fields": {"id": "opxy-121-stock"}, "expect": {"status": "ok", "fields": {"id_hash": {"crc32": "alt_id"}}}},
        {"send": "library.set_default", "fields": {"id": "opxy-121"}, "expect": {"status": "ok", "fields": {"id_hash": {"crc32": "seed_id"}}}}
+     ]},
+    {"name": "config.boots_next/round-trip", "effects": ["writes_device"], "needs": ["sim_library"], "real_device": false,
+     "why_not": "It changes what boots next outside the test area; the simulator runs it.",
+     "doc": "Another firmware picked to boot next (1.45, #457), as the menu's knob 2 picks it: config.get reports it at once; then the seeded default again.",
+     "steps": [
+       {"send": "config.boots_next", "fields": {"version": 1, "id": "opxy-121-stock"}, "expect": {"status": "ok", "fields": {"version": 1}}},
+       {"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"base": "opxy-121-stock"}}},
+       {"send": "config.boots_next", "fields": {"version": 1, "id": "opxy-121"}, "expect": {"status": "ok", "fields": {"version": 1}}},
+       {"send": "config.get", "fields": {"version": 1}, "expect": {"status": "ok", "fields": {"base": "opxy-121"}}}
+     ]},
+    {"name": "config.boots_next/refusals", "effects": [], "real_device": false,
+     "why_not": "The device guard never sends config.boots_next; the simulator runs it.",
+     "doc": "An id no library entry has is not_found; a later version is refused, as a request without its id.",
+     "steps": [
+       {"send": "config.boots_next", "fields": {"version": 1, "id": "conformance-missing"}, "expect": {"status": "not_found", "alone": true}},
+       {"send": "config.boots_next", "fields": {"version": 2, "id": "opxy-121"}, "expect": {"status": "unsupported", "alone": true}},
+       {"send": "config.boots_next", "payload": {"concat": ["01000000"]}, "expect": {"status": "bad_request", "alone": true}}
      ]},
     {"name": "library.set_default/refusals", "effects": [], "real_device": false,
      "why_not": "library.set_default is never sent to a device by these runners (a valid id makes processor A write)",

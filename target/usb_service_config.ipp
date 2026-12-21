@@ -93,6 +93,32 @@ void config_set(uint8_t seq, const uint8_t* payload, U32 length) {
     for (U32 i = 0; reason[i] && i != 80; ++i) p[at++] = uint8_t(reason[i]);
     send(P::t_config_set, seq, p, at);
 }
+// CONFIG_BOOTS_NEXT (#457): version, library entry id NUL. The Firmware page's knob 2 over USB (mods_io::boots_next):
+// what boots next, saved at a quiet moment; the next boot does the rest. Reply: u32 status, version (ok only).
+void boots_next(uint8_t seq, const uint8_t* payload, U32 length) {
+    const char* id = reinterpret_cast<const char*>(payload + 4);
+    U32 code = length < 6 || length > 36 || payload[length - 1] ? P::s_bad_request :
+               P::get32(payload) != 1                           ? P::s_unsupported :
+               !xyf::store::valid_id(id)                        ? P::s_bad_request :
+                                                                  P::s_ok;
+#if defined(XYF_MODS_PAGE)
+    if (code == P::s_ok) code = xy_forever::mods_io::boots_next(id);
+#if defined(XYF_MENU_LOG)
+    if (code == P::s_ok) menu_log_event("usb: boots next:", id);
+#endif
+#else
+    if (code == P::s_ok) code = P::s_unsupported;
+#endif
+    result.last_status = code;
+    if (code != P::s_ok) {
+        status_only(P::t_boots_next, seq, code);
+        return;
+    }
+    uint8_t* const p = files;
+    P::put32(p, code);
+    P::put32(p + 4, 1);
+    send(P::t_boots_next, seq, p, 8);
+}
 // MENU_CONVERGE: version, mode (0 report, 1 boot saved, 2 try once, 3 save base and stay), id NUL
 // (modes 2 and 3), SHA-256 confirmation. Mode 3 keeps USB available for readback before menu.continue.
 void menu_converge(uint8_t seq, const uint8_t* payload, U32 length) {

@@ -109,12 +109,21 @@ class Switch(Base):
             self.assertEqual(code, ids.S_STARTED)
             self.assertEqual((MS.PHASES[f['phase']], f['error'], f['detail']), ('done', 0, entry), f)
             self.assertEqual(f['done'], f['total'], f)
+            # the menu's line: the progress, never the entry's id, then blank (the menu shows the new default itself)
+            lines = self.menu_lines()
+            self.assertEqual(lines[-1], ' ', lines)
+            self.assertEqual([line for line in lines if entry in line], [], lines)
         self.assertEqual(content(self.root), self.expected(None if official else entry))
         self.assertEqual(self.default(), entry)
         self.assertEqual(self.sim.status()['rw_open'], 0)
         if official:
             self.assertEqual(self.record().encode(), native_json.content_state('official'))
         return f
+
+    def menu_lines(self):
+        """Home's status line, each time the menu set it (the simulator's "menu: line:", as key_ui's status)."""
+        log = self.sim.log.read_text(errors='replace').splitlines()
+        return [line.split('] menu: line: ', 1)[1] for line in log if '] menu: line: ' in line]
 
     def usable(self):
         return {i['id']: (i['usable'], i['content_missing']) for i in self.catalog()['items']}

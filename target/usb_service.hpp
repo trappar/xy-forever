@@ -346,8 +346,8 @@ inline const char* menu_busy() { return page_claim() ? "Busy: a build or content
 #endif
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_USB_SET_DEFAULT) && defined(XYF_ONE_SESSION)
 // b: the content switch (xyf_content_job.hpp), a job of B's menu loop. content_line: the menu's status line
-// while a switch runs and once it ended; 0 when unchanged (kind: line_progress while it runs, line_passes its end
-// (#413: only for information), line_stays a failure or an offer). content_offer: that line offers to undo a change whose
+// while a switch runs and once it ended; 0 when unchanged (kind: line_progress while it runs, line_stays its end: blank
+// after a success, the menu showing the result itself, else a failure, or an offer). content_offer: that line offers to undo a change whose
 // source is missing (the journal's previous entry); content_undo: the menu's PLAY on the first row then, the
 // switch back to it, the default written when it succeeds (the status line: started, or why not; 0: no offer).
 #define XYF_CONTENT_SWITCH 1
@@ -364,7 +364,7 @@ void menu_log_event(const char* a, const char* b = "", const char* c = "", const
 void menu_log_shown(const char* a, const char* b = "", const char* c = "", const char* d = "");
 void menu_log_leave(const char* a, const char* b = "");
 void menu_log_restart(const char* a, const char* b = "");
-enum LineKind : uint32_t { line_progress = 0, line_passes, line_stays };
+enum LineKind : uint32_t { line_progress = 0, line_stays };
 const char* content_line(uint32_t& kind);
 bool content_offer();
 const char* content_undo();

@@ -24,6 +24,7 @@ import {
   renameFirmware,
   savePackChange,
   sendPack,
+  setBootsNext,
   sha256,
 } from '../src/node.ts';
 import type { FileSender } from '../src/aside.ts';
@@ -488,6 +489,25 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
     await pick(before); // back, for the tests after
   });
 
+  test('#457: Boots next picked (config.boots_next) only saves the pick, as knob 2: the default and content stay', async () => {
+    const id = 'user-my-firmware'; // added by the test before
+    const saved = (): string =>
+      (JSON.parse(readFileSync(host('/yaffs2/xy-forever/config.json'), 'utf8')) as { desired: { base: string } })
+        .desired.base;
+    const before = (await configGet(client)).base;
+    const state = await client.readState();
+    const catalog = readFileSync(host('/yaffs2/content/op1_factory.json'));
+    await setBootsNext(client, id);
+    expect((await configGet(client)).base).toBe(id); // at once
+    for (let i = 0; i < 20 && saved() !== id; i++) await client.pause(500); // written once quiet
+    expect(saved()).toBe(id);
+    expect((await client.readState())?.default).toBe(state?.default); // the next start makes it the default
+    expect(readFileSync(host('/yaffs2/content/op1_factory.json'))).toEqual(catalog);
+    await expect(setBootsNext(client, 'conformance-missing')).rejects.toMatchObject({ code: 'not_found' });
+    await setBootsNext(client, before); // back, for the tests after
+    expect((await configGet(client)).base).toBe(before);
+  });
+
   test('#457: a change while the OP-XY writes the one before waits it out: pack switches, a delete mark, Boots next, a rename', async () => {
     const id = 'user-my-firmware'; // added by the test before
     const firmware = { id, source: '', where: 'retained' } as const;
@@ -524,9 +544,9 @@ describe.skipIf(!sim)(`file methods against the simulator${sim ? '' : ` (skipped
       await renameFirmware(client, id, 'My Busy Firmware');
       await savePackChange(client, firmware, 'keep', packs, { untilWritten: false });
       await writing();
-      await makeDefault(client, id);
+      await setBootsNext(client, id);
       await writing();
-      await makeDefault(client, before); // back, for the tests after
+      await setBootsNext(client, before); // back, for the tests after
       await writing();
       const saved = await configGet(client);
       expect([packOn(snaps!, saved.packs), packOn(tes!, saved.packs), packMarked(firmware, saved.packs)]).toEqual([
