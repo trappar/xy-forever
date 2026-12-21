@@ -283,7 +283,8 @@ class FirstStart(A.AdoptBase):
                     found = self.first_start(seed, {'space': ROOM} if full else None)
                 finally:
                     del os.environ['XYF_SIM_KEPT_MAX']
-                self.assertEqual(self.lines('menu: save failed: '), [])
+                stops = self.lines('menu: save failed: ')
+                self.assertEqual(stops, [], name)
                 self.assertIn(note, self.lines('menu: line: '))
                 self.sim.advance(5100)
                 gone = [line.split(' at ', 1)[0] for line in self.lines('menu: line gone: ')]
@@ -348,6 +349,22 @@ class FirstStart(A.AdoptBase):
         self.first_start(self.seed('open-xy', extras=OPEN_XY, catalog=open_xy()))
         self.assertEqual(self.library(), [STOCK, PREVIOUS])
         self.assertEqual(self.sim.status()['watched_reads'][:3], [2 * len(self.image), len(self.image), 0])
+
+    @pytest.mark.gate
+    def test_no_os_setup_preserves_the_stock_files_and_stays_usable(self):
+        self.first_start(self.seed(upgrade=None))
+        self.assertEqual(self.library(), [])
+        self.assertEqual(self.lines('menu: save failed: '), [])
+        self.assertEqual((self.root / 'xy-forever/recovery/content.sha256').read_bytes(), A.official_list())
+        code, payload = self.dev.call(ids.RECOVERY, bytes(4))
+        self.assertEqual(code, 0)
+        self.assertEqual(struct.unpack('<5I', payload), (0, 1, 0, 1, 839))
+        self.sim.control('power play')
+        self.connect()
+        self.sim.settle()
+        self.assertEqual(self.setup_record(), A.SETUP_DONE)
+        self.assertEqual(self.lines('menu: save failed: '), [])
+        self.assertEqual(self.dev.call(ids.RECOVERY, bytes(4))[0], 0)
 
     @pytest.mark.gate
     def test_upgrade_os_missing_adopts_a_stock_root_os(self):

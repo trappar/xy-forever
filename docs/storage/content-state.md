@@ -72,7 +72,8 @@ names the recorded blob. Empty parent directories are removed. Equal aliases sta
 
 Each distinct factory `op1_factory.json` has one immutable blob. The saved baseline and live
 factory catalog alias their corresponding blobs. The catalog switches last, after its assets.
-Reinstalling 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
+Installing an absent 1.2.1 refreshes both saved lists and its catalog link before removing the upload.
+Repairing recovery with 1.2.1 already present preserves that entry and its baseline.
 Switching between entries with equal intact content makes zero changes under `/yaffs2/content/`.
 
 When deleting a firmware, the foreground collector sorts all remaining references before removing
@@ -81,3 +82,30 @@ replacement stays in place. While an entry without a content list remains (a cus
 as they are), the live set counts as referenced: the content record's hashes, else the 1.2.1 baseline's. An absent
 startup leaves the menu open until a new selection. A verified OS and restorable content are still
 required for uninstall.
+
+## Stock recovery
+
+Setup and the upgrade of an existing configuration's factory list check local recovery sources.
+The owner can repeat the check with **m3** on Firmware or a client using
+[`boot.recovery`](../protocol/cmd-boot-write.md#0x23-bootrecovery). Normal startup skips the scan.
+The device runs the check in the content job slot and reports progress through `job.status`.
+The last result lives in RAM for this boot and external file changes invalidate it.
+
+The two checks are independent.
+
+- An image must match both the stock 1.2.1 size and SHA-256. The device checks the preserved
+  image, an owner-supplied backup, the installed stock entry, upgrade, root, previous OS and
+  other installed images. It verifies the saved copy before publication.
+- The complete, sorted path and hash list must match the pinned 1.2.1 list digest. The device
+  can use the same list from another version. It verifies each of the 839 blobs, using a matching
+  live file or saved catalog to supply missing data. Recovery and the library share the sealed
+  blobs. The collector reads the recovery list independently of the selected firmware. A second
+  list under `pack-records/.stock-recovery/` also keeps them reachable for older collectors.
+  It has no sound pack manifest or library entry.
+
+An original 1.2.1 archive in `inbox/recovery-121.tfw` follows normal on-device verification
+and extraction on the next boot. An existing 1.2.1 slot can have a different OS or edited
+factory files. The repair leaves that slot and the startup choice intact. A successful import
+removes the archive. A failed validation of an explicit recovery upload moves it to
+`recovery/rejected-<timestamp>.tfw` when possible so the boot plan can continue. STOP and
+storage errors keep the inbox file for retry.

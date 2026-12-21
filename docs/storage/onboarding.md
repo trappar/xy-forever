@@ -13,10 +13,12 @@ log names (`setup: step | i/5 | label`):
    adoption below hashes the stock image.
 2. "Adding firmware to the library": the stock adoption (OP-XY 1.2.1 from `upgrade/`) and the previous OS's
    adoption. No stock `os.ldr`, or not OP-XY 1.2.1: no OP-XY 1.2.1 entry, and the setup goes on. The previous OS,
-   when there is one, is the default and the base; else OP-XY 1.2.1. Neither: the menu says "No OS found: put OP-XY
-   1.2.1 in upgrade/, then start again." and stops.
+   when there is one, becomes the default. Otherwise the device uses OP-XY 1.2.1 when present.
+   With neither OS, setup finishes with an empty startup choice and leaves the menu open.
+   The owner can add firmware later.
 3. "Reading content": the content found ([content-set.md](content-set.md#what-the-first-start-keeps)), its own
-   step so its MiB count has its own bar.
+   step so its MiB count has its own bar. Setup also [checks stock recovery](content-state.md#stock-recovery).
+   Missing recovery files do not prevent setup from finishing.
 4. "Reading content packs": the content packs on the device (the boot plan's pack scan).
 5. "Saving settings": `config.json` with the default as its base (read back from the record, never a
    constant), the default and the fingerprint. The plan ends (`plan_steps` 0), `onboarding.json` says `done` and the menu
