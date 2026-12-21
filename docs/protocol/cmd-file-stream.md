@@ -7,9 +7,10 @@ Part of the [XY Forever serial protocol 1.48](../PROTOCOL.md).
 
 Start a streamed, replace-safe write of one file. Opens the write window and creates `/yaffs2/xy-forever/tmp/put-<size>-<crc>` (8 lowercase hex digits each),
 replacing a leftover of that name; the target is not touched. A `/fat32` target's temporary file is `.xyf-write` in the target's own folder instead (a target of
-that name is `refused`). Any earlier streamed write is abandoned first (its temporary file removed). A job in progress is `busy`. The bytes follow with
-`file.write_data`; `file.write_end` finishes. A write left without data for 5 s is abandoned the same way (a cut cable); temporary files left by a power cut are
-removed when the USB service next starts (`/fat32`'s: the next streamed write into that folder takes it over).
+that name is `refused`). Any earlier streamed write is abandoned first (its temporary file removed). While the OP-XY is busy, the rule `busy` answers it (its
+`while_busy`, `in_package`). The bytes follow with `file.write_data`; `file.write_end` finishes. A write left without data for 5 s is abandoned the same way (a
+cut cable); temporary files left by a power cut are removed when the USB service next starts (`/fat32`'s: the next streamed write into that folder takes it
+over).
 
 | Request field (50 to 280 bytes) | Type | Meaning |
 |---|---|---|
@@ -68,9 +69,9 @@ user first. Answered in a package session. Since 1.18.
 Hash a stored file on the device: its size and SHA-256. Reads the file to its end on the device, over the same storage requests `file.read` uses (8 KiB pieces,
 A reading the next while B hashes these), and hashes it, so a tool can check a stored file without reading it back over USB (a package's staged files before it
 is published). Paths and refusals as `file.read`'s. The menu runs on while it hashes (frames, keys), an MTP operation that comes meanwhile runs first (the hash
-waits for it), and the reply comes at the end; requests that come meanwhile are answered first: `hello`, `diag.status`, `screen.read`, `diag.menu_log` and
-`job.status` as always, every other one `busy`. Any size; older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other requests
-until the reply. Changes nothing. The host waits 60 s plus 1 s per 20000 bytes it expects.
+waits for it), and the reply comes at the end; requests that come meanwhile are answered first, as the rule `busy` says (each one's `while_busy`). Any size;
+older builds answer `too_large` past 64 MiB (read the file back instead) and hold the other requests until the reply. Changes nothing. The host waits 60 s plus
+1 s per 20000 bytes it expects.
 
 | Request field (10 to 240 bytes) | Type | Meaning |
 |---|---|---|
