@@ -169,7 +169,7 @@ export default function ContentPage() {
         )}
         {pending && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            Changes in <span className="text-primary">orange</span> are saved and happen the next time your <OpXy />
+            Changes in <span className="text-primary">orange</span> are saved and happen the next time your <OpXy />{' '}
             starts.
           </p>
         )}
