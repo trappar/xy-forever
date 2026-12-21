@@ -15,9 +15,10 @@ import type { MotifName } from '@/lib/dot-motif.ts';
 import { useConnection } from '@/link/connection.ts';
 import { enterManage, useDeviceDiscovery } from '@/link/detect.ts';
 // Rendered from the device code (mise run web-menu); tests/test_ui_pages.py fails while one is stale.
-import menuOfficial from '@/assets/menu-official.png';
-import menuOpenXy from '@/assets/menu-open-xy.png';
-import menuCustom from '@/assets/menu-custom.png';
+import menu121 from '@/assets/firmware-opxy-121.png';
+import menu126 from '@/assets/firmware-opxy-126.png';
+import menuOpenXy from '@/assets/firmware-open-xy.png';
+import menuCustom from '@/assets/firmware-custom.png';
 import '@/pages/home.css';
 
 function InstallLink() {
@@ -39,21 +40,22 @@ function Reference({ href, children }: { href: string; children: string }) {
   );
 }
 
-// Stock: the bootloader starts the OS. Then XY Forever steps in between, the OS moves aside for Open-XY and a custom
-// build, and XY Forever's box opens into its menu. Then it boots each firmware in turn: the menu shows it selected,
+// Stock: the bootloader starts OS 1.2.1. Then XY Forever steps in between and opens the Firmware page.
+// It boots each firmware in turn: the menu shows it selected,
 // lit dots run down to its box and the box lights. Starts soon after the figure is half in view and waits while it is
 // not (or the tab is hidden); resets only once it is entirely offscreen. Reduced motion: the menu at once, Official OS
 // booting, no cycle.
 type Phase = 'stock' | 'xyf' | 'menu';
-/** The sequence: its phase, and in the menu the boot under way (n: counts up, firmware n % 3; -1 before the first). */
+/** The sequence: its phase, and in the menu the boot under way (n: counts up, firmware n % FIRMWARE.length; -1 before the first). */
 interface Boot {
   phase: Phase;
   n: number;
 }
 const FIRMWARE = [
-  { id: 'official', name: 'Official OS', menu: menuOfficial },
-  { id: 'open-xy', name: 'Open-XY', menu: menuOpenXy },
-  { id: 'custom', name: 'Custom build', menu: menuCustom },
+  { id: 'opxy-121', name: 'OP-XY 1.2.1', menu: menu121 },
+  { id: 'opxy-126', name: 'OP-XY 1.2.6', menu: menu126 },
+  { id: 'open-xy', name: 'Open-XY 0.0.8', menu: menuOpenXy },
+  { id: 'custom', name: 'Custom firmware', menu: menuCustom },
 ] as const;
 const STOCK: Boot = { phase: 'stock', n: -1 };
 /** The step after b, and how long b shows first. */
@@ -130,8 +132,8 @@ function BootSequence() {
         className="boot-diagram"
         aria-label={
           phase === 'stock'
-            ? 'Bootloader directly to Official OS'
-            : `Bootloader to XY Forever and its menu, then Official OS, Open-XY or a custom build${target ? `: ${target.name} boots` : ''}`
+            ? 'Bootloader directly to OP-XY 1.2.1'
+            : `Bootloader to XY Forever and its Firmware menu, then ${FIRMWARE.map((f) => f.name).join(', ')}${target ? `: ${target.name} boots` : ''}`
         }
       >
         <div className="box">OP-XY bootloader 1.2.1</div>
@@ -220,7 +222,7 @@ const cards: { motif: MotifName; title: ReactNode; line: ReactNode }[] = [
   {
     motif: 'lock',
     title: 'Never locked out',
-    line: 'Nothing you install through XY Forever can touch the bootloader, so custom firmware always stays an option.',
+    line: 'XY Forever’s firmware import leaves the bootloader untouched, so custom firmware stays an option.',
   },
   {
     motif: 'browser',
@@ -347,8 +349,8 @@ export default function HomePage() {
               Keep your <OpXy /> open. <em>Forever.</em>
             </h1>
             <p className="subtitle">
-              Try the <a href="#firmware">latest official firmware</a> without giving up <NoBreak>Open-XY</NoBreak>,
-              custom firmware, or the ability to go back.
+              Keep <a href="#firmware">official releases</a>, <NoBreak>Open-XY</NoBreak>, and your own builds side by
+              side on your <OpXy />. Switch between them whenever you like.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-6 max-sm:gap-4">
               <InstallLink />
@@ -357,7 +359,7 @@ export default function HomePage() {
             <p className="requirements">
               Installing XY Forever requires OS 1.2.1 and desktop Chrome or Edge.
               {!firmwareInboxSupported(pinned()?.protocol ?? '') && (
-                <span>Official updates are available in Preview or Canary.</span>
+                <span>Firmware import is available in Preview or Canary.</span>
               )}
             </p>
           </div>
@@ -365,13 +367,16 @@ export default function HomePage() {
         <section id="firmware" className="split">
           <div>
             <h2>
-              Official updates. Without the <NoBreak>lock-in.</NoBreak>
+              Official firmware. Without the <NoBreak>lock-in.</NoBreak>
             </h2>
             <p>
-              Want the new features in 1.2.6? Go for it. You can always switch back to 1.2.1, <NoBreak>Open-XY</NoBreak>
-              , or any other firmware in your library.
+              Install newer official firmware through XY Forever and keep the freedom to switch back to 1.2.1,{' '}
+              <NoBreak>Open-XY</NoBreak>, or your own builds whenever you like.
             </p>
-            <p>Your bootloader stays untouched. Your options stay open.</p>
+            <p className="update-warning">
+              <strong>Use XY Forever’s firmware import for official updates.</strong>
+              Updating through teenage engineering’s updater can permanently remove your ability to run custom firmware.
+            </p>
           </div>
           <BootSequence />
         </section>

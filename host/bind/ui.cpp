@@ -18,6 +18,7 @@
 #include "target/ui/step_times.hpp"
 #include "target/ui/saver.hpp"
 #include "target/records/settings.hpp"
+#include "target/records/store.hpp"
 
 namespace nb = nanobind;
 using namespace xyf;
@@ -164,6 +165,18 @@ void bind_flow(nb::module_ m) {
         }
         cat.items[0].machines = 6;
         menu::start(flow_state, mode == 1 ? &cat : 0, mode != 2);
+    });
+    // The public site's sample library, in Firmware page order. Every entry can boot on its own.
+    m.def("flow_example_library", [] {
+        cat = {4,
+               0,
+               {
+                   {"opxy-121", "OP-XY", "1.2.1", store::kind_official, catalog::flag_usable, 0},
+                   {"opxy-126", "OP-XY", "1.2.6", store::kind_official, catalog::flag_usable, 0},
+                   {"open-xy", "Open-XY", "0.0.8", store::kind_open_xy, catalog::flag_usable, 0},
+                   {"custom", "Custom firmware", "", store::kind_custom, catalog::flag_usable, 0},
+               }};
+        menu::start(flow_state, &cat, true);
     });
     m.def("flow_key", [](unsigned key) {
         const unsigned a = unsigned(menu::key(flow_state, key, true));

@@ -27,6 +27,9 @@ Shows the startup firmware and the version of XY Forever.
 
 ## Firmware
 
+**Use XY Forever’s firmware import for official updates.** Updating through teenage engineering’s updater can
+permanently remove your ability to run custom firmware.
+
 Keep official OS versions, Open-XY and custom builds together in your library. Pick one under **Startup** and
 your OP-XY switches to it the next time it starts. The 1.2.1 bootloader stays in place whichever version you pick.
 

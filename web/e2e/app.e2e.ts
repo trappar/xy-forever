@@ -102,17 +102,20 @@ test('Home links official updates to the boot sequence and explains when to use 
   const stable = { schema: 1, sha256: 'a'.repeat(64), bytes: 1 };
   await serveRelease(page, { ...stable, protocol: '1.48' });
   await page.goto(appUrl());
-  const updates = page.getByRole('link', { name: 'latest official firmware' });
+  const updates = page.getByRole('link', { name: 'official releases' });
   await expect(updates).toBeInViewport();
   await expect(page.getByText(/requires OS 1.2.1 and desktop Chrome or Edge/)).toBeVisible();
   const channel = page.getByText(/available in Preview or Canary/);
   await expect(channel).toBeVisible();
   await updates.click();
-  await expect(page.getByRole('heading', { name: 'Official updates. Without the lock-in.' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Official firmware. Without the lock-in.' })).toBeInViewport();
   const section = page.locator('#firmware');
   await expect(section.getByRole('img', { name: /Bootloader/ })).toBeInViewport();
-  await expect(section).toContainText('switch back to 1.2.1, Open-XY, or any other firmware in your library.');
-  await expect(section).toContainText('Your bootloader stays untouched.');
+  await expect(section).toContainText('switch back to 1.2.1, Open-XY, or your own builds');
+  await expect(section.locator('strong')).toHaveText('Use XY Forever’s firmware import for official updates.');
+  await expect(section).toContainText(
+    'teenage engineering’s updater can permanently remove your ability to run custom firmware.',
+  );
   await serveRelease(page, { ...stable, protocol: '1.49' });
   await page.reload();
   await expect(updates).toBeVisible();
@@ -144,38 +147,53 @@ test('Home opens the boot sequence into the menu and copies the pip line', async
   const play = (phase: string) => until('data-phase', phase);
   await page.goto(appUrl());
   const boot = page.getByRole('img', { name: /Bootloader/ });
-  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await expect(boot).toHaveAccessibleName(/directly to OP-XY 1.2.1/);
   await page.locator('#firmware').scrollIntoViewIfNeeded();
   await play('xyf');
   await expect(boot).toHaveAccessibleName(/XY Forever/);
   await play('menu');
   // one rendered menu screen per firmware, all loaded: the menu boots each in turn, showing it selected
   for (const image of await page.locator('.boot img').all()) await expect(image).toHaveJSProperty('naturalWidth', 960);
+  await expect(page.locator('.branches .box')).toHaveText([
+    'OP-XY 1.2.1',
+    'OP-XY 1.2.6',
+    'Open-XY 0.0.8',
+    'Custom firmware',
+  ]);
   const shown = page.locator('.boot img[data-on]');
-  for (const id of ['official', 'open-xy', 'custom', 'official']) {
+  for (const id of ['opxy-121', 'opxy-126', 'open-xy', 'custom', 'opxy-121']) {
     await until('data-boots', id);
-    await expect(shown).toHaveAttribute('src', new RegExp(`menu-${id}`));
+    await expect(shown).toHaveAttribute('src', new RegExp(`firmware-${id}`));
     await expect(page.locator(`.branches .box.${id}`)).toHaveAttribute('data-lit', 'true');
     await expect(page.locator('.branches .box[data-lit]')).toHaveCount(1);
+    // The last drop of the orange route lines up with the lit destination, including the two inside branches.
+    // The first box slides from centre on the CSS clock, independent of the page clock above.
+    await expect
+      .poll(async () => {
+        const drop = await page.locator('.boot .route .v').boundingBox();
+        const box = await page.locator('.branches .box[data-lit]').boundingBox();
+        return drop!.x + drop!.width / 2 - (box!.x + box!.width / 2);
+      })
+      .toBeCloseTo(0, 0);
   }
   // Replay, once the menu shows: back to stock, then the menu again
   const replay = page.getByRole('button', { name: 'Replay' });
   await replay.click();
-  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await expect(boot).toHaveAccessibleName(/directly to OP-XY 1.2.1/);
   await expect(replay).toHaveCount(0); // hidden while it plays
   await play('menu');
   await page.locator('#developers').scrollIntoViewIfNeeded();
-  await expect(boot).toHaveAccessibleName(/directly to Official OS/);
+  await expect(boot).toHaveAccessibleName(/directly to OP-XY 1.2.1/);
   await page.locator('#firmware').scrollIntoViewIfNeeded();
   await play('xyf');
-  await expect(boot).toHaveAccessibleName(/custom build/);
+  await expect(boot).toHaveAccessibleName(/Custom firmware/);
   // reduced motion: the menu at once, Official OS booting, no cycle
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('#developers').scrollIntoViewIfNeeded();
   await page.locator('#firmware').scrollIntoViewIfNeeded();
-  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'opxy-121');
   await page.clock.fastForward(4000); // a cycle's step: still Official OS
-  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'official');
+  await expect(page.locator('.boot')).toHaveAttribute('data-boots', 'opxy-121');
   await expect(page.locator('#developers .terminal code')).toHaveText([
     'xyf dev ./build/os.ldr',
     'xyf dev --watch ./builds',

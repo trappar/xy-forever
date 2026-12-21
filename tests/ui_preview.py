@@ -58,18 +58,26 @@ MIB = 1 << 20
 
 # The Home page's menu screens (web/src/pages/home.tsx), rendered, never drawn: test_ui_pages checks they are current.
 WEB_ASSETS = Path(__file__).resolve().parents[1] / 'web/src/assets'
-# The Home page's boot diagram, one menu screen per firmware it boots: its file, and the library entry's name
+# Each Firmware screen with its selected row. The README keeps its original main menu.
 WEB_MENUS = {
-    'official': (WEB_ASSETS / 'menu-official.png', b'OP-XY 1.2.1'),
-    'open-xy': (WEB_ASSETS / 'menu-open-xy.png', b'Open-XY 0.0.8'),
-    'custom': (WEB_ASSETS / 'menu-custom.png', b'My build'),
+    'readme': (WEB_ASSETS / 'menu-open-xy.png', None),
+    'opxy-121': (WEB_ASSETS / 'firmware-opxy-121.png', 0),
+    'opxy-126': (WEB_ASSETS / 'firmware-opxy-126.png', 1),
+    'open-xy': (WEB_ASSETS / 'firmware-open-xy.png', 2),
+    'custom': (WEB_ASSETS / 'firmware-custom.png', 3),
 }
 
 
-def web_menu(lib, fb, firmware=b'OP-XY 1.2.1'):
-    """The menu's home screen with firmware the selected entry, no changes waiting."""
-    lib.flow_start(1)
-    lib.flow_home(firmware, 0, 0)
+def web_menu(lib, fb, firmware):
+    if firmware is None:
+        lib.flow_start(1)
+        lib.flow_home(b'Open-XY 0.0.8', 0, 0)
+    else:
+        lib.flow_example_library()
+        lib.flow_startup(firmware)
+        lib.flow_base_marks(0, 0b1111)
+        lib.flow_key(KNOB1)
+        assert lib.flow_base_selected() == firmware
     lib.flow_draw(fb, b'')
     return pixels(fb)
 
