@@ -1,4 +1,4 @@
-"""#102 crash trigger test build: never in the product; the device script's decoding; the script against the simulator."""
+"""The crash trigger test build: never in the product; the device script's decoding; the script against the simulator."""
 
 import struct
 import unittest

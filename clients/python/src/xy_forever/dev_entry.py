@@ -1,4 +1,4 @@
-"""`xyf dev` (#284): a full firmware image, booted once by default. For --persist see dev_persist.py.
+"""`xyf dev`: a full firmware image, booted once by default. For --persist see dev_persist.py.
 
 Any os.ldr the device would boot from its library: usually Open-XY's own build (`python sdk.py build --stock-os STOCK
 --out BUILD` writes BUILD/candidate/os.ldr and BUILD/candidate/content/: the catalog it extends and the machines' new
@@ -22,9 +22,9 @@ files), or any other image. Here:
          content retained as blobs. Without: a plain firmware entry: an Open-XY build is booted with the official
          content, a user image on whatever content/ holds. Replaced on every push; top-level files that did not change
          are moved over on the device, not sent
-  boot   menu.converge mode 2 (device_jobs.py): for an Open-XY build, the base's content set first when it has none (#183's
-         job: an OP-XY that never saved mods; [content], once) and the content switch; then the boot once; nothing
-         saved changes, and the next plain power-on converges back to the saved setup (#204)
+  boot   menu.converge mode 2 (device_jobs.py): for an Open-XY build, the base's content set first when it has none (the
+         job for an OP-XY that never saved mods; [content], once) and the content switch; then the boot once; nothing
+         saved changes, and the next plain power-on converges back to the saved setup
 
 Every entry goes through the device's own checks too (the content switch's rules, the boot's admission)."""
 
@@ -268,7 +268,7 @@ def entry_kind(image, content, stock_path, sdk):
 def entry_files(image, content, kind, needs_os=None, *, slot=None):
     """The library entry: os.ldr, content/..., manifest.json and files.sha256. kind is the manifest's (entry_kind):
     only an Open-XY build carries content. With content, an assembled set (its content/ files go over the official
-    set), or with slot the content the save installs (#407); without, a plain firmware entry. Its manifest is the one
+    set), or with slot the content the save installs; without, a plain firmware entry. Its manifest is the one
     the website writes for the same image and name (clients/ts/src/firmware.ts firmwareFiles)."""
     if kind not in (KIND_OPEN_XY, KIND_CUSTOM):
         raise ValueError('kind must be open-xy or custom')
@@ -278,7 +278,7 @@ def entry_files(image, content, kind, needs_os=None, *, slot=None):
     files = {'os.ldr': image, **{'content/' + rel: data for rel, data in content.items()}}
     fields = firmware_fields(NAME, digest[:12], kind, image)
     if slot:
-        # A standalone base with its own content (#407) can be picked again from Firmware.
+        # A standalone base with its own content can be picked again from Firmware.
         fields.update(name=slot_name(slot), source='xyf-persist')
         if content:
             fields.update(content='development')
@@ -332,7 +332,7 @@ def stock_entries(dev, needs_os=None):
 def preflight(dev, needs_os=None, kind=KIND_OPEN_XY):
     """Refused when xyf-dev is the OP-XY's default. True when the boot once starts with the content set's job: an
     Open-XY build, the official content and no stock OS 1.2.1 entry with a content list (an OP-XY that never saved
-    mods; #183). A user image boots on whatever content is there: never."""
+    mods). A user image boots on whatever content is there: never."""
     slots = {}
     for path in SLOTS:
         code, body = dev.read_file(path)
@@ -387,7 +387,7 @@ def start(dev):
 
 
 def content(dev, detail=lambda line: None, poll=0.25):
-    """The boot once's first job, the base's content set (#183): (True, note) once it is done, else (False, why)."""
+    """The boot once's first job, the base's content set: (True, note) once it is done, else (False, why)."""
     refused = start(dev)
     if refused:
         return False, refused

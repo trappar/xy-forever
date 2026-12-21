@@ -24,7 +24,7 @@ PROBE_PROTECTED = tuple(r for r in PROTECTED if r != (0x8A000000, 0x8A810000)) +
     (MODULE, WIDE_STACK_END),
     (CARRY, END),
 )  # the inner OS never loads either layout
-# Census (Test017): cold memory snapshot carried below the reporter (every mode).
+# Census: cold memory snapshot carried below the reporter (every mode).
 CENSUS_BYTES = 0x110000
 CENSUS_MAX = 0x400000
 

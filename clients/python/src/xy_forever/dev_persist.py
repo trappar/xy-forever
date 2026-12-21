@@ -250,7 +250,7 @@ def verify(dev, slot, image, content, kind, state):
 
 
 def boot(dev, always):
-    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE))  # #471: busy while a save ends
+    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE))  # busy while a save ends
     if code:
         return False, device_jobs.plain(code)
     booted, why = device_jobs.follow(dev, detail=lambda _: None)  # the saved plan runs first, as m4's

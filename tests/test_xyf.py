@@ -1,9 +1,9 @@
-"""`xyf`, the developer package's command (clients/python/src/xy_forever/xyf.py, dev_entry.py; #284): the protocol check at connect;
+"""`xyf`, the developer package's command (clients/python/src/xy_forever/xyf.py, dev_entry.py): the protocol check at connect;
 `xyf dev`'s check that a build is Open-XY's assembly of stock OS 1.2.1, the library entry it makes, its refusals
 before any device work and its hand-over to the connection; `--watch` on new and rebuilt builds; `xyf stock-os`
 copying the checked stock image; `xyf logs` copying only what is new and printing the tail of the OS's newest log
-(#350), and whether it is the last `xyf dev` boot's; the Windows serial port. No device; two tests run against the
-simulator (skipped without the private stock images): `xyf logs`, and `xyf menu` started during a boot (#472); the push
+, and whether it is the last `xyf dev` boot's; the Windows serial port. No device; two tests run against the
+simulator (skipped without the private stock images): `xyf logs`, and `xyf menu` started during a boot; the push
 and the boot once in the simulator: test_sim_xyf_dev.py."""
 
 import json
@@ -426,7 +426,7 @@ class DevTest(Synthetic, unittest.TestCase):
                 )
 
     def test_the_os_asked_to_restart_into_the_menu(self):
-        """#345: an OP-XY MIDI port: its OS asked to restart (dev and menu), never the power line."""
+        """An OP-XY MIDI port: its OS asked to restart (dev and menu), never the power line."""
 
         def connect(timeout, log, waiting):
             waiting()
@@ -482,12 +482,12 @@ class DevTest(Synthetic, unittest.TestCase):
         self.assertEqual(lines[0], 'xyf dev: ' + midi_menu.SENT)
         self.assertEqual(dev_persist.default(dev), dev_persist.BUILDS[0])
         self.assertEqual(dev.data['/yaffs2/content/display/mine.svg'], b'<svg/>')
-        self.assertEqual(dev.calls[-2:], [P.CONTINUE, P.ids.MENU_CONVERGE])  # #471: then it follows the saved plan
+        self.assertEqual(dev.calls[-2:], [P.CONTINUE, P.ids.MENU_CONVERGE])  # then it follows the saved plan
         dev.t.close.assert_called_once_with()
         remembered.assert_called_once_with(build, [])
 
     def test_the_midi_port_or_its_answer_comes_late(self):
-        """#357: right after xyf dev the OS's MIDI port is not up (then does not answer the greet yet): looked for
+        """Right after xyf dev the OS's MIDI port is not up (then does not answer the greet yet): looked for
         again within --wait, no sleeps; the menu's own port coming first ends it too."""
         for tries, port in ((4, 'late'), (1, 'menu')):
             asked, lines = [], []
@@ -619,7 +619,7 @@ class RestartOutcomeTest(unittest.TestCase):
         self.assertEqual(asked, [])
 
     def test_each_line_leaves_at_once_into_a_pipe(self):
-        """An agent reads xyf through a pipe: a block buffer kept every line until the exit (#424's silent minutes)."""
+        """An agent reads xyf through a pipe: a block buffer kept every line until the exit (minutes of silence while packs were taken over)."""
         import io
 
         stdout, stderr = io.TextIOWrapper(io.BytesIO()), io.TextIOWrapper(io.BytesIO())
@@ -872,7 +872,7 @@ class LogsTest(unittest.TestCase):
         )
 
     def test_the_menu_log_tail_then_what_ram_holds(self):
-        """#356: the file's last lines, then this boot's lines past what it holds, from diag.menu_log (as the device
+        """The file's last lines, then this boot's lines past what it holds, from diag.menu_log (as the device
         sends them: a reply ends mid-line, and older lines may have left RAM); a device without it: the file only."""
         ram = '1.000 start: XY Forever | v0.1.0\n2.500 screen: | Content switch FAILED.\n3.000 job | 4 | done\n'
 
@@ -1070,7 +1070,7 @@ class InTheSimulatorTest(unittest.TestCase):
                 '/yaffs2/logs/log_2026-12-04_21.00.00_0.txt',
                 Path(tmp) / 'out/logs/log_2026-12-04_21.00.00_0.txt',
             )
-            menu = '/yaffs2/xy-forever/log/menu.txt'  # #356: written at the menu's start, copied as a report
+            menu = '/yaffs2/xy-forever/log/menu.txt'  # written at the menu's start, copied as a report
             self.assertEqual(
                 lines[:7],
                 [
@@ -1091,7 +1091,7 @@ class InTheSimulatorTest(unittest.TestCase):
     @pytest.mark.sim
     @pytest.mark.uses('host/sim/')
     def test_xyf_menu_started_during_a_boot(self):
-        """Kept: #472: xyf menu started right after m4 (the boot's plan running, the menu answering only what follows a
+        """Kept: xyf menu started right after m4 (the boot's plan running, the menu answering only what follows a
         boot) follows the boot until the OS runs, asks it to restart (the simulator's OS stands in for USB MIDI), and
         ends at the menu."""
         with tempfile.TemporaryDirectory(prefix='xyf-menu-') as tmp:

@@ -12,11 +12,11 @@ from xy_forever import usb_proto as P
 
 # put/rm/mkdir/mv/cp write only here (the device checks again: target/link/file_engine.hpp; xyf_host.py, clients/ts inWriteArea).
 AREA_TEXT = 'under /yaffs2/ (never bootloader.dev or upgrade/) or /fat32/'
-WRITE_ROOTS = ('/yaffs2/', '/fat32/')  # since 1.13: all of /yaffs2 but the two below; #513: all of /fat32
+WRITE_ROOTS = ('/yaffs2/', '/fat32/')  # since 1.13: all of /yaffs2 but the two below; all of /fat32
 
 
 def in_write_area(path):
-    """The device's write area (since 1.13): below /yaffs2/ or (#513) /fat32/, no empty, '.' or '..' part, never
+    """The device's write area (since 1.13): below /yaffs2/ or /fat32/, no empty, '.' or '..' part, never
     /yaffs2/bootloader.dev nor /yaffs2/upgrade or below it (ASCII case ignored). The device checks again."""
     root = next((r for r in WRITE_ROOTS if path.startswith(r)), None)
     rest = path[len(root) :].split('/') if root else []
@@ -26,7 +26,7 @@ def in_write_area(path):
     return root == '/fat32/' or (first != 'upgrade' and not (len(rest) == 1 and first == 'bootloader.dev'))
 
 
-# #540: a piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer range.
+# A piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer range.
 # Resume at the first unconfirmed byte in smaller pieces, after a wait past the device's partial-frame reset (as
 # clients/ts sendPieces).
 WRITE_RETRY_S = (P.ids.IDLE_RESET_MS + 100) / 1000.0
@@ -144,13 +144,13 @@ class Upload:
 
 def write_stream(dev, path, data, progress=None):
     """(status, written, readback_crc, error, readback_sha256) of one streamed write; progress(done, total) after each
-    piece. readback_sha256 (1.40, #419): the SHA-256 of the file as the device read it back, which it checked against
+    piece. readback_sha256 (1.40): the SHA-256 of the file as the device read it back, which it checked against
     the one sent; None from an earlier device."""
     return Upload(data).write_stream(dev, path, progress)
 
 
 def stored_sha256(dev, path, size=0):
-    """Return (status, SHA-256), hashed on the device (file.hash). A file over its limit (too_large, #371) is read back
+    """Return (status, SHA-256), hashed on the device (file.hash). A file over its limit (too_large) is read back
     one piece at a time and hashed here."""
     code, body = dev.call(P.ids.HASH_FILE, path.encode('utf-8') + b'\0', timeout=60.0 + size / 20000.0)
     if code != P.ids.S_TOO_LARGE:
@@ -168,7 +168,7 @@ def holds(dev, path, data):
 
 def put_checked(dev, data, remote, progress=None, say=print):
     """(status, hashed): write data to remote (streamed, then renamed onto it), status 0 only when written and read
-    back exactly; hashed: that read-back gave the data's SHA-256 too (#419), so the stored file needs no file.hash."""
+    back exactly; hashed: that read-back gave the data's SHA-256 too, so the stored file needs no file.hash."""
     upload = Upload(data)
     code, written, back, error, sha = upload.write_stream(dev, remote, progress)
     say(

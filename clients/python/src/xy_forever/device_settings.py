@@ -1,4 +1,4 @@
-"""The device settings over USB (#516, protocol 1.43): settings.get reads them, settings.set changes one, as picking
+"""The device settings over USB (protocol 1.43): settings.get reads them, settings.set changes one, as picking
 a value on the OP-XY's own Settings pages does: in effect at once and saved by the device a moment later (1 s after
 the last change). The names, values and what each does come from the protocol spec (`settings`,
 P.ids.SETTINGS), the same words the web app shows. Used by `xyf settings` (xyf.py)."""

@@ -178,7 +178,7 @@ class Rehearsal:
     def loop(self, n):
         start = time.monotonic()
         stages = self.uninstall(n)
-        self.connect()  # #407: a boot that runs the first start allows its computer without asking
+        self.connect()  # a boot that runs the first start allows its computer without asking
         setup = self.until('the first start', lambda: self.read(XYF + '/onboarding.json') == SETUP_DONE, SETUP_S)
         restored = stages[-1][1][len(RESTARTING) :]
         failed = self.checks(restored)

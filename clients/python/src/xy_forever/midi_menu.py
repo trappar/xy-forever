@@ -1,4 +1,4 @@
-"""`xyf menu` (#345, #349): ask the OP-XY's stock OS, over its USB MIDI port, to restart into the XY Forever menu,
+"""`xyf menu`: ask the OP-XY's stock OS, over its USB MIDI port, to restart into the XY Forever menu,
 whatever "Menu at power-on" says. After a one-time dev boot (`xyf dev`) XY Forever opens its menu on the reboot
 marker; after any other boot of a stock OS it knows (1.2.1 and the Open-XY builds made on it), on the greet flag
 (docs/hardware/boot.md). Elsewhere the OS starts again.
@@ -86,7 +86,7 @@ class CoreMidi:
 
     def refresh(self):
         """CoreMIDI tells a process of ports that came or went through its run loop only: without it a process that
-        started looking before the OS's port was up never sees it (#357, device). Returns at once."""
+        started looking before the OS's port was up never sees it (seen on the device). Returns at once."""
         self.cf.CFRunLoopRunInMode(self.mode, 0.0, 0)
 
     def endpoints(self, sources=False):
@@ -293,7 +293,7 @@ def request(log=lambda line: None, midi=None, last=True):
     reboot that came while it answered the greet was lost on the device), then REBOOT, to the one OP-XY MIDI port: True
     once sent; False (log says why) when there is none, more than one, or no MIDI backend. On macOS with no answer the reboot goes
     alone (the menu then opens only after a dev boot, or with Menu at power-on set to Always), unless last is False: the
-    OS may still be starting, so nothing is sent but the greet and False comes back for the caller to try again (#357)."""
+    OS may still be starting, so nothing is sent but the greet and False comes back for the caller to try again."""
     from . import device_client
 
     if midi is None and device_client.SIM:

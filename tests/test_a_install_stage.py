@@ -76,7 +76,7 @@ class AStagingTests(unittest.TestCase):
             progress = self.progress()
             status = self.sim.status()
             # A acknowledged bytes; the accepted transfer now has a class request out: held for A's 1 s delay
-            # (a_delayed) or in A's hands (outstanding). In A's hands alone was missed under load (#229).
+            # (a_delayed) or in A's hands (outstanding). In A's hands alone was missed under load.
             if 0 < progress['done'] < progress['total'] and status['outstanding'] + status['a_delayed']:
                 break
             self.sim.advance(50)

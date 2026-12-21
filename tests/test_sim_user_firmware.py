@@ -25,7 +25,7 @@ from xyf_dev.host import xyf_host
 KNOB1_BACK = xyf_host.KEYS['knob1-']
 MINE, BASE, OLD = 'mine', 'opxy-121', 'a-old'  # sorted: a-old, mine, opxy-121
 ONLY_MINE = b'only in content/: never removed for a user firmware'
-PLAN_ONCE = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'once'}).decode()  # #455
+PLAN_ONCE = native_json.record(native_json.CONVERGED_SCHEMA, {'plan': 'once'}).decode()
 
 
 @pytest.mark.sim
@@ -60,8 +60,8 @@ class UserFirmware(I.PackSetup):
         return max(slots, key=lambda s: s['seq'])['default']
 
     def refused(self, mtp):
-        """#456: while a boot runs (its plan, the clock held), the USB service takes nothing new: a file request answers
-        booting (#470), MTP Device_Busy (a session too); those that read RAM only answer."""
+        """While a boot runs (its plan, the clock held), the USB service takes nothing new: a file request answers
+        booting, MTP Device_Busy (a session too); those that read RAM only answer."""
         self.assertEqual(self.held(lambda: self.dev.list_dir('/yaffs2/xy-forever'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.MAKE_DIR, b'/yaffs2/user/new\0'))[0], ids.S_BOOTING)
         self.assertEqual(self.held(lambda: self.dev.call(ids.STATUS))[0], ids.S_OK)
@@ -97,7 +97,7 @@ class UserFirmware(I.PackSetup):
         self.assertEqual(self.boot(shown=False), [(1, 1, 'Saving settings')])
         self.assertEqual(self.default(), BASE)
         self.assertTrue(self.retained.exists() and not self.live.exists())
-        # #455: a boot once applies the saved pack changes too, whatever it boots, and keeps the default: xyf dev
+        # A boot once applies the saved pack changes too, whatever it boots, and keeps the default: xyf dev
         # (menu.converge mode 2), then by name (library.boot: an official firmware, its content installed). Each
         # comes right after a file write (its window still open: the request's id outlives the catalog fetch), and
         # its plan ends finished: no fingerprint, and the next menu start resumes nothing
@@ -113,7 +113,7 @@ class UserFirmware(I.PackSetup):
     def once(self, entry, by_name=False, written=False):
         """menu.converge mode 2 (xyf dev), or library.boot (by_name: xyf-host boot): entry booted once, until the OS
         runs; then back to the menu. written: right after a file write; then its plan's record ends as a boot once's
-        (#455) and the menu start resumes nothing."""
+        and the menu start resumes nothing."""
         deadline = time.monotonic() + bounds.WAIT_S
         if written:
             self.assertEqual(self.dev.stage(b'x'), 0)

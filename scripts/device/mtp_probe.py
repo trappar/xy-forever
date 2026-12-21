@@ -58,7 +58,7 @@ def main(argv=None):
         list(struct.unpack_from('<%dI' % struct.unpack_from('<I', ids)[0], ids, 4)) if ids and len(ids) >= 4 else []
     )
     print('storages', ['0x%08x' % s for s in storages])
-    for s in storages:  # #513: system (/yaffs2), then user (/fat32)
+    for s in storages:  # system (/yaffs2), then user (/fat32)
         transact(0x1005, s)  # GetStorageInfo
         if args.list:
             handles = transact(0x1007, s, 0, 0xFFFFFFFF)  # GetObjectHandles (root)

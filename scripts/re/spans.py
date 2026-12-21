@@ -3,7 +3,7 @@
     uv run scripts/re/spans.py REACH.txt... > spans.txt
 
 REACH files come from scripts/re/reach.py or scripts/re/mtp_reach.py. Words that differ from the
-image in any cold census report (REPORTS/test-0*/**/*.bin, Tests 017-024) are
+image in any cold census report (REPORTS/test-0*/**/*.bin, the cold census runs) are
 excluded, because they change at run time. Prints C++ table rows; the build
 re-checks every CRC against the authenticated bootloader.
 """

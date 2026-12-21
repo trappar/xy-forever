@@ -1,6 +1,6 @@
 """The device client every host tool shares: the connection to the XY Forever USB service (the OP-XY's CDC port, or
 the simulator's TCP endpoint), the request and reply calls (Device) and the wait for the menu (connect). xyf-host
-(xyf_host.py) and the developer package's `xyf` (xyf.py, #284) both use it, so its imports must ship with that package.
+(xyf_host.py) and the developer package's `xyf` (xyf.py) both use it, so its imports must ship with that package.
 
 Protocol (docs/PROTOCOL.md): the HELLO reply's `cmds` lists the commands the device answers; Device refuses to send
 any other. A device without `cmds` (pre-v1, build 153 and earlier) is assumed to answer every 1.0 command.
@@ -22,11 +22,11 @@ from xy_forever.common import POWER_ON_WITH_PLAY
 from xy_forever.native_json import parse_state_slot
 from xy_forever.transport import SerialPort, TcpPort, device_ports, sim_address
 
-# Test 034: the stock CDC receive ring holds 0x800 bytes and the device drains it
+# The stock CDC receive ring holds 0x800 bytes and the device drains it
 # 256 bytes per poll; a 4 KiB PUT_DATA frame overflowed it (no reply). One
 # 1 KiB frame (+ 20 bytes framing) is in flight at a time, unless hello says pipe= above 1 (1.33).
 PUT_CHUNK = P.ids.PUT_CHUNK
-READ_RANGE = P.ids.MAX_READ  # Test 038: 4 KiB replies hung B on the stock serial.
+READ_RANGE = P.ids.MAX_READ  # 4 KiB replies hung B on the stock serial (seen on the device).
 RESEND_S = 3.0  # Device.pipeline: the last request in flight is sent once more when its reply has not come in this
 INSTALL_TIMEOUT = 900.0  # host bound for one INSTALL (v3 link sessions have no device cap)
 COPY_RATE = 10000.0  # file.copy: the host waits its timeout plus 1 s per this many bytes
@@ -74,8 +74,8 @@ class Device:
         self.log = []  # (device ms, text) of every LOG frame received
         self.progress = []  # (phase, done, total) of every PROGRESS event received (1.37: boot.install's sectors)
         self.hello_info = None  # P.Hello of the last HELLO reply (None: not seen, nothing refused)
-        self.on_ask = host_trust.say_ask  # #65: the device asks (waiting): said once per call, sent again
-        # #230: the simulator answers at once, so a whole call to it (asks included) ends within this
+        self.on_ask = host_trust.say_ask  # the device asks (waiting): said once per call, sent again
+        # The simulator answers at once, so a whole call to it (asks included) ends within this
         self.sim_call_s = bounds.SIM_CALL_S if isinstance(transport, TcpPort) else None
 
     def _log_frame(self, body):
@@ -101,7 +101,7 @@ class Device:
             ),
             kind,
             self.on_ask,
-            lambda seconds: transport.pause(self.t, seconds),  # #474: not_ready waits on the device's clock
+            lambda seconds: transport.pause(self.t, seconds),  # not_ready waits on the device's clock
         )
 
     def once(self, kind, payload=b'', timeout=5.0):
@@ -132,7 +132,7 @@ class Device:
         The device answers in order, so a reply that is missing while a later one came was lost on the way: that request
         is sent once more (all three answer a resend), as is the last one when its reply has not come in RESEND_S. Closing
         the generator early leaves the requests still out unanswered: their replies are dropped as stale. The caller
-        sends the first request of a transfer with call() (the #65 question)."""
+        sends the first request of a transfer with call() (the Ask before USB control question)."""
         payloads = iter(payloads)
         out = []  # [seq, payload, sent at, resent], oldest first
         early = {}  # seq -> (status, body) of a reply that came before the oldest's
@@ -194,7 +194,7 @@ class Device:
         return code, body
 
     def menu_log(self, start=0):
-        """diag.menu_log (1.34, #356): (status, boot, at, end, durable, text) of this boot's menu log from offset start;
+        """diag.menu_log (1.34): (status, boot, at, end, durable, text) of this boot's menu log from offset start;
         boot 0 until the menu read its file, at past start when older lines were dropped."""
         code, body = self.call(P.ids.MENU_LOG, struct.pack('<I', start))
         if code or len(body) < 16:
@@ -257,7 +257,7 @@ class Device:
         it (saved at a quiet moment; the next start switches to it). prepare: pick it and get it ready now, its content
         installed at once, still at the menu, so the next start boots straight in (device tests, and replacing the
         firmware whose content is in place); `started` then means the content switch runs as a job (device_jobs.wait).
-        Its status, asked again while busy: right after a pack change the write window is still settling (#288)."""
+        Its status, asked again while busy: right after a pack change the write window is still settling."""
         from xy_forever import package_store
 
         body = struct.pack('<II', 1, 1 if prepare else 0) + entry_id.encode('ascii') + b'\0'

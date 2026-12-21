@@ -115,10 +115,10 @@ STOCK_OS_LDR = paths.STOCK_121 / 'os.ldr'
 # Waits (s), sized to the known outcome time (OPERATING.md, usb_menu.hpp).
 T_ANSWER = 5.0  # home answers HELLO within ~10 ms (session logs); xyf_host: 5 s per call
 T_GONE = 5.0  # REBOOT: USB stops ~150 ms after the reply (home_reboot: 50 + 100 ms)
-T_BACK = 15.0  # REBOOT -> service answers again in ~3.7 s (Test 040)
-T_DRY = 20.0  # dry run: A mounts (up to ~5 s, 076), reads the default (0.5 s, 014), hand-off
-# 0.4 s (090), then the reset drops USB
-T_INSTALL = 120.0  # install ~14 s + verify 1.3 s (039); xyf_host's own bound is 900 s
+T_BACK = 15.0  # REBOOT -> service answers again in ~3.7 s (measured on the device)
+T_DRY = 20.0  # dry run: A mounts (up to ~5 s), reads the default (0.5 s), hand-off
+# 0.4 s, then the reset drops USB
+T_INSTALL = 120.0  # install ~14 s + verify 1.3 s; xyf_host's own bound is 900 s
 T_KEEPALIVE = 10.0  # keepalive.sh's first status
 MARKER, MARKER_MAGIC = 0x8BFFF000, 0x52465859  # usb_menu.hpp reboot marker ("YXFR")
 MARKER_BITS = ((0x100, 'held'), (0x400, 'menu'))
@@ -143,7 +143,7 @@ T_WINDOW = 30.0  # ... then op 9 (yaffs checkpoint) and the catalog fetch: polle
 ALT_DEFAULTS = ('opxy-121', 'opxy-121-stock')
 RANGES = 8
 # The saved configuration (target/records/config.hpp) and what home shows. Screenshots (xyf_host screen_png: 480 x 216
-# RGB, filter none) of #187's frame (target/ui/frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
+# RGB, filter none) of the menu's frame (target/ui/frame.cpp): home's rows are 23 px apart from y 49 (frame_rows_top_home):
 # firmware, content, changes (only while the next boot changes something), settings. Knob 1 moves the selection,
 # an outline from x 2 (a row's text starts at x 8): row i's probe is (2, 59 + 23 i). The content row is row 1.
 HOME_ROWS, ROW_TOP, ROW_PITCH, SELECT_X, CONTENT_HOME_ROW = 4, 49, 23, 2, 1
@@ -158,7 +158,7 @@ TOKEN = bytes((0xFF,)) * 32  # its confirmation token: no staging's SHA-256
 SPEED_BYTES = 64 * 1024  # per throughput measurement ...
 SPEED_BUDGET = 8.0  # ... or this many seconds, whichever comes first
 T_SPEED = 20.0
-BIG_CHUNK = 4096  # --big-replies: stage.data size (Test 034: a 4 KiB frame got no reply)
+BIG_CHUNK = 4096  # --big-replies: stage.data size (a 4 KiB frame got no reply on the device)
 
 STAGES = (  # (stage, steps: (name, bound in s, what it does))
     ('check', (('check', None, 'HELLO + STATUS: the USB service answers at home (else NEED, exit 3)'),)),
@@ -341,8 +341,8 @@ class StepFail(Exception):
 
 
 def service_check(usb):
-    """B's USB service, its result block version 4 or later (5: the build identity, 6: replies that could not get out,
-    #314; a later version only uses words that were unused before, so the pass reads every one), else StepFail. A pass
+    """B's USB service, its result block version 4 or later (5: the build identity, 6: replies that could not get out;
+    a later version only uses words that were unused before, so the pass reads every one), else StepFail. A pass
     must be able to update a device running any newer build."""
     version = usb.get('version')
     if not isinstance(version, int) or version < 4 or usb.get('role') != 1:
@@ -1149,7 +1149,7 @@ class Pass:
         return 'home in %.1f s' % self.restart()[0]
 
     def step_keys(self):
-        # #187: knob 1 moves home's selection (firmware, content, ...); m1 is back, m4 (never sent) boots.
+        # Knob 1 moves home's selection (firmware, content, ...); m1 is back, m4 (never sent) boots.
         self.to_home_top()
         first, second = self.shot('menu-a.png'), self.shot('menu-b.png')
         if first != second:
@@ -1223,7 +1223,7 @@ class Pass:
     def step_window_closed(self):
         before = self.state['window0']
         usb, server = self.settled(before, 'window-closed')
-        # The menu log (#356) writes menu.txt in a window of its own: a line it adds around the puts can
+        # The menu log writes menu.txt in a window of its own: a line it adds around the puts can
         # close one more, so the puts' window is one of those closed, not the only one.
         closed = server['b_windows'] - before['b_windows']
         if server['b_window'] != 3 or closed < 1:
@@ -1568,7 +1568,7 @@ EVIDENCE = []  # this run's evidence folders: run_main writes error.txt into the
 
 def run_main(main):
     """A device script's __main__: SIGTERM ends the run as an error, and an error that stops the script after its
-    evidence folder exists is written there too (error.txt), so no exit is silent (#50)."""
+    evidence folder exists is written there too (error.txt), so no exit is silent."""
     signal.signal(signal.SIGTERM, lambda *_: sys.exit('stopped by SIGTERM'))
     try:
         return main()
@@ -1757,7 +1757,7 @@ def main(argv=None, device=None, keepalive=None, sessions=None, sleep=None):
                 rows.append(row)
                 if row['result'] == 'FAIL':
                     failed = '%s/%s' % (stage, name)
-    # End of session: always. No answer (or #65's question on): the rest is SKIP.
+    # End of session: always. No answer (or the Ask before USB control question on): the rest is SKIP.
     lost = CONFIRM_ON if check['detail'] == CONFIRM_ON else None
     for name, _, _ in STAGES[-1][1]:
         index += 1

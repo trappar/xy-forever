@@ -1,4 +1,4 @@
-"""Test018 key UI: decoder, span table and call-target audit; no device execution."""
+"""Key UI: decoder, span table and call-target audit; no device execution."""
 
 import re
 import struct
@@ -44,7 +44,7 @@ class KeyUiTest(unittest.TestCase):
 
     def test_boot_key_snapshot_reads_stock_reply(self):
         frame = key_frame([51])
-        self.assertEqual(frame[4 + 6], 0x08)  # Test017 run2: byte 10 = 0x08
+        self.assertEqual(frame[4 + 6], 0x08)  # byte 10 = 0x08, as read on the device
         regions, dump = regions_and_dump([(0x8807CE7E, frame)])
         self.assertEqual(boot_key_snapshot(regions, dump), ['Play'])
         regions, dump = regions_and_dump([(0x8807CE7E, key_frame([], kind=0x05))])
@@ -109,7 +109,7 @@ class KeyUiTest(unittest.TestCase):
             body.index(s) for s in ('dma_idle(', 'wait_dma();', 'draw_screen(', 'flush_framebuffer(', 'transfer(0);')
         ]
         self.assertEqual(order, sorted(order))  # as stock 88a1de7c: wait 889eed4c, draw, transfer 889efa6a
-        # #416: the frame's DMA runs on after present; B's reset waits for it, the menu's end too
+        # The frame's DMA runs on after present; B's reset waits for it, the menu's end too
         disarm = text[text.index('void crash_disarm() {') : text.index('\n}\n', text.index('void crash_disarm() {'))]
         self.assertLess(disarm.index('dma_idle('), disarm.index('wait_dma();'))
         self.assertIn('if (dma_idle(200)) wait_dma();', text)
@@ -144,20 +144,20 @@ class KeyUiTest(unittest.TestCase):
             self.assertFalse(0x11A00000 <= address < 0x11A0C000, 'never L1 instruction memory')
 
     def test_ms_conversion_matches_400_mhz_clock(self):
-        # Test018 regression: *41 >> 4 gave microseconds (20 s timeout fired at 20 ms).
+        # A regression seen on the device: *41 >> 4 gave microseconds (20 s timeout fired at 20 ms).
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')  # present() is in its part key_ui_display.ipp
         self.assertIn(
             'uint32_t ms_since(uint32_t start) { return xyf::clock::ms_from_units(cycles_div1024() - start); }', text
         )
         clock = (ROOT / 'target/platform/clock.hpp').read_text()  # ms_from_units: (units >> 13) * mul + ...
         mul, shift = map(int, re.search(r'return \(units >> (\d+)\) \* (\d+)u', clock).groups()[::-1])
-        units_per_second = 400_000_000 // 1024  # timer rate word 0x88a2ef28 (Test017)
+        units_per_second = 400_000_000 // 1024  # timer rate word 0x88a2ef28 (read on the device)
         for seconds in (1, 20, 300):
             ms = (units_per_second * seconds * mul) >> shift  # clock: no 32-bit overflow
             self.assertAlmostEqual(ms / (seconds * 1000), 1, delta=0.005)
 
     def test_menu_busy_guard_holds_the_actions_that_boot(self):
-        """key_ui holds the menu actions while a job owns the write window: Continue and the first row's apply (#197),
+        """key_ui holds the menu actions while a job owns the write window: Continue and the first row's apply,
         the actions that boot (`boots`)."""
         text = unit_text(ROOT / 'target/ui/key_ui.cpp')
         at = text.index('menu_busy()')
@@ -165,7 +165,7 @@ class KeyUiTest(unittest.TestCase):
         self.assertEqual(set(re.findall(r'Action::(\w+)', head)), {'continue_boot', 'apply'})
 
     def test_the_menu_loop_only_asks_page_busy_and_never_stops_the_idle_collector(self):
-        """#379: the loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob
+        """The loop polls page_busy every frame (the screen saver's check), so it must not stop the idle blob
         collector; only page_claim (work about to use storage) and the scratch a reader takes do."""
         page = (ROOT / 'target/menu/usb_menu_mods_page.cpp').read_text()
         busy = page[page.index('bool page_busy() {') : page.index('bool page_claim() {')]

@@ -1,5 +1,5 @@
-"""In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY (#178), as the first start's
-setup (onboarding, #289). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
+"""In the simulator: the first start after Track 5 wrote XY Forever onto a stock OP-XY, as the first start's
+setup (onboarding). The library has no official firmware, so the menu opens, PLAY held or not, and the setup runs
 there with USB up, each step in job.status (step i of 5, its label) and the menu log: its record
 (xy-forever/onboarding.json) says it is running; the stock updater's own os.ldr (/yaffs2/upgrade/firmware/blackfin/bin/
 os.ldr) is hashed (the exact stock 1.2.1 image, else it writes nothing), copied into tmp/, read back, given manifest.json
@@ -47,7 +47,7 @@ SETUP_RUNNING = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'run
 SETUP_DONE = native_json.record(native_json.ONBOARDING_SCHEMA, {'state': 'done'})
 SETUP = 'xy-forever/onboarding.json'  # the setup's record (target/boot/converge.hpp setup_path)
 KNOB1_FORWARD = 57  # diag.key: knob 1 turned forward (56 + 2 (n - 1) + 1)
-STEPS = [  # the menu log's lines (#356: the parts joined with " | ")
+STEPS = [  # the menu log's lines (the parts joined with " | ")
     'setup: step | 1/5 | Checking the OS',
     'setup: step | 2/5 | Adding firmware to the library',
     'setup: step | 3/5 | Reading content',
@@ -125,7 +125,7 @@ class AdoptBase(unittest.TestCase):
     # -- helpers ---------------------------------------------------------------------------------
     def start(self, stock='stock', play=True, slow_ms=0, seed=None, faults=None, ask=False):
         """slow_ms: A slowed from the first step on (the start's own job left to run while the test watches). seed:
-        called with the fresh root before the start (more content). faults: more armed before the power-on. ask: #65's
+        called with the fresh root before the start (more content). faults: more armed before the power-on. ask: the Ask before USB control
         question as on the device (Ask before USB control on: no settings.json)."""
         sim.seed_fresh(self.root, stock, self.image)
         if seed:
@@ -221,7 +221,7 @@ class AdoptBase(unittest.TestCase):
         return f['plan_step'], f['plan_steps'], f['plan_label']
 
     def menu_log(self):
-        """This boot's menu log, its lines without their times (#356), page by page."""
+        """This boot's menu log, its lines without their times, page by page."""
         text, at = '', 0
         while True:
             code, _, got, end, _, part = self.dev.menu_log(at)
@@ -280,7 +280,7 @@ class Onboarding(AdoptBase):
         self.assertEqual([line for line in self.menu_log() if 'setup: step' in line], STEPS)
         self.adopted(official_list())
         config = native_json.config_read((self.root / 'xy-forever/config.json').read_bytes())
-        self.assertEqual(config['desired']['base'], 'opxy-121')  # the base, an input of the plan (#188)
+        self.assertEqual(config['desired']['base'], 'opxy-121')  # the base, an input of the plan
         slot = native_json.parse_state_slot((self.root / 'xy-forever/state-a.json').read_bytes())
         self.assertEqual(slot['default'], 'opxy-121')
         mark = native_json.parse((self.root / 'xy-forever/converged.json').read_bytes(), native_json.CONVERGED_SCHEMA)
@@ -290,7 +290,7 @@ class Onboarding(AdoptBase):
 
     @pytest.mark.sim
     def test_a_fresh_first_start_runs_the_setup_in_the_menu_and_trusts_its_computer(self):
-        """Kept: every fresh install starts this way, PLAY held or not. #407: Ask before USB control on (the default),
+        """Kept: every fresh install starts this way, PLAY held or not. With Ask before USB control on (the default),
         the computer connected at the first start finishes it without "Allow this computer?"; once its cable is out,
         the next connection is asked as before."""
         self.start(play=False, seed=seeder({}), ask=True)

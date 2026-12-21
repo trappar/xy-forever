@@ -1,4 +1,4 @@
-"""Per-firmware workspace swapping (#508) in the simulator on /fat32: adoption, swap on switch and Boot Once,
+"""Per-firmware workspace swapping in the simulator on /fat32: adoption, swap on switch and Boot Once,
 zero-write fast path, menu continue_boot promotion, power-cut recovery (parking, restoring same/changed
 target, .old fallback, newer schema), unmountable /fat32 graceful skip, settings toggle off, library entry
 deletion (on-device and host), and uninstall restoration + /fat32/xy-forever cleanup even when workspaces

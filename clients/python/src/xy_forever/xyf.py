@@ -1,4 +1,4 @@
-"""xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (#284; its page: clients/python/README.md).
+"""xyf: the Open-XY developer's commands, published on PyPI as `xy-forever` (its page: clients/python/README.md).
 
   xyf stock-os [OUT]           the stock OS 1.2.1 os.ldr from the OP-XY's own library, for `sdk.py build --stock-os`
   xyf add ZIP [--name NAME]    import an Open-XY builder .zip (from open-xy.com) into the OP-XY's firmware library,
@@ -11,7 +11,7 @@
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
                                OS's newest log (its last OS start), and whether that start was the last xyf dev boot;
-                               the tail of the XY Forever menu's log (what it showed and did, #356)
+                               the tail of the XY Forever menu's log (what it showed and did)
   xyf menu                     back to the XY Forever menu: the OS's own restart over USB MIDI after a dev boot
                                (midi_menu.py), else the power-cycle line
 
@@ -116,13 +116,13 @@ GONE_S = 10.0  # the OS's port still there this long after the request: the OS d
 MENU_S = 60.0  # the port went, and neither the menu nor an OS this long after the request
 GREET_PATIENCE_S = 20.0  # the OS's port there this long with no answer to the greet: the reboot goes alone
 PORT_S = 15.0  # no OS port this long from the first look: the power line (an OS starting, or the OP-XY off)
-BOOTING = '%s: the OP-XY is booting its startup firmware: waiting for its OS'  # #472: the menu's m4 started it
+BOOTING = '%s: the OP-XY is booting its startup firmware: waiting for its OS'  # the menu's m4 started it
 
 
 def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     """Connects (when the OP-XY is not at its menu: menu(detail, last) -> True once it asked the OS to restart into it,
     else the power line, once), waits for the menu's storage (the wait's time in the details), then work(dev, detail) ->
-    the exit code. A boot the menu runs (m4) is followed until USB goes, then the connect starts again (#472). os_port()
+    the exit code. A boot the menu runs (m4) is followed until USB goes, then the connect starts again. os_port()
     (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back, or no restart, gives up
     with the power line. Every way out ends in one line."""
     from xy_forever import dev_persist, device_client, device_jobs, midi_menu
@@ -150,7 +150,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     def waiting():
         """Called on each look while the menu is not there; True once nothing is left to try or follow. The OS may still
         be starting (right after xyf dev): its MIDI port, or its answer to the greet, comes late, so the request is tried
-        again on each look (#357), until the port has been there GREET_PATIENCE_S or --wait is nearly out: then the
+        again on each look, until the port has been there GREET_PATIENCE_S or --wait is nearly out: then the
         reboot goes alone (the menu opens on its own after xyf dev)."""
         now = time.monotonic()
         waited or waited.append(now)
@@ -168,7 +168,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
                 )
             except OSError:
                 can_restart = False
-        present = os_port() if can_restart and os_port else None  # None: cannot tell (then as before #454)
+        present = os_port() if can_restart and os_port else None  # None: cannot tell (then --wait bounds it)
         if present and not seen:
             seen.append(now)
         last = start + args.wait - now <= midi_menu.GREET_ANSWER_S + 1 or bool(
@@ -237,7 +237,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
             try:
                 device_jobs.ready(dev, text)
                 break
-            except device_jobs.Booting:  # #472: a boot runs: followed, then the menu reached from its OS as usual
+            except device_jobs.Booting:  # a boot runs: followed, then the menu reached from its OS as usual
                 if stayed:  # the boot said it ended, and the menu still says it boots: its line was the last
                     return 1
                 out(BOOTING % name)
@@ -622,7 +622,7 @@ def newest_os_log(read, out=print, every=False, dev_run=None):
 
 
 def menu_tail(dev, read, out=print, every=False):
-    """The XY Forever menu's log (#356): the last TAIL lines kept on the OP-XY (every: all), then this boot's lines
+    """The XY Forever menu's log: the last TAIL lines kept on the OP-XY (every: all), then this boot's lines
     not written there yet, from RAM (protocol 1.34)."""
     _, data = read.get(menu_log.PATH, (None, b''))
     kept = data.decode('utf-8', 'replace').rstrip('\n').splitlines()

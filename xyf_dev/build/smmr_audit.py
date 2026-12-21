@@ -1,4 +1,4 @@
-"""System MMR read audit for xyf_build.py (#314): ADSP-BF70x anomaly 19000058, "System MMR Reads Can Cause Core
+"""System MMR read audit for xyf_build.py: ADSP-BF70x anomaly 19000058, "System MMR Reads Can Cause Core
 Hang". Every system MMR read in our own code is the padded load of target/platform/smmr.hpp: NOPs on both sides, the
 load on an 8-byte boundary. The compiler does not know the rule, so the linked image is checked."""
 

@@ -1,6 +1,6 @@
 """The web app in web/ (Vite + TypeScript, on clients/ts): its build output stays out of git. Its Vitest suite
 runs in `mise run web-test`, its browser tests (the system Chrome, fake devices and the simulator) in `mise run
-web-e2e`, which CI runs when web/ changes (.github/workflows/ci.yml), never in the routine suite (#233)."""
+web-e2e`, which CI runs when web/ changes (.github/workflows/ci.yml), never in the routine suite."""
 
 import subprocess
 import unittest

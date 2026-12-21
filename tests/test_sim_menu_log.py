@@ -1,4 +1,4 @@
-"""In the simulator: the menu's log (#356; target/records/menu_log.hpp). Its lines are readable live (diag.menu_log)
+"""In the simulator: the menu's log (target/records/menu_log.hpp). Its lines are readable live (diag.menu_log)
 from the boot's start; at the start and at a quiet moment the menu writes them to /yaffs2/xy-forever/log/menu.txt;
 a restart into the menu carries them in RAM and the next boot numbers on; a power cut while it writes, or a file only
 left as its .part, loses nothing already written. The wrap and the file's size bound: tests/native/menu_log_test.cpp. Needs clang++ and the private

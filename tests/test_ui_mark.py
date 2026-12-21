@@ -1,4 +1,4 @@
-"""The infinity mark's masks (#315, scripts/gen/mark_mask.py): the generated target/ui/mark_*.ipp are current, and the
+"""The infinity mark's masks (scripts/gen/mark_mask.py): the generated target/ui/mark_*.ipp are current, and the
 curve is a smooth, even-width stroke filling its box (no bump at the crossing)."""
 
 import importlib.util

@@ -1,4 +1,4 @@
-"""The stock facts the product build needs (pins/stock_facts.json, #303): never the stock bytes.
+"""The stock facts the product build needs (pins/stock_facts.json): never the stock bytes.
 
 pins/stock_facts.json holds, by component and version, the stock files' identities (size, SHA-256) and the only
 stock-derived values that reach the product image: the CRC-32s of the bootloader helpers the cold descriptor names
@@ -7,7 +7,7 @@ without the stock files (CI). With them present (a contributor's machine, `mise 
 derives every fact of the base from the files and refuses any difference, and the build's other checks against the
 stock bootloader (the span tables in target/, its loaded memory) run as well; without them those are skipped.
 
-A later OS base (#188) is one more entry under "os"; the bootloader stays 1.2.1 (docs/SAFETY.md).
+A later OS base is one more entry under "os"; the bootloader stays 1.2.1 (docs/SAFETY.md).
 """
 
 import json

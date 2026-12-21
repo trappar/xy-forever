@@ -1,4 +1,4 @@
-"""#88, #240: the simulator's device clock (host/sim/clock.cpp). Device time moves only under the simulator's control: at
+"""The simulator's device clock (host/sim/clock.cpp). Device time moves only under the simulator's control: at
 rest it stands still (blocking, no CPU) until something is due; advance moves it on with the link kept alive; jump
 moves it at once. --idle-wall (interactive runs only) lets idle device time follow the host's clock. Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
@@ -88,7 +88,7 @@ class EventClock(unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_request_sent_while_b_waits_on_a_is_answered_when_the_wait_ends(self):
-        """#229: a host request that comes while B waits on A inside a menu pass (a busy host's next request during
+        """A host request that comes while B waits on A inside a menu pass (a busy host's next request during
         the last one's close) is answered once that wait ends, with no more device time: B never rests on unread
         bytes. hold_clock keeps B's wait open however slowly the host sends."""
         self.sim.settle()
@@ -119,7 +119,7 @@ class EventClock(unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_host_pause_reaches_its_own_simulator_only(self):
-        """Kept: #229 round 7, every host pause (xyf_host, conformance, device_pass) goes this way. Two simulators at
+        """Kept: every host pause (xyf_host, conformance, device_pass) goes this way. Two simulators at
         once, each with a client: a pause through one's transport moves that one's clock by the pause and leaves
         the other's clock and client alone (a control port inferred from the endpoint's reached no simulator, a
         wall-clock sleep, or another's endpoint, which dropped that one's client)."""

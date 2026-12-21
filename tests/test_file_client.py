@@ -126,12 +126,12 @@ class BoundsTest(unittest.TestCase):
 
     def test_bounds(self):
         short, long = self.lib.request_ms(), self.lib.change_ms()
-        self.assertEqual((short, long), (5000, 45000))  # 009: 5 s; 45 s (a read-write mount took 16.85 s)
+        self.assertEqual((short, long), (5000, 45000))  # 5 s; 45 s (a read-write mount took 16.85 s)
         for op, argument in ((8, 0), (9, 0), (0x25, 0), (0x26, 0), (0x27, 0), (0x2B, 0), (0x2D, 3), (0x29, 0x8301)):
             self.assertEqual(self.lib.bound_ms(op, argument), long, hex(op))
         for op, argument in ((0x29, 0), (0x2A, 0), (0x2C, 3), (0x2E, 0), (0x2F, 0), (0x30, 0), (0x22, 0), (0x23, 0)):
             self.assertEqual(self.lib.bound_ms(op, argument), short, hex(op))
-        # file.rename's rename_to opens the write window and renames (long), as rename_over and rename_upload (#144);
+        # file.rename's rename_to opens the write window and renames (long), as rename_over and rename_upload;
         # rename_from only keeps it.
         for argument in (0x4F544E52, 0x4F545052, 0x54555052):
             self.assertEqual(self.lib.bound_ms(0x21, argument), long, hex(argument))
@@ -200,7 +200,7 @@ class BoundsTest(unittest.TestCase):
             self.assertEqual(self.lib.readdir_result(value), entry, hex(value))
         self.assertEqual(self.lib.readdir_result(0), end)
         self.assertEqual(self.lib.readdir_result(-1), error)
-        # All four B file-client walks use it: file.list, list_more (#410), rename depth, and native metadata name lookup.
+        # All four B file-client walks use it: file.list, list_more, rename depth, and native metadata name lookup.
         client = unit_text(ROOT / 'target/link/file_client.cpp')
         self.assertEqual(client.count(' = readdir('), 4)
         self.assertEqual(client.count('readdir_result(r.value)'), client.count(' = readdir('))

@@ -1,4 +1,4 @@
-"""#102: B's crash screen. Its text on the host (the device header), the screen it draws, and where the vector
+"""B's crash screen. Its text on the host (the device header), the screen it draws, and where the vector
 is put in place and taken out again (source order; the vector itself runs only on the device)."""
 
 import re
@@ -31,7 +31,7 @@ class CrashScreenTest(unittest.TestCase):
         self.assertEqual(
             miss,
             [
-                'Cause 0x26',  # #387: these two are the screen's big lines
+                'Cause 0x26',  # these two are the screen's big lines
                 'data access to unmapped memory',
                 'At 0x8ab03d14',
                 'Called from 0x8ab05a20',
@@ -45,7 +45,7 @@ class CrashScreenTest(unittest.TestCase):
         self.assertEqual(unknown[:4], ['Cause 0x3f', 'unknown exception', 'At 0xffffffff', 'Called from 0xffffffff'])
 
     def test_where_line_names_the_wait(self):
-        # #114: the wait B was in at the fault, else the last one it left, else none.
+        # The wait B was in at the fault, else the last one it left, else none.
         self.assertEqual(
             [s[5] for s in self.screens],
             ['Waiting in W1', 'Not waiting; last wait W12', 'No wait yet', 'Waiting in W3'],
@@ -58,7 +58,7 @@ class CrashScreenTest(unittest.TestCase):
                 self.assertLessEqual(len(line) * 6 - 1, P.WIDTH - 2 * 16, line)
 
     def test_screen_draws_within_the_visible_rows(self):
-        self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)  # #187: in the frame
+        self.lib.ui_render_crash(self.fb, 0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003)  # in the frame
         lit = hidden = 0
         for col in range(P.WIDTH):
             base = (P.WIDTH - 1 - col) * P.STRIDE
@@ -72,7 +72,7 @@ class CrashScreenTest(unittest.TestCase):
         self.assertEqual(hidden, 0)
 
     def test_cause_and_fault_address_are_in_the_largest_type(self):
-        # #387: "Cause 0xNN" and "At 0x........" are the 5x7 font at 4 (28 px tall, 24 px a character); the rest is in
+        # "Cause 0xNN" and "At 0x........" are the 5x7 font at 4 (28 px tall, 24 px a character); the rest is in
         # the 18 px face. Each fits across the screen, the widest address included.
         white = P.rgb888(0xF79E)
         for args in ((0x26, 0x8AB03D14, 0x8AB05A20, 0x00030003), (0x2B, 0xFFFFFFFF, 0xFFFFFFFF, 0x000C0003)):
@@ -87,7 +87,7 @@ class CrashScreenTest(unittest.TestCase):
                 self.assertLessEqual(max(x for x, _ in lit), 8 + characters * 24, name)
 
     def test_where_corner_is_small_and_top_right(self):
-        # #114: the code a wait past 500 ms paints over the screen: accent pixels only in the top-right corner box.
+        # The code a wait past 500 ms paints over the screen: accent pixels only in the top-right corner box.
         self.lib.ui_render_text(self.fb, 0, 0, b'', 1)  # a blank screen
         plain = list(self.fb)
         self.lib.ui_render_where(self.fb, 12)
@@ -117,7 +117,7 @@ class CrashScreenTest(unittest.TestCase):
         self.assertLess(display.index('draw_screen(reinterpret_cast'), display.index('where_draw(reinterpret_cast'))
 
     def test_every_blocking_wait_on_b_has_a_code(self):
-        # #114: each code is set at exactly the waits it names; the USB log write never paints.
+        # Each code is set at exactly the waits it names; the USB log write never paints.
         def count(name, code):
             return unit_text(target_file(ROOT, name)).count('key_ui::Where where(xyf::where::%s);' % code)
 

@@ -7,7 +7,7 @@ import unittest
 
 import ui_preview as P
 
-M1 = 6  # #187: STOP on the progress screen
+M1 = 6  # STOP on the progress screen
 REDRAW = 1  # mods::Effect
 ACCENT, TONE_ACCENT, TONE_FG = 0xFD20, 0xFCC3, 0xF79E  # the progress screen's accent; the frame's (frame tone)
 
@@ -30,7 +30,7 @@ class Progress(unittest.TestCase):
         return self.fb[(P.WIDTH - 1 - x) * P.STRIDE + y]
 
     def test_a_frame_draws_only_the_dots_that_change(self):
-        """#418 (the "E - Dots" design): the grid is drawn once; a frame whose count moved redraws only the dots between
+        """The "E - Dots" design: the grid is drawn once; a frame whose count moved redraws only the dots between
         the old position and the new one and the count; the dot at the position blinks (orange when it moves, then
         about every 0.5 s: only that dot drawn); a frame with nothing new draws nothing; m1 is labelled "stop" until it was pressed."""
         lib, fb = self.lib, self.fb
@@ -78,7 +78,7 @@ class Progress(unittest.TestCase):
         self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])
 
     def test_plan_steps_draw_their_label_and_count(self):
-        """#375, #418: a boot plan's pack step (a save without a build) has the screen: its label, a new title under
+        """A boot plan's pack step (a save without a build) has the screen: its label, a new title under
         the same job, is drawn by an update as a full repaint draws it; its own bar starts at 0 and holds, with "0 of
         ...", until its total is known, then follows its count (an import's files, a pack's files turned on)."""
         lib, fb = self.lib, self.fb
@@ -103,7 +103,7 @@ class Progress(unittest.TestCase):
                 self.assertEqual(updated, list(fb), (title, done))
 
     def test_the_dots_show_exactly_the_count_shown(self):
-        """#418: the snaps import of 2026-12-15 (step 1 of 2: the step owns 200 dots, a file 8 of them): at every count
+        """The snaps import of 2026-12-15 (step 1 of 2: the step owns 200 dots, a file 8 of them): at every count
         the dots read back from the screen are lit exactly up to it, the orange one at it, whatever came before (an
         update as each file lands, or a full repaint)."""
         lib, fb = self.lib, self.fb
@@ -137,7 +137,7 @@ class Progress(unittest.TestCase):
             self.assertEqual(dots(), want, done)
 
     def test_each_step_shares_the_dots_by_its_expected_time(self):
-        """#418: a plan's step gets the share of the dots its expected time is of the plan's (step_times.hpp): dc
+        """A plan's step gets the share of the dots its expected time is of the plan's (step_times.hpp): dc
         (226.6 MB) imported then turned on, then the settings saved; its import fills nearly all of the grid, its count's
         half about half of that, and the later steps only the rest; the dots never go back."""
         lib, fb = self.lib, self.fb
@@ -159,7 +159,7 @@ class Progress(unittest.TestCase):
         self.assertEqual(shown[-1], 400)
 
     def test_a_steps_share_is_its_work_not_its_packs_size(self):
-        """#418: a step's time is the work it does: turning Douglas Carr (1733 files) off is as quick as turning snaps
+        """A step's time is the work it does: turning Douglas Carr (1733 files) off is as quick as turning snaps
         (25) off, so beside snaps' import (28.4 MB) it gets almost none of the dots; deleting it removes every file, so
         there it takes its measured share (41.2 s deleting, 12 s freeing space, 40.4 s importing snaps)."""
         lib = self.lib
@@ -182,7 +182,7 @@ class Progress(unittest.TestCase):
             self.assertAlmostEqual(got, 400 * measured / 93.9, delta=20)
 
     def test_the_first_start_steps_share_the_dots_by_their_expected_time(self):
-        """#418: the first start's 5 steps: reading the content (about 36 s) takes most of the grid, reading the packs
+        """The first start's 5 steps: reading the content (about 36 s) takes most of the grid, reading the packs
         (0.2 s) almost none."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()
@@ -200,7 +200,7 @@ class Progress(unittest.TestCase):
         self.assertLess(starts[4] - starts[3], 3)  # reading the packs
 
     def test_the_uninstall_screen_counts_each_step(self):
-        """#418: the uninstall's progress screen: each step's own bar, by its count (the OS file's bytes, the content's
+        """The uninstall's progress screen: each step's own bar, by its count (the OS file's bytes, the content's
         files), never lower; a moment between counts holds the bar and shows no count; no stop; an update draws what
         a full repaint draws."""
         lib, fb, size = self.lib, self.fb, 8 << 20
@@ -222,7 +222,7 @@ class Progress(unittest.TestCase):
         self.assertNotIn(TONE_FG, [self.pixel(x, y) for x in range(30, 70) for y in range(196, 214)])  # no stop
 
     def test_one_bar_for_the_plan_each_step_its_count(self):
-        """#418: the screen's bar is the whole plan's: the steps before the running one, then the running step's own
+        """The screen's bar is the whole plan's: the steps before the running one, then the running step's own
         bar, which starts at 0 and is exactly its count (the content switch's files; saving, its record: "0 of 1"):
         the bar and "X of Y" agree."""
         lib = self.lib
@@ -248,7 +248,7 @@ class Progress(unittest.TestCase):
         self.assertEqual(lib.mods_plan_bar(), bar)
 
     def test_bytes_are_counted_in_mib(self):
-        """#412: an adoption's bytes (an OS file, the content) in MiB, tenths under 10 MiB, the bar following the same
+        """An adoption's bytes (an OS file, the content) in MiB, tenths under 10 MiB, the bar following the same
         count; a total that grows (the content as it lists it) never moves the bar back."""
         lib = self.lib
         lib.mods_reset()
@@ -267,7 +267,7 @@ class Progress(unittest.TestCase):
         self.assertEqual(lib.mods_progress(0), 1000000)
 
     def test_passes_over_one_file_share_the_step(self):
-        """#418: an OS file copied, then read back: each pass half the step's bar, so it never goes back; a later job
+        """An OS file copied, then read back: each pass half the step's bar, so it never goes back; a later job
         in the same step holds it."""
         lib = self.lib
         lib.mods_reset()
@@ -286,7 +286,7 @@ class Progress(unittest.TestCase):
 
     def test_update_draws_the_usb_mark_and_line(self):
         """On the progress screen a change of the USB mark or the activity line is drawn by an update as a full repaint
-        draws it: (#418) the mark bottom right, in the keys' row (the heading's right is the step's), the line bottom
+        draws it: the mark bottom right, in the keys' row (the heading's right is the step's), the line bottom
         left, where a note would be."""
         lib, fb = self.lib, self.fb
         lib.mods_reset()

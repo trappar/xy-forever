@@ -62,8 +62,8 @@ STAGE2_LOADED = 'XYF_STAGE2_LOADED'  # the run-time switch of stage2.info
 def hello_text(version, image, mode, switches, stage2=0, confirm=1, trust='none', serial='on', pipe=None):
     """The hello text such a build sends (the device composes it from usb_proto_ids.hpp): version its release
     version, image its 8 hex digits (None: `unknown`, as compiled); stage2: the loaded stage 2's version (0:
-    none; then stage2.info is not in cmds); confirm: Ask before USB control (#65; 1 as compiled, the default); trust:
-    its question's state (none, asking, allowed, refused); serial: off with USB mode MTP (#191; on as compiled); pipe:
+    none; then stage2.info is not in cmds); confirm: Ask before USB control (1 as compiled, the default); trust:
+    its question's state (none, asking, allowed, refused); serial: off with USB mode MTP (on as compiled); pipe:
     the requests in flight (max_pipe as compiled; 1 on the stock serial fallback)."""
     bits = answered(set(switches) | ({STAGE2_LOADED} if stage2 else set()))
     dev = any(bits >> t & 1 for t, c in ids.COMMANDS.items() if c['cls'] == 'dev')

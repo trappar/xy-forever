@@ -33,7 +33,7 @@ def old_client(dev):
 
 
 class CutReplies:
-    """The transport with the last `cut` bytes of chosen replies lost (Web Serial's lost tails, #306): replies by number
+    """The transport with the last `cut` bytes of chosen replies lost (Web Serial's lost tails): replies by number
     of the given type, from 1."""
 
     def __init__(self, port, kind, cuts):
@@ -58,7 +58,7 @@ class CutReplies:
 
 
 class CutRequests:
-    """The transport with the last `cut` bytes of chosen requests lost (#540): requests by number of the given type,
+    """The transport with the last `cut` bytes of chosen requests lost: requests by number of the given type,
     from 1."""
 
     def __init__(self, port, kind, cuts):
@@ -201,7 +201,7 @@ class FastSerialTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_lost_reply_tails_damaged_cut_short_and_aborted_transfers(self):
-        """Kept: integrity with requests in flight: a reply whose tail is lost (#306) is asked again and the bytes come
+        """Kept: integrity with requests in flight: a reply whose tail is lost is asked again and the bytes come
         whole; a damaged piece or a write cut short never replaces the target (file.write_end's CRC-32 and SHA-256);
         an aborted read leaves the device answering and the file readable again."""
         self.start()
@@ -248,7 +248,7 @@ class FastSerialTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_cut_outbound_write_requests_recover_and_unrecoverable_loss_keeps_old_file(self):
-        """#540: a pipelined file.write_data request that loses bytes on the way counts bad_crc on the device while the
+        """A pipelined file.write_data request that loses bytes on the way counts bad_crc on the device while the
         later requests in flight answer range; the host resumes at the missing offset in 1 KiB pieces, and
         file.write_end still verifies the read-back. Persistent loss fails clearly without replacing the existing file."""
         self.start()

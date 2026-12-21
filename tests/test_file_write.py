@@ -1,4 +1,4 @@
-"""XY Forever USB file write (Test 049, --xyf-product): b's path scope, the stock "wb" open
+"""XY Forever USB file write (--xyf-product): b's path scope, the stock "wb" open
 flags, the host tool and builder wiring, the library add plan and the SCREEN PNG. No device
 execution."""
 
@@ -245,7 +245,7 @@ class LibraryAddTest(unittest.TestCase):
 
 
 class ScreenTest(unittest.TestCase):
-    """Test 053: the host's PNG conversion of the framebuffer view (SCREEN)."""
+    """The host's PNG conversion of the framebuffer view (SCREEN)."""
 
     def test_png_orientation_and_colours(self):
         from xyf_dev.host import xyf_host as host

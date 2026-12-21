@@ -1,5 +1,5 @@
 """menu_link (the USB service's command link) and the file boot link it rides on: Result layout,
-decoder, link timing and wiring; no device execution. The Test024 held session is gone."""
+decoder, link timing and wiring; no device execution. The earlier held session is gone."""
 
 import re
 import struct
@@ -116,7 +116,7 @@ class MenuLinkTest(unittest.TestCase):
         poll = SESSION[SESSION.index('Result Stock121PeerSession::poll(U32 now) {') :]
         idle = poll[poll.index('if ((hold_ || watch_) && !role() && !agreed_) {') :]
         idle = idle[: idle.index('\n    }\n')]
-        # observe, then (Test027) a served storage request counts as activity, then the idle check.
+        # observe, then a served storage request (remote read) counts as activity, then the idle check.
         order = [
             idle.index(s)
             for s in (
@@ -141,7 +141,7 @@ class MenuLinkTest(unittest.TestCase):
             self.assertLess(len(text), 58, text)  # one console line (60 columns)
 
     def test_no_pre_copy_hook(self):
-        # The Test024 held session ran as a hook before file boot; v3 has only file boot's session.
+        # The earlier held session ran as a hook before file boot; v3 has only file boot's session.
         self.assertNotIn('xy_forever_menu_link', (ROOT / 'target/boot/cold.cpp').read_text())
         self.assertNotIn('xy_forever_menu_link', SOURCE)
 

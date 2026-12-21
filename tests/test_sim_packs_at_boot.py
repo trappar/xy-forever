@@ -1,5 +1,5 @@
-"""Content packs at boot (#290), in the simulator: turning a pack on or off or deleting it only saves the choice
-(config.json: desired.packs, #413 one list for every base, and desired.deleted); menu.converge (the boot the menu's PLAY starts) runs the boot
+"""Content packs at boot, in the simulator: turning a pack on or off or deleting it only saves the choice
+(config.json: desired.packs, one list for every base, and desired.deleted); menu.converge (the boot the menu's PLAY starts) runs the boot
 plan, one step at a time, and job.status says which step (plan_step of plan_steps, plan_label). A turned-on .tfw is
 imported, linked and deleted from the inbox, the saved name becomes the pack's folder; turned off, it is unlinked
 (its files stay); deleted, its folder and records go and the blob collector frees its space. An official firmware
@@ -24,11 +24,11 @@ CONFIG = 'xy-forever/config.json'
 BASE = 'opxy-121'
 PLAY, SHIFT, STOP, M1, M4, CLICK2 = (xyf_host.KEYS[k] for k in ('play', 'shift', 'stop', 'm1', 'm4', 'click2'))
 KNOB1 = 10  # its push (menu key_knob1)
-KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # #187: knob 1 one row (injected only)
+KNOB1_BACK, KNOB1_ON = xyf_host.KEYS['knob1-'], xyf_host.KEYS['knob1+']  # knob 1 one row (injected only)
 
 
 def row(n):
-    """#187: home's row n from the top, knob 1's push (the rows: home_row)."""
+    """home's row n from the top, knob 1's push (the rows: home_row)."""
     return [KNOB1_BACK] * 5 + [KNOB1_ON] * n + [KNOB1]
 
 
@@ -48,7 +48,7 @@ def size(k):
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class PacksAtBoot(I.PackSetup):
     def seeded(self):
-        if 'not_official' in self._testMethodName:  # the default base as a previous OS (#407), not an official one
+        if 'not_official' in self._testMethodName:  # the default base as a previous OS, not an official one
             from xy_forever.xyf_entry import firmware_document
 
             entry = self.root / 'xy-forever/firmware' / BASE
@@ -57,9 +57,9 @@ class PacksAtBoot(I.PackSetup):
 
     @pytest.mark.gate  # a simulator sweep: four boots in a chain
     def test_turn_on_import_at_boot_turn_off_then_delete(self):
-        """The whole life of a pack, every change a save that the next boot applies (#290's criteria). #375: freeing
+        """The whole life of a pack, every change a save that the next boot applies. Freeing
         the space among many blobs another pack keeps reads the blob folder once (a listing by index read it again for
-        every blob: minutes on the device); #376: a step's line is in the menu log's file while the step runs."""
+        every blob: minutes on the device); a step's line is in the menu log's file while the step runs."""
         blobs = self.root / 'xy-forever/blobs'
         blobs.mkdir(parents=True, exist_ok=True)
         kept = sorted(hashlib.sha256(b'kept %d' % i).hexdigest() for i in range(300))
@@ -86,7 +86,7 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.listed('fixture')[0]['state'], 'active')
         lines = self.plan_lines()
         self.assertIn('plan: step | 1/2 | Importing a content pack', lines)
-        self.assertIn('plan: done | Importing a content pack | 2', lines)  # #413: the members it extracted
+        self.assertIn('plan: done | Importing a content pack | 2', lines)  # the members it extracted
         # off: unlinked at the next boot, its files kept
         self.save('disable', 'fixture', ('', None))
         self.assertEqual(self.boot(), [(1, 1, 'Turning off fixture')])
@@ -99,7 +99,7 @@ class PacksAtBoot(I.PackSetup):
         # deleted: a mark, then the folder, its records and its blobs go at the next boot (and blobs nothing keeps)
         for i in range(2000):
             (blobs / hashlib.sha256(b'lost %d' % i).hexdigest()).write_bytes(b'x')
-        self.save('delete', 'fixture', ('fixture', 'fixture'))  # #413: its on kept until the plan deletes it
+        self.save('delete', 'fixture', ('fixture', 'fixture'))  # its on kept until the plan deletes it
         filed = set()
         self.assertEqual(
             self.boot(filed), [(1, 3, 'Deleting fixture'), (2, 3, 'Freeing space'), (3, 3, 'Saving settings')]
@@ -149,9 +149,9 @@ class PacksAtBoot(I.PackSetup):
         wait('Changes: 2: ')
 
     def test_config_version_2_saves_the_packs_with_the_selection(self):
-        """config.get and config.set version 2 (protocol 1.36): the base, the packs on (#413: one list for every base)
+        """config.get and config.set version 2 (protocol 1.36): the base, the packs on (one list for every base)
         and the delete marks, saved with the selection, an empty Mods page's too (the next boot applies them, as above);
-        a malformed pack line (a base's own, as before #413), another base and version 3 change nothing."""
+        a malformed pack line (a base's own, as in the older per-base lists), another base and version 3 change nothing."""
         code, f = packs.saved(self.dev)
         self.assertEqual(code, ids.S_OK)
         self.assertEqual((f['version'], f['base'], f['on'], f['deleted']), (2, BASE, None, []))
@@ -188,12 +188,12 @@ class PacksAtBoot(I.PackSetup):
 
     @pytest.mark.gate  # the menu driven key by key
     def test_the_content_page_reads_toggles_and_deletes(self):
-        """The Content page (#292), beside Mods: a .tfw shows its pack's name, size, version and author a moment after
+        """The Content page, beside Mods: a .tfw shows its pack's name, size, version and author a moment after
         the page opens (read from its ZIP directory and manifest, nothing written), and the disk free after the next
         boot in the header; knob 2's push saves it on (the figure counts its import, less the .tfw the import
         deletes), knob 1's push opens its page. A rescan (the save's write ends in one) keeps the page, its rows and its
-        result. #293: home's Changes row lists the pack turned on, holding m4 there undoes it; with too little disk to
-        unpack it, m4 on home is refused, nothing started. #413: m4 on Content saves the delete mark (#290) at once, the
+        result. Home's Changes row lists the pack turned on, holding m4 there undoes it; with too little disk to
+        unpack it, m4 on home is refused, nothing started. m4 on Content saves the delete mark at once, the
         pack listed as marked with its on kept; m4 again, or holding m4 on its Changes row, takes the mark away (the pack
         on, as it was); marked again, the next boot's plan removes it."""
         rows = [
@@ -214,7 +214,7 @@ class PacksAtBoot(I.PackSetup):
 
         def home_row(name):
             """Home's row name, from the rows the menu shows now (the simulator's 'menu: rows' line: firmware, content,
-            mods with mods on, changes while there are some, settings; #393), as row's keys."""
+            mods with mods on, changes while there are some, settings), as row's keys."""
             deadline = time.monotonic() + bounds.WAIT_S
             while True:
                 shown = [line.split('] menu: rows ', 1)[1] for line in log() if '] menu: rows ' in line]
@@ -298,7 +298,7 @@ class PacksAtBoot(I.PackSetup):
         ):
             self.assertLess(time.monotonic(), hang_deadline, self.saved())
             self.sim.advance(100)
-        self.sim.advance(500)  # the packs read again after the save's write: the rows stay meanwhile (#413)
+        self.sim.advance(500)  # the packs read again after the save's write: the rows stay meanwhile
         self.assertEqual(sum('] pack page: reading' in line for line in log()), reading)
         press(KNOB1)
         page(
@@ -310,7 +310,7 @@ class PacksAtBoot(I.PackSetup):
         press(M1)
 
         def changes(want):
-            """#293: home's Changes row and the list, as last logged, once they are want."""
+            """home's Changes row and the list, as last logged, once they are want."""
             deadline = time.monotonic() + bounds.WAIT_S
             while True:
                 got = [line.split('] menu: changes ', 1)[1] for line in log() if '] menu: changes ' in line]
@@ -325,7 +325,7 @@ class PacksAtBoot(I.PackSetup):
                 self.assertLess(time.monotonic(), deadline, self.saved())
                 self.sim.advance(100)
 
-        # #293: the Changes row (after Content) counts the pack turned on; m4's press on its row undoes it (#413: no
+        # The Changes row (after Content) counts the pack turned on; m4's press on its row undoes it (no
         # hold, as on Content)
         press(M1)
         changes('Changes: 1: Fixture Pack=on')
@@ -361,11 +361,11 @@ class PacksAtBoot(I.PackSetup):
             ]
         )
         listed = 'pack row: Fixture Pack | %%d | %s | official firmware | 1.2.3 | Tester' % size(kib(unpacked))
-        marked = [  # #413: no line saying so: the row and the free space after the next boot show it
-            listed % 24,  # #413: still listed, marked (and its change), no longer on
+        marked = [  # no line saying so: the row and the free space after the next boot show it
+            listed % 24,  # still listed, marked (and its change), no longer on
             'pack page: 1 rows, %s free, the list' % size(free + kib(len(data))),
         ]
-        press(M4)  # #413: marked at once, no hold
+        press(M4)  # marked at once, no hold
         page(marked)
         saved(('test.tfw', 'test.tfw'))  # its on kept
         press(M4)  # undone on Content: on, as it was
@@ -374,7 +374,7 @@ class PacksAtBoot(I.PackSetup):
         press(M4)
         page(marked)
         saved(('test.tfw', 'test.tfw'))
-        # #293: the delete's row; its undo keeps the pack (on, as it was before the mark)
+        # The delete's row; its undo keeps the pack (on, as it was before the mark)
         press(M1)
         changes('Changes: 1: Fixture Pack=delete')
         for k in home_row('changes'):
@@ -395,7 +395,7 @@ class PacksAtBoot(I.PackSetup):
     def test_a_pack_on_a_base_that_is_not_official_reaches_the_os_and_stays_across_switches(self):
         """A sound pack is only data the OS reads from content/dlc/: turned on with the previous OS (or Open-XY) as the
         base, the plan imports and links it as on OS 1.2.1. A base switch never moves content/dlc/: the pack stays,
-        once, on the other base and back. #413: the packs are one choice for every base: turned off on the other base,
+        once, on the other base and back. The packs are one choice for every base: turned off on the other base,
         it stays off back on the first (no base turns it on again)."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
@@ -420,12 +420,12 @@ class PacksAtBoot(I.PackSetup):
         installed()
         self.save('disable', 'fixture', ('', None))  # off, on this base
         self.assertEqual(self.boot(), [(1, 1, 'Turning off fixture')])
-        pick(BASE, 'knob2-')  # back: still off (before #413 its own list turned it on again)
+        pick(BASE, 'knob2-')  # back: still off (with a list per base, its own list turned it on again)
         self.assertTrue(self.retained.exists())
         self.assertFalse(self.live.exists())
 
     def test_a_firmware_pick_is_its_own_row_and_one_press_undoes_it(self):
-        """#413: a firmware picked on home is a Changes row naming the firmware (it read "saved setup = apply" while no
+        """A firmware picked on home is a Changes row naming the firmware (it read "saved setup = apply" while no
         boot had written the applied record, and could not be undone); m4's press on it picks the firmware the last
         boot started again, saved, and the next boot starts that one as if nothing had changed: no plan step."""
 
@@ -476,7 +476,7 @@ class PacksAtBoot(I.PackSetup):
             [p.relative_to(self.live).as_posix() for p in self.live.rglob('*')], ['samples', 'samples/theirs.wav']
         )
         self.assertFalse(self.retained.exists() or self.records.exists())
-        self.assertEqual(self.saved(), ('fixture', None))  # #470: the name saved on is the pack's, never its file's
+        self.assertEqual(self.saved(), ('fixture', None))  # the name saved on is the pack's, never its file's
         for k in row(1):  # home's Content row: the pack, on and not ours
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
@@ -487,11 +487,11 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(rows[-1].split('] pack row: ', 1)[1].split(' | ')[:2], ['fixture', '1'])
 
     def test_the_developers_three_packs_copied_into_the_inbox_show_once_each(self):
-        """#425, the hands-on pass of 2026-12-14 in small: one pack imported and on (fixture), one folder in content/dlc
+        """A hands-on pass in small: one pack imported and on (fixture), one folder in content/dlc
         without our records (theirs), then three .tfw copied into the inbox (both packs again, and a new one) and the
         Content page opened. One pack is one row, by its folder: the two .tfw of packs already here have none and go
         from the inbox without a plan step; nothing is imported twice. After turning the pack off and two boots, the
-        second boot plans nothing, each pack is still one row, and no .tfw is read again (inbox-packs.json). #418: the
+        second boot plans nothing, each pack is still one row, and no .tfw is read again (inbox-packs.json). The
         new one turned on, its import step has its pack's name."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])  # fixture: on
@@ -559,7 +559,7 @@ class PacksAtBoot(I.PackSetup):
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 1))[0], ids.S_OK)
             self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', k, 0))[0], ids.S_OK)
         rows_are(['Other', 'Theirs', 'fixture'])
-        # #418: turned on, its import step is named as the page names it (its kept facts), not by its file
+        # Turned on, its import step is named as the page names it (its kept facts), not by its file
         self.assertEqual(self.change('enable', 'new.tfw'), ids.S_OK)
         deadline = time.monotonic() + bounds.WAIT_S
         while 'new.tfw' not in (self.saved()[0] or ''):
@@ -568,8 +568,8 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.boot(shown=False)[0], (1, 2, 'Importing Other'))
 
     def test_a_pack_sent_again_under_another_name_turns_on_and_no_name_is_left_naming_nothing(self):
-        """#470: a pack turned off, then its .tfw sent again under another name, on (the web app's upload): the menu
-        removes the .tfw as a duplicate (#425) and the name saved on becomes the pack's, so the next start turns it on.
+        """A pack turned off, then its .tfw sent again under another name, on (the web app's upload): the menu
+        removes the .tfw as a duplicate and the name saved on becomes the pack's, so the next start turns it on.
         A name that names no pack (one left by an older build) is forgotten at that start."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
@@ -592,9 +592,9 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(self.saved(), ('fixture', None))
 
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
-        """#418: a pack turned on on the Content page, then m4 on home while its save is still written (the config
+        """A pack turned on on the Content page, then m4 on home while its save is still written (the config
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
-        imports the pack and boots, with no other key. #455: its progress screen is the last frame before the OS."""
+        imports the pack and boots, with no other key. Its progress screen is the last frame before the OS."""
 
         def log():
             return self.sim.log.read_text(errors='replace').splitlines()
@@ -632,7 +632,7 @@ class PacksAtBoot(I.PackSetup):
                 self.fail(menu_log.live(self.dev)[3][-8:])
             self.sim.advance(50)
         self.assertFalse([line for line in log() if 'Busy' in line])
-        # #455: the frames drawn from the press to the OS (sim frame log): home while the save ends, then the plan's
+        # The frames drawn from the press to the OS (sim frame log): home while the save ends, then the plan's
         # progress screen, then the starting screen (the logo), nothing between them (no home)
         self.assertEqual(
             [x.split('frame: ', 1)[1].split(' at ')[0] for x in log()[since:] if 'frame: ' in x],
@@ -647,7 +647,7 @@ class PacksAtBoot(I.PackSetup):
         )
 
     def test_three_quick_pack_saves_then_boot_at_once_boot_with_all_three(self):
-        """#470, the developer's pass: every pack off, three turned on from the web app in quick succession, then m4 on
+        """The developer's pass: every pack off, three turned on from the web app in quick succession, then m4 on
         home at once. The OP-XY takes each pack-only save at once (no package list read, no wait for the earlier
         save's write), so the boot's plan has all three; a save that comes after the boot's key is refused as such
         (booting), never left waiting until USB goes away."""
@@ -680,7 +680,7 @@ class PacksAtBoot(I.PackSetup):
         self.assertEqual(sorted((self.saved()[0] or '').split(',')), sorted(names))
 
     def test_menu_continue_runs_the_saved_plan_as_m4_does(self):
-        """#471: menu.continue (xyf-host continue, the npm client's continueBoot) boots through the saved plan, as m4
+        """menu.continue (xyf-host continue, the npm client's continueBoot) boots through the saved plan, as m4
         on home does: a pack turned on is imported before the OS starts, never left for a later boot."""
         self.save('enable', 'test.tfw', ('test.tfw', None))
         self.assertEqual(self.dev.call(ids.CONTINUE, b'')[0], ids.S_OK)

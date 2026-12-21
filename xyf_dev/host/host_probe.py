@@ -1,4 +1,4 @@
-"""What the menu observed, for xyf_host.py (#288): its raw input events, its frame times, free storage.
+"""What the menu observed, for xyf_host.py: its raw input events, its frame times, free storage.
 
 All read-only: the events and frame times come from diag.status (blocks INP1, FRM1), the free space from
 storage.space.

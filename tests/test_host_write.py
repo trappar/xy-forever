@@ -1,4 +1,4 @@
-"""#371: a put's SHA-256 check of a file over file.hash's limit (too_large) is no mismatch: the host reads it back and
+"""A put's SHA-256 check of a file over file.hash's limit (too_large) is no mismatch: the host reads it back and
 hashes it, or says plainly it could not check."""
 
 import argparse
@@ -253,7 +253,7 @@ class HostWriteTests(unittest.TestCase):
         return code, out.getvalue()
 
     def test_put_hashed_by_its_read_back_is_not_hashed_again(self):
-        """#419: a 1.40 write's read-back gave the SHA-256: no file.hash, no read-back over USB."""
+        """A 1.40 write's read-back gave the SHA-256: no file.hash, no read-back over USB."""
         data = b'x' * 100
         dev = Dev(b'never asked')
         dev.call = mock.Mock(side_effect=AssertionError('file.hash sent'))
@@ -282,7 +282,7 @@ class HostWriteTests(unittest.TestCase):
 
 
 class WriteAreaTests(unittest.TestCase):
-    """#513: the write area is /yaffs2 (but bootloader.dev and upgrade/) and all of /fat32; the depth rule is /yaffs2's."""
+    """The write area is /yaffs2 (but bootloader.dev and upgrade/) and all of /fat32; the depth rule is /yaffs2's."""
 
     def test_fat32_is_writable_whole(self):
         for path in ('/fat32/projects/workspace.xy', '/fat32/xyf-test', '/fat32/upgrade', '/fat32/bootloader.dev'):

@@ -89,7 +89,7 @@ def main():
 
     out = Path(sys.argv[1]) if sys.argv[1:] else PREVIEWS
     out.mkdir(parents=True, exist_ok=True)
-    for folder in (out,):  # #418: no stale screens left beside new ones
+    for folder in (out,):  # no stale screens left beside new ones
         for old in folder.glob('*.png'):
             old.unlink()
     lib = build()
@@ -99,7 +99,7 @@ def main():
 
 
 def product_previews(lib, fb, out=None):
-    """#418: every screen of the product build and its states, in the redesigned frame (#187), as PNGs
+    """Every screen of the product build and its states, in the redesigned frame, as PNGs
     in out (None: none); returns {name: the texts its frame cut or drew past the screen} (the fit check's)."""
     cuts = {}
     lib.ui_cuts()
@@ -138,7 +138,7 @@ def product_previews(lib, fb, out=None):
     start()
     lib.flow_storage(4)  # 193: checking (a full scan)
     save('home-storage-checking.png')
-    lib.flow_wait_phase(1)  # #418: its dot's other phase
+    lib.flow_wait_phase(1)  # its dot's other phase
     save('home-storage-checking-blink.png')
     lib.flow_wait_phase(0)
     lib.flow_storage(5)
@@ -217,7 +217,7 @@ def product_previews(lib, fb, out=None):
     lib.flow_key(KNOB1)
     lib.flow_key(KNOB1)
     save('settings-screen-saver.png')
-    # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (#418: each step's count;
+    # Uninstall (About's last row): what it does, holding m4 (the band), its progress screen (each step's count;
     # a moment between counts holds the bar, no count), its failed end.
     start()
     row(2)
@@ -246,7 +246,7 @@ def product_previews(lib, fb, out=None):
         mods_save(name)
     lib.ui_render_lines_back(fb, b'uninstall failed', b'OS differs from OP-XY 1.2.1', b'back')
     keep('uninstall-failed.png')
-    # A plan's progress screen (#418, the "E - Dots" design): one step (no "step n of N") early, in the middle,
+    # A plan's progress screen (the "E - Dots" design): one step (no "step n of N") early, in the middle,
     # nearly done; a plan's step; the first start's; saving settings (its record: "0 of 1"), alone and as a plan's last
     # step; an import before it knows its files ("0 of ..."), then counting, then STOP pressed (the orange line).
     for name, title, plan, done, total in (
@@ -282,7 +282,7 @@ def product_previews(lib, fb, out=None):
         mods_save(name)
     lib.mods_reset()
     lib.mods_saving(0, 0, 0)
-    # #418: a plan's steps share the dots by their expected time (step_times.hpp): dc (226.6 MB) imported, then
+    # A plan's steps share the dots by their expected time (step_times.hpp): dc (226.6 MB) imported, then
     # turned on with snaps, then the settings saved; dc's import fills most of the grid
     dc = [*lib.pack_steps_ms([[0, 1, 226_559_648, 0], [3, 0, 0, 1733]]), lib.step_ms(b'record')]
 
@@ -323,7 +323,7 @@ def product_previews(lib, fb, out=None):
     lib.mods_progress(6000)
     lib.mods_key(M1, 1)
     mods_save('progress-10-stopping.png')
-    # The first start's setup (#412: an OS file's and the content's bytes in MiB; its content packs read: a moment
+    # The first start's setup (an OS file's and the content's bytes in MiB; its content packs read: a moment
     # between counts).
     lib.mods_reset()
     lib.mods_saving(0, 0, 0)
@@ -335,7 +335,7 @@ def product_previews(lib, fb, out=None):
     ):
         lib.mods_progress_title(title)
         lib.mods_plan(step, 5)
-        lib.mods_setup_weights(step)  # #418: each step's share its expected time's
+        lib.mods_setup_weights(step)  # each step's share its expected time's
         lib.mods_count(done, total, mb, phase)
         lib.mods_counted(0)
         lib.mods_progress(1000 * step)
@@ -346,7 +346,7 @@ def product_previews(lib, fb, out=None):
     lib.mods_setup_weights(5)
     lib.mods_progress(6000)
     mods_save('first-start-5.png')
-    # The full-screen states: starting the OS, the question (#65), a fault no menu follows, the USB service's lines, B's
+    # The full-screen states: starting the OS, the question, a fault no menu follows, the USB service's lines, B's
     # crash, the screen saver.
     lib.ui_render_starting(fb, b'OP-XY 1.2.1', b'')
     keep('starting.png')

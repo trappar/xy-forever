@@ -15,7 +15,7 @@ OK, GENERAL, NO_SESSION, NOT_SUPPORTED = 0x2001, 0x2002, 0x2003, 0x2005
 INVALID_HANDLE, WRITE_PROTECTED, ACCESS_DENIED, PARTIAL_DELETION = 0x2009, 0x200D, 0x200F, 0x2012
 NO_OBJECT_INFO, SESSION_OPEN, BUSY = 0x2015, 0x201E, 0x2019
 STORAGE, ROOT_PARENT = 0x00010001, 0xFFFFFFFF
-USER = 0x00020001  # #513: /fat32
+USER = 0x00020001  # /fat32
 FOLDER, FILE = 0x3001, 0x3000
 
 
@@ -151,7 +151,7 @@ class MtpResponderTests(unittest.TestCase):
         self.assertTrue({0x1002, 0x1007, 0x1009, 0x100B, 0x100C, 0x100D, 0x101B} <= operations)
         identity = dict(manufacturer='XY Forever', model='OP-XY', version='1', serial='0')
         self.assertEqual(mtp_read.device_info(data), identity)
-        c.native.set_serial('ABCD1234')  # #288: the unit's serial, as the stock dev-menu MTP's
+        c.native.set_serial('ABCD1234')  # the unit's serial, as the stock dev-menu MTP's
         self.assertEqual(mtp_read.device_info(c.transaction(0x1001)[2]), dict(identity, serial='ABCD1234'))
         self.assertEqual(c.transaction(0x1004)[0], NO_SESSION)
         self.open()
@@ -236,7 +236,7 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual((code, params, data), (OK, (10,), self.big[-10:]))
 
     def test_4_kib_pieces_as_the_usb_driver_takes_them(self):
-        """#144: with 4 KiB pieces (the default) a download fills the IN staging around the 12-byte header (the
+        """With 4 KiB pieces (the default) a download fills the IN staging around the 12-byte header (the
         driver takes whole 512-byte packets only, so a read that waited for 4096 bytes of room would never start),
         every read and write call moves at most 4 KiB, and the bytes are the same."""
         self.open()
@@ -302,7 +302,7 @@ class MtpResponderTests(unittest.TestCase):
         self.assertEqual(c.transaction(0x100D, data=b'x')[0], NO_OBJECT_INFO)
 
     def test_user_storage(self):
-        """#513: /fat32 is the second storage, user: its own root and handles, written in place (no tmp/ upload),
+        """/fat32 is the second storage, user: its own root and handles, written in place (no tmp/ upload),
         and none of /yaffs2's protections (the marker and upgrade/ are plain names there)."""
         user = Path(str(self.folder) + '.fat32')
         (user / 'projects').mkdir()

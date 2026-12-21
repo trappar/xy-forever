@@ -298,7 +298,7 @@ class TestOpenXyZipSim(unittest.TestCase):
             self.assertEqual((seeded / 'content/op1_factory.json').read_bytes(), official_catalog)
 
             # Picked to boot next only (its content not in place): a replace sends the build alone, as the web app's
-            # (#457: the next start puts its content in place)
+            # (the next start puts its content in place)
             self.assertEqual(dev.set_startup(entry_id), 0)
             lines.clear()
             rc = open_xy_zip.add_bundle(dev, open_xy_zip.parse_zip(zip1), replace=entry_id, out=lines.append)

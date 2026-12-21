@@ -106,7 +106,7 @@ class Memory:
         if mode == 3:
             self.selected = payload[8:-33].decode()
             return 0, struct.pack('<III', 1, 1, 0)
-        if getattr(self, 'continued', False):  # #471: the saved plan after menu.continue: booting, or the menu stays
+        if getattr(self, 'continued', False):  # the saved plan after menu.continue: booting, or the menu stays
             self.continued = False
             if self.error == 'plan':
                 return 0, struct.pack('<III', 1, 2, 0) + b'pack import failed'
@@ -235,7 +235,7 @@ class Persist(unittest.TestCase):
                     self.assertNotIn(keep.CONFIG, self.device.data)
 
     def test_a_plan_that_stays_in_the_menu_is_a_failure(self):
-        """#471: menu.continue runs the saved plan first; when it ends without booting, the boot step says why."""
+        """menu.continue runs the saved plan first; when it ends without booting, the boot step says why."""
         self.device.error = 'plan'
         self.assertEqual(self.install(), 1, self.lines)
         self.assertEqual(self.device.calls[-2:], [P.CONTINUE, P.ids.MENU_CONVERGE])

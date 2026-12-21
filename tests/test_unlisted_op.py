@@ -1,5 +1,5 @@
 """What the unlisted dev commands diag.mtp (0x61) and diag.mtp_usb (0x62) answer to a request none of their ops
-takes (target/usb/unlisted_op.hpp): no op is an unlisted type, unsupported (issue 113: the device's 0x62 answered
+takes (target/usb/unlisted_op.hpp): no op is an unlisted type, unsupported (on the device, 0x62 once answered
 bad_request and failed hello/unlisted-types). The status itself: tests/native/unlisted_op_test.cpp."""
 
 import re

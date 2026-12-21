@@ -154,7 +154,7 @@ class MtpSessionTests(unittest.TestCase):
         self.assertEqual(self.file_command(), P.S_OK)  # an open session holds nothing
         code, _, info = self.c.transaction(0x1001)
         self.assertEqual(code, R.OK)
-        self.assertEqual(mtp_read.device_info(info)['serial'], 'SIM00001')  # the simulator's metadata serial (#288)
+        self.assertEqual(mtp_read.device_info(info)['serial'], 'SIM00001')  # the simulator's metadata serial
         self.opened()
         xyf = self.folder('xy-forever')
         names = self.c.named(xyf)
@@ -182,7 +182,7 @@ class MtpSessionTests(unittest.TestCase):
         self.assertEqual((self.root / 'user/x.bin').read_bytes(), b'abc')
         self.assertEqual(self.c.transaction(0x100B, params[2])[0], R.OK)
         self.assertFalse((self.root / 'user/x.bin').exists())
-        shutil.rmtree(self.root / 'xy-forever/tmp')  # #144: tmp/ gone: the open makes it again
+        shutil.rmtree(self.root / 'xy-forever/tmp')  # tmp/ gone: the open makes it again
         code, params, _ = self.c.transaction(0x100C, R.STORAGE, user, data=R.object_info('y.bin', 3, parent=user))
         self.assertEqual(code, R.OK)
         self.assertEqual(self.c.transaction(0x100D, data=b'def')[0], R.OK)
@@ -202,7 +202,7 @@ class MtpSessionTests(unittest.TestCase):
 
     @pytest.mark.sim
     def test_user_storage_fat32(self):
-        """#513: the user storage is /fat32, served by A's FatFs provider over the simulated eMMC (a FAT32 image made
+        """The user storage is /fat32, served by A's FatFs provider over the simulated eMMC (a FAT32 image made
         as the device's: an MBR, /projects/workspace.xy): browse, download, upload in place, rename, delete."""
         self.enter()
         self.opened()
@@ -235,7 +235,7 @@ class MtpSessionTests(unittest.TestCase):
 
     @pytest.mark.sim
     def test_upload_during_a_file_hash(self):
-        """#327: an MTP upload that comes while file.hash runs goes through: the hash lets go of its file for the
+        """An MTP upload that comes while file.hash runs goes through: the hash lets go of its file for the
         operation (A opens its write window only with nothing of B's open) and goes on after it, still right. (Before,
         the upload failed with General_Error.)"""
         self.enter()

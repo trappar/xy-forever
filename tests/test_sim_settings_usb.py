@@ -1,7 +1,7 @@
-"""In the simulator: the device settings over USB (#516; settings.get, settings.set: protocol 1.43), through xyf
+"""In the simulator: the device settings over USB (settings.get, settings.set: protocol 1.43), through xyf
 settings (xyf.py, clients/python/src/xy_forever/device_settings.py). A change takes the Settings pages' own path: in effect at once
 (USB mode MTP turns serial off for the next request), saved to settings.json a quiet moment after the last change,
-Ask before control included (#65's rule lifted); a settings.json from a newer XY Forever is refused with the pages'
+Ask before control included (a host may change it too); a settings.json from a newer XY Forever is refused with the pages'
 reason and kept. The firmware labels match the spec's: tests/test_settings.py. Needs clang++ and the private stock
 1.2.1 images (skipped without them). No device access."""
 
@@ -31,7 +31,9 @@ class SettingsOverUsb(unittest.TestCase):
             seeded = self.seeded / 'xy-forever/settings.json'
             self.addCleanup(seeded.write_bytes, seeded.read_bytes())
             seeded.write_bytes(NEWER)
-        if 'repair' in self._testMethodName:  # #474: a start that repairs storage (a slow checkpoint), #65 as stored
+        if (
+            'repair' in self._testMethodName
+        ):  # a start that repairs storage (a slow checkpoint), Ask before USB control as stored
             T.SimulatorTest.setUp(self, ask=True, faults={'needs_repair': 1, 'unmount_ms': 600000})
             return
         T.SimulatorTest.setUp(self)
@@ -69,7 +71,7 @@ class SettingsOverUsb(unittest.TestCase):
         self.assertIn('ask before control off', said[2])
         dev = self.connect()
         self.assertEqual(ds.change(dev, 'saver', 'off'), 4)
-        self.assertEqual(ds.change(dev, 'ask before control', 'on'), 1)  # #65's rule lifted: a host may change it
+        self.assertEqual(ds.change(dev, 'ask before control', 'on'), 1)  # a host may change it too
         code, f = ds.read(dev)
         self.assertEqual((code, f['saver'], f['confirm'], f['saving']), (0, 4, 1, 1))  # in effect, not written yet
         self.assertEqual(self.saved(dev)['newer'], 0)
@@ -81,7 +83,7 @@ class SettingsOverUsb(unittest.TestCase):
         dev = self.connect()
         self.assertEqual(self.saved(dev)['power_on'], 1)
         self.assertEqual(self.stored()['power_on'], 'always')
-        self.assertEqual(ds.change(dev, 'workspaces', 'off'), 0)  # #508's setting, as the others
+        self.assertEqual(ds.change(dev, 'workspaces', 'off'), 0)  # the workspace swapping setting, as the others
         self.assertEqual(self.saved(dev)['workspaces'], 0)
         self.assertIs(self.stored()['workspaces'], False)
         for bad in (struct.pack('<III', 1, 5, 0), struct.pack('<III', 1, 4, 2), b''):  # no such setting or value
@@ -135,7 +137,7 @@ class SettingsOverUsb(unittest.TestCase):
 
     @pytest.mark.sim
     def test_usb_is_refused_until_the_settings_are_read_after_a_storage_repair(self):
-        """Kept: #474: while a start repairs storage, settings.json is not read yet: every request but hello is refused
+        """Kept: while a start repairs storage, settings.json is not read yet: every request but hello is refused
         as not ready, with no "Allow this computer?" (the seed's Ask before control is off); once the repair ends and
         the settings are read, the same request is answered, still without a question."""
         dev = self.connect()  # hello: answered during the repair

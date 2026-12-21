@@ -235,7 +235,7 @@ class PeerBootTests(unittest.TestCase):
                 break
         self.assertEqual(status, IDENTITY)
         self.assertFalse(server.ready())
-        # Each copy is CRC-checked once (088+): an unhashed owner does not re-check at restore and an
+        # Each copy is CRC-checked once: an unhashed owner does not re-check at restore and an
         # unhashed client does not re-check at admit (both check their boot copy at hand-off).
         server, client = self.unhashed_pair(image)
         self.advance(server, client, ADMIT)
@@ -329,7 +329,7 @@ class PeerBootTests(unittest.TestCase):
         self.assertEqual(client.accept(0, bytes(bad)), PROTOCOL)
 
     def test_small_blob_needs_a_sector(self):
-        """Test 063: a CheckStatus blob (52 bytes) needs a whole-sector destination (062 failure)."""
+        """A CheckStatus blob (52 bytes) needs a whole-sector destination (a smaller one failed on the device)."""
         image = bytes(range(52))
         for capacity in (0x100, 511):
             self.source = bytearray(image)

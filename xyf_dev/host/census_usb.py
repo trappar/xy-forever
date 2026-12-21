@@ -23,13 +23,13 @@ USB_MENU_FIELDS = (
 # usb_menu.hpp Stage2Word / Stage2Status: the stage-2 load record.
 USB_STAGE2_FIELDS = 'status detail version bytes load_ms trace_code trace_value reads'.split()
 USB_STAGE2_STATUS = 'none loaded missing link read check copy init hook'.split()
-# #107: the build identity; #314: replies that could not be written into the CDC; #349: the reboot marker this start
+# The build identity; replies that could not be written into the CDC; the reboot marker this start
 # found and what its greet flag said (usb_menu.hpp Greet).
 USB_IDENTITY_FIELDS = 'release image state ms kcycles'.split()
 USB_IMAGE_STATES = 'none hashing known unknown'.split()
 USB_REPLY_FIELDS = 'outages out_since_ms longest_ms'.split()
 USB_GREET = 'none unset set refused'.split()
-# Test 034: install log forwarding; Test 038: presence.
+# Install log forwarding; presence.
 USB_MENU_TAIL_FIELDS = (
     'log_lines log_sent log_skipped log_level_before log_sink_before install_step install_step_ms session_cap '
     'power_status boot_reason crash_restarts'

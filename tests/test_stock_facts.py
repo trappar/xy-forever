@@ -1,4 +1,4 @@
-"""pins/stock_facts.json (#303): the facts agree with the other pins, the build reads them, and with the private stock pair
+"""pins/stock_facts.json: the facts agree with the other pins, the build reads them, and with the private stock pair
 present every fact is recomputed and a changed one fails."""
 
 import copy

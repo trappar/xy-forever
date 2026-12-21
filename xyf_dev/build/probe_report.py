@@ -53,7 +53,7 @@ HEAP_FIELDS = 'context count base extent brk next_context cursor free_head free_
 
 
 def report_only_fixture():
-    """Known writer input for Test004; contains no cold hardware observation."""
+    """Known writer input; contains no cold hardware observation."""
     words = [0] * 90
     words[:3] = [0x32525058, 1, 360]
     words[4:8] = [1, 1, 1, 1]
@@ -107,7 +107,7 @@ def decode(data):
         heap=dict(zip(HEAP_FIELDS, words[80:90])),
     )
     if words[12] in (7, 8, 9, 10):
-        # Version7 (Test013): fresh mount plus direct YAFFS I/O. The after block
+        # Version 7: fresh mount plus direct YAFFS I/O. The after block
         # is an I/O record.
         io = words[48:79]
         signed = lambda v: v - (1 << 32) if v & 0x80000000 else v
@@ -207,7 +207,7 @@ def decode(data):
             )
         )
     if words[12] == 6:
-        # Version6 (Test012): fresh construct, write-denied read-only mount,
+        # Version 6: fresh construct, write-denied read-only mount,
         # marker read, image listing, unmount. marker_size high half is the
         # mount return code; after.log_callback0..3 carry extras.
         after = result['after']
@@ -242,7 +242,7 @@ def decode(data):
             and catalog == 2
         )
     if words[12] in (4, 5):
-        # Version4 (Test010): RAM-only stock device construction. 'before' is the
+        # Version 4: RAM-only stock device construction. 'before' is the
         # pre-construction state with device set to the constructed address;
         # the after block is the post-construction lookup trace plus shape mask
         # and pre-construction break; the heap block is post-construction.

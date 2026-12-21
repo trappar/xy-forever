@@ -52,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 VERSION = 1  # receipt format; a reader refuses a newer one
 CHECKS = paths.XYF / 'checks'  # receipts: <tree>.json (passed), <tree>.failed.json
-STEP_S = 120  # seconds: a step past it ends with its process group (#230)
+STEP_S = 120  # seconds: a step past it ends with its process group
 STEP_WALL_S = 15  # seconds: a step over it is reported (see the docstring)
 TOTAL_WALL_S = 30
 PYTEST = ('-m', 'pytest', '-n', 'auto', '--dist', 'worksteal')

@@ -88,7 +88,7 @@ class Keepalive:
 def keepalive_dir(args):
     """STATEDIR when ps args are a keepalive.sh loop (`sh .../keepalive.sh DIR`, as Keepalive.start runs it, or
     `bash -c .../keepalive.sh DIR`), else None. A command line that only mentions keepalive.sh (a grep filter on
-    this script's output) is none: stopping one killed the script's own pipeline, silently (#50)."""
+    this script's output) is none: stopping one killed the script's own pipeline, silently."""
     i = (2 if args[1:2] == ['-c'] else 1) if args and Path(args[0]).name.lstrip('-') in SHELLS else 0
     if len(args) > i + 1 and args[i].endswith('keepalive.sh') and Path(args[i + 1]).is_dir():
         return args[i + 1]

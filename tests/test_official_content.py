@@ -1,4 +1,4 @@
-"""target/content/official_content.hpp (#331): the official 1.2.1 paths the content set's job reads, and
+"""target/content/official_content.hpp: the official 1.2.1 paths the content set's job reads, and
 op1_factory.json put back after Open-XY added to it, by keeping each official list's official entries and only the
 official members. The always-run cases are synthetic; with the private inputs, the table is checked against the
 1.2.1 manifest, and OP-XYs' own op1_factory.json after an Open-XY install (a release's and a source build's) is put back

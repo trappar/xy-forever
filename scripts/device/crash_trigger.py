@@ -214,7 +214,7 @@ class Run(dp.Pass):
             detail, result = function(), 'PASS'
         except dp.StepFail as error:
             detail, result = str(error), 'FAIL'
-        except Exception as error:  # a bug or a local file problem: still a FAIL row (#50)
+        except Exception as error:  # a bug or a local file problem: still a FAIL row
             detail, result = '%s: %s' % (type(error).__name__, error), 'FAIL'
         row = dict(stage=stage, step=name, result=result, seconds=time.monotonic() - start, detail=detail)
         if self.folder:

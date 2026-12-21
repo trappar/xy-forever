@@ -162,7 +162,7 @@ class Session:
         return hashed
 
     def write(self, path, data):
-        """put, the stored file checked by its SHA-256: by the write's own read-back (1.40, #419), else file.hash."""
+        """put, the stored file checked by its SHA-256: by the write's own read-back (1.40), else file.hash."""
         if self.put(path, data):
             return
         if self.sha256(path, len(data)) != hashlib.sha256(data).digest():
@@ -261,7 +261,7 @@ class Session:
         for rel, data in sorted(sent.items()):
             self.put(scratch + '/' + rel, data)
         # Check the entire staged result, as stored now, before the sole publication rename: one SHA-256 per file, hashed
-        # on the device from 1.32 (#327), else read back over USB.
+        # on the device from 1.32, else read back over USB.
         for rel, data in sorted(sent.items()):
             if self.sha256(scratch + '/' + rel, len(data)) != hashlib.sha256(data).digest():
                 raise StoreError('staged package changed: %s' % rel)

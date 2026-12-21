@@ -175,7 +175,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(data, self.file(os_ldr)[:8192])
         self.assertEqual(dev.read_file(BASE + 'missing.txt')[0], ids.S_NOT_FOUND)
         self.assertEqual(dev.read_file('/fat320/x')[0], ids.S_BAD_REQUEST)
-        self.assertEqual(dev.read_file('/fat32/x')[0], ids.S_NOT_FOUND)  # #513: /fat32 is served (no such file)
+        self.assertEqual(dev.read_file('/fat32/x')[0], ids.S_NOT_FOUND)  # /fat32 is served (no such file)
         self.assertEqual(dev.read_file(os_ldr)[0], ids.S_TOO_LARGE)  # whole form above 4096 B
         code, body = dev.call(P.SCREEN, struct.pack('<I', 0))
         self.assertEqual((code, len(body)), (0, 4 + 1024))
@@ -194,7 +194,7 @@ class SimulatorTest(unittest.TestCase):
         path = BASE + 'log/sim/a.bin'
         self.assertEqual(self.write(dev, data, path), (0, len(data), zlib.crc32(data)))
         self.assertEqual(self.file(path), data)
-        # #413: a write puts no line on the menu (the USB mark says a host works)
+        # A write puts no line on the menu (the USB mark says a host works)
         self.assertNotIn('menu: usb line: USB', (self.dir / 'log.txt').read_text(errors='replace'))
         # file.write_staged checks the length first (bad_request), then the path (refused).
         payload = b'/yaffs2/upgrade/outside.bin\0' + hashlib.sha256(data).digest()
@@ -244,7 +244,7 @@ class SimulatorTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_an_os_restart_opens_the_menu_after_a_boot_once_or_a_greet(self):
-        """Kept: #345, #349: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`),
+        """Kept: B's reboot marker as it starts the OS: "menu" after a boot once asked over USB (`xyf dev`),
         so the OS's own restart (its reboot SysEx) opens the menu; after any other boot "OS started" with the stock
         OS's greet flag, so its restart opens the menu only when a host greeted first (`xyf menu`). A power-on, a fast
         power cycle that keeps SDRAM, and a restart with no greet boot the default."""
@@ -262,7 +262,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.library_boot(self.connect(), 'opxy-121')[0], 0)
         self.wait(both_os, what='booted once')
         frames = (self.dir / 'log.txt').read_text(errors='replace').split('frame: ')[1 + since :]
-        self.assertEqual([x.split(' at ')[0] for x in frames], ['starting'])  # #455: no switch, nothing to show
+        self.assertEqual([x.split(' at ')[0] for x in frames], ['starting'])  # no switch, nothing to show
         self.assertEqual(marker(), [0x52465859, 0xADB9A7A6, 0x401, 0])  # "YXFR", ~, reboot | menu, no crash
         boots = self.sim.status()['b_boots']
         self.assertTrue(self.sim.control('os reboot')['ok'])
@@ -579,7 +579,7 @@ class SimulatorTest(unittest.TestCase):
         """Kept: Fault: a failed write-window close is reported and retried. Every yaffs unmount fails: B's close gets 0 (status b_window 0), the window stays open;
         once unmounts work again A's own idle close takes it."""
         dev = self.connect(startup_ready=True)
-        _, windows, catalogs = self.b_window(dev)  # the menu log's start write (#356) closed one already
+        _, windows, catalogs = self.b_window(dev)  # the menu log's start write closed one already
         self.assertEqual(self.write(dev, b'close\n', BASE + 'log/w/close.txt')[0], 0)
         self.sim.set('fail_unmount', 1)
         self.sim.advance(self.SETTLE_MS + 1000)
@@ -693,7 +693,7 @@ class SimulatorTest(unittest.TestCase):
             ),
             ('ok', 2, 'done', 'ok'),
         )
-        # The repair's mount, then the menu log's start write (#356).
+        # The repair's mount, then the menu log's start write.
         status = self.wait(lambda s: s['rw_mounts'] == rw + 2 and s['rw_open'] == 0, what="the menu log's write")
         self.assertEqual(status['needs_repair'], 0)
         self.assertTrue(self.menu_catalog(dev)['items'])
@@ -911,7 +911,7 @@ class SimulatorTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_replies_that_cannot_leave_are_shown_and_counted(self):
-        """Kept: #314: a USB link that stops answering while the menu runs is never silent. Replies that cannot be
+        """Kept: a USB link that stops answering while the menu runs is never silent. Replies that cannot be
         written (an IN urb that never completes) put a line on the menu until one gets out; the next STATUS counts it."""
         dev = self.connect()
         line = 'menu: usb line: USB: replies are not getting out: reconnect the cable.'
@@ -991,7 +991,7 @@ class SimulatorTest(unittest.TestCase):
         with self.assertRaises((OSError, TimeoutError)):
             self.write(dev, data, path)
         status = self.wait(lambda s: s['cuts'] == 1 and s['listening'], what='power cut and restart')
-        self.assertGreaterEqual(status['storage_ops'], ops + 3)  # and the next start's (the menu log's, #356)
+        self.assertGreaterEqual(status['storage_ops'], ops + 3)  # and the next start's (the menu log's)
         self.assertEqual(status['power_ons'], 2)
         self.assertEqual(self.file(path), data[:4096])  # what reached storage before the cut stays
         dev = self.connect()
@@ -1060,7 +1060,7 @@ class SimulatorTest(unittest.TestCase):
         (folder / 'café.txt').write_bytes(b'12345')
         want['café.txt'.encode()] = (0, 5)
         dev = self.connect(startup_ready=True)
-        rw = self.sim.status()['rw_mounts']  # the menu log's start write (#356)
+        rw = self.sim.status()['rw_mounts']  # the menu log's start write
         pages, skip = 0, 0
         while True:
             code, body = dev.call(P.LIST_DIR, raw_path(BASE + 'big/') + struct.pack('<I', skip))
@@ -1123,7 +1123,7 @@ class SimulatorTest(unittest.TestCase):
     @pytest.mark.sim
     @pytest.mark.gate  # a simulator UI flow (keys, three minutes of device time): the sim tier has no room
     def test_screen_saver(self):
-        """Kept: Screen saver (#315): it starts after a minute of device time with no input; a USB write ends it and
+        """Kept: Screen saver: it starts after a minute of device time with no input; a USB write ends it and
         it starts again a minute after that work; any serial request (a status one) ends it too; a real PLAY wakes it and goes nowhere (no boot), nor does its release; a knob turn
         wakes it too; the next key is the menu's. Screen saver: Off on the Settings page applies at once (it never
         starts again) and is saved."""
@@ -1159,7 +1159,7 @@ class SimulatorTest(unittest.TestCase):
         self.sim.until(lambda: log().count('saver: on at ') == 4, 'the saver again', 1000)
         self.assertTrue(self.sim.control('knob 1 2').get('ok'))  # a knob turn wakes it: moves nothing
         self.sim.until(lambda: 'woken by a knob turn' in log(), 'the knob wake', 2000)
-        # Settings (the last home row: #187, knob 1 down, its push), the screen section (knob 1), knob 3 up to off
+        # Settings (the last home row: knob 1 down, its push), the screen section (knob 1), knob 3 up to off
         # (the last value: a turn stops there), set at once.
         self.assertTrue(self.sim.control('knob 1 1 10').get('ok'))
         self.sim.until(lambda: 'menu: screen 0 row 3' in log(), 'Settings selected', 2000)
@@ -1180,7 +1180,7 @@ class SimulatorTest(unittest.TestCase):
         )
         self.sim.advance(61000)
         self.assertEqual(log().count('saver: on at '), 4)
-        self.assertNotIn('Settings saved.', log())  # #413: a pick applies at once: nothing to confirm
+        self.assertNotIn('Settings saved.', log())  # a pick applies at once: nothing to confirm
 
     def test_xyf_host_cp(self):
         """Kept: Client smoke test: the xyf_host.py CLI copies a file end to end. xyf-host cp SRC DST --sim: a file; cp -r a folder with a subfolder (mkdir + file.copy per
@@ -1221,7 +1221,7 @@ class SimulatorTest(unittest.TestCase):
         self.assertIn('state (error 17)', out)
 
     def test_xyf_host_rmdir(self):
-        """#513: xyf-host rmdir removes an empty folder (file.rmdir, as rm --dir) on /yaffs2 and /fat32; a folder with
+        """xyf-host rmdir removes an empty folder (file.rmdir, as rm --dir) on /yaffs2 and /fat32; a folder with
         something in it is state, and it stays."""
         self.connect(startup_ready=True).t.close()
 
@@ -1240,7 +1240,7 @@ class SimulatorTest(unittest.TestCase):
             self.assertEqual(run('rmdir', folder), (0, 'rmdir %s: ok' % folder))
             self.assertEqual(run('rmdir', folder)[0], ids.S_NOT_FOUND)
 
-    # -- the depth rule (#124) --------------------------------------------------------------
+    # -- the depth rule --------------------------------------------------------------
     @pytest.mark.sim
     def test_depth_rule_on_every_write_command(self):
         """Kept: Protected paths: the depth rule holds on every write command. No folder more than 6 below /yaffs2 and no file in one: file.mkdir, file.write_staged, file.copy and

@@ -1,5 +1,5 @@
-"""Helpers for the parked sweeps that drive the Settings page in the simulator (the tests that were here went in
-#233): Rows, its row and key constants."""
+"""Helpers for the parked sweeps that drive the Settings page in the simulator (the tests that were here went when it
+shrank to a fast core): Rows, its row and key constants."""
 
 import tempfile
 import time
@@ -12,7 +12,7 @@ from xy_forever import native_json
 from xyf_dev import sim
 from xyf_dev.host import xyf_host as host
 
-MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # menu Screen (#187)
+MAIN, SETTINGS, SETTING, SECTION = 0, 3, 4, 8  # menu Screen
 KNOB_TURN = 56  # diag.key: 56 + 2 (n - 1) turns knob n back, the next key forward
 ACCESS_DENIED = 0x200F
 NEWER = 'note=settings.json is from a newer XY Forever'
@@ -28,7 +28,7 @@ class Rows(Menu):
         cls.work = Path(cls.tmp.name)
         cls.seed_base(stock(), CATALOG, official_text(OFFICIAL))
         (cls.seeded / 'xy-forever/state-a.json').write_bytes(sim.slot_text(cls.base, 2))  # the base is the default
-        (cls.seeded / MARK).write_text(mark_text(cls.seeded, cls.base))  # converged once (#197): plain boots at once
+        (cls.seeded / MARK).write_text(mark_text(cls.seeded, cls.base))  # converged once: plain boots at once
 
     real = False  # keys as the OP-XY's own (serial off)
 

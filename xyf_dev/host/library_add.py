@@ -5,7 +5,7 @@ entry's content set: firmware.version, then content.sha256 (docs/storage/package
 not at all; the list goes last, so it is never there without its version). A content switch to an Open-XY entry
 with content of its own needs its base's content.sha256. The list is computed here, at run time, from the files the
 user gives; the repository never holds official content, and of its hashes only the 1.2.1 set's digests, which the
-device checks its own content against when it writes a base's content set (#183). Without --content the entry is
+device checks its own content against when it writes a base's content set. Without --content the entry is
 still added (it boots and can be the default; the menu's start writes the set when it is the default) and the tool
 says what is missing and how to add it.
 """

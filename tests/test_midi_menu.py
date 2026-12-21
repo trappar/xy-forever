@@ -1,4 +1,4 @@
-"""`xyf menu`'s USB MIDI messages (#345, #349, clients/python/src/xy_forever/midi_menu.py): the stock OS's greet and reboot commands and
+"""`xyf menu`'s USB MIDI messages (clients/python/src/xy_forever/midi_menu.py): the stock OS's greet and reboot commands and
 nothing else.
 
 The bytes are derived here from Open-XY's builder/ferret.mjs (etcetc000/open-xy e18bb03e): its SysEx head and its
@@ -67,7 +67,7 @@ class MessageTest(unittest.TestCase):
         self.assertIsNone(stock_command(FERRET[0]))  # ferret's frames are not this framing
 
     def test_the_greet_comes_first(self):
-        """#349: command 1 with no payload (the greet: its flag tells XY Forever to open the menu), then the reboot;
+        """Command 1 with no payload (the greet: its flag tells XY Forever to open the menu), then the reboot;
         nothing else is ever sent."""
         head = FERRET[0][:5]
         self.assertEqual(M.GREET, head + bytes([0x40, 0x40, 0x00, 0x01]) + b'\xf7')
@@ -129,7 +129,7 @@ class RequestTest(unittest.TestCase):
             self.assertEqual(len(lines), 1)
 
     def test_the_reboot_waits_for_the_greets_answer(self):
-        """#349 (device): a reboot sent with the greet, before its answer, was lost; with no answer (no source, or
+        """Seen on the device: a reboot sent with the greet, before its answer, was lost; with no answer (no source, or
         none in time) the reboot still goes, alone in effect."""
         lines = []
         self.assertTrue(M.request(lines.append, Fake(['OP-XY'])))
@@ -141,13 +141,13 @@ class RequestTest(unittest.TestCase):
             self.assertIn('no answer to the greet', lines[0])
 
     def test_no_answer_yet_sends_only_the_greet_unless_last(self):
-        """#357: the OS still starting: a greet without an answer is tried again; only the last try reboots alone."""
+        """The OS still starting: a greet without an answer is tried again; only the last try reboots alone."""
         midi = Fake(['OP-XY'], answer=False)
         self.assertFalse(M.request(lambda line: None, midi, last=False))
         self.assertEqual([m for _, m in midi.sent], [M.GREET, 'quiet'])
 
     def test_the_port_seen_only_after_the_run_loop_ran(self):
-        """#357 (device): CoreMIDI shows a port that came late only once the process's run loop ran."""
+        """Seen on the device: CoreMIDI shows a port that came late only once the process's run loop ran."""
 
         class Late(Fake):
             def __init__(self):

@@ -1,11 +1,11 @@
-"""`xyf dev` against the device's own code (clients/python/src/xy_forever/dev_entry.py, #284). A build as Open-XY assembles it (the
+"""`xyf dev` against the device's own code (clients/python/src/xy_forever/dev_entry.py). A build as Open-XY assembles it (the
 synthetic stock image, test_xyf's assembly) is pushed as library entry xyf-dev with its content, then booted once
 (menu.converge mode 2): the content switch installs exactly the build's content/ files over the official content; the
 default, the state files and the saved inputs stay; a second push of the same build sends no os.ldr again. An Open-XY
 build without content boots once with the official content; any other image (kind custom) boots once, and when saved
 with --persist (mode 3 takes a user base) on every plain power-on, as given, on whatever content is there. On an OP-XY
-whose stock base has no content set an Open-XY build's boot once first makes it (#183's job:
-[content], once; a second run skips it); with a build's content installed it goes on with the saved official list (the
+whose stock base has no content set an Open-XY build's boot once first makes it (the content set
+job: [content], once; a second run skips it); with a build's content installed it goes on with the saved official list (the
 job's error 15); content that is not the official set fails with the build's own message. The official set is the seeded content, given by XYF_SIM_OFFICIAL_CONTENT. Needs clang++
 and the private stock 1.2.1 images (skipped without them). No device access."""
 
@@ -97,7 +97,7 @@ class DevEntry(Switch, unittest.TestCase):
 
     def journal_defaults(self):
         """([(menu.converge mode, its content journal's "default")] of each save (mode 3) or boot once (mode 2) from
-        now on, the journal read as the content switch that request started writes it (#438); the patch, to stop).
+        now on, the journal read as the content switch that request started writes it; the patch, to stop).
         The switch runs on by itself and its journal lives about 10 ms of device time: the clock is held from the
         request on and moved 1 ms at a time, the disk looked at after each, until the journal is there."""
         seen, converge, journal = [], device_jobs.converge, self.root / 'xy-forever/job.json'
@@ -139,7 +139,7 @@ class DevEntry(Switch, unittest.TestCase):
         lines = []
         journals, spying = self.journal_defaults()
         self.assertEqual(dev_persist.run(self.dev, self.image, BUILD, OPEN_XY, lines.append), 0, lines)
-        self.assertEqual(journals, [(dev_persist.SAVE, True)])  # #438: a save's content journal sets the default
+        self.assertEqual(journals, [(dev_persist.SAVE, True)])  # a save's content journal sets the default
         self.wait_os()
         self.assertIn('"entry":"%s"' % saved, self.record())
         self.assertEqual(content(self.root)[0], {**self.official[0], **BUILD})
@@ -178,7 +178,7 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.uses('host/sim/')
     def test_persist_a_user_image_boots_as_given(self):
         """Mode 3 saves a user base; the save and every plain power-on after it leave content/ as it is: a changed file
-        stays changed (#507: the catalog too, never in doubt), and the content state record is not rewritten."""
+        stays changed (the catalog too, never in doubt), and the content state record is not rewritten."""
         sample = self.root / 'content' / 'samples/kick/one.wav'
         sample.write_bytes(sample.read_bytes() + b'!')
         (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')
@@ -358,7 +358,7 @@ class DevEntry(Switch, unittest.TestCase):
     @pytest.mark.gate  # a simulator chain: the content set as found, a switch, a boot
     @pytest.mark.uses('host/sim/')
     def test_changed_content_boots_as_found(self):
-        """#407: a changed official file no longer refuses: the set records it as found and the boot keeps it."""
+        """A changed official file no longer refuses: the set records it as found and the boot keeps it."""
         self.no_content_set()
         sample = self.root / 'content' / 'samples/kick/one.wav'
         changed = sample.read_bytes() + b'!'

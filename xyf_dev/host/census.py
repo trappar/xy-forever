@@ -23,7 +23,7 @@ def parse(data):
         raise ValueError('Not a census report')
     dump = data[360:]
     words = struct.unpack_from('<11I', dump)
-    if words[0] != MAGIC or words[1] != 1 or words[2] != len(dump) or words[3] > 32:  # 16, product 24 (Test 043)
+    if words[0] != MAGIC or words[1] != 1 or words[2] != len(dump) or words[3] > 32:  # 16, product 24
         raise ValueError('Census header differs')
     if words[9] != zlib.crc32(dump[HEADER:]):
         raise ValueError('Census CRC differs')
@@ -67,7 +67,7 @@ KEY_UI_FIELDS = (
     'events exit_reason end_ms heap_brk_before heap_brk_after heap_results last_event '
     'stack_used'
 ).split()
-# Version 3 (Test020) adds synchronous display fields; events drop from 24 to 20.
+# Version 3 adds synchronous display fields; events drop from 24 to 20.
 KEY_UI_DISPLAY_FIELDS = ['dma_stat_entry', 'display_entry', 'presents', 'present_skips']
 STAGES = ('snapshot', 'play', 'identity', 'display', 'displayed', 'link', 'greeted', 'closed')
 EXITS = ('none', 'play', 'timeout', 'link', 'identity', 'role', 'no_play', 'snapshot')
@@ -90,7 +90,7 @@ def boot_key_snapshot(regions, dump):
 
 
 def key_ui(regions, dump):
-    """Test018-020 key UI result block, or None (census-only files)."""
+    """The key UI result block, or None (census-only files)."""
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
         if r['bytes'] != 0xC0 or struct.unpack_from('<I', block)[0] != KEY_UI_MAGIC:
@@ -136,7 +136,7 @@ def key_ui(regions, dump):
     return None
 
 
-# Test022 processor link probe (target/link/peer_services.hpp).
+# Processor link probe (target/link/peer_services.hpp).
 PEER_MAGIC = 0x31525050
 PEER_FIELDS = (
     'magic version role begin_result poll_result end_result polls safe_handoff '
@@ -207,7 +207,7 @@ def _peer_snapshot(words):
 
 
 def peer_probe(regions, dump):
-    """Test022 link probe result block, or None."""
+    """Link probe result block, or None."""
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
         if r['bytes'] != PEER_BYTES or struct.unpack_from('<I', block)[0] != PEER_MAGIC:
@@ -237,7 +237,7 @@ def _peer_diagnostic(words, at):
     return d
 
 
-# Test024 held processor link + menu (target/link/menu_link.hpp).
+# Held processor link + menu (target/link/menu_link.hpp).
 MENU_LINK_MAGIC = 0x314B4C4D
 MENU_LINK_FIELDS = (
     'magic version role begin_result final_result end_result polls safe_handoff '
@@ -249,7 +249,7 @@ MENU_LINK_BYTES = 4 * (len(MENU_LINK_FIELDS) + len(PEER_DIAGNOSTIC_FIELDS) + 2 *
 
 
 def menu_link(regions, dump):
-    """Test024 held link result block, or None."""
+    """Held link result block, or None."""
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
         if r['bytes'] != MENU_LINK_BYTES or struct.unpack_from('<I', block)[0] != MENU_LINK_MAGIC:
@@ -268,7 +268,7 @@ def menu_link(regions, dump):
     return None
 
 
-# Test025 file boot (XY Forever): FBT1 block = 36 words, cold_storage
+# File boot (XY Forever): FBT1 block = 36 words, cold_storage
 # Diagnostic (6 + 2 x 31 words), then the peer session Diagnostic.
 FILE_BOOT_MAGIC = 0x31544246
 FILE_BOOT_FIELDS = (
@@ -375,9 +375,7 @@ def input_line(event):
 
 
 FRAMES_MAGIC = 0x314D5246  # "FRM1": target/ui/key_ui.hpp Frames
-FRAMES_VERSION = (
-    3  # 1 (build 242505c6 only) guessed at the DMA; 2 times the stock transfer; 3 adds the frame log (#415)
-)
+FRAMES_VERSION = 3  # 1 (build 242505c6 only) guessed at the DMA; 2 times the stock transfer; 3 adds the frame log
 FRAMES_FIELDS = (
     'magic version presents draw_last draw_min draw_max transfer_last transfer_min transfer_max '
     'present_last present_min present_max wait_last wait_max'
@@ -390,7 +388,7 @@ FRAME_BOUNDS = (20, 33, 50, 100, 200, 500, 1000)
 FRAME_RING = 32
 HITCH_MS = 50
 FRAME_KINDS = {1: 'frame', 2: 'input'}
-# #416: an input gap's longest part of its pass (target/ui/key_ui.hpp Lap; 0x100 + type: a host request's handling).
+# An input gap's longest part of its pass (target/ui/key_ui.hpp Lap; 0x100 + type: a host request's handling).
 FRAME_LAPS = (
     '-',
     'tail: pause and key poll',
@@ -424,7 +422,7 @@ FRAME_LAPS = (
 
 
 def lap_name(tag):
-    """A lap tag's name (frame log ring entries, #416)."""
+    """A lap tag's name (frame log ring entries)."""
     if tag >= 0x100:
         return 'request 0x%02x' % (tag - 0x100)
     if tag >= 0xC0:
@@ -448,7 +446,7 @@ def frame_bucket(ms):
     return sum(ms >= b for b in FRAME_BOUNDS)
 
 
-# #415: the frame log (FRM1 version 3) is in measuring builds only; the product reports version 2.
+# The frame log (FRM1 version 3) is in measuring builds only; the product reports version 2.
 NO_FRAME_LOG = 'frame log not in this build: install a measuring build (mise run build-frames; docs/operating/paces.md)'
 
 
@@ -623,7 +621,7 @@ FILE_BOOT_BYTES = 4 * (
 
 
 def file_boot(regions, dump):
-    """Test025 file boot result block, or None."""
+    """File boot result block, or None."""
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
         menu_end = FILE_BOOT_BYTES + FILE_BOOT_LIBRARY_BYTES + FILE_BOOT_MENU_BYTES
@@ -651,7 +649,7 @@ def file_boot(regions, dump):
         for k in ('magic', 'image_crc', 'copy_crc', 'heap_brk'):
             out[k] = hex(out[k])
         if out['role'] == 1:
-            # b has no storage or hash: since build 068 these two words time a's command answers.
+            # b has no storage or hash: these two words time a's command answers.
             out['first_answer_ms'], out['longest_answer_ms'] = out['storage_ms'], out['hash_ms']
         at = len(FILE_BOOT_FIELDS)
         out['sha256'] = struct.pack('<8I', *words[at : at + 8]).hex()
@@ -731,7 +729,7 @@ def catalog(data):
     return dict(count=count, default=None if default == 0xFFFFFFFF else default, items=items)
 
 
-# Test027 remote read (target/link/storage_server.hpp): RSV1 block, then the
+# Remote read (target/link/storage_server.hpp): RSV1 block, then the
 # cold_storage Diagnostic of a's read-only mount.
 REMOTE_READ_MAGIC = 0x31565352
 REMOTE_READ_FIELDS = (
@@ -766,7 +764,7 @@ def _server_action(code):
 
 
 def remote_read(regions, dump):
-    """Test027 remote read result block, or None."""
+    """Remote read result block, or None."""
     for r in regions:
         block = dump[r['offset'] : r['offset'] + r['bytes']]
         if r['bytes'] != REMOTE_READ_BYTES or struct.unpack_from('<I', block)[0] != REMOTE_READ_MAGIC:

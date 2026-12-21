@@ -1,4 +1,4 @@
-"""Test030 menu boot (staged link: catalog blob + chosen library entry): layout, decoder,
+"""Menu boot (staged link: catalog blob + chosen library entry): layout, decoder,
 buffers and protocol rules; no device execution."""
 
 import itertools
@@ -219,7 +219,7 @@ class XyfBootTest(unittest.TestCase):
     def test_owner_flow_unmounts_before_freezing_and_refuses_on_any_failure(self):
         owner = A_MENU  # role0_menu_boot and its steps
         self.assertLess(owner.index('session.begin('), owner.index('storage.begin_fresh('))
-        # Test 059: the check (a_prepare) reads, matches and admits while mounted; the boot then unmounts and freezes.
+        # The check (a_prepare) reads, matches and admits while mounted; the boot then unmounts and freezes.
         prepare = body(SOURCE, 'U32 a_prepare(')
         self.assertLess(
             prepare.index('xyf::cold_library::matches(selection, bytes, crc)'),
@@ -241,7 +241,7 @@ class XyfBootTest(unittest.TestCase):
         self.assertIn('xyf::catalog::decode(', body(SOURCE, 'bool b_take_catalog('))
 
     def test_commands_are_requests_that_the_storage_processor_answers(self):
-        # Diagnosis 075: b's op-10 command was echoed by a's stock ISR while a was still mounting,
+        # Seen on the device: b's op-10 command was echoed by a's stock ISR while a was still mounting,
         # and b's next request header replaced it before a's poll sampled it. Every command of the
         # staged session is now a request that waits in a's pool slot and that a's loop answers.
         send = body(SOURCE, 'bool b_send(Stock121PeerSession& session, U32 item, U32 wait_ms = xyf_boot::command_ms) {')

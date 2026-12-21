@@ -103,10 +103,10 @@ from xyf_dev.host.host_install import (  # noqa: F401 (re-exported: scripts and 
 )
 from xyf_dev.host.host_screen import SCREEN_BYTES, SCREEN_H, SCREEN_STRIDE, SCREEN_W, screen_png  # noqa: F401
 
-# Test 049 put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
+# put-file: under /yaffs2/xy-forever/, plain names only (the device re-checks).
 WRITE_PATH_RE = re.compile(r'^/yaffs2/xy-forever(/[A-Za-z0-9._-]{1,64}){1,4}$')
-# Test 058: key numbers (menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
-# #187: m1-m4 are track1-track4 (the buttons under the screen), click1-click4 the knob pushes (track5-track8), and
+# Key numbers (menu.hpp / key_ui.cpp): KPlay 51, KStop 52, -/+ 53/54, shift 55, track1 6.
+# m1-m4 are track1-track4 (the buttons under the screen), click1-click4 the knob pushes (track5-track8), and
 # knobN- / knobN+ turn knob N one row (diag.key 56..63: injected only).
 KEYS = dict(
     minus=53,
@@ -125,7 +125,7 @@ TFW_CHECK_TIMEOUT = 60.0
 
 
 def device_path(path):
-    """An absolute device path under /yaffs2 or (#513) /fat32 (the device checks it again), or SystemExit."""
+    """An absolute device path under /yaffs2 or /fat32 (the device checks it again), or SystemExit."""
     if not any(path == root or path.startswith(root + '/') for root in ('/yaffs2', '/fat32')):
         raise SystemExit('refused: %r is not an absolute device path under /yaffs2 or /fat32' % path)
     return path
@@ -173,7 +173,7 @@ def _connect(timeout, ports):
 
 def fresh(dev, timeout, ports):
     """REBOOT (proven path) and reconnect: a fresh boot has no storage use yet, which
-    FILE_WRITE and CONTINUE need (Tests 046/049)."""
+    FILE_WRITE and CONTINUE need."""
     code, _ = dev.call(P.REBOOT)
     if code:
         print('reboot: %s' % P.status_name(code))
@@ -695,7 +695,7 @@ def cmd_startup(args, session):
         code = 0
     if code:
         return code
-    # Test 048: ok means a answered again after its write of the default (remounted read-only).
+    # ok means a answered again after its write of the default (remounted read-only).
     slots = {}
     for path in SLOTS:
         rc, body = dev.read_file(path)
@@ -723,7 +723,7 @@ def cmd_boot(args, session):
         return 0
     dev, _ = session.connect()
     code = dev.library_boot(args.id)
-    if code == 0:  # #455: the saved pack changes run first, in the menu: done once USB goes away
+    if code == 0:  # the saved pack changes run first, in the menu: done once USB goes away
         booted, why = device_jobs.follow(dev, detail=lambda _: None)
         if not booted:
             print('boot %s: %s' % (args.id, why))
@@ -748,18 +748,18 @@ def cmd_reboot(args, session):
 
 def cmd_continue(args, session):
     dev, _ = session.connect()
-    # No --menu (CONTINUE modes 2/3, Test 058): on boot model v3 the menu is home (docs/PROTOCOL.md).
+    # No --menu (CONTINUE modes 2/3): on boot model v3 the menu is home (docs/PROTOCOL.md).
     payload = struct.pack('<I', 1) if args.dry_run else b''
-    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # #471: busy while a save ends
+    code, _ = device_jobs.patient(dev, lambda: dev.call(P.CONTINUE, payload))  # busy while a save ends
     if code == P.STATE:
-        # Test 046 (v2 service builds; boot model v3 never answers state here): a file was read
+        # v2 service builds only (boot model v3 never answers state here): a file was read
         # this boot, so a's storage cannot mount fresh for the file boot. REBOOT and continue.
         print('continue: storage was read this boot; rebooting first')
         dev = session.fresh(dev)
         if dev is None:
             return 11
         code, _ = dev.call(P.CONTINUE, payload)
-    if code == 0 and not args.dry_run:  # #471: the saved plan runs first, in the menu: done once USB goes away
+    if code == 0 and not args.dry_run:  # the saved plan runs first, in the menu: done once USB goes away
         booted, why = device_jobs.follow(dev, detail=lambda _: None)
         if not booted:
             print('continue: %s' % why)
@@ -902,9 +902,9 @@ def files_command(dev, args):
     if code:
         return code
     seconds = time.monotonic() - start
-    if not args.no_verify and not hashed:  # #419: a 1.40 write's read-back hashed it already
+    if not args.no_verify and not hashed:  # a 1.40 write's read-back hashed it already
         code, same = host_write.holds(dev, args.remote, data)
-        if code:  # the check did not run: not a difference (#371)
+        if code:  # the check did not run: not a difference
             print(
                 'put %s: written, CRC-32 read-back matched; SHA-256 not checked: %s'
                 % (args.remote, P.status_name(code))

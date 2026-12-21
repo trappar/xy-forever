@@ -343,13 +343,13 @@ class SpecDataTest(unittest.TestCase):
                 ('unsupported', ['hello']),
                 ('busy', ['hello']),
                 ('waiting', ['hello']),
-                ('declined', ['hello']),  # 1.23: #65
-                ('serial_off', ['hello']),  # 1.25: #191
+                ('declined', ['hello']),  # 1.23: Ask before USB control
+                ('serial_off', ['hello']),  # 1.25: USB mode MTP
                 (
                     'booting',
                     ['hello', 'diag.status', 'job.status', 'menu.converge', 'diag.menu_log', 'screen.read'],
-                ),  # 1.42: #470
-                ('not_ready', ['hello']),  # 1.47: #474
+                ),  # 1.42: while a boot runs
+                ('not_ready', ['hello']),  # 1.47: until the settings are read
             ],
         )
         self.assertEqual(

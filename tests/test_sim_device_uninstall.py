@@ -90,7 +90,7 @@ class UninstallBase(AdoptBase):
         self.wait(lambda: len(self.lines(marker)) > seen, marker)
 
     def uninstall_page(self):
-        """#187: home's last row (knob 1), Settings (its push), about (knob 1), uninstall (knob 2, its push): the
+        """home's last row (knob 1), Settings (its push), about (knob 1), uninstall (knob 2, its push): the
         Uninstall page, with the OP-XY's own knobs and keys (2 a detent, clamped at the last row)."""
         for marker, act in (
             ('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 2 10')),
@@ -117,9 +117,9 @@ class UninstallBase(AdoptBase):
 class DeviceUninstall(UninstallBase):
     @pytest.mark.gate
     def test_settings_confirms_then_refuses_bad_stock(self):
-        # #187: About's uninstall row opens its page; only m4 held to the band's end starts the same job.
+        # About's uninstall row opens its page; only m4 held to the band's end starts the same job.
         (self.root / sim.STOCK_UPGRADE).write_bytes(b'wrong')
-        (self.root / 'xy-forever/firmware/opxy-121/os.ldr').write_bytes(b'wrong too')  # #417: no copy matches
+        (self.root / 'xy-forever/firmware/opxy-121/os.ldr').write_bytes(b'wrong too')  # no copy matches
         before = self.snapshot()
         self.assertEqual(self.dev.call(ids.UNINSTALL_START, bytes(4))[0], ids.S_BAD_REQUEST)
         self.uninstall_page()
@@ -144,7 +144,7 @@ class DeviceUninstall(UninstallBase):
 
     @pytest.mark.gate
     def test_a_boot_waiting_for_a_save_goes_only_from_home(self):
-        """#411: m4 on home during a save boots once it is written (#418), but not once home is left: it booted
+        """m4 on home during a save boots once it is written, but not once home is left: it booted
         from any page, the Uninstall page with m4 held there too."""
         self.until_more('menu: screen 0 row 3 ', lambda: self.sim.control('knob 1 2 10'))
         self.boot_in_a_save()
@@ -180,7 +180,7 @@ class DeviceUninstall(UninstallBase):
     @pytest.mark.gate
     def test_web_start_goes_on_after_disconnect_from_the_library_copy(self):
         """The web's start: the host disconnects once the job is accepted; the root image is restored and the boot
-        cleanup finishes without it, after Open-XY built from source left its files and catalog entries. #417: with
+        cleanup finishes without it, after Open-XY built from source left its files and catalog entries. With
         upgrade/firmware/blackfin/bin/os.ldr missing, the library's OS 1.2.1 (hash-checked as stock 1.2.1 again) is
         written."""
         (self.root / sim.STOCK_UPGRADE).unlink()
@@ -284,7 +284,7 @@ class DeviceUninstall(UninstallBase):
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class UninstallRehearsal(UninstallBase):
-    """#417: the rehearsal build (xyf-uninstall-rehearsal) runs the uninstall but the stock boot write, then the first
+    """The rehearsal build (xyf-uninstall-rehearsal) runs the uninstall but the stock boot write, then the first
     start: no hands, nothing in the boot partition."""
 
     @classmethod

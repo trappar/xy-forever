@@ -98,7 +98,7 @@ def window(before, reads, keyed=False):
             if e['kind'] != kind:
                 continue
             if kind == 'input':
-                laps.append('%d %s' % (e['gap_ms'], e.get('lap', '-')))  # #416: where each long pass went
+                laps.append('%d %s' % (e['gap_ms'], e.get('lap', '-')))  # where each long pass went
             # a frame interval that began before the operation (a still screen until its first frame) is not its own
             if kind == 'frame' and e['at_ms'] - e['gap_ms'] <= before['frame']['at_ms']:
                 histogram[census.frame_bucket(e['gap_ms'])] -= 1
@@ -155,7 +155,7 @@ class Paces:
             self.pause(0.05)
 
     def converge_state(self):
-        """menu.converge's report; busy (#413: a plan's pack import holds the menu's answers) counts as running."""
+        """menu.converge's report; busy (a plan's pack import holds the menu's answers) counts as running."""
         code, f = device_jobs.converge(self.dev, 0)
         if code == P.ids.S_BUSY:
             return dict(state=1, reason='')
@@ -392,7 +392,7 @@ class Paces:
             raise Failed('pack %s %s: %s %s' % (action, name, P.status_name(code), why))
 
     def op_pack_import(self):
-        """#413: the user's way: the .tfw in the inbox (a serial write standing in for MTP, unless the transfer put it
+        """The user's way: the .tfw in the inbox (a serial write standing in for MTP, unless the transfer put it
         there), turned on (a save), then the boot plan imports and links it; the row's note has the import step's time."""
         name = self.opts.pack.name
         code, entries = self.dev.list_dir(pack_change.INBOX)
@@ -405,7 +405,7 @@ class Paces:
         self.change_pack('enable', name)
         row = self.plan('pack import (boot plan)', name)
         lines = self.menu_lines()
-        # #418: the step's label names the pack (its name once known, else "a content pack"), never the .tfw
+        # The step's label names the pack (its name once known, else "a content pack"), never the .tfw
         began = [line_ms(x) for x in lines if ' plan: step | ' in x and '| Importing ' in x]
         ended = [line_ms(x) for x in lines if ' plan: done | Importing ' in x]
         if began and ended:

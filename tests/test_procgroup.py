@@ -1,4 +1,4 @@
-"""No test leaves a process running (#133): xyf_dev/procgroup.py, the simulator wrapper
+"""No test leaves a process running: xyf_dev/procgroup.py, the simulator wrapper
 (`uv run -m xyf_dev.sim`) and the TypeScript suites' simulator helper (clients/ts/test/simulators.ts).
 
 procgroup.run() ends the command's whole process group on a timeout and on a normal end. The

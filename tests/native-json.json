@@ -182,7 +182,7 @@
     "text": null
   },
   {
-    "name": "packs turned on (#413: one list for every base) and delete marks (#290)",
+    "name": "packs turned on (one list for every base) and delete marks",
     "kind": "config",
     "source": "{\"schema\":\"xy-forever.config\",\"schema_version\":1,\"desired\":{\"base\":\"opxy-121\",\"profile\":\"\",\"generation\":\"\",\"memory\":\"standard\",\"unverified\":false,\"mods\":[],\"packs\":[\"snaps\",\"opxy_content_dc_1_0_0.tfw\"],\"deleted\":[\"old pack\"]},\"built\":null}",
     "text": "format=1\nbase=opxy-121\nprofile=\ngeneration=\nmemory=standard\nunverified=0\npacks=snaps,opxy_content_dc_1_0_0.tfw\ndeleted=old pack\nmods=\n",
