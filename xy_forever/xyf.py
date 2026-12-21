@@ -7,7 +7,7 @@
                                other): checked as the device checks library images, pushed as library entry xyf-dev
                                with its content (if any: Open-XY builds only; any other image boots as given), booted
                                once (dev_entry.py)
-  xyf dev --persist BUILD      save the image and its content as the startup choice, verify it, then boot
+  xyf dev --persist BUILD      save the image and its content as the startup firmware, verify it, then boot
   xyf dev --watch FOLDER       the same for every new build in FOLDER (a build folder inside it, or FOLDER itself)
   xyf logs [--out DIR] [--all] the OS's logs and XY Forever's reports that are new, copied to DIR; the tail of the
                                OS's newest log (its last OS start), and whether that start was the last xyf dev boot;
@@ -367,7 +367,7 @@ def add_firmware_zip(args, out=print, connect=None, menu=None, os_port=None):
 
 # -- xyf dev --------------------------------------------------------------------------------------------
 def dev_build(args, folder, out=print, connect=None, menu=None, os_port=None):
-    """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup choice."""
+    """Check one build (folder, os.ldr, or Open-XY .zip), then try it once or save it as the startup firmware."""
     from xy_forever import dev_entry, dev_persist, open_xy_zip
 
     persist = getattr(args, 'persist', False)
@@ -766,7 +766,7 @@ def parser():
     d.add_argument(
         '--persist',
         action='store_true',
-        help='save this build and content for normal startup, opening the menu only with PLAY held (protocol 1.41+)',
+        help='save this build and content as the startup firmware, opening the menu only with PLAY held (protocol 1.41+)',
     )
     d.add_argument('--watch', action='store_true', help='repeat for every new build in FOLDER, until Ctrl-C')
     d.add_argument(

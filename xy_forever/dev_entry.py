@@ -339,7 +339,7 @@ def preflight(dev, needs_os=None, kind=KIND_OPEN_XY):
         slots[path] = body if code == 0 else None
     state = current_state(slots)
     if state and state[2].get('default') == ENTRY:
-        raise Refused('%s is the default on the OP-XY: choose another default first' % ENTRY)
+        raise Refused('%s is the startup firmware on the OP-XY: pick another startup firmware first' % ENTRY)
     if kind != KIND_OPEN_XY:
         return False
     code, head = dev.read_file(CONTENT_STATE, 0, 256)

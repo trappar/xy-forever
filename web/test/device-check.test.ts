@@ -89,7 +89,7 @@ it('reads nothing again while the OP-XY has what the pages show, in any order', 
   expect([stale('packs'), stale('firmware')]).toEqual([false, false]);
 });
 
-it('reads the firmware again when what boots next changed on the OP-XY', async () => {
+it('reads the firmware again when the startup firmware changed on the OP-XY', async () => {
   device('snaps,tes', 'user-mine');
   await checkDevice();
   expect([stale('packs'), stale('firmware')]).toEqual([false, true]);

@@ -26,10 +26,10 @@ void b_append(U32& n, const char* s) {
     while (*s && n + 1 < sizeof(b_notice)) b_notice[n++] = *s++;
     b_notice[n] = 0;
 }
-// "Default opxy-125: file missing" / "opxy-125: image rejected".
+// "Startup opxy-125: file missing" / "opxy-125: image rejected".
 void b_note(bool is_default, U32 reason) {
     U32 n = 0;
-    if (is_default) b_append(n, "Default ");
+    if (is_default) b_append(n, "Startup ");
     const char* id = b_status().magic == xyf_boot::check_magic && b_status().id[0] ? b_status().id : "entry";
     char safe[32];
     U32 k = 0;
@@ -199,7 +199,7 @@ bool role1_menu_boot(U32& bytes) {
     // failed choice returns to the menu with a message. Only a checked image boots.
     U32 boot_item = 0;
     if (!b_lost && !r.menu.play) {
-        usb_service::progress("Checking the default firmware...", "");
+        usb_service::progress("Checking the startup firmware...", "");
         const U32 reason = b_check(session, xyf_boot::item_check_default);
         // #21: Menu at power-on (A read settings.json with the check): always opens the menu; PLAY held (the
         // default, and anything else) boots the checked default.
@@ -224,7 +224,7 @@ bool role1_menu_boot(U32& bytes) {
             b_note(true, reason);
             r.menu.play = 1;
         }
-        usb_service::progress(reason == reason_ok ? "Default firmware checked." :
+        usb_service::progress(reason == reason_ok ? "Startup firmware checked." :
                               b_lost              ? "Storage link lost." :
                                                     b_notice,
                               boot_item ? "Booting it..." : "Opening the menu...");
@@ -236,8 +236,8 @@ bool role1_menu_boot(U32& bytes) {
             b_doubt & xyf::converge::doubt_catalog ?
                          "boot: another tool changed op1_factory.json: the menu converges first" :
             b_doubt   ? "boot: the saved setup is not applied: the menu converges first" :
-            boot_item ? "boot: the default checked: booting it" :
-                        "boot: the menu: the default cannot boot:",
+            boot_item ? "boot: the startup firmware checked: booting it" :
+                        "boot: the menu: the startup firmware cannot boot:",
             b_failed ? b_notice : "");
     }
     if (!b_lost && !boot_item) { // Test 065: home (USB on, marker)

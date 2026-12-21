@@ -61,7 +61,7 @@ KEY = 0x34              # diag.key
 MENU_CONVERGE = 0x35    # menu.converge
 SETTINGS_GET = 0x36     # settings.get
 SETTINGS_SET = 0x37     # settings.set
-BOOTS_NEXT = 0x38       # config.boots_next
+STARTUP = 0x38          # config.startup
 TFW_CHECK = 0x41        # tfw.check
 STAGE2_INFO = 0x42      # stage2.info
 LIBRARY_BOOT = 0x43     # library.boot
@@ -387,7 +387,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('reason', 'text', None, False, 'ascii')),
         versions={}),
     0x38: dict(
-        name='config.boots_next', symbol='boots_next', cls='product', test_only=False, switch=None,
+        name='config.startup', symbol='startup', cls='product', test_only=False, switch=None,
         destructive=False, timeout_ms=75000, errors=('bad_request', 'unsupported', 'busy', 'not_found', 'state', 'link', 'storage', 'started'),
         request_size=(10, 40), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('prepare', 'u32', 4, False, None), ('id', 'cstr', None, False, 'ascii')),
@@ -519,14 +519,14 @@ EVENTS = {
 VALUES = {
     ('file.list', 'reply', 'more'): {0: 'the folder ends in this page', 1: 'ask again with skip + count'},
     ('file.copy', 'reply', 'partial'): {0: 'no partial target left', 1: 'a partial target may remain'},
-    ('device.reboot', 'request', 'target'): {0: 'the XY Forever menu with USB', 1: 'the default firmware (OS)', 2: 'the XY Forever menu with USB'},
-    ('menu.continue', 'request', 'mode'): {0: 'boot the default firmware', 1: 'dry run: the whole boot path without starting the OS, then back to the menu'},
+    ('device.reboot', 'request', 'target'): {0: 'the XY Forever menu with USB', 1: 'the startup firmware (OS)', 2: 'the XY Forever menu with USB'},
+    ('menu.continue', 'request', 'mode'): {0: 'boot the startup firmware', 1: 'dry run: the whole boot path without starting the OS, then back to the menu'},
     ('service.hold', 'request', 'on'): {0: 'off', 1: 'on'},
-    ('menu.converge', 'request', 'mode'): {0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the default (as PLAY on the menu's first row)", 2: 'boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay', 3: 'save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)'},
+    ('menu.converge', 'request', 'mode'): {0: "report the sequence's state only", 1: "converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row)", 2: 'boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay', 3: 'save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)'},
     ('menu.converge', 'reply', 'state'): {0: 'idle: no sequence runs (the last one, if any, booted or ended with a note)', 1: "running on the menu's progress screen", 2: 'the last sequence ended without booting: `reason`', 3: 'booting: the menu closes on its next pass and USB goes away'},
     ('settings.get', 'reply', 'saving'): {0: 'saved: the fields are what `settings.json` holds', 1: 'a change waits for its quiet moment (1 s after the last) or is being written', 2: 'the last write failed: the next change, or leaving the Settings pages, writes it again'},
     ('settings.set', 'request', 'setting'): {0: 'power_on', 1: 'usb', 2: 'confirm', 3: 'saver', 4: 'workspaces'},
-    ('config.boots_next', 'request', 'prepare'): {0: 'save the pick only: the next start does the rest', 1: 'pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in'},
+    ('config.startup', 'request', 'prepare'): {0: 'save the pick only: the next start does the rest', 1: 'pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots straight in'},
     ('tfw.check', 'reply', 'verdict'): {0: 'pass', 1: 'fail'},
     ('tfw.check', 'reply', 'reason'): {0: 'pass', 1: 'a read failed', 2: 'not a package, or its sizes differ from the file', 3: 'an AES key index other than 0', 4: "the device's one-time-programmable memory gave no key", 5: "the device's public key is not on the curve", 6: 'the signature does not verify', 7: "the device's key does not decrypt the package", 8: 'the decrypted ZIP directory is malformed'},
     ('job.status', 'reply', 'phase'): {0: 'idle', 1: 'inputs', 2: 'link', 3: 'patch', 4: 'content', 5: 'write', 6: 'verify', 7: 'finish', 8: 'done', 9: 'failed', 10: 'cancelled'},
@@ -534,7 +534,7 @@ VALUES = {
     ('job.status', 'reply', 'debris'): {0: 'nothing left behind', 1: "a failed job's files or folders may remain in its output folder"},
     ('job.cancel', 'reply', 'debris'): {0: 'nothing left behind', 1: 'files or folders may remain in its output folder'},
     ('storage.space', 'request', 'storage'): {0: 'system storage (/yaffs2)', 1: 'user storage (/fat32)'},
-    ('config.get', 'reply', 'saving'): {0: 'saved: the fields are what boots next', 1: 'a change waits for its quiet moment or is being written', 2: 'the last write failed: the next change writes it again'},
+    ('config.get', 'reply', 'saving'): {0: 'saved: the fields are what the next start uses', 1: 'a change waits for its quiet moment or is being written', 2: 'the last write failed: the next change writes it again'},
 }
 
 # The device settings (settings.get, settings.set). Each setting in `settings.set`'s order (its `setting` number), its section, its name on the device's Settings pages and what it is for (with a `note`: a line the web app shows under that name, for a term the name alone does not explain); then its values in value order (the number `settings.get` reports), each with its word in `settings.json` (confirm and workspaces: `false`, `true`), its name on the device and a few words on what it does (empty where its name says it all). The device keeps its own copy of the names (target/xyf_settings.hpp, checked against these); the sentences are for the web app and the host tools.

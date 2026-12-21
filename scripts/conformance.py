@@ -17,7 +17,7 @@ one PASS/FAIL/SKIP table; exit 1 if any case failed.
 On a real device (no --sim) only cases marked real_device run, and every frame passes the device
 guard (xy_forever.conformance.device_guard): reads, screenshots, staging, file.write_staged into
 the test area /yaffs2/xy-forever/log/conformance/, restarts into the menu, and requests the device
-refuses without acting; never boot.install, boot.uninstall, config.boots_next, the OS or a test
+refuses without acting; never boot.install, boot.uninstall, config.startup, the OS or a test
 command. keepalive.sh processes are stopped first (they share the port) and one is started on the
 session folder at the end, as the device pass ends (stop it: touch FOLDER/stop-keepalive).
 

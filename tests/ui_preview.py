@@ -146,19 +146,15 @@ def product_previews(lib, fb, out=None):
     lib.flow_storage(6)
     save('home-storage-unavailable.png')
     lib.flow_storage(1)
-    save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the default.')
+    save('home-note.png', b'First start done: OP-XY 1.2.1 is in the library and is the startup firmware.')
     lib.flow_start(2)
     save('home-no-firmware.png')
-    # Firmware (base . running / boots next) and a base's own page.
+    # Firmware: the bases, a dot on the startup one, "can't boot" on one that can't.
     start()
     lib.flow_bases(2, 1, 0)
-    lib.flow_differ(1)  # #407: the first start found OS 1.2.1's content changed
     row(0)
     save('firmware.png')
-    lib.flow_turn(1, -1)
-    lib.flow_key(KNOB1)
-    save('firmware-base.png')
-    # A firmware marked for deletion (its dot, "delete"; m4 "undo"), and why the one that runs stays.
+    # A firmware marked for deletion ("delete"; m4 "undo"), and why the one that runs stays.
     start()
     lib.flow_bases(1, 1, 0)
     lib.flow_base_marks(1 << 2, 1 << 2)

@@ -4,7 +4,7 @@
     "name": "XY Forever serial protocol",
     "version": "1.47",
     "intro": [
-      "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.",
+      "XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.",
       "Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the OP-XY is powered on with PLAY held (release it at the logo).",
       "All numbers are little-endian. Byte counts are in decimal unless written in hex (`0x...`)."
     ]
@@ -87,8 +87,8 @@
     {"code": 14, "name": "refused", "class": "policy", "since": "1.1", "doc": "well formed, but forbidden by the device's safety policy (a path the file engine refuses, or, for a change, outside the write area: since 1.13 all of `/yaffs2/` except `/yaffs2/bootloader.dev` and `/yaffs2/upgrade` with all below it; since 1.16 also a folder made, or a file written, copied or moved, more than 6 folders below `/yaffs2`, the stock dev-menu MTP's limit: docs/SAFETY.md; all of `/fat32/` is writable too, with no depth rule, but a rename between `/yaffs2` and `/fat32` is refused)"},
     {"code": 15, "name": "busy", "class": "job", "since": "1.10", "doc": "a job (a content switch, a record write) is running, or B is still closing A's write window after it ended (seconds); retry later"},
     {"code": 16, "name": "cancelled", "class": "job", "since": "1.1", "doc": "the job was cancelled (not sent by any command yet)"},
-    {"code": 17, "name": "no_content", "class": "order", "since": "1.10", "doc": "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; make it the default to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one"},
-    {"code": 18, "name": "started", "class": "job", "since": "1.10", "doc": "the request started a job (`config.boots_next` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result"},
+    {"code": 17, "name": "no_content", "class": "order", "since": "1.10", "doc": "the library entry's content is not installed in `/yaffs2/content/` (any entry while another one's content is installed): it is listed but does not boot as it is; pick it as startup to install its content. Added during 1.10 without a version bump: a build that reports 1.10 to 1.16 may answer another status for such an entry; every 1.17 build sends this one"},
+    {"code": 18, "name": "started", "class": "job", "since": "1.10", "doc": "the request started a job (`config.startup` with `prepare`: the content switch); follow it with `job.status`, whose end is the request's result"},
     {"code": 19, "name": "declined", "class": "policy", "since": "1.11", "doc": "not allowed: the user answered Don't allow (Ask before USB control, `hello` `trust`); nothing was done (sent since 1.23)"},
     {"code": 20, "name": "waiting", "class": "policy", "since": "1.23", "doc": "the device asks the user to allow this computer (no time limit); nothing done: show \"Allow on your OP-XY\", retry"},
     {"code": 21, "name": "serial_off", "class": "policy", "since": "1.25", "doc": "serial is off: USB mode on the OP-XY is MTP (Settings, `hello` `serial`); nothing was done. Show \"Serial is off on your OP-XY\" and where to turn it on: Settings > USB > USB mode, MTP + serial"},
@@ -450,7 +450,7 @@
       "summary": "restart both processors",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [0, 4], "optional_fields": "all_or_none", "fields": [
-        {"name": "target", "type": "u32", "optional": true, "range": [0, 2], "values": {"0": "the XY Forever menu with USB", "1": "the default firmware (OS)", "2": "the XY Forever menu with USB"}, "doc": "where the device goes; without it: 2"}
+        {"name": "target", "type": "u32", "optional": true, "range": [0, 2], "values": {"0": "the XY Forever menu with USB", "1": "the startup firmware (OS)", "2": "the XY Forever menu with USB"}, "doc": "where the device goes; without it: 2"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request"],
@@ -458,10 +458,10 @@
     },
     {
       "type": "0x31", "name": "menu.continue", "symbol": "continue", "class": "product", "since": "1.0", "switch": null,
-      "summary": "leave the menu and boot the default firmware",
+      "summary": "leave the menu and boot the startup firmware",
       "timeout_ms": 5000, "destructive": false,
       "request": {"size": [0, 4], "optional_fields": "all_or_none", "fields": [
-        {"name": "mode", "type": "u32", "optional": true, "range": [0, 1], "values": {"0": "boot the default firmware", "1": "dry run: the whole boot path without starting the OS, then back to the menu"}, "doc": "without it: 0"}
+        {"name": "mode", "type": "u32", "optional": true, "range": [0, 1], "values": {"0": "boot the startup firmware", "1": "dry run: the whole boot path without starting the OS, then back to the menu"}, "doc": "without it: 0"}
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["busy", "link"],
@@ -492,7 +492,7 @@
     },
     {
       "type": "0x43", "name": "library.boot", "symbol": "library_boot", "class": "product", "since": "1.7", "switch": null,
-      "summary": "boot a library entry once; the firmware that boots next stays",
+      "summary": "boot a library entry once; the startup firmware stays",
       "timeout_ms": 30000, "destructive": false,
       "request": {"size": [34, 64], "fields": [
         {"name": "id", "type": "cstr", "encoding": "ascii", "min_bytes": 2, "max_bytes": 32, "doc": "library entry id: 1-31 of `a-z 0-9 _ -`, NUL-terminated"},
@@ -500,7 +500,7 @@
       ]},
       "reply": {"size": [0, 0], "extensible": true, "on_error": "status", "fields": []},
       "errors": ["bad_request", "sha", "link", "not_found", "state", "no_content"],
-      "doc": "After the ok reply the saved content pack changes are applied first, as on every boot (#455: the menu's progress screen when there are any; `menu.converge` mode 0 reports it), then the menu closes, USB goes away and the entry boots once; the default and the state files do not change. `busy` while a change is still being saved. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists without an `os.ldr` (not selectable there) `state`, one whose content is not installed `no_content` (make it the default to install its content), a lost link `link`."
+      "doc": "After the ok reply the saved content pack changes are applied first, as on every boot (#455: the menu's progress screen when there are any; `menu.converge` mode 0 reports it), then the menu closes, USB goes away and the entry boots once; the startup firmware and the state files do not change. `busy` while a change is still being saved. Errors boot nothing: an entry the menu does not list is `not_found`, one it lists without an `os.ldr` (not selectable there) `state`, one whose content is not installed `no_content` (pick it as startup to install its content), a lost link `link`."
     },
     {
       "type": "0x41", "name": "tfw.check", "symbol": "tfw_check", "class": "product", "since": "1.2", "switch": null,
@@ -809,7 +809,7 @@
         "not_found",
         "range"
       ],
-      "doc": "Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu explains the refusal. Missing source: the menu offers Set default to the previous entry, also available through config.boots_next with prepare; no separate repair command."
+      "doc": "Pages the existing records without rewriting or interpreting unknown fields. The journal falls back to job.json.old when job.json is absent; content falls back to content-state.json.old. A missing part is not_found. The valid highest-sequence boot slot wins. Journal version 1 names target, previous entry, source identities, default intent and undo direction; a newer or malformed journal stays on disk and the menu explains the refusal. Missing source: the menu offers to make the previous entry the startup firmware, also available through config.startup with prepare; no separate repair command."
     },
     {
       "type": "0x4b",
@@ -994,7 +994,7 @@
       "class": "product",
       "since": "1.24",
       "switch": null,
-      "summary": "read the saved inputs: the base that boots next (version 2: content packs too)",
+      "summary": "read the saved inputs: the startup base (version 2: content packs too)",
       "timeout_ms": 30000,
       "destructive": false,
       "request": {
@@ -1007,10 +1007,10 @@
         "size": [22, 2132],
         "fields": [
           {"name": "version", "type": "u32", "doc": "reply format: 1"},
-          {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: `config.json` (or `config.json.old`) is saved; 0: none (the default boots)"},
+          {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: `config.json` (or `config.json.old`) is saved; 0: none (the startup firmware boots)"},
           {"name": "count", "type": "u32", "doc": "0 (until 1.45 the mods selected)"},
           {"name": "flags", "type": "u32", "range": [0, 7], "doc": "0 (until 1.45 bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode; bit 2: an unknown base is allowed)"},
-          {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest set"},
+          {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what the next start uses", "1": "a change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest set"},
           {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "the library entry the next boot starts (empty: none saved)"},
           {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "empty (until 1.45 the mod package set the selection is from)"},
           {"name": "mods", "type": "text", "encoding": "ascii", "max_bytes": 2048, "doc": "empty (until 1.45 the mod selection as saved)"}
@@ -1027,10 +1027,10 @@
           ]},
           "reply": {"size": [23, 3155], "extensible": false, "on_error": "status", "fields": [
             {"name": "version", "type": "u32", "doc": "reply format: 2"},
-            {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: a record is saved; 0: none (the default boots)"},
+            {"name": "record", "type": "u32", "range": [0, 1], "doc": "1: a record is saved; 0: none (the startup firmware boots)"},
             {"name": "count", "type": "u32", "doc": "as version 1"},
             {"name": "flags", "type": "u32", "range": [0, 7], "doc": "as version 1"},
-            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what boots next", "1": "a change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest change"},
+            {"name": "saving", "type": "u32", "range": [0, 2], "values": {"0": "saved: the fields are what the next start uses", "1": "a change waits for its quiet moment or is being written", "2": "the last write failed: the next change writes it again"}, "doc": "the write of the latest change"},
             {"name": "base", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "as version 1"},
             {"name": "generation", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "as version 1"},
             {"name": "mods", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 2048, "doc": "as version 1"},
@@ -1039,7 +1039,7 @@
         }
       ],
       "errors": ["bad_request", "unsupported", "busy", "link", "storage"],
-      "doc": "Reads the saved record (`config.json`, else `config.json.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (installs content, sets the default) before it boots: docs/storage/state.md."
+      "doc": "Reads the saved record (`config.json`, else `config.json.old`) fresh from storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (installs content, sets the startup firmware) before it boots: docs/storage/state.md."
     },
     {
       "type": "0x4e",
@@ -1088,12 +1088,12 @@
         }
       ],
       "errors": ["bad_request", "unsupported", "sha", "link", "refused"],
-      "doc": "Version 1 changes nothing: an empty selection with neither Mod memory nor safe mode is `ok`, anything else `refused` (since 1.46 the device has no mods, #402; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there; the record is written at the next quiet moment (`config.get` `saving`). It never changes the default: the next boot converges to it (docs/storage/state.md). `busy` while the device converges or a job runs."
+      "doc": "Version 1 changes nothing: an empty selection with neither Mod memory nor safe mode is `ok`, anything else `refused` (since 1.46 the device has no mods, #402; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there; the record is written at the next quiet moment (`config.get` `saving`). It never changes the startup firmware: the next boot converges to it (docs/storage/state.md). `busy` while the device converges or a job runs."
     },
     {
-      "type": "0x38", "name": "config.boots_next", "symbol": "boots_next", "class": "product",
+      "type": "0x38", "name": "config.startup", "symbol": "startup", "class": "product",
       "since": "1.45", "switch": null,
-      "summary": "pick the firmware that boots next, as the menu's Firmware page does; with prepare, get it ready now",
+      "summary": "pick the startup firmware, as the menu's Firmware page does; with prepare, get it ready now",
       "timeout_ms": 75000, "destructive": false,
       "request": {"size": [10, 40], "fields": [
         {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
@@ -1104,7 +1104,7 @@
         {"name": "version", "type": "u32", "doc": "reply format: 1"}
       ]},
       "errors": ["bad_request", "unsupported", "busy", "not_found", "state", "link", "storage", "started"],
-      "doc": "As if knob 2 picked the firmware on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the default, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the default; `done` with detail = the id once the default is written; `failed` leaves the default unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new default; `storage` means the default did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the same checks are made first (since 1.46)"
+      "doc": "As if the firmware were picked on the menu's Firmware page (#407): it is saved as the base the next boot starts (`config.json`'s base) and nothing else changes now. `config.get` reports it at once, and the device writes it at a quiet moment, as a pack change (`config.get` `saving`). The next boot converges to it: its content put in place, it made the startup firmware, it boots. Not destructive: any firmware can be picked back. `not_found`: no library entry has the id; `state`: it does not boot alone (a broken entry) or it is marked for deletion (the menu refuses that pick too); `busy` while the device converges (its progress screen). With `prepare` 1 the rest happens now, still at the menu, and the next start boots straight in (destructive: it rewrites `/yaffs2/content/`). An entry whose content is not installed first gets its content: B starts the content switch as a job and answers `started` (`job.status`: phase `inputs`, `content` with done/total in files, `finish` while it writes the record and the state; `done` with detail = the id once the state is written; `failed` leaves the startup firmware unchanged, `error` 15 with code 1 when `/yaffs2/content/` is not the official set, 2 when the entry would replace an official file; a cut or failure leaves the content state switching, which nothing boots from until it is prepared again). Then processor A finds the one entry whose id hash B sends and an `os.ldr`, and writes the next of the two state files (`/yaffs2/xy-forever/state-a.json`, `state-b.json`): ok means A finished and the menu shows the new startup firmware; `storage` means the startup firmware did not change, `link` that A did not answer. Tools can confirm by reading both state files: the valid one with the higher `seq=` holds `default=ID`. With `prepare` the same checks are made first (since 1.46)"
     },
     {
       "type": "0x36", "name": "settings.get", "symbol": "settings_get", "class": "product",
@@ -1153,7 +1153,7 @@
         "size": [41, 72],
         "fields": [
           {"name": "version", "type": "u32", "doc": "API version: 1; newer is unsupported"},
-          {"name": "mode", "type": "u32", "range": [0, 3], "values": {"0": "report the sequence's state only", "1": "converge to the saved inputs, then boot the default (as PLAY on the menu's first row)", "2": "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay", "3": "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)"}, "doc": "what to do"},
+          {"name": "mode", "type": "u32", "range": [0, 3], "values": {"0": "report the sequence's state only", "1": "converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row)", "2": "boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay", "3": "save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41)"}, "doc": "what to do"},
           {"name": "id", "type": "cstr", "encoding": "ascii", "min_bytes": 1, "max_bytes": 32, "doc": "modes 2 and 3: the library entry id (1-31 of `a-z 0-9 _ -`); empty for modes 0 and 1"},
           {"name": "sha256", "type": "bytes[32]", "doc": "confirmation: SHA-256 of all preceding request bytes. For mode 3 append the 32-byte token of the last successfully closed package.session to the hash input only. Another session or a successful request invalidates this confirmation"}
         ]
@@ -1170,7 +1170,7 @@
         "extensible": false
       },
       "errors": ["bad_request", "unsupported", "sha", "busy", "link", "not_found", "state"],
-      "doc": "Modes 1 to 3 answer at once with the state after the start (1); the menu then runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a content switch, the record, the fingerprint) and mode 0 says how it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job makes it, #284), and changes nothing saved: the next plain power-on finds the default's content missing and converges back to the saved inputs (xyf dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, default and fingerprint. It leaves USB open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, default and content before menu.continue. A disconnect is inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, no image or an invalid base; `link`, processor A does not serve."
+      "doc": "Modes 1 to 3 answer at once with the state after the start (1); the menu then runs the sequence on its progress screen and USB stays up, so `job.status` follows each job (a content switch, the record, the fingerprint) and mode 0 says how it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job makes it, #284), and changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`, no image or an invalid base; `link`, processor A does not serve."
     }
   ],
   "events": [

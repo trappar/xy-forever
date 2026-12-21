@@ -41,7 +41,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            may open and close more) and fetched the
            catalog; put-file firmware/xyf-pass-scratch/manifest.json (a scratch entry with
            no os.ldr, its name new each pass) and, once the window closed, the menu's
-           catalog (PEEK of B's copy) shows that name, no restart; boots-next --prepare to another
+           catalog (PEEK of B's copy) shows that name, no restart; startup --prepare to another
            entry and back to the starting default; rm the scratch entry (manifest.json, then its
            folder: also the one build 163's pass left); file commands in a scratch
            folder /yaffs2/xy-forever/xyf-pass-files it creates and removes (a leftover's
@@ -52,7 +52,7 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            folder), mv onto an existing name (state), rm all; then again: cp a 100,000 B
            file on the device, get both identical, cp onto an existing name (state), rm all;
            REBOOT; both files and the default checked again, the scratch entry absent. Around
-           boots-next --prepare: before and after, all saved configuration records,
+           startup --prepare: before and after, all saved configuration records,
            the default, the library and home's rows (m1, knob 1 to the first row, screenshot: no
            orange mark of a pending change) must be as found.
   end      always once the device answered: status (a crash count left by a
@@ -234,7 +234,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         'writes',
         (
             ('put-file', 2 * T_ANSWER, 'put-file %s (2,500 B) and %s (1,000 B) back to back' % (PASS_FILE, PASS_FILE2)),
-            ('read-back', T_ANSWER, 'ranged read-back of both, identical'),  # boots-next --prepare: xyf_host waits 75 s
+            ('read-back', T_ANSWER, 'ranged read-back of both, identical'),  # startup --prepare: xyf_host waits 75 s
             (
                 'window-closed',
                 T_WINDOW,
@@ -249,9 +249,9 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
             (
                 'prepare-alt',
                 75.0,
-                'boots-next --prepare to another usable entry, content installed (xyf_host reads the slots back)',
+                'startup --prepare to another usable entry, content installed (xyf_host reads the slots back)',
             ),
-            ('prepare-back', 75.0, 'boots-next --prepare back to the starting default'),
+            ('prepare-back', 75.0, 'startup --prepare back to the starting default'),
             ('scratch-cleanup', 2 * T_ANSWER, 'rm %s and rm --dir its folder; ls firmware/: gone' % SCRATCH_INFO),
             (
                 'file-commands',
@@ -374,7 +374,7 @@ CONTINUE_LINK = struct.pack('<I', 2)  # CONTINUE mode 2: not part of v1, answere
 
 class Wire:
     """Every protocol-stage request goes through call(), which refuses anything that could change
-    the device: no install, uninstall, boots-next --prepare or dev command; FILE_WRITE only to a path
+    the device: no install, uninstall, startup --prepare or dev command; FILE_WRITE only to a path
     outside the write area; CONTINUE only with mode 2; staging only as announced and never
     complete (stage.data stops one byte short, so stage.end can only discard it)."""
 
@@ -1259,7 +1259,7 @@ class Pass:
 
     def step_prepare_alt(self):
         default = self.state['default0'] = self.slots('before')[2]['default']  # after-restart checks it
-        # A listed entry with its content installed: without, boots-next --prepare starts a content switch; unlisted: fails.
+        # A listed entry with its content installed: without, startup --prepare starts a content switch; unlisted: fails.
         items = self.menu_catalog('alt-catalog.bin')['items']
         ready = [i['id'] for i in items if i['usable'] and not i['content_missing'] and i['id'] != default]
         alt = sorted(
@@ -1280,7 +1280,7 @@ class Pass:
                 )
             )
         self.state['saved0'] = self.saved_state('alt-before')  # as found again after prepare-back
-        self.ok(['boots-next', alt[0], '--prepare'])
+        self.ok(['startup', alt[0], '--prepare'])
         self.state['alt'] = alt[0]
         return '%s -> %s (slots read back)' % (default, alt[0])
 
@@ -1289,11 +1289,9 @@ class Pass:
             raise StepSkip('prepare-alt changed nothing')
         default, alt = self.state['default0'], self.state['alt']
         try:
-            self.ok(['boots-next', default, '--prepare'])
+            self.ok(['startup', default, '--prepare'])
         except StepFail as error:
-            raise StepFail(
-                '%s; default may still be %s: uv run xyf-host boots-next %s --prepare' % (error, alt, default)
-            )
+            raise StepFail('%s; default may still be %s: uv run xyf-host startup %s --prepare' % (error, alt, default))
         return '%s -> %s (slots read back); %s' % (alt, default, self.same_state(self.state['saved0'], 'alt-after'))
 
     # The file commands (xyf_host ls / get / put / rm / mkdir).
@@ -1669,7 +1667,7 @@ def parse_args(argv):
     parser.add_argument(
         '--alt-default',
         metavar='ID',
-        help='entry for the boots-next --prepare round trip '
+        help='entry for the startup --prepare round trip '
         '(default: another usable entry with its content installed, %s first)' % ' or '.join(ALT_DEFAULTS),
     )
     parser.add_argument(

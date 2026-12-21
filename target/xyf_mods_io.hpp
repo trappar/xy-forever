@@ -119,18 +119,18 @@ uint32_t pack_save(uint32_t what, const char* name, bool found = false);
 // #407: catalog entry index (the Firmware page's knob 2) saved as the base the next boot starts (config.json base=,
 // written as a pack_save is); m4 then converges to it: its content put back, it made the default, it boots.
 void base_pick(uint32_t index);
-// #457: a prepared pick (config.boots_next) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
+// #457: a prepared pick (config.startup) of a base picks it too, as the Firmware page's knob 2 does (a saved record's base outranks
 // the default: without the pick it would still boot the old one). An unknown id picks nothing.
 void base_pick_id(const char* id);
-// #457: config.boots_next, the Firmware page's knob 2 over USB: library entry id picked as base_pick does (it changes
+// #457: config.startup, the Firmware page's knob 2 over USB: library entry id picked as base_pick does (it changes
 // nothing else now). s_ok; s_not_found: no entry has the id; s_state: not a base, or marked for deletion (knob 2
-// refuses it too); s_busy: a sequence runs (base_pick would drop the pick). boots_next_check: those refusals alone
+// refuses it too); s_busy: a sequence runs (base_pick would drop the pick). startup_check: those refusals alone
 // (the pick with prepare makes them first: usb_service_files.ipp prepare_now).
-uint32_t boots_next(const char* id);
-uint32_t boots_next_check(const char* id);
+uint32_t startup(const char* id);
+uint32_t startup_check(const char* id);
 // The Firmware page's m4: catalog entry index marked for deletion (saved as a pack's delete mark: its id among
 // config.json's desired.deleted; the next boot's plan deletes it and frees its space), or the mark taken away again.
-// 0 done; else why not (the firmware that runs, boots next, the default and OP-XY 1.2.1 stay; busy).
+// 0 done; else why not (the firmware that runs, the startup firmware and OP-XY 1.2.1 stay; busy).
 const char* base_mark(uint32_t index);
 // Whether a pack (its folder, or its .tfw) is marked for deletion: the menu's Content page shows it marked at once.
 bool pack_marked(const char* name);

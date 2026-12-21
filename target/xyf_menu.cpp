@@ -24,10 +24,9 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     // Field by field: a copy of the whole state could compile to memcpy.
     const Screen screen = s.screen, back = s.setting_back;
     const bool packs = screen == Screen::content || screen == Screen::pack;
-    const bool keep = packs || in_settings(screen) || screen == Screen::changes || screen == Screen::firmware ||
-                      screen == Screen::base;
+    const bool keep = packs || in_settings(screen) || screen == Screen::changes || screen == Screen::firmware;
     const uint32_t entry = s.entry, section = s.settings_section, pack = s.pack_selected, op = s.pack_op;
-    const uint32_t change = s.changes_selected, base = s.base_selected, fact = s.base_fact;
+    const uint32_t change = s.changes_selected, base = s.base_selected;
     const uint32_t base_marks = s.base_marks, base_deletable = s.base_deletable; // the caller's, until its next pass
     const char *const note = s.settings_note, *const result = s.pack_result, *const said = s.changes_note;
     const char* const base_note = s.base_note;
@@ -71,7 +70,6 @@ void rescan(State& s, const catalog::Catalog* catalog) {
     s.changes_selected = change; // (the caller's next pass clamps it to the list)
     s.changes_note = said;
     s.base_selected = base;
-    s.base_fact = fact;
     s.base_marks = base_marks;
     s.base_deletable = base_deletable;
     s.base_note = base_note;
@@ -95,7 +93,7 @@ const char* boot_label(const State& s) {
     if (s.continue_label) return s.continue_label;
     if (s.catalog && s.catalog->default_index < s.catalog->count)
         return s.catalog->items[s.catalog->default_index].name;
-    if (s.storage == storage_ready) return "Continue (no default firmware set)";
+    if (s.storage == storage_ready) return "Continue (no startup firmware set)";
     return "Continue (built-in OP-XY)"; // offline modes: the embedded stock OS
 }
 
@@ -226,29 +224,23 @@ Action changes_key(State& s, uint32_t k) {
     s.changes_note = 0;
     return clamp_turn(s.changes_selected, s.changes_shown - 1, k);
 }
-// #187: Firmware (base . running / boots next) and a base's own page (its facts): knob 1 turns the list (clamped), its
-// push opens the base's page; m1 back. #407: knob 2 (turned or pushed) on a row that can boot picks it as the base
-// the next boot starts (pick_base; m4 then boots it, its content put back). m4 on the list marks the selected
-// firmware for deletion, or takes the mark away (mark_base: the caller saves it, as a pack's on Content; a firmware
-// that stays says why). A marked firmware is not picked. -, +, PLAY, STOP and the other knobs do nothing.
+// #187: Firmware (the bases, a dot on the startup one): knob 1 turns the list (clamped). #407: knob 1's push, or knob 2
+// (turned or pushed), on a row that can boot picks it as the startup base (pick_base; m4 then boots it, its content put
+// back). m4 marks the selected firmware for deletion, or takes the mark away (mark_base: the caller saves it, as a
+// pack's on Content; a firmware that stays says why). A marked firmware is not picked. m1 back; -, +, PLAY, STOP and
+// the other knobs do nothing.
 Action firmware_key(State& s, uint32_t k) {
-    const bool list = s.screen == Screen::firmware;
     if (k == key_track1) {
-        s.screen = list ? home(s) : Screen::firmware;
+        s.screen = home(s);
         return Action::redraw;
     }
     uint32_t rows[max_bases];
     const uint32_t n = bases(s, rows);
-    if (list && k == key_knob1 && s.base_selected < n) {
-        s.screen = Screen::base;
-        s.base_fact = 0;
-        return Action::redraw;
-    }
-    if (list && s.base_selected < n && k == key_track1 + 3 && !s.shift_held) {
+    if (s.base_selected < n && k == key_track1 + 3 && !s.shift_held) {
         s.entry = rows[s.base_selected];
         return Action::mark_base;
     }
-    if (list && s.base_selected < n && (k == key_knob1 + 1 || ((k & key_turn) && turn_knob(k) == 2)) &&
+    if (s.base_selected < n && (k == key_knob1 || k == key_knob1 + 1 || ((k & key_turn) && turn_knob(k) == 2)) &&
         (s.catalog->items[rows[s.base_selected]].flags & (catalog::flag_usable | catalog::flag_content_missing))) {
         if (s.base_marks >> rows[s.base_selected] & 1u) {
             s.base_note = "Deleted at the next boot: m4 undoes it.";
@@ -258,7 +250,6 @@ Action firmware_key(State& s, uint32_t k) {
         return Action::pick_base;
     }
     if (!knob1_turn(k)) return Action::none;
-    if (!list) return clamp_turn(s.base_fact, base_facts - 1, k);
     return n ? clamp_turn(s.base_selected, n - 1, k) : Action::none;
 }
 // #292: a pack's on/off (knob 2) saved by the caller, or why not.
@@ -396,7 +387,7 @@ Action home_key(State& s, uint32_t k) {
         s.changes_selected = 0;
         s.changes_note = 0;
         return Action::redraw;
-    case item_firmware: { // #187: the bases, the one that boots next selected
+    case item_firmware: { // #187: the bases, the startup one selected
         uint32_t rows[max_bases];
         const uint32_t n = bases(s, rows);
         s.base_selected = 0;
@@ -435,7 +426,7 @@ Action key(State& s, uint32_t k, bool pressed) {
     if (in_settings(s.screen)) return settings_key(s, k);
     if (s.screen == Screen::content || s.screen == Screen::pack) return content_key(s, k);
     if (s.screen == Screen::changes) return changes_key(s, k);
-    if (s.screen == Screen::firmware || s.screen == Screen::base) return firmware_key(s, k);
+    if (s.screen == Screen::firmware) return firmware_key(s, k);
     return Action::none;
 }
 void pass_line(State& s, const char* line) {

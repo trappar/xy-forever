@@ -1,5 +1,5 @@
 """The device's jobs and its converge sequence over USB: job.status (a content switch, a pack import, a boot plan's
-steps), job.cancel and menu.converge, with the waits and plain words the host tools share (xyf-host boots-next and
+steps), job.cancel and menu.converge, with the waits and plain words the host tools share (xyf-host startup and
 boot, xyf add, xyf dev, the device scripts)."""
 
 import hashlib

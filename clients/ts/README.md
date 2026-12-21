@@ -64,7 +64,7 @@ await settingsSet(client, 'saver', 4); // in effect at once, saved by the OP-XY;
 Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpace(client)` for system (`/yaffs2`), and
 `await freeSpace(client, 'user')` for user (`/fat32`).
 
-What boots next: `await setBootsNext(client, id)` picks a library entry as the OP-XY's knob 2 does (protocol 1.45+):
+The startup firmware: `await setStartup(client, id)` picks a library entry as the OP-XY's Firmware page does (protocol 1.45+):
 saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
 it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots
 straight in (a content switch answers `started`; follow it with `job.status`).

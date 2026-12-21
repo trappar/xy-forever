@@ -333,7 +333,7 @@ void frame_id(char* out, const char* id, U32 n) {
     out[n] = 0;
 }
 
-// Test 048: the first storage write run on hardware. config.boots_next with prepare: b passes CRC-32(id) to a as
+// Test 048: the first storage write run on hardware. config.startup with prepare: b passes CRC-32(id) to a as
 // eight tagged nibble commands (low three bits 0) and a commit; a looks up the unique usable entry and writes the
 // next A/B state slot. The write result is in a's report (a_state_write); the host verifies by READ_FILE of the slot.
 U32 content_begin(const char* id, bool menu, bool write_default = true);
@@ -365,9 +365,9 @@ U32 default_commit(U32 hash) {
     }
     return code;
 }
-// config.boots_next with prepare: request_id (n bytes, checked by the caller) picked and made ready now, its content
+// config.startup with prepare: request_id (n bytes, checked by the caller) picked and made ready now, its content
 // put in place and it made the default. Its status: ok, started (the content switch runs as a job, then the default
-// is written), or why not: the save-only pick's refusals first (mods_io boots_next_check: not found, not a firmware
+// is written), or why not: the save-only pick's refusals first (mods_io startup_check: not found, not a firmware
 // that boots alone, marked for deletion, a sequence running).
 U32 prepare_now(const char* request_id, U32 n) {
     U32 code = P::s_ok;
@@ -379,7 +379,7 @@ U32 prepare_now(const char* request_id, U32 n) {
     // first; it starts again on its own. Left open, A wrote nothing and this answered storage (#470).
     if (code == P::s_ok) pack_scan_end();
     if (code == P::s_ok) settle_writes();
-    if (code == P::s_ok) code = xy_forever::mods_io::boots_next_check(id); // the catalog as A has it now
+    if (code == P::s_ok) code = xy_forever::mods_io::startup_check(id); // the catalog as A has it now
     // An entry whose content is not installed never becomes the default as it is (nothing sent to A);
     // The content switch installs it first (a job) and writes the default when it succeeded.
     const xyf::catalog::Item* item = code == P::s_ok ? catalog_item(id, n) : 0;
@@ -388,7 +388,7 @@ U32 prepare_now(const char* request_id, U32 n) {
         if (code == P::s_ok) code = P::s_started;
     }
     if (code == P::s_ok) code = default_commit(hash);
-    if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::base_pick_id(id); // #457: it boots next
+    if (code == P::s_ok || code == P::s_started) xy_forever::mods_io::base_pick_id(id); // #457: the startup firmware
     return code;
 }
 
@@ -424,8 +424,7 @@ U32 library_boot(uint8_t seq, const uint8_t* payload, U32 length) {
             code = xy_forever::mods_io::converge_request(2, id, false); // its content is installed: no switch
             chosen = 0; // the sequence boots it (key_ui), not home_pump
         }
-        if (code == P::s_no_content)
-            say("Its content is not installed:", "make it the default to install its content.");
+        if (code == P::s_no_content) say("Its content is not installed:", "pick it as startup to install its content.");
     }
     result.last_status = code;
     status_only(P::t_library_boot, seq, code);

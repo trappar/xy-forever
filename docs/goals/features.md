@@ -4,12 +4,12 @@ Part of [XY Forever goals](../GOALS.md).
 
 ## Features
 
-1. **Normal startup unchanged.** With no key held, the default firmware starts
+1. **Normal startup unchanged.** With no key held, the startup firmware starts
    at close to stock speed.
 2. **A pleasant UI.** It has the XY Forever logo and a clean full-screen menu.
    Hold PLAY at power-on to open it.
 3. **Firmware library.** Several firmware versions and builds are stored on
-   the device. The host tool and web app boot one once or set the default.
+   the device. The host tool and web app boot one once or set the startup firmware.
 4. **File access over USB.** One file engine on the device (list, read, write,
    delete, make folder) with two doors:
    - **our own MTP responder**: add, update or remove firmware, mods and other

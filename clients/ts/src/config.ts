@@ -13,11 +13,11 @@ import { encodeConfigSetRequest, encodeConfigSetV2Request } from './v1.ts';
 export const CONFIG_FLAGS = { unverified: 4 } as const;
 
 export interface SavedInputs {
-  /** A record is saved (config.json); false: the default boots as it is. */
+  /** A record is saved (config.json); false: the startup firmware boots as it is. */
   readonly saved: boolean;
   /** An unknown base is allowed. */
   readonly unverified: boolean;
-  /** 'saved': what boots next; 'writing': a set or a flip on the device waits for its quiet moment; 'failed': its write failed. */
+  /** 'saved': what the next start uses; 'writing': a set or a flip on the device waits for its quiet moment; 'failed': its write failed. */
   readonly write: 'saved' | 'writing' | 'failed';
   readonly base: string;
   readonly generation: string;
@@ -145,18 +145,18 @@ export async function configSet(
 }
 
 /**
- * Picks library entry id as the firmware that boots next (config.boots_next, protocol 1.45), as knob 2 on the OP-XY's
- * Firmware page does: config.get reports it at once and the device saves it at a quiet moment. Nothing else changes
- * now (the default, /yaffs2/content/): the next boot switches to it. Asked again while the device answers busy (it
+ * Picks library entry id as the startup firmware (config.startup, protocol 1.45), as the OP-XY's Firmware page
+ * does: config.get reports it at once and the device saves it at a quiet moment. Nothing else changes now (the state
+ * files, /yaffs2/content/): the next boot switches to it. Asked again while the device answers busy (it
  * converges) for up to readMs. Refused as an XyfError: not_found (no such entry), state (it does not boot alone, or it
  * is marked for deletion).
  *
  * prepare: pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots
  * straight in (destructive: it rewrites /yaffs2/content/; device tests, and replacing the firmware whose content is
  * in place). An entry whose content is not installed answers `started` (an XyfError): the content switch runs as a
- * job, then the device writes the default (makeDefault follows it).
+ * job, then the device writes its state (makeDefault follows it).
  */
-export async function setBootsNext(
+export async function setStartup(
   client: Client,
   id: string,
   options: CallOptions & { readMs?: number; pollMs?: number; prepare?: boolean } = {},
@@ -165,7 +165,7 @@ export async function setBootsNext(
   // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
   for (let waited = 0; ; waited += pollMs) {
     try {
-      await client.call('config.boots_next', { version: 1, prepare: prepare ? 1 : 0, id }, call);
+      await client.call('config.startup', { version: 1, prepare: prepare ? 1 : 0, id }, call);
       return;
     } catch (error) {
       if (!isXyfError(error, 'busy') || waited >= readMs) throw error;

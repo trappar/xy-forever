@@ -1,4 +1,4 @@
-"""Boots next picked over USB (config.boots_next, #457), as the menu's Firmware page picks it with knob 2: config.get
+"""The startup firmware picked over USB (config.startup, #457), as the menu's Firmware page picks it: config.get
 reports it at once, config.json's base has it once written, and nothing else changes now (the default, the content,
 no job): the next boot does the rest. A firmware marked for deletion is refused, as knob 2 refuses it, with prepare
 too (#402). Needs clang++
@@ -24,11 +24,11 @@ STOCK = 'opxy-121'
 
 @pytest.mark.sim
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
-class BootsNext(I.PackSetup):
+class Startup(I.PackSetup):
     seeded = F.FirmwareDelete.seeded
 
     def pick(self, entry, prepare=0):
-        return self.dev.call(ids.BOOTS_NEXT, struct.pack('<II', 1, prepare) + entry.encode() + b'\0')[0]
+        return self.dev.call(ids.STARTUP, struct.pack('<II', 1, prepare) + entry.encode() + b'\0')[0]
 
     def written(self, want):
         """config.json's base, once the device wrote it (its quiet moment)."""
@@ -50,9 +50,9 @@ class BootsNext(I.PackSetup):
     def test_saved_only_and_a_marked_firmware_refused(self):
         before = self.untouched()
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):  # xyf-host boots-next, as a developer picks it
-            self.assertEqual(xyf_host.main(['--sim', self.sim.address, 'boots-next', SLOT]), 0)
-        self.assertIn('boots next: ok (%s starts the next time the OP-XY starts)' % SLOT, out.getvalue())
+        with contextlib.redirect_stdout(out):  # xyf-host startup, as a developer picks it
+            self.assertEqual(xyf_host.main(['--sim', self.sim.address, 'startup', SLOT]), 0)
+        self.assertIn('startup: ok (%s starts the next time the OP-XY starts)' % SLOT, out.getvalue())
         self.dev = self.connect()  # the tool's own connection took the simulator's
         self.assertEqual(packs.saved(self.dev)[1]['base'], SLOT)  # at once
         self.written(SLOT)

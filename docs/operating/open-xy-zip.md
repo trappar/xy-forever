@@ -6,7 +6,7 @@ Part of [Operating the device](../OPERATING.md).
 
 ## Website
 
-On the **Firmware** page, drop or choose an Open-XY `.zip` (or drop it on an existing added firmware row to replace it). XY Forever checks the archive before uploading, prefills the name from `build.json` (`Open-XY <version>`), and installs it into the firmware library. Select its **Boots next** radio button (or pick it in the OP-XY's Firmware menu): the next start switches `/yaffs2/content/` to it.
+On the **Firmware** page, drop or choose an Open-XY `.zip` (or drop it on an existing added firmware row to replace it). XY Forever checks the archive before uploading, prefills the name from `build.json` (`Open-XY <version>`), and installs it into the firmware library. Select it under **Startup** (or pick it in the OP-XY's Firmware menu): the next start switches `/yaffs2/content/` to it.
 
 ## Command line (`xyf`)
 

@@ -2,7 +2,7 @@
 # XY Forever serial protocol 1.47
 
 XY Forever is a firmware and mod manager for the teenage engineering OP-XY. While its menu runs, the OP-XY's processor B answers this protocol over USB. Tools
-use it to list, read, write and delete files, take screenshots, stage and install builds, set the default firmware and restart the device.
+use it to list, read, write and delete files, take screenshots, stage and install builds, set the startup firmware and restart the device.
 
 Transport: USB CDC serial, the raw frame stream (table below). The device answers only while the XY Forever menu runs: after an XY Forever restart, or when the
 OP-XY is powered on with PLAY held (release it at the logo).
@@ -28,7 +28,7 @@ form.
 - [Firmware installation and removal](protocol/cmd-boot-write.md): `boot.install`, `boot.uninstall`, `boot.uninstall_start`
 - [Boot and device commands](protocol/cmd-boot.md): `device.reboot`, `menu.continue`, `service.hold`, `menu.converge`
 - [Device settings](protocol/cmd-settings.md): `settings.get`, `settings.set`
-- [What boots next](protocol/cmd-boots-next.md): `config.boots_next`
+- [The startup firmware](protocol/cmd-startup.md): `config.startup`
 - [Library commands](protocol/cmd-library.md): `tfw.check`, `library.boot`
 - [Job commands](protocol/cmd-jobs.md): `job.status`, `job.cancel`, `package.session`
 - [Package and storage reports](protocol/cmd-storage.md): `package.list`, `state.get`, `storage.space`

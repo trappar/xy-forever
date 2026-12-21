@@ -124,7 +124,6 @@ uint32_t pump() {
     if (!sv.looked && sv.stage == sv_idle && xyf_boot::catalog() && !usb_service::page_claim() &&
         usb_service::page_serving() == s_ok && (rec.state == xg::none || rec.state == xg::present)) {
         sv.looked = 1;
-        read_found(); // #407: the Firmware page's content fact
         const xyf::catalog::Catalog* c = xyf_boot::catalog();
         const char* base = config_base();
         if (setup_due()) {
@@ -225,7 +224,7 @@ bool menu_state(xyf::menu::State& a) {
                      k == xch::k_base || k == xch::k_base_delete ? 1u << xyf::menu::item_firmware :
                                                                    0u; // other changes: the Changes row
         }
-        // the base the last boot applied (the Firmware page's "running"), else the next one
+        // the base the last boot applied, else the next one
         const char* was = base_applied();
         const uint32_t r = was ? index_of(was) : b;
         const xyf::catalog::Item* running = c && r < c->count ? &c->items[r] : firmware;
@@ -239,7 +238,6 @@ bool menu_state(xyf::menu::State& a) {
         a.base_marks = doomed;
         a.base_deletable = deletable;
         a.firmware = firmware;
-        a.differ = found_differ;
         a.running = running;
         a.base_off = 0; // the add-ons a picked base turns off: with base switching (#188)
         a.home_marks = marks;
@@ -350,11 +348,12 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
         const uint32_t p = index_of(previous_id), s = index_of(adopt_id);
         xg::Out o = {sv.reason, sv.reason + sizeof(sv.reason) - 1, true};
         if (p != ~0u) {
+            xg::put(o, "Startup: ");
             xg::put(o, c->items[p].name);
             if (c->items[p].version[0]) xg::put(o, " "), xg::put(o, c->items[p].version);
-            xg::put(o, " boots by default; ");
+            xg::put(o, "; ");
             xg::put(o, s != ~0u ? "OP-XY 1.2.1 is on Firmware." : "no OP-XY 1.2.1 in upgrade/.");
-        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the default.");
+        } else if (s != ~0u) xg::put(o, "OP-XY 1.2.1 is in the library and is the startup firmware.");
         else {
             xg::put(o, "No OS found: put OP-XY 1.2.1 in upgrade/, then start again.");
             if (passes) *passes = false;
@@ -362,8 +361,8 @@ const char* converge_reason(bool* passes) { // at sv_boot only why_adopt's line 
         *o.at = 0;
         return sv.reason;
     }
-    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and is the default." :
-           sv.adopted == 1 ? "OP-XY 1.2.1 is the default." :
+    return sv.adopted == 2 ? "OP-XY 1.2.1 is in the library and is the startup firmware." :
+           sv.adopted == 1 ? "OP-XY 1.2.1 is the startup firmware." :
            sv.cset == 2    ? "OP-XY 1.2.1's content list is in the library." :
                              "";
 }
@@ -428,7 +427,7 @@ void base_pick_id(const char* id) {
     if (is_base(i)) base_pick(i);
 }
 
-uint32_t boots_next_check(const char* id) {
+uint32_t startup_check(const char* id) {
     const uint32_t i = index_of(id);
     if (i == ~0u) return xyf::usbp::s_not_found;
     if (!is_base(i) || pack_marked(id)) return xyf::usbp::s_state;
@@ -436,8 +435,8 @@ uint32_t boots_next_check(const char* id) {
     return s_ok;
 }
 
-uint32_t boots_next(const char* id) {
-    const uint32_t code = boots_next_check(id);
+uint32_t startup(const char* id) {
+    const uint32_t code = startup_check(id);
     if (code == s_ok) base_pick(index_of(id));
     return code;
 }

@@ -30,7 +30,7 @@ If `default` is missing or its entry is unusable, XY Forever opens its menu.
 An entry is unusable without `os.ldr`, or when its content is not installed in `/yaffs2/content/`
 (the one rule `xyf::library::content_installed`: the [content state](content-state.md) matches it). Such an entry is
 listed ("content not installed", catalog flag 8); `library.boot` refuses it
-(`no_content`: prepare it to install its content); `config.boots_next` with `prepare` runs the
+(`no_content`: prepare it to install its content); `config.startup` with `prepare` runs the
 content switch first and writes the default only when it succeeded (`started`, then `job.status`).
 
 ### Content state
@@ -45,7 +45,7 @@ inputs: the base and the content packs. Readers take `config.json`, else `config
 unreadable or unsupported selected record stops convergence and saving.
 
 A pick on the Firmware page or a pack change saves at a quiet moment. The USB `config.set` and
-`config.boots_next` commands save the same inputs. The writer stages `config.json.part`, moves any current record to `config.json.old`, then publishes
+`config.startup` commands save the same inputs. The writer stages `config.json.part`, moves any current record to `config.json.old`, then publishes
 the part. A cut between renames leaves the backup authoritative.
 
 Continue converges to the saved inputs (`target/xyf_converge.hpp`, run by `xyf_mods_save.ipp`). The device

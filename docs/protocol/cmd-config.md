@@ -5,9 +5,9 @@ Part of the [XY Forever serial protocol 1.47](../PROTOCOL.md).
 
 ### 0x4d `config.get`
 
-Read the saved inputs: the base that boots next (version 2: content packs too). Reads the saved record (`config.json`, else `config.json.old`) fresh from
-storage; changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to
-(installs content, sets the default) before it boots: docs/storage/state.md.
+Read the saved inputs: the startup base (version 2: content packs too). Reads the saved record (`config.json`, else `config.json.old`) fresh from storage;
+changes nothing. `busy` while the device converges before a boot or a job holds the storage. These are the inputs a plain power-on converges to (installs
+content, sets the startup firmware) before it boots: docs/storage/state.md.
 
 | Request field (4 bytes) | Type | Meaning |
 |---|---|---|
@@ -16,10 +16,10 @@ storage; changes nothing. `busy` while the device converges before a boot or a j
 | Reply field, after the status (22 to 2132 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | reply format: 1 |
-| `record` | u32 | 1: `config.json` (or `config.json.old`) is saved; 0: none (the default boots) (0..1) |
+| `record` | u32 | 1: `config.json` (or `config.json.old`) is saved; 0: none (the startup firmware boots) (0..1) |
 | `count` | u32 | 0 (until 1.45 the mods selected) |
 | `flags` | u32 | 0 (until 1.45 bit 0: Mod memory is the 4 MiB layout; bit 1: safe mode; bit 2: an unknown base is allowed) (0..7) |
-| `saving` | u32 | 0 = saved: the fields are what boots next; 1 = a change waits for its quiet moment or is being written; 2 = the last write failed: the next change writes it again. The write of the latest set |
+| `saving` | u32 | 0 = saved: the fields are what the next start uses; 1 = a change waits for its quiet moment or is being written; 2 = the last write failed: the next change writes it again. The write of the latest set |
 | `base` | cstr ASCII, 1..32 B | the library entry the next boot starts (empty: none saved) |
 | `generation` | cstr ASCII, 1..32 B | empty (until 1.45 the mod package set the selection is from) |
 | `mods` | text ASCII, 0..2048 B | empty (until 1.45 the mod selection as saved) |
@@ -39,10 +39,10 @@ selection ends in a NUL, and `saving` covers a pack change too (one saved on the
 | Reply field, after the status (23 to 3155 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | reply format: 2 |
-| `record` | u32 | 1: a record is saved; 0: none (the default boots) (0..1) |
+| `record` | u32 | 1: a record is saved; 0: none (the startup firmware boots) (0..1) |
 | `count` | u32 | as version 1 |
 | `flags` | u32 | as version 1 (0..7) |
-| `saving` | u32 | 0 = saved: the fields are what boots next; 1 = a change waits for its quiet moment or is being written; 2 = the last write failed: the next change writes it again. The write of the latest change |
+| `saving` | u32 | 0 = saved: the fields are what the next start uses; 1 = a change waits for its quiet moment or is being written; 2 = the last write failed: the next change writes it again. The write of the latest change |
 | `base` | cstr ASCII, 1..32 B | as version 1 |
 | `generation` | cstr ASCII, 1..32 B | as version 1 |
 | `mods` | cstr ASCII, 1..2048 B | as version 1 |
@@ -54,8 +54,8 @@ On an error: the status only. The reply never gains fields (it ends in `text`). 
 
 Save the content packs (version 2), applied at the next boot. Version 1 changes nothing: an empty selection with neither Mod memory nor safe mode is `ok`,
 anything else `refused` (since 1.46 the device has no mods, #402; until 1.45 it saved the Mods page's selection). Version 2 saves the packs as described there;
-the record is written at the next quiet moment (`config.get` `saving`). It never changes the default: the next boot converges to it (docs/storage/state.md).
-`busy` while the device converges or a job runs.
+the record is written at the next quiet moment (`config.get` `saving`). It never changes the startup firmware: the next boot converges to it
+(docs/storage/state.md). `busy` while the device converges or a job runs.
 
 | Request field (41 to 2088 bytes) | Type | Meaning |
 |---|---|---|

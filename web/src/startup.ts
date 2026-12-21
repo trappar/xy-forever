@@ -1,4 +1,4 @@
-// What the Device page's heading says boots next, and the name the site shows for a library entry: never a raw entry id.
+// The Device page's startup firmware, and the name the site shows for a library entry: never a raw entry id.
 import { firmwareName } from 'xy-forever';
 import type { BaseEntry } from 'xy-forever';
 
@@ -9,9 +9,9 @@ export const UNNAMED = 'Unnamed firmware';
 export const shownEntry = <T extends BaseEntry>(e: T): T =>
   !e.kind && !e.version && e.name === e.id ? { ...e, name: UNNAMED } : e;
 
-/** The heading under "Boots next": the saved default by name and version, or "XY Forever menu" (the menu opens when no
- * default is set); nothing until the library has been read. */
-export function bootsNext(
+/** The heading under "Startup": the startup firmware by name and version, or "XY Forever menu" (the menu opens when
+ * none is set); nothing until the library has been read. */
+export function startupName(
   lib: { entries: readonly BaseEntry[]; saved: { base?: string | undefined } } | undefined,
 ): string {
   if (!lib) return '';

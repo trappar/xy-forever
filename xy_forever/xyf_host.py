@@ -8,9 +8,9 @@ Usage (macOS /dev/cu.usbmodem*):
   uv run xyf-host install BUILD_DIR            DRY RUN: checks and prints the plan
   uv run xyf-host install BUILD_DIR --yes-install
   uv run xyf-host reboot --yes-reboot [--to service|os|menu]
-  uv run xyf-host boots-next ID                pick the firmware that boots next, as the menu's knob 2 does:
+  uv run xyf-host startup ID                   pick the startup firmware, as the menu's Firmware page does:
                                                saved; the next start switches to it (its content too)
-  uv run xyf-host boots-next ID --prepare      pick it and get it ready now: its content is installed at once,
+  uv run xyf-host startup ID --prepare         pick it and get it ready now: its content is installed at once,
                                                still at the menu, so the next start boots straight in
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH   DRY RUN: prints the plan
   uv run xyf-host put-file LOCAL /yaffs2/xy-forever/PATH --yes-write   processor a writes it
@@ -274,14 +274,14 @@ def _run(argv, ports):
     )
     bootp = sub.add_parser(
         'boot',
-        help='boot library entry ID once; the firmware that boots next stays (leaves '
+        help='boot library entry ID once; the startup firmware stays (leaves '
         'XY Forever: a power cycle with PLAY held comes back)',
     )
     bootp.add_argument('id')
     bootp.add_argument('--yes-boot', action='store_true')
     nextp = sub.add_parser(
-        'boots-next',
-        help="pick library entry ID as the firmware that boots next, as the menu's knob 2 does: saved; the next "
+        'startup',
+        help="pick library entry ID as the startup firmware, as the menu's Firmware page does: saved; the next "
         'start switches to it, its content included',
     )
     nextp.add_argument('id')
@@ -434,7 +434,7 @@ def _run(argv, ports):
         code, files = library_add.plan(args, P.ids.MAX_FIRMWARE)
         if files is None:
             return code
-    if args.command == 'boots-next' and not ID.match(args.id):
+    if args.command == 'startup' and not ID.match(args.id):
         print('refused: ' + ID_RULE)
         return 2
     if args.command == 'boot':
@@ -443,7 +443,7 @@ def _run(argv, ports):
             return 2
         print('Plan: the device boots firmware/%s once: the saved pack' % args.id)
         print('      changes first, then the menu closes, USB goes away and the OS does not answer this tool (this')
-        print('      waits for that). The default and the state files stay.')
+        print('      waits for that). The startup firmware and the state files stay.')
         print('      Back to XY Forever: uv run xyf menu (the OS restarts into the menu), else power off, then on')
         print('      holding PLAY, release it at the logo.')
         if not args.yes_boot:
@@ -584,16 +584,16 @@ def _run(argv, ports):
         return 0
     if args.command.startswith('library-'):
         return library_add.write(dev, args, files, lambda d: fresh(d, args.timeout, ports), put)
-    if args.command == 'boots-next':
-        code = dev.boots_next(args.id, prepare=args.prepare)
+    if args.command == 'startup':
+        code = dev.set_startup(args.id, prepare=args.prepare)
         if not args.prepare:
             print(
-                'boots next: %s%s'
+                'startup: %s%s'
                 % (P.status_name(code), ' (%s starts the next time the OP-XY starts)' % args.id if code == 0 else '')
             )
             return code
-        print('boots next, prepared: %s' % P.status_name(code))
-        if code == P.ids.S_STARTED:  # the content switch runs first, then the default
+        print('startup, prepared: %s' % P.status_name(code))
+        if code == P.ids.S_STARTED:  # the content switch runs first, then the state
             f = device_jobs.wait(dev, 0)
             if f is None or f['phase'] != device_jobs.DONE:
                 return 1

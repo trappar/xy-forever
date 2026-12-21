@@ -54,7 +54,7 @@ void table() {
     // Saved and applied: nothing.
     const World applied = world(true, base, base, base);
     CHECK(ops(applied, in) == 0);
-    // Another base picked (Boots next): its content, the record, the default.
+    // Another base picked (startup): its content, the record, the default.
     CHECK(ops(applied, other) == (S | R | D));
     CHECK(xc::plan(other, actual_for(applied, other)).target == std::string(other_base));
     // Only the default differs (set over USB): the default; the record's base differs alone: the record.

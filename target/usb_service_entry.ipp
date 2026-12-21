@@ -238,7 +238,7 @@ enum HostLine : U32 {
 const char* host_line(U32 line) {
     return line == line_install   ? "USB: installing XY Forever" :
            line == line_uninstall ? "USB: uninstalling XY Forever" :
-           line == line_default   ? "USB: setting the default" :
+           line == line_default   ? "USB: setting the startup firmware" :
            line == line_content   ? "USB: changing content" :
            line == line_save      ? "USB: saving changes" :
            line == line_work      ? "USB: working" :
@@ -249,7 +249,7 @@ const char* host_line(U32 line) {
 // says a host works; its line and bar cost the transfer's pace, and say nothing the mark does not).
 // What the request gates (busy, the USB line) see: a prepared pick as the storage change it is (t_prepare).
 U32 request_gate(uint8_t type, const uint8_t* payload, U32 length) {
-    return type == P::t_boots_next && length >= 8 && P::get32(payload + 4) ? t_prepare : type;
+    return type == P::t_startup && length >= 8 && P::get32(payload + 4) ? t_prepare : type;
 }
 U32 change_line(U32 type) {
     if (type == P::t_install) return line_install;

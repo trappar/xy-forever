@@ -657,21 +657,6 @@ uint32_t previous_adding() {
     return fail(upgrade ? "Failed: upgrade/'s OS could not be added (" : "Failed: the previous OS could not be added (",
                 d, ").");
 }
-// #407: found.json's differs into found_differ, 1 or 0 (its exact layout: native json Writer).
-void read_found() {
-    uint32_t bytes = 0;
-    found_differ = ~0u;
-    if (!read_text(xyf::content::found_note, bytes)) return;
-    static const char key[] = "\"differs\":";
-    const char* t = reinterpret_cast<const char*>(io.buffer);
-    for (uint32_t at = 0; at + sizeof(key) <= bytes; ++at) {
-        uint32_t k = 0;
-        while (key[k] && t[at + k] == key[k]) ++k;
-        if (key[k]) continue;
-        found_differ = t[at + k] == 't';
-        return;
-    }
-}
 // #407: what the first start found (usb_service adopt_found): OS 1.2.1's content set (its files as they are), the
 // previous entry's saved official copies, xy-forever/found.json.
 uint32_t found() {
@@ -707,7 +692,6 @@ uint32_t finding() {
     }
     if (v.id == sv.job && v.state == 2 && v.phase == 8) {
         if (usb_service::page_claim() || !xyf_boot::catalog()) return moved(false);
-        read_found();
         sv.found = 2;
         sv.stage = sv_check;
         return 1;

@@ -10,7 +10,7 @@ Restart both processors. The reply comes first; the device restarts about 50 ms 
 
 | Request field (0 to 4 bytes) | Type | Meaning |
 |---|---|---|
-| `target` | u32 | Optional. 0 = the XY Forever menu with USB; 1 = the default firmware (OS); 2 = the XY Forever menu with USB. Where the device goes; without it: 2 |
+| `target` | u32 | Optional. 0 = the XY Forever menu with USB; 1 = the startup firmware (OS); 2 = the XY Forever menu with USB. Where the device goes; without it: 2 |
 
 Reply: the status only.
 
@@ -18,7 +18,7 @@ Errors: `bad_request`. Tool timeout: 5 s. Since 1.0.
 
 ### 0x31 `menu.continue`
 
-Leave the menu and boot the default firmware. Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence, #471: the menu's
+Leave the menu and boot the startup firmware. Mode 0 runs the saved plan first, as m4 on the menu does (`menu.converge` mode 1's sequence, #471: the menu's
 progress screen when there is anything to apply; `menu.converge` mode 0 reports it); then the menu closes and USB goes away. `busy` while a sequence or a job
 runs, or a change is still being saved. Mode 1 restarts at once. Any other payload, or a mode above 1, is answered with `link` (not `bad_request`); so is a dry
 run processor A did not accept. Modes 2 and 3 ("open the menu with USB", outside boot model v3) are not part of v1: the menu is the home loop that answers this
@@ -26,7 +26,7 @@ protocol, so a tool that is connected is already in the menu.
 
 | Request field (0 to 4 bytes) | Type | Meaning |
 |---|---|---|
-| `mode` | u32 | Optional. 0 = boot the default firmware; 1 = dry run: the whole boot path without starting the OS, then back to the menu. Without it: 0 |
+| `mode` | u32 | Optional. 0 = boot the startup firmware; 1 = dry run: the whole boot path without starting the OS, then back to the menu. Without it: 0 |
 
 Reply: the status only.
 
@@ -51,16 +51,16 @@ runs the sequence on its progress screen and USB stays up, so `job.status` follo
 it stands. When it boots, the menu closes and USB goes away; when it ends without booting, the menu stays, shows why, and mode 0 answers state 2 with that
 reason. Mode 1 is the first row's Continue: the converge before every boot (docs/storage/state.md). Mode 2 boots a library entry once, as `library.boot`, but
 installs its content first (always: an entry replaced under the same id keeps its id; before it, when the stock base has no content set, the content-set job
-makes it, #284), and changes nothing saved: the next plain power-on finds the default's content missing and converges back to the saved inputs (xyf dev, #204).
-Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, default and fingerprint. It leaves USB open. It
-never changes settings (Menu at power-on included). On idle (0), verify the saved base, default and content before menu.continue. A disconnect is inconclusive.
-`busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such entry; `state`,
-no image or an invalid base; `link`, processor A does not serve.
+makes it, #284), and changes nothing saved: the next plain power-on finds the startup firmware's content missing and converges back to the saved inputs (xyf
+dev, #204). Mode 3 (since 1.41) saves an independent firmware entry as the base through the content journal, configuration, state and fingerprint. It leaves USB
+open. It never changes settings (Menu at power-on included). On idle (0), verify the saved base, state and content before menu.continue. A disconnect is
+inconclusive. `busy` while a sequence or a job runs, and for modes 2 and 3 while a content journal is open (the menu replays it first); `not_found`, no such
+entry; `state`, no image or an invalid base; `link`, processor A does not serve.
 
 | Request field (41 to 72 bytes) | Type | Meaning |
 |---|---|---|
 | `version` | u32 | API version: 1; newer is unsupported |
-| `mode` | u32 | 0 = report the sequence's state only; 1 = converge to the saved inputs, then boot the default (as PLAY on the menu's first row); 2 = boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the default and the fingerprint stay; 3 = save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41). What to do |
+| `mode` | u32 | 0 = report the sequence's state only; 1 = converge to the saved inputs, then boot the startup firmware (as PLAY on the menu's first row); 2 = boot library entry `id` once with its own content: its content switch, then the boot; the saved inputs, the startup firmware and the fingerprint stay; 3 = save base id with its content, staying in the menu for verification; settings stay as they are (since 1.41). What to do |
 | `id` | cstr ASCII, 1..32 B | modes 2 and 3: the library entry id (1-31 of `a-z 0-9 _ -`); empty for modes 0 and 1 |
 | `sha256` | bytes[32] | confirmation: SHA-256 of all preceding request bytes. For mode 3 append the 32-byte token of the last successfully closed package.session to the hash input only. Another session or a successful request invalidates this confirmation |
 

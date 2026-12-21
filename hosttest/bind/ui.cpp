@@ -276,7 +276,7 @@ void bind_flow(nb::module_ m) {
     m.def("flow_change_state", [] {
         return nb::make_tuple(unsigned(flow_state.changes_selected), unsigned(flow_state.entry), bool(flow_state.hold));
     });
-    // #187: the Firmware page: the base that boots next and the one running (flow_start's catalog indices), the add-ons
+    // #187: the Firmware page: the startup base and the one running (flow_start's catalog indices), the add-ons
     // the next one turns off; then the selected base and fact.
     m.def("flow_bases", [](unsigned next, unsigned running, unsigned off) {
         flow_state.firmware = &cat.items[next];
@@ -333,9 +333,7 @@ void bind_flow(nb::module_ m) {
     });
     m.def("flow_entry", [] { return unsigned(flow_state.entry); });
     m.def("flow_item_flags", [](unsigned index, unsigned flags) { cat.items[index].flags = uint8_t(flags); });
-    m.def("flow_differ", [](unsigned differ) { flow_state.differ = differ; }); // #407: found.json's differs (~0u: none)
-    m.def("flow_base_state",
-          [] { return nb::make_tuple(unsigned(flow_state.base_selected), unsigned(flow_state.base_fact)); });
+    m.def("flow_base_selected", [] { return unsigned(flow_state.base_selected); });
 }
 
 nb::object text_or_empty(const char* s) { return nb::bytes(s ? s : ""); }

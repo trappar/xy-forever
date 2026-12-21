@@ -46,7 +46,7 @@ names turned on, one choice for every base (#413; a pack folder, or an inbox
 `.tfw` not imported yet: its import replaces the name by the folder), and
 `desired.deleted` an array of names marked for deletion (hidden; the next boot
 deletes them and clears the marks): packs, and library entry ids marked on the Firmware page (a firmware
-XY Forever added; never OP-XY 1.2.1, the default, or the firmware that runs or boots next). Names are package folder names without `/`;
+XY Forever added; never OP-XY 1.2.1, or the firmware that runs or is the startup firmware). Names are package folder names without `/`;
 no duplicates. `desired.off` (#424, optional) names the packs in `content/dlc` without our records (put there
 some other way) that were turned off: the next boot takes each over before turning it off, then drops the list.
 The text view has them as `packs=a,b`, `deleted=a,b` and `off=a,b`. An object

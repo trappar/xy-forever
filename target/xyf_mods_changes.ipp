@@ -47,8 +47,7 @@ const char* base_kept(uint32_t i) {
     const char* next = config_base();
     if (xg::same(id, adopt_id)) return "OP-XY 1.2.1 stays: uninstall needs it.";
     if (was && xg::same(id, was)) return "Running now: it can't be deleted.";
-    if (next && xg::same(id, next)) return "Boots next: it can't be deleted.";
-    if (i == c->default_index) return "The default: it can't be deleted.";
+    if ((next && xg::same(id, next)) || i == c->default_index) return "Startup firmware: it can't be deleted.";
     return 0;
 }
 // Library entry i is marked for deletion and the next boot deletes it.

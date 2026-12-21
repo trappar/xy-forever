@@ -1,8 +1,8 @@
 // The firmware library and the device's jobs: library entries (libraryBases, firmwareName), a package record's views
-// (infoValues, listPaths), job.status (jobStatus, JobError) and makeDefault (setBootsNext with prepare), which installs
+// (infoValues, listPaths), job.status (jobStatus, JobError) and makeDefault (setStartup with prepare), which installs
 // an entry's content first when it is not installed (the content switch, a job followed through job.status).
 import { afterJob, retryBusy } from './busy.ts';
-import { setBootsNext } from './config.ts';
+import { setStartup } from './config.ts';
 import type { CallOptions, Client, ReplyOf } from './client.ts';
 import { XyfError, isXyfError } from './errors.ts';
 import { parseFileList } from './package-manifest.ts';
@@ -226,10 +226,10 @@ export interface DefaultResult {
 }
 
 /**
- * Destructive: picks library entry id and gets it ready now (setBootsNext with prepare): its content in place, it made
- * the default firmware. An entry whose content is not installed (any entry while another one's content is installed)
+ * Destructive: picks library entry id and gets it ready now (setStartup with prepare): its content in place, it made
+ * the startup firmware. An entry whose content is not installed (any entry while another one's content is installed)
  * gets its content first: the device answers `started` and runs the content switch as a job, followed here through
- * job.status until it writes the default (done) or fails (JobError; the default is unchanged). It
+ * job.status until it writes the state (done) or fails (JobError; the startup firmware is unchanged). It
  * cannot be cancelled. Ask the user first: it rewrites files in /yaffs2/content/. Not exported from the package root:
  * the website's replace of a firmware whose content is installed, and device tests.
  */
@@ -237,9 +237,7 @@ export async function makeDefault(client: Client, id: string, options: FollowOpt
   try {
     // a change just saved (a pack switch, a delete mark): the OP-XY writes it in a short job of its own, which this
     // waits out (busy until it ends)
-    await afterJob(client, () =>
-      retryBusy(client, () => setBootsNext(client, id, { prepare: true, timeoutMs: 75_000 })),
-    );
+    await afterJob(client, () => retryBusy(client, () => setStartup(client, id, { prepare: true, timeoutMs: 75_000 })));
     return { id, switched: false, status: null };
   } catch (error) {
     if (!isXyfError(error, 'started')) throw error;

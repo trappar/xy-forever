@@ -1728,7 +1728,7 @@ export function toHex(bytes: Uint8Array): string {
 
 
 def ts_name(name):
-    """'config.boots_next' -> 'ConfigBootsNext'."""
+    """'config.startup' -> 'ConfigStartup'."""
     return ''.join(part[:1].upper() + part[1:] for part in re.split(r'[._]', name))
 
 

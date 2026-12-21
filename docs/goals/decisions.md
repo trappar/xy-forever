@@ -12,7 +12,7 @@ Part of [XY Forever goals](../GOALS.md).
   stock OS but keeps the 1.2.1 bootloader.
 - **No OS is embedded in XY Forever.** It boots firmware from a file every
   time.
-- **If the default entry can't boot, XY Forever opens its menu**,
+- **If the startup firmware can't boot, XY Forever opens its menu**,
   like a normal bootloader/BIOS: the user picks firmware with the keys. No
   silent fallback to another entry. The USB service stays available for repair,
   and the stock dev menu (hold COM) remains the last resort.
@@ -47,7 +47,7 @@ Part of [XY Forever goals](../GOALS.md).
   (then: 2 tries, the previous stage 1 kept, escape key PLAY + STOP).
 - **Content:** XY Forever acts as a package manager for `content/`: it installs the
   content folder for the firmware it boots, tracks what it installed and cleans up after itself; it may rewrite `content/`
-  when the default entry changes, replacing it as stock does (keeping packs). No backup
+  when the startup firmware changes, replacing it as stock does (keeping packs). No backup
   first: official content is re-creatable from the `.tfw`. Unknown files in `content/`
   are left and reported; a full reinstall removes them. Unsigned content packs (plain
   folders) may be installed.
@@ -63,7 +63,7 @@ Part of [XY Forever goals](../GOALS.md).
   workspaces). Never formatted. **Not planned:** a fix for projects that use a mod which is off (at most
   a notice before boot).
 - **Per-firmware workspaces (#508):** on by default (Settings → start-up → workspaces). When booting another
-  library entry (default change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
+  library entry (startup change or Boot Once), XY Forever parks `/fat32/projects/workspace.{xy,oxy}` into
   `/fat32/xy-forever/workspaces/<id>/` and restores the target entry's copies by pure `rename` (zero data
   duplication), journaled cut-safely in `/yaffs2/xy-forever/workspace-state.json`. Only those two workspace
   files and `/fat32/projects` (mkdir) are touched outside `/fat32/xy-forever/`; user projects are never

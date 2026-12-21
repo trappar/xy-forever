@@ -36,8 +36,7 @@ static const uint32_t key_turn_first = 56, key_turn_last = 63;
 // #187: Settings is section . setting . value (Screen::settings), with a section's own page (Screen::section) and a
 // setting's own page (Screen::setting); xyf_settings.hpp. Every build has them.
 // content (#292): the Content page (the content packs); pack: a pack's own page. changes (#293): what the
-// next boot changes (xyf_changes.hpp), a row each. firmware (#187): the bases (base switching: #188); base: a base's
-// own page. info: the offline modes' About page. uninstall (#318): About's Uninstall row's own page (a Settings page).
+// next boot changes (xyf_changes.hpp), a row each. firmware (#187): the bases (base switching: #188). info: the offline modes' About page. uninstall (#318): About's Uninstall row's own page (a Settings page).
 enum class Screen : uint32_t {
     main,
     info,
@@ -49,7 +48,6 @@ enum class Screen : uint32_t {
     changes,
     section,
     firmware,
-    base,
     uninstall
 };
 enum class Action : uint32_t {
@@ -64,7 +62,7 @@ enum class Action : uint32_t {
                  // says why not (changes_note)
     uninstall, // #318: m4 held to the end on the Uninstall page: the caller starts the uninstall job (its line in
                // settings_note)
-    pick_base, // #407: knob 2 on a Firmware row: catalog entry `entry` is saved as the base the next boot starts
+    pick_base, // #407: knob 1's push or knob 2 on a Firmware row: catalog entry `entry` is saved as the startup base
     mark_base // m4 on a Firmware row: catalog entry `entry` marked for deletion, or its mark taken away (the caller's;
     // base_note: why not)
 };
@@ -163,17 +161,14 @@ struct State {
     // changes (the changes list's rows). Content's count comes from pack_flags.
     const catalog::Item* firmware;
     uint32_t home_marks;
-    // #187: the Firmware page (Screen::firmware: base . running / boots next) and a base's own page (Screen::base: its
-    // facts). running: the base the last boot applied (the caller's; 0: firmware). base_off: the add-ons on that the
-    // next base turns off (the caller's; 0 until bases can be picked, #188). The keys set base_selected (of bases())
-    // and base_fact.
+    // #187: the Firmware page (Screen::firmware: the bases, a dot on the startup one). running: the base the last boot
+    // applied (the caller's; 0: firmware). base_off: the add-ons on that the startup base turns off (the caller's). The
+    // keys set base_selected (of bases()).
     // base_marks, base_deletable (the caller's, every pass): a bit per catalog entry marked for deletion (the next boot
     // deletes it), and one per entry m4 can mark; base_note: the page's line (why m4 or knob 2 did nothing).
     const catalog::Item* running;
-    uint32_t base_off, base_selected, base_fact, base_marks, base_deletable;
+    uint32_t base_off, base_selected, base_marks, base_deletable;
     const char* base_note;
-    uint32_t
-        differ; // #407: 1 when the OS 1.2.1 content the first start found differs from official, 0 not (~0u: not known)
 };
 // Holding + or - moves through lists.
 // A row's flags (pack_flags): on (saved on for the current base; #424: a pack installed without our records too, until
@@ -187,8 +182,8 @@ static const uint32_t pack_facts_count = 4, max_packs = 24; // size, runs on, ve
 // #187: holding m4 uninstalls (the guide's hold band; Changes' undo is a press since #413): hold_ms in all, its fill in
 // hold_steps.
 static const uint32_t hold_ms = 1200, hold_steps = 12;
-// #187: a base's facts (boots next, version, status, #407 content) and the most bases listed (a page of rows).
-static const uint32_t base_facts = 4, max_bases = 8;
+// #187: the most bases listed (a page of rows).
+static const uint32_t max_bases = 8;
 inline bool pack_deletable(const State& s) { return s.pack_ready && s.pack_selected < s.pack_count && s.pack_flags; }
 // A pass while m4 is held (hold): the band's fill (hold_fill of hold_steps, from the pass after the press), at hold_ms
 // (the band gone) the uninstall (#318: uninstall). redraw when the fill changed. A rescan keeps the hold.

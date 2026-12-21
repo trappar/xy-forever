@@ -329,7 +329,7 @@ class SpecDataTest(unittest.TestCase):
         self.assertEqual(payload[19:24], b'caf\xc3\xa9')
         self.assertEqual(P.unpack(fields, payload)['path'], path)
         with self.assertRaises(ValueError):
-            P.pack(ids.COMMANDS[ids.BOOTS_NEXT]['request'], {'version': 1, 'prepare': 0, 'id': 'caf\u00e9'})
+            P.pack(ids.COMMANDS[ids.STARTUP]['request'], {'version': 1, 'prepare': 0, 'id': 'caf\u00e9'})
 
     def test_common_errors(self):
         s = spec()
@@ -455,7 +455,7 @@ class DeviceAgreesTest(unittest.TestCase):
         self.assertEqual(header_value(text('target/xyf_menu.hpp'), 'max_packs'), k['max_packs'])
         self.assertEqual(
             header_value(text('target/xyf_store.hpp'), 'max_id') + 1,
-            command(s, 'config.boots_next')['request']['fields'][2]['max_bytes'],
+            command(s, 'config.startup')['request']['fields'][2]['max_bytes'],
         )
         self.assertEqual(
             (xyf_host.READ_RANGE, xyf_host.PUT_CHUNK, xyf_host.IMAGE_CAPACITY),

@@ -205,10 +205,10 @@ test('connects to the simulator and shows the device, its packs and its files', 
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Keep your OP/ })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
-  // the header's button, a click: it looks again and connects in place; the Device page shows what boots next
+  // the header's button, a click: it looks again and connects in place; the Device page shows the startup firmware
   await page.getByRole('button', { name: 'Open my OP-XY' }).click();
-  await expect(page.getByTestId('boots-next')).toContainText('Boots next', { timeout: 20_000 });
-  await expect(page.getByTestId('boots-next').getByRole('link')).toHaveCount(0); // the sidebar leads to Firmware
+  await expect(page.getByTestId('startup')).toContainText('Startup', { timeout: 20_000 });
+  await expect(page.getByTestId('startup').getByRole('link')).toHaveCount(0); // the sidebar leads to Firmware
   await expect(page.getByTestId('content-state')).toHaveCount(0);
   await nav(page, 'Firmware').click();
   await expect(nav(page, 'Firmware')).toHaveAttribute('data-status', 'active');
@@ -427,16 +427,16 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 10_000 });
   writeFileSync(config, JSON.stringify(kept));
   await expect(row.locator('td[data-state]')).toHaveText('', { timeout: 10_000 });
-  // Boots next: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick (#457)
+  // Startup: the pick shows at once and is saved as the record's base once quiet, as the menu's own pick (#457)
   const before = fw.getByRole('radio', { checked: true });
-  const was = (await before.getAttribute('aria-label'))!.replace(/ boots next$/, '');
+  const was = (await before.getAttribute('aria-label'))!.replace(/^Start up with /, '');
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
     await fw
       .locator('label')
-      .filter({ has: page.getByRole('radio', { name: `${name} boots next` }) })
+      .filter({ has: page.getByRole('radio', { name: `Start up with ${name}`, exact: true }) })
       .click(); // its drawn indicator
-    await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked({ timeout: 1000 }); // at once
     await expect
       .poll(async () => {
         await advance(simControl, 500);
@@ -446,7 +446,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   };
   const wasId = (await before.locator('xpath=ancestor::tr').getAttribute('data-firmware'))!;
   await pick(LONG, 'user-stand-in');
-  // the Device page names what boots next in full, on one line however long (scaled down to fit)
+  // the Device page names the startup firmware in full, on one line however long (scaled down to fit)
   await nav(page, 'Device').click();
   const boots = page.locator('[data-fact=boots]');
   await expect(boots).toHaveText(LONG, { timeout: 20_000 });
@@ -470,10 +470,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await nav(page, 'Firmware').click();
   await pick(was, wasId); // back, for the tests after
   // a radio group for the keyboard and screen readers: Tab lands on the checked option, arrows move and select
-  const group = fw.getByRole('radiogroup', { name: 'Boots next' });
+  const group = fw.getByRole('radiogroup', { name: 'Startup firmware' });
   const checked = group.getByRole('radio', { checked: true });
   await expect(checked).toBeEnabled();
-  await expect(checked).toHaveAttribute('aria-label', `${was} boots next`);
+  await expect(checked).toHaveAttribute('aria-label', `Start up with ${was}`);
   await checked.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(checked).not.toBeFocused();
@@ -482,10 +482,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await page.keyboard.press('ArrowDown');
   const moved = group.getByRole('radio', { checked: true });
   await expect(moved).toBeFocused();
-  await expect(moved).not.toHaveAttribute('aria-label', `${was} boots next`);
+  await expect(moved).not.toHaveAttribute('aria-label', `Start up with ${was}`);
   await page.keyboard.press('ArrowUp');
-  await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeChecked();
-  await expect(group.getByRole('radio', { name: `${was} boots next` })).toBeFocused();
+  await expect(group.getByRole('radio', { name: `Start up with ${was}`, exact: true })).toBeChecked();
+  await expect(group.getByRole('radio', { name: `Start up with ${was}`, exact: true })).toBeFocused();
   await expect
     .poll(async () => {
       await advance(simControl, 500);
@@ -553,7 +553,7 @@ function storedOpenXyZip(osLdr: Buffer, content: Record<string, string>, selecte
   return Buffer.concat([...locals, ...centrals, eocd]);
 }
 
-test('Firmware: imports an Open-XY .zip; Boots next only saves the pick, the next start switches content', async () => {
+test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next start switches content', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const officialCatalog = readFileSync(join(simRoot, 'content/op1_factory.json'));
   const officialSha = createHash('sha256').update(officialCatalog).digest('hex');
@@ -606,15 +606,15 @@ test('Firmware: imports an Open-XY .zip; Boots next only saves the pick, the nex
   const status = fw.getByTestId('firmware-status');
   await expect(status).toHaveText('Open-XY 0.0.8 is on your OP-XY.', { timeout: 20_000 });
 
-  // Boots next only saves the pick, as the OP-XY's knob 2 does (#457): no progress, no job, the content as it was; the
+  // Picking the startup firmware only saves the pick, as the OP-XY's menu does (#457): no progress, no job, the content as it was; the
   // next start switches it
   const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
   const pick = async (name: string, id: string) => {
     await fw
       .locator('label')
-      .filter({ has: page.getByRole('radio', { name: `${name} boots next` }) })
+      .filter({ has: page.getByRole('radio', { name: `Start up with ${name}`, exact: true }) })
       .click(); // its drawn indicator
-    await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked({ timeout: 1000 }); // at once
     await expect(fw.getByTestId('progress')).toHaveCount(0);
     await expect
       .poll(async () => {
@@ -696,7 +696,7 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
     expect(await update.count()).toBe(0);
     expect(new URL(page.url()).pathname).toBe('/manage/'); // the restart's drop kept the page
     await expect(page.getByTestId('outdated')).toHaveCount(0); // the current protocol: every page back
-    await expect(page.getByTestId('boots-next')).toBeVisible();
+    await expect(page.getByTestId('startup')).toBeVisible();
     await expect(nav(page, 'Firmware')).toBeVisible();
   } finally {
     await page.close();

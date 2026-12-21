@@ -1,7 +1,7 @@
-// Firmware (#457): the OP-XY's firmware library. Boots next is exactly one, saved as the OP-XY's own knob 2 saves it
-// (setBootsNext: the next start switches to it, its content included); a firmware added here
+// Firmware (#457): the OP-XY's firmware library. The startup firmware is exactly one, saved as the OP-XY's own Firmware page saves it
+// (setStartup: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
-// on its row) and renamed; any other firmware but OP-XY 1.2.1, the default and the one that boots next is marked for
+// on its row) and renamed; any other firmware but OP-XY 1.2.1, the running one and the startup one is marked for
 // deletion, saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
@@ -16,7 +16,7 @@ import {
   packMarked,
   parseOpenXyZip,
   renameFirmware,
-  setBootsNext,
+  setStartup,
   STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
@@ -87,8 +87,7 @@ async function inspectFile(
 /** Why a firmware can't be marked for deletion, or null (the OP-XY's own rule, xyf_mods_changes.ipp base_kept). */
 function kept(row: FirmwareRow, lib: Library): string | null {
   if (row.id === STOCK_ID) return 'OP-XY 1.2.1 stays: uninstall needs it.';
-  if (row.id === lib.saved.base) return "Boots next: it can't be deleted.";
-  if (row.id === lib.running) return "The default: it can't be deleted.";
+  if (row.id === lib.saved.base || row.id === lib.running) return "Startup firmware: it can't be deleted.";
   return null;
 }
 
@@ -157,7 +156,7 @@ export default function FirmwarePage() {
   const pick = useAction(async (row: FirmwareRow) => {
     setDone('');
     try {
-      await setBootsNext(device(), row.id);
+      await setStartup(device(), row.id);
       rereadStopped();
     } catch (error) {
       await reread('firmware');
@@ -243,7 +242,7 @@ export default function FirmwarePage() {
           <thead>
             <tr>
               <th scope="col" className="w-28 px-2 text-center whitespace-nowrap">
-                Boots next
+                Startup
               </th>
               <th scope="col" className="w-[46%]">
                 Name
@@ -256,7 +255,7 @@ export default function FirmwarePage() {
               </th>
             </tr>
           </thead>
-          <tbody role="radiogroup" aria-label="Boots next">
+          <tbody role="radiogroup" aria-label="Startup firmware">
             {lib.entries.map((row) => {
               const next = row.id === lib.saved.base;
               const deleting = marked(row);
@@ -279,9 +278,9 @@ export default function FirmwarePage() {
                     >
                       <input
                         type="radio"
-                        name="boots-next"
+                        name="startup"
                         className="peer sr-only outline-none"
-                        aria-label={`${firmwareName(row)} boots next`}
+                        aria-label={`Start up with ${firmwareName(row)}`}
                         checked={next}
                         disabled={working || deleting}
                         onChange={() => choose(row)}

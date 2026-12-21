@@ -25,7 +25,7 @@ Once XY Forever is installed, add new Open-XY builds through XY Forever, not wit
 4. Go to **Firmware** and drop the `.zip` onto the page.
 
 XY Forever checks the build, adds it to the library named after its version, and installs its content whenever it
-boots. Pick **Boots next** to start it. To replace a build you added before, drop the new ZIP on its row instead: it
+boots. Pick it under **Startup** to start it. To replace a build you added before, drop the new ZIP on its row instead: it
 keeps its name. Older builds can be removed from the same page.
 
 Keep the ZIP as it is: XY Forever checks every file in it against the build's own list.
@@ -37,7 +37,7 @@ directly and XY Forever's menu no longer opens. It also leaves its catalog in yo
 
 1. Install XY Forever again from the website. Your library and settings are kept, and the next start puts your
    firmware's own catalog back.
-2. To run that build, add it as a ZIP as above and pick it in **Boots next**.
+2. To run that build, add it as a ZIP as above and pick it under **Startup**.
 
 ## Switching between Open-XY and stock
 

@@ -4,10 +4,10 @@
 
 ## Opening it
 
-- **Plain power-on:** the firmware you picked starts, at close to stock speed. If a change you made isn't in place
+- **Plain power-on:** your startup firmware starts, at close to stock speed. If a change you made isn't in place
   yet (after a power cut, say), a progress screen finishes it first.
 - **Power on holding ▶ (PLAY):** the menu opens. Let go once you see it.
-- If the firmware you picked is missing or fails its checks, the menu opens by itself and says why.
+- If the startup firmware is missing or fails its checks, the menu opens by itself and says why.
 
 To have the menu at every power-on, set **Settings → start-up → menu at power-on** to **always**.
 
@@ -18,13 +18,13 @@ The menu works like the OP-XY's own screens. Each page labels what the four butt
 | Control | Home | Other pages |
 |---|---|---|
 | Knob turn | Knob 1 moves through the rows. | Knob *n* turns column *n*: a list moves, a value changes. |
-| Knob push | Knob 1 opens the row. | On a list: goes in. On a value: the next value. |
+| Knob push | Knob 1 opens the row. | On a list: goes in (Firmware: picks the startup firmware). On a value: the next value. |
 | m1 (first button under the screen) | | Back. |
 | m4 (last button) | Boots. | Firmware and Content: marks the selected item for deletion. Changes: undoes a change. |
 
 ## Home
 
-One row per part of your setup, with its value: **firmware** (the one that boots next), **content** (packs on),
+One row per part of your setup, with its value: **firmware** (the startup firmware), **content** (packs on),
 **changes** (only while there are any) and **settings**. An orange dot after a row means the next boot changes
 something there.
 
@@ -33,12 +33,15 @@ any changes first.
 
 ## Firmware
 
-The firmware in your library, with which one is running and which boots next.
+The firmware in your library, one per row. An orange dot marks the **startup** firmware: the one the OP-XY starts
+at power-on. A firmware marked for deletion says **delete**; one that can't start is grey and says **can't boot**.
 
-- **Knob 1** moves through the list; its push opens a firmware's page (version, status, content).
-- **Knob 2** picks the one that boots next. On Home, knob 2 on the firmware row steps through them too.
+- **Knob 1** moves through the list; its push picks the selected firmware as the startup firmware.
+- **Knob 2** picks too, turned or pushed. On Home, knob 2 on the firmware row steps through them.
 - **m4** marks the selected firmware for deletion; the next boot deletes it and frees its space. m4 again keeps it.
-  The firmware that's running, the one that boots next and OP-XY 1.2.1 can't be deleted.
+  The firmware that's running, the startup firmware and OP-XY 1.2.1 can't be deleted.
+
+A pick is saved at once; the OP-XY switches to it at the next boot.
 
 Each firmware gets the content it needs: picking an Open-XY build installs its content, and picking OP-XY 1.2.1 puts
 the official content back. A custom firmware starts exactly as it is.
