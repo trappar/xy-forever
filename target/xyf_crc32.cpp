@@ -71,6 +71,16 @@ uint32_t update_volatile(uint32_t crc, const volatile uint8_t* data, uint32_t co
     uint32_t i = 0;
     for (; i != count && (reinterpret_cast<unsigned long>(data + i) & 3u); ++i)
         crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
+    // Read four aligned image words together. This keeps uncached loads
+    // consecutive and pays the loop branch once per 16 bytes on Blackfin.
+    for (; count - i >= 16; i += 16) {
+        const volatile Word* words = reinterpret_cast<const volatile Word*>(data + i);
+        const uint32_t a = words[0], b = words[1], c = words[2], d = words[3];
+        crc = word_step(crc, a);
+        crc = word_step(crc, b);
+        crc = word_step(crc, c);
+        crc = word_step(crc, d);
+    }
     for (; count - i >= 4; i += 4) crc = word_step(crc, *reinterpret_cast<const volatile Word*>(data + i));
     for (; i != count; ++i) crc = table[(crc ^ data[i]) & 0xffu] ^ (crc >> 8);
     return ~crc;
