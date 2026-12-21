@@ -20,6 +20,7 @@ USB_MENU_MODULES = (
     'usb_menu_adopt',
     'usb_menu_adopt_content',
     'usb_menu_adopt_step',
+    'usb_menu_adopt_set_step',
     'usb_menu_mtp_session',
     'usb_menu_pack_import',
     'usb_menu_pack_members',
