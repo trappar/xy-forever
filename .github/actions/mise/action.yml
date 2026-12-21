@@ -1,11 +1,14 @@
 # mise at the one version CI pins (every workflow uses this action, never jdx/mise-action directly), with the
-# tools of mise.toml installed and cached.
+# tools of mise.toml installed. The cache is keyed on mise.lock and saved from main only, so pull requests restore
+# main's and never evict it.
 name: mise
 description: Install the pinned mise and mise.toml's tools
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@v5
+    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
         version: 2026.11.12
         cache: true
+        cache_key: mise-{{platform}}-{{version}}-${{ hashFiles('mise.lock') }}
+        cache_save: ${{ github.ref == 'refs/heads/main' }}

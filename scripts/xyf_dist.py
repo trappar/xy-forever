@@ -2,7 +2,7 @@
 
     uv run scripts/xyf_dist.py build [--version V] [--out DIR]       stage the package's inputs, then `uv build`
     uv run scripts/xyf_dist.py check DIR [--python PY]               the built wheel, installed and run (below)
-    uv run scripts/xyf_dist.py plan --event EVENT [--before SHA]     version= and publish= lines (GITHUB_OUTPUT)
+    uv run scripts/xyf_dist.py plan --event EVENT                    version= and publish= lines (GITHUB_OUTPUT)
     uv run scripts/xyf_dist.py version [--dev]                       the next normal version (or this commit's dev one)
 
 The package's inputs: pypi/ (its pyproject.toml, README.md), LICENSE and the modules pypi/pyproject.toml lists. build
@@ -15,12 +15,14 @@ imports; and `xyf logs` against a stand-in OP-XY whose HELLO names protocol 1.4 
 exit code 2 (the simulator needs the private stock bootloader, which CI never has).
 
 Versions (docs/operating/pypi.md): the package's own. A normal version is published by an XY Forever release when
-the inputs changed since the last one (tag xyf-vX.Y.Z); every push to main that changes the inputs publishes
-NEXT.devN, N the commit count of main (unique and increasing). NEXT: pypi/pyproject.toml's version, or the patch
+the inputs changed since the last one (tag xyf-vX.Y.Z); a push to main publishes NEXT.devN, N the commit count of
+main (unique and increasing), when the inputs changed since the commit of the newest dev version on PyPI (so a run
+that was cancelled or failed is caught up by the next one). NEXT: pypi/pyproject.toml's version, or the patch
 after the last xyf-v tag when that one is not lower.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -30,6 +32,7 @@ import sys
 import tempfile
 import threading
 import tomllib
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -37,7 +40,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / 'pypi'
 TAG = 'xyf-v'
 WHEEL_LIMIT = 150 * 1024  # bytes: the wheel is source only (about 90 KB)
-ZERO = '0' * 40  # github.event.before of a new branch
+ZERO = '0' * 40  # no commit
+PYPI = 'https://pypi.org/pypi/xy-forever/json'
 
 
 def config():
@@ -96,14 +100,36 @@ def changed(since):
     return subprocess.run(['git', 'diff', '--quiet', since, 'HEAD', '--', *inputs()], cwd=ROOT).returncode != 0
 
 
-def plan(event, before=None):
+def newest_dev(releases):
+    """N of the newest NEXT.devN among PyPI's releases (its JSON API's "releases" keys), or None."""
+    found = [int(m.group(1)) for v in releases if (m := re.fullmatch(r'\d+\.\d+\.\d+\.dev(\d+)', v))]
+    return max(found, default=None)
+
+
+def commit_at(count):
+    """The commit on HEAD's first-parent line whose commit count is count (a dev version's N), or None."""
+    for commit in git('rev-list', '--first-parent', 'HEAD').split():
+        n = int(git('rev-list', '--count', commit))
+        if n <= count:
+            return commit if n == count else None
+    return None
+
+
+def published_dev():
+    """The commit the newest dev version on PyPI was built from, or None (none yet, or not on this line)."""
+    with urllib.request.urlopen(PYPI, timeout=30) as reply:
+        n = newest_dev(json.load(reply)['releases'])
+    return commit_at(n) if n is not None else None
+
+
+def plan(event):
     """{version, publish}: a release publishes the next normal version when the inputs changed since the last one; a
-    push to main publishes a dev version when they changed since the push's previous commit; anything else builds a
-    dev version and publishes nothing."""
+    push to main publishes a dev version when they changed since the newest dev version on PyPI; anything else builds
+    a dev version and publishes nothing."""
     if event == 'release':
         done = released()
         return dict(version=version(), publish=changed(TAG + text(done[-1]) if done else None))
-    return dict(version=version(dev=True), publish=event == 'push' and changed(before))
+    return dict(version=version(dev=True), publish=event == 'push' and changed(published_dev()))
 
 
 # -- build ----------------------------------------------------------------------------------------------
@@ -222,7 +248,6 @@ def main(argv=None):
     c.add_argument('--python', default='3.11', help='the Python to install it on (default 3.11, the oldest)')
     p = sub.add_parser('plan')
     p.add_argument('--event', required=True, help='github.event_name: push, release, pull_request')
-    p.add_argument('--before', help='github.event.before (a push)')
     v = sub.add_parser('version')
     v.add_argument('--dev', action='store_true')
     args = parser.parse_args(argv)
@@ -235,7 +260,7 @@ def main(argv=None):
         print('\n'.join(failures) or 'package check: passed (%s on Python %s)' % (args.folder, args.python))
         return 1 if failures else 0
     if args.command == 'plan':
-        result = plan(args.event, args.before)
+        result = plan(args.event)
         print('version=%s\npublish=%s' % (result['version'], str(result['publish']).lower()))
         return 0
     print(version(args.dev))

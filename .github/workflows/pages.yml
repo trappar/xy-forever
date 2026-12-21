@@ -1,8 +1,7 @@
-# The live site follows main (#312, #477): a push to main that changes what the site or firmware build reads builds
-# os.ldr for that commit, stages it as canary (unless its image matches the pinned stable release), smoke-tests the
-# site with Wrangler, and deploys to Cloudflare Pages. Pull requests never deploy production (same-repo PRs deploy
-# previews in pages-smoke.yml). The newest run cancels one in progress.
-name: Deploy web app to Cloudflare Pages
+# The live site follows main: a push that changes what the firmware or site build reads (the same paths as
+# .github/filters.yml's "site") builds os.ldr, stages it as canary unless it matches the pinned stable release,
+# smoke-tests the site and deploys it to Cloudflare Pages. Pull requests deploy previews in ci.yml.
+name: Deploy the site
 
 on:
   push:
@@ -44,15 +43,18 @@ permissions:
 
 jobs:
   deploy:
+    name: Build, check and deploy the site
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://xy-forever.trappar.com
     timeout-minutes: 20
     env:
       UV_NO_SYNC: '1'
       WRANGLER_SEND_METRICS: 'false'
-      WRANGLER_VERSION: 4.167.0
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/mise
@@ -67,9 +69,8 @@ jobs:
           artifact: ${{ steps.firmware.outputs.artifact }}
           channel: canary
           commit: ${{ github.sha }}
-          wrangler-version: ${{ env.WRANGLER_VERSION }}
       - name: Publish the checked build to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes "wrangler@$WRANGLER_VERSION" pages deploy web/dist --project-name=xy-forever --branch=main
+        run: pnpm --filter xy-forever-web exec wrangler pages deploy dist --project-name=xy-forever --branch=main

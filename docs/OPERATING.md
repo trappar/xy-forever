@@ -8,6 +8,7 @@ with the developer at the device. The rules in [SAFETY.md](SAFETY.md) are bindin
 - [First device install](operating/first-install.md): stock files off the OP-XY, host access for this device, the first install through the dev menu, the first device pass
 - [Build, verify, install](operating/build-install.md): build, verify and install XY Forever, every build
 - [Checks](operating/checks.md): tests, tiers, budgets, the PR gate (`mise run check`), the firmware cache, no real device in tests
+- [CI](operating/ci.md): the GitHub Actions workflows, what runs when, the one required check, publishing environments
 - [Device pass and mod boot](operating/device-pass.md): `scripts/device_pass.py` and `scripts/mod_boot.py`: stages, flags, NEED/exit 3, recovery
 - [Host tool](operating/host-tool.md): `uv run xyf-host` and its file commands
 - [Automatic menu restart](operating/menu-restart.md) with `xyf menu` or `xyf dev` on macOS and Windows

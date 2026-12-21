@@ -1,3 +1,6 @@
 packages:
   - web
   - clients/ts
+allowBuilds:
+  esbuild: false
+  workerd: false

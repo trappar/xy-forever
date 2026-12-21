@@ -1,7 +1,7 @@
 """The developer package's contents and versions (scripts/xyf_dist.py, pypi/pyproject.toml; #284). Its modules are
 the ones listed, every xy_forever import they make at load time stays inside the list, the repository lints exactly
 those as Python 3.11, and the staged folder holds the inputs and nothing else. The build, the install on Python 3.11
-and the run against a stand-in OP-XY are the PyPI workflow's (.github/workflows/pypi.yml), not the suite's."""
+and the run against a stand-in OP-XY are CI's (the Python package job in .github/workflows/ci.yml), not the suite's."""
 
 import ast
 import json
@@ -113,6 +113,16 @@ class VersionTest(unittest.TestCase):
     def test_an_unknown_base_counts_as_changed(self):
         self.assertTrue(D.changed(None))
         self.assertTrue(D.changed(D.ZERO))
+
+    def test_the_newest_dev_version_and_its_commit(self):
+        """A push to main diffs against the commit of the newest dev version on PyPI, not the push's previous commit."""
+        self.assertEqual(D.newest_dev(['0.1.2', '0.1.3.dev99', '0.1.3.dev254', '0.1.3.dev100', '0.1.3rc1']), 254)
+        self.assertIsNone(D.newest_dev(['0.1.0', '0.1.1']))
+        head = int(D.git('rev-list', '--count', 'HEAD'))
+        self.assertEqual(D.commit_at(head), D.git('rev-parse', 'HEAD'))
+        parent = D.git('rev-parse', 'HEAD^')
+        self.assertEqual(D.commit_at(int(D.git('rev-list', '--count', parent))), parent)
+        self.assertIsNone(D.commit_at(head + 1))
 
 
 if __name__ == '__main__':

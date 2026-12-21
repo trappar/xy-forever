@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/trappar/xy-forever/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/trappar/xy-forever/actions/workflows/checks.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/trappar/xy-forever/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/trappar/xy-forever/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/trappar/xy-forever/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/trappar/xy-forever?label=release&color=ffa500"></a>
   <a href="https://pypi.org/project/xy-forever/"><img alt="PyPI" src="https://img.shields.io/pypi/v/xy-forever?label=xyf"></a>
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/trappar/xy-forever"></a>

@@ -1,0 +1,283 @@
+# Every pull request: lint and the suites, and by what changed (.github/filters.yml) the browser tests, the firmware
+# and site build with its preview deploy, and the Python package on Linux and Windows. A push to main runs the
+# Python suite. "CI passed" is the check a merge needs: it fails when any job failed or was cancelled.
+# What runs when, and why: docs/operating/ci.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the pull request's files
+    outputs:
+      code: ${{ steps.what.outputs.code }}
+      web: ${{ steps.what.outputs.web }}
+      e2e-rig: ${{ steps.what.outputs.e2e-rig }}
+      site: ${{ steps.what.outputs.site }}
+      pypi: ${{ steps.what.outputs.pypi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/filters.yml
+          sparse-checkout-cone-mode: false
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: .github/filters.yml
+          predicate-quantifier: some-with-excludes
+      - id: what
+        env:
+          EVENT: ${{ github.event_name }}
+          FILTERED: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          for name in code web e2e-rig site pypi; do
+            case "$EVENT" in
+              pull_request) value=$(jq -r --arg n "$name" '.[$n] // "false"' <<< "$FILTERED") ;;
+              push) [ "$name" = code ] && value=true || value=false ;;
+              *) value=true ;;
+            esac
+            echo "$name=$value" | tee -a "$GITHUB_OUTPUT"
+          done
+
+  checks:
+    name: Lint, web app, client, Python suite
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CC: clang # the host C++ build (hosttest/) with clang, as on a Mac, through ccache
+      CXX: clang++
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      UV_NO_SYNC: '1' # uv run keeps the sync below (without hosttest when no Python suite runs)
+      PR: ${{ github.event_name == 'pull_request' }}
+      CODE: ${{ needs.changes.outputs.code }}
+      WEB: ${{ needs.changes.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/mise
+      - name: ccache (the host C++ build's objects)
+        if: env.CODE == 'true'
+        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          key: hosttest-${{ runner.os }}-${{ runner.arch }}
+          evict-old-files: job # keep only what this build used
+          save: ${{ github.ref == 'refs/heads/main' }}
+      - run: uv sync --locked ${{ env.CODE != 'true' && '--no-group native' || '' }}
+      - run: pnpm install --frozen-lockfile
+      - name: Lint and format checks (ruff, vulture, oxlint, oxfmt, knip, clang-format)
+        if: env.PR == 'true'
+        run: mise run lint
+      - name: Doc budgets, links and the leak scan (part of the suite, so only when it does not run)
+        if: env.PR == 'true' && env.CODE != 'true'
+        env:
+          XYF_NO_DEVICE: '1' # no conftest here: the no-real-device guard by hand
+        run: uv run python -m unittest tests/test_docs_budget.py tests/test_no_leaks.py
+      - name: The generated protocol files match protocol/v1.json
+        if: env.PR == 'true' && env.CODE == 'true'
+        run: mise run protogen
+      - name: Client tests, web tests, web type check
+        if: env.WEB == 'true'
+        run: mise run web-test
+      - name: The client's npm package from outside the repository (pack, install, type checks, imports)
+        if: env.WEB == 'true'
+        run: node clients/ts/scripts/pack-check.ts
+      - name: Web build
+        if: env.WEB == 'true'
+        run: pnpm --filter xy-forever-web run build
+      - name: The build image, for the tests that run the Blackfin toolchain
+        if: env.CODE == 'true'
+        run: uv run -m xy_forever.container run true # pulls it and syncs its venv once
+      - name: The suite, every tier but the sweeps (CPU budgets enforced, wall time reported)
+        if: env.CODE == 'true'
+        env:
+          XYF_PRIVATE: ${{ runner.temp }}/private # empty: every test that needs private files skips
+          XYF_REQUIRE_CONTAINER: '1'
+        run: mkdir -p "$XYF_PRIVATE" && mise run test-all
+
+  e2e:
+    name: Web app in Chrome
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      UV_NO_SYNC: '1' # uv run keeps the sync below: no hosttest build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/mise
+      - run: uv sync --locked --no-group native
+      - run: pnpm install --frozen-lockfile
+      - name: Install page and app (mise run web-e2e)
+        env:
+          XYF_PRIVATE: ${{ runner.temp }}/private # empty: the simulator specs skip
+        run: mkdir -p "$XYF_PRIVATE" && mise run web-e2e
+      - name: The e2e rig's hang bound (when the rig changed)
+        if: needs.changes.outputs.e2e-rig == 'true'
+        run: mise run web-e2e-bounds
+
+  site:
+    name: Firmware and site
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write # the preview comment
+    env:
+      UV_NO_SYNC: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/mise
+      - run: uv sync --locked --no-group native
+      - run: pnpm install --frozen-lockfile
+      - id: firmware
+        uses: ./.github/actions/build-firmware
+        with:
+          mods-check: 'true'
+      - uses: ./.github/actions/pages-check
+        with:
+          token: ${{ github.token }}
+          artifact: ${{ steps.firmware.outputs.artifact }}
+          channel: preview
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Deploy the preview to Cloudflare Pages
+        id: preview
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Preview skipped: Cloudflare Pages credentials are not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          deploy_log="$RUNNER_TEMP/pages-deploy.log"
+          pnpm --filter xy-forever-web exec wrangler pages deploy dist \
+            --project-name=xy-forever \
+            --branch="pr-$PR_NUMBER" \
+            --commit-hash="$COMMIT_SHA" \
+            --commit-message="PR #$PR_NUMBER" 2>&1 | tee "$deploy_log"
+          alias_url="https://pr-${PR_NUMBER}.xy-forever.pages.dev"
+          deploy_url=$(grep -oE 'https://[a-z0-9-]+\.xy-forever\.pages\.dev' "$deploy_log" | tail -n 1 || true)
+          if [ -z "$deploy_url" ]; then
+            deploy_url="$alias_url"
+          fi
+          {
+            echo "url=$deploy_url"
+            echo "alias=$alias_url"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Preview deployment"
+            echo "- Branch preview: $alias_url"
+            echo "- Commit deployment: $deploy_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment the preview's address on the pull request
+        if: steps.preview.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          ALIAS_URL: ${{ steps.preview.outputs.alias }}
+        run: |
+          set -euo pipefail
+          marker="<!-- xy-forever-pages-preview -->"
+          short_sha="${COMMIT_SHA:0:7}"
+          body=$(printf '%s\n**Preview deployment ready** (`%s`)\n\n- Branch preview: %s\n- Commit deployment: %s\n' \
+            "$marker" "$short_sha" "$ALIAS_URL" "$PREVIEW_URL")
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"${marker}\")) | .id" | head -n 1 || true)
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -f body="$body" >/dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
+          fi
+
+  pypi:
+    name: Python package
+    needs: changes
+    if: needs.changes.outputs.pypi == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      UV_NO_SYNC: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the dev version's commit count and the xyf-v tags
+      - uses: ./.github/actions/mise
+      - run: uv sync --locked --no-group native
+      - name: Build
+        run: uv run scripts/xyf_dist.py build --version "$(uv run scripts/xyf_dist.py version --dev)" --out dist
+      - name: Check (installed on Python 3.11, the oldest supported)
+        env:
+          UV_PYTHON_DOWNLOADS: automatic # mise.toml says never; this one environment needs 3.11
+        run: uv run scripts/xyf_dist.py check dist --python 3.11
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xyf-dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi-windows:
+    name: Python package on Windows
+    needs: pypi
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: xyf-dist
+          path: dist/
+      - name: Check (installed on Python 3.11)
+        run: uv run --no-project --python 3.13 scripts/xyf_dist.py check dist --python 3.11
+
+  passed:
+    name: CI passed
+    needs: [changes, checks, e2e, site, pypi, pypi-windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job that ran passed (a skipped one was not needed)
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          ! jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' <<< "$RESULTS" > /dev/null
