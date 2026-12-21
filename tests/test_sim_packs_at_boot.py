@@ -591,6 +591,42 @@ class PacksAtBoot(I.PackSetup):
         self.assertIn('Turning on fixture', [label for _, _, label in self.boot(shown=False)])
         self.assertEqual(self.saved(), ('fixture', None))
 
+    def test_a_pack_saved_while_the_menu_writes_a_tfws_facts_is_written(self):
+        """test.tfw turned on (config.set, the web app's save after its upload) as the menu, reading the inbox on its
+        own, starts writing the .tfw's facts: that change waits on A (its read-write mount, held) past the save's
+        quiet moment. The save's record write waits for it: had it started meanwhile, the facts' end would close A's
+        write window under it (job FAILED: error 16, status 7), and config.json would miss the pack config.get
+        reports."""
+
+        def logged(text):
+            return any(text in x for x in self.held(lambda: menu_log.live(self.dev))[3])
+
+        def mounts():
+            return self.sim.log.read_text(errors='replace').count('the read-write mount takes')
+
+        def clock():
+            return self.sim.status()['clock_ms']
+
+        self.sim.set('hold_clock', 1)
+        self.addCleanup(self.sim.set, 'hold_clock', 0)
+        while not logged('content: read'):  # test.tfw peeked: its facts are written next
+            self.assertLess(clock(), 10000)
+            self.sim.advance(10)
+        code, fields = self.held(lambda: packs.saved(self.dev))
+        self.assertEqual(code, ids.S_OK)
+        request = packs.save_request(fields, ['test.tfw'], [])
+        seen = mounts()
+        self.sim.set('rw_mount_ms', 600000)
+        self.assertEqual(self.held(lambda: self.dev.call(ids.CONFIG_SET, request))[0], ids.S_OK)
+        quiet = clock() + 1000  # mods_io quiet_ms
+        while mounts() == seen:  # the facts' change held on A from before the quiet moment
+            self.assertLess(clock(), quiet)
+            self.sim.advance(10)
+        self.sim.advance(quiet + 100 - clock())  # past it, A's answer still within a claim's bound
+        self.sim.set('rw_mount_ms', 0)
+        self.sim.until(lambda: self.saved() == ('test.tfw', None), 'test.tfw saved on', limit_ms=10000)
+        self.assertFalse(logged('FAILED'))
+
     def test_boot_right_after_a_toggle_waits_for_its_save_then_boots(self):
         """A pack turned on on the Content page, then m4 on home while its save is still written (the config
         job, at the quiet moment after the toggle): the boot is taken, never "Busy"; the save ends, then the plan
