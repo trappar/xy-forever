@@ -151,8 +151,8 @@ bool managed_link_query(void* context, U32 request, Stock121PeerSession& session
         // B's own files (its source) may stay open while it writes create's file; the links and seals need none.
         const bool writing = managed_writing(), own = op == ml::create || op == ml::put || (op == ml::copy && writing);
         const bool state = op == ml::put ? writing : (op == ml::copy) == managed_blob_active();
-        if (probe_mode || boot_selected() || (!own && held_files()) || !window_open || engine != entry_write ||
-            !state || window_result != U32(cold_storage::Result::ok))
+        if (boot_selected() || (!own && held_files()) || !window_open || engine != entry_write || !state ||
+            window_result != U32(cold_storage::Result::ok))
             code = HP::s_busy;
         else if (engine_refused || !spans_match()) code = HP::s_identity;
         else {

@@ -10,7 +10,6 @@
 #include <vector>
 #include "doctest.h"
 #include "fat_region.hpp"
-#include "boot_partition_probe.hpp"
 #define XYF_FAT_MKFS 1
 #include "fat_volume.hpp"
 #include "../../third_party/fatfs/ff.h"
@@ -81,21 +80,6 @@ std::string get(const char* path) {
     REQUIRE(fat::close(f) == 0);
     return out;
 }
-}
-
-TEST_CASE("#7's user_sector: one sector read inside the /fat32 region on partition 0, nothing else") {
-    namespace bp = xy_forever::boot_partition_probe;
-    const uint32_t sector_class = 0x11907348u;
-    CHECK(bp::action(sector_class, 0x11, fr::offset, 0) == bp::read);          // the MBR
-    CHECK(bp::action(sector_class, 0x11, fr::first, 0) == bp::read);
-    CHECK(bp::action(sector_class, 0x11, fr::end - 1, 0) == bp::read);
-    CHECK(bp::action(sector_class, 0x11, fr::first - 1, 0) == bp::refuse);     // below: never yaffs
-    CHECK(bp::action(sector_class, 0x11, 0, 0) == bp::refuse);
-    CHECK(bp::action(sector_class, 0x11, fr::end, 0) == bp::refuse);
-    CHECK(bp::action(sector_class, 0x12, fr::offset, 0) == bp::refuse);       // a run
-    CHECK(bp::action(sector_class, 0x15, fr::offset, 0) == bp::refuse);       // a write
-    CHECK(bp::action(sector_class, 0x11, fr::offset, 1) == bp::refuse);       // a boot partition selected
-    CHECK(bp::action(sector_class, 0x11, 5, 1) == bp::read);                  // #7's own reads stay
 }
 
 TEST_CASE("fat: the #508 convergence allowlist") {

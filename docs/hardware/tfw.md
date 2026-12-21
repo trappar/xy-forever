@@ -22,7 +22,7 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
   `fe` is no bypass. The vendor public key (signature key index 0) was recovered
   from the three official signatures (one common key, verified by our
   verifier and OpenSSL): `keys/opxy-tfw-public-key.json` in the private folder. Not yet read from
-  a device (OTP selector 9; `tfw.check`, #15: `scripts/tfw_probe.py`).
+  a device (OTP selector 9; `tfw.check`, #15).
 - **OTP and the on-device check:** the boot-ROM table, XY Forever's reader, `tfw.check` and A's ciphertext
   hash: [OTP and the package check](otp.md).
 - **Companion images:** CYACD has 367 data rows. BLE updates go through a TE

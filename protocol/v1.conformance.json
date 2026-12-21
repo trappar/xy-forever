@@ -148,15 +148,6 @@
     {"command": "package.session", "status": "busy", "why": "package-session simulator tests cover the session lifecycle and refusal"},
     {"command": "package.session", "status": "state", "why": "package-session simulator tests cover the session lifecycle and refusal"},
     {"command": "package.session", "status": "link", "why": "package-session simulator tests cover the session lifecycle and refusal"},
-    {"command": "tfw.check_role", "status": "ok", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "bad_request", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "refused", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "link", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "storage", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "not_found", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "range", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "busy", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
-    {"command": "tfw.check_role", "status": "unsupported", "why": "Role, version, exclusion and crypto cases need the OTP keys and fault injection: device runs (the simulator tests went in #233)."},
     {"command": "package.list", "status": "ok", "why": "Version, paging, identity, exclusion and storage failures need staged storage faults: device runs (the simulator tests went in #233)."},
     {"command": "package.list", "status": "bad_request", "why": "Version, paging, identity, exclusion and storage failures need staged storage faults: device runs (the simulator tests went in #233)."},
     {"command": "package.list", "status": "unsupported", "why": "Version, paging, identity, exclusion and storage failures need staged storage faults: device runs (the simulator tests went in #233)."},
@@ -967,13 +958,13 @@
        {"reconnect": {"hello": true}}
      ]},
     {"name": "tfw.check/not-a-package", "effects": [], "real_device": false,
-     "why_not": "tfw.check first runs on a device in the OTP probe (scripts/tfw_probe.py, #15)",
+     "why_not": "tfw.check reads the device's OTP keys: the #15 device probe checked it there, conformance does not",
      "doc": "A file that is not a package: the check runs (ok) and fails with reason 2; no key is read, so the public-key hash is zero.",
      "steps": [
        {"send": "tfw.check", "fields": {"path": "/yaffs2/firmware.version"}, "expect": {"status": "ok", "fields": {"verdict": 1, "reason": 2, "public_key_sha256": {"fill": 0, "count": 32}}}}
      ]},
     {"name": "tfw.check/errors", "rules": ["text"], "effects": [], "real_device": false,
-     "why_not": "tfw.check first runs on a device in the OTP probe (scripts/tfw_probe.py, #15)",
+     "why_not": "tfw.check reads the device's OTP keys: the #15 device probe checked it there, conformance does not",
      "doc": "A path without its NUL or outside /yaffs2/ is bad_request, a path the file policy refuses is refused, a missing file not_found: the status alone.",
      "steps": [
        {"send": "tfw.check", "payload": {"text": "/yaffs2/firmware.version"}, "expect": {"status": "bad_request", "alone": true}},

@@ -1,11 +1,9 @@
 #include "tfw_device_check.hpp"
 #include "xyf_crc32.hpp"
-#include "tfw_role_probe.hpp"
 #include "storage_server.hpp"
 #include "xyf_workspace.hpp"
 #include "cold_heap.hpp"
 #include "xyf_clock.hpp"
-#include "boot_partition_probe.hpp"
 #if defined(XYF_USB_SERVICE)
 #include "usb_service.hpp"
 #endif
@@ -366,7 +364,6 @@ volatile U32 selected_partition __attribute__((section(".data"))) = 0;
 // stock select may have switched the chip's partition register before it failed, so a failed
 // select counts as selected for storage (boot_selected); boot writes still need a confirmed one.
 volatile U32 select_attempted __attribute__((section(".data"))) = 0;
-volatile U32 probe_mode __attribute__((section(".data"))) = 0;
 
 bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session) {
     usb_service::Result& u = usb_service::result;
@@ -421,7 +418,6 @@ bool serve_install(U32 request, U32 vtable, U32 op, Stock121PeerSession& session
 // chip's partition register addresses: no engine request, no window, no state write.
 bool boot_selected() {
 #if defined(XYF_USB_SERVICE)
-    if (probe_mode) return true;
     return selected_partition != 0 || select_attempted != 0;
 #else
     return false;
@@ -565,7 +561,6 @@ void close_between(cold_storage::Stock121ReadOnlySession& storage) {
 }
 #endif
 
-#include "storage_server_boot_probe.ipp" // #7: read-only raw requests and fixed RAM snapshot
 #include "storage_server_marker.ipp" // the marker checks, rename_now
 #include "storage_server_hardlink.ipp" // #202: managed content links (content switch only)
 
@@ -578,52 +573,47 @@ void serve(void* context, U32 request, Stock121PeerSession& session) {
     latch(session);
     const U32 vtable = word(request), op = byte(request + 5);
 #if defined(XYF_USB_SERVICE)
-    if (probe_mode && serve_boot_probe(request, session)) return;
-    if (!probe_mode) {
-#endif
-#if defined(XYF_USB_SERVICE)
-        if (!install_enabled && session.commands_seen() && (session.last_command() >> 8 & 0xffu) == install_item) {
-            usb_service::result.a_identity = usb_service::identity();
-            install_enabled = usb_service::result.a_identity == 0;
-            usb_service::result.a_install_enabled = install_enabled;
-            if (install_enabled && engine == entry_none) { // install mode also serves reads
-                engine = entry_read;
-                r.enabled = entry_read;
-            }
+    if (!install_enabled && session.commands_seen() && (session.last_command() >> 8 & 0xffu) == install_item) {
+        usb_service::result.a_identity = usb_service::identity();
+        install_enabled = usb_service::result.a_identity == 0;
+        usb_service::result.a_install_enabled = install_enabled;
+        if (install_enabled && engine == entry_none) { // install mode also serves reads
+            engine = entry_read;
+            r.enabled = entry_read;
         }
-        // The exemption from F1 holds only while the boot-partition writer is active (b's latest
-        // command is install_item; b sends command_item once the install ends, failed or not) or a boot
-        // partition is selected, not for the rest of the boot.
-        const bool install_mode = install_enabled && engine != entry_write && engine != entry_run &&
-                                  ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());
+    }
+    // The exemption from F1 holds only while the boot-partition writer is active (b's latest
+    // command is install_item; b sends command_item once the install ends, failed or not) or a boot
+    // partition is selected, not for the rest of the boot.
+    const bool install_mode = install_enabled && engine != entry_write && engine != entry_run &&
+                              ((session.last_command() >> 8 & 0xffu) == install_item || boot_selected());
 #else
     const bool install_mode = false;
 #endif
-        // F1: outside install mode a boot request is b's stock bootloader (b
-        // restarted alone): no answer; the session holds it and the owner closes storage and restarts a.
-        if (!install_mode && peer_services::boot_request(vtable, op, word(request + 8), word(request + 0x18))) {
-            session.follow(request);
-            ++r.refused;
-            note(op, file_engine::refuse_raw_layer, 0xfffbu);
-            return;
-        }
+    // F1: outside install mode a boot request is b's stock bootloader (b
+    // restarted alone): no answer; the session holds it and the owner closes storage and restarts a.
+    if (!install_mode && peer_services::boot_request(vtable, op, word(request + 8), word(request + 0x18))) {
+        session.follow(request);
+        ++r.refused;
+        note(op, file_engine::refuse_raw_layer, 0xfffbu);
+        return;
+    }
 #if defined(XYF_USB_SERVICE)
-        // Install mode answers the boot-partition writer's requests (and refuses file requests
-        // while a boot partition is selected), except while a writable engine entry is open.
-        if (install_mode && serve_install(request, vtable, op, session)) return;
-    } // !probe_mode
+    // Install mode answers the boot-partition writer's requests (and refuses file requests
+    // while a boot partition is selected), except while a writable engine entry is open.
+    if (install_mode && serve_install(request, vtable, op, session)) return;
 #endif
     serve_engine(request, vtable, op, storage, session);
 }
 
 }
-#include "storage_server_timing.ipp" // #144: timed_serve; engine_identity
+#include "storage_server_serve.ipp" // serve_hook; engine_identity
 
 namespace xy_forever { namespace storage_server {
 void install(Stock121PeerSession& session, cold_storage::Stock121ReadOnlySession& storage) {
     result.version = 1;
     result.role = 0;
-    session.serve(timed_serve, &storage);
+    session.serve(serve_hook, &storage);
 }
 
 void finish(cold_storage::Stock121ReadOnlySession& storage) {

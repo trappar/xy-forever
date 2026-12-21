@@ -163,7 +163,6 @@ export const TYPE = {
   "job.status": 0x45,
   "job.cancel": 0x46,
   "package.session": 0x47,
-  "tfw.check_role": 0x48,
   "package.list": 0x49,
   "state.get": 0x4a,
   "storage.space": 0x4b,
@@ -176,7 +175,7 @@ export const TYPE = {
   "log": 0xd0,
   "progress": 0xd1,
 } as const;
-export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "tfw.check" | "library.boot" | "mods.apply" | "job.status" | "job.cancel" | "package.session" | "tfw.check_role" | "package.list" | "state.get" | "storage.space" | "dev.a_rehearsal" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
+export type CommandName = "hello" | "diag.status" | "file.read" | "screen.read" | "stage.begin" | "stage.data" | "stage.end" | "file.write_staged" | "file.list" | "file.delete" | "file.rmdir" | "file.mkdir" | "file.rename" | "file.copy" | "file.write_begin" | "file.write_data" | "file.write_end" | "file.hash" | "file.read_stream" | "boot.install" | "boot.uninstall" | "boot.uninstall_start" | "device.reboot" | "menu.continue" | "service.hold" | "menu.converge" | "settings.get" | "settings.set" | "config.boots_next" | "tfw.check" | "library.boot" | "mods.apply" | "job.status" | "job.cancel" | "package.session" | "package.list" | "state.get" | "storage.space" | "dev.a_rehearsal" | "config.get" | "config.get_v2" | "config.set" | "config.set_v2" | "diag.menu_log";
 export type EventName = "log" | "progress";
 
 // ---- values and field tables ---------------------------------------------------------------
@@ -1037,24 +1036,6 @@ export const COMMANDS: Readonly<Record<CommandName, Command>> = {
     ] },
     reply: { size: [0, 0], onError: "status", extensible: true, fields: [] },
   },
-  "tfw.check_role": {
-    type: 0x48, name: "tfw.check_role", class: "product", since: "1.20",
-    summary: "check an official firmware cut with the selected processor\u2019s own OTP keys",
-    switch: "XYF_TFW_CHECK", switchOptional: true, timeoutMs: 6000, destructive: false,
-    errors: ["bad_request", "refused", "link", "storage", "not_found", "range", "busy", "unsupported"],
-    request: { size: [18, 248], ignored: false, fields: [
-      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "role", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "path", type: "cstr", bytes: null, optional: false, encoding: "utf-8", maxBytes: 240, range: null },
-    ] },
-    reply: { size: [48, 48], onError: "status", extensible: true, fields: [
-      { name: "version", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "role", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: null },
-      { name: "verdict", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 1] },
-      { name: "reason", type: "u32", bytes: 4, optional: false, encoding: null, maxBytes: null, range: [0, 8] },
-      { name: "public_key_sha256", type: "bytes", bytes: 32, optional: false, encoding: null, maxBytes: null, range: null },
-    ] },
-  },
   "package.list": {
     type: 0x49, name: "package.list", class: "product", since: "1.21",
     summary: "list packages and their exact identity",
@@ -1831,23 +1812,6 @@ export function decodePackageSessionReply(payload: Uint8Array): PackageSessionRe
   return decodeReply(COMMANDS["package.session"], payload) as PackageSessionReply;
 }
 
-// ---- 0x48 tfw.check_role: check an official firmware cut with the selected processor’s own OTP keys ----
-export type TfwCheckRoleRequest = { version: number; role: number; path: string };
-export type TfwCheckRoleReplyFields = { version: number; role: number; verdict: number; reason: number; public_key_sha256: Uint8Array };
-export type TfwCheckRoleReply = Reply<TfwCheckRoleReplyFields, never>;
-export function encodeTfwCheckRoleRequest(request: TfwCheckRoleRequest): Uint8Array {
-  return pack(COMMANDS["tfw.check_role"].request, request);
-}
-export function decodeTfwCheckRoleRequest(payload: Uint8Array): TfwCheckRoleRequest {
-  return decodeRequest(COMMANDS["tfw.check_role"], payload) as TfwCheckRoleRequest;
-}
-export function encodeTfwCheckRoleReply(reply: TfwCheckRoleReply): Uint8Array {
-  return encodeReply(COMMANDS["tfw.check_role"], reply);
-}
-export function decodeTfwCheckRoleReply(payload: Uint8Array): TfwCheckRoleReply {
-  return decodeReply(COMMANDS["tfw.check_role"], payload) as TfwCheckRoleReply;
-}
-
 // ---- 0x49 package.list: list packages and their exact identity --------------
 export type PackageListRequest = { version: number; area: number; outer: number; inner: number };
 export type PackageListReplyFields = { version: number; outer: number; inner: number; more: number; item: Uint8Array };
@@ -2056,7 +2020,6 @@ export const codecs = {
   "job.status": { encodeRequest: encodeJobStatusRequest, decodeRequest: decodeJobStatusRequest, encodeReply: encodeJobStatusReply, decodeReply: decodeJobStatusReply },
   "job.cancel": { encodeRequest: encodeJobCancelRequest, decodeRequest: decodeJobCancelRequest, encodeReply: encodeJobCancelReply, decodeReply: decodeJobCancelReply },
   "package.session": { encodeRequest: encodePackageSessionRequest, decodeRequest: decodePackageSessionRequest, encodeReply: encodePackageSessionReply, decodeReply: decodePackageSessionReply },
-  "tfw.check_role": { encodeRequest: encodeTfwCheckRoleRequest, decodeRequest: decodeTfwCheckRoleRequest, encodeReply: encodeTfwCheckRoleReply, decodeReply: decodeTfwCheckRoleReply },
   "package.list": { encodeRequest: encodePackageListRequest, decodeRequest: decodePackageListRequest, encodeReply: encodePackageListReply, decodeReply: decodePackageListReply },
   "state.get": { encodeRequest: encodeStateGetRequest, decodeRequest: decodeStateGetRequest, encodeReply: encodeStateGetReply, decodeReply: decodeStateGetReply },
   "storage.space": { encodeRequest: encodeStorageSpaceRequest, decodeRequest: decodeStorageSpaceRequest, encodeReply: encodeStorageSpaceReply, decodeReply: decodeStorageSpaceReply },
@@ -2085,8 +2048,8 @@ export const GOLDEN: readonly GoldenFrame[] = [
     fields: {},
     hex: "58460101000000004c8d0632" },
   { name: "hello, answered", message: "hello", direction: "reply", seq: 1, status: "ok",
-    fields: {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007ffa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
-    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037666661303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d305d7904e9" },
+    fields: {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007efa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"},
+    hex: "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037656661303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30a08b68c0" },
   { name: "hello, answered by a pre-v1 device", message: "hello", direction: "reply", seq: 1, status: "ok",
     fields: {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"},
     hex: "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5" },

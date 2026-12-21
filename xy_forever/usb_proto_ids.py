@@ -67,7 +67,6 @@ MODS_APPLY = 0x44       # mods.apply
 JOB_STATUS = 0x45       # job.status
 JOB_CANCEL = 0x46       # job.cancel
 PACKAGE_SESSION = 0x47  # package.session
-TFW_CHECK_ROLE = 0x48   # tfw.check_role
 PACKAGE_LIST = 0x49     # package.list
 STATE_GET = 0x4a        # state.get
 STORAGE_SPACE = 0x4b    # storage.space
@@ -456,14 +455,6 @@ COMMANDS = {
         request=(('version', 'u32', 4, False, None), ('action', 'u32', 4, False, None), ('token', 'bytes', 32, False, None)),
         reply_size=(0, 0), reply_on_error='status', reply_extensible=True,
         reply=(),
-        versions={}),
-    0x48: dict(
-        name='tfw.check_role', symbol='tfw_check_role', cls='product', test_only=False, switch='XYF_TFW_CHECK',
-        destructive=False, timeout_ms=6000, errors=('bad_request', 'refused', 'link', 'storage', 'not_found', 'range', 'busy', 'unsupported'),
-        request_size=(18, 248), request_ignored=False,
-        request=(('version', 'u32', 4, False, None), ('role', 'u32', 4, False, None), ('path', 'cstr', None, False, 'utf-8')),
-        reply_size=(48, 48), reply_on_error='status', reply_extensible=True,
-        reply=(('version', 'u32', 4, False, None), ('role', 'u32', 4, False, None), ('verdict', 'u32', 4, False, None), ('reason', 'u32', 4, False, None), ('public_key_sha256', 'bytes', 32, False, None)),
         versions={}),
     0x49: dict(
         name='package.list', symbol='package_list', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',

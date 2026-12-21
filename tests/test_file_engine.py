@@ -628,7 +628,7 @@ class FileEngineWiringTest(unittest.TestCase):
         before anything reaches A."""
         gate = self.body(self.server, 'int rename_object(const char* from, const char* to) {')
         self.assertLess(gate.index('if (!spans_match()) return -2;'), gate.index('stock<0x889fa834u, int>(from, to)'))
-        timing = (ROOT / 'target/storage_server_timing.ipp').read_text()
+        timing = (ROOT / 'target/storage_server_serve.ipp').read_text()
         match = self.body(timing, 'bool spans_match() {')  # #144: a pass kept 1 s, a mismatch never
         self.assertIn(
             'if (spans_matched && now - spans_matched_at < uint64_t(spans_recheck_ms) * 400000u) return true;', match

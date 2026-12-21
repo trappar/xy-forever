@@ -133,8 +133,7 @@ void rehearsal_command(uint8_t seq, const uint8_t* p, U32 length) {
     if (length >= 4 && P::get32(p) != ais::version) code = P::s_unsupported;
     else if (op == 0 && length == 48) {
         stop_idle_gc();
-        if (boot_probe_active() || s.active || recovery_pending || job_running() || closing || uploading() ||
-            boot_sweep < 2 XYF_OR_MTP_BUSY)
+        if (s.active || recovery_pending || job_running() || closing || uploading() || boot_sweep < 2 XYF_OR_MTP_BUSY)
             code = P::s_busy;
         else if (writes_due || file_client::left_out() || !menu_link::usb_idle()) code = P::s_busy;
         else if (P::get32(p + 8) > 1 || !P::get32(p + 12) || P::get32(p + 12) > ais::max_ms) code = P::s_bad_request;

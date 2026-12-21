@@ -19,18 +19,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md). The `.tfw` format and i
   sel 9 never has. XY Forever's reader: `target/otp_keys.cpp` (A or B, solely owned by shared `tfw_check_run`).
 - **Reader audit and probe:** `xy_forever/otp_audit.py` confines the provider to `tfw_check_run`,
   rejects the old update-key reader, and rejects ROM-table or provider pointers in aligned words of
-  `.data` and `.rodata`. `scripts/tfw_probe.py --roles a,b` checks both processors with explicit approval for the first
-  OTP read (#15); without `--roles` it keeps the legacy B probe. Versioned `tfw.check_role` (0x48)
-  uses the existing tagged path-query transport (separate TFW/version-1 tag). A uses its existing
-  read-only session, a 1 KiB ciphertext cache and reopen/skip, with a 300000-byte cut bound; no new
-  stock or ROM entry. B waits at most 5 s for each A request. Both execute the complete native
-  signature/AES/directory check with their own OTP. A readable negative is recorded and the next
-  role runs; it does not imply transport failure. Its per-check reply timeout defaults to 5 s (`--check-timeout`); after a timeout or
-  disconnect it reports "power cycle needed" and sends nothing else. It never sets hold or a guard,
-  resets, or boots. It logs and removes only its attempted cuts while the device answers; a lost
-  connection leaves their exact paths in the session summary. Success starts keepalive. The simulator
-  models independent A/B keys, ROM hang/fault (`a_otp_fail` / `otp_fail` = 5/6), init/guard state
-  (`a_otp_initialized` / `otp_initialized`), counters, and stale RPC versions (`tfw_rpc_version`).
+  `.data` and `.rodata`. #15 read the keys on both processors once (A through a probe since removed); `tfw.check`
+  runs the complete native signature/AES/directory check on B with its own OTP. The simulator models the
+  keys, a ROM hang/fault (`otp_fail` = 5/6) and init state (`otp_initialized`).
 - **The sound pack import's reader (#279)** holds an inbox path under exclusive storage ownership. It
   checks size and EOF when opening and decrypts with B's AES key (index 0); it checks neither the
   signature nor the ciphertext hash, since every member's CRC-32 and SHA-256 are checked.

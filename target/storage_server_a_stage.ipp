@@ -1,5 +1,6 @@
-// One quarantine seam, before probes, engine entry, mounts or FD dispatch. Product only.
+// One quarantine seam, before engine entry, mounts or FD dispatch. Product only.
 #if defined(XYF_TFW_CHECK) || defined(XYF_CONTENT_SWITCH)
+U32 zero_body[128] __attribute__((section(".data"), aligned(32))) = {};
 void storage_busy_reply(U32 request, Stock121PeerSession& session) {
     const U32 cls = word(request), op = byte(request + 5);
     const U32 bytes = cls == file_engine::query_class ? (op == 0x23 ? 12u :
@@ -11,9 +12,9 @@ void storage_busy_reply(U32 request, Stock121PeerSession& session) {
                                                         0u;
     if (bytes) {
         // Stock query/readdir/one-sector receivers require their body even on refusal.
-        // Reuse the probe's existing zero sector, never staging/default scratch.
-        stock<0x889f4f10u, void>(reinterpret_cast<U32>(probe_zero), bytes);
-        word(request + 0x20) = reinterpret_cast<U32>(probe_zero);
+        // A zero sector of its own, never staging/default scratch.
+        stock<0x889f4f10u, void>(reinterpret_cast<U32>(zero_body), bytes);
+        word(request + 0x20) = reinterpret_cast<U32>(zero_body);
         word(request + 0x24) = bytes;
     }
     session.reply(request, 0xffffffffu, error_busy);
@@ -51,8 +52,7 @@ bool stage_query(U32 request, Stock121PeerSession& session) {
         xyf::usbp::get32(p + 4) == ais::version) {
         // Invalidate the normal boot lease BEFORE the first staging mutation.
         if (op == ais::begin) file_boot::discard_prepared();
-        if (probe_mode || boot_selected() || window_open || engine != entry_read ||
-            (op == ais::begin && held_files())) {
+        if (boot_selected() || window_open || engine != entry_read || (op == ais::begin && held_files())) {
             a_stage.clear();
             session.reply(request, xyf::usbp::s_busy, 0);
             return true;

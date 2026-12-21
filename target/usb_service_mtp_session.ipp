@@ -31,8 +31,6 @@ const uint8_t t_mtp_tunnel = 0x61; // diag.mtp (dev, test only): the test transp
 const U32 mtp_slice_ms = 8, mtp_stall_ms = 10000, mtp_serving_ms = 1000, mtp_hold_ms = 5000;
 volatile U32 mtp_pass_ms __attribute__((section(".data"))) = 0; // the composite's longest menu-loop pass
 volatile U32 mtp_on __attribute__((section(".data"))) = 0; // the session is enabled
-volatile U32 mtp_piece __attribute__((section(".data"))) = mr::default_piece; // #144: the transfer piece (op 7)
-U32 units_since(uint64_t start) { return U32((xyf::clock::cycles() - start) >> 10); } // #144: 1024 cycles
 uint32_t mtp_window() { // the first change: A's write window
     if (external_change_blocked()) return P::s_busy;
     U32 code = enter_writes();
@@ -63,8 +61,7 @@ xyf_core::U32 mtp_wait(ms::Session& m) {
 xyf_core::U32 mtp_prepare(void*) { // before an operation that needs the files
     ms::Session& m = mslot();
     stop_idle_gc();
-    if (boot_probe_active() || rehearsal_active() || recovery_pending || job_running() || closing || put_running() ||
-        startup_busy())
+    if (rehearsal_active() || recovery_pending || job_running() || closing || put_running() || startup_busy())
         return mtp_wait(m);
     // A settle closed A's window, or a new confirmation must see the next change even
     // when a previous MTP operation already opened it. Reads leave the confirmation intact.
@@ -144,7 +141,6 @@ U32 session_enter() {
     ops.prepare = mtp_prepare;
     ops.log = mtp_log;
     m.responder.init(ops);
-    m.responder.set_piece(mtp_piece);
     m.responder.set_serial(unit_serial());
     m.in.length = m.in.sent = 0;
     m.stage = ms::st_running;
@@ -179,15 +175,8 @@ void mtp_pump() {
         const uint16_t off = 0;
 #endif
         m.responder.refuse(boot_running() ? uint16_t(mr::r_device_busy) : off); // #456: a boot runs
-        ms::Timing& timing = m.files.timing;
         for (;;) { // one file request per step
-            const uint64_t step_start = xyf::clock::cycles();
-            if (!m.responder.step()) {
-                if (m.responder.busy()) ++timing.waits;
-                break;
-            }
-            ++timing.steps;
-            timing.step_units += units_since(step_start);
+            if (!m.responder.step()) break;
             ++m.steps;
             m.progress_ms = now();
             if (now() - start >= mtp_slice_ms) break;
@@ -261,69 +250,6 @@ void h_cancel(bool reset) {
 uint16_t h_status() { return mtp_live() ? uint16_t(mslot().responder.device_status()) : uint16_t(mr::r_ok); }
 const xyf::mtp_usb::Handler mtp_handler = {h_deliver, h_pending, h_length, h_take, h_idle, h_cancel, h_status};
 #endif
-// #144 diag.mtp op 7, u8 then: 0 the timing: u32 status, u32 piece, u32 B's clock (units of 1024 cycles), B's
-// mtp_session::Timing (timing_words), u32 1 when A's words follow (0: A not asked now: an operation, a job or a
-// window close holds the file client, or A did not answer), A's file_engine::timing_base_words
-// (storage_server_timing.ipp); 1 clear both (u32 status, u32 A cleared); 2 u32 bytes: the transfer piece, chunk
-// to buffer_bytes (u32 status, u32 piece; s_busy during an operation); 3 A's other requests by operation: u32
-// status, u32 1 when A's words follow (as for 0), file_engine::timing_op_slots x (count, sum, longest, checks). The status;
-// n: the reply's length.
-// A's timing words [first, end) at files + n, after a u32 flag: 1 when A answered them all (a_free: A may be asked).
-void a_words(bool a_free, U32 first, U32 end, U32& n) {
-    const U32 flag = n;
-    U32 a_ok = a_free ? 1u : 0u;
-    n += 4;
-    for (U32 k = first / 2; k != end / 2; ++k, n += 8) {
-        file_client::Reply r = {file_client::refused, 0, 0};
-        if (a_ok) r = file_client::a_timing(k);
-        if (r.outcome != file_client::done) a_ok = 0;
-        P::put32(files + n, a_ok ? U32(r.value) : 0u);
-        P::put32(files + n + 4, a_ok ? r.error : 0u);
-    }
-    P::put32(files + flag, a_ok);
-}
-static_assert(file_engine::timing_base_words % 2 == 0 && file_engine::timing_words % 2 == 0, "A's word pairs");
-U32 mtp_timing(const uint8_t* payload, U32 length, bool live, U32& n) {
-    ms::Session& m = mslot();
-    const uint8_t sub = payload[1];
-    // A leaves file RPC for a catalog refresh (including the one after a window close).
-    // Admit the normal read service first: a raw timing request there would stay out and
-    // block the very command needed to re-enter RPC. serving() preserves an occupied slot.
-    const bool a_free = length == 2 && (sub == 0 || sub == 1 || sub == 3) && mtp_on && !mtp_busy() && !job_running() &&
-                        !closing && !put_running() && !m.files.link && a_serving();
-    if (sub == 0 && length == 2) {
-        P::put32(files + 4, mtp_piece);
-        P::put32(files + 8, U32(xyf::clock::cycles() >> 10));
-        const U32* b = reinterpret_cast<const U32*>(&m.files.timing);
-        n = 12;
-        for (U32 i = 0; i != ms::timing_words; ++i, n += 4) P::put32(files + n, mtp_on ? b[i] : 0u);
-        a_words(a_free, 0, file_engine::timing_base_words, n);
-        return P::s_ok;
-    }
-    if (sub == 3 && length == 2) {
-        n = 4;
-        a_words(a_free, file_engine::timing_base_words, file_engine::timing_words, n);
-        return P::s_ok;
-    }
-    if (sub == 1 && length == 2) {
-        if (mtp_on) m.files.timing = ms::Timing();
-        const file_client::Reply r = a_free ? file_client::a_timing(file_engine::timing_clear) : file_client::Reply();
-        P::put32(files + 4, a_free && r.outcome == file_client::done && r.value == 0 ? 1u : 0u);
-        n = 8;
-        return P::s_ok;
-    }
-    if (sub == 2 && length == 6) {
-        const U32 bytes = P::get32(payload + 2);
-        if (bytes < mr::chunk || bytes > mr::buffer_bytes) return P::s_bad_request;
-        if (mtp_busy()) return P::s_busy;
-        mtp_piece = bytes;
-        if (live) m.responder.set_piece(bytes);
-        P::put32(files + 4, mtp_piece);
-        n = 8;
-        return P::s_ok;
-    }
-    return P::s_bad_request;
-}
 // diag.mtp: u8 op, then: 0 enter, 1 leave, 2 one bulk-OUT transfer (s_busy: not taken now, send it again),
 // 3 u32 room: bulk-IN bytes (reply u32 status, u32 zlp, bytes), 4 cancel, 5 state (u32 status, then stage,
 // bytes in, bytes out, longest pass ms, device status, link, steps, file requests, busy, stalls, refused busy,
@@ -339,26 +265,18 @@ void mtp_tunnel(uint8_t seq, const uint8_t* payload, U32 length) {
     if (op == 0 && length == 1) code = session_enter();
     else if (op == 1 && length == 1) code = session_leave();
     else if (op == 2 && length > 1 && length - 1 <= mr::buffer_bytes) {
-        const uint64_t pump_start = xyf::clock::cycles();
         if (!live) code = P::s_state;
         else if (m.responder.receive(payload + 1, length - 1)) m.bytes_in += length - 1;
         else code = P::s_busy;
-        if (live) {
-            ++m.files.timing.pumps;
-            m.files.timing.pump_units += units_since(pump_start);
-        }
     } else if (op == 3 && length == 5) {
         U32 room = P::get32(payload + 1);
         if (room > read_range_max - 8) room = read_range_max - 8;
         U32 got = 0, zlp = 0;
         if (!live) code = P::s_state;
         else {
-            const uint64_t pump_start = xyf::clock::cycles();
             got = m.responder.take(files + 8, ms::phase_room(m.in, room)); // never past a container's end
             zlp = got && ms::phase_zlp(m.in, files + 8, got) ? 1u : 0u;
             m.bytes_out += got;
-            ++m.files.timing.pumps;
-            m.files.timing.pump_units += units_since(pump_start);
         }
         P::put32(files + 4, zlp);
         n = 8 + got;
@@ -400,9 +318,7 @@ void mtp_tunnel(uint8_t seq, const uint8_t* payload, U32 length) {
         n = 8;
         for (U32 i = first; i != count; ++i)
             for (U32 k = 0; k != 5; ++k, n += 4) P::put32(files + n, m.log[i % ms::log_entries][k]);
-    } else if (op == 7 && length >= 2) {
-        code = mtp_timing(payload, length, live, n);
-    } else code = xyf::unlisted_op::status(payload, length, 7); // not in protocol/v1.json yet
+    } else code = xyf::unlisted_op::status(payload, length, 6); // not in protocol/v1.json yet
     P::put32(files, code);
     result.last_status = code;
     send(t_mtp_tunnel, seq, files, n);

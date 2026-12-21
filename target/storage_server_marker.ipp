@@ -1,19 +1,4 @@
 // Part of storage_server.cpp, included there at this point: not compiled alone.
-// #144: A's own checks inside a request (stat_into below, engine_identity) counted and timed for
-// storage_server_timing.ipp, so a request's time splits into ours and the stock executor's.
-struct Checks {
-    U32 count;
-    uint64_t cycles;
-};
-Checks a_checks __attribute__((section(".data"))) = {0, 0};
-struct CheckSpan {
-    const uint64_t start;
-    CheckSpan() : start(xyf::clock::cycles()) {}
-    ~CheckSpan() {
-        ++a_checks.count;
-        a_checks.cycles += xyf::clock::cycles() - start;
-    }
-};
 #if defined(XYF_MTP) || defined(XYF_USB_FILE_WRITE)
 // The dev-menu marker around every unlink and rmdir (the operations that remove a name;
 // and rename, rename_now). The policy checks the spelling, but yaffs follows symlinks and hardlinks inside a
@@ -33,7 +18,6 @@ U32 marker_record[5][record_words] __attribute__((section(".data"))) = {};
 U32 protect_known __attribute__((section(".data"))) = 0;
 void protect_reset() { protect_known = 0; }
 __attribute__((noinline)) bool stat_into(const char* path, U32* record) {   // noinline: the builder's scope
-    const CheckSpan span;
     for (U32 i = 0; i != record_words; ++i) record[i] = 0;
     return stock<0x889f3516u, int>(path, record) == 0;                 // stock posix stat (on a: yaffs)
 }
@@ -118,7 +102,6 @@ char link_text[max_path] __attribute__((section(".data"))) = {0};
 // call inside the loop, where the builder's straight-line call audit resolves it (hoisted, it was "unresolved").
 __attribute__((noinline, optimize("no-move-loop-invariants"))) bool final_link_reaches_inbox(const char* path) {
     if (file_engine::volume(path) == file_engine::volume_fat) return false; // #513: /fat32 has no links
-    const CheckSpan span;
     if (!spans_match()) return true;                                   // the lookup only while its spans match
     const char* const names[3] = {"/yaffs2", inbox_path, path};
     U32 found[3] = {0, 0, 0};                                          // the root, the inbox, the target

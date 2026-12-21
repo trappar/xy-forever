@@ -41,7 +41,6 @@ Part of the [XY Forever serial protocol 1.45](../PROTOCOL.md).
 | 0x45 | [`job.status`](cmd-jobs.md#0x45-jobstatus) | progress of the running or last job |
 | 0x46 | [`job.cancel`](cmd-jobs.md#0x46-jobcancel) | stop the running job |
 | 0x47 | [`package.session`](cmd-jobs.md#0x47-packagesession) | exclude other storage jobs during a host package transaction |
-| 0x48 | [`tfw.check_role`](cmd-firmware.md#0x48-tfwcheck_role) | check an official firmware cut with the selected processor’s own OTP keys |
 | 0x49 | [`package.list`](cmd-storage.md#0x49-packagelist) | list packages and their exact identity |
 | 0x4a | [`state.get`](cmd-storage.md#0x4a-stateget) | read boot slots, content record and durable job intent |
 | 0x4b | [`storage.space`](cmd-storage.md#0x4b-storagespace) | report free storage bytes |

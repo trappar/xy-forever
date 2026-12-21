@@ -57,7 +57,6 @@ enum Type : uint8_t {
     t_job_status = 0x45,                        // job.status (product), only with XYF_USB_FILE_WRITE
     t_job_cancel = 0x46,                        // job.cancel (product), only with XYF_USB_FILE_WRITE
     t_package_session = 0x47,                   // package.session (product), only with XYF_USB_FILE_WRITE
-    t_tfw_check_role = 0x48,                    // tfw.check_role (product), only with XYF_TFW_CHECK
     t_package_list = 0x49,                      // package.list (product), only with XYF_USB_FILE_WRITE
     t_state_get = 0x4a,                         // state.get (product), only with XYF_USB_FILE_WRITE
     t_storage_space = 0x4b,                     // storage.space (product), only with XYF_USB_FILE_WRITE
@@ -113,11 +112,7 @@ enum Status : uint32_t {
 #else
 #define XYF_USBP_CMDS_4C "0"
 #endif
-#if defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_48 "f"
-#elif defined(XYF_TFW_CHECK) && !defined(XYF_USB_FILE_WRITE)
-#define XYF_USBP_CMDS_48 "1"
-#elif !defined(XYF_TFW_CHECK) && defined(XYF_USB_FILE_WRITE)
+#if defined(XYF_USB_FILE_WRITE)
 #define XYF_USBP_CMDS_48 "e"
 #else
 #define XYF_USBP_CMDS_48 "0"

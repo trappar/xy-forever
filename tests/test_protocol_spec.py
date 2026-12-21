@@ -314,7 +314,6 @@ class SpecDataTest(unittest.TestCase):
                 ('file.hash', 'path'),
                 ('file.read_stream', 'path'),
                 ('tfw.check', 'path'),
-                ('tfw.check_role', 'path'),
                 ('file.list', 'path'),
                 ('file.delete', 'path'),
                 ('file.rmdir', 'path'),
