@@ -55,7 +55,7 @@ def job_status(dev, job=0):
     _, fields = P.decode_reply(P.ids.JOB_STATUS, struct.pack('<I', code) + body)
     if fields is not None:
         fields['detail'] = bytes(fields['detail']).split(b'\0', 1)[0].decode('ascii', 'replace')
-        # 1.35 (#290): the boot plan's step of steps and its label (absent from older devices: no plan)
+        # 1.35: the boot plan's step of steps and its label (absent from older devices: no plan)
         fields.setdefault('plan_step', 0)
         fields.setdefault('plan_steps', 0)
         fields['plan_label'] = bytes(fields.get('plan_label') or b'').split(b'\0', 1)[0].decode('utf-8', 'replace')
@@ -179,7 +179,7 @@ def patient(dev, request, timeout=BUSY_S, clock=time.monotonic):
 
 
 class Booting(Exception):
-    """The menu is starting a boot (m4: its plan, then the OS) and answers only what follows one (#472)."""
+    """The menu is starting a boot (m4: its plan, then the OS) and answers only what follows one."""
 
 
 def ready(dev, text, timeout=READY_S):
@@ -205,7 +205,7 @@ def follow(dev, detail=print, poll=0.25, sleep=None):
     while True:
         try:
             code, f = converge(dev, REPORT)
-            if code in (P.ids.S_BUSY, P.ids.S_BOOTING):  # #456: a running boot refuses an untrusted host (Confirm on)
+            if code in (P.ids.S_BUSY, P.ids.S_BOOTING):  # a running boot refuses an untrusted host (Confirm on)
                 sleep(poll)
                 continue
             if code:

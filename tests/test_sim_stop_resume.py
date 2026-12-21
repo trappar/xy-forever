@@ -1,4 +1,4 @@
-"""STOP and a power cut in the boot plan (#291), in the simulator. STOP stops the running step at once (a pack import)
+"""STOP and a power cut in the boot plan, in the simulator. STOP stops the running step at once (a pack import)
 and the menu stays; what is done stays done, and the plan's record (xy-forever/converged.json,
 converge.hpp plan_running_text) says the plan did not finish. The next start goes on before anything else: a
 start holding PLAY (the menu's why_resume, the menu stays after it) or a plain power-on (A doubts the record, the plan
@@ -95,7 +95,7 @@ class ImportStopResume(unittest.TestCase):
     def pack_step(self):
         """job.status of test.tfw's import step (its detail: the .tfw, then the folder): (linked: members linked to
         their blobs while it runs, at least, steps: members extracted this run), (0, 0) while another job is the latest.
-        #413: its done counts a file seven eighths when extracted, whole when linked: done * 8 - total * 7 linked."""
+        Its done counts a file seven eighths when extracted, whole when linked: done * 8 - total * 7 linked."""
         code, f = device_jobs.job_status(self.dev)
         if code != ids.S_OK or f['detail'] not in ('test.tfw', 'fixture'):
             return 0, 0
@@ -168,11 +168,11 @@ class ImportStopResume(unittest.TestCase):
         self.assertEqual(self.sim.status()['a'], 'running')  # the menu, not the OS
         self.imported(tfw_left)
         done = [line for line in menu_log.live(self.dev)[3] if ' plan: done | Importing a content pack | ' in line]
-        return int(done[-1].rsplit(' | ', 1)[1]) if done else 0  # #413: the members this run extracted
+        return int(done[-1].rsplit(' | ', 1)[1]) if done else 0  # the members this run extracted
 
     def imported(self, tfw_left=False):
         """As an uninterrupted run leaves it: the pack on, its records, its .tfw gone, nothing left in tmp/. tfw_left: a
-        cut before the .tfw's delete leaves it to the menu (#425: test_sim_packs_at_boot's three packs)."""
+        cut before the .tfw's delete leaves it to the menu (test_sim_packs_at_boot's three packs)."""
         unpacked = 0
         refs = []
         for name, data in self.rows:

@@ -1,7 +1,7 @@
 """The suite under pytest: tiers, enforced CPU budgets, hard bounds (xyf_bounds.py), --testmon's C++ and
 script selection (xyf_select.py). The commands and the policy: docs/operating/checks.md.
 
-Tiers, each a marker on a test (the closest marker wins): `gate`, `sim` (the simulator core, #233: each kept
+Tiers, each a marker on a test (the closest marker wins): `gate`, `sim` (the simulator core: each kept
 test says why in its docstring) and `sweep` (simulator sweeps too long to share a run: `mise run test-sweeps`);
 every other test is `fast`. `mise run test` runs the fast tier (named tests: any tier), `mise run check` and
 `mise run test-all` every tier but `sweep`.
@@ -53,7 +53,7 @@ os.chdir(ROOT)
 BUDGETS = {
     'fast': (5.0, 0.3, 3.0),
     'gate': (100.0, 7.5, 15.0),
-    'sim': (15.0, 1.8, 5.0),  # the simulator core (#233); hard-killed at bounds.SIM_TEST_S
+    'sim': (15.0, 1.8, 5.0),  # the simulator core; hard-killed at bounds.SIM_TEST_S
     'sweep': (29.0, 7.0, 15.0),  # each a 3-9 s serial chain of simulator restarts: alone, not in a shared run
 }
 TIERS = tuple(BUDGETS)
@@ -162,7 +162,7 @@ def pytest_report_teststatus(report, config):
 @pytest.hookimpl(trylast=True)
 def pytest_runtest_teardown(item):
     """A host command run in-process with --sim (xyf_host.run) leaves device_client.SIM naming its simulator, gone
-    after the test: a later test in the same worker would pause on that dead address instead of sleeping (#422)."""
+    after the test: a later test in the same worker would pause on that dead address instead of sleeping."""
     client = sys.modules.get('xy_forever.device_client')
     if client is not None:
         client.SIM = os.environ.get('XYF_SIM') or None

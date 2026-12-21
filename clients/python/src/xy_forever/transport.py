@@ -2,7 +2,7 @@
 
 Both are raw byte streams: write(data) sends all of data or raises TimeoutError; read(timeout) returns
 what arrived within timeout, or b'' (the caller's own deadline decides when to give up). On Windows (the developer
-package's xyf, #284) SerialPort is WindowsSerialPort: pyserial's COM port, which Windows opens for one process only.
+package's xyf) SerialPort is WindowsSerialPort: pyserial's COM port, which Windows opens for one process only.
 """
 
 import os
@@ -41,7 +41,7 @@ def device_ports():
 
 def _detached(keep, *args):
     """Runs DETACHED ARGS (python -m xy_forever.transport) detached (own session, stdio on /dev/null, every fd but keep
-    closed): nothing waits for it, so a system call the kernel holds there holds no caller (issue #118). A new
+    closed): nothing waits for it, so a system call the kernel holds there holds no caller. A new
     process, never a fork: the caller may have threads. Ended children are reaped at the next call."""
     _children[:] = [child for child in _children if child.poll() is None]
     _children.append(
@@ -111,7 +111,7 @@ class SerialPort:
     any other open fail with EBUSY until this one closes (connect() in xyf-host retries an open).
 
     A device that stops answering USB (a halted B) can hold the open, its settings and the last close
-    inside the kernel for about 60 s, whatever O_NONBLOCK says (issue #118). So the open runs in a
+    inside the kernel for about 60 s, whatever O_NONBLOCK says. So the open runs in a
     detached process that passes the fd back, bounded by timeout; an open that outlives it is waited on
     by the next SerialPort of that path, never started twice. The last close runs in a detached process.
     """

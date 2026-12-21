@@ -1,5 +1,5 @@
-"""In the simulator: converging at power-on (#197, step B), when another tool wrote /yaffs2/content/op1_factory.json
-(#507): a plain power-on puts the default's own catalog back, and that catalog is never saved as official. xyf dev's
+"""In the simulator: converging at power-on, when another tool wrote /yaffs2/content/op1_factory.json
+: a plain power-on puts the default's own catalog back, and that catalog is never saved as official. xyf dev's
 fixture (test_sim_xyf_dev). Needs clang++ and the private stock 1.2.1 images (skipped without them). No device
 access."""
 
@@ -15,13 +15,13 @@ from test_sim_content_switch import Switch, content
 from xy_forever import dev_persist
 
 CONVERGE = 'menu: power-on converge: doubt '  # key_ui_menu.ipp's simulator log
-CATALOG_CHANGED = 256  # #507: converge.hpp doubt_catalog
+CATALOG_CHANGED = 256  # converge.hpp doubt_catalog
 SAVED = 'xy-forever/content-official'
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)
 class CatalogChanged(Switch, unittest.TestCase):
-    """#507: another tool wrote /yaffs2/content/op1_factory.json (open-xy.com's install does). A plain power-on puts the
+    """Another tool wrote /yaffs2/content/op1_factory.json (open-xy.com's install does). A plain power-on puts the
     default's own catalog back: an Open-XY build's from its entry, the official one from XY Forever's saved copy. That
     catalog is never saved as official. xyf dev's fixture (test_sim_xyf_dev): the stock base the default, its content
     set, the official content."""
@@ -112,7 +112,7 @@ class CatalogChanged(Switch, unittest.TestCase):
     @pytest.mark.uses('host/sim/')
     def test_another_tools_catalog_is_never_saved_as_official(self):
         """No saved copy and another tool's catalog: the menu saves none, the power-on boots as found, the switch away
-        refuses. A damaged copy: the switch away puts Open-XY's additions back (#331) and saves that instead."""
+        refuses. A damaged copy: the switch away puts Open-XY's additions back and saves that instead."""
         shutil.rmtree(self.root / SAVED, ignore_errors=True)
         (self.root / 'content/op1_factory.json').write_bytes(b'{"catalog": "another tool"}\n')  # never put back
         self.menu_again()

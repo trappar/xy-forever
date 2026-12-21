@@ -1,4 +1,4 @@
-"""#314: our own system MMR reads carry the ADSP-BF70x anomaly 19000058 workaround (docs/architecture/code-rules.md):
+"""Our own system MMR reads carry the ADSP-BF70x anomaly 19000058 workaround (docs/architecture/code-rules.md):
 the helper pads the load with NOPs on both sides and aligns it to 8 bytes, no source reads a system MMR address
 any other way, and the build's listing audit catches a read that does. Source and text only; no device access."""
 

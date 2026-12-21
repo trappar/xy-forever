@@ -1,4 +1,4 @@
-"""scripts/web/web_canary.py: staging built canary/preview artifacts for Pages and fetching live canary in dev (#301, #477)."""
+"""scripts/web/web_canary.py: staging built canary/preview artifacts for Pages and fetching live canary in dev."""
 
 import hashlib
 import json

@@ -1,4 +1,4 @@
-"""scripts/device/paces.py (#415): an operation's window of the frame log, and the records it writes match the device's."""
+"""scripts/device/paces.py: an operation's window of the frame log, and the records it writes match the device's."""
 
 import types
 import unittest
@@ -71,7 +71,7 @@ class WindowTest(unittest.TestCase):
             paces.host_probe.frame_log = real
 
     def test_a_write_is_sent_again_while_the_device_answers_busy(self):
-        """#416: a plan's record written just after an import found its write window closing (busy)."""
+        """A plan's record written just after an import found its write window closing (busy)."""
         answers = [paces.P.ids.S_BUSY, paces.P.ids.S_BUSY, 0]
         p = paces.Paces(None, out=lambda _: None)
         p.dev = types.SimpleNamespace()

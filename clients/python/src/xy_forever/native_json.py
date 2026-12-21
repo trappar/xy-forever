@@ -19,9 +19,9 @@ JOB_SCHEMA = 'xy-forever.job'
 PACK_SCHEMA = 'xy-forever.pack'
 CONVERGED_SCHEMA = 'xy-forever.converged'
 ONBOARDING_SCHEMA = 'xy-forever.onboarding'
-FOUND_SCHEMA = 'xy-forever.found'  # #407: what the first start found
+FOUND_SCHEMA = 'xy-forever.found'  # what the first start found
 CONTENT_STATE_SCHEMA = 'xy-forever.content-state'
-WORKSPACE_STATE_SCHEMA = 'xy-forever.workspace-state'  # #508: per-firmware workspace swapping
+WORKSPACE_STATE_SCHEMA = 'xy-forever.workspace-state'  # per-firmware workspace swapping
 DOCUMENT_BYTES, PROPERTY_COUNT, FIELD_COUNT, LIST_COUNT, MAX_DEPTH = 8448, 128, 32, 96, 4
 VALUE_BYTES, KEY_BYTES = 127, 31
 NUMBERS = frozenset(
@@ -219,7 +219,7 @@ def config_read(data):
 
 
 def _pack_names(names):
-    """#290: a list of pack names (a pack folder or the .tfw it is in): printable ASCII without / \\ : , \", at most 63
+    """A list of pack names (a pack folder or the .tfw it is in): printable ASCII without / \\ : , \", at most 63
     bytes, not ending in . or a space; no duplicates."""
     _need(isinstance(names, list) and len(names) <= LIST_COUNT, 'JSON pack list')
     for name in names:
@@ -236,14 +236,14 @@ def _pack_names(names):
 
 
 def _pack_budget(desired):
-    """#290: desired.packs (the packs turned on; #413: one list for every base), desired.deleted (delete marks) and
-    (#424) desired.off (the packs without our records turned off), each checked; their share of the field budget
+    """desired.packs (the packs turned on: one list for every base), desired.deleted (delete marks) and
+    desired.off (the packs without our records turned off), each checked; their share of the field budget
     (packs when present, the others when they name any)."""
     budget = 0
     packs = desired.get('packs')
     if packs is not None:
         budget += len('packs=%s\n' % ','.join(_pack_names(packs)))
-    for key in ('deleted', 'off'):  # #424: off, the packs without our records turned off
+    for key in ('deleted', 'off'):  # off, the packs without our records turned off
         names = _pack_names(desired.get(key, []))
         if names:
             budget += len('%s=%s\n' % (key, ','.join(names)))

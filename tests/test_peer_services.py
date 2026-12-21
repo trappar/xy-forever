@@ -85,7 +85,7 @@ def configured(role, opened=False):
     s.primary_state = 0 if role else 0x88090000
     s.gpio_table = 0x11B00000
     s.gpio_slots = 6
-    s.gpio_matches[0] = s.gpio_matches[1] = 1  # observed vector (Test022)
+    s.gpio_matches[0] = s.gpio_matches[1] = 1  # the vector observed on the device
     ids = (0x26, 0x24, 0x25, 0x27) if role else (0x2E, 0x2C, 0x2D, 0x2F)
     handlers = (
         (0x889F4F5E, 0x889F4FA2, 0x889F585C, 0x11A00200) if role else (0x889F4F5E, 0x889F4FA2, 0x889F5DC6, 0x889F64D0)
@@ -177,7 +177,7 @@ class PeerServicesTests(unittest.TestCase):
             self.assertEqual(self.check(s), LIFECYCLE)
 
     def test_retained_role_checked_strap_only_recorded(self):
-        # Test022: PA2 input buffer is disabled at cold time, so the strap reads 0 on both roles.
+        # Seen on the device: PA2 input buffer is disabled at cold time, so the strap reads 0 on both roles.
         for role in (0, 1):
             s = configured(role)
             s.gpio_role = 0
@@ -238,7 +238,7 @@ class PeerServicesTests(unittest.TestCase):
         self.assertEqual(self.check(s), IRQ)
 
     def test_gpio_vector_location_l1_scratch_or_sdram_only(self):
-        # Test022 refused because the vector (L1 scratch 0x11b00000) failed an SDRAM-only check.
+        # A device run refused it because the vector (L1 scratch 0x11b00000) failed an SDRAM-only check.
         for role in (0, 1):
             for table, expected in (
                 (0x11B00000, OK),

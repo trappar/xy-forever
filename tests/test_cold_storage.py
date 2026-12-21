@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ColdStorageTests(unittest.TestCase):
     def test_cold_reads_avoid_l1_instruction_sram(self):
-        # Every stalled cold test (002/005/006) CRC-read stock code at
-        # 0x11a01d96 with core data loads; 003/004/007 did not. Keep L1
+        # Every cold device run that stalled CRC-read stock code at
+        # 0x11a01d96 with core data loads; the others did not. Keep L1
         # instruction SRAM out of identity spans and lookup readable ranges.
         def in_l1i(address):
             return 0x11A00000 <= address < 0x11A0C000

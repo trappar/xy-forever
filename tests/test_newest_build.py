@@ -44,7 +44,7 @@ def isolated(tmp, source=SOURCE):
 
 class NewestVerifiedBuild(unittest.TestCase):
     def test_another_checkout_replacing_the_shared_image_leaves_this_ones_build(self):
-        """The #229 bug: a worktree built the same image from other sources and replaced BUILDS/<image>; this
+        """A past bug: a worktree built the same image from other sources and replaced BUILDS/<image>; this
         checkout's build/product (which no other checkout writes) still counts."""
         with tempfile.TemporaryDirectory() as tmp:
             stack, builds, product = isolated(tmp)

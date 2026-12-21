@@ -67,7 +67,7 @@ class LdrTests(unittest.TestCase):
         r = parse_ldr(data)[2]
         self.assertEqual(self.native.expand(data, r.offset, 1, 5), bytes.fromhex('5634127856'))
         self.assertEqual(self.native.inspect(data)[0], 0)
-        # #349 peek: what the image leaves there once loaded, the later fill over the data.
+        # peek: what the image leaves there once loaded, the later fill over the data.
         self.assertEqual(self.native.native.peek(data, 0x1003, 4), (0, bytes.fromhex('03047856')))
         self.assertEqual(self.native.native.peek(data, 0x100E, 2)[1], bytes([14, 15]))
         for address, count in ((0x100F, 2), (0x0FFF, 1), (0x1000, 0), (0x1000, 17)):  # not all covered; bad count

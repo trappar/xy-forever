@@ -1,5 +1,5 @@
-"""xyf-host inputs, frames and space (#288): the menu's input log and frame times decoded from diag.status, and the
-watch printing each new event once; #415: the frame log (frame intervals, input gaps, hitches, the ring)."""
+"""xyf-host inputs, frames and space: the menu's input log and frame times decoded from diag.status, and the
+watch printing each new event once; the measuring build's frame log (frame intervals, input gaps, hitches, the ring)."""
 
 import re
 import struct
@@ -124,7 +124,7 @@ class HostProbeTest(unittest.TestCase):
 
     def test_version_3_frame_log_series_hitches_and_the_ring_oldest_first(self):
         recent = [(n, 1000 + n, 51 + n, 2 if n % 2 else 1) for n in range(34)]  # 34 written: the ring keeps 2..33
-        recent[33] = (33, 1033, 84, 2 | 0xC3 << 4)  # #416: the pass's longest part, the pack import's step 3
+        recent[33] = (33, 1033, 84, 2 | 0xC3 << 4)  # the pass's longest part, the pack import's step 3
         dev = Device(
             frames_v3(
                 (9, 4000, 40, 70, [0, 6, 1, 1, 0, 0, 0, 0]),
@@ -208,7 +208,7 @@ class HostProbeTest(unittest.TestCase):
 
 
 class PrepareBusyTest(unittest.TestCase):
-    """#288: a prepared pick right after a pack change met busy (the change's write window settling); it is asked again."""
+    """A prepared pick right after a pack change met busy (the change's write window settling); it is asked again."""
 
     def test_busy_is_asked_again(self):
         from xyf_dev.host import xyf_host

@@ -28,7 +28,7 @@ def load_build(target):
             raise ValueError('candidate.ldr does not match its manifest SHA-256')
         if manifest.get('mode') not in USB_MODES:
             # Installing a build without this USB service would end host access
-            # until a dev-menu install (Test 043: product builds keep it).
+            # until a dev-menu install (product builds keep it).
             raise ValueError('build mode %r has no USB service; install it from the dev menu' % manifest.get('mode'))
         notes.append('build %s (mode %s, verified)' % (path, manifest.get('mode')))
     else:

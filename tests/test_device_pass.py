@@ -208,7 +208,7 @@ class FakeDevice:
             if key.startswith(f):
                 return 1, 'connected fake\n%s: failed\n' % argv[0], ''
         name = argv[0]
-        if name == 'wait':  # HELLO only (#65: the check reads confirm=)
+        if name == 'wait':  # HELLO only (the check reads confirm=)
             return 0, 'connected fake: XYF1\n', ''
         if name == 'status':
             return 0, self.status(), ''
@@ -231,7 +231,7 @@ class FakeDevice:
         if name == 'key':
             if argv[1] in ('knob1+', 'click1'):
                 self.screen += 1
-            self.row = {  # #187: knob 1 moves home's selection and stops at the ends
+            self.row = {  # knob 1 moves home's selection and stops at the ends
                 'knob1-': max(self.row - 1, 0),
                 'knob1+': min(self.row + 1, dp.HOME_ROWS - 1),
             }.get(argv[1], self.row)
@@ -433,7 +433,7 @@ class DevicePassTest(unittest.TestCase):
             dp.host.device_client.SIM = None
 
     def test_ask_before_usb_control_stops_the_pass(self):
-        """#65: a HELLO with confirm=1 (the device would ask before any other command) FAILs the check with what to
+        """A HELLO with confirm=1 (the device would ask before any other command) FAILs the check with what to
         switch off, before STATUS; every later step is SKIP."""
         self.assertTrue(dp.confirm_on('connected 127.0.0.1:7341: XYF1;proto=1.23;confirm=1;stage2=0\n{}'))
         self.assertFalse(dp.confirm_on('connected fake: XYF1;confirm=0;stage2=0\n'))
@@ -534,7 +534,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertNotIn('guard', {r['stage'] for r in self.summary['steps']})
 
     def test_a_device_on_a_newer_service_version_is_updated(self):
-        """#314: USB1 version 6 (and any later one) passes the check, so the pass installs over its own builds."""
+        """USB1 version 6 (and any later one) passes the check, so the pass installs over its own builds."""
         build = self.build()
         for version in (6, 7):
             dev = FakeDevice(hello=V1_HELLO)
@@ -929,7 +929,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(self.summary['protocol']['whole_read']['bytes'], 2500)
         self.assertFalse(dev.completed)
         self.assertIsNone(dev.staging)
-        # A 4 KiB frame without a reply (Test 034) is a FAIL; the staging is still discarded.
+        # A 4 KiB frame without a reply (it overflows the device's CDC ring) is a FAIL; the staging is still discarded.
         dev = FakeDevice(hello=V1_HELLO, faults={'timeout-4k'})
         self.assertEqual(self.run_pass(['--stages', 'protocol', '--big-replies'], dev=dev), dp.EXIT_FAIL)
         self.assertIn('stage.data: no reply', self.rows()[('protocol', 'stage-speed')]['detail'])
@@ -1015,7 +1015,7 @@ class DevicePassTest(unittest.TestCase):
 
 
 class SilentExitTest(unittest.TestCase):
-    """#50: a run never stops without saying why."""
+    """A run never stops without saying why."""
 
     def test_only_keepalive_loops_are_stopped(self):
         with tempfile.TemporaryDirectory() as tmp:

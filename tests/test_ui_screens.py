@@ -111,7 +111,7 @@ class UiScreensTest(unittest.TestCase):
         ACCENT, WHITE = 0xFD20, 0xFFFF
         self.lib.ui_render_logo(self.fb, 20, 11)
         xy = self.lit_box(0, P.WIDTH, 0, 80, WHITE)
-        ring = self.lit_box(0, xy[0], 0, 80)  # #315: anti-aliased (shades of accent)
+        ring = self.lit_box(0, xy[0], 0, 80)  # anti-aliased (shades of accent)
         forever = self.lit_box(xy[1] + 1, P.WIDTH, 0, 80, ACCENT)
         self.assertEqual((ring[0], ring[2], ring[3]), (20, 11, 45))
         self.assertEqual((xy[2], xy[3]), (11, 45))  # cap height 35
@@ -119,7 +119,7 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual((xy[0] - ring[1] - 1, forever[0] - xy[1] - 1), (10, 10))
 
     def test_screen_saver_lights_only_its_moving_mark(self):
-        """#315: the saver's frame is black but the infinity mark, inside its box, in shades of one colour; frames
+        """The saver's frame is black but the infinity mark, inside its box, in shades of one colour; frames
         later the mark is elsewhere, still whole on screen, nothing in the hidden rows."""
         boxes = []
         for frames in (0, 111, 450):
@@ -136,7 +136,7 @@ class UiScreensTest(unittest.TestCase):
         self.assertEqual(len(set(boxes)), 3)
 
     def test_screen_saver_frames_redraw_only_the_marks_boxes(self):
-        """#315: after its first frame a saver frame clears the mark's old box and draws the new one: the same pixels
+        """After its first frame a saver frame clears the mark's old box and draws the new one: the same pixels
         as a whole new frame (bounces and colour changes included), touching only the columns of the two boxes."""
         whole = P.framebuffer(self.lib)
         for frames, then in ((0, 1), (5, 40), (180, 30), (370, 300)):
@@ -157,7 +157,7 @@ class UiScreensTest(unittest.TestCase):
 
 
 class FitTest(unittest.TestCase):
-    """#418: every screen of the product build fits, in the real font: no text the frame had to cut, none past the
+    """Every screen of the product build fits, in the real font: no text the frame had to cut, none past the
     screen's edge (a file name not read yet is the one cut on purpose), and one style: no trailing period, no capital
     first word on any line."""
 

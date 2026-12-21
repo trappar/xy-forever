@@ -1,4 +1,4 @@
-"""scripts/device/uninstall_rehearsal.py (#417): it never starts an uninstall on a build other than the rehearsal's."""
+"""scripts/device/uninstall_rehearsal.py: it never starts an uninstall on a build other than the rehearsal's."""
 
 import argparse
 import unittest

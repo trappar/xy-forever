@@ -91,7 +91,7 @@ class Packages(unittest.TestCase):
 
     @pytest.mark.sim
     def test_idle_menu_frees_unreferenced_blobs(self):
-        # #379: while the menu sits idle (no host request, no job) the idle collector frees blobs nothing refers to:
+        # While the menu sits idle (no host request, no job) the idle collector frees blobs nothing refers to:
         # the menu's own page_busy polls must not stop it, only work that needs storage does.
         orphans = [hashlib.sha256(b'orphan %d' % i).hexdigest() for i in range(3)]
         blobs = self.root / 'xy-forever/blobs'
@@ -142,7 +142,7 @@ class Packages(unittest.TestCase):
             if rel != 'absent.bin':
                 self.assertEqual((self.root / 'content' / rel).read_bytes(), sources[rel])
 
-    @pytest.mark.sim  # #327: the device's file.hash replaces the host's read-backs
+    @pytest.mark.sim  # the device's file.hash replaces the host's read-backs
     def test_a_damaged_stored_file_is_caught(self):
         """A stored file changed or cut short after its write (file.write_end checked it) is caught by the next check,
         hashed on the device (file.hash). publish checks the whole staging before its rename (nothing published); write

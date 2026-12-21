@@ -125,7 +125,7 @@ class FirmwareDelete(I.PackSetup):
 @pytest.mark.sim
 @unittest.skipIf(I.UNAVAILABLE, I.UNAVAILABLE)
 class FirmwareDeleteBesidePacks(I.PackSetup):
-    """#535: a firmware delete is no content pack: it does not count against the plan's limit of 24 packs."""
+    """A firmware delete is no content pack: it does not count against the plan's limit of 24 packs."""
 
     def seeded(self):
         other = self.root / 'xy-forever/firmware' / OTHER  # the firmware marked for deletion

@@ -1,7 +1,7 @@
-"""The startup firmware picked over USB (config.startup, #457), as the menu's Firmware page picks it: config.get
+"""The startup firmware picked over USB (config.startup), as the menu's Firmware page picks it: config.get
 reports it at once, config.json's base has it once written, and nothing else changes now (the default, the content,
 no job): the next boot does the rest. A firmware marked for deletion is refused, as knob 2 refuses it, with prepare
-too (#402). The firmware that ran can be deleted once another is the startup one: the plan switches first, then deletes
+too. The firmware that ran can be deleted once another is the startup one: the plan switches first, then deletes
 it. Needs clang++ and the private stock 1.2.1 images (skipped without them). No device access."""
 
 import contextlib
@@ -66,7 +66,7 @@ class Startup(I.PackSetup):
         # marked for deletion: refused, as knob 2 refuses it; an id no entry has: not found
         self.assertEqual(self.change('delete', SLOT), ids.S_OK)
         marked = self.untouched()
-        for prepare in (0, 1):  # #402: prepared too, before anything is written
+        for prepare in (0, 1):  # prepared too, before anything is written
             self.assertEqual(self.pick(SLOT, prepare), ids.S_STATE)
             self.assertEqual(self.pick('conformance-missing', prepare), ids.S_NOT_FOUND)
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)

@@ -199,7 +199,7 @@ class CheckReceiptTests(unittest.TestCase):
         self.assertIsNotNone(dev_tools.js_install(self.root))  # lock changed
 
     def test_web_test_runs_when_web_or_clients_change(self):
-        """#229: a TS change runs the TS suites in check, not only in CI."""
+        """A TS change runs the TS suites in check, not only in CI."""
         for rel in ('clients/ts', 'web'):
             (self.root / rel).mkdir(parents=True)
         self.git('switch', '-q', '-c', '8-topic')

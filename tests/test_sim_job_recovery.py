@@ -27,7 +27,7 @@ def identity(root, entry):
 
 
 def intent(root, target, previous, undo=False, default=True):
-    """A journal (job.json); default=False: a boot once's (#204), which never sets the default."""
+    """A journal (job.json); default=False: a boot once's, which never sets the default."""
     a, b = identity(root, target), identity(root, previous)
     fields = {'target': target, 'previous': previous, 'default': bool(default), 'undo': bool(undo)}
     fields.update(target_info=a[0], target_list=a[1], previous_info=b[0], previous_list=b[1])
@@ -106,7 +106,7 @@ class Recovery(Switch, unittest.TestCase):
         power_on_snapshot()
         total = self.sim.status()['storage_ops'] - before
         self.assertGreater(total, 20)
-        # A sample of 13: power cycles of one board (no simulator restart between cuts) keep it cheap, #229.
+        # A sample of 13: power cycles of one board (no simulator restart between cuts) keep it cheap.
         for at in sorted(set(range(1, total + 1, max(1, total // 12))) | {total}):
             with self.subTest(io=at):
                 power_on_snapshot(at)

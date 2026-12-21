@@ -7,7 +7,7 @@ everything of the builds gone at the end, content/dlc/ and an unknown file left 
 going silent at every rename of a switch: the record says the old state, switching or the new one (never
 absent), nothing is bootable while it says switching, B answers, the window closes, the default stays; a repeat
 repairs. Refusals before any change; boot once refused; a plain power-on with content not usable changes no content,
-record or default (#197: it converges first, nothing to apply with no setup saved) and the menu says why.
+record or default (it converges first, nothing to apply with no setup saved) and the menu says why.
 Synthetic builds (sim_base's stock image, test_xyf's assembly), each pushed with its content as `xyf dev` pushes one
 (package_store: its content retained as blobs, then the entry published). Needs clang++ and the private stock 1.2.1
 images (skipped without them). No device access."""
@@ -178,7 +178,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
         f = self.switched(a)
         own = {p: b for p, b in content(self.root / LIB / a)[0].items() if p != 'op1_factory.json'}
         self.assertTrue(own, 'the synthetic build installs files of its own')
-        for path, data in own.items():  # #202: the kept and live paths share the blob, sealed read-only on the way
+        for path, data in own.items():  # the kept and live paths share the blob, sealed read-only on the way
             blob = self.blob(data).stat()
             self.assertEqual(blob.st_mode & 0o777, 0o444, path)
             self.assertEqual(
@@ -239,7 +239,7 @@ class SyntheticSwitch(Switch, unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_damaged_blob_is_never_published(self):
-        """Kept: #202's guard. A damaged blob, writable (its sealed copy fails the SHA-256) or read-only (the
+        """Kept: the content switch's guard. A damaged blob, writable (its sealed copy fails the SHA-256) or read-only (the
         staged link fails it), fails the switch before any live path changes; the writable one is left as it was."""
         a = self.build('alpha')
         path, data = next((p, b) for p, b in content(self.root / LIB / a)[0].items() if p != 'op1_factory.json')

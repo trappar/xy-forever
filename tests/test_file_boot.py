@@ -1,4 +1,4 @@
-"""Test025 file boot on both processors: layout, decoder, buffers and agreement rules; no device execution."""
+"""File boot on both processors: layout, decoder, buffers and agreement rules; no device execution."""
 
 import re
 import struct
@@ -167,7 +167,7 @@ class FileBootTest(unittest.TestCase):
 
     def test_timeouts_cover_owner_storage_work(self):
         self.assertLess(constant('role0_idle_ms'), constant('role0_cap_ms', BOOT_HEADER))
-        # b enters ~0.53 s before a (Test023); a mounts (up to ~4.6 s seen), reads and hashes first.
+        # b enters ~0.53 s before a (measured on the device); a mounts (up to ~4.6 s seen), reads and hashes first.
         self.assertGreaterEqual(constant('role1_boot_cap_ms', BOOT_HEADER), 20000)
 
     def test_builder_mode_and_reports(self):

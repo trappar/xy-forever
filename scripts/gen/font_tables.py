@@ -1,4 +1,4 @@
-"""The menu's proportional font (#187): Inter (SIL Open Font License, third_party/inter) rasterised by FreeType
+"""The menu's proportional font: Inter (SIL Open Font License, third_party/inter) rasterised by FreeType
 into target/ui/font_data.ipp, which frame.cpp includes. Three faces, the prototype's sizes: body (Light 18 px:
 rows, values, the m1-m4 labels, titles), small (Regular 13 px: the header's detail and the bottom line) and tiny
 (Medium 11 px: the changes count, the shift mark). ASCII 32..126, the ellipsis as 127 and the check mark (✓) after

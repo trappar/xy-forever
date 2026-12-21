@@ -44,7 +44,7 @@ class StockWriterIntegration(unittest.TestCase):
         code, written, partition, sectors = dev.uninstall(hashlib.sha256(stock).digest())
         self.assertGreater(log().count('usb mark hollow'), staged)  # the writer's progress turns the USB mark
         self.assertEqual((code, written, partition, sectors), (0, len(stock), 1, len(stock) // 512 + 1))
-        # 1.37 (#283): progress events, sectors written (the writer's own log lines), then read back
+        # 1.37: progress events, sectors written (the writer's own log lines), then read back
         total = len(stock) // 512 + 1
         written_at = [done for phase, done, of in dev.progress if phase == 1 and of == total]
         read_at = [done for phase, done, of in dev.progress if phase == 2 and of == total]

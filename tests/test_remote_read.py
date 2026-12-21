@@ -1,4 +1,4 @@
-"""Test027 remote read: B's READ_FILE path format, result layout, spans; no device execution.
+"""Remote read: B's READ_FILE path format, result layout, spans; no device execution.
 (A's decisions: the file engine, tests/test_file_engine.py.)"""
 
 import re

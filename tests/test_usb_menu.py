@@ -135,7 +135,7 @@ class UsbMenuTest(unittest.TestCase):
             self.assertFalse(self.lib.header_matches(bad + bytes(498), 1000, 0xDEADBEEF))
 
     def test_writer_sectors(self):
-        """#283: the stock writer's per-chunk log line gives boot.install's written progress (its last sector)."""
+        """The stock writer's per-chunk log line gives boot.install's written progress (its last sector)."""
         w = self.lib.writer_sectors
         self.assertEqual(w(b'mmc_tools[117]:   write sectors: 1-128'), 128)
         self.assertEqual(w(b'mmc_tools.cpp: write sectors: 897-911'), 911)
@@ -183,9 +183,9 @@ class UsbMenuTest(unittest.TestCase):
         words[USB_MENU_FIELDS.index('exit')] = 8
         words[USB_MENU_FIELDS.index('rx_bytes')] = 12
         base = len(USB_MENU_FIELDS)
-        words[base + 8 : base + 13] = [0x000100, 0xF458E3CC, 2, 85, 30000]  # #107: the build identity
-        words[base + 13 : base + 16] = [2, 41233, 1500]  # #314: replies that could not be written
-        words[base + 16 : base + 18] = [0x800, 2]  # #349: the marker this start found and its greet flag
+        words[base + 8 : base + 13] = [0x000100, 0xF458E3CC, 2, 85, 30000]  # the build identity
+        words[base + 13 : base + 16] = [2, 41233, 1500]  # replies that could not be written
+        words[base + 16 : base + 18] = [0x800, 2]  # the marker this start found and its greet flag
         words[base + 18 :] = [57, 56, 1, 0, 0, 4, 81234, 900000, 0x16, 0x28, 0]  # install log, presence
         block = struct.pack('<%dI' % len(words), *words)
         out = usb_menu([dict(address=0x8AB0A000, bytes=len(block), offset=0)], block)
@@ -246,7 +246,7 @@ class FakeDevice:
             path = payload[:end].decode()
             if path not in self.files:
                 return struct.pack('<I', 8)
-            if len(payload) == end + 9:  # ranged (Test 039: offset, length <= 1 KiB)
+            if len(payload) == end + 9:  # ranged (offset, length <= 1 KiB)
                 offset, length = struct.unpack_from('<II', payload, end + 1)
                 if not 0 < length <= 1024:
                     return struct.pack('<I', 1)
@@ -305,7 +305,7 @@ class FakeDevice:
 
 
 class ReadThenContinueTest(unittest.TestCase):
-    """Test 046: a READ_FILE left a's storage unable to mount fresh in the v2 service, which
+    """A READ_FILE left a's storage unable to mount fresh in the v2 service, which
     refused CONTINUE (state); the host REBOOTs, reconnects and continues (still supported)."""
 
     def test_nested_cli_restores_simulator_and_closes_both_sockets_on_interrupt(self):
@@ -362,7 +362,7 @@ class ReadThenContinueTest(unittest.TestCase):
                     self.calls.append(kind)
                 if kind == P.CONTINUE and self.read_done:
                     return struct.pack('<I', P.STATE)
-                if kind == P.ids.MENU_CONVERGE:  # #471: the saved plan ran: booting
+                if kind == P.ids.MENU_CONVERGE:  # the saved plan ran: booting
                     return struct.pack('<IIII', 0, 1, 3, 0) + b'\0'
                 return super().handle(kind, payload)
 
@@ -421,7 +421,7 @@ class HostToolTest(unittest.TestCase):
         self.assertEqual(fake.installed, data)
 
     def test_connect_repeats_hello_and_closes_silent_ports(self):
-        class Deaf(FakeDevice):  # Test 031: bytes written, nothing ever answered
+        class Deaf(FakeDevice):  # bytes written, nothing ever answered
             closed = 0
 
             def write(self, data):
@@ -631,7 +631,7 @@ class HostToolTest(unittest.TestCase):
 
 
 class PutChunkTest(unittest.TestCase):
-    """Test 034: a PUT_DATA frame must fit the device's 0x800-byte CDC receive ring."""
+    """A PUT_DATA frame must fit the device's 0x800-byte CDC receive ring."""
 
     def test_put_frames_fit_the_cdc_ring(self):
         import importlib.util
@@ -655,7 +655,7 @@ class PutChunkTest(unittest.TestCase):
 
 
 class InstallLogTest(unittest.TestCase):
-    """Test 034: INSTALL gave no reply for 180 s. Test 035 forwards the stock writer's log
+    """INSTALL once gave no reply for 180 s: the device forwards the stock writer's log
     frames to the host while it waits for the install."""
 
     def test_host_collects_log_frames_while_waiting(self):
@@ -686,7 +686,7 @@ class InstallLogTest(unittest.TestCase):
 
 @pytest.mark.gate
 class RangedReadTest(unittest.TestCase):
-    """Test 038: ranged READ_FILE brings reports (~1 MB) over USB in small ranges."""
+    """Ranged READ_FILE brings reports (~1 MB) over USB in small ranges."""
 
     def test_host_reads_a_large_file_in_ranges(self):
         from xyf_dev.host import xyf_host as host
@@ -705,7 +705,7 @@ class RangedReadTest(unittest.TestCase):
 
 
 class HoldTest(unittest.TestCase):
-    """Test 041 hold: the v2 held service loop is gone; v3 home keeps HOLD (home_pump). The guard
+    """HOLD: the v2 held service loop is gone; v3 home keeps HOLD (home_pump). The guard
     (GUARD, HANG) is gone."""
 
     def test_host_commands(self):

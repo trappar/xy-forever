@@ -432,7 +432,7 @@ class Bootstrap(unittest.TestCase):
 
 @pytest.mark.gate
 class BareInterpreter(unittest.TestCase):
-    """`mise run setup` starts on mise's Python, without the project environment (#229): doctor and a dry run work
+    """`mise run setup` starts on mise's Python, without the project environment: doctor and a dry run work
     there, on the standard library only (-S: no site-packages), with a private folder of their own."""
 
     def setup(self, *args, path=None):

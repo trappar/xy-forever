@@ -94,7 +94,7 @@ DOTS = [
     '/fat32/..',
     '/fat32/a/../b',
 ]
-# #513: /fat32, the OS's user volume: no marker, no inbox, no tmp, no depth rule (yaffs's protections).
+# /fat32, the OS's user volume: no marker, no inbox, no tmp, no depth rule (yaffs's protections).
 FAT_ROOTS = ['/fat32', '/fat32/', '/fat32//']
 FAT = [
     '/fat32/bootloader.dev',
@@ -316,7 +316,7 @@ class FileEngineTest(unittest.TestCase):
         self.assertEqual(self.decide('write', '/yaffs2/projects/x.xy'), 'allow')  # direct writes: not yet tmp-only
 
     def test_depth_rule(self):
-        """#124: no folder made more than 6 folders below /yaffs2, no file written, streamed or renamed into one
+        """No folder made more than 6 folders below /yaffs2, no file written, streamed or renamed into one
         (the stock dev-menu MTP's limit); reads, listing, stat and removals at any depth; A sees bad_path."""
 
         def deep(n, root='/yaffs2'):
@@ -383,7 +383,7 @@ class FileEngineTest(unittest.TestCase):
         for path in MARKERS + ROOTS:
             self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, path), 'refuse_protected_path', path)
         self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, '/fat320/a'), 'refuse_outside_path')
-        self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, '/fat32/a', window=0), 'run_rename_from')  # #513
+        self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, '/fat32/a', window=0), 'run_rename_from')
         for path in FAT_ROOTS:
             self.assertEqual(self.request(PATH, 0x21, RNFR, BUFFER, path), 'refuse_protected_path', path)
         self.assertEqual(self.request(PATH, 0x21, RNFR, 0x1000, ok), 'refuse_bad_path')
@@ -414,7 +414,7 @@ class FileEngineTest(unittest.TestCase):
             self.assertEqual(over(source, other), 'refuse_tmp_path', source)
         for path in MARKERS + INBOX + ROOTS:
             self.assertEqual(over(upload, path), 'refuse_protected_path', path)
-        # #144: rename_upload: rename_over in one request, the source's tail after the mark in the target's path
+        # rename_upload: rename_over in one request, the source's tail after the mark in the target's path
 
         def join(source, target):
             return lib.join_upload(raw(source), raw(target))
@@ -630,7 +630,7 @@ class FileEngineWiringTest(unittest.TestCase):
         gate = self.body(self.server, 'int rename_object(const char* from, const char* to) {')
         self.assertLess(gate.index('if (!spans_match()) return -2;'), gate.index('stock<0x889fa834u, int>(from, to)'))
         timing = (ROOT / 'target/link/storage_server_serve.ipp').read_text()
-        match = self.body(timing, 'bool spans_match() {')  # #144: a pass kept 1 s, a mismatch never
+        match = self.body(timing, 'bool spans_match() {')  # a pass kept 1 s, a mismatch never
         self.assertIn(
             'if (spans_matched && now - spans_matched_at < uint64_t(spans_recheck_ms) * 400000u) return true;', match
         )
@@ -656,7 +656,7 @@ class FileEngineWiringTest(unittest.TestCase):
         ]
         at = [now.index(o) for o in order]
         self.assertEqual(at, sorted(at))
-        # #144: B skips the depth walk (#124) only for rename_over, whose source A takes only as a regular file (above)
+        # B skips the depth walk only for rename_over, whose source A takes only as a regular file (above)
         client = unit_text(ROOT / 'target/link/file_client.cpp')
         self.assertIn('const uint32_t deep = over ? U32(xyf::usbp::s_ok) : deeper_ok(from, to, mounted);', client)
         # The write rule: every change by hand, on A, also through links (reaches_protected: the marker, /yaffs2/upgrade)
@@ -688,7 +688,7 @@ class FileEngineWiringTest(unittest.TestCase):
             '(marker && same_record(record, marker_record[0])) || (inbox && same_record(record, marker_record[2]))',
             guard,
         )
-        # #144: the marker and the inbox stat'ed at most once per request: serve_engine forgets them first
+        # The marker and the inbox stat'ed at most once per request: serve_engine forgets them first
         self.assertIn(
             'if (!(protect_known & 1u)) protect_known |= 1u | (stat_into(marker_path, marker_record[0]) ? 2u : 0u);',
             self.server,

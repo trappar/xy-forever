@@ -1,4 +1,4 @@
-"""A .tfw pack's import, the user's way (#413): the .tfw in the inbox, turned on (config.set, as the Content page and
+"""A .tfw pack's import, the user's way: the .tfw in the inbox, turned on (config.set, as the Content page and
 the web app save it), imported by the next boot's plan. Needs clang++ and the private stock 1.2.1 images (skipped
 without them). No device access."""
 
@@ -116,7 +116,7 @@ class PackSetup(unittest.TestCase):
         return [line.split(' ', 2)[2] for line in stored.splitlines() if ' plan: ' in line]
 
     def dots(self, logged):
-        """#418: the progress screen's dots (of 400) at each redraw the simulator logged after line `logged`: lit
+        """The progress screen's dots (of 400) at each redraw the simulator logged after line `logged`: lit
         whole by the time the plan boots, never fewer than before."""
         lines = self.sim.log.read_text(errors='replace').splitlines()[logged:]
         dots = [int(x.split(' dots=', 1)[1].split()[0]) for x in lines if ' dots=' in x]
@@ -146,10 +146,10 @@ class PackSetup(unittest.TestCase):
         """menu.converge mode 1, as PLAY on the menu's first row, until the OS runs; then back to the menu (a power-on
         holding PLAY). The plan's steps as the menu log has them, (step, steps, label); job.status showed some of them
         while they ran (a short step may run between two polls). filed: a set, of the steps job.status showed running
-        while the menu log's file already had their line (#376). during: called once the plan started (the clock
+        while the menu log's file already had their line. during: called once the plan started (the clock
         held), with the plan running."""
         hang_deadline = time.monotonic() + bounds.WAIT_S
-        self.counts = []  # #413: job.status while it ran: (step, done, total, steps)
+        self.counts = []  # job.status while it ran: (step, done, total, steps)
         logged = len(self.sim.log.read_text(errors='replace').splitlines())
         # The plan runs on by itself: held, the clock moves only by the test's advances, so every poll sees the plan
         # the same way however slowly the host comes back.
@@ -220,7 +220,7 @@ class PackSetup(unittest.TestCase):
             self.sim.advance(50)
 
     def stopped_at(self):
-        """The menu log's last import failure: (site, detail) as numbers (#195: the step << 8 | the call, flags; the
+        """The menu log's last import failure: (site, detail) as numbers (the step << 8 | the call, flags; the
         member << 16 | A's errno or outcome)."""
         lines = [x for x in menu_log.live(self.dev)[3] if ' pack: stopped at | ' in x]
         self.assertTrue(lines)
@@ -248,7 +248,7 @@ class PackImport(PackSetup):
 
     def test_failed_member_open_names_its_site_and_removes_scratch(self):
         """Kept: a member A fails to create names its step and member (the device's storage error 7) in the menu log
-        (#195's site, without the serial import's trace); nothing is left in tmp/."""
+        (the failure's site, without the serial import's trace); nothing is left in tmp/."""
         self.assertEqual(self.change('enable', 'test.tfw'), ids.S_OK)
         self.assertEqual(
             self.stopped(lambda: self.sim.set('fail_write_open', 2)),  # a member's sealed file: A's create fails, and
@@ -262,9 +262,9 @@ class PackImport(PackSetup):
         self.assertEqual(list((self.root / 'xy-forever/tmp').glob('pkg-v1-*')), [])
 
     def test_blob_already_there_and_a_stale_link_name(self):
-        """Kept: #279's shorter blob step falls back where it must: a member whose blob is there (the same bytes twice
-        in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked. #279:
-        the .tfw signature is not checked, so an unsigned pack imports."""
+        """Kept: the shorter blob step falls back where it must: a member whose blob is there (the same bytes twice
+        in one pack) is read back and linked; a link's scratch name left by a cut import is removed, then linked.
+        The .tfw signature is not checked, so an unsigned pack imports."""
         rows = ROWS + [(PREFIX + 'dlc/fixture/samples/copy.wav', SAMPLE)]
         (self.inbox / 'test.tfw').write_bytes(container(package(rows)))  # unsigned
         tmp = self.root / 'xy-forever/tmp'
@@ -291,7 +291,7 @@ class PackImport(PackSetup):
         self.assertFalse((self.root / 'xy-forever/blobs').exists())
 
     def test_requests_per_mib_of_members_stay_bounded(self):
-        """Kept: #195's and #279's speed. Each 4 KiB of member data costs one write to A and half a source read (8 KiB
+        """Kept: the import's speed. Each 4 KiB of member data costs one write to A and half a source read (8 KiB
         each), and nothing else: each member goes straight into its sealed blob file (no copy on A, no read-back). The
         old seal path took about 1,150 requests per MiB, 4 KiB reads about 580; this bound fails both."""
         mib = 1  # the counts below are per 4 and 8 KiB: one MiB shows them as well as four
@@ -313,12 +313,12 @@ class PackImport(PackSetup):
         before = self.sim.status()['to_a']
         self.assertEqual(self.boot(), [(1, 2, 'Importing a content pack'), (2, 2, 'Saving settings')])
         requests = self.sim.status()['to_a'] - before
-        # #279: 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps and the plan's
+        # 256 writes and 128 source reads per MiB (8 KiB each, read ahead), plus the fixed steps and the plan's
         # own (its record, the boot); 4 KiB reads add 128 a MiB, a read-back 256, the seal path's copy more
         self.assertLessEqual(requests, 384 * mib + BOOT_REQUESTS, requests)
         self.assertEqual((self.live / 'samples/b.wav').read_bytes(), noise[::-1])
-        self.assertIn('plan: done | Importing a content pack | 3', self.plan_lines())  # #413: the members it extracted
-        # #413: the import's count is its files from the first member on (seven eighths each when extracted, whole when
+        self.assertIn('plan: done | Importing a content pack | 3', self.plan_lines())  # the members it extracted
+        # The import's count is its files from the first member on (seven eighths each when extracted, whole when
         # linked): it rises while they are extracted (it read 0 until linking began) and never goes back
         counts = [
             (d, t, n) for step, d, t, n in self.counts if step[2] == 'Importing a content pack' and t

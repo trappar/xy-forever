@@ -307,7 +307,7 @@ def main(argv=None, device=None, sleep=time.sleep, folder=None):
     print('test_entry %s firmware/%s (evidence %s)' % (mode, o.id, run.folder), flush=True)
     code = 0
     try:
-        if dp.confirm_on(run.ok(['wait'], dp.T_ANSWER)):  # #65: the device would ask first
+        if dp.confirm_on(run.ok(['wait'], dp.T_ANSWER)):  # the device would ask first
             raise StepFail(dp.CONFIRM_ON)
         getattr(run, mode)()
         print('PASS', flush=True)

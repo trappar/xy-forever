@@ -1,14 +1,14 @@
-"""The simulator's seed of a stock OP-XY just after Track 5 wrote XY Forever (#178; xyf_dev/sim.py)."""
+"""The simulator's seed of a stock OP-XY just after Track 5 wrote XY Forever (xyf_dev/sim.py)."""
 
 from pathlib import Path
 
 from . import paths
 
-STOCK_UPGRADE = 'upgrade/firmware/blackfin/bin/os.ldr'  # the stock updater's own os.ldr (#178: the device adopts it)
+STOCK_UPGRADE = 'upgrade/firmware/blackfin/bin/os.ldr'  # the stock updater's own os.ldr (the device adopts it)
 
 
 def seed_fresh(root, stock='stock', image=None):
-    """A stock OP-XY just after Track 5 wrote XY Forever (#178): no xy-forever/ library, the stock updater's
+    """A stock OP-XY just after Track 5 wrote XY Forever: no xy-forever/ library, the stock updater's
     os.ldr at STOCK_UPGRADE (stock: the stock 1.2.1 image; wrong: the same size, one byte changed; missing: none),
     content/ with a stand-in op1_factory.json. Returns root."""
     root = Path(root)

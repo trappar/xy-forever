@@ -56,7 +56,7 @@ NATIVE_SOURCES = (
     'zip',
     'pack_manifest',  # content packs' vendor manifests
     'mtp_responder',
-    'fat_volume',  # #513: FatFs, /fat32's provider on A
+    'fat_volume',  # FatFs, /fat32's provider on A
 )  # the MTP responder; not memory.cpp: the host's libc serves memcpy and the rest (its byte loops took every copy, the
 # stock image's at each processor start among them, a byte at a time)
 SIM_SOURCES = ('clock', 'runtime', 'link', 'stock', 'devices', 'key_ui', 'boot', 'stage2')

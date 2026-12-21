@@ -48,7 +48,7 @@ def ptp_string(data, at):
 
 
 def device_info(data):
-    """GetDeviceInfo's identity strings: {manufacturer, model, version, serial} (#288: the USB identity record)."""
+    """GetDeviceInfo's identity strings: {manufacturer, model, version, serial} (the USB identity record)."""
     at = ptp_string(data, 8)[1] + 2  # standard and extension versions, the extension's text, the functional mode
     for _ in range(5):  # operations, events, device properties, capture and playback formats
         at += 4 + 2 * struct.unpack_from('<I', data, at)[0]

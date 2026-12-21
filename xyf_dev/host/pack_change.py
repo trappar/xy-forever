@@ -16,8 +16,8 @@ INBOX = store.ROOT + '/inbox'
 RETAINED = store.ROOT + '/packs'  # imported packs kept read-only while not active
 RECORDS = store.PACK_RECORDS  # an imported pack's records (RECORDS/<id>/xyf-pack.json), outside the folder the OS reads
 PACK_RECORD = b'xyf-pack.json'
-# #290: turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 2, as the web
-# app and the Content page do); the next boot from the menu applies them. #413: one list for every base.
+# Turning a pack on or off, or marking it for deletion, saves the pack inputs (config.set version 2, as the web
+# app and the Content page do); the next boot from the menu applies them: one list for every base.
 SAVE_ACTIONS = ('enable', 'disable', 'delete', 'keep')
 SAVING = ('saved', 'waiting for a quiet moment to be written', 'the last write failed: set it again')  # config.get
 SAVE_S = 60.0  # s: a config.set answered busy is sent again this long
@@ -184,7 +184,7 @@ def saved(dev):
 
 def save_request(f, on, deleted, off=None):
     """config.set version 2 for config.get version 2's fields f (its flags, selection and base sent back as reported)
-    with the pack inputs on and deleted, and (#424) off (None: f's, kept)."""
+    with the pack inputs on and deleted, and off (None: f's, kept)."""
     off = f.get('off', ()) if off is None else off
     body = struct.pack('<II', 2, f['flags']) + b''.join(
         text.encode('ascii') + b'\0'
@@ -195,7 +195,7 @@ def save_request(f, on, deleted, off=None):
 
 def save(dev, on, deleted, sleep=None, clock=time.monotonic, timeout=SAVE_S, off=None):
     """Destructive: (status, reason) of config.set version 2, the pack inputs replaced by on ([names]) and deleted
-    ([names]) (and #424 off, when given); the rest sent back as config.get version 2 has it. Sent again while the device
+    ([names]) (and off, when given); the rest sent back as config.get version 2 has it. Sent again while the device
     answers busy. The next boot applies it."""
     sleep = sleep or (lambda s: transport.pause(dev.t, s))
     code, f = saved(dev)
@@ -237,7 +237,7 @@ def enabled(dev):
 
 
 def found(dev, name):
-    """#424: whether pack name is in content/dlc without our records (put there some other way)."""
+    """Whether pack name is in content/dlc without our records (put there some other way)."""
     if name not in enabled(dev):
         return False
     code, _ = store.unless_busy(dev, lambda: dev.list_dir(RECORDS + '/' + name))
@@ -248,7 +248,7 @@ def edit(dev, action, name, timeout=SAVE_S):
     """Destructive: (status, reason) of saving one pack change as the Content page does (applied at the next boot):
     enable or disable, name on or off (its delete mark kept); delete, name marked (on or off as it was, so keep puts
     it back); keep, the mark taken away. Before the first on or off the enabled packs count as on (a mark alone
-    saves no on list: they stay as they are). #424: a pack without our records turned off goes in the off list (the
+    saves no on list: they stay as they are). A pack without our records turned off goes in the off list (the
     next boot takes it over, then turns it off); on takes it out."""
     hang = time.monotonic() + timeout
     while (got := saved(dev))[0] == P.ids.S_BUSY and time.monotonic() < hang:
@@ -325,7 +325,7 @@ def pack_rows(dev, root, state, rows, records):
         row = dict(id=pack, state=state)
         if raw in records:
             row['imported'] = True
-            row['firmware'] = 'every official firmware'  # #292: TE's sound packs run on each one
+            row['firmware'] = 'every official firmware'  # TE's sound packs run on each one
         if code:
             row['error'] = 'manifest too large'
         else:

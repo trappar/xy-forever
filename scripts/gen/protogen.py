@@ -151,7 +151,7 @@ KEYS = {
         },
         {'test_only', 'switch_optional', 'versions', 'answers_while_busy'},
     ),
-    # A later API version of a command (#290): the request's `version` field selects its own layouts.
+    # A later API version of a command: the request's `version` field selects its own layouts.
     'version': ({'version', 'since', 'doc', 'request', 'reply'}, set()),
     'request': ({'size', 'fields'}, {'ignored', 'optional_fields'}),
     'reply': ({'size', 'fields', 'on_error', 'extensible'}, {'optional_fields'}),

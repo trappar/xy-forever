@@ -1,4 +1,4 @@
-"""The depth rule (#124, docs/SAFETY.md): no file more than MAX_FOLDERS folders below /yaffs2.
+"""The depth rule (docs/SAFETY.md): no file more than MAX_FOLDERS folders below /yaffs2.
 
 The stock dev-menu MTP walks /yaffs2 with fixed 10-entry stacks (889f1ff6): after it has walked a file 7
 folders deep, the dev menu's Track 5 in that boot hangs and the next boot needs a storage repair (8: it cannot
@@ -16,7 +16,7 @@ TEXT = (
 
 
 def folders(path, folder=False):
-    """The folders below /yaffs2 that a device path sits in (a folder: counting itself); 0 elsewhere (#513: /fat32
+    """The folders below /yaffs2 that a device path sits in (a folder: counting itself); 0 elsewhere (/fat32
     has no depth rule)."""
     if path != '/yaffs2' and not path.startswith('/yaffs2/'):
         return 0

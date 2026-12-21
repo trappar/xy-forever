@@ -15,7 +15,7 @@ class ProductLayoutTest(unittest.TestCase):
             self.assertEqual(builder.layout(mode), (0x8AB00000, 0x8AB80000, 0x8AB84000), mode)
 
     def test_one_product_mode(self):
-        # xyf-product-v2 (build 064's two-session flow) was removed.
+        # xyf-product-v2 (the earlier two-session flow) was removed.
         self.assertEqual(builder.PRODUCT_MODES, ('xyf-product',))
         self.assertNotIn('xyf-product-v2', builder.MODES)
         for name in ('FILE_WRITE', 'USB_SET_DEFAULT'):
@@ -54,17 +54,17 @@ class ProductLayoutTest(unittest.TestCase):
 
 class ProductFlowTest(unittest.TestCase):
     def test_product_mode_flags(self):
-        self.assertEqual(builder.USB_SET_DEFAULT_MODES, builder.PRODUCT_MODES)  # Test 048: USB set default only
+        self.assertEqual(builder.USB_SET_DEFAULT_MODES, builder.PRODUCT_MODES)  # USB set default only
         self.assertIn('xyf-product', builder.WRITE_AUDIT_MODES)
         self.assertIn('xyf-product', builder.GC_MODES)
         f = builder.features('xyf-product')
         self.assertTrue(all(f[k] for k in ('usb', 'menu_link', 'remote_read', 'file_boot')))
         self.assertTrue(f['stage2_service'])
-        self.assertTrue(f['mtp'])  # 091: MTP mode from the v3 menu
+        self.assertTrue(f['mtp'])  # MTP mode from the v3 menu
 
 
 class FrameLogSwitchTest(unittest.TestCase):
-    """#415: the frame log only in the measuring build (installable)."""
+    """The frame log only in the measuring build (installable)."""
 
     def test_the_frame_log_is_never_in_the_product(self):
         self.assertEqual(builder.FRAMES_DEFINES, ('-DXYF_FRAME_LOG=1',))
@@ -109,7 +109,7 @@ class HostInstallTest(unittest.TestCase):
 
 
 class PlainImageTest(unittest.TestCase):
-    """Test 051: plain official os.ldr images (no report slot) boot from the library."""
+    """Plain official os.ldr images (no report slot) boot from the library."""
 
     def test_official_images_pass_the_product_policy(self):
         from xy_forever.ldr import parse_ldr, validate_memory

@@ -58,7 +58,7 @@ def product_defines(version=None, mode='xyf-product', switches=None, hello=None)
     flags += ['-D%s=1' % s for s in sorted(switches)]
     if mode == xyf_build.CRASH_TRIGGER_MODE:  # diag.crash; host/sim/key_ui.cpp halts B in place of the fault
         flags += xyf_build.CRASH_TRIGGER_DEFINES
-    if mode == xyf_build.REHEARSAL_MODE:  # #417: the uninstall rehearsal
+    if mode == xyf_build.REHEARSAL_MODE:  # the uninstall rehearsal
         flags += xyf_build.REHEARSAL_DEFINES
     if hello is not None:
         flags.append('-DXYF_SIM_HELLO_TEXT="%s"' % hello)
@@ -173,7 +173,7 @@ def manifest_document(data, name, version):
 
 
 def found_text(differs):
-    """xy-forever/found.json as the first start writes it (#407: whether OS 1.2.1's content differs from official)."""
+    """xy-forever/found.json as the first start writes it (whether OS 1.2.1's content differs from official)."""
     from xy_forever.native_json import FOUND_SCHEMA, record
 
     return record(FOUND_SCHEMA, {'differs': differs})
@@ -186,7 +186,7 @@ def settings_text(**fields):
     return record(SETTINGS_SCHEMA, fields)
 
 
-from .sim_fresh import STOCK_UPGRADE, seed_fresh  # noqa: E402,F401 (#178)
+from .sim_fresh import STOCK_UPGRADE, seed_fresh  # noqa: E402,F401
 
 
 def copy_seed(seeded, root):
@@ -249,7 +249,7 @@ DEADLINE_EXIT = 124  # xyf_sim's exit status at its deadline (host/sim/runtime.c
 
 
 class DeadlinePassed(TimeoutError):
-    """The simulator stopped on its own at its deadline (xyf_sim --deadline-s, #230)."""
+    """The simulator stopped on its own at its deadline (xyf_sim --deadline-s)."""
 
 
 class NotListening(RuntimeError):
@@ -279,10 +279,10 @@ class Simulator:
     ):
         """otp: B's OTP fields for the ROM stand-in (otp_fields()); None: an OTP that answers nothing.
         Device time moves only under the simulator's control (host/sim/clock.cpp). otp_initialized starts B with both its ROM and the stock initialization
-        guard already set, as after the stock bootloader's encrypted-image read. ask: #65's question as on the device
+        guard already set, as after the stock bootloader's encrypted-image read. ask: the Ask before USB control question as on the device
         (Ask before USB control as settings.json says); False (tests that are not about it): the setting reads Off,
         so no serial request waits for an answer nobody gives. deadline_s: the board stops on its own that
-        long after it started (#230; None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""
+        long after it started (None: never, interactive runs); default bounds.SIM_DEADLINE_S. faults: {name: value} armed before the power-on (control set)."""
         self.root, self.bootpart = Path(root), Path(bootpart)
         # B records retain their original framing; bit7 marks independent A selectors.
         a_records = bytearray()
@@ -351,7 +351,7 @@ class Simulator:
 
     def start(self, timeout=10.0, settle=True):
         """Starts the board; returns once B's USB endpoint listens and (settle) the device is at rest."""
-        os.environ.setdefault('XYF_ASK_LIMIT_S', '30')  # #65: a host here never waits on the question unbounded
+        os.environ.setdefault('XYF_ASK_LIMIT_S', '30')  # a host here never waits on the question unbounded
         listener = self.listen_control()
         # Its own session: stop() ends its whole group (the board and both processors).
         try:

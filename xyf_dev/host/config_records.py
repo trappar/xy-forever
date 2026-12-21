@@ -44,9 +44,9 @@ def read(dev):
 
 
 def pack_inputs(text):
-    """#290: the saved pack inputs in a text view (config.get version 2's `packs`, or a record's `fields` lines):
-    ([names turned on] or None when none was ever saved, [names marked for deletion], #424 [packs without our records
-    turned off]). #413: one list for every base (a `packs:<base>=` line of before is ignored)."""
+    """The saved pack inputs in a text view (config.get version 2's `packs`, or a record's `fields` lines):
+    ([names turned on] or None when none was ever saved, [names marked for deletion], [packs without our records
+    turned off]). One list for every base (a `packs:<base>=` line of before is ignored)."""
     on, deleted, off = None, [], []
     for line in text.splitlines():
         key, sep, value = line.partition('=')
@@ -62,7 +62,7 @@ def pack_inputs(text):
 
 def pack_text(on, deleted, off=()):
     """The text view config.set version 2 sends: the `packs=` line (on: a list; None: none), then `deleted=` when any
-    is marked, then (#424) `off=` when any pack without our records is turned off."""
+    is marked, then `off=` when any pack without our records is turned off."""
     lines = [] if on is None else ['packs=' + ','.join(on)]
     if deleted:
         lines.append('deleted=' + ','.join(deleted))

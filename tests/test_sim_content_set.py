@@ -1,4 +1,4 @@
-"""In the simulator: a base the web install adopted has no content set (#183). Its library entry is os.ldr,
+"""In the simulator: a base the web install adopted has no content set. Its library entry is os.ldr,
 manifest.json and files.sha256 only, as the adoption writes it (test_sim_adopt), and the content switch needs the base's
 content.sha256. The menu's start lists /yaffs2/content/ (dlc/ aside), hashes every file and writes firmware.version and
 content.sha256 beside the base; a plain power-on whose base lacks them converges first (doubt_content_set). The official
@@ -93,7 +93,7 @@ class ContentSet(Menu, CS.Switch, unittest.TestCase):
         return path.read_bytes() if path.exists() else None
 
     def started(self):
-        """The start's own checks are over (#289: the base's content set written or skipped)."""
+        """The start's own checks are over (the base's content set written or skipped)."""
         self.wait_log(lambda: self.lines('menu: home row: ') and not self.job_running(), 'the start', 30.0)
 
     def job_running(self):
@@ -101,7 +101,7 @@ class ContentSet(Menu, CS.Switch, unittest.TestCase):
         return code == 0 and f['phase'] < 8
 
     def menu_log(self):
-        """This boot's menu log, its lines without their times (#356), page by page."""
+        """This boot's menu log, its lines without their times, page by page."""
         text, at = '', 0
         while True:
             code, _, got, end, _, part = self.dev.menu_log(at)
@@ -114,9 +114,9 @@ class ContentSet(Menu, CS.Switch, unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_web_installed_base_gets_its_content_set_at_the_next_start(self):
-        """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload (#289)."""
+        """Kept: every OP-XY installed from the earlier web app gets its content set this way, with no upload."""
         self.wait_log(lambda: self.lines("menu: line: OP-XY 1.2.1's content list is in the library."), 'the set', 30.0)
-        # #413: a line only for information goes passing_ms (5 s) after it is first drawn, by the device's clock
+        # A line only for information goes passing_ms (5 s) after it is first drawn, by the device's clock
         self.wait_log(lambda: self.lines('menu: line gone: '), 'the line gone')
         gone = re.fullmatch(
             r"OP-XY 1.2.1's content list is in the library\. at (\d+) ms \(shown at (\d+) ms\)",

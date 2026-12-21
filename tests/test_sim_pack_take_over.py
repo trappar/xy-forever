@@ -1,4 +1,4 @@
-"""#424, in the simulator: a pack in content/dlc without our records (teenage engineering's updater put it there) is
+"""Taking over a pack, in the simulator: a pack in content/dlc without our records (teenage engineering's updater put it there) is
 on until it is turned off. Turned off (the Content page's knob 2, saved in config.json's off list), the next boot's plan
 takes it over in place first, then turns it off as any pack: each file sealed into the blob store (blobs/<sha256>,
 mode 0444; a blob there already is used) and linked back over its live name, then our records. Deleted, it goes as it
@@ -53,7 +53,7 @@ class PackTakeOver(I.PackSetup):
         self.shared_inode = (blobs / SHARED).stat().st_ino
 
     def off(self):
-        """config.json's off list (#424) as "a,b", None when it names none."""
+        """config.json's off list as "a,b", None when it names none."""
         path = self.root / I.CONFIG
         desired = native_json.config_read(path.read_bytes())['desired'] if path.exists() else {}
         return ','.join(desired.get('off', ())) or None
@@ -129,7 +129,7 @@ class PackTakeOver(I.PackSetup):
         self.assertFalse((self.root / 'xy-forever/packs/theirs').exists())
 
     def test_stop_in_the_take_over_then_a_start_holding_play_finishes_it_and_the_menu_stays(self):
-        """#291: STOP while files are taken over: the plan stops, the pack works as found; the next start holding PLAY
+        """STOP while files are taken over: the plan stops, the pack works as found; the next start holding PLAY
         goes on (why_resume) and the menu stays."""
         self.assertEqual(self.change('disable', 'theirs'), ids.S_OK)
         self.until(lambda: self.off() == 'theirs', 'the off list saved')

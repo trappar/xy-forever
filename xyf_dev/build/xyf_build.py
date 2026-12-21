@@ -85,11 +85,11 @@ MODES = {
     # restart, diag.mtp_usb op 0). Builds and verifies as the product (product_kind) apart from its name,
     # reports, hello mode and the trial.
     'xyf-mtp-usb': 'mtpu-#.bin',
-    # The crash trigger test build (#102): the product plus diag.crash (XYF_CRASH_TRIGGER), a fault on purpose.
+    # The crash trigger test build: the product plus diag.crash (XYF_CRASH_TRIGGER), a fault on purpose.
     'xyf-crash-trigger': 'crash-#.bin',
-    # #415: the measuring build: the product plus the frame log (FRAMES_MODE).
+    # The measuring build: the product plus the frame log (FRAMES_MODE).
     'xyf-frames': 'frame-#.bin',
-    # #417: the uninstall rehearsal: the product whose uninstall skips the stock boot write (REHEARSAL_MODE).
+    # The uninstall rehearsal: the product whose uninstall skips the stock boot write (REHEARSAL_MODE).
     'xyf-uninstall-rehearsal': 'unreh-#.bin',
 }
 MANIFEST_SCHEMA = 2  # 2: no build number; version and image. --verify refuses another schema.
@@ -139,8 +139,8 @@ def features(mode):
     )
 
 
-# Test025 stock storage entry points allowed through cold_storage's fresh
-# read-only path (the set the Test016 storage-boot module used, which also
+# File boot's stock storage entry points allowed through cold_storage's fresh
+# read-only path (the set an earlier storage-boot module used, which also
 # listed directories; file boot needs only construct/mount/open/read/close).
 STORAGE_CALLS = {
     '889f963e',
@@ -155,14 +155,14 @@ STORAGE_CALLS = {
     '889fbffc',
     '88a344a8',
 }
-# Test025 staging/scratch reservation (outside the retained heap arena).
+# File boot's staging/scratch reservation (outside the retained heap arena).
 FILE_STAGING = (0x8B800000, 0x8C000000)
-# Test018 stock entry points reached from the key UI (all inside KEY_UI spans).
+# Stock entry points reached from the key UI (all inside KEY_UI spans).
 KEY_UI_CALLS = {'88a245dc', '88a24922', '88a35e82', '88a3426a', '889eed4c', '889efa6a'}
-# Test022 stock entry points reached from the peer link probe (peer_services.cpp).
+# Stock entry points reached from the peer link probe (peer_services.cpp).
 # DDR targets lie inside its identity() CRC spans; the two L1 instruction targets
 # (11a04f78 GPIO direction, 11a0060c request submit) cannot be read by cold data
-# loads (Tests 002/005/006 stalled), so they are allowed by address only.
+# loads (device runs that tried stalled), so they are allowed by address only.
 PEER_CALLS = {
     '11a04f78',
     '88a304c4',
@@ -189,7 +189,7 @@ PEER_CALLS = {
     '889f5e38',
 }
 PEER_L1_CALLS = {'11a04f78', '11a0060c'}
-# Test027 remote read: stock entries called by storage_server.cpp on a: provider registration and
+# Remote read: stock entries called by storage_server.cpp on a: provider registration and
 # the three allowlisted executors (+ posix close for leftover handles).
 SERVER_CALLS = {'889f3910', '889f76ca', '889f6fea', '889f6cd6', '889f285a'}
 # a's own posix calls for the dev-menu marker check (storage_server.cpp: stat 889f3516 in
@@ -207,9 +207,9 @@ A_RENAME_CALLS = {'889fa834'}
 # explicit yes (docs/SAFETY.md), that one caller only. CRC gate: the server spans (889f9300+2e00).
 A_FIND_CALLS = {'889fa2be'}
 A_FIND_CALLERS = ('24final_link_reaches_inbox',)
-# #513: the bootloader's eMMC sector calls on a (one sector 88a08558 read / 88a08566 write, a run 88a08574 read /
+# The bootloader's eMMC sector calls on a (one sector 88a08558 read / 88a08566 write, a run 88a08574 read /
 # 88a08582 write), for /fat32 only: called only from storage_server::a_side::fat_sectors, which refuses any run
-# outside the /fat32 region (native/fat_region.hpp). Admitted for #513 with the developer's yes (docs/SAFETY.md).
+# outside the /fat32 region (native/fat_region.hpp). Admitted for /fat32 with the developer's yes (docs/SAFETY.md).
 # CRC gate: the FAT spans (storage_server_fat.ipp).
 A_FAT_CALLS = {'88a08558', '88a08574', '88a08566', '88a08582'}
 A_FAT_CALLERS = ('11fat_sectors',)
@@ -221,7 +221,7 @@ A_FAT_CALLERS = ('11fat_sectors',)
 # spans (= peer spans 0 and 1).
 FILE_CLIENT_CALLS = {'889f8d22', '889f6c5c', '889f8c10', '889f8e36', '889f88ac'}
 # The 12 stock role-1 posix client calls b used before its own file client (mount, open, read, lseek, close,
-# unmount, write, mkdir; the 097 self-test's statfs, stat, opendir, readdir): each ends in
+# unmount, write, mkdir; an early self-test's statfs, stat, opendir, readdir): each ends in
 # 889f869e -> 889f7b12, which waits on a with no bound. None may be a b call again; open, close and
 # stat stay for a only (A_MARKER_CALLS).
 REMOVED_CLIENT_CALLS = {
@@ -289,13 +289,13 @@ MTP_USB_MODES = (
 )  # 188: the composite (product_kind)
 MTP_USB_DEFINES = ('-DXYF_MTP_USB=1',)
 MTP_USB_TRIAL_DEFINES = ('-DXYF_MTP_USB_TRIAL=1',)  # the test mode only
-# #102: diag.crash (target/menu/usb_menu_entry.cpp, key_ui_crash.ipp) only in this test mode; never the product.
+# diag.crash (target/menu/usb_menu_entry.cpp, key_ui_crash.ipp) only in this test mode; never the product.
 CRASH_TRIGGER_MODE, CRASH_TRIGGER_DEFINES = (
     'xyf-crash-trigger',
     ('-DXYF_CRASH_TRIGGER=1',),
 )  # the MTP session on the composite's MTP interface
 MTP_USB_TX_START_SPAN = (0x88A0C0B0, 0x80)
-# #415: the frame log (target/diag/frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
+# The frame log (target/diag/frame_log.hpp, key_ui Frames FRM1 version 3) is for measuring, never the product:
 # FRAMES_MODE is the product plus XYF_FRAME_LOG, installable (`mise run build-frames`, scripts/device/paces.py). The verifier
 # refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
@@ -305,7 +305,7 @@ FRAMES_IN = (FRAMES_MODE,)
 # log and in the simulator. The verifier refuses it in every other mode.
 A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
 A_STAGE_IN = FRAMES_IN
-# #417: the uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
+# The uninstall rehearsal (target/menu/usb_menu_uninstall.cpp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
 # XYF_UNINSTALL_REHEARSAL, installable (`mise run build-rehearsal`, scripts/device/uninstall_rehearsal.py). The verifier
@@ -331,7 +331,7 @@ def mtp_usb_ids():
 
 # The composite's pair, the product and the test mode alike. Until 189-001: pid.codes' test pair 1209:0001
 # while the shipping pair was undecided. Since then: the stock pair 2367:0021 (teenage engineering's, as the
-# stock MTP and CDC drivers declare it; kept for good: #58).
+# stock MTP and CDC drivers declare it; kept for good).
 MTP_USB_IDS = (0x2367, 0x0021)
 
 
@@ -409,7 +409,7 @@ TFW_CHECK_MODES = ('xyf-product',)
 # write class (file_engine decide_request admits only ops 0x22/0x23/0x31, 0x2f and 0x2b there)
 # and posix closedir for leftover folder handles.
 MTP_CALLS = {'889f72e4', '889f6b7c', '889f6dca', '889f44f4'}
-# XY Forever USB file write (Test 049, --xyf-product): b's file client, a's write
+# XY Forever USB file write (--xyf-product): b's file client, a's write
 # executor 889f6dca (a USB and MTP call).
 FILE_WRITE_MODES = PRODUCT_MODES
 # No embedded OS (project rule): the outer os.ldr is only the trampoline and
@@ -440,7 +440,7 @@ WRITE_ENTRIES = (0x889FBB0C, 0x889FB940, 0x889FAF26, 0x889F9700, 0x889F75DC)
 # XY Forever "set default": the only state write. yaffs_write may be referenced
 # there, and only inside Stock121ReadOnlySession::write_state_slot.
 STATE_WRITE_ENTRY = 0x889FBB0C
-# Test 048: the product's USB prepared pick (config.startup) is that write (no menu SHIFT+PLAY write).
+# The product's USB prepared pick (config.startup) is that write (no menu SHIFT+PLAY write).
 USB_SET_DEFAULT_MODES = PRODUCT_MODES
 WRITE_AUDIT_MODES = USB_SET_DEFAULT_MODES
 # Earlier cold_storage entry points that no build may link (directory listing, non-fresh sessions).
@@ -843,9 +843,9 @@ def verify(out, stock, boot):
         inner_checks = verify_inner(stock, inner, reporter, report_only_fixture(), dump_bytes)
     require(has('census4fill') and has('locate_zero'), 'Module lacks the census writer')
     listing = (out / 'module.asm').read_text().lower()
-    check_smmr_reads(out, ('module', 'reporter', 'reporter_storage'))  # anomaly 19000058 (#314)
+    check_smmr_reads(out, ('module', 'reporter', 'reporter_storage'))  # anomaly 19000058
     state_write = mode in WRITE_AUDIT_MODES
-    managed_link = mode in FILE_WRITE_MODES and mode in USB_SET_DEFAULT_MODES  # #202: the content switch's links
+    managed_link = mode in FILE_WRITE_MODES and mode in USB_SET_DEFAULT_MODES  # the content switch's links
     loads = module_loads((out / 'module.asm').read_text())
     for address in WRITE_ENTRIES:
         if state_write and address == STATE_WRITE_ENTRY:
@@ -1314,7 +1314,7 @@ def compile_module(jobs, plan):
         cpp(name, target_file(SOURCE, name + '.cpp'))  # 188: the marks come in Chrome (no define)
     cpp('crc32', SOURCE / 'target/platform/crc32.cpp')  # cold admission uses CRC in every mode
     if plan.mtp:
-        # #513: FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
+        # FatFs over /fat32's sectors (A); its zeroed statics in .data (no BSS: nothing clears it); every call
         # direct (the call audit resolves them)
         cpp('fat_volume', SOURCE / 'native/fat_volume.cpp', ('-fno-zero-initialized-in-bss', '-fno-function-cse'))
     if plan.usb:

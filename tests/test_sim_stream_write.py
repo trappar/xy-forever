@@ -94,7 +94,7 @@ class StreamWriteTest(unittest.TestCase):
     # -- the write ------------------------------------------------------------------------------
     @pytest.mark.sim
     def test_one_read_back_gives_the_crc_and_the_sha256(self):
-        """#419: file.write_end reads the file back once for its CRC-32 and its SHA-256 (1.40): the reply carries the
+        """file.write_end reads the file back once for its CRC-32 and its SHA-256 (1.40): the reply carries the
         SHA-256, so a checked write needs no file.hash after it."""
         dev = self.connect(startup_ready=True)
         data = bytes(range(256)) * 40
@@ -106,9 +106,9 @@ class StreamWriteTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_user_files_on_fat32(self):
-        """#513: /fat32 (another volume: no rename from /yaffs2's tmp/) takes the streamed write in place, read back and
+        """/fat32 (another volume: no rename from /yaffs2's tmp/) takes the streamed write in place, read back and
         checked as any other; then renamed (never over a file) and deleted over serial, with nothing staged on /yaffs2.
-        #524: storage.space's user storage is /fat32's free count, which the file takes and gives back."""
+        storage.space's user storage is /fat32's free count, which the file takes and gives back."""
         dev = self.connect(startup_ready=True)
         free = lambda: host_inventory.free_bytes(dev, host_inventory.USER)
         before = free()
@@ -153,7 +153,7 @@ class StreamWriteTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_failed_piece_write_is_reported_and_the_old_file_stays(self):
-        """#327: A writes a piece while B takes the next one from USB, so a failed write (EIO) or a full storage is
+        """A writes a piece while B takes the next one from USB, so a failed write (EIO) or a full storage is
         answered at a later piece: still a failure, the old file kept, the upload removed, the service going on."""
         dev = self.connect(startup_ready=True)
         old = self.old()
@@ -170,7 +170,7 @@ class StreamWriteTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_failed_or_wrong_read_back_is_refused_and_the_old_file_stays(self):
-        """#327: file.write_end reads the file back in halves, A reading the next while B hashes this one. A read that
+        """file.write_end reads the file back in halves, A reading the next while B hashes this one. A read that
         fails (EIO) or brings a wrong byte, in a half read while B hashed the one before, still fails the write: the old
         file kept, the upload removed, the next write going through."""
         dev = self.connect(startup_ready=True)
@@ -187,7 +187,7 @@ class StreamWriteTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_file_hash_overlapped_reads_fail_or_hash_what_a_read(self):
-        """#327: file.hash reads in halves too, A reading the next while B hashes this one. The SHA-256 and size are the
+        """file.hash reads in halves too, A reading the next while B hashes this one. The SHA-256 and size are the
         whole file's; a read that fails (EIO) in a half read while B hashed the one before fails the hash, a wrong byte
         changes it, and the next hash is right again."""
         dev = self.connect(startup_ready=True)
@@ -234,7 +234,7 @@ class StreamWriteTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_file_hash_runs_in_the_menu_loop_while_other_requests_are_answered(self):
-        """#327: file.hash is a job of the menu loop's, a slice per pass, its reply at the end. Requests that came
+        """file.hash is a job of the menu loop's, a slice per pass, its reply at the end. Requests that came
         meanwhile are answered before it: those that read RAM only (hello, diag.status, screen.read) as always, every
         other one busy (a second file.hash, file.read). The hash is still the whole file's, and the service goes on."""
         dev = self.connect(startup_ready=True)
@@ -262,7 +262,7 @@ class StreamWriteTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_file_hash_read_failure_in_a_later_pass_ends_in_storage(self):
-        """#327: a read that fails (EIO) in a later pass of file.hash's job ends it with storage: the file closed, the
+        """A read that fails (EIO) in a later pass of file.hash's job ends it with storage: the file closed, the
         other requests served again, the next hash right."""
         dev = self.connect(startup_ready=True)
         data = bytes(range(256)) * 1200

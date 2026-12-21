@@ -1,4 +1,4 @@
-"""Call-site checks for the content switch's managed links (#202): the direct writer and the hardlink creator."""
+"""Call-site checks for the content switch's managed links: the direct writer and the hardlink creator."""
 
 import re
 
@@ -10,7 +10,7 @@ HARDLINK_CREATOR = '88a0199a'  # stock yaffs object creator (type 4: a hardlink)
 
 def check_state_write(raw, address, managed):
     """yaffs_write is loaded only by the y_write wrapper, reached only from the state write and, with the content
-    switch, the sealed blob copy and the sealed file B writes itself (#195)."""
+    switch, the sealed blob copy and the sealed file B writes itself."""
     users = set()
     current = None
     for line in raw.splitlines():

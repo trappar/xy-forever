@@ -1,4 +1,4 @@
-"""Child processes that never outlive what started them (#133).
+"""Child processes that never outlive what started them.
 
 Each child runs in its own session (so its own process group), and the whole group ends with it:
 run() is subprocess.run for node, pnpm and the like (on a timeout, a failure or a normal end the

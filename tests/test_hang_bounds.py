@@ -1,4 +1,4 @@
-"""A planted hang is killed and named within its bound (#230, clients/python/src/xy_forever/bounds.py).
+"""A planted hang is killed and named within its bound (clients/python/src/xy_forever/bounds.py).
 
 pytest (tests/xyf_bounds.py): a test that sleeps past its bound is reported as HUNG: <test id> with every
 thread's traceback, its xdist worker's whole process group ends (the child the test started with it), and
@@ -114,7 +114,7 @@ class SimControlStallTest(unittest.TestCase):
 
     @pytest.mark.sim
     def test_a_stalled_board_times_out_in_step_then_its_deadline_is_named(self):
-        """Kept: the only test of control()'s failure paths (#229: a reply that came after its line timed out
+        """Kept: the only test of control()'s failure paths (a reply that came after its line timed out
         answered the next line)."""
         with tempfile.TemporaryDirectory(prefix='xyf-sim-') as tmp:
             d = Path(tmp)

@@ -4,8 +4,8 @@ the cmds bitmap and the C++ macros."""
 import itertools
 
 # hello key sources besides a fixed value or constant: release and mode from the build (C macros below);
-# set at run time: image (compiled `unknown`), confirm (#65, compiled 1: the default), trust (#65, compiled `none`),
-# serial (#191, compiled `on`), pipe (#327, compiled max_pipe: 1 on the stock serial fallback) and stage2
+# set at run time: image (compiled `unknown`), confirm (compiled 1: the default), trust (compiled `none`),
+# serial (compiled `on`), pipe (compiled max_pipe: 1 on the stock serial fallback) and stage2
 # (compiled 0, so the last key).
 HELLO_SOURCES = ('version', 'release', 'image', 'mode', 'cmds', 'dev', 'confirm', 'trust', 'serial', 'pipe', 'stage2')
 TRUST_WORDS = ('none', 'asking', 'allowed', 'refused')  # usb_menu_entry.cpp trust_word

@@ -1,4 +1,4 @@
-"""The infinity mark's alpha masks (#315): target/ui/mark_logo.ipp (the logo's, included in gfx.cpp) and
+"""The infinity mark's alpha masks: target/ui/mark_logo.ipp (the logo's, included in gfx.cpp) and
 target/ui/mark_large.ipp (the screen saver's, in saver.hpp). A lemniscate of Bernoulli, stretched to its box,
 stroked at an even width and anti-aliased: each pixel's alpha is its centre's distance to the curve against half the
 stroke, in 16 levels. Usage: uv run scripts/gen/mark_mask.py (writes both; tests/test_ui_mark.py checks they are

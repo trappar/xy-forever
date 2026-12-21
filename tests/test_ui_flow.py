@@ -11,8 +11,8 @@ MAIN, _, HOME_EMPTY, SETTINGS, SETTING, CONTENT, PACK, CHANGES_PAGE, SECTION, FI
 PF_ON, PF_OURS, PF_UNAVAILABLE, PF_CHANGES, PF_MARKED = 1, 2, 4, 8, 16  # menu PackFlag
 OP_NONE, OP_TOGGLE, OP_ALL, OP_DELETE, OP_KEEP = range(5)  # menu PackOp
 PLAY, STOP, MINUS, PLUS, SHIFT, KNOB1, KNOB2 = 51, 52, 53, 54, 55, 10, 11
-M1, M3, M4 = 6, 8, 9  # #187: the buttons under the screen
-FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # menu MainItem (#187)
+M1, M3, M4 = 6, 8, 9  # the buttons under the screen
+FIRMWARE, CONTENT_ROW, CHANGES, SETTINGS_ROW = range(4)  # menu MainItem
 
 
 class UiFlowTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(hidden, 0)
 
     def open_row(self, index):
-        """#187: home's row `index` (knob 1 from the top), then knob 1's push: the answer."""
+        """home's row `index` (knob 1 from the top), then knob 1's push: the answer."""
         self.lib.flow_turn(1, -9)
         self.lib.flow_turn(1, index)
         return self.lib.flow_key(KNOB1)
@@ -58,7 +58,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertTrue(dp.row_selected(rows, 0))
 
     def test_a_storage_wait_blinks_one_dot(self):
-        """#418: while storage starts, is checked or repaired, home shows one dot left of the header's text, orange and
+        """While storage starts, is checked or repaired, home shows one dot left of the header's text, orange and
         dim orange in turn (key_ui's wait phase, about every 0.5 s): the only pixels that change. No bar, no count."""
         lib = self.lib
         lib.flow_start(1)
@@ -83,7 +83,7 @@ class UiFlowTest(unittest.TestCase):
     def test_every_screen_draws_and_actions_flow(self):
         self.lib.flow_start(1)
         self.drawn()
-        self.assertEqual(self.lib.flow_key(M4), CONTINUE)  # #187: m4 boots
+        self.assertEqual(self.lib.flow_key(M4), CONTINUE)  # m4 boots
         self.lib.flow_start(0)
         self.drawn()  # built-in only
         self.assertEqual(self.lib.flow_key(M4), CONTINUE)
@@ -95,7 +95,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, HOME_EMPTY))
 
     def test_home_menu_has_no_uninstall_row(self):
-        """#187: home is firmware, content, settings (changes only while there are some): knob 1 stops at both ends,
+        """Home is firmware, content, settings (changes only while there are some): knob 1 stops at both ends,
         the other knobs, - / +, PLAY and m1-m3 do nothing there."""
         self.lib.flow_start(1)
         self.assertEqual((self.lib.flow_turn(1, 2), self.lib.flow_selected()), (REDRAW, SETTINGS_ROW))
@@ -110,7 +110,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_home(b'', 0, 0)
 
     def test_home_and_settings_rows(self):
-        """#393: home is firmware, content, settings (no Mods row), Settings has no mods section, SHIFT + m4 does
+        """Home is firmware, content, settings (no Mods row), Settings has no mods section, SHIFT + m4 does
         nothing; every page still draws."""
         self.lib.flow_start(1)
         self.drawn()
@@ -128,7 +128,7 @@ class UiFlowTest(unittest.TestCase):
         self.drawn()
 
     def test_settings_pages(self):
-        """#187: Settings is section . setting . value, a section's own page and a setting's own page (every value, the
+        """Settings is section . setting . value, a section's own page and a setting's own page (every value, the
         line on what the selected one does); the keys as tests/native/menu_test.cpp has them. Here: every page
         draws inside the visible rows with each value, and a newer record's line.
         Previews into XYF_SETTINGS_PREVIEW when set."""
@@ -183,9 +183,9 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_screen(), MAIN)
 
     def test_content_page_and_a_packs_page(self):
-        """#187: Content is pack . on/off (a pack not made for the base grey, "-"; an orange dot where the next boot
+        """Content is pack . on/off (a pack not made for the base grey, "-"; an orange dot where the next boot
         changes it), the disk free after the next boot in the header; knob 1's push opens a pack's page (its facts),
-        knob 2 its on/off, SHIFT + m3 every pack, m4 the delete mark (#413: the row then "delete", m4 its undo); m1
+        knob 2 its on/off, SHIFT + m3 every pack, m4 the delete mark (the row then "delete", m4 its undo); m1
         back. The keys as
         tests/native/menu_test.cpp has them; here, that each screen draws inside the visible rows. Previews into
         XYF_CONTENT_PREVIEW when set."""
@@ -233,7 +233,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_pack_state()[1], OP_ALL)
         self.lib.flow_pack_done()
         self.lib.flow_hold(SHIFT, 0)
-        self.assertEqual(self.lib.flow_key(M4), REDRAW)  # #413: the mark at once, no band
+        self.assertEqual(self.lib.flow_key(M4), REDRAW)  # the mark at once, no band
         self.assertEqual(self.lib.flow_pack_state()[1:3], (OP_DELETE, False))
         self.lib.flow_pack_done()
         rows[3] = (rows[3][0], PF_OURS | PF_UNAVAILABLE | PF_MARKED | PF_CHANGES)  # saved: listed as marked
@@ -244,7 +244,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(M1), self.lib.flow_screen()), (REDRAW, MAIN))
 
     def test_content_values_stay_put_as_names_are_read(self):
-        """#416: a .tfw shows its file's name until read, then its pack's: the on/off column keeps the list's widest
+        """A .tfw shows its file's name until read, then its pack's: the on/off column keeps the list's widest
         width (no jump left as names shorten) until the page reads the packs again."""
 
         def values():  # the values column's pixels, right of the widest list (220 px)
@@ -267,7 +267,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertNotEqual(values(), wide)
 
     def test_uninstall_page_names_the_os_it_restores(self):
-        """#417: as the uninstall's own check found it (a damaged OS 1.2.1 entry: the previous one); before it ends,
+        """As the uninstall's own check found it (a damaged OS 1.2.1 entry: the previous one); before it ends,
         OS 1.2.1 when the library has it, else the previous entry by name."""
         self.lib.flow_start(1)
         self.assertEqual(self.lib.flow_uninstall_restores(1, 0), b'OP-XY 1.2.1')
@@ -309,7 +309,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual((self.lib.flow_key(KNOB2), self.lib.flow_key(KNOB1)), (PICK_STARTUP, PICK_STARTUP))
 
     def test_firmware_and_changes_pages(self):
-        """#187: Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
+        """Firmware is the bases with their status (a check mark on the startup one, "delete" or "can't boot"; the line: why a key
         did nothing); Changes is change . new value, holding m4 undoes a row (the band), a row that can't be undone here says
         why at m4's press. The keys as tests/native/menu_test.cpp has them; here, that each screen draws inside the
         visible rows. Previews into XYF_FIRMWARE_PREVIEW when set."""
@@ -327,7 +327,7 @@ class UiFlowTest(unittest.TestCase):
         self.lib.flow_startup(1)  # OP-XY 1.2.1 is the startup firmware
         self.assertEqual((self.open_row(FIRMWARE), self.lib.flow_screen()), (REDRAW, FIRMWARE_PAGE))
         save('firmware.png')
-        self.lib.flow_startup(2)  # 1.2.5 picked (#188): it is the startup firmware
+        self.lib.flow_startup(2)  # 1.2.5 picked: it is the startup firmware
         self.assertEqual((self.lib.flow_key(M1), self.open_row(FIRMWARE)), (REDRAW, REDRAW))
         self.assertEqual(self.lib.flow_base_selected(), 1)  # the startup one selected
         save('firmware-switch.png')
@@ -354,7 +354,7 @@ class UiFlowTest(unittest.TestCase):
         self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # the base: the caller says why
         self.assertEqual(self.lib.flow_change_state(), (0, 0, False))
         self.lib.flow_turn(1, 2)
-        self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # #413: a press, no hold band
+        self.assertEqual(self.lib.flow_key(M4), UNDO_CHANGE)  # a press, no hold band
         self.assertEqual(self.lib.flow_change_state(), (2, 2, False))
         self.lib.flow_changes([])  # the last one undone: the page says so
         save('changes-empty.png')

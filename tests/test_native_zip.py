@@ -128,7 +128,7 @@ class NativeZipTests(unittest.TestCase):
         return result
 
     def test_a_peek_reads_the_directory_and_locates_one_member(self):
-        """#425: open_listing reads the central directory alone (no member's local header), locate then finds the
+        """open_listing reads the central directory alone (no member's local header), locate then finds the
         one member read: a damaged local header elsewhere does not stop it, its own does."""
         rows = [('pack/manifest.json', b'{"folder":"pack"}'), ('pack/a.wav', b'a' * 3000), ('pack/b.wav', b'b' * 50)]
         data = bytearray(zip_bytes(rows))
@@ -160,7 +160,7 @@ class NativeZipTests(unittest.TestCase):
                     self.expect_raw(raw(data, level=level, strategy=strategy), data)
 
     def test_long_codes_and_far_distances_against_zlib(self):
-        # #279: codes past the root tables' bits (second tables): rare bytes get long literal codes, rare distances
+        # Codes past the root tables' bits (second tables): rare bytes get long literal codes, rare distances
         # long distance codes; with expected sizes that end the member inside a match or a literal run.
         rng = random.Random(279)
         skewed = bytearray()
@@ -320,7 +320,7 @@ class NativeZipTests(unittest.TestCase):
                 self.assertNotEqual(self.run_bridge('list', data).returncode, 0)
 
     def test_open_reads_the_directory_then_the_local_headers(self):
-        """#279: open() checks the local headers after the whole directory, so a reader with a read-ahead cache (the
+        """open() checks the local headers after the whole directory, so a reader with a read-ahead cache (the
         pack import's) reads each part in order: two jumps back (the end record to the directory, the directory to the
         first local header), not one more per entry."""
         data = zip_bytes([('a', b'one'), ('b', b'two'), ('c', b'three'), ('d', b'four')])
@@ -433,7 +433,7 @@ class NativeZipTests(unittest.TestCase):
         rng = random.Random(1951)
         original = zip_bytes([('os.ldr', b'abc' * 3000)])
         compressed = raw(b'abc' * 3000)
-        varied = bytes(rng.randrange(1 + i % 200) for i in range(20000))  # #279: long codes, many distances
+        varied = bytes(rng.randrange(1 + i % 200) for i in range(20000))  # long codes, many distances
         varied_compressed = raw(varied)
         runs = []
         for iteration in range(150):

@@ -354,7 +354,7 @@ def _active_switch_plan(dev, entry_id, entries):
             raise Refused('switch to another firmware before replacing this one')
         restore_before = official
 
-    # Only then: a firmware not in place gets its content when it next starts, as a pick saves it (#457; the web app's
+    # Only then: a firmware not in place gets its content when it next starts, as a pick saves it (the web app's
     # rule, clients/ts/src/firmware.ts activeSwitchPlan)
     activate_after = installed_here
     return restore_before, activate_after
