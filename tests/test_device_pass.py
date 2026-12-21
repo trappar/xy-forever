@@ -58,7 +58,7 @@ def catalog_blob(files):
 
 
 def with_121(dev):
-    """An opxy-121 entry beside opxy-121-stock: usable, content installed (official): set-default-alt's choice."""
+    """An opxy-121 entry beside opxy-121-stock: usable, content installed (official): prepare-alt's choice."""
     dev.files.update(
         {BASE + 'firmware/opxy-121/manifest.json': manifest('OP-XY 1.2.1'), BASE + 'firmware/opxy-121/os.ldr': b'x'}
     )
@@ -349,7 +349,7 @@ class FakeDevice:
             self.files[target] = self.files[source]
             self.writes += 1
             return 0, 'cp: ok\n', ''
-        if name == 'set-default':
+        if name == 'boots-next' and '--prepare' in argv:
             self.default, self.seq = argv[1], self.seq + 1
             self.files[BASE + ('state-b.json' if self.seq % 2 else 'state-a.json')] = slot(self.default, self.seq)
             return 0, 'verified: default=%s\n' % argv[1], ''
@@ -583,9 +583,9 @@ class DevicePassTest(unittest.TestCase):
                 if r['stage'] == stage:
                     self.assertEqual((r['result'], r['detail']), ('SKIP', 'not selected'))
         self.assertEqual(self.summary['failed'], 0)
-        # The set-default round trip ends on the starting default; no step booted the OS.
+        # The boots-next --prepare round trip ends on the starting default; no step booted the OS.
         self.assertEqual(self.dev.default, 'opxy-121-stock')
-        self.assertIn('set-default opxy-121 --yes-write', self.dev.calls)
+        self.assertIn('boots-next opxy-121 --prepare', self.dev.calls)
         self.assertFalse(any(c.startswith('continue') and '--dry-run' not in c for c in self.dev.calls))
         self.assertFalse(any('--to os' in c for c in self.dev.calls))
         self.assertFalse(any(c.startswith(('guard', 'test-hang')) for c in self.dev.calls))  # no guard step anywhere
@@ -695,7 +695,7 @@ class DevicePassTest(unittest.TestCase):
         row = self.rows()[('content', 'switch')]
         self.assertEqual(row['result'], 'SKIP', row)
         self.assertIn('package set', row['detail'])
-        self.assertFalse([c for c in self.dev.calls if c.startswith(('set-default', 'mods'))])
+        self.assertFalse([c for c in self.dev.calls if c.startswith(('boots-next', 'mods'))])
 
     def test_mods_apply_step(self):
         """SKIP without a package set on the device (the default fake), or without a base entry holding
@@ -804,9 +804,9 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(self.run_pass(['--stage', 'read,writes']), dp.EXIT_PASS)
         self.assertIn('firmware/ lists 1 entries with opxy-121-stock', self.rows()[('read', 'ls-library')]['detail'])
 
-    def test_set_default_alt_only_to_a_listed_entry_with_its_content(self):
+    def test_prepare_alt_only_to_a_listed_entry_with_its_content(self):
         """The device library: opxy-121-stock (the default) and mods-a, content not installed. No opxy-121
-        listed: no set-default at all (it would fail, or start a content switch on mods-a); both steps SKIP."""
+        listed: no boots-next --prepare at all (it would fail, or start a content switch on mods-a); both steps SKIP."""
         dev = FakeDevice()
         dev.files.update(
             {
@@ -816,15 +816,15 @@ class DevicePassTest(unittest.TestCase):
         )
         self.assertEqual(self.run_pass(['--stage', 'writes'], dev=dev), dp.EXIT_PASS)
         rows = self.rows()
-        alt, back = rows[('writes', 'set-default-alt')], rows[('writes', 'set-default-back')]
+        alt, back = rows[('writes', 'prepare-alt')], rows[('writes', 'prepare-back')]
         self.assertEqual((alt['result'], back['result']), ('SKIP', 'SKIP'), (alt, back))
         self.assertIn(
             'the menu lists: mods-a (content not installed), opxy-121-stock, xyf-pass-scratch (unusable)', alt['detail']
         )
-        self.assertFalse([c for c in dev.calls if c.startswith('set-default')])
+        self.assertFalse([c for c in dev.calls if c.startswith('boots-next')])
         # Listed and installed: chosen (ALT_DEFAULTS first), and back.
         self.assertEqual(self.run_pass(['--stage', 'writes'], dev=with_121(dev)), dp.EXIT_PASS)
-        self.assertIn('opxy-121-stock -> opxy-121', self.rows()[('writes', 'set-default-alt')]['detail'])
+        self.assertIn('opxy-121-stock -> opxy-121', self.rows()[('writes', 'prepare-alt')]['detail'])
         self.assertEqual(dev.default, 'opxy-121-stock')
 
     def test_file_commands_remove_a_leftover_folder_without_listing_it(self):
@@ -866,7 +866,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(self.keepalive.started, [])
 
     def test_table_and_summary(self):
-        self.run_pass(dev=with_121(FakeDevice(fail={'set-default opxy-121-stock'})))
+        self.run_pass(dev=with_121(FakeDevice(fail={'boots-next opxy-121-stock'})))
         lines = self.out.splitlines()
         self.assertEqual(lines[0].split()[:4], ['step', 'result', 'seconds', 'detail'])
         self.assertEqual(lines[-1], 'folder: %s' % self.folder)
@@ -877,11 +877,11 @@ class DevicePassTest(unittest.TestCase):
             self.assertEqual(set(row), {'stage', 'step', 'result', 'seconds', 'detail', 'file'})
             if row['result'] != 'SKIP':
                 self.assertTrue((self.folder / row['file']).is_file())
-        back = self.rows()[('writes', 'set-default-back')]
+        back = self.rows()[('writes', 'prepare-back')]
         self.assertEqual(back['result'], 'FAIL')
-        self.assertIn('set-default opxy-121-stock --yes-write', back['detail'])
+        self.assertIn('boots-next opxy-121-stock --prepare', back['detail'])
         log = (self.folder / back['file']).read_text()
-        self.assertIn('$ uv run xyf-host --timeout 5 set-default opxy-121-stock --yes-write', log)
+        self.assertIn('$ uv run xyf-host --timeout 5 boots-next opxy-121-stock --prepare', log)
         self.assertEqual((self.summary['exit_code'], self.summary['failed']), (dp.EXIT_FAIL, 1))
         self.assertEqual(self.summary['default_at_start'], 'opxy-121-stock')
         self.assertEqual(self.summary['keepalive_pid'], 4242)
@@ -1015,7 +1015,7 @@ class DevicePassTest(unittest.TestCase):
             if kind == P.READ_FILE:  # ranged reads only: no reply above read=
                 self.assertIn('length', P.unpack(dp.READ_REQ, payload))
         self.assertFalse(
-            any(c.startswith(('put-file', 'set-default', 'install', 'continue', 'reboot', 'key')) for c in dev.calls)
+            any(c.startswith(('put-file', 'boots-next', 'install', 'continue', 'reboot', 'key')) for c in dev.calls)
         )
 
     def test_each_protocol_check_fails_with_a_clear_detail(self):
@@ -1129,7 +1129,7 @@ class DevicePassTest(unittest.TestCase):
         for kind, payload, raw in (
             (P.INSTALL, bytes(32), False),
             (P.UNINSTALL, bytes(32), False),
-            (P.SET_DEFAULT, b'opxy-121\0', False),
+            (P.ids.BOOTS_NEXT, struct.pack('<II', 1, 1) + b'opxy-121\0', False),
             (P.REBOOT, u32(1), False),
             (P.KEY, u32(51) + u32(1), False),
             (0x33, u32(1), True),

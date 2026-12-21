@@ -509,7 +509,6 @@ extern "C" void xy_forever_key_ui() {
                 if (const char* line = xy_forever::usb_service::content_line(kind)) {
                     status = line;
                     status_runs = kind == xy_forever::usb_service::line_progress;
-                    xyf::menu::pass_line(app, kind == xy_forever::usb_service::line_passes ? line : 0); // #413
                     dirty = 1;
                 }
                 app.undo_offer = xy_forever::usb_service::content_offer(); // PLAY on the first row undoes

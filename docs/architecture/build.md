@@ -77,7 +77,7 @@ The C++ is one source tree compiled with different `-DXYF_…` switches per mode
 | `XYF_USB_SET_DEFAULT`, `XYF_USB_FILE_WRITE`, `XYF_PLAIN_IMAGES`, `XYF_SERVICE_SCREEN`, `XYF_USB_MENU`, `XYF_MENU_ON_FAILURE`, `XYF_SERVICE_ON_MARKER_ONLY`, `XYF_REBOOT_TARGETS` | product | product boot, storage and USB features, proven on hardware |
 | `XYF_ONE_SESSION` | product | boot model v3 |
 | `XYF_NO_EMBEDDED` | product | no embedded OS; `xy_forever_no_image()` halt screen |
-| `XYF_STATE_WRITE` | none | the menu's own set-default; parked until stage 2 |
+| `XYF_STATE_WRITE` | none | the menu's own write of the default; parked until stage 2 |
 | `XYF_MODS` | mods check (launch: off) | #393: mods in the menu and the boot plan (`target/xyf_mods_switch.hpp`, its default the one switch; the simulator's `--mods on\|off`); #414: off, mods.apply answers unsupported and the builder (`native/mod_*`) is not linked (`--verify` checks) |
 
 Host tests compile `usb_service.cpp` and `storage_server.cpp` with subsets.

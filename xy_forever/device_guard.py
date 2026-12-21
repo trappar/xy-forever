@@ -22,7 +22,7 @@ def device_guard(spec, kind, payload, test_area):
     no staging or path matches), file.list, job.status, a mods.apply or job.cancel the device refuses, every
     restart into the menu, and the requests the device refuses without doing anything (unknown
     types, menu.continue modes it answers link, service.hold values it answers bad_request).
-    Never: boot.install, boot.uninstall, library.set_default, test-only commands, the OS, a reserved
+    Never: boot.install, boot.uninstall, config.boots_next, test-only commands, the OS, a reserved
     (developer or retired) type with a payload (builds before 1.14 still act on 0x33 diag.guard and 0x60
     diag.hang; an empty one they refuse), or a request above put_chunk data bytes."""
     command = spec.by_type.get(kind)

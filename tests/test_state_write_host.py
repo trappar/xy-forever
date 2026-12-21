@@ -42,17 +42,10 @@ class StateWriteHostTest(unittest.TestCase):
             broken[i] ^= 1
             self.assertIsNone(H.parse_slot(bytes(broken)), i)
 
-    def test_dry_run_and_refusals(self):
-        for argv, expected in (
-            (['set-default', 'opxy-121'], 0),
-            (['set-default', 'Bad Id'], 2),
-            (['set-default', '../x'], 2),
-        ):
-            out = io.StringIO()
-            with redirect_stdout(out):
-                self.assertEqual(H.main(argv), expected)
-            if expected == 0:
-                self.assertIn('DRY RUN', out.getvalue())
+    def test_refusals(self):
+        for argv in (['boots-next', 'Bad Id', '--prepare'], ['boots-next', '../x']):
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(H.main(argv), 2)
 
     def test_census_decodes_state_write_record(self):
         from xy_forever import census, census_usb
@@ -72,7 +65,7 @@ class StateWriteHostTest(unittest.TestCase):
 
     def test_protocol_constants_match_device(self):
         header = (ROOT / 'target/usb_proto_ids.hpp').read_text()
-        self.assertEqual(int(re.search(r't_set_default = (0x[0-9a-f]+)', header).group(1), 16), P.SET_DEFAULT)
+        self.assertEqual(int(re.search(r't_boots_next = (0x[0-9a-f]+)', header).group(1), 16), P.ids.BOOTS_NEXT)
         sw = (ROOT / 'target/xyf_state_write.hpp').read_text()
         self.assertIn('static const uint32_t item_set_default = 0x40;', sw)
         self.assertIn('static const uint32_t item_id_nibble = 0x68;', sw)  # nibbles, low bits 0

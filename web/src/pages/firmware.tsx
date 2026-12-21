@@ -1,4 +1,5 @@
-// Firmware (#457): the OP-XY's firmware library. Boots next is exactly one (library.set_default); a firmware added here
+// Firmware (#457): the OP-XY's firmware library. Boots next is exactly one, saved as the OP-XY's own knob 2 saves it
+// (setBootsNext: the next start switches to it, its content included); a firmware added here
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
 // on its row) and renamed; any other firmware but OP-XY 1.2.1, the default and the one that boots next is marked for
 // deletion, saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
@@ -7,16 +8,16 @@ import type { DragEvent, KeyboardEvent } from 'react';
 import {
   addFirmware,
   addOpenXyFirmware,
-  configGet,
   defaultOpenXyName,
   firmwareName,
   firmwareRefusal,
+  isXyfError,
   isZipData,
-  makeDefault,
   nameRefusal,
   packMarked,
   parseOpenXyZip,
   renameFirmware,
+  setBootsNext,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
 import { Button } from '@/components/ui/button.tsx';
@@ -99,7 +100,6 @@ export default function FirmwarePage() {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [name, setName] = useState('');
   const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
-  const [switching, setSwitching] = useState<{ name: string; fraction: number | null } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const [dropRow, setDropRow] = useState<string | null>(null);
   const [done, setDone] = useState('');
@@ -159,24 +159,13 @@ export default function FirmwarePage() {
   const pick = useAction(async (row: FirmwareRow) => {
     setDone('');
     try {
-      const client = device();
-      const result = await makeDefault(client, row.id, {
-        onProgress: (s) => setSwitching({ name: firmwareName(row), fraction: s.total ? s.done / s.total : null }),
-      });
-      // set_default picks the base too (#457): an XY Forever from before that leaves it as it was
-      if ((await configGet(client)).base !== row.id)
-        throw new Error('Update XY Forever to pick what boots next from here.');
-      if (result.switched) {
-        setDone(`${firmwareName(row)}'s content is in place.`);
-        void reread('space');
-      }
-      show((lib) => ({ ...lib, running: row.id }));
+      await setBootsNext(device(), row.id);
       rereadStopped();
     } catch (error) {
       await reread('firmware');
+      if (isXyfError(error, 'update_required'))
+        throw new Error('Update XY Forever to pick what boots next from here.', { cause: error });
       throw error;
-    } finally {
-      setSwitching(null);
     }
   });
   const choose = (row: FirmwareRow): void =>
@@ -206,7 +195,7 @@ export default function FirmwarePage() {
     );
   };
 
-  const working = install.isPending || switching !== null;
+  const working = install.isPending;
   const drop = useFileDrop((file) => void take(file), !working);
   if (!lib)
     return (
@@ -396,9 +385,7 @@ export default function FirmwarePage() {
           </p>
         )}
 
-        {switching ? (
-          <ProgressPanel title={`Putting ${switching.name}'s content in place`} fraction={switching.fraction} />
-        ) : sending ? (
+        {sending ? (
           <ProgressPanel title={sending.title} fraction={sending.fraction} />
         ) : chosen?.refusal ? (
           <Refused

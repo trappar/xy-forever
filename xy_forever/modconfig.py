@@ -5,7 +5,7 @@ its package list again, checks that the selection can be built and saves it (or 
 toggles were flipped there. Nothing is built then: the next boot of XY Forever converges to what is saved (#197).
 `mods set` with no mods saves none. Safe mode (Boot without mods) is a recovery action on the device only: config.set
 carries it, and a set here sends it back as saved, never changing it. The developer commands (`mods apply`,
-`mods dev`, `set-default`, `boot`) change what boots behind the saved inputs, once: the next plain power-on returns
+`mods dev`, `boot`) change what boots behind the saved inputs, once: the next plain power-on returns
 to them. `mods status` says when such a build is in use: `mods dev` booted it once with its own content (#204)."""
 
 import hashlib

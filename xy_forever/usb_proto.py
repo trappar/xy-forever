@@ -37,7 +37,6 @@ from xy_forever.usb_proto_ids import (  # noqa: F401  (re-exported for the host 
     RENAME_FILE,
     REPLY,
     SCREEN,
-    SET_DEFAULT,
     STATUS,
     STATUS_NAMES,
     UNINSTALL,

@@ -317,7 +317,7 @@ class SyntheticJob(Base, unittest.TestCase):
         self.assertFalse(item['content_missing'])  # B sends the default commit to A
         slots = [self.root / 'xy-forever' / ('state-%s.txt' % name) for name in ('a', 'b')]
         before = [p.read_bytes() if p.exists() else None for p in slots]
-        self.assertEqual(self.dev.set_default('opxy-121-stock')[0], ids.S_STORAGE)
+        self.assertEqual(self.dev.boots_next('opxy-121-stock', prepare=True), ids.S_STORAGE)
         self.assertEqual([p.read_bytes() if p.exists() else None for p in slots], before)
 
     @pytest.mark.sim

@@ -580,7 +580,14 @@ def derived(spec, case, test_area=None):
         if name == 'file.copy' and status in ('ok', 'storage', 'crc', 'not_found', 'too_large'):
             effects.add('staging')  # 1.9: the copy takes the staging buffer
         if (
-            name in ('boot.install', 'boot.uninstall', 'boot.uninstall_start', 'library.set_default', 'settings.set')
+            name
+            in (
+                'boot.install',
+                'boot.uninstall',
+                'boot.uninstall_start',
+                'settings.set',
+                'config.boots_next',
+            )
             and status == 'ok'
         ):
             effects.add('writes_device')

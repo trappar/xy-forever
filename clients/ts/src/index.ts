@@ -34,9 +34,8 @@ export {
   jobStatus,
   firmwareName,
   libraryBases,
-  makeDefault,
 } from './mods.ts';
-export type { BaseEntry, DefaultResult, JobPhase, JobStatus } from './mods.ts';
+export type { BaseEntry, JobPhase, JobStatus } from './mods.ts';
 export { contentStateHead, nativeRecord, parseRecord } from './native-json.ts';
 export { packInputs, readModsConfig } from './mods-config.ts';
 export type { PackInputs } from './mods-config.ts';
@@ -73,7 +72,7 @@ export {
   sendPack,
 } from './packs.ts';
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';
-export { CONFIG_FLAGS, configGet, configSend, configSet } from './config.ts';
+export { CONFIG_FLAGS, configGet, configSend, configSet, setBootsNext } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
 export { SERIAL_OFF_VALUE, SETTINGS, settingsAnswered, settingsGet, settingsSet } from './settings.ts';
 export { freeSpace, userSpaceAnswered } from './space.ts';

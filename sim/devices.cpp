@@ -626,8 +626,8 @@ extern "C" void xy_forever_key_ui() {
 #if defined(XYF_CONTENT_SWITCH)
         uint32_t kind = 0;
         if (const char* line = usb_service::content_line(kind)) {
-            sim_set_line(line, kind == usb_service::line_progress, kind == usb_service::line_passes);
-            usb_service::menu_log_shown("screen:", line); // #356: as key_ui's draw
+            sim_set_line(line, kind == usb_service::line_progress);
+            if (!(line[0] == ' ' && !line[1])) usb_service::menu_log_shown("screen:", line); // #356: as key_ui's draw
         }
         sim_app.undo_offer = usb_service::content_offer(); // as key_ui.cpp
 #endif

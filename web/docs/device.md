@@ -19,9 +19,9 @@ holding PLAY and reconnects by itself. USB control uses the usual device trust p
 
 ## Firmware
 
-The library's firmware, one per row. **Boots next** is exactly one, as `config.get` reports it: picking another calls
-`library.set_default` (following its content switch, if any), which also picks it as the base that boots next, as the
-OP-XY's own Firmware page does (saved to `config.json` at a quiet moment).
+The library's firmware, one per row. **Boots next** is exactly one, as `config.get` reports it: picking another saves
+it as the OP-XY's own Firmware page does with knob 2 (`config.boots_next`, `setBootsNext`; written to `config.json`
+at a quiet moment). Nothing else changes then: the next start switches to it, its content included.
 
 Choose or drop an `os.ldr` (refused with the reason when XY Forever would not boot it: `xyf dev`'s check, at most
 8,257,024 bytes; an OS update `.tfw` is refused as not supported yet), name it, read the one warning, and it is sent

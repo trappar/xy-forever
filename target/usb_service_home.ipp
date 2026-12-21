@@ -410,6 +410,7 @@ static U32 home_receive_chunk() {
         const uint8_t type = P::frame_type(parser), seq = P::frame_seq(parser);
         const uint8_t* payload = P::frame_payload(parser);
         const U32 length = P::frame_length(parser);
+        const U32 gate = request_gate(type, payload, length);
         ++r.frames;
         r.last_type = type;
 #if defined(XYF_USB_FILE_WRITE)
@@ -424,8 +425,8 @@ static U32 home_receive_chunk() {
 #if defined(XYF_SETTINGS)
         off = type != P::t_hello && serial_refuses(type);
 #endif
-        if (starts_change(type)) install_line = 0; // the host goes on to something else
-        if (const U32 line = off ? 0u : change_line(type)) {
+        if (starts_change(gate)) install_line = 0; // the host goes on to something else
+        if (const U32 line = off ? 0u : change_line(gate)) {
             host_change = line;
             host_change_ms = host_frame_ms;
 #if defined(XYF_USB_FILE_WRITE) && defined(XYF_MTP_SESSION)
@@ -471,7 +472,7 @@ static U32 home_receive_chunk() {
             status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
         else if (uninstall_active() && type != P::t_job_status && type != P::t_status && type != P::t_screen)
             status_only(type, seq, P::s_busy);
-        else if (serial_change_blocked(type)) status_only(type, seq, P::s_busy);
+        else if (serial_change_blocked(gate)) status_only(type, seq, P::s_busy);
         else if (type == P::t_uninstall_start) uninstall_command(seq, payload, length);
 #if defined(XYF_TFW_CHECK)
         else if ((pack_import_active || pack_taking) && type != P::t_status && type != P::t_screen &&
@@ -489,7 +490,7 @@ static U32 home_receive_chunk() {
         else if (type == t_mtp_tunnel) mtp_tunnel(seq, payload, length); // the test transport
 #endif
         else if (type == P::t_package_session) package_session(seq, payload, length);
-        else if (job_blocks(type)) status_only(type, seq, P::s_busy); // one request slot
+        else if (job_blocks(gate)) status_only(type, seq, P::s_busy); // one request slot
         else if (type == P::t_package_list) package_list(seq, payload, length);
         else if (type == P::t_state_get) state_get(seq, payload, length);
         else if (type == P::t_storage_space) storage_space(seq, payload, length);
@@ -498,6 +499,7 @@ static U32 home_receive_chunk() {
         else if (type == P::t_job_cancel) job_cancel(seq, payload, length);
         else if (type == P::t_config_get) config_get(seq, payload, length);
         else if (type == P::t_config_set) config_set(seq, payload, length);
+        else if (type == P::t_boots_next) boots_next(seq, payload, length);
         else if (type == P::t_settings_get) settings_get(seq, payload, length);
         else if (type == P::t_settings_set) settings_put(seq, payload, length);
         else if (type == P::t_menu_converge) menu_converge(seq, payload, length);
@@ -514,9 +516,6 @@ static U32 home_receive_chunk() {
         else if (type == P::t_put_end) put_end(seq);
         else if (type == P::t_install) host_install(seq, payload, length, false);
         else if (type == P::t_uninstall) host_install(seq, payload, length, true);
-#if defined(XYF_USB_SET_DEFAULT)
-        else if (type == P::t_set_default) set_default(seq, payload, length);
-#endif
 #if defined(XYF_USB_FILE_WRITE)
         else if (type == P::t_file_write) file_write(seq, payload, length);
         else if (type == P::t_list_dir) list_dir(seq, payload, length);

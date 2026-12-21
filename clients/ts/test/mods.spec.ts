@@ -41,8 +41,8 @@ import {
   jobFolder,
   jobStatus,
   libraryBases,
-  makeDefault,
 } from '../src/node.ts';
+import { makeDefault } from '../src/mods.ts';
 import {
   PackageError,
   applyMods,

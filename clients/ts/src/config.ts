@@ -164,3 +164,33 @@ export async function configSet(
     await client.pause(pollMs, options.signal);
   }
 }
+
+/**
+ * Picks library entry id as the firmware that boots next (config.boots_next, protocol 1.45), as knob 2 on the OP-XY's
+ * Firmware page does: config.get reports it at once and the device saves it at a quiet moment. Nothing else changes
+ * now (the default, /yaffs2/content/): the next boot switches to it. Asked again while the device answers busy (it
+ * converges) for up to readMs. Refused as an XyfError: not_found (no such entry), state (it does not boot alone, or it
+ * is marked for deletion); update_required from an OP-XY before 1.45.
+ *
+ * prepare: pick it and get it ready now: its content is installed at once, still at the menu, so the next start boots
+ * straight in (destructive: it rewrites /yaffs2/content/; device tests, and replacing the firmware whose content is
+ * in place). An entry whose content is not installed answers `started` (an XyfError): the content switch runs as a
+ * job, then the device writes the default (makeDefault follows it).
+ */
+export async function setBootsNext(
+  client: Client,
+  id: string,
+  options: CallOptions & { readMs?: number; pollMs?: number; prepare?: boolean } = {},
+): Promise<void> {
+  const { readMs = 10000, pollMs = 200, prepare = false, ...call } = options;
+  // Waits are counted in pauses (Client.pause: device time on the simulator), not in wall time.
+  for (let waited = 0; ; waited += pollMs) {
+    try {
+      await client.call('config.boots_next', { version: 1, prepare: prepare ? 1 : 0, id }, call);
+      return;
+    } catch (error) {
+      if (!isXyfError(error, 'busy') || waited >= readMs) throw error;
+      await client.pause(pollMs, call.signal);
+    }
+  }
+}

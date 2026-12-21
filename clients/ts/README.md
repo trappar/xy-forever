@@ -66,6 +66,11 @@ Free bytes on the OP-XY's two storages, named as MTP names them: `await freeSpac
 `await freeSpace(client, 'user')` for user (`/fat32`) when `userSpaceAnswered(client)` (protocol 1.44+; an older
 OP-XY answers for system only).
 
+What boots next: `await setBootsNext(client, id)` picks a library entry as the OP-XY's knob 2 does (protocol 1.45+):
+saved, reported by `configGet` at once; the next start switches to it, its content included. With `{ prepare: true }`
+it picks it and gets it ready now: its content is installed at once, still at the menu, so the next start boots
+straight in (a content switch answers `started`; follow it with `job.status`).
+
 A call's `timeoutMs` and `signal` bound it. A read-only command (`file.read`, `file.list`, ...) whose reply does not
 come within `RESEND_MS` (3 s) is sent once more; nothing that changes the device is resent. Writes, deletes and
 firmware, pack and mod changes change the owner's OP-XY: ask them first. Guide: [files](docs/files.md) (the file
@@ -78,7 +83,7 @@ from one revision of its spec (`protocol/v1.json`; `VERSION` exports it):
 
 | Package | Protocol spec | Devices it connects to |
 |---|---|---|
-| 0.1.x | 1.44 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later) |
+| 0.1.x | 1.45 (XY Forever's next release; 1.42: 0.4.0) | every XY Forever release (0.1.0 and later) |
 
 A mismatch is an `XyfError`, never a wrong answer. `Client.connect` throws `update_required` for a device older than
 protocol 1.1 (a development build from before the first release) and `protocol` for another major version. A command the device's `hello` does

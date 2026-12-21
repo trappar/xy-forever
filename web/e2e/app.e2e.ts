@@ -526,7 +526,7 @@ function storedOpenXyZip(osLdr: Buffer, content: Record<string, string>, selecte
   return Buffer.concat([...locals, ...centrals, eocd]);
 }
 
-test('Firmware: imports an Open-XY .zip, switches content automatically, and re-switches on active replace', async () => {
+test('Firmware: imports an Open-XY .zip; Boots next only saves the pick, the next start switches content', async () => {
   test.skip(found.why !== null, 'skipped: see the warning above');
   const officialCatalog = readFileSync(join(simRoot, 'content/op1_factory.json'));
   const officialSha = createHash('sha256').update(officialCatalog).digest('hex');
@@ -579,27 +579,36 @@ test('Firmware: imports an Open-XY .zip, switches content automatically, and re-
   const status = fw.getByTestId('firmware-status');
   await expect(status).toHaveText('Open-XY 0.0.8 is on your OP-XY.', { timeout: 20_000 });
 
-  // Selecting it switches /yaffs2/content/ automatically
-  await fw.getByRole('radio', { name: 'Open-XY 0.0.8 boots next' }).click();
-  await expect(status).toHaveText("Open-XY 0.0.8's content is in place.", { timeout: 20_000 });
-  expect(readFileSync(join(simRoot, 'content/display/fm2op.svg'), 'utf8')).toBe('<svg id="w1"/>');
-  expect(readFileSync(join(simRoot, 'content/op1_factory.json'), 'utf8')).toBe('{"web":1}\n');
+  // Boots next only saves the pick, as the OP-XY's knob 2 does (#457): no progress, no job, the content as it was; the
+  // next start switches it
+  const base = () => (JSON.parse(readFileSync(join(simRoot, 'xy-forever/config.json'), 'utf8')) as Config).desired.base;
+  const pick = async (name: string, id: string) => {
+    await fw.getByRole('radio', { name: `${name} boots next` }).click();
+    await expect(fw.getByRole('radio', { name: `${name} boots next` })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByTestId('progress')).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        await advance(simControl, 500);
+        return base();
+      })
+      .toBe(id);
+    await expect(status).toHaveText('');
+    expect(existsSync(join(simRoot, 'content/display/fm2op.svg'))).toBe(false);
+    expect(readFileSync(join(simRoot, 'content/op1_factory.json')).equals(officialCatalog)).toBe(true);
+  };
+  await pick('Open-XY 0.0.8', 'user-open-xy-0-0-8');
 
-  // Replacing while active automatically re-switches content
+  // Replacing it then sends the new build only: its content goes in place when it starts
   await fw
     .getByLabel('Replace Open-XY 0.0.8 with another .ldr or .zip')
     .setInputFiles({ name: 'open-xy-2.zip', mimeType: 'application/zip', buffer: zip2 });
   await add.getByRole('button', { name: 'Replace' }).click();
-  await expect(status).toHaveText('Open-XY 0.0.8 is replaced and its content is in place.', { timeout: 20_000 });
-  expect(existsSync(join(simRoot, 'content/display/fm2op.svg'))).toBe(false);
-  expect(readFileSync(join(simRoot, 'content/display/ether.svg'), 'utf8')).toBe('<svg id="w2"/>');
-  expect(readFileSync(join(simRoot, 'content/op1_factory.json'), 'utf8')).toBe('{"web":2}\n');
-
-  // Switching back to OP-XY 1.2.1 removes Open-XY files and restores official catalog
-  await fw.getByRole('radio', { name: 'OP-XY 1.2.1 boots next' }).click();
-  await expect(status).toHaveText("OP-XY 1.2.1's content is in place.", { timeout: 20_000 });
+  await expect(status).toHaveText(
+    'Open-XY 0.0.8 is replaced: your OP-XY starts the new one the next time it starts Open-XY 0.0.8.',
+    { timeout: 20_000 },
+  );
   expect(existsSync(join(simRoot, 'content/display/ether.svg'))).toBe(false);
-  expect(readFileSync(join(simRoot, 'content/op1_factory.json')).equals(officialCatalog)).toBe(true);
+  await pick('OP-XY 1.2.1', 'opxy-121');
   await page.close();
 });
 

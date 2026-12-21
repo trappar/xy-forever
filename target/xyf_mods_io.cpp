@@ -776,6 +776,15 @@ void base_pick_id(const char* id) {
     if (is_base(i)) base_pick(i);
 }
 
+uint32_t boots_next(const char* id) {
+    const uint32_t i = index_of(id);
+    if (i == ~0u) return xyf::usbp::s_not_found;
+    if (!is_base(i) || pack_marked(id)) return xyf::usbp::s_state;
+    if (sv.stage != sv_idle) return xyf::usbp::s_busy;
+    base_pick(i);
+    return s_ok;
+}
+
 const char* base_mark(uint32_t index) {
     const xyf::catalog::Catalog* c = xyf_boot::catalog();
     if (sv.stage != sv_idle || !c || index >= c->count) return 0;
