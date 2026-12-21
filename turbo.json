@@ -19,7 +19,6 @@
         "native/*.cpp",
         "native/*.hpp",
         "native/*.ipp",
-        "native/*.inc",
         "xy_forever/__init__.py",
         "xy_forever/build_formats.py",
         "xy_forever/build_modules.py",
