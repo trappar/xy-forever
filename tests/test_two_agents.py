@@ -292,7 +292,7 @@ class DeviceLock(unittest.TestCase):
         device_lock.private_root.cache_clear()
         with mock.patch.dict(os.environ, {'XYF_PRIVATE': ''}):
             self.assertEqual(device_lock.private_root(), paths.private_root())
-            self.assertEqual(device_lock.default_path(), paths.DEVICE_LOCK)
+            self.assertEqual(device_lock.default_path(), paths.private_root() / 'xy-forever/device.lock')
         device_lock.private_root.cache_clear()
         with mock.patch.dict(os.environ, {'XYF_PRIVATE': str(self.root)}):
             self.assertEqual(device_lock.private_root(), self.root.resolve())
