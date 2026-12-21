@@ -56,7 +56,7 @@ export default function DevicePage() {
         </div>
       )}
       {data && (
-        <div id="device-facts" ref={setFacts} className="relative flex max-w-[760px] flex-col gap-7">
+        <div id="device-facts" ref={setFacts} className="relative flex max-w-[960px] flex-col gap-7">
           <div className="flex flex-col gap-4">
             <div data-testid="boots-next" className="flex flex-col gap-1">
               <span className="text-muted-foreground">Boots next</span>
