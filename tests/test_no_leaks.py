@@ -46,7 +46,7 @@ TOOL_FOLDERS = {
     'simulator',  # xyf_dev/sim.py's state and stock image
     'neutral',  # scripts/dev/neutral.py's worktrees
     'bootloader-121-listing',
-}  # paths.LISTING_121, the re/ tools' input
+}  # paths.LISTING_121, the scripts/re/ tools' input
 KEY_FILE = re.compile(r'\bkeys/([A-Za-z0-9._-]+\.[A-Za-z0-9]+)')
 KEY_FILES = {'opxy-update-keys.json', 'opxy-tfw-public-key.json'}  # read by tfw_extract, xyf_package, sim
 HEX = re.compile(r'(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{64}|[0-9A-Fa-f]{32})(?![0-9A-Fa-f])')

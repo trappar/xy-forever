@@ -1,7 +1,7 @@
 """Reachable DDR functions of the 1.2.1 bootloader from entry points (direct calls).
 
-    uv run re/reach.py ADDR... > reach.txt      lines "<start> <end>", then "external ..."
-Output feeds re/spans.py.
+    uv run scripts/re/reach.py ADDR... > reach.txt      lines "<start> <end>", then "external ..."
+Output feeds scripts/re/spans.py.
 """
 
 import sys

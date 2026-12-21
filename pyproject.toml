@@ -69,7 +69,7 @@ xyf-hosttest = { path = "host" }
 # `uv run vulture`: dead code. Its false positives: tests/vulture_whitelist.py. The names below are found by pytest
 # and the device pass, not by calls; "[A-Z][a-z]*" is a test class (pytest finds unittest classes by type, not by name).
 # usb_proto_ids.py is generated from protocol/v1.json: it lists the whole protocol, used or not.
-paths = ["clients/python/src", "xyf_dev", "scripts", "tests", "re", "host"]
+paths = ["clients/python/src", "xyf_dev", "scripts", "tests", "host"]
 exclude = ["clients/python/src/xy_forever/usb_proto_ids.py"]
 ignore_names = ["step_*", "test_*", "setUp*", "tearDown*", "pytest_*", "Test*", "[A-Z][a-z]*", "log_message"]
 min_confidence = 60

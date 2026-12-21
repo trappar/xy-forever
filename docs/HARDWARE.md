@@ -21,4 +21,4 @@ raw listing: Ghidra's decompiler C is unreliable for parallel instructions and i
 - [The stock OS's log](hardware/os-log.md): the OS's logger, its per-start file in `/yaffs2/logs`, what a restart keeps
 - [Firmware packages](hardware/tfw.md): the `.tfw` format, keys, signatures, package contents, companion hazards
 - [OTP and the package check](hardware/otp.md): the OTP boot-ROM table, XY Forever's reader, `tfw.check`, the pack import's reader
-- [Reverse-engineering tools](hardware/tools.md): the listing scripts in `re/`, Ghidra
+- [Reverse-engineering tools](hardware/tools.md): the listing scripts in `scripts/re/`, Ghidra

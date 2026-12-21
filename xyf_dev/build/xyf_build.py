@@ -261,7 +261,7 @@ USB_L1_CALLS = {'11a03518'}  # the stock RCU reset
 # product and test modes): register 88a09d5c / unregister 88a09d44 the slot driver, allocate urb+buffer
 # 88a092ee, submit IN 88a08f24, recycle OUT 88a08f08, free 88a09418, kick an idle endpoint 88a094aa,
 # service a parked RX packet 88a0ba08. Start/stop are USB_CALLS. Reach: USB core and the stock
-# heap only. The product allows these calls with spans (re/spans.py) checked at build and boot.
+# heap only. The product allows these calls with spans (scripts/re/spans.py) checked at build and boot.
 # The two kicks run interrupt-path code from the main loop, so they are admitted
 # separately: 88a094aa (kick: finishes a sent transfer, takes the next from the queue) and 88a0ba08
 # (services reception for an endpoint), MTP only, first in a test build with one device test before

@@ -4,9 +4,9 @@ Part of [Hardware and stock-code facts](../HARDWARE.md).
 
 ## Reverse-engineering tools
 
-- **Listing tools:** `re/bootloader.py ADDR [-d N] [-a]` summarises functions;
-  `re/reach.py ROOTS` lists reachable functions; `re/spans.py REACH...` generates CRC
-  spans; `re/mtp_reach.py` runs the MTP reach and forbidden check. They read the
+- **Listing tools:** `scripts/re/bootloader.py ADDR [-d N] [-a]` summarises functions;
+  `scripts/re/reach.py ROOTS` lists reachable functions; `scripts/re/spans.py REACH...` generates CRC
+  spans; `scripts/re/mtp_reach.py` runs the MTP reach and forbidden check. They read the
   private listing and image, plus census reports from
   `REPORTS` (`xyf_dev/paths.py`).
 - **Ghidra:** `../tools/ghidra_12.1.4_PUBLIC` with the Blackfin module

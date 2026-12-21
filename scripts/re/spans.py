@@ -1,8 +1,8 @@
 """Merge reachable 1.2.1 functions into CRC spans for target/spans/*_spans.hpp.
 
-    uv run re/spans.py REACH.txt... > spans.txt
+    uv run scripts/re/spans.py REACH.txt... > spans.txt
 
-REACH files come from re/reach.py or re/mtp_reach.py. Words that differ from the
+REACH files come from scripts/re/reach.py or scripts/re/mtp_reach.py. Words that differ from the
 image in any cold census report (REPORTS/test-0*/**/*.bin, Tests 017-024) are
 excluded, because they change at run time. Prints C++ table rows; the build
 re-checks every CRC against the authenticated bootloader.
