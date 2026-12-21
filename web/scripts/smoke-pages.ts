@@ -13,7 +13,8 @@ const browser = await chromium.launch({
   args: ['--disable-blink-features=Serial,WebUSB'],
 });
 try {
-  const page = await browser.newPage({ acceptDownloads: true });
+  // Keep the Home canvases still during route checks. app.e2e.ts exercises the animations.
+  const page = await browser.newPage({ acceptDownloads: true, reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'requestMIDIAccess', { value: undefined });
   });
