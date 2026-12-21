@@ -33,7 +33,6 @@ STATUS = 0x02           # diag.status
 READ_FILE = 0x03        # file.read
 SCREEN = 0x04           # screen.read
 PEEK = 0x05             # diag.peek
-MTP_TEST = 0x07         # diag.engine_test
 PUT_BEGIN = 0x10        # stage.begin
 PUT_DATA = 0x11         # stage.data
 PUT_END = 0x12          # stage.end
@@ -183,14 +182,6 @@ COMMANDS = {
         request=(('address', 'u32', 4, False, None), ('bytes', 'u32', 4, False, None)),
         reply_size=(5, 1028), reply_on_error='status', reply_extensible=False,
         reply=(('address', 'u32', 4, False, None), ('data', 'rest', None, False, None)),
-        versions={}),
-    0x07: dict(
-        name='diag.engine_test', symbol='mtp_test', cls='dev', test_only=True, switch='XYF_MTP',
-        destructive=False, timeout_ms=60000, errors=('bad_request', 'identity', 'link'),
-        request_size=(4, 4), request_ignored=False,
-        request=(('hold_ms', 'u32', 4, False, None),),
-        reply_size=(64, 64), reply_on_error='full', reply_extensible=True,
-        reply=(('step', 'u32', 4, False, None), ('mounted', 'u32', 4, False, None), ('space', 'u32', 4, False, None), ('stat', 'u32', 4, False, None), ('dir', 'u32', 4, False, None), ('entries', 'u32', 4, False, None), ('closedir', 'u32', 4, False, None), ('fd', 'u32', 4, False, None), ('read', 'u32', 4, False, None), ('closed', 'u32', 4, False, None), ('wait_ms', 'u32', 4, False, None), ('stat2', 'u32', 4, False, None), ('space2', 'u32', 4, False, None), ('unmounted', 'u32', 4, False, None), ('entry_bytes', 'u32', 4, False, None), ('reserved', 'u32', 4, False, None)),
         versions={}),
     0x10: dict(
         name='stage.begin', symbol='put_begin', cls='product', test_only=False, switch=None,
@@ -481,7 +472,7 @@ COMMANDS = {
         reply=(('version', 'u32', 4, False, None), ('free_low', 'u32', 4, False, None), ('free_high', 'u32', 4, False, None)),
         versions={}),
     0x4c: dict(
-        name='dev.a_rehearsal', symbol='a_rehearsal', cls='product', test_only=False, switch='XYF_TFW_CHECK',
+        name='dev.a_rehearsal', symbol='a_rehearsal', cls='dev', test_only=True, switch='XYF_A_STAGE',
         destructive=False, timeout_ms=5000, errors=('bad_request', 'unsupported', 'state', 'sha', 'busy'),
         request_size=(8, 48), request_ignored=False,
         request=(('version', 'u32', 4, False, None), ('operation', 'u32', 4, False, None), ('kind', 'u32', 4, True, None), ('deadline_ms', 'u32', 4, True, None), ('sha256', 'bytes', 32, True, None)),
@@ -515,7 +506,7 @@ COMMANDS = {
                 reply=(('version', 'u32', 4, False, None), ('reason', 'text', None, False, 'ascii'))),
         }),
     0x65: dict(
-        name='diag.menu_log', symbol='menu_log', cls='dev', test_only=False, switch='XYF_USB_FILE_WRITE',
+        name='diag.menu_log', symbol='menu_log', cls='product', test_only=False, switch='XYF_USB_FILE_WRITE',
         destructive=False, timeout_ms=5000, errors=('bad_request', 'state'),
         request_size=(4, 4), request_ignored=False,
         request=(('from', 'u32', 4, False, None),),

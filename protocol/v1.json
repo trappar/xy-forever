@@ -115,7 +115,7 @@
     {
       "type": "0x02", "name": "diag.status", "symbol": "status", "class": "dev", "since": "1.0", "switch": null,
       "summary": "device counters as tagged binary blocks",
-      "timeout_ms": 5000, "destructive": false,
+      "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"ignored": true, "size": [0, 0], "fields": []},
       "reply": {"size": [0, 4092], "extensible": false, "on_error": "status", "fields": [
         {"name": "blocks", "type": "rest", "max_bytes": 4092, "doc": "a sequence of blocks `{u32 magic, u32 bytes, bytes...}`; the block layouts belong to the build (decoder: `xy_forever/census.py`) and change without notice"}
@@ -124,9 +124,9 @@
       "doc": "Development aid: the USB service's counters, the processor link, the file server, boot timing, the last dry-run boot, the menu's last input events and its frame times (`uv run xyf-host inputs`, `frames`)."
     },
     {
-      "type": "0x65", "name": "diag.menu_log", "symbol": "menu_log", "class": "dev", "since": "1.34", "switch": "XYF_USB_FILE_WRITE", "switch_optional": true,
+      "type": "0x65", "name": "diag.menu_log", "symbol": "menu_log", "class": "product", "since": "1.34", "switch": "XYF_USB_FILE_WRITE", "switch_optional": true,
       "summary": "read the XY Forever menu's log of this boot, live",
-      "timeout_ms": 5000, "destructive": false,
+      "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [4, 4], "fields": [
         {"name": "from", "type": "u32", "doc": "offset into this boot's lines (0: from the oldest line kept)"}
       ]},
@@ -158,7 +158,7 @@
     {
       "type": "0x04", "name": "screen.read", "symbol": "screen", "class": "product", "since": "1.0", "switch": null,
       "summary": "read part of the display framebuffer (screenshot)",
-      "timeout_ms": 5000, "destructive": false,
+      "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [4, 4], "fields": [
         {"name": "offset", "type": "u32", "range": [0, 245759], "doc": "byte offset into the framebuffer"}
       ]},
@@ -172,7 +172,7 @@
     {
       "type": "0x05", "name": "diag.peek", "symbol": "peek", "class": "dev", "test_only": true, "since": "1.0", "switch": null,
       "summary": "read device memory or registers (test only)",
-      "timeout_ms": 5000, "destructive": false,
+      "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [8, 8], "fields": [
         {"name": "address", "type": "u32", "doc": "first byte"},
         {"name": "bytes", "type": "u32", "range": [1, 1024], "doc": "bytes to read"}
@@ -183,34 +183,6 @@
       ]},
       "errors": ["range"],
       "doc": "Read-only, inside an allowlist of stock DDR, L2, L1 data and interrupt, reset and watchdog registers (usb_service.cpp peek_allowed, mmr_allowed); anything else is `range`."
-    },
-    {
-      "type": "0x07", "name": "diag.engine_test", "symbol": "mtp_test", "class": "dev", "test_only": true, "since": "1.0", "switch": "XYF_MTP", "switch_optional": true,
-      "summary": "storage self-test from processor B's main loop (test only)",
-      "timeout_ms": 60000, "destructive": false,
-      "request": {"size": [4, 4], "fields": [
-        {"name": "hold_ms", "type": "u32", "range": [0, 60000], "doc": "how long to hold the storage window open in the middle"}
-      ]},
-      "reply": {"size": [64, 64], "extensible": true, "on_error": "full", "fields": [
-        {"name": "step", "type": "u32", "doc": "last step reached (11 = all done)"},
-        {"name": "mounted", "type": "u32", "doc": "mount result"},
-        {"name": "space", "type": "u32", "doc": "storage info result"},
-        {"name": "stat", "type": "u32", "doc": "object info result"},
-        {"name": "dir", "type": "u32", "doc": "folder handle"},
-        {"name": "entries", "type": "u32", "doc": "folder entries listed"},
-        {"name": "closedir", "type": "u32", "doc": "folder close result"},
-        {"name": "fd", "type": "u32", "doc": "file handle"},
-        {"name": "read", "type": "u32", "doc": "bytes read"},
-        {"name": "closed", "type": "u32", "doc": "file close result"},
-        {"name": "wait_ms", "type": "u32", "doc": "time held"},
-        {"name": "stat2", "type": "u32", "doc": "object info result, again"},
-        {"name": "space2", "type": "u32", "doc": "storage info result, again"},
-        {"name": "unmounted", "type": "u32", "doc": "1 when unmounted"},
-        {"name": "entry_bytes", "type": "u32", "doc": "unused (0)"},
-        {"name": "reserved", "type": "u32", "doc": "unused (0)"}
-      ]},
-      "errors": ["bad_request", "identity", "link"],
-      "doc": "Runs the storage calls the old MTP code made, from B's main loop. The host waits 60 s plus hold_ms. To be renamed when the file engine (M2) replaces it."
     },
     {
       "type": "0x10", "name": "stage.begin", "symbol": "put_begin", "class": "product", "since": "1.0", "switch": null,
@@ -504,7 +476,7 @@
     {
       "type": "0x34", "name": "diag.key", "symbol": "key", "class": "dev", "test_only": true, "since": "1.0", "switch": null,
       "summary": "inject a key event into the menu (test only)",
-      "timeout_ms": 5000, "destructive": false,
+      "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [8, 8], "fields": [
         {"name": "key", "type": "u32", "range": [0, 63], "doc": "key number (xyf_host.py KEYS); 56..63 turn a knob one row, injected only: 56 + 2 × (knob − 1) back, the next number forward (a press turns; a release does nothing)"},
         {"name": "pressed", "type": "u32", "range": [0, 1], "doc": "1 press, 0 release"}
@@ -578,7 +550,7 @@
     {
       "type": "0x45", "name": "job.status", "symbol": "job_status", "class": "product", "since": "1.10", "switch": "XYF_USB_FILE_WRITE", "switch_optional": false,
       "summary": "progress of the running or last job",
-      "timeout_ms": 5000, "destructive": false,
+      "timeout_ms": 5000, "destructive": false, "answers_while_busy": true,
       "request": {"size": [4, 4], "fields": [
         {"name": "job", "type": "u32", "doc": "the job's id; 0: the running or last job"}
       ]},
@@ -936,9 +908,10 @@
       "type": "0x4c",
       "name": "dev.a_rehearsal",
       "symbol": "a_rehearsal",
-      "class": "product",
+      "class": "dev",
+      "test_only": true,
       "since": "1.22",
-      "switch": "XYF_TFW_CHECK",
+      "switch": "XYF_A_STAGE",
       "switch_optional": true,
       "summary": "transfer staged B input to A and admit it without writing",
       "timeout_ms": 5000,
@@ -1272,7 +1245,7 @@
     {"name": "hello", "message": "hello", "direction": "request", "seq": 1, "fields": {},
      "hex": "58460101000000004c8d0632"},
     {"name": "hello, answered", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
-     "fields": {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007efa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303037656661303166373030303737666666303062653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d30a08b68c0"},
+     "fields": {"info": "XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006efa01f700077fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0"}, "hex": "58468101e700000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d312e34353b696e7374616c6c3d73746f636b2d38386130366137653b76657273696f6e3d302e312e303b696d6167653d66343538653363633b6d6f64653d70726f647563743b7061796c6f61643d343136303b726561643d313032343b73746167653d373334303033323b636d64733d30303030303032303030303036656661303166373030303737666666303033653b6465763d313b636f6e6669726d3d313b74727573743d6e6f6e653b73657269616c3d6f6e3b706970653d343b7374616765323d3030b6deb5"},
     {"name": "hello, answered by a pre-v1 device", "message": "hello", "direction": "reply", "seq": 1, "status": "ok",
      "fields": {"info": "XYF1;service=usb;role=b;proto=1;install=stock-88a06a7e"}, "hex": "584681013a00000000000000585946313b736572766963653d7573623b726f6c653d623b70726f746f3d313b696e7374616c6c3d73746f636b2d3838613036613765263515c5"},
     {"name": "read 1024 bytes from offset 0", "message": "file.read", "direction": "request", "seq": 2,
@@ -1369,7 +1342,7 @@
     "statuses": [],
     "renames": [],
     "types": [
-      {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
+      {"first": "0x07", "last": "0x07", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.engine_test` (097's storage self-test through A's run entry), removed before the first release"}, {"first": "0x33", "last": "0x33", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14)"},
       {"first": "0x60", "last": "0x60", "kind": "retired", "item": "#1", "doc": "retired, never reused: the test command `diag.hang` until 1.13"},
       {"first": "0x48", "last": "0x48", "kind": "retired", "item": "#15", "doc": "retired, never reused: `tfw.check_role` (a firmware check with the selected processor's own OTP keys for the #15 device probe), removed before the first release"}, {"first": "0x4f", "last": "0x4f", "kind": "retired", "item": "#413", "doc": "retired, never reused: `packs.manage` until 1.38 (a pack's import over serial, its status, trace and timing; enable, disable and delete saves). Since 1.39 a tool puts the `.tfw` in `/yaffs2/xy-forever/inbox` (MTP, or a file write), saves the packs turned on and the delete marks with `config.set` version 2, and the next boot's plan imports, links and deletes them (`job.status` follows each step)"},
       {"first": "0x61", "last": "0x64", "kind": "dev", "item": "004", "doc": "new developer commands"}, {"first": "0x66", "last": "0x7f", "kind": "dev", "item": "004", "doc": "new developer commands"},

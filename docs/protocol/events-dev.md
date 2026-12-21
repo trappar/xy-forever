@@ -52,33 +52,15 @@ Request: empty (the device ignores any payload).
 |---|---|---|
 | `blocks` | rest, 0..4092 B | a sequence of blocks `{u32 magic, u32 bytes, bytes...}`; the block layouts belong to the build (decoder: `xy_forever/census.py`) and change without notice |
 
-On an error: the status only. Errors: none of its own. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Since 1.0.
+On an error: the status only. Errors: none of its own. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Answered while a job holds the
+device (others answer `busy` then). Since 1.0.
 
-### 0x65 `diag.menu_log`
-
-Read the XY Forever menu's log of this boot, live. Development aid (#356): what the menu showed and did this boot (its boot decision, notices and errors, jobs,
-restarts), from RAM, so it answers while storage does not. `state`: no menu log this boot. Changes nothing. `uv run xyf-host menu-log --follow` follows it.
-
-| Request field (4 bytes) | Type | Meaning |
-|---|---|---|
-| `from` | u32 | offset into this boot's lines (0: from the oldest line kept) |
-
-| Reply field, after the status (16 to 1024 bytes) | Type | Meaning |
-|---|---|---|
-| `boot` | u32 | this boot's number in the log file (0: the file is not read yet) |
-| `at` | u32 | offset of the first byte sent: past `from` when older lines were dropped (16 KiB kept) |
-| `end` | u32 | offset after this boot's last line |
-| `durable` | u32 | this boot's bytes already in `/yaffs2/xy-forever/log/menu.txt` |
-| `text` | rest, 0..1008 B | this boot's lines from `at`, ASCII, each `<seconds>.<ms> <text>` (the file's add `b<boot> ` before) |
-
-On an error: the status only. Errors: `bad_request`, `state`. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Build switch
-`XYF_USB_FILE_WRITE` (on in product builds; without it: `unsupported`). Since 1.34.
-
-Types 0x05, 0x07, 0x34, 0x42 are internal test commands, described only in the spec file; tools must not send them.
+Types 0x05, 0x34, 0x42, 0x4c are internal test commands, described only in the spec file; tools must not send them.
 
 ## Reserved for later versions
 
-Numbers reserved for later items, and retired numbers that are never used again. Not answered by any build: nothing here exists on the wire. Types 0x33..0x33:
+Numbers reserved for later items, and retired numbers that are never used again. Not answered by any build: nothing here exists on the wire. Types 0x07..0x07:
+retired, never reused: the test command `diag.engine_test` (097's storage self-test through A's run entry), removed before the first release. Types 0x33..0x33:
 retired, never reused: the test command `diag.guard` until 1.13 (the watchdog guard was removed in 1.14). Types 0x60..0x60: retired, never reused: the test
 command `diag.hang` until 1.13. Types 0x48..0x48: retired, never reused: `tfw.check_role` (a firmware check with the selected processor's own OTP keys for the
 #15 device probe), removed before the first release. Types 0x4f..0x4f: retired, never reused: `packs.manage` until 1.38 (a pack's import over serial, its

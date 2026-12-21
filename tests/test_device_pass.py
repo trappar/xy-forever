@@ -355,14 +355,6 @@ class FakeDevice:
             return 0, 'verified: default=%s\n' % argv[1], ''
         if name == 'install':
             return 0, 'install: ok, written 79312, active partition 1, verified sectors 155\n', ''
-        if name == 'mtp-test':
-            self.frames += 1
-            return (
-                0,
-                'connected fake\n'
-                + json.dumps(dict(status='ok', step=11, mounted=1, unmounted=1, entries=9, read=36, wait_ms=2000)),
-                '',
-            )
         return 2, 'unknown %s\n' % name, ''
 
     def port_gone(self, timeout):
@@ -574,7 +566,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(sorted(set(order), key=order.index), stages)
         self.assertEqual(order, sorted(order, key=stages.index))
         ran = {r['stage'] for r in self.summary['steps'] if r['result'] == 'PASS'}
-        self.assertEqual(ran, {'check', 'session', 'read', 'boot', 'writes', 'mtp', 'end'})
+        self.assertEqual(ran, {'check', 'session', 'read', 'boot', 'writes', 'end'})
         self.assertEqual(self.rows()[('config', 'pending')]['result'], 'SKIP')  # no package set
         found = dp.mods_row(dp.MODS_PACKAGES, 'fm2op')  # (position, rows)
         self.assertTrue(found is None or 0 <= found[0] < found[1])
@@ -610,7 +602,7 @@ class DevicePassTest(unittest.TestCase):
         passed = [r['stage'] for r in self.summary['steps'] if r['result'] == 'PASS']
         self.assertEqual(
             sorted(set(passed), key=passed.index),
-            ['check', 'session', 'read', 'install', 'protocol', 'boot', 'writes', 'mtp', 'end'],
+            ['check', 'session', 'read', 'install', 'protocol', 'boot', 'writes', 'end'],
         )
         install = self.dev.calls.index('install %s --yes-install' % build)
         self.assertLess(next(i for i, c in enumerate(self.dev.calls) if c.startswith('peek')), install)
@@ -620,7 +612,7 @@ class DevicePassTest(unittest.TestCase):
         self.assertEqual(
             [r['step'] for r in self.summary['steps'] if r['stage'] == 'end'], ['end-status', 'hold-off', 'keepalive']
         )
-        self.assertIn('hold off', self.dev.calls[self.dev.calls.index('mtp-test --hold-ms 2000 --yes-test') :])
+        self.assertEqual(self.dev.calls[-1], 'hold off')
         self.assertFalse(any(c.startswith(('guard', 'test-hang')) for c in self.dev.calls))
         self.assertFalse(self.dev.hold)
         self.assertEqual(self.dev.crash, 0)
@@ -644,40 +636,19 @@ class DevicePassTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             dp.parse_args(['--guard-test'])
 
-    def test_a_restart_after_mtp_fails_home_after_mtp_and_still_ends_the_session(self):
-        build = self.build()
-        dev = FakeDevice(hello=V1_HELLO)
-        real = dev.command
-
-        def restarted(argv, timeout, **limits):
-            result = real(argv, timeout, **limits)
-            if argv[0] == 'mtp-test':
-                dev.crash += 1  # a lost link restarted both
-            return result
-
-        dev.command = restarted
-        with patch.object(dp.host, 'load_build', return_value=(b'image', ['b', 'LDR ok'])):
-            code = self.run_pass(['--install', str(build)], dev=dev)
-        self.assertEqual(code, dp.EXIT_FAIL)
-        rows = self.rows()
-        self.assertEqual(rows[('mtp', 'home-after-mtp')]['result'], 'FAIL')
-        self.assertIn('crash restarts 0 -> 1', rows[('mtp', 'home-after-mtp')]['detail'])
-        for name in ('end-status', 'hold-off', 'keepalive'):
-            self.assertEqual(rows[('end', name)]['result'], 'PASS')
-
     def test_stop_on_failure_skips_the_rest_and_still_ends_the_session(self):
         code = self.run_pass(dev=FakeDevice(fail={'continue --dry-run'}))
         self.assertEqual(code, dp.EXIT_FAIL)
         rows = self.rows()
         self.assertEqual(rows[('boot', 'dry-run')]['result'], 'FAIL')
         self.assertIn('continue', rows[('boot', 'dry-run')]['detail'])
-        for key in (('boot', 'restart'), ('boot', 'keys'), ('writes', 'put-file'), ('mtp', 'mtp-test')):
+        for key in (('boot', 'restart'), ('boot', 'keys'), ('writes', 'put-file')):
             self.assertEqual(rows[key]['result'], 'SKIP')
             self.assertEqual(rows[key]['detail'], 'after FAIL of boot/dry-run')
         failed_at = self.dev.calls.index('continue --dry-run')
         later = self.dev.calls[failed_at + 1 :]
         self.assertIn('hold off', later)
-        self.assertFalse(any(c.startswith(('key', 'put-file', 'mtp-test')) for c in later))
+        self.assertFalse(any(c.startswith(('key', 'put-file')) for c in later))
         for name in ('end-status', 'hold-off', 'keepalive'):
             self.assertEqual(rows[('end', name)]['result'], 'PASS')
         self.assertEqual(self.keepalive.started, [self.folder])
@@ -851,14 +822,14 @@ class DevicePassTest(unittest.TestCase):
         real = dev.command
 
         def vanish(argv, timeout, **limits):
-            if argv[0] == 'mtp-test':
+            if argv[0] == 'put-file':
                 dev.answer = False
             return real(argv, timeout, **limits)
 
         dev.command = vanish
         self.assertEqual(self.run_pass(dev=dev), dp.EXIT_FAIL)
         rows = self.rows()
-        self.assertEqual(rows[('mtp', 'mtp-test')]['result'], 'FAIL')
+        self.assertEqual(rows[('writes', 'put-file')]['result'], 'FAIL')
         self.assertEqual(rows[('end', 'end-status')]['result'], 'FAIL')
         for name in ('hold-off', 'keepalive'):
             self.assertEqual(rows[('end', name)]['result'], 'SKIP')
@@ -1134,7 +1105,6 @@ class DevicePassTest(unittest.TestCase):
             (P.KEY, u32(51) + u32(1), False),
             (0x33, u32(1), True),
             (0x60, b'HANG', True),
-            (P.MTP_TEST, u32(0), False),
             (P.FILE_WRITE, BASE.encode() + b'x\0' + bytes(32), False),
             (P.CONTINUE, b'', False),
             (P.CONTINUE, u32(0), False),

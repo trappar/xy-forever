@@ -27,7 +27,7 @@ abandoned; our MTP responder uses the file engine from the main loop.
 |---|---|---|
 | `--xyf-product` | the product with boot model v3 (wide layout, USB service, menu, file/library boot, no embedded OS) | installs |
 | `--xyf-mods-check` | #414: the product with mods on (`XYF_MODS` 1), compiled and its module linked, never packaged (it reports the module's size against the window) | `mise run check` and CI, so the switched-off mod code keeps building |
-| `--xyf-frames` | #415: the measuring build, the product plus the frame log (`XYF_FRAME_LOG`; the mods check compiles it too); never the product (its verifier refuses the log) | `mise run build-frames`, [paces.md](../operating/paces.md) |
+| `--xyf-frames` | #415: the measuring build, the product plus the frame log and #8's A staging rehearsal (`XYF_FRAME_LOG`, `XYF_A_STAGE`; the mods check compiles them too); never the product (its verifier refuses both) | `mise run build-frames`, [paces.md](../operating/paces.md) |
 | `--xyf-uninstall-rehearsal` | #417: the product whose uninstall skips the stock boot write (`XYF_UNINSTALL_REHEARSAL`; the mods check compiles it too); never the product (its verifier refuses it) | `mise run build-rehearsal`, `scripts/uninstall_rehearsal.py` |
 | `--xyf-crash-trigger` | device test (#102): the product plus `diag.crash` (0x63), a fault on purpose for the crash screen (`scripts/crash_trigger.py`); never the product (its verifier refuses the trigger) | that test only |
 | `--verify` | re-check an existing build dir (mode from its manifest) | every install |
@@ -59,10 +59,11 @@ The C++ is one source tree compiled with different `-DXYF_…` switches per mode
 | `XYF_FILE_BOOT` | product | file/library boot with the menu inside its session (`file_boot.cpp`, `xyf_boot.hpp`) |
 | `XYF_MENU_LINK`, `XYF_REMOTE_READ` | product | the USB service's command link (`menu_link.cpp`), and A's storage server |
 | `XYF_USB_SERVICE` | product | the USB service on B |
-| `XYF_MTP` | product | A's file executor and B's self-test (`mtp-test`) |
+| `XYF_MTP` | product | A's file executor |
 | `XYF_TFW_CHECK` | product | `tfw.check`: B reads its OTP keys (`otp_keys.cpp`) and checks a `.tfw` (`native/tfw_check`) |
 | `XYF_USB_SET_DEFAULT`, `XYF_USB_FILE_WRITE`, `XYF_PLAIN_IMAGES`, `XYF_SERVICE_SCREEN`, `XYF_USB_MENU`, `XYF_MENU_ON_FAILURE`, `XYF_SERVICE_ON_MARKER_ONLY` | product | product boot, storage and USB features, proven on hardware |
 | `XYF_ONE_SESSION` | product | boot model v3 |
+| `XYF_FRAME_LOG`, `XYF_A_STAGE` | `--xyf-frames` (the mods check compiles them too; the simulator's `frames` variant has `XYF_A_STAGE`) | lab diagnostics, never the product (its verifier refuses them): the frame log (#415), and #8's RAM-only A staging rehearsal (`dev.a_rehearsal`) |
 | `XYF_NO_EMBEDDED` | product | no embedded OS; `xy_forever_no_image()` halt screen |
 | `XYF_MODS` | mods check (launch: off) | #393: mods in the menu and the boot plan (`target/xyf_mods_switch.hpp`, its default the one switch; the simulator's `--mods on\|off`); #414: off, mods.apply answers unsupported and the builder (`native/mod_*`) is not linked (`--verify` checks) |
 

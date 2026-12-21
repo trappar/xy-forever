@@ -233,6 +233,7 @@ VARIANTS = {
     'default': {},
     'pre-v1': {'hello': PRE_V1_HELLO},
     'uninstall-rehearsal': {'mode': 'xyf-uninstall-rehearsal'},
+    'frames': {'mode': 'xyf-frames'},  # the lab build's USB commands (XYF_A_STAGE: #8's A staging rehearsal)
 }
 
 

@@ -10,7 +10,8 @@ writer `88a06a7e` (commit-last A/B, power-loss safe).
 
 ### A admission rehearsal (#8, phase 1)
 
-Product developer command `dev.a_rehearsal` transfers the current verified USB staging input from
+The lab build's test command `dev.a_rehearsal` (`XYF_A_STAGE`: `--xyf-frames` and the simulator, never the
+product) transfers the current verified USB staging input from
 B's `0x8b820000` into **A's separate RAM** at the same address. It never invokes a writer. The
 cooperative B pump leaves one bounded file-client request out per pass; USB, menu and status keep
 running while A is delayed. Shipping B install/uninstall keep their existing path.

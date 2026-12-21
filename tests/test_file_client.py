@@ -203,7 +203,6 @@ class BoundsTest(unittest.TestCase):
         client = unit_text(ROOT / 'target/file_client.cpp')
         self.assertEqual(client.count(' = readdir('), 4)
         self.assertEqual(client.count('readdir_result(r.value)'), client.count(' = readdir('))
-        self.assertIn('C::readdir_result(int32_t(v))', unit_text(ROOT / 'target/usb_service.cpp'))
 
     def test_child_path(self):
         for folder, name, want in (

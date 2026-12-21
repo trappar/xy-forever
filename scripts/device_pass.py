@@ -83,9 +83,6 @@ Stages, in order. The first FAIL stops its stage; every later step is SKIP
            dot, the changes count); the Mods page again, knob 3's push: fm2op off, saved (mods= empty); home as at
            the start. Never m4 on home (it would build and boot). A failure: m1 (up to 3) until home shows; the
            row says what may be saved (fm2op off on the Mods page saves it back).
-  mtp      default: mtp-test --hold-ms 2000 (097: processor A's storage executor;
-           a hang inside it needs a power cycle), then home answers without a
-           restart and a read works.
   end      always once the device answered: status (a crash count left by a
            restart is cleared by a clean REBOOT), hold off, then scripts/keepalive.sh
            started on the session folder. No step anywhere turns a watchdog on: there is none.
@@ -147,8 +144,6 @@ T_BACK = 15.0  # REBOOT -> service answers again in ~3.7 s (Test 040)
 T_DRY = 20.0  # dry run: A mounts (up to ~5 s, 076), reads the default (0.5 s, 014), hand-off
 # 0.4 s (090), then the reset drops USB
 T_INSTALL = 120.0  # install ~14 s + verify 1.3 s (039); xyf_host's own bound is 900 s
-HOLD_MS = 2000
-T_MTP = 15.0  # mtp-test: HOLD_MS + the storage calls (097)
 T_KEEPALIVE = 10.0  # keepalive.sh's first status
 MARKER, MARKER_MAGIC = 0x8BFFF000, 0x52465859  # usb_service.hpp reboot marker ("YXFR")
 MARKER_BITS = ((0x100, 'held'), (0x400, 'menu'))
@@ -376,13 +371,6 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         ),
     ),
     (
-        'mtp',
-        (
-            ('mtp-test', T_MTP, 'mtp-test --hold-ms %d --yes-test: all 11 steps' % HOLD_MS),
-            ('home-after-mtp', T_ANSWER, 'no restart (frames kept, crash restarts 0), a read works, screenshot'),
-        ),
-    ),
-    (
         'end',
         (
             ('end-status', T_BACK + T_GONE + T_BACK, 'STATUS; a clean REBOOT if crash restarts > 0'),
@@ -391,7 +379,7 @@ STAGES = (  # (stage, steps: (name, bound in s, what it does))
         ),
     ),
 )
-DEFAULT_STAGES = ('read', 'protocol', 'boot', 'writes', 'mods', 'content', 'config', 'mtp')
+DEFAULT_STAGES = ('read', 'protocol', 'boot', 'writes', 'mods', 'content', 'config')
 # Steps the device simulator does not host (--sim): SKIP with this reason.
 SIM_SKIPS = {
     'keys': 'simulator: the menu screen and keys are not hosted',
@@ -653,9 +641,9 @@ class HostDevice:
     def __init__(self):
         self.port = None
 
-    def command(self, argv, timeout, install_timeout=None, mtp_timeout=None):
+    def command(self, argv, timeout, install_timeout=None):
         out, err, opened = io.StringIO(), io.StringIO(), []
-        saved = host.connect, host.INSTALL_TIMEOUT, host.MTP_TEST_TIMEOUT
+        saved = host.connect, host.INSTALL_TIMEOUT
 
         def connect(wait, *args, **kwargs):
             dev, port, text = saved[0](wait, *args, **kwargs)
@@ -665,7 +653,6 @@ class HostDevice:
 
         host.connect = connect
         host.INSTALL_TIMEOUT = install_timeout or host.INSTALL_TIMEOUT
-        host.MTP_TEST_TIMEOUT = mtp_timeout or host.MTP_TEST_TIMEOUT
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = host.main(['--timeout', '%g' % timeout] + list(argv))
@@ -679,7 +666,7 @@ class HostDevice:
             code = ERROR
             err.write('%s: %s\n' % (type(error).__name__, error))
         finally:
-            host.connect, host.INSTALL_TIMEOUT, host.MTP_TEST_TIMEOUT = saved
+            host.connect, host.INSTALL_TIMEOUT = saved
             for transport in opened:
                 with contextlib.suppress(OSError):
                     transport.close()
@@ -2201,31 +2188,6 @@ class Pass:
         if SCRATCH_ID in [e['name'] for e in self.ls(SCRATCH_INFO.rsplit('/', 2)[0])]:
             raise StepFail('%s is back after the restart' % SCRATCH_ID)
         return 'file identical, default %s, no %s' % (default, SCRATCH_ID)
-
-    # -- mtp -----------------------------------------------------------------------------------
-    def step_mtp_test(self):
-        _, usb = self.status()
-        self.state['frames'], self.state['crashes'] = usb.get('frames', 0), usb.get('crash_restarts')
-        out = self.ok(['mtp-test', '--hold-ms', HOLD_MS, '--yes-test'], T_ANSWER, mtp_timeout=T_MTP - HOLD_MS / 1000.0)
-        r = parse_json(out) or {}
-        if r.get('status') != 'ok' or r.get('step') != 11 or not r.get('mounted') or not r.get('unmounted'):
-            raise StepFail(
-                'mtp-test: status %s, stopped at step %s, mounted %s, unmounted %s'
-                % tuple(r.get(k) for k in ('status', 'step', 'mounted', 'unmounted'))
-            )
-        return 'all 11 steps: %s entries, read %s B, held %s ms' % (r.get('entries'), r.get('read'), r.get('wait_ms'))
-
-    def step_home_after_mtp(self):
-        _, usb = self.status()
-        if usb.get('frames', 0) <= self.state['frames']:
-            raise StepFail('frames %s <= %s: the device restarted' % (usb.get('frames'), self.state['frames']))
-        if usb.get('crash_restarts') != self.state['crashes']:  # a restart during MTP
-            raise StepFail(
-                'crash restarts %s -> %s: the device restarted' % (self.state['crashes'], usb.get('crash_restarts'))
-            )
-        self.slots(None)
-        self.shot('home-after-mtp.png')
-        return 'no restart (frames %s), slots read' % usb.get('frames')
 
     # -- end -----------------------------------------------------------------------------------
     def step_end_status(self):

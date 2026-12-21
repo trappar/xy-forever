@@ -306,28 +306,6 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.a_request(PATH_CLASS, 0x26, path=BASE + 'log')[0], -1)
         self.assertEqual(self.sim.status()['rw_open'], 1)
 
-    def hold_window(self, dev, hold_ms, probe):
-        """diag.engine_test in a thread (A's run entry holds the read-write window for hold_ms);
-        returns (thread, reply) once A deletes probe, i.e. the window is open. The clock is held (hold_clock): B's
-        hold ends only by the test's advance, never at the host's pace while the test acts in the window."""
-        reply = {}
-        self.sim.set('hold_clock', 1)
-        # The call waits on the test's own steps, not on the simulator alone: no SIM_CALL_S cap (timeout: a hang bound).
-        dev.sim_call_s = None
-
-        def run():
-            try:
-                reply['r'] = dev.call(P.MTP_TEST, struct.pack('<I', hold_ms), timeout=20.0 + hold_ms / 1000.0)
-            except Exception as e:  # a power cycle ends it
-                reply['error'] = e
-
-        thread = threading.Thread(target=run, daemon=True)
-        thread.start()
-        self.sim.until(
-            lambda: self.a_request(PATH_CLASS, 0x25, path=probe) == (0, 0), 'the read-write window open', 5000
-        )
-        return thread, reply
-
     @pytest.mark.sim
     def test_engine_refuses_brick_paths_on_a_with_b_bypassed(self):
         """Kept: Protected paths: A refuses brick paths itself, even with B bypassed."""
@@ -349,8 +327,11 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.a_request(PATH_CLASS, 0x29, 0, path='/fat320/x'), (-1, EACCES))
         for cls, op, argument, body in REFUSED_RAW:
             self.assertEqual(self.a_request(cls, op, argument, body=body), (-1, EACCES), (hex(cls), hex(op)))
-        # The run entry (diag.engine_test's held read-write window): every brick path refused...
-        thread, reply = self.hold_window(dev, 4000, '/yaffs2/probe-1')
+        # The write entry with its read-write window open (the clock held: no idle close meanwhile): every brick
+        # path refused...
+        self.sim.set('hold_clock', 1)
+        self.write_entry()
+        self.assertEqual(self.a_request(PATH_CLASS, 0x25, path='/yaffs2/probe-1'), (0, 0))
         for path in MARKER_SPELLINGS + ROOT_SPELLINGS:
             for op in (0x25, 0x27):  # unlink, rmdir
                 self.assertEqual(self.a_request(PATH_CLASS, op, path=path), (-1, EACCES), (path, hex(op)))
@@ -381,24 +362,10 @@ class SimulatorTest(unittest.TestCase):
         self.assertEqual(self.a_request(PATH_CLASS, 0x27, path='/yaffs2/emptydir'), (0, 0))
         self.assertFalse((root / 'xy-forever/log/old.bin').exists() or (root / 'emptydir').exists())
         self.assertTrue((root / 'newdir').is_dir())
-        self.sim.advance(4000)  # the hold's end, not waited for (B waits on A's reply)
+        self.assertEqual(self.a_request(PARTITION_CLASS, 9), (3, 0))  # op 9: the window closed
         self.sim.set('hold_clock', 0)
-        thread.join(30.0)
-        code, body = reply['r']
-        self.assertEqual((code, struct.unpack('<16I', body[:64])[0]), (0, 11))  # the self-test still passes
         self.assertTrue((root / 'bootloader.dev').exists())
-        # The raw layer in the run entry is b's bootloader asking (b restarted alone): a never
-        # answers or runs it; it closes storage and restarts.
-        boots = self.sim.status()['a_boots']
-        thread, reply = self.hold_window(dev, 3000, '/yaffs2/probe-2')
-        tag = self.sim.inject(PARTITION_CLASS, 0x14, 0)
-        self.wait(lambda s: s['a_boots'] > boots, what='A restarted')
-        self.sim.set('hold_clock', 0)
-        self.assertFalse(self.sim.injected(tag)['done'])
         self.assertEqual(bootpart.read_bytes() if bootpart.exists() else None, before)
-        self.assertTrue((root / 'bootloader.dev').exists())
-        self.sim.control('power')
-        self.wait(lambda s: s['listening'], what='menu with USB after the power cycle')
 
     @pytest.mark.sim
     def test_boot_requests_are_held_and_a_restarts(self):

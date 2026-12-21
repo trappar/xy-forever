@@ -48,7 +48,7 @@ answered; and (1.25) `serial`, as USB mode is picked. Tools ignore keys they do 
 The product build answers (227 bytes):
 
 ```text
-XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000007efa01f700077fff00be;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0
+XYF1;service=usb;role=b;proto=1.45;install=stock-88a06a7e;version=0.1.0;image=f458e3cc;mode=product;payload=4160;read=1024;stage=7340032;cmds=0000002000006efa01f700077fff003e;dev=1;confirm=1;trust=none;serial=on;pipe=4;stage2=0
 ```
 
 ### 0x03 `file.read`
@@ -86,4 +86,5 @@ bytes. A request that is not exactly 4 bytes, an offset past the end or no valid
 | `framebuffer` | u32 | the framebuffer's address (informational; also sent with `range`) |
 | `pixels` | rest, 1..1024 B | up to `max_read` bytes from `offset` |
 
-On an error: the status and `framebuffer`. Errors: `range`. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Since 1.0.
+On an error: the status and `framebuffer`. Errors: `range`. The reply never gains fields (it ends in `rest`). Tool timeout: 5 s. Answered while a job holds the
+device (others answer `busy` then). Since 1.0.

@@ -79,8 +79,8 @@ bool child_path(const char* folder, const char* name, char* out);
 // A's yaffs_dirent (any nonzero word, high bit set on the device), 0 at the end of the folder; the
 // error word at the end is the stock posix errno (0x8807da98), which stays from earlier calls, so it
 // says nothing. A's own refusal of a readdir answers -1 (storage_server, with a zeroed entry). Build
-// 165 took only 1 as an entry: every folder listed empty on the device. The MTP self-test and
-// file.list both read entries through this.
+// 165 took only 1 as an entry: every folder listed empty on the device. MTP and file.list read
+// entries through this.
 enum Folder : uint32_t { folder_entry = 0, folder_end, folder_error };
 uint32_t readdir_result(int32_t value);
 // CRC of the stock code the client calls (the builders, the master's request path, the class

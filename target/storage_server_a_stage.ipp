@@ -1,4 +1,4 @@
-// One quarantine seam, before engine entry, mounts or FD dispatch. Product only.
+// One quarantine seam, before engine entry, mounts or FD dispatch: the busy reply (product) and #8's staging (lab).
 #if defined(XYF_TFW_CHECK) || defined(XYF_CONTENT_SWITCH)
 U32 zero_body[128] __attribute__((section(".data"), aligned(32))) = {};
 void storage_busy_reply(U32 request, Stock121PeerSession& session) {
@@ -20,7 +20,7 @@ void storage_busy_reply(U32 request, Stock121PeerSession& session) {
     session.reply(request, 0xffffffffu, error_busy);
 }
 #endif
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
 namespace ais = xy_forever::a_install_stage;
 ais::State a_stage __attribute__((section(".data"))) = {};
 bool stage_query(U32 request, Stock121PeerSession& session) {

@@ -44,9 +44,9 @@ Part of the [XY Forever serial protocol 1.45](../PROTOCOL.md).
 | 0x49 | [`package.list`](cmd-storage.md#0x49-packagelist) | list packages and their exact identity |
 | 0x4a | [`state.get`](cmd-storage.md#0x4a-stateget) | read boot slots, content record and durable job intent |
 | 0x4b | [`storage.space`](cmd-storage.md#0x4b-storagespace) | report free storage bytes |
-| 0x4c | [`dev.a_rehearsal`](cmd-storage.md#0x4c-deva_rehearsal) | transfer staged B input to A and admit it without writing |
 | 0x4d | [`config.get`](cmd-config.md#0x4d-configget) | read the saved inputs: mod selection, safe mode, Mod memory (version 2: content packs too) |
 | 0x4e | [`config.set`](cmd-config.md#0x4e-configset) | save the mod selection, safe mode and Mod memory (version 2: content packs too), applied at the next boot |
+| 0x65 | [`diag.menu_log`](cmd-config.md#0x65-diagmenu_log) | read the XY Forever menu's log of this boot, live |
 
 A typical session: `hello`; then reads (`file.read`, `screen.read`); to write, `stage.begin`, `stage.data` in order, `stage.end`, then one of
 `file.write_staged`, `boot.install`, `boot.uninstall`.

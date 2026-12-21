@@ -1,5 +1,6 @@
-// Product-only, RAM-only rehearsal: one request left out per menu pass. No writer or filesystem mutation.
-#if defined(XYF_TFW_CHECK)
+// #8's RAM-only rehearsal (XYF_A_STAGE: the lab build, never the product): one request left out per menu pass. No
+// writer or filesystem mutation.
+#if defined(XYF_A_STAGE)
 namespace ais = xy_forever::a_install_stage;
 enum RehearsalStep { rs_enter, rs_preflight, rs_close, rs_begin, rs_chunk, rs_finalize, rs_digest, rs_abort };
 struct Rehearsal {

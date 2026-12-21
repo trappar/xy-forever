@@ -66,6 +66,7 @@ struct Stock121PeerSession {
     }
 };
 #define XYF_TFW_CHECK 1
+#define XYF_A_STAGE 1
 #define __attribute__(x) // The firmware's ELF data section has no role in this host-only seam test.
 #include "storage_server_a_stage.ipp"
 #undef __attribute__

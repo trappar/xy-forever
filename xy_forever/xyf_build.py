@@ -126,8 +126,9 @@ def image_name(candidate_sha256):
 
 def usb_switches(mode):
     """Build switches the USB service of a mode is compiled with that the protocol spec names."""
+    lab = {'XYF_A_STAGE'} if mode in A_STAGE_IN else set()
     mode = product_kind(mode)  # the MTP USB test build answers what the product does
-    return (
+    return lab | (
         ({'XYF_MTP'} if features(mode)['mtp'] else set())
         | ({'XYF_USB_FILE_WRITE'} if mode in FILE_WRITE_MODES else set())
         | ({'XYF_USB_SET_DEFAULT'} if mode in USB_SET_DEFAULT_MODES else set())
@@ -327,6 +328,11 @@ MODS_MODE, MODS_DEFINES = 'xyf-mods-check', ('-DXYF_MODS=1',)
 # counts the log's bytes (about 0.7 KB). The verifier refuses the log in every other mode.
 FRAMES_MODE, FRAMES_DEFINES = 'xyf-frames', ('-DXYF_FRAME_LOG=1',)
 FRAMES_IN = (FRAMES_MODE, MODS_MODE)
+# #8 phase 1: the RAM-only A install staging rehearsal (dev.a_rehearsal, target/usb_service_a_stage.ipp and A's
+# storage_server_a_stage.ipp) is a lab diagnostic, never the product: XYF_A_STAGE, in the measuring build beside the frame
+# log (and the mods check, so CI compiles it) and in the simulator. The verifier refuses it in every other mode.
+A_STAGE_DEFINES = ('-DXYF_A_STAGE=1',)
+A_STAGE_IN = FRAMES_IN
 # #417: the uninstall rehearsal (target/usb_service_uninstall.ipp un_flash), for iterating on the uninstall with no hands:
 # every step and screen of the uninstall but the stock boot write, then the tree removed and a restart into the menu,
 # where the first start runs (XY Forever stays in the boot partition). REHEARSAL_MODE is the product plus
@@ -1093,6 +1099,10 @@ def verify(out, stock, boot):
     )
     require(has('frame_log_mark') == (mode_name in FRAMES_IN), 'Frame log linked outside ' + ', '.join(FRAMES_IN))
     require(
+        has('rehearsal_command') == (mode_name in A_STAGE_IN),
+        'A staging rehearsal linked outside ' + ', '.join(A_STAGE_IN),
+    )
+    require(
         has('uninstall_rehearsal') == (mode_name in REHEARSAL_IN),
         'Uninstall rehearsal linked outside ' + ', '.join(REHEARSAL_IN),
     )
@@ -1246,7 +1256,7 @@ def verify(out, stock, boot):
         check_mtp_spans(boot)
         check_write_spans(boot)
         require(MTP_CALLS <= targets, 'MTP mode lacks its stock calls: ' + ', '.join(sorted(MTP_CALLS - targets)))
-        for needed in ('run_engine', 'decide_request', 'decide_engine', 'close_write_window', 'write_identity'):
+        for needed in ('decide_request', 'decide_engine', 'close_write_window', 'write_identity'):
             require(has(needed), 'MTP mode lacks ' + needed)
     check_peer_spans(boot)
     require(
@@ -1378,6 +1388,8 @@ def build(out, stock, boot, mode):
         flags = [*flags, *MODS_DEFINES]
     if mode_name in FRAMES_IN:
         flags = [*flags, *FRAMES_DEFINES]
+    if mode_name in A_STAGE_IN:
+        flags = [*flags, *A_STAGE_DEFINES]
     if mode_name in REHEARSAL_IN:
         flags = [*flags, *REHEARSAL_DEFINES]
     flags = [*flags, '-DXYF_CENSUS_REGIONS=24']

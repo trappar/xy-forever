@@ -7,7 +7,7 @@
 // One function decides every path: decide_engine. Processor A applies it to every request it
 // serves (storage_server.cpp serve_engine, through decide_request); processor B applies it to
 // every path it builds before sending one (storage_server.cpp client_read_file,
-// valid_write_path; usb_service.cpp's storage self-test), so B refuses early and A refuses
+// valid_write_path), so B refuses early and A refuses
 // again if B is wrong.
 //
 // Project rule: allow anything that can be recovered from without external hardware.

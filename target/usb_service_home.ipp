@@ -445,25 +445,22 @@ static U32 home_receive_chunk() {
         else if (type == t_crash) crash_command(seq, payload, length); // a fault on purpose (test build only)
 #endif
 #if defined(XYF_USB_FILE_WRITE)
-        else if (hash_active && type != P::t_status && type != P::t_screen && type != P::t_key && type != P::t_peek &&
-                 type != P::t_menu_log && type != P::t_job_status
+        else if (hash_active && !P::answers_while_busy(type)
 #if defined(XYF_MTP_SESSION)
                  && type != t_mtp_tunnel // the MTP test transport goes on, as MTP over USB does
 #endif
         )
             status_only(type, seq, P::s_busy); // #327: a file.hash runs (hash_turn); what reads RAM only answers
-        else if (uninstall_active() && type != P::t_job_status && type != P::t_status && type != P::t_screen)
-            status_only(type, seq, P::s_busy);
+        else if (uninstall_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
         else if (serial_change_blocked(gate)) status_only(type, seq, P::s_busy);
         else if (type == P::t_uninstall_start) uninstall_command(seq, payload, length);
 #if defined(XYF_TFW_CHECK)
-        else if ((pack_import_active || pack_taking) && type != P::t_status && type != P::t_screen &&
-                 type != P::t_key && // #291: STOP
-                 type != P::t_menu_log && type != P::t_job_status) // #375: what reads RAM only answers too
+        else if ((pack_import_active || pack_taking) && !P::answers_while_busy(type)) // #291: STOP is a key
             status_only(type, seq, P::s_busy);
+#endif
+#if defined(XYF_A_STAGE)
         else if (type == P::t_a_rehearsal) rehearsal_command(seq, payload, length);
-        else if (rehearsal_active() && type != P::t_status && type != P::t_screen && type != P::t_peek)
-            status_only(type, seq, P::s_busy);
+        else if (rehearsal_active() && !P::answers_while_busy(type)) status_only(type, seq, P::s_busy);
 #endif
 #if defined(XYF_MTP_SESSION)
         else if (type == t_mtp_tunnel) mtp_tunnel(seq, payload, length); // the test transport
@@ -487,9 +484,6 @@ static U32 home_receive_chunk() {
         else if (type == P::t_read_file) read_file(seq, payload, length);
         else if (type == P::t_screen) screen(seq, payload, length);
         else if (type == P::t_peek) peek(seq, payload, length);
-#if defined(XYF_MTP)
-        else if (type == P::t_mtp_test) mtp_test(seq, payload, length);
-#endif
         else if (type == P::t_put_begin) put_begin(seq, payload, length);
         else if (type == P::t_put_data) put_data(seq, payload, length);
         else if (type == P::t_put_end) put_end(seq);

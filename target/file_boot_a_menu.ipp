@@ -106,14 +106,14 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         const U32 command = session.last_command(), item = (command >> 8) & 0xffu;
         r.menu.commands_seen = handled;
         r.menu.last_command = command;
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
         // A staging can never become a normal BOOT/default prepared image. Every new
         // command revokes its ownership before any rescan, default plan or engine use.
         if (storage_server::discard_install_stage()) continue; // refuse this competing command, too
 #endif
 #if defined(XYF_ONE_SESSION) && defined(XYF_USB_FILE_WRITE)
         // Every command item but reads, writes and the USB switch closes the write window
-        // first (catalog, check, boot, set default, install, dry run, reboot, run entry).
+        // first (catalog, check, boot, set default, install, dry run, reboot).
         if (item != storage_server::command_item && item != storage_server::file_write_item &&
             item != storage_server::usb_mode_item) {
             storage_server::end_writes(storage);
@@ -149,19 +149,6 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
             usb_service::a_dry_run();
             continue;
         }
-#if defined(XYF_MTP)
-        if (item == storage_server::engine_run_item) {  // the engine's run entry until b's leave item (097)
-            a_prepared = 0xffffffffu;
-            session.set_rpc(true);                      // b's stock file requests reach the serve hook
-            storage_server::run_engine(session, storage);
-            handled = session.commands_seen();          // the leave item was consumed in run_engine
-            // 139: the run entry may have changed the library: rescan before b's next command (b asks
-            // for the catalog right after the leave item and returns to its menu).
-            catalog_bytes = a_rescan(storage, mounted, lib);
-            session.touch(now());
-            continue;
-        }
-#endif
         if (xyf::state_write::collect(a_collector, command)) {
             a_prepared = 0xffffffffu;
             usb_service::a_set_default(storage, lib, a_collector.hash);
@@ -340,7 +327,7 @@ bool role0_menu_boot(U32& bytes, U32& crc) {
         r.hash_ms = now();
         session.touch(now());
     }
-#if defined(XYF_TFW_CHECK)
+#if defined(XYF_A_STAGE)
     storage_server::discard_install_stage(); // session end, including failed/unmounted storage
 #endif
     if (mounted) {
