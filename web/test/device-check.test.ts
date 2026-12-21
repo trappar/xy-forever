@@ -25,10 +25,61 @@ function device(packs: string, base = 'opxy-121') {
 }
 const stale = (key: string) => queryClient.getQueryState([key])?.isInvalidated ?? false;
 
-it("reads the packs again once the OP-XY's saved packs differ from the ones shown (an undo on the OP-XY)", async () => {
+it('shows a switch from the device without rescanning either list', async () => {
   const { call } = device('snaps');
   await checkDevice();
-  expect(call).toHaveBeenCalledTimes(1); // one small request
+  expect(call).toHaveBeenCalledTimes(1);
+  expect([stale('packs'), stale('firmware')]).toEqual([false, false]);
+  for (const key of ['packs', 'firmware'])
+    expect(queryClient.getQueryData<Packs | Library>([key])?.saved.packs?.on).toEqual(['snaps']);
+});
+
+it('shows a known firmware delete mark and its undo, keeping the running firmware', async () => {
+  const { call } = device('snaps.tfw,tes\ndeleted=user-mine');
+  queryClient.setQueryData<Library>(
+    ['firmware'],
+    (lib) =>
+      lib && {
+        ...lib,
+        running: 'opxy-121',
+        entries: [{ id: 'user-mine', name: 'Mine', kind: 'user', own: true, source: '', contentList: false }],
+      },
+  );
+  const library = () => queryClient.getQueryData<Library>(['firmware']);
+  await checkDevice();
+  expect(library()?.saved.packs?.deleted).toEqual(['user-mine']);
+  call.mockResolvedValueOnce({
+    record: 1,
+    count: 0,
+    flags: 0,
+    saving: 0,
+    base: 'opxy-121',
+    generation: '',
+    mods: '',
+    packs: 'packs=snaps,tes\n',
+  });
+  await checkDevice();
+  expect(library()?.saved.packs?.deleted).toEqual([]);
+  expect(library()?.running).toBe('opxy-121');
+  expect([stale('packs'), stale('firmware')]).toEqual([false, false]);
+});
+
+it('does not clear a pending refresh when the device reports a switch', async () => {
+  device('snaps');
+  await queryClient.invalidateQueries({ queryKey: ['packs'] });
+  await checkDevice();
+  expect(stale('packs')).toBe(true);
+});
+
+it('keeps both refreshes when a switch and a base change arrive together', async () => {
+  device('snaps', 'user-mine');
+  await checkDevice();
+  expect([stale('packs'), stale('firmware')]).toEqual([true, true]);
+});
+
+it('keeps the full refresh for an unknown pack', async () => {
+  device('snaps,new');
+  await checkDevice();
   expect([stale('packs'), stale('firmware')]).toEqual([true, true]);
 });
 
@@ -79,5 +130,5 @@ it('allows the next check after a transient failure', async () => {
   expect(useConnection.getState().client).toBe(current);
   expect(stale('packs')).toBe(false);
   await checkDevice();
-  expect(stale('packs')).toBe(true);
+  expect(queryClient.getQueryData<Packs>(['packs'])?.saved.packs?.on).toEqual(['snaps']);
 });
