@@ -48,7 +48,7 @@
     "docs/files.md"
   ],
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.4"
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
