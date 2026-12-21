@@ -122,7 +122,7 @@ through the fake `navigator.serial` of `test/fake-serial.ts`; the app in Chrome 
 The run starts its own simulators (`python -m xyf_dev.sim --port 0` from the project venv; state under the private
 sessions folder; `XYF_TS_SIM_STATE`, `XYF_KEEP_SIM=1`). Without the private stock files or clang++ (CI) it skips the
 simulator tests with the reason. Their transport pauses on the simulator's clock (`simOpener`, `Transport.pause`).
-Budgets, on CPU time (`test/cpu.ts`, `test/run-budget.ts`): each test's and the run's; over one fails the run and
-names the test. Development uses Node 26 (pinned in `mise.toml`).
+Budgets, on CPU time (`test/cpu.ts`, `test/run-budget.ts`; on macOS the simulator's in instructions, which load does not
+raise): each test's and the run's; over one fails the run and names the test. Development uses Node 26 (pinned in `mise.toml`).
 
 Publishing: [npm](../../docs/operating/npm.md).

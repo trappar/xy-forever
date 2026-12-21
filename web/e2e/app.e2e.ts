@@ -281,17 +281,19 @@ function simRelease() {
 /**
  * Relays the page to the simulator, rewriting each HELLO reply's info (the same simulator executable handles every
  * boot, so the test says which build it reports, given the restart target the page asked for so far, if any);
- * returns that restart target.
+ * returns that restart target. hold: after a frame from the simulator, what to wait for before the next one goes on.
  */
 async function relayHello(
   page: Page,
   rewrite: (info: string, restart: number | undefined) => string,
+  hold?: (frame: v1.Frame) => Promise<unknown> | undefined,
 ): Promise<() => number | undefined> {
   let restart: number | undefined;
   await page.routeWebSocket('**/xyf-relay?*', (socket) => {
     const server = socket.connectToServer();
     const requests = new v1.FrameParser();
     const replies = new v1.FrameParser();
+    let held: Promise<unknown> = Promise.resolve();
     socket.onMessage((message) => {
       for (const frame of requests.feed(Buffer.from(message))) {
         if (frame.type === v1.TYPE['device.reboot']) restart = v1.decodeDeviceRebootRequest(frame.payload).target;
@@ -306,7 +308,9 @@ async function relayHello(
           if (reply.ok)
             payload = v1.encodeHelloReply({ ...reply, fields: { info: rewrite(reply.fields.info, restart) } });
         }
-        socket.send(Buffer.from(v1.encodeFrame(frame.type, frame.seq, payload)));
+        const send = () => socket.send(Buffer.from(v1.encodeFrame(frame.type, frame.seq, payload)));
+        if (!hold) send();
+        else held = held.then(() => (send(), hold(frame)));
       }
     });
   });
@@ -314,8 +318,12 @@ async function relayHello(
 }
 
 /** The first boot reports an older build (older(info)); the restarted one, the simulator's own. */
-const relayOlderFirstBoot = (page: Page, older: (info: string) => string): Promise<() => number | undefined> =>
-  relayHello(page, (info, restart) => (restart === undefined ? older(info) : info));
+const relayOlderFirstBoot = (
+  page: Page,
+  older: (info: string) => string,
+  hold?: (frame: v1.Frame) => Promise<unknown> | undefined,
+): Promise<() => number | undefined> =>
+  relayHello(page, (info, restart) => (restart === undefined ? older(info) : info), hold);
 
 /**
  * image with one byte of its first data record's payload changed: another build (other bytes, another image ID)
@@ -397,7 +405,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
   await fw.getByLabel('Name', { exact: true }).fill(LONG);
   await fw.getByLabel('Name', { exact: true }).press('Enter');
   const row = fw.locator('[data-firmware=user-stand-in]');
-  await expect(row).toContainText(LONG, { timeout: 1000 }); // at once, saved meanwhile
+  await expect(row).toContainText(LONG); // saved meanwhile
   await expect
     .poll(() => (JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { name: string }).name, {
       timeout: 20_000,
@@ -416,10 +424,10 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       })
       .toBe(marked);
   await fw.getByRole('button', { name: `Delete ${LONG}` }).click();
-  await expect(row.locator('td[data-state]')).toHaveText('delete', { timeout: 1000 });
+  await expect(row.locator('td[data-state]')).toHaveText('delete');
   await written(true);
   await fw.getByRole('button', { name: `Keep ${LONG}` }).click();
-  await expect(row.locator('td[data-state]')).toHaveText('', { timeout: 1000 });
+  await expect(row.locator('td[data-state]')).toHaveText('');
   await written(false);
   // a mark made on the OP-XY itself (its Firmware page, an undo in its changes list) shows here by itself
   const kept = record()!;
@@ -436,7 +444,7 @@ test('Firmware: refuses what is not an image, adds one under a name, replaces, r
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: `Start up with ${name}`, exact: true }) })
       .click(); // its drawn indicator
-    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked(); // before its write: the clock stands still
     await expect
       .poll(async () => {
         await advance(simControl, 500);
@@ -614,7 +622,7 @@ test('Firmware: imports an Open-XY .zip; the startup pick only saves, the next s
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: `Start up with ${name}`, exact: true }) })
       .click(); // its drawn indicator
-    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked({ timeout: 1000 }); // at once
+    await expect(fw.getByRole('radio', { name: `Start up with ${name}`, exact: true })).toBeChecked(); // before its write: the clock stands still
     await expect(fw.getByTestId('progress')).toHaveCount(0);
     await expect
       .poll(async () => {
@@ -695,9 +703,28 @@ test('an OP-XY older than the site: the Device page alone, its update, then ever
   try {
     await serveRelease(page, release, image);
     await page.route('**/canary/release.json', (route) => route.fulfill({ status: 404 }));
+    // the first progress report of each phase goes on to the page alone, once the bar has shown it: a busy page could
+    // otherwise draw only the last of a burst of reports
+    const barShows = (pattern: string) =>
+      page
+        .waitForFunction(
+          (p) => (window as unknown as { barTexts: string[] }).barTexts.some((t) => new RegExp(p).test(t)),
+          pattern,
+          { timeout: 0 }, // (load: no bound but the test's)
+        )
+        .catch(() => {}); // the page closed
+    const phases = new Set<number>();
     // an earlier release: an earlier version and protocol (outdated: only its update is sent)
-    const restart = await relayOlderFirstBoot(page, (info) =>
-      info.replace(/;version=[^;]+/, ';version=0.1.0').replace(/proto=1\.[0-9]+/, 'proto=1.40'),
+    const restart = await relayOlderFirstBoot(
+      page,
+      (info) => info.replace(/;version=[^;]+/, ';version=0.1.0').replace(/proto=1\.[0-9]+/, 'proto=1.40'),
+      (frame) => {
+        if (frame.type !== v1.TYPE.progress) return undefined;
+        const { phase } = v1.decodeProgressEvent(frame.payload);
+        if (phases.has(phase)) return undefined;
+        phases.add(phase);
+        return barShows(phase === 2 ? 'Read back \\d+ of \\d+ sectors' : 'Written \\d+ of \\d+ sectors');
+      },
     );
     await page.addInitScript(() => {
       // every text the update's bar shows, as it shows it (the device's write and read-back progress)

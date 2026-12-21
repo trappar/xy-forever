@@ -1,7 +1,8 @@
 // A Playwright reporter that holds the run to its budgets on CPU time, as the Python suite's are (tests/conftest.py):
 // each test's, by project (tests), and the sum of the run's tests' (runMs), about twice an unloaded run's; a test's
-// CPU time is its worker's and that of the processes the worker started (e2e/cpu.ts), and the budgets scale for
-// slower hardware (the client's test/cpu.ts budgetScale). Going over fails the run at its end and names the test;
+// work is its worker's and that of the processes the worker started (e2e/cpu.ts: instructions on macOS, which a busy
+// machine does not raise; CPU time on Linux), and the budgets scale for slower hardware (the client's test/cpu.ts
+// budgetScale). Going over fails the run at its end and names the test;
 // XYF_BUDGETS=off only reports. Wall time is only reported. Every run prints one line: the run's CPU and each
 // project's slowest test against their budgets. The hang bounds, on wall time (playwright.config.ts: timeout,
 // globalTimeout), stay the outer limit. Used by playwright.config.ts.

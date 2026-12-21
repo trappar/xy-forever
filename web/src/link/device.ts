@@ -34,8 +34,16 @@ function failed(error: unknown): void {
   notice(errorText(error), 'error');
 }
 
+/** A read's failure. A read the link cut while an action runs is that action's to report: an update's restart cuts the
+ * reads under way and the update finds the OP-XY again (then reads everything again), and a lost link fails the
+ * action too. Taken for a lost link, it would end the connection the update keeps, and with it the update's outcome. */
+function readFailed(error: unknown): void {
+  if (isXyfError(error, 'disconnected') && queryClient.isMutating() > 0) return;
+  failed(error);
+}
+
 export const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: (error) => failed(error) }),
+  queryCache: new QueryCache({ onError: readFailed }),
   mutationCache: new MutationCache({
     onMutate: (_variables, mutation) => notice(mutation.meta?.label ?? '', 'busy'),
     onSuccess: (_data, _variables, _result, mutation) => {
