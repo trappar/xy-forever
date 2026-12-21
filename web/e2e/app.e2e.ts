@@ -97,6 +97,7 @@ test('without a device Home offers Install and Connect, including at phone width
 });
 
 test('Home opens the boot sequence into the menu and copies the pip line', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); // its motion, on the page's own clock (below)
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {

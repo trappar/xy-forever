@@ -62,32 +62,59 @@ function allowed(origin: string | undefined): boolean {
   return origin === undefined || LOOPBACK_PAGE.test(origin);
 }
 
-/** One line to a simulator's control port; its JSON reply. */
+/** Idle connections to each control port, kept for the next line: the board serves many lines per client, and a new
+ * connection per line leaves a closed socket in TIME_WAIT each, which a loop of advances or status polls turns into
+ * thousands, until the local ports run out (as xyf_dev/sim.py's control keeps one). */
+const idle = new Map<number, net.Socket[]>();
+
+/** One line to a simulator's control port; its JSON reply. On a kept connection when one is idle, else a new one;
+ * any failure (a timeout too) closes it, so a late reply never answers another line. */
 export function control(port: number, line: string, timeoutMs = 3000): Promise<Record<string, unknown>> {
+  const kept = (idle.get(port) ?? []).filter((s) => !s.destroyed);
+  let sock = kept.pop();
+  idle.set(port, kept);
+  if (!sock) {
+    const fresh = net.createConnection({ host: '127.0.0.1', port });
+    fresh.on('error', () => {}); // a line's own listener reports it; idle, it closes (below)
+    fresh.on('close', () =>
+      idle.set(
+        port,
+        (idle.get(port) ?? []).filter((s) => s !== fresh),
+      ),
+    );
+    sock = fresh;
+  }
+  const conn = sock;
   return new Promise((resolve, reject) => {
-    const sock = net.createConnection({ host: '127.0.0.1', port });
     let text = '';
-    const timer = setTimeout(() => {
-      sock.destroy();
-      reject(new Error(`control ${line}: no answer`));
-    }, timeoutMs);
-    sock.on('connect', () => sock.write(line + '\n'));
-    sock.on('data', (d: Buffer) => {
-      text += d.toString();
-      if (text.endsWith('\n')) sock.end();
-    });
-    sock.on('error', (e) => {
+    const done = (error: Error | null, reply?: Record<string, unknown>): void => {
       clearTimeout(timer);
-      reject(e);
-    });
-    sock.on('close', () => {
-      clearTimeout(timer);
-      try {
-        resolve(JSON.parse(text) as Record<string, unknown>);
-      } catch {
-        reject(new Error(`control ${line}: ${text}`));
+      conn.off('data', data).off('error', failed).off('close', closed);
+      if (error) {
+        conn.destroy();
+        reject(error);
+        return;
       }
-    });
+      conn.unref(); // an idle connection keeps no process alive
+      idle.set(port, [...(idle.get(port) ?? []), conn]);
+      resolve(reply!);
+    };
+    const data = (d: Buffer): void => {
+      text += d.toString();
+      const at = text.indexOf('\n');
+      if (at < 0) return;
+      try {
+        done(null, JSON.parse(text.slice(0, at)) as Record<string, unknown>);
+      } catch {
+        done(new Error(`control ${line}: ${text}`));
+      }
+    };
+    const failed = (e: Error): void => done(e);
+    const closed = (): void => done(new Error(`control ${line}: ${text || 'the connection closed'}`));
+    const timer = setTimeout(() => done(new Error(`control ${line}: no answer`)), timeoutMs);
+    conn.ref();
+    conn.on('data', data).on('error', failed).on('close', closed);
+    conn.write(line + '\n');
   });
 }
 

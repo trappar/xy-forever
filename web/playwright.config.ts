@@ -27,10 +27,14 @@ function freePort(): Promise<number> {
 const planted = process.env['XYF_E2E_PLANTED'] === '1';
 process.env['XYF_E2E_PORT'] ??= String(await freePort()); // the workers load this file again: same port
 const url = (process.env['XYF_E2E_URL'] = `http://127.0.0.1:${process.env['XYF_E2E_PORT']}/`);
-/** The system Chrome (no browser download), headless; features: the Blink features switched off. */
+/** The system Chrome (no browser download), headless; features: the Blink features switched off. Reduced motion on
+ * every page, browser.newPage's too (a test that looks at the motion asks for it): an animation draws at the wall's
+ * pace, so its work would grow as a busy machine slows the run, and count against the budgets (the Home and Device
+ * pages' figure: 120 to 175 ms of the budgets' measure a second). */
 const chrome = (features: string): Partial<PlaywrightTestOptions & PlaywrightWorkerOptions> => ({
   channel: 'chrome',
   headless: true,
+  reducedMotion: 'reduce',
   launchOptions: { args: [`--disable-blink-features=${features}`] },
 });
 

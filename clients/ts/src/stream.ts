@@ -3,7 +3,7 @@
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
 import { XyfError, isXyfError, statusError } from './errors.ts';
 import { checkWaitMs, sha256 } from './client.ts';
-import { retryBusy } from './busy.ts';
+import { afterJob, retryBusy } from './busy.ts';
 import type { CallOptions, Client, TransferOptions } from './client.ts';
 import * as v1 from './v1.ts';
 
@@ -17,7 +17,9 @@ export async function writeStream(
   const crc = v1.crc32(data);
   const call = { signal: options.signal, timeoutMs: options.timeoutMs };
   const digest = await sha256(data);
-  await client.call('file.write_begin', { path, size: data.length, crc, sha256: digest }, call);
+  // busy at the start (a startup pick's save, a write window closing) is waited out, as for every file command
+  const begin = () => client.call('file.write_begin', { path, size: data.length, crc, sha256: digest }, call);
+  await afterJob(client, () => retryBusy(client, begin, call), call);
   await sendPieces(client, 'file.write_data', data, options);
   options.onCheck?.(); // file.write_end reads the file back before it answers
   const reply = await writeEnd(client, path, {

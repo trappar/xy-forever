@@ -607,7 +607,8 @@ export class Client {
     return out;
   }
 
-  /** Stages data in the device's RAM (stage.begin, stage.data in chunks, stage.end). */
+  /** Stages data in the device's RAM (stage.begin, stage.data in chunks, stage.end); a `busy` at the start is waited
+   * out (waited). */
   async stage(data: Uint8Array, options: TransferOptions = {}): Promise<Staged> {
     const limit = this.infoNow.limits.stage;
     if (data.length === 0 || data.length > limit) {
@@ -618,7 +619,7 @@ export class Client {
       );
     }
     const staged: Staged = { size: data.length, crc32: v1.crc32(data), sha256: await sha256(data) };
-    await this.call('stage.begin', staged, options);
+    await this.waited('stage.begin', staged, options);
     await sendPieces(this, 'stage.data', data, options); // MAX_DATA pieces, hello pipe of them in flight
     await this.call('stage.end', undefined, options);
     return staged;
@@ -691,10 +692,20 @@ export class Client {
     options: CallOptions,
   ): Promise<ReplyOf<N>> {
     try {
-      return await afterJob(this, () => retryBusy(this, () => this.call(name, request, options), options), options);
+      return await this.waited(name, request, options);
     } catch (error) {
       throw plainFileError(error, path);
     }
+  }
+
+  /** call, with `busy` waited out (busy.ts): while the write window closes, and while a job of the OP-XY's own runs to
+   * its end (such as the save of a startup pick at its quiet moment); one that stalls is `busy`. */
+  private async waited<N extends ProductCommand>(
+    name: N,
+    request: RequestOf<N>,
+    options: CallOptions,
+  ): Promise<ReplyOf<N>> {
+    return await afterJob(this, () => retryBusy(this, () => this.call(name, request, options), options), options);
   }
 
   /**
@@ -807,9 +818,10 @@ export class Client {
     return this.call('boot.install', { sha256: sha }, options);
   }
 
-  /** Restarts the device (to the menu, or the default firmware) and waits up to goneMs for the link to drop. */
+  /** Restarts the device (to the menu, or the default firmware), once it is not busy (waited), and waits up to goneMs
+   * for the link to drop. */
   async reboot(to: 'menu' | 'os' = 'menu', options: CallOptions & { goneMs?: number } = {}): Promise<void> {
-    await this.call('device.reboot', { target: to === 'os' ? 1 : 2 }, options);
+    await this.waited('device.reboot', { target: to === 'os' ? 1 : 2 }, options);
     if (!(await this.current.waitClosed(options.goneMs ?? 5000))) await this.current.close();
   }
 
@@ -835,17 +847,18 @@ export class Client {
     if (!(await this.current.waitClosed(options.goneMs ?? 5000))) await this.current.close();
   }
 
-  /** Stay in the XY Forever menu across restarts until power-off. */
+  /** Stay in the XY Forever menu across restarts until power-off; once the device is not busy (waited). */
   async hold(on: boolean, options: CallOptions = {}): Promise<void> {
-    await this.call('service.hold', { on: on ? 1 : 0 }, options);
+    await this.waited('service.hold', { on: on ? 1 : 0 }, options);
   }
 
-  /** Is the .tfw at path official, and do the device's own keys open it? Reads only. */
+  /** Is the .tfw at path official, and do the device's own keys open it? Reads only, once the device is not busy
+   * (waited). */
   async tfwCheck(
     path: string,
     options: CallOptions = {},
   ): Promise<{ pass: boolean; reason: number; why: string; publicKeySha256: Uint8Array }> {
-    const r = await this.call('tfw.check', { path }, options);
+    const r = await this.waited('tfw.check', { path }, options);
     return {
       pass: r.verdict === 0,
       reason: r.reason,

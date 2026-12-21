@@ -131,22 +131,31 @@ class RanDeleted(I.PackSetup):
         self.assertEqual(self.saved()[1], None)
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
 
-    def ran_marked(self):
-        """1.2.1 picked, A marked; then menu.converge mode 1 with the clock held, until the plan saves the settings
-        (the record, before A's delete)."""
+    def marked(self, armed=lambda: None):
+        """1.2.1 picked, A marked; then menu.converge mode 1 with the clock held. Held, each request goes through
+        self.held: B may be in a wait on device time when it comes, so it moves the clock until the reply."""
         self.assertEqual(self.pick(STOCK), ids.S_OK)
         self.written(STOCK)
         self.save('delete', SLOT, (self.saved()[0], SLOT))
+        armed()
         self.sim.set('hold_clock', 1)
         self.addCleanup(self.sim.set, 'hold_clock', 0)
         deadline = time.monotonic() + bounds.WAIT_S
-        while (code := device_jobs.converge(self.dev, 1)[0]) == ids.S_BUSY:
+        while (code := self.held(lambda: device_jobs.converge(self.dev, 1))[0]) == ids.S_BUSY:
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(50)
         self.assertEqual(code, ids.S_OK)
-        while (f := device_jobs.job_status(self.dev)[1]) is None or f['plan_label'] != 'Saving settings':
+
+    def ran_marked(self):
+        """marked, until the plan saves the settings (the record, before A's delete)."""
+        self.marked()
+        deadline = time.monotonic() + bounds.WAIT_S
+        while (f := self.status()) is None or f['plan_label'] != 'Saving settings':
             self.assertLess(time.monotonic(), deadline)
             self.sim.advance(1)
+
+    def status(self):
+        return self.held(lambda: device_jobs.job_status(self.dev))[1]
 
     def deleted_next(self, plan):
         """The next boot's plan deletes A as any marked firmware (no longer the default), then saves its mark cleared."""
@@ -160,9 +169,9 @@ class RanDeleted(I.PackSetup):
         record kept its mark), and the next boot deletes it."""
         self.ran_marked()
         for pressed in (1, 0):
-            self.assertEqual(self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed))[0], ids.S_OK)
+            self.assertEqual(self.held(lambda: self.dev.call(ids.KEY, struct.pack('<II', STOP, pressed)))[0], ids.S_OK)
         deadline = time.monotonic() + bounds.WAIT_S
-        while (f := device_jobs.converge(self.dev, 0)[1]) is None or f['state'] == 1:
+        while (f := self.held(lambda: device_jobs.converge(self.dev, 0))[1]) is None or f['state'] == 1:
             self.assertLess(time.monotonic(), deadline, f)
             self.sim.advance(20)
         self.assertNotEqual(f['state'], 3, f)  # the menu stays
@@ -173,17 +182,18 @@ class RanDeleted(I.PackSetup):
         self.deleted_next(self.boot())
 
     def test_a_cut_before_its_delete_keeps_its_mark(self):
-        """The power cut once the settings are saved, as A's delete starts: the record kept A's mark, so the
-        power-on's plan deletes it."""
-        self.ran_marked()
+        """The power cut once the settings are saved, before A's delete: the record kept A's mark, so the power-on's
+        plan deletes it. The cut comes right after the plan's eighth rename, whatever the host's pace: the four the
+        content's facts are put with, the record's two (config.json kept as config.json.old, the new one in its
+        place), the save-time log's, then workspace-state.json's, the last of the step (A's delete renames next)."""
+        self.marked(lambda: (self.sim.set('rename_fault_kind', 2), self.sim.set('rename_fault', 8)))
         deadline = time.monotonic() + bounds.WAIT_S
-        while device_jobs.job_status(self.dev)[1]['plan_label'] != 'Deleting Development A':
+        while not self.sim.status()['cuts']:
             self.assertLess(time.monotonic(), deadline)
-            self.sim.advance(1)
-        self.assertEqual(self.saved()[1], SLOT)  # the record, written with the mark
+            self.sim.advance(10)
         self.dev.t.close()
         self.sim.set('hold_clock', 0)
-        self.sim.control('power play')  # cut, then the menu
+        self.assertTrue((self.root / 'xy-forever/firmware' / SLOT).exists())
         self.sim.wait_listening(30.0)
         self.dev = self.connect()
         self.assertEqual(self.saved()[1], SLOT)
