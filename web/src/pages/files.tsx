@@ -15,7 +15,7 @@ import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { downloadBlob } from '@/lib/download.ts';
 import { confirmAction, promptText } from '@/app/ask.tsx';
-import { device, queryClient, useAction } from '@/link/device.ts';
+import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
 import {
   STORAGES,
   TOP,
@@ -67,6 +67,8 @@ export default function FilesPage() {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   /** The transfer under way: a fraction, null without a known total, undefined for none. */
   const [progress, setProgress] = useState<number | null | undefined>(undefined);
+  /** The file the OP-XY reads back to check it after an upload (no measure meanwhile), as Content says it. */
+  const [checking, setChecking] = useState<string | null>(null);
   const { data: entries } = useQuery({
     queryKey: ['files', cwd],
     queryFn: () => list(cwd),
@@ -114,17 +116,27 @@ export default function FilesPage() {
       ))
     )
       return;
+    const client = device();
     try {
       for (const f of files) {
         const target = joinPath(cwd, f.name);
         refuse(changeRefusal(target));
-        await device().writeFile(target, new Uint8Array(await f.arrayBuffer()), {
-          onProgress: (done, total) => setProgress(total ? done / total : null),
-          onCheck: () => setProgress(null), // the OP-XY reads it back: no measure
-        });
+        setChecking(null);
+        try {
+          await client.writeFile(target, new Uint8Array(await f.arrayBuffer()), {
+            onProgress: (done, total) => setProgress(total ? done / total : null),
+            onCheck: () => {
+              setChecking(f.name);
+              setProgress(null); // the OP-XY reads it back: no measure
+            },
+          });
+        } catch (error) {
+          throw linkLost(client, error, `uploading ${f.name}`) ?? error;
+        }
       }
     } finally {
       setProgress(undefined);
+      setChecking(null);
     }
     await refresh();
   }, 'Uploading...');
@@ -222,7 +234,10 @@ export default function FilesPage() {
         )}
       </div>
       {progress !== undefined && (
-        <ProgressPanel title={upload.isPending ? 'Uploading' : 'Downloading'} fraction={progress} />
+        <ProgressPanel
+          title={upload.isPending ? (checking === null ? 'Uploading' : `Checking ${checking}`) : 'Downloading'}
+          fraction={progress}
+        />
       )}
       <table className="t w-full">
         <thead>

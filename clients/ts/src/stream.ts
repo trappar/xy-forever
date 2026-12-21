@@ -2,8 +2,9 @@
 // go straight into a temporary file on the OP-XY; the device checks them, reads the file back and renames it onto the
 // target in one step, so a cut cable or a power cut leaves the old file or the new one. No staging-size limit.
 import { XyfError, isXyfError, statusError } from './errors.ts';
-import { sha256 } from './client.ts';
-import type { Client, TransferOptions } from './client.ts';
+import { checkWaitMs, sha256 } from './client.ts';
+import { retryBusy } from './busy.ts';
+import type { CallOptions, Client, TransferOptions } from './client.ts';
 import * as v1 from './v1.ts';
 
 /** Client.writeFile: the caller checked the path (checkChange) first. */
@@ -19,9 +20,9 @@ export async function writeStream(
   await client.call('file.write_begin', { path, size: data.length, crc, sha256: digest }, call);
   await sendPieces(client, 'file.write_data', data, options);
   options.onCheck?.(); // file.write_end reads the file back before it answers
-  const reply = await client.call('file.write_end', undefined, {
+  const reply = await writeEnd(client, path, {
     signal: options.signal,
-    timeoutMs: options.timeoutMs ?? 60_000 + Math.ceil(data.length / 20),
+    timeoutMs: options.timeoutMs ?? checkWaitMs(data.length),
   });
   if (reply.written !== data.length || reply.readback_crc !== crc) {
     throw new XyfError(
@@ -39,6 +40,32 @@ export async function writeStream(
     });
   }
   return { written: reply.written, readbackCrc: reply.readback_crc, hashed: back !== undefined };
+}
+
+/**
+ * file.write_end, sent once more when no reply comes in call.timeoutMs (lost on the way, or a slow check). The OP-XY
+ * reads the next request only once the check has ended, and answers a repeat of a write_end that succeeded with the
+ * same reply (usb_menu_stream.cpp write_end, stream_done); after a failed one, the repeat is an error too. `busy`
+ * while the write window then closes is waited out (retryBusy).
+ */
+async function writeEnd(client: Client, path: string, call: CallOptions & { timeoutMs: number }) {
+  try {
+    return await client.call('file.write_end', undefined, call);
+  } catch (error) {
+    if (!isXyfError(error, 'timeout')) throw error;
+  }
+  try {
+    return await retryBusy(client, () => client.call('file.write_end', undefined, call), call);
+  } catch (error) {
+    if (!isXyfError(error, 'timeout', 'state', 'busy')) throw error; // aborted, disconnected, a check's own error
+    const why = error.code === 'timeout' ? 'no answer' : error.message;
+    throw new XyfError(
+      error.code,
+      `file.write_end ${path}: the OP-XY did not confirm its check of the file (asked twice, ` +
+        `${Math.round(call.timeoutMs / 1000)} s each): ${why}`,
+      { command: 'file.write_end', status: error.status, fields: error.fields, cause: error },
+    );
+  }
 }
 
 // A piece cut short on the way is dropped by the device (bad CRC), and the pieces after it in flight answer `range`.

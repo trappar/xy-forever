@@ -36,7 +36,7 @@ import { OpXy } from '@/components/op-xy.tsx';
 import { cn } from '@/lib/utils.ts';
 import { reread, rereadStopped, savePack, showChange, useLibrary } from '@/manage/data.ts';
 import type { FirmwareRow, Library } from '@/manage/data.ts';
-import { device, queryClient, useAction } from '@/link/device.ts';
+import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
 
 const WARNING = "XY Forever doesn't check what this firmware does. Only install firmware from someone you trust.";
@@ -129,12 +129,13 @@ export default function FirmwarePage() {
           setSending({ title: `Putting ${label}'s content in place`, fraction: stage.fraction });
         else setSending({ title: `Sending ${label}`, fraction: stage.total ? stage.done / stage.total : 0 });
       };
+      const client = device();
       setSending({ title: `Sending ${label}`, fraction: 0 });
       try {
         const target = replace ? { replace: replace.id } : { name };
         const result = bundle
-          ? await addOpenXyFirmware(device(), bundle, target, { sender, onStage })
-          : await addFirmware(device(), data, target, { sender, onStage });
+          ? await addOpenXyFirmware(client, bundle, target, { sender, onStage })
+          : await addFirmware(client, data, target, { sender, onStage });
         setChosen(null);
         setDone(
           result.replaced
@@ -143,9 +144,11 @@ export default function FirmwarePage() {
               : `${result.name} is replaced: your OP-XY starts the new one the next time it starts ${result.name}.`
             : `${result.name} is on your OP-XY.`,
         );
+      } catch (error) {
+        throw linkLost(client, error, `adding ${label}`) ?? error;
       } finally {
         setSending(null);
-        await reread('firmware', 'space');
+        if (client.connected) await reread('firmware', 'space');
       }
     },
   );

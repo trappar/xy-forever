@@ -3,7 +3,7 @@
 // chunk limits. No simulator.
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Client, OLDEST_PROTOCOL, RESEND_MS, XyfError, decodeScreen, sha256, SCREEN } from '../src/index.ts';
-import { parseSlot } from '../src/client.ts';
+import { checkWaitMs, parseSlot } from '../src/client.ts';
 import type { Transport, TransportSink } from '../src/index.ts';
 import * as v1 from '../src/v1.ts';
 
@@ -670,6 +670,82 @@ describe('read streams and pipelined writes (1.33, hello pipe)', () => {
     expect(await run.outcome).toMatchObject({ code: 'timeout' });
     expect(offsets(dev).slice(4)).toEqual([[0, 4096], ...Array(4).fill([0, v1.PUT_CHUNK])]); // the resend, 4 alone
     expect(dev.count(v1.TYPE['file.write_end'])).toBe(0);
+  });
+
+  const HASH = v1.TYPE['file.hash'],
+    END = v1.TYPE['file.write_end'];
+  /** A FileDevice that answers file.hash with FILE's hash, through answer(f, n): n counts that type's requests. */
+  async function checkDevice(answer: (f: v1.Frame, n: number, dev: FileDevice) => boolean): Promise<FileDevice> {
+    const digest = await sha256(FILE);
+    const dev = new FileDevice();
+    const base = dev.answer.bind(dev);
+    dev.answer = (f) => {
+      if (answer(f, dev.count(f.type), dev)) return;
+      if (f.type === HASH) dev.reply(f, 0, cat(le32(FILE.length), digest));
+      else base(f);
+    };
+    return dev;
+  }
+
+  test('a check whose reply is lost (file.write_end, file.hash) is asked once more after checkWaitMs', async () => {
+    const wait = checkWaitMs(FILE.length);
+    expect(checkWaitMs(226_000_000)).toBeLessThan(3 * 60_000); // a 226 MB pack, hashed in 46 s on a device
+    const dev = await checkDevice((f, n) => (f.type === HASH || f.type === END) && n === 1); // the first: no reply
+    const client = await connected(dev);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const write = client.writeFile('/yaffs2/b', FILE);
+    await begun(dev, v1.TYPE['file.write_begin']);
+    let run = await within(wait - 100, write);
+    expect([run.settled, dev.count(END)]).toEqual([false, 1]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await run.outcome).toMatchObject({ written: FILE.length, readbackCrc: v1.crc32(FILE) });
+    expect(dev.count(END)).toBe(2);
+
+    run = await within(wait - 100, client.fileSha256('/yaffs2/b', FILE.length));
+    expect([run.settled, dev.count(HASH)]).toEqual([false, 1]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await run.outcome).toEqual(await sha256(FILE));
+    expect(dev.count(HASH)).toBe(2);
+  });
+
+  test('a hash slower than the wait: the second file.hash, busy while the first runs, is sent until it hashes', async () => {
+    const wait = checkWaitMs(FILE.length);
+    const dev = await checkDevice((f, n, d) => {
+      if (f.type !== HASH || n > 3) return false;
+      // the first ends past the wait (its late reply has the old seq: dropped); meanwhile the next ones are busy
+      if (n === 1) d.reply(f, 0, cat(le32(FILE.length), new Uint8Array(32)), wait + 500);
+      else d.reply(f, v1.STATUS.busy);
+      return true;
+    });
+    const client = await connected(dev);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const run = await within(wait + 2_100, client.fileSha256('/yaffs2/b', FILE.length));
+    expect(run.settled).toBe(true);
+    expect(await run.outcome).toEqual(await sha256(FILE));
+    expect(dev.count(HASH)).toBe(4); // the first, two answered busy, the one that hashed
+    expect(client.link.dropped).toBe(1);
+  });
+
+  test('a check that never answers fails after the second try with a plain error', async () => {
+    const dev = await checkDevice((f) => f.type === HASH || f.type === END);
+    const client = await connected(dev);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const wait = checkWaitMs(FILE.length);
+    let run = await within(2 * wait + 10, client.fileSha256('/yaffs2/b', FILE.length));
+    expect(await run.outcome).toMatchObject({
+      code: 'timeout',
+      command: 'file.hash',
+      message: expect.stringMatching(/did not finish checking the file \(asked twice/),
+    });
+    const write = client.writeFile('/yaffs2/b', FILE);
+    await begun(dev, v1.TYPE['file.write_begin']);
+    run = await within(2 * wait + 10, write);
+    expect(await run.outcome).toMatchObject({
+      code: 'timeout',
+      command: 'file.write_end',
+      message: expect.stringMatching(/did not confirm its check of the file \(asked twice, \d+ s each\): no answer$/),
+    });
+    expect([dev.count(HASH), dev.count(END)]).toEqual([2, 2]);
   });
 
   test('cancelling a resumed write stops further tries', async () => {

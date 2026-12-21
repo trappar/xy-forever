@@ -21,7 +21,7 @@ import { OpXy } from '@/components/op-xy.tsx';
 import { bytesText } from '@/lib/size.ts';
 import { cn } from '@/lib/utils.ts';
 import { reread, savePack, usePacks } from '@/manage/data.ts';
-import { device, useAction } from '@/link/device.ts';
+import { device, linkLost, useAction } from '@/link/device.ts';
 import { uploadSender, useUsbGrant } from '@/link/fast-upload.ts';
 
 /** What runs now: a pack in content/dlc is on now; the rest are off until the next start imports or moves them. */
@@ -50,9 +50,10 @@ export default function ContentPage() {
     }
     const sent = (fraction: number | null) =>
       setSending({ title: `${fraction === null ? 'Checking' : 'Sending'} ${file.name}`, fraction });
+    const client = device();
     sent(0);
     try {
-      await sendPack(device(), bytes, file.name, data?.packs ?? [], {
+      await sendPack(client, bytes, file.name, data?.packs ?? [], {
         sender: await uploadSender(),
         untilWritten: false, // as a switch: the OP-XY writes it at its quiet moment, nothing waits for that
         onProgress: (n) => sent(n / bytes.length),
@@ -60,10 +61,12 @@ export default function ContentPage() {
       });
       setDone(`${file.name} is on your OP-XY: it is imported the next time your OP-XY starts.`);
     } catch (error) {
+      const lost = linkLost(client, error, `sending ${file.name}`);
+      if (lost) throw lost; // the notice: Manage leads Home without a connection
       setRefused({ file: file.name, why: error instanceof Error ? error.message : String(error) });
     } finally {
       setSending(null);
-      await reread('packs', 'space');
+      if (client.connected) await reread('packs', 'space');
     }
   });
   const usb = useUsbGrant();
@@ -169,7 +172,7 @@ export default function ContentPage() {
         )}
         {pending && (
           <p className="-mt-4 m-0 text-muted-foreground">
-            Changes in <span className="text-primary">orange</span> are saved and happen the next time your <OpXy />
+            Changes in <span className="text-primary">orange</span> are saved and happen the next time your <OpXy />{' '}
             starts.
           </p>
         )}

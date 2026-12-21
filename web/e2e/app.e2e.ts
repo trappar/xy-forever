@@ -859,3 +859,65 @@ test('a browser that connected before opens on Home; its button offers Find and 
   expect(new URL(page.url()).pathname).toBe('/install/');
   await page.close();
 });
+
+test('a link cut while a pack is sent: the notice says so, not "Not connected"', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  let pieces = 0;
+  await page.routeWebSocket('**/xyf-relay?*', (socket) => {
+    const server = socket.connectToServer();
+    const requests = new v1.FrameParser();
+    socket.onMessage((message) => {
+      if (pieces >= 3) return;
+      for (const frame of requests.feed(Buffer.from(message)))
+        if (frame.type === v1.TYPE['file.write_data'] && ++pieces === 3) {
+          socket.close(); // the cable pulled mid-send
+          server.close();
+          return;
+        }
+      server.send(message);
+    });
+    server.onMessage((message) => socket.send(message));
+  });
+  await page.goto(appUrl(`manage/content/?sim=${simPort}`));
+  await expect(page.getByTestId('drop-zone')).toBeVisible({ timeout: 20_000 });
+  const pack = Buffer.alloc(64 * 1024);
+  pack.set([0xba, 0xbe, 0xca, 0xfe], 0);
+  pack.set([0xbe, 0xef, 0xca, 0xfe], 0x40);
+  pack[0x44] = 6; // a sound pack, not an OS update
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'cut.tfw', mimeType: '', buffer: pack });
+  await expect(page.getByTestId('notice')).toHaveText('The connection to your OP-XY was lost while sending cut.tfw.');
+  await expect(page.getByTestId('link')).toHaveText('Not connected');
+  await page.close();
+});
+
+test('Files: an upload says Checking while the OP-XY reads the file back, as Content does', async () => {
+  test.skip(found.why !== null, 'skipped: see the warning above');
+  const page = await newPage();
+  let release: (() => void) | undefined;
+  await page.routeWebSocket('**/xyf-relay?*', (socket) => {
+    const server = socket.connectToServer();
+    const replies = new v1.FrameParser();
+    socket.onMessage((message) => server.send(message));
+    server.onMessage((message) => {
+      for (const frame of replies.feed(Buffer.from(message))) {
+        const bytes = Buffer.from(v1.encodeFrame(frame.type, frame.seq, frame.payload));
+        if (frame.type === (v1.TYPE['file.write_end'] | v1.REPLY)) release = () => socket.send(bytes); // held
+        else socket.send(bytes);
+      }
+    });
+  });
+  await page.goto(appUrl(`manage/files/?sim=${simPort}&dir=system`));
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('OP-XY/system', { timeout: 20_000 });
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'check.txt', mimeType: 'text/plain', buffer: Buffer.from('checked') });
+  await expect(page.getByRole('region', { name: 'Checking check.txt' })).toBeVisible();
+  await expect.poll(() => release !== undefined).toBe(true);
+  release!();
+  await expect(page.getByRole('region', { name: 'Checking check.txt' })).toHaveCount(0);
+  await expect(page.locator('[data-path="/yaffs2/check.txt"]')).toBeVisible();
+  rmSync(join(simRoot, 'check.txt'));
+  await page.close();
+});
