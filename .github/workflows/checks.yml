@@ -83,6 +83,8 @@ jobs:
         run: mise run lint
       - name: Doc budgets, links and the leak scan (in the suite too; here when it does not run)
         if: env.PR == 'true' && env.CODE != 'true'
+        env:
+          XYF_NO_DEVICE: "1"   # no conftest here: the no-real-device guard by hand
         run: uv run python -m unittest tests/test_docs_budget.py tests/test_no_leaks.py
       - name: The generated protocol files match protocol/v1.json
         if: env.PR == 'true' && env.CODE == 'true'
