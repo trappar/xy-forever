@@ -2,15 +2,16 @@
 #ifndef XYF_USB_MENU_PACK_IMPORT_HPP
 #define XYF_USB_MENU_PACK_IMPORT_HPP
 #include "menu/usb_menu_internal.hpp"
+#include "../../native/shared_const.hpp"
 #include "menu/usb_menu_transport.hpp"
 #include "menu/usb_menu_files.hpp"
 #include "menu/usb_menu_job_slot.hpp"
 #include "menu/usb_menu_content.hpp"
 #include "menu/usb_menu_entry.hpp"
 namespace usb_service {
-constexpr char kept_packs[] = "/yaffs2/xy-forever/packs";
-constexpr char live_packs[] = "/yaffs2/content/dlc";
-constexpr char inbox_packs[] = "/yaffs2/xy-forever/inbox";
+XYF_SHARED_CONST char kept_packs[] = "/yaffs2/xy-forever/packs";
+XYF_SHARED_CONST char live_packs[] = "/yaffs2/content/dlc";
+XYF_SHARED_CONST char inbox_packs[] = "/yaffs2/xy-forever/inbox";
 enum PackPhase : U32 { pack_idle, pack_opening, pack_staging, pack_done, pack_failed };
 enum ImportStep {
     ps_admit,

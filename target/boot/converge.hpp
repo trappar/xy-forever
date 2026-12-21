@@ -1,6 +1,7 @@
 #ifndef XYF_CONVERGE_HPP
 #define XYF_CONVERGE_HPP
 #include <stdint.h>
+#include "../../native/shared_const.hpp"
 #include "records/config.hpp"
 #include "../../native/json.hpp"
 // Converge before boot (#197). The device boots once its actual state is the state its inputs ask for. The input: the
@@ -59,10 +60,10 @@ static inline Plan plan(const Inputs& in, const Actual& a) {
 // the first start, or an older install's menu start: mods_save.ipp cset_due). B converges
 // (Actual::catalog_changed): the switch to the same target runs again. User firmware and the previous OS (their content
 // as found) are never checked; a read that fails is no doubt.
-static const char mark_path[] = "/yaffs2/xy-forever/converged.json";
-static const char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
-static const char mark_part[] = "/yaffs2/xy-forever/converged.json.part";
-static const char mark_schema[] = "xy-forever.converged";
+XYF_SHARED_CONST char mark_path[] = "/yaffs2/xy-forever/converged.json";
+XYF_SHARED_CONST char mark_old[] = "/yaffs2/xy-forever/converged.json.old";
+XYF_SHARED_CONST char mark_part[] = "/yaffs2/xy-forever/converged.json.part";
+XYF_SHARED_CONST char mark_schema[] = "xy-forever.converged";
 static const uint32_t mark_max = 224;
 enum Doubt : uint32_t {
     doubt_mark = 1,
@@ -79,13 +80,13 @@ enum Doubt : uint32_t {
 // power_on is in settings.json, state "done". Written by the config job as config.json is (.part, .old: a cut leaves the
 // old text or the new one, and a reader takes .old when the file is absent). Absent: the setup never started.
 // Only XY Forever writes it: its readers compare the exact bytes.
-static const char setup_path[] = "/yaffs2/xy-forever/onboarding.json";
-static const char setup_old[] = "/yaffs2/xy-forever/onboarding.json.old";
-static const char setup_part[] = "/yaffs2/xy-forever/onboarding.json.part";
-static const char setup_running_text[] =
+XYF_SHARED_CONST char setup_path[] = "/yaffs2/xy-forever/onboarding.json";
+XYF_SHARED_CONST char setup_old[] = "/yaffs2/xy-forever/onboarding.json.old";
+XYF_SHARED_CONST char setup_part[] = "/yaffs2/xy-forever/onboarding.json.part";
+XYF_SHARED_CONST char setup_running_text[] =
     "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"running\"}\n",
-                  setup_done_text[] =
-                      "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"done\"}\n";
+                      setup_done_text[] =
+                          "{\"schema\":\"xy-forever.onboarding\",\"schema_version\":1,\"state\":\"done\"}\n";
 static const uint32_t setup_max = sizeof(setup_running_text) + 8;
 static inline bool mark_same(const char* want, uint32_t n, const uint8_t* stored, uint32_t length) {
     if (!n || n != length) return false;
@@ -120,11 +121,12 @@ static inline uint32_t mark_text(char* out, uint32_t capacity, const uint8_t* di
 // (success) or plan_failed_text (a failure ends the plan: a plain power-on converges again, the menu does not).
 // #455: a boot once's plan (its pack steps) ends with plan_once_text: done, and still no fingerprint (the default was
 // not converged): a plain power-on converges, the menu does not resume.
-static const char plan_running_text[] =
+XYF_SHARED_CONST char plan_running_text[] =
     "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"running\"}\n",
-                  plan_failed_text[] =
-                      "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n",
-                  plan_once_text[] = "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"once\"}\n";
+                      plan_failed_text[] =
+                          "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"failed\"}\n",
+                      plan_once_text[] =
+                          "{\"schema\":\"xy-forever.converged\",\"schema_version\":1,\"plan\":\"once\"}\n";
 static inline bool plan_running(const uint8_t* text, uint32_t length) {
     return mark_same(plan_running_text, sizeof(plan_running_text) - 1, text, length);
 }

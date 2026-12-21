@@ -1,15 +1,16 @@
 #ifndef XYF_JOB_JOURNAL_HPP
 #define XYF_JOB_JOURNAL_HPP
 #include "records/store.hpp"
+#include "../../native/shared_const.hpp"
 #include "records/package_record.hpp"
 #include "../../native/hash.hpp"
 #include "../../native/text.hpp"
 // Durable intent for a content job: a JSON record (schema xy-forever.job), published by rename only after read-back.
 // A .old is authoritative when job.json is absent. .part is never authoritative.
 namespace xyf { namespace journal {
-static const char path[] = "/yaffs2/xy-forever/job.json";
-static const char old[] = "/yaffs2/xy-forever/job.json.old";
-static const char part[] = "/yaffs2/xy-forever/job.json.part";
+XYF_SHARED_CONST char path[] = "/yaffs2/xy-forever/job.json";
+XYF_SHARED_CONST char old[] = "/yaffs2/xy-forever/job.json.old";
+XYF_SHARED_CONST char part[] = "/yaffs2/xy-forever/job.json.part";
 static const uint32_t capacity = 640;
 struct Identity {
     uint8_t info[32], list[32];

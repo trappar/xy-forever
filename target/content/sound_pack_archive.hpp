@@ -2,6 +2,7 @@
 #define XYF_SOUND_PACK_ARCHIVE_HPP
 
 #include "link/file_engine.hpp"
+#include "../../native/shared_const.hpp"
 #include "content/blob.hpp"
 #include "records/manifest.hpp"
 #include "../../native/pack_manifest.hpp"
@@ -15,9 +16,9 @@ namespace zip = xyf_core::zip;
 using xyf_core::Byte;
 using xyf_core::U32;
 
-constexpr char prefix[] = "firmware/blackfin/content/dlc/";
-constexpr char marker[] = "firmware/blackfin/content/partial_upgrade";
-constexpr char record_name[] = "xyf-pack.json";
+XYF_SHARED_CONST char prefix[] = "firmware/blackfin/content/dlc/";
+XYF_SHARED_CONST char marker[] = "firmware/blackfin/content/partial_upgrade";
+XYF_SHARED_CONST char record_name[] = "xyf-pack.json";
 constexpr U32 manifest_bytes = 4096, name_bytes = 127;
 
 struct Layout {

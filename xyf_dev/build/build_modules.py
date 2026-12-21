@@ -6,8 +6,6 @@ TFW_TARGET_MODULES = ('otp_keys', 'tfw_device_check', 'tfw_import_source')
 PACK_MODULES = ('pack_manifest',)  # content packs' vendor manifests (sound_pack_archive.hpp)
 MENU_STATE_MODULES = ('mods', 'mods_view', 'mods_io')
 # The USB service's translation units (target/menu/usb_menu*.cpp): built and linked together, each with its defines.
-# C++17 for its units: a header's inline constexpr constants are one copy among them (gnu++11 elsewhere: a copy each).
-USB_MENU_FLAGS = ('-std=gnu++17',)
 USB_MENU_MODULES = (
     'usb_menu',
     'usb_menu_transport',
@@ -38,6 +36,9 @@ USB_MENU_MODULES = (
     'usb_menu_composite',
     'usb_menu_home',
 )
+# Its units build as C++17, so a header's XYF_SHARED_CONST constants (native/shared_const.hpp) are one copy among
+# them, not one per unit (the other modules: gnu++11, a copy each).
+USB_MENU_FLAGS = ('-std=gnu++17',)
 USB_STORAGE_MODULES = (
     'usb_proto',
     'store',
