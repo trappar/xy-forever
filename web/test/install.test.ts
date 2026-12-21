@@ -3,7 +3,7 @@
 // reads the stock os.ldr: XY Forever adopts it on the device (e2e/install-sim.e2e.ts runs that against the simulator).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
+import { OLDEST_PROTOCOL, STATUS, XyfError, connectWebSerial, nativeRecord } from 'xy-forever';
 import type { Client } from 'xy-forever';
 import { FOUND_SCHEMA, RELEASE_FILTERS } from 'xy-forever/app';
 import {
@@ -170,7 +170,23 @@ describe('the release pin', () => {
     const pin = JSON.parse(readFileSync(new URL('../src/install/release.json', import.meta.url), 'utf8')) as ReleasePin;
     expect(pin.schema).toBe(1);
     if (pin.sha256)
-      expect(pin).toMatchObject({ image: pin.sha256.slice(0, 8), version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
+      expect(pin).toMatchObject({
+        image: pin.sha256.slice(0, 8),
+        version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+        protocol: expect.stringMatching(/^\d+\.\d+$/),
+      });
+  });
+  it('manages the release it installs: OLDEST_PROTOCOL is no newer than the pinned protocol', () => {
+    // The site installs and updates to the pinned release: a floor above it locks every owner out of Manage.
+    const pin = JSON.parse(readFileSync(new URL('../src/install/release.json', import.meta.url), 'utf8')) as ReleasePin;
+    if (!pin.sha256) return;
+    const order = (proto: string) => proto.split('.').map(Number) as [number, number];
+    const [major, minor] = order(pin.protocol ?? '0.0');
+    const [floorMajor, floorMinor] = order(OLDEST_PROTOCOL);
+    expect(
+      floorMajor < major || (floorMajor === major && floorMinor <= minor),
+      `${OLDEST_PROTOCOL} > ${pin.protocol}`,
+    ).toBe(true);
   });
 });
 

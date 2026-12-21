@@ -1,6 +1,8 @@
 // Content packs without a device (src/packs.ts): what a .tfw is, which packs are on as saved, and the saved inputs
 // after one change. Listing, saving and sending against the simulator: files.spec.ts.
 import { expect, test } from 'vitest';
+import type { Client } from '../src/client.ts';
+import { configSend } from '../src/config.ts';
 import { TFW_HEAD, changedInputs, packOn, packRefusal, tfwIdentity } from '../src/packs.ts';
 import type { ContentPack } from '../src/packs.ts';
 
@@ -65,4 +67,28 @@ test('one change: the first list keeps what is on; delete marks and keeps; a fou
   expect(changedInputs(none, packs, { id: 'user-mine', source: '', where: 'retained' }, 'delete').deleted).toEqual([
     'user-mine',
   ]);
+});
+
+test('a pack change on 0.4.0 (protocol 1.42) keeps its mod selection, Mod memory and safe mode as config.get read them', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const saved = {
+    version: 2,
+    record: 1,
+    count: 2,
+    flags: 3,
+    saving: 0,
+    base: 'opxy-121',
+    generation: 'g',
+    mods: 'a,b',
+  };
+  const client = {
+    call: async (name: string, request: Record<string, unknown>) => {
+      if (name === 'config.get_v2') return { ...saved, packs: '' };
+      sent.push({ name, ...request });
+      return { version: 1, reason: '' };
+    },
+    pause: async () => {},
+  } as unknown as Client;
+  await configSend(client, { packs: { on: ['x.tfw'], deleted: [] }, unverified: true });
+  expect(sent).toMatchObject([{ name: 'config.set_v2', version: 2, flags: 7, base: 'opxy-121', mods: 'a,b' }]);
 });

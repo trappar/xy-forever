@@ -9,7 +9,7 @@ import type { Client } from 'xy-forever';
 import { STOCK_121, STOCK_PATH, sha256Hex } from '@/install/checks.ts';
 import { ADOPT_DETAIL, ENTRY } from '@/install/finish.ts';
 
-import { POLL_MS, WAIT_START_MS, computerOf, installFlow } from '@/install/checklist.ts';
+import { FAIL_MS, POLL_MS, WAIT_START_MS, computerOf, installFlow } from '@/install/checklist.ts';
 import type { InstallDeps, Lease } from '@/install/checklist.ts';
 import type { ReleasePin } from '@/install/release.ts';
 import { FakeMidi, FakeUsb } from './fake-devices.ts';
@@ -113,6 +113,24 @@ describe('the live checklist', () => {
     expect(computerOf({ userAgentData: { platform: 'macOS' } })).toBe('mac');
     expect(computerOf({ platform: 'MacIntel' })).toBe('mac');
     expect(computerOf({ userAgentData: { platform: 'Windows' } })).toBe('windows');
+  });
+
+  it('shows an error it does not expect once looks have failed for FAIL_MS; looking on, it hands over once they work', async () => {
+    const { flow, device, handed, v, answer } = setup();
+    flow.send();
+    await vi.waitFor(() => expect(v().copied).toBe(true));
+    const refused = new XyfError('update_required', 'job.status: update XY Forever', { command: 'job.status' });
+    const call = vi.spyOn(device, 'call').mockRejectedValue(refused);
+    answer();
+    await vi.advanceTimersByTimeAsync(FAIL_MS); // looks every 3 s, the first failed one 3 s in
+    expect(v().problem).toBeNull(); // not at once: a restart may cut a look short
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(v().problem).toMatchObject({ group: 3, detail: expect.stringContaining('job.status: update XY Forever.') });
+    call.mockRestore();
+    device.entry = true; // the setup ended meanwhile
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(handed).toEqual([[true, BOOTS_121]]);
+    expect(v().problem).toBeNull();
   });
 
   it('ticks each group from what it sees: the copy, leaving file transfer, XY Forever answering, its setup', async () => {

@@ -8,6 +8,9 @@ Install and Update use the `os.ldr` whose SHA-256 `src/install/release.json` pin
 `release/os.ldr`. `uv run scripts/web/web_release.py [BUILD] --notes "What changed"` (from the repository root) takes a verified product
 build, writes the pin (committed in a release pull request) and stages the image in `public/release/` (gitignored);
 `--check` says whether the staged image matches the pin. Without a pin the page says there is nothing to install.
+The pin names the USB protocol the image speaks (`protocol`, read from its hello text); `test/install.test.ts` fails
+while the client's `OLDEST_PROTOCOL` is newer, since the site would then lock out every owner of the release it
+installs. Raise the floor only in the release pull request that pins a release speaking it.
 
 ## Canary and preview builds
 

@@ -3,6 +3,7 @@
 // (a bare os.ldr or an Open-XY .zip, checked as the OP-XY checks one it boots) is named, replaced (chosen, or dropped
 // on its row) and renamed; any other firmware but OP-XY 1.2.1 and the startup one is marked for
 // deletion (the one that ran too: the next start switches first, then deletes it), saved at once as the OP-XY's own Firmware page saves it (the next start deletes it; Keep takes the mark away).
+// An XY Forever without config.startup (0.4.0) picks its startup firmware on the OP-XY only: the column shows it.
 import { useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 import {
@@ -17,6 +18,7 @@ import {
   parseOpenXyZip,
   renameFirmware,
   setStartup,
+  startupAnswered,
   STOCK_ID,
 } from 'xy-forever';
 import type { FirmwareStage, OpenXyBundle } from 'xy-forever';
@@ -36,6 +38,7 @@ import { OpXy } from '@/components/op-xy.tsx';
 import { cn } from '@/lib/utils.ts';
 import { reread, rereadStopped, savePack, showChange, useLibrary } from '@/manage/data.ts';
 import type { FirmwareRow, Library } from '@/manage/data.ts';
+import { useConnection } from '@/link/connection.ts';
 import { device, linkLost, queryClient, useAction } from '@/link/device.ts';
 import { uploadSender } from '@/link/fast-upload.ts';
 
@@ -94,6 +97,7 @@ function kept(row: FirmwareRow, lib: Library): string | null {
 export default function FirmwarePage() {
   const libQuery = useLibrary();
   const lib = libQuery.data;
+  const pickable = useConnection((s) => s.client !== null && startupAnswered(s.client));
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [name, setName] = useState('');
   const [sending, setSending] = useState<{ title: string; fraction: number | null } | null>(null);
@@ -274,7 +278,13 @@ export default function FirmwarePage() {
                 >
                   <td className="py-2.5">
                     <label
-                      title={deleting ? 'Marked for deletion: keep it to pick it.' : undefined}
+                      title={
+                        !pickable
+                          ? 'Pick it on your OP-XY: Firmware page, knob 2.'
+                          : deleting
+                            ? 'Marked for deletion: keep it to pick it.'
+                            : undefined
+                      }
                       className={cn(
                         'group flex min-h-11 min-w-11 cursor-pointer items-center justify-center focus-within:outline-none',
                         'has-disabled:cursor-default has-disabled:not-has-checked:opacity-35',
@@ -286,7 +296,7 @@ export default function FirmwarePage() {
                         className="peer sr-only outline-none"
                         aria-label={`Start up with ${firmwareName(row)}`}
                         checked={next}
-                        disabled={working || deleting}
+                        disabled={working || deleting || !pickable}
                         onChange={() => choose(row)}
                       />
                       <span
@@ -384,6 +394,11 @@ export default function FirmwarePage() {
             })}
           </tbody>
         </table>
+        {!pickable && (
+          <p data-testid="startup-on-device" className="-mt-4 m-0 text-muted-foreground">
+            Pick the startup firmware on your <OpXy />: its Firmware page, knob 2.
+          </p>
+        )}
         {lib.entries.some(marked) && (
           <p className="-mt-4 m-0 text-muted-foreground">
             Firmware marked <span className="text-primary">delete</span> is deleted the next time your <OpXy /> starts.

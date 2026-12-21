@@ -72,10 +72,10 @@ export {
   sendPack,
 } from './packs.ts';
 export type { ContentPack, PackChange, PackWhere } from './packs.ts';
-export { CONFIG_FLAGS, configGet, configSend, configSet, setStartup } from './config.ts';
+export { CONFIG_FLAGS, configGet, configSend, configSet, setStartup, startupAnswered } from './config.ts';
 export type { InputsRequest, SavedInputs } from './config.ts';
-export { SERIAL_OFF_VALUE, SETTINGS, settingsGet, settingsSet } from './settings.ts';
-export { freeSpace } from './space.ts';
+export { SERIAL_OFF_VALUE, SETTINGS, settingsAnswered, settingsGet, settingsSet } from './settings.ts';
+export { freeSpace, userSpaceAnswered } from './space.ts';
 export type { StorageName } from './space.ts';
 export type { DeviceSettings, SettingName, SettingSpec, SettingValue } from './settings.ts';
 export type { ErrorCode } from './errors.ts';

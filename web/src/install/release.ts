@@ -13,6 +13,9 @@ export interface ReleasePin {
   readonly image: string;
   readonly sha256: string;
   readonly bytes: number;
+  /** The USB protocol the image speaks (its hello's proto; scripts/web/web_release.py reads it from the image). The
+   * client's OLDEST_PROTOCOL must not be newer than the stable pin's (a web test holds it). */
+  readonly protocol?: string;
   readonly notes?: string;
   /** Set on a canary or preview build: its source commit (full SHA) and that commit's date (ISO 8601, UTC). */
   readonly channel?: OfferedChannel;

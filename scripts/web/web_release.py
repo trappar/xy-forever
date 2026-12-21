@@ -9,11 +9,15 @@ release/os.ldr. This script takes a verified product build (builds/<image>/, `uv
 writes the pin (commit it in a release pull request) and copies candidate.ldr to web/public/release/os.ldr, which
 Vite serves and builds into dist/ (gitignored: a build output, never committed). Builds are deterministic, so the
 pinned image can be rebuilt from its commit, with or without the stock files (pins/stock_facts.json).
+
+The pin also names the USB protocol the image speaks (`protocol`, read from the hello text it carries): the web app's
+client manages no device older than OLDEST_PROTOCOL, and a web test keeps that floor at or below the pinned release's.
 """
 
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -28,9 +32,20 @@ STAGED = ROOT / 'web/public/release/os.ldr'
 SCHEMA = 1
 
 
+HELLO_PROTOCOL = re.compile(rb'XYF1;service=usb;role=b;proto=(\d+\.\d+);')
+
+
+def protocol_of(data):
+    """The protocol an XY Forever image speaks, from the hello text it carries; None when it carries none."""
+    found = {m.group(1) for m in HELLO_PROTOCOL.finditer(data)}
+    return found.pop().decode('ascii') if len(found) == 1 else None
+
+
 def pin_of(data):
     digest = hashlib.sha256(data).hexdigest()
-    return {'schema': SCHEMA, 'version': release.VERSION, 'image': digest[:8], 'sha256': digest, 'bytes': len(data)}
+    pin = {'schema': SCHEMA, 'version': release.VERSION, 'image': digest[:8], 'sha256': digest, 'bytes': len(data)}
+    protocol = protocol_of(data)
+    return dict(pin, protocol=protocol) if protocol else pin
 
 
 def check(pin_path=PIN, staged=STAGED):
@@ -43,8 +58,8 @@ def check(pin_path=PIN, staged=STAGED):
     actual = pin_of(staged.read_bytes())
     if pin['sha256'] != actual['sha256']:
         return 'the staged image is not the pinned %s' % pin.get('image', 'release')
-    if any(pin.get(key) != actual[key] for key in ('schema', 'image', 'bytes')):
-        return 'the release pin has incorrect schema, image or byte count'
+    if any(pin.get(key) != actual.get(key) for key in ('schema', 'image', 'bytes', 'protocol')):
+        return 'the release pin has incorrect schema, image, byte count or protocol'
     return None
 
 
@@ -54,6 +69,8 @@ def stage(build, pin_path=PIN, staged=STAGED, *, notes=None):
     if not manifest:
         raise ValueError('%s is not a verified product build folder' % build)
     pin = pin_of((Path(build) / 'candidate.ldr').read_bytes())
+    if 'protocol' not in pin:
+        raise ValueError('%s/candidate.ldr carries no hello text naming its protocol' % build)
     if pin['version'] != manifest.get('version'):
         raise ValueError('the build is release %s, this checkout %s' % (manifest.get('version'), pin['version']))
     if notes is None and pin_path.is_file():
@@ -91,8 +108,8 @@ def main():
         print('refused: %s' % error)
         return 1
     print(
-        'pinned %s (%s, %d bytes) in %s; staged %s'
-        % (pin['image'], pin['version'], pin['bytes'], PIN.relative_to(ROOT), STAGED.relative_to(ROOT))
+        'pinned %s (%s, protocol %s, %d bytes) in %s; staged %s'
+        % (pin['image'], pin['version'], pin['protocol'], pin['bytes'], PIN.relative_to(ROOT), STAGED.relative_to(ROOT))
     )
     return 0
 
