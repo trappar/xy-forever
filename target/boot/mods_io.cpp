@@ -293,6 +293,7 @@ uint32_t converge_once(const char* id, bool content) {
     if (i == ~0u) return xyf::usbp::s_not_found;
     if (!(xyf_boot::catalog()->items[i].flags & (xyf::catalog::flag_usable | xyf::catalog::flag_content_missing)))
         return xyf::usbp::s_state; // no os.ldr
+    if (pack_marked(id)) return xyf::usbp::s_state; // marked for deletion: the plan would delete it (as startup_check)
     converge_begin(why_once);
     usb_menu::save_log_drop(); // no record follows: the switch writes its own line in the save-time log
     copy(sv.target, id, sizeof(sv.target));

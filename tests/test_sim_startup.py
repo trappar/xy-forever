@@ -73,6 +73,16 @@ class Startup(I.PackSetup):
         self.assertEqual(packs.saved(self.dev)[1]['base'], STOCK)
         self.assertEqual(self.untouched(), marked)
 
+    def test_a_marked_firmware_is_not_booted_once(self):
+        """A firmware marked for deletion is refused for a boot once too (menu.converge mode 2; library.boot's
+        sequence is the same), as for the startup: the plan would delete it before its boot. Nothing starts; it stays,
+        marked."""
+        self.save('delete', SLOT, (self.saved()[0], SLOT))
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.ONCE, SLOT)[0], ids.S_STATE)
+        self.assertEqual(device_jobs.converge(self.dev, device_jobs.REPORT)[1]['state'], 0)  # no sequence
+        self.assertTrue((self.root / 'xy-forever/firmware' / SLOT / 'os.ldr').exists())
+        self.assertEqual(self.saved()[1], SLOT)
+
     def test_a_startup_firmware_that_cannot_boot_is_named(self):
         """A plain power-on whose startup firmware fails its check opens the menu, and its line names the firmware as
         the menu does (its name and version), never by its library id."""
