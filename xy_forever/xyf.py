@@ -134,7 +134,7 @@ PORT_S = 15.0  # no OS port this long from the first look: the power line (an OS
 
 def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
     """Connects (when the OP-XY is not at its menu: menu(detail, last) -> True once it asked the OS to restart into it,
-    else the power line, once), waits for the menu's storage, says [wait] when it waited, then work(dev, detail) -> the
+    else the power line, once), waits for the menu's storage (the wait's time in the details), then work(dev, detail) -> the
     exit code. os_port() (True: an OP-XY MIDI port, the OS runs; None: cannot tell) follows the restart: the OS back,
     or no restart, gives up with the power line. Every way out ends in one line."""
     from xy_forever import dev_entry, dev_persist, device_client, midi_menu, moddev
@@ -169,7 +169,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
         if sent:
             return outcome()
         if not menu:
-            out(moddev.POWER)
+            out('%s: %s' % (name, moddev.POWER))
             return True
         # A silent CDC menu and another running OS must not lead to rebooting the other OP-XY.
         can_restart = True
@@ -187,7 +187,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
             seen and now - seen[0] >= GREET_PATIENCE_S
         )
         if can_restart and present is not False and menu(detail, last):
-            out(midi_menu.SENT)
+            out('%s: %s' % (name, midi_menu.SENT))
             if not os_port:
                 return True
             sent.append(time.monotonic())
@@ -203,7 +203,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
             return False
         if not told:
             told.append(1)  # the power line, once
-            out(moddev.POWER)
+            out('%s: %s' % (name, moddev.POWER))
         return False
 
     from xy_forever.device_client import PortBusy
@@ -215,7 +215,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
         out('%s: %s' % (name, error))
         return 2
     except GaveUp as error:
-        out('%s: %s. %s' % (name, error, moddev.POWER))
+        out('%s: %s; %s' % (name, error, moddev.POWER))
         return 1
     except PortBusy as error:  # another program holds the port: no power cycle helps
         out('%s: %s' % (name, error.code))
@@ -238,7 +238,7 @@ def session(name, args, work, out=print, connect=None, menu=None, os_port=None):
             dev_persist.check_target(port)
         moddev.ready(dev, text)
         if waited:
-            out('[wait] %.2f s' % (time.monotonic() - start))
+            detail('[wait] %.2f s' % (time.monotonic() - start))
         return work(dev, detail)
     except (Refused, dev_entry.Refused) as error:
         out('%s: refused: %s' % (name, error))

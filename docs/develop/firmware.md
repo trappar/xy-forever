@@ -56,8 +56,8 @@ python sdk.py build --machine ../mymachine --stock-os "STOCK" --layout ../builds
 xyf dev ../builds/mine-002
 ```
 
-`xyf dev` prints one timed line per step (`[wait]`, `[push]`, `[boot]`, `total`) and exits 0 only when the build
-booted; a refusal says why. `xyf dev --watch ../builds` boots each new build that appears in that folder until
+`xyf dev` prints one line per step (`xyf dev: pushed ...`, then `xyf dev: ... started once`; `--verbose` adds each
+step's time) and exits 0 only when the build booted; a refusal says why. `xyf dev --watch ../builds` boots each new build that appears in that folder until
 Ctrl-C. From outside the checkout, add `--sdk OPEN_XY`.
 
 ## Other ways to boot a build
@@ -102,7 +102,7 @@ The dev mod needs an Open-XY SDK with the `host_message` event (see its README).
 - **Memory:** machines and extensions share one region of fixed size; `sdk.py build` refuses a build over it.
 - **Content:** a build may replace the catalog, `op1_factory.json`, but not official content files.
 - **The push** sends the whole `os.ldr` (about 2.3 MB) each time it changes.
-- **The first `xyf dev`** on an OP-XY records its official content once (`[content]`, about 45 s).
+- **The first `xyf dev`** on an OP-XY records its official content once (`recorded the 1.2.1 content`, about 45 s).
 - **No stability checks** before a build boots. A build that crashes or hangs the OS needs a power-on holding PLAY.
   On Linux, every OS start needs a power cycle to get back to the menu.
 - **Base firmware:** builds are made against stock OS 1.2.1.

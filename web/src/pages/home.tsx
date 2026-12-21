@@ -194,7 +194,7 @@ const session = [
   [
     'boot a build once',
     'xyf dev ./build/os.ldr',
-    '[boot] 3.00 s: xyf-dev started once; the next plain start goes back to the saved setup',
+    'xyf dev: xyf-dev started once; the next plain start goes back to the saved setup',
   ],
   [
     'boot each new build',
@@ -204,7 +204,7 @@ const session = [
   [
     'make it the default',
     'xyf dev --persist ./build/os.ldr',
-    '[boot] 0.40 s: boot requested; hold PLAY at power-on to switch firmware',
+    'xyf dev: boot requested; hold PLAY at power-on to switch firmware',
   ],
   ['copy the logs', 'xyf logs', 'xyf logs: copied 4 new of 4 files on the OP-XY'],
 ] as const;

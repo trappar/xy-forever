@@ -36,7 +36,7 @@ MESSAGES = (GREET, REBOOT)  # the only bytes this module ever sends, in this ord
 # Open-XY's ferret.mjs port test (a whole-word "OP-XY", any case; "OP XY", "opxy" too).
 NAME = re.compile('(?:^|[^a-z0-9])op[-\\u2013 ]?xy(?:$|[^a-z0-9])', re.IGNORECASE)
 SENT = (
-    'Restarting the OP-XY into the XY Forever menu over USB MIDI (if its OS starts again: power it off, then on '
+    'restarting the OP-XY into the XY Forever menu over USB MIDI (if its OS starts again: power it off, then on '
     'holding PLAY)'
 )
 UTF8 = 0x08000100  # kCFStringEncodingUTF8

@@ -421,7 +421,7 @@ class DevTest(Synthetic, unittest.TestCase):
                 code, lines = self.dev(build, connect, stock_os=stock_os)  # can't tell, without content: still pushed
                 self.assertEqual(
                     (code, lines),
-                    (2, [*said, moddev.POWER, 'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...']),
+                    (2, [*said, 'xyf dev: ' + moddev.POWER, 'xyf dev: the OP-XY speaks XY Forever protocol 1.21; ...']),
                 )
 
     def test_the_os_asked_to_restart_into_the_menu(self):
@@ -433,11 +433,11 @@ class DevTest(Synthetic, unittest.TestCase):
 
         asked = []
         menu = lambda log, last: asked.append(1) or True
-        self.assertEqual(self.dev(self.build(), connect, menu)[1], [midi_menu.SENT, 'xyf dev: ...'])
+        self.assertEqual(self.dev(self.build(), connect, menu)[1], ['xyf dev: ' + midi_menu.SENT, 'xyf dev: ...'])
         lines = []
         args = SimpleNamespace(wait=1.0, verbose=False)
         self.assertEqual(xyf.menu(args, lines.append, connect, menu), 2)
-        self.assertEqual((lines, len(asked)), ([midi_menu.SENT, 'xyf menu: ...'], 2))
+        self.assertEqual((lines, len(asked)), (['xyf menu: ' + midi_menu.SENT, 'xyf menu: ...'], 2))
 
     def test_windows_restart_then_persist(self):
         """The installed command's menu handoff, protocol gate and save use one synthetic build and fake device."""
@@ -478,7 +478,7 @@ class DevTest(Synthetic, unittest.TestCase):
         ):
             self.assertEqual(xyf.dev(args, lines.append), 0, lines)
         self.assertEqual(census.call_count, 2)
-        self.assertEqual(lines[0], midi_menu.SENT)
+        self.assertEqual(lines[0], 'xyf dev: ' + midi_menu.SENT)
         self.assertEqual(dev_persist.default(dev), dev_persist.BUILDS[0])
         self.assertEqual(dev.data['/yaffs2/content/display/mine.svg'], b'<svg/>')
         self.assertEqual(dev.calls[-1], P.CONTINUE)
@@ -507,7 +507,7 @@ class DevTest(Synthetic, unittest.TestCase):
             with mock.patch.object(moddev, 'ready'):
                 self.assertEqual(xyf.menu(args, lines.append, connect, menu), 0 if port == 'menu' else 2)
             self.assertEqual(asked, [False] * (tries - 1) + [False])
-            self.assertEqual(lines[0], moddev.POWER if tries > 1 else midi_menu.SENT)
+            self.assertEqual(lines[0], 'xyf menu: ' + (moddev.POWER if tries > 1 else midi_menu.SENT))
 
 
 class RestartOutcomeTest(unittest.TestCase):
@@ -556,9 +556,9 @@ class RestartOutcomeTest(unittest.TestCase):
         self.assertEqual(
             lines,
             [
-                midi_menu.SENT,
+                'xyf menu: ' + midi_menu.SENT,
                 self.WAITING,
-                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu. ' + moddev.POWER,
+                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu; ' + moddev.POWER,
             ],
         )
         self.assertLess(took, 5)
@@ -566,13 +566,13 @@ class RestartOutcomeTest(unittest.TestCase):
     def test_an_os_that_never_restarts_or_a_menu_that_never_comes(self):
         code, lines, _, took = self.run_menu([True])
         self.assertEqual(
-            (code, lines[-1]), (1, 'xyf menu: the OS did not restart within 10 s of the request. ' + moddev.POWER)
+            (code, lines[-1]), (1, 'xyf menu: the OS did not restart within 10 s of the request; ' + moddev.POWER)
         )
         self.assertLess(took, xyf.GONE_S + 1)
         code, lines, _, took = self.run_menu([True, False])
         self.assertEqual(
             (code, lines[-1]),
-            (1, 'xyf menu: the XY Forever menu did not answer within 60 s of the restart. ' + moddev.POWER),
+            (1, 'xyf menu: the XY Forever menu did not answer within 60 s of the restart; ' + moddev.POWER),
         )
         self.assertLess(took, xyf.MENU_S + 1)
 
@@ -580,7 +580,7 @@ class RestartOutcomeTest(unittest.TestCase):
         code, lines, asked, _ = self.run_menu([True, True, False], menu_after=6)
         self.assertEqual(
             (code, lines),
-            (0, [midi_menu.SENT, self.WAITING, '[wait] 3.00 s', 'xyf menu: the XY Forever menu answers']),
+            (0, ['xyf menu: ' + midi_menu.SENT, self.WAITING, 'xyf menu: the XY Forever menu answers']),
         )
         self.assertEqual(asked, [False])
 
@@ -590,7 +590,7 @@ class RestartOutcomeTest(unittest.TestCase):
         code, lines, asked, _ = self.run_menu([False] * 9 + [True, True, False], menu_after=14)
         self.assertEqual(
             (code, lines),
-            (0, [self.LOOKING, midi_menu.SENT, self.WAITING, '[wait] 7.00 s', 'xyf menu: the XY Forever menu answers']),
+            (0, [self.LOOKING, 'xyf menu: ' + midi_menu.SENT, self.WAITING, 'xyf menu: the XY Forever menu answers']),
         )
         self.assertEqual(asked, [False])  # no request while there is no port
 
@@ -602,9 +602,9 @@ class RestartOutcomeTest(unittest.TestCase):
             lines,
             [
                 self.LOOKING,
-                midi_menu.SENT,
+                'xyf menu: ' + midi_menu.SENT,
                 self.WAITING,
-                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu. ' + moddev.POWER,
+                'xyf menu: the OP-XY restarted into its OS, not the XY Forever menu; ' + moddev.POWER,
             ],
         )
         self.assertLess(took, xyf.GREET_PATIENCE_S + 5)
@@ -613,8 +613,8 @@ class RestartOutcomeTest(unittest.TestCase):
         """No OP-XY MIDI port (the OP-XY off, or an OS without one): the power line once PORT_S passed, then --wait."""
         code, lines, asked, _ = self.run_menu([False], answers_at=10**6)
         self.assertEqual(code, 1)
-        self.assertEqual(lines[:2], [self.LOOKING, moddev.POWER])
-        self.assertEqual(self.said[moddev.POWER], xyf.PORT_S)
+        self.assertEqual(lines[:2], [self.LOOKING, 'xyf menu: ' + moddev.POWER])
+        self.assertEqual(self.said['xyf menu: ' + moddev.POWER], xyf.PORT_S)
         self.assertEqual(asked, [])
 
     def test_each_line_leaves_at_once_into_a_pipe(self):
@@ -1021,7 +1021,7 @@ class LogsTest(unittest.TestCase):
         self.assertEqual(
             lines,
             [
-                moddev.POWER,
+                'xyf logs: ' + moddev.POWER,
                 'xyf logs: the XY Forever menu did not answer within 5 s (--wait): power the OP-XY on holding PLAY, '
                 'then run it again',
             ],
@@ -1036,7 +1036,9 @@ class LogsTest(unittest.TestCase):
 
         args = SimpleNamespace(out=Path('unused'), wait=1.0, verbose=False)
         self.assertEqual(xyf.logs(args, lines.append, connect), 2)
-        self.assertEqual(lines, [moddev.POWER, 'xyf logs: the OP-XY speaks XY Forever protocol 1.21; ...'])
+        self.assertEqual(
+            lines, ['xyf logs: ' + moddev.POWER, 'xyf logs: the OP-XY speaks XY Forever protocol 1.21; ...']
+        )
 
 
 @unittest.skipIf(UNAVAILABLE, UNAVAILABLE)

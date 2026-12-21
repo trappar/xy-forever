@@ -394,7 +394,7 @@ def push(dev, files, detail=lambda line: None):
         content = '%d of %d content files sent' % (changed, total)
     else:
         content = 'the official content' if kind == KIND_OPEN_XY else AS_GIVEN
-    return '%s: %s, %s, %s' % (ENTRY, kind, image, content)
+    return 'pushed %s: %s, %s, %s' % (ENTRY, kind, image, content)
 
 
 def start(dev):
@@ -442,9 +442,9 @@ def boot(dev, detail=lambda line: None, started=False):
 
 
 def run(dev, files, out=print, detail=lambda line: None, content_first=False):
-    """[push], [content] (content_first: the base's content set, once), [boot], total on a connected, ready OP-XY. The
+    """push, content (content_first: the base's content set, once) and boot on a connected, ready OP-XY. The
     exit code: 0 booted, 1 not."""
-    phases = moddev.Phases(out)
+    phases = moddev.Phases(out, 'xyf dev', detail)
 
     def pushed():
         try:

@@ -49,7 +49,7 @@ def development_set(cls, name, version=None):
     return Path(out['root'])
 
 
-PHASE = re.compile(r'\[(push|build|boot)\] \d+\.\d\d s: (.*)$')
+PHASE = re.compile(r'mods dev: (.*)$')
 
 
 @unittest.skipIf(J.UNAVAILABLE, J.UNAVAILABLE)
@@ -70,7 +70,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
 
     def once(self, gen, slot):
         """mods dev boots the development build of gen once from slot: its content installed, nothing saved changed.
-        Its lines: [POWER, [wait]] (only when the OP-XY was in its OS), push, build, boot, total. The push's note."""
+        Its lines: the power line (only when the OP-XY was in its OS), then push, build and boot. The push's note."""
         kept = [self.root / name for name in ('xy-forever/config.json', MARK)]
         saved = [p.read_bytes() if p.exists() else None for p in kept]
         default = self.disk_default()
@@ -80,18 +80,15 @@ class DevBuild(ConfigBase, unittest.TestCase):
         args = SimpleNamespace(package_dir=gen / 'alpha', only=None, base=None, unverified=True, wait=1.0)
         code = moddev.command(args, self.connect, out=lines.append, menu=lambda log: False)  # no MIDI: the power line
         self.assertEqual(code, 0, '\n'.join(lines))
-        head = [moddev.POWER, '[wait]'] if in_os else []
-        self.assertEqual(
-            [line.split(' ')[0] if line.startswith('[wait]') else line for line in lines[: len(head)]], head
-        )
-        phases = [PHASE.match(line) for line in lines[len(head) : -1]]
+        head = ['mods dev: ' + moddev.POWER] if in_os else []
+        self.assertEqual(lines[: len(head)], head)
+        phases = [PHASE.match(line) for line in lines[len(head) :]]
         self.assertTrue(all(phases), lines)
-        self.assertEqual([m.group(1) for m in phases], ['push', 'build', 'boot'], lines)
-        self.assertEqual(phases[1].group(2), slot)
+        self.assertEqual(len(phases), 3, lines)  # push, build, boot
+        self.assertEqual(phases[1].group(1), slot)
         self.assertEqual(
-            phases[2].group(2), '%s started once; the next plain start goes back to the saved setup' % slot
+            phases[2].group(1), '%s started once; the next plain start goes back to the saved setup' % slot
         )
-        self.assertRegex(lines[-1], r'^total \d+\.\d\d s$')
 
         def both_in_os():
             status = self.sim.status()
@@ -119,7 +116,7 @@ class DevBuild(ConfigBase, unittest.TestCase):
         self.assertEqual(
             MS.local_set(gen, ['alpha'])[2]['alpha'][-1][1], (store.parent / 'alpha' / MS.LIST).read_bytes()
         )
-        return phases[0].group(2)
+        return phases[0].group(1)
 
     @pytest.mark.gate  # a simulator chain: three builds, four content switches, four starts
     @pytest.mark.uses('sim/')
@@ -274,7 +271,7 @@ class Host(unittest.TestCase):
         with mock.patch.object(moddev, 'resolve', lambda *_: (gen, 'alpha')), mock.patch.object(MS, 'local_set'):
             args = SimpleNamespace(package_dir=gen, only=None, base=None, unverified=False, wait=1.0)
             self.assertEqual(moddev.command(args, connect, out=lines.append, menu=lambda log: False), 130)
-        self.assertEqual(lines, [moddev.POWER, 'mods dev: stopped'])
+        self.assertEqual(lines, ['mods dev: ' + moddev.POWER, 'mods dev: stopped'])
 
     def test_resolve_takes_one_mod(self):
         with self.assertRaisesRegex(MS.Refused, 'neither'):
